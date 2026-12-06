@@ -1,0 +1,71 @@
+# Air Cavalry Reforged
+
+A mobile (Android) helicopter game, built in Godot 4.5. The first aircraft is a flyable Black Hawk,
+modelled in Blender, with on-screen touch controls that drive every animation in the model.
+
+## Getting the model in
+
+`models/blackhawk.glb` is exported from `blackhawk.blend`. After changing the model in Blender, export it again:
+
+1. Open `blackhawk.blend` in Blender, go to the **Scripting** tab and open `tools/export_blackhawk.py`.
+2. Set `PROJECT` at the top to this folder, then press **Run Script**.
+3. It writes `models/blackhawk.glb` with all 20 animations. Commit that file.
+
+If the file is missing, the game flies a box placeholder so you can still try the controls.
+
+## Controls
+
+| Control | What it does |
+| --- | --- |
+| Left stick, up/down | Collective (stays where you leave it) |
+| Left stick, left/right | Pedals (yaw) |
+| Right stick | Cyclic (pitch and roll) |
+| ENGINE | Start or stop the engines. The rotors spool up over about 9 s; you can't lift off before. |
+| COCKPIT L / COCKPIT R / CABIN L / CABIN R | Open or close each door |
+| ALL DOORS | Open all, or close all if they're all open |
+| LIGHTS | Nav lights and the flashing anti-collision light |
+| ASSIST | On: the stick sets an attitude and letting go levels the aircraft. Off: real rate control. |
+| VIEW | Chase camera or cockpit |
+| RESET | Back on the pad, engines off |
+| Drag on empty screen | Look around |
+
+On a computer: W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
+L lights, T assist, C view, R reset.
+
+## The 20 animations and what drives them
+
+| Animation | Driven by |
+| --- | --- |
+| Collective | Left stick (lever, blade pitch, swashplate height) |
+| Cyclic_Pitch, Cyclic_Roll | Right stick (both sticks and the swashplate tilt) |
+| Pedals | Left stick sideways (pedals and tail blade pitch) |
+| Rotor_Spin, TailRotor_Spin | Rotor RPM from the ENGINE button; the RotorBlur disc fades in near full speed |
+| Stabilator_Pitch | Airspeed: 40 deg down in the hover, streamlined at cruise |
+| CockpitDoor_L/R_Open, CabinDoor_L/R_Open | Door buttons |
+| Gauge_Airspeed, Gauge_Altimeter, Gauge_AttitudePitch, Gauge_AttitudeRoll, Gauge_Heading, Gauge_RadarAlt, Gauge_VerticalSpeed, Gauge_Stabilator | Live flight data, pilot and copilot panels |
+| Gauge_Clock | The phone's clock |
+
+If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk node
+(`cyclic_roll_sign`, `pedal_sign`, `attitude_pitch_sign`, `attitude_roll_sign` in `scripts/helicopter.gd`).
+
+## Code layout
+
+- `scripts/flight_model.gd`: the flight physics, plain math with no scene nodes, so it ports to Unity as-is.
+- `scripts/heli_animator.gd`: samples every clip in the model and combines them (several can move one part).
+- `scripts/helicopter.gd`: maps controls and flight state onto the animations, lights and rotor blur.
+- `scripts/touch_controls.gd`: multi-touch sticks, buttons and HUD, all drawn in code.
+- `scripts/heli_camera.gd`, `scripts/world.gd`: cameras and the test range.
+
+## Building for Android
+
+1. In Godot: **Editor > Manage Export Templates > Download**, then set the Android SDK path and a
+   debug keystore under **Editor Settings > Export > Android**.
+2. **Project > Export > Android > Export Project** writes `build/AirCavalryReforged.apk`.
+   Or connect the phone with USB debugging on and press the Android button at the top right to run it.
+
+## Tests
+
+```
+godot --headless --path . --script res://tests/flight_test.gd
+godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
+```
