@@ -66,6 +66,30 @@ func _main() -> void:
 		_run(120.0)
 		fails += _check("survivors boarded again (%d of %d)" % [battle.aboard(), _alive(0)], battle.aboard() == _alive(0))
 
+	# door-gun rounds: aimed from 40 m up and 60 m back at a soldier standing in the open
+	var bullets := Bullets.new()
+	root.add_child(bullets)
+	bullets.hit_test = battle.bullet_step
+	var victim: SoldierBrain = null
+	for s in battle.soldiers:
+		if s.alive():
+			victim = s
+			break
+	if victim:
+		victim.pos = Vector3(300, 0, 300)    # out in the open, away from any cover
+		victim.state = SoldierBrain.State.GUARD
+		victim.crouched = false
+		victim.health = 100.0
+		var from := victim.pos + Vector3(0, 40, 60)
+		for k in 3:
+			var aim := (victim.pos + Vector3(0, 1.0, 0) - from).normalized()
+			bullets.fire(from, aim, Vector3.ZERO, false)
+			for j in 60:
+				bullets.step(DT)
+		fails += _check("door-gun rounds hit a soldier (health %d)" % victim.health, victim.health < 100.0)
+		var wall_hit := battle.bullet_step(Vector3(0, 0.5, -20), Vector3(0, 0.5, -400))
+		fails += _check("rounds stop on cover along the field", wall_hit)
+
 	print("FAILURES: ", fails)
 	quit(1 if fails > 0 else 0)
 

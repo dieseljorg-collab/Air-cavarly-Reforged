@@ -249,6 +249,36 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 		_spawn_tracer(from, to)
 
 
+## One step of a door-gun round, from `a` to `b`. Hits the first soldier on the ground whose body
+## the step passes through (a 0.35 m thick column, lower when crouched), puts the heads down of
+## anyone it passes close to, and stops on walls, crates and buildings. Returns true if it hit.
+func bullet_step(a: Vector3, b: Vector3) -> bool:
+	var stop := false
+	for box in obstacles:
+		if CombatMath.segment_hits_box(a, b, box):
+			stop = true
+			break
+	var seg := b - a
+	var len2 := seg.length_squared()
+	if len2 < 1e-6:
+		return stop
+	for s in soldiers:
+		if not s.alive() or not s.on_ground():
+			continue
+		var top := CombatMath.EYE_CROUCHED + 0.15 if s.crouched else CombatMath.EYE_STANDING + 0.15
+		# closest point of the step to the soldier's centre line
+		var c := s.pos + Vector3(0, top * 0.5, 0)
+		var t := clampf((c - a).dot(seg) / len2, 0.0, 1.0)
+		var p := a + seg * t
+		var flat := Vector2(p.x - s.pos.x, p.z - s.pos.z).length()
+		if flat < 0.35 and p.y > s.pos.y and p.y < s.pos.y + top:
+			s.on_shot_at(heli.global_position, true, _rng.randf_range(45.0, 70.0))
+			return true
+		if flat < 3.0 and p.y < s.pos.y + top + 2.0:
+			s.suppression = minf(1.0, s.suppression + 0.08)
+	return stop
+
+
 func order(team: int) -> String:
 	return _order[team]
 
