@@ -1,0 +1,26 @@
+# Sound sources and licence
+
+Every sound in this folder is original and was synthesised from scratch by
+`tools/audio/make_sounds.py` (filtered noise, tones and impulse trains in numpy). No recordings
+from other people are used. They are released under **CC0 1.0** (public domain dedication):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The radio voice lines (`radio_*.ogg`) were spoken by **espeak-ng** 1.51 and then band-passed,
+overdriven and given squelch by the same script. espeak-ng is GPL-3.0 software; its licence
+covers the program, not the speech it outputs, so the lines are CC0 too.
+
+| File | What it is | Source | Licence |
+| --- | --- | --- | --- |
+| rotor_loop | Main rotor blade slap, 16 Hz, 2 s loop | synthesised | CC0 |
+| turbine_loop | T700 turbine whine and exhaust roar, 2 s loop | synthesised | CC0 |
+| turbine_start | Starter, light-off and spool-up, 9 s | synthesised | CC0 |
+| wind_loop | Airflow, 4 s loop | synthesised | CC0 |
+| minigun_loop, minigun_spinup, minigun_spindown | M134 at 3000 rpm and its motor | synthesised | CC0 |
+| rifle_0..2, mg_shot, sniper_shot | Small-arms shots with outdoor tail | synthesised | CC0 |
+| rpg_launch, explosion_0..1 | RPG launch, blasts | synthesised | CC0 |
+| hit_metal_0..2, bullet_crack | Rounds hitting the airframe, rounds passing close | synthesised | CC0 |
+| caution_chime, warning_loop, hit_alarm | Cockpit caution and warning tones | synthesised | CC0 |
+| radio_* | Squad and crew radio calls | espeak-ng + radio filter | CC0 |
+
+To swap in real recordings later, drop an .ogg with the same name in this folder (and add a row
+here with its source and licence). GameAudio picks up whatever is in the folder by name.

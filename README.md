@@ -96,6 +96,7 @@ godot --headless --path . --script res://tests/anim_test.gd [-- res://models/bla
 godot --headless --path . --script res://tests/gun_test.gd
 godot --headless --path . --script res://tests/damage_test.gd
 godot --headless --path . --script res://tests/terrain_test.gd
+godot --headless --path . --script res://tests/audio_test.gd
 ```
 
 ## The map
@@ -212,3 +213,15 @@ flashes red on each hit. Critical and burning zones trail smoke. RESET repairs a
 - `scripts/ai/enemy_anti_air.gd`: who shoots at the aircraft, when, and with what aim (plain logic).
   `scripts/ai/air_defense.gd` puts those rounds into the scene.
 - `scripts/damage/damage_hud.gd`, `scripts/damage/damage_fx.gd`: the caution panel and diagram, the smoke and sparks.
+
+## Sound
+
+`scripts/audio/game_audio.gd` (GameAudio) plays everything: rotor slap pitched to rotor RPM and
+heavier with collective and speed, turbine start and whine following engine spool and power,
+wind from inside the cabin, the door guns' spin-up, 3000 rpm fire and wind-down, small arms
+(rifle, MG, sniper), RPG launches and explosions with the speed-of-sound delay over distance,
+rounds hitting the airframe, caution chimes and a warning tone for new red warnings, and radio
+calls from the squad and crew. It only listens to signals and state, so gameplay code never
+calls it. Buses: Aircraft, Weapons, Battle (compressed), Radio.
+
+All sounds are made by `tools/audio/make_sounds.py` and are CC0; see `audio/LICENSE.md`.
