@@ -7,6 +7,10 @@ extends Node3D
 ## DROP button (or B): landed with troops aboard, opens the cabin doors and the squad gets
 ## out both sides, regroups beside the aircraft and moves on the enemy. Landed with the cabin
 ## empty, it calls the squad back aboard.
+##
+## Besides the default position at `enemy_position` there can be more (`sites`, set before
+## setup()): fighters among village compounds or on a sandbagged hilltop. A drop sends the squad
+## at the nearest one within `objective_max_walk` that still has enemies.
 
 const SQUAD_SIZE := 8
 const PICKUP_RANGE := 400.0          # metres: soldiers this close run back when you press PICK UP
@@ -17,9 +21,19 @@ const ROPE_ANCHORS := [Vector3(-1.45, 1.95, 0.0), Vector3(1.45, 1.95, 0.0)]   # 
 const AID_STATION_RADIUS := 20.0     # landing this close to the pad treats the wounded aboard
 const ENEMY_COUNT := 6
 const SQUAD_NAMES := ["Lead", "Alpha 2", "Alpha 3", "Alpha 4", "Bravo 1", "Bravo 2", "Bravo 3", "Bravo 4"]
+## The squad's weapons by seat: two machine gunners, an RPG gunner, a marksman and a medic.
+const SQUAD_ROLES := ["rifleman", "machine_gunner", "rifleman", "medic", "rifleman", "rpg", "sniper", "machine_gunner"]
+## The defenders of the default position.
+const ENEMY_ROLES := ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper"]
+const ACTIVE_RADIUS := 500.0         # obstacles this close to the aircraft or a friendly count for sight
+
 ## Where the enemy position is, and how far the squad will walk to it from a drop.
 @export var enemy_position := Vector3(10, 0, -150)
 @export var objective_max_walk := 600.0
+## More enemy positions: [{name, center: Vector2, kind: "village"|"outpost", roles: [..]}].
+var sites: Array = []
+## Walls and buildings of the world (villages, the base) that block sight and movement.
+var world_obstacles: Array[AABB] = []
 
 ## Cabin seats in the model's frame: two rows facing out to the doors (floor at y 0.63).
 const SEATS := [
@@ -31,7 +45,8 @@ const SEATS := [
 
 var heli: Helicopter
 var controls: TouchControls
-var obstacles: Array[AABB] = []
+var obstacles: Array[AABB] = []      # the ones near the action (see ACTIVE_RADIUS)
+var all_obstacles: Array[AABB] = []
 var soldiers: Array[SoldierBrain] = []
 var nodes := {}                      # brain id -> Soldier
 
@@ -54,6 +69,13 @@ var _boarding := false
 var _time := 0.0
 var _secured_said := false
 var _rng := RandomNumberGenerator.new()
+var _site_names: Array[String] = []  # per site; site 0 is enemy_position
+var _site_pos: Array[Vector3] = []
+var _site_of := {}                   # enemy brain id -> site index
+var _site := 0                       # the site the squad is going for
+var _active_t := 0.0
+var _blasts: Array = []              # [node, t]
+var _cover_batch: MeshBatch
 var _label: Label
 var _tracers: Array = []             # [node, from, to, t]
 var _tracer_mesh: BoxMesh
@@ -64,12 +86,32 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 	heli = h
 	controls = c
 	_rng.seed = 1234
+	enemy_position.y = ground_y(enemy_position)
+	_site_names.append("Objective")
+	_site_pos.append(enemy_position)
+	for st in sites:
+		var sc: Vector2 = st["center"]
+		_site_names.append(st["name"])
+		_site_pos.append(Vector3(sc.x, CombatMath.ground_y(sc.x, sc.y), sc.y))
 	_scan_buildings(scan_root)
+	obstacles.append_array(world_obstacles)
 	_build_enemy_position()
 	_build_field_cover()
+	for i in sites.size():
+		if sites[i]["kind"] == "village":
+			_build_village_nests(_site_pos[i + 1])
 	_cover = CombatMath.cover_spots(obstacles)
+	all_obstacles = obstacles.duplicate()
+	if _cover_batch:
+		var cover_mesh := MeshInstance3D.new()
+		cover_mesh.name = "Cover"
+		cover_mesh.mesh = _cover_batch.commit(MeshBatch.vertex_color_material())
+		add_child(cover_mesh)
 	_spawn_squad()
 	_spawn_enemies()
+	for i in sites.size():
+		_spawn_site(i + 1, sites[i])
+	_update_active()
 	if controls:
 		controls.action.connect(_on_action)
 	if ui_layer:
@@ -98,6 +140,19 @@ func _scan_buildings(root: Node) -> void:
 			var s: Vector3 = (mi.mesh as BoxMesh).size
 			if s.y > 1.0:
 				obstacles.append(AABB(mi.position - s * 0.5, s))
+
+
+## Sandbag nests at the edge of a village, facing the way an attack would come from (the base).
+func _build_village_nests(c: Vector3) -> void:
+	var sand := _mat(Color(0.52, 0.45, 0.3))
+	var toward := Vector3(-c.x, 0, -c.z).normalized()
+	var side := toward.cross(Vector3.UP)
+	for k in [-1.0, 0.0, 1.0]:
+		var p: Vector3 = c + toward * 55.0 + side * k * 22.0
+		var along := absf(toward.x) < absf(toward.z)
+		var size := Vector3(5.0, 1.1, 0.9) if along else Vector3(0.9, 1.1, 5.0)
+		p = CombatMath.push_out(Vector3(p.x, ground_y(p), p.z), obstacles, 3.0)
+		_obstacle(p, size, sand)
 
 
 func _build_enemy_position() -> void:
@@ -131,6 +186,7 @@ func _build_field_cover() -> void:
 		var p := start.lerp(end, t) + Vector3(_rng.randf_range(-35, 35), 0, _rng.randf_range(-6, 6))
 		if Vector2(p.x, p.z).length() < 22.0:
 			continue
+		p.y = ground_y(p)
 		var wide := _rng.randf() < 0.6
 		var size := Vector3(_rng.randf_range(3.0, 6.0), 1.1, 0.9) if wide else Vector3(1.5, 1.2, 1.5)
 		if wide and _rng.randf() < 0.3:
@@ -138,15 +194,19 @@ func _build_field_cover() -> void:
 		_obstacle(p, size, stone if wide else wood)
 
 
+## A box standing on the ground at foot's x/z (y is taken from the ground; on a slope it is sunk
+## in at the low side so it never floats).
 func _obstacle(foot: Vector3, size: Vector3, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = foot + Vector3(0, size.y * 0.5, 0)
-	add_child(mi)
-	obstacles.append(AABB(Vector3(foot.x - size.x * 0.5, 0, foot.z - size.z * 0.5), size))
+	var g := ground_y(foot)
+	for c in [Vector3(-0.5, 0, -0.5), Vector3(0.5, 0, -0.5), Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5)]:
+		g = minf(g, ground_y(foot + c * size))
+	var sunk := ground_y(foot) - g
+	var s := Vector3(size.x, size.y + sunk, size.z)
+	# all the cover is one mesh (one draw call)
+	if _cover_batch == null:
+		_cover_batch = MeshBatch.new()
+	_cover_batch.box(Vector3(foot.x, g, foot.z), s, (mat as StandardMaterial3D).albedo_color)
+	obstacles.append(AABB(Vector3(foot.x - size.x * 0.5, g, foot.z - size.z * 0.5), s))
 
 
 func _mat(c: Color) -> StandardMaterial3D:
@@ -159,6 +219,7 @@ func _spawn_squad() -> void:
 	for i in SQUAD_SIZE:
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, Vector3.ZERO)
 		b.callsign = SQUAD_NAMES[i]
+		b.set_role(SQUAD_ROLES[i])
 		b.slot = i
 		b.is_leader = i == 0
 		b.set_riding()
@@ -171,12 +232,40 @@ func _spawn_enemies() -> void:
 	var posts := [Vector3(-14, 0, 4.6), Vector3(-5, 0, 6.6), Vector3(-1, 0, 6.6), Vector3(6, 0, 5.6),
 		Vector3(10, 0, 5.6), Vector3(16.5, 0, 2), Vector3(-12, 0, -4), Vector3(8, 0, -7.5)]
 	for i in ENEMY_COUNT:
-		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, e + posts[i % posts.size()])
+		var at: Vector3 = e + posts[i % posts.size()]
+		at.y = ground_y(at)
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, at)
 		b.callsign = "Enemy %d" % (i + 1)
+		b.set_role(ENEMY_ROLES[i % ENEMY_ROLES.size()])
+		_site_of[b.id] = 0
 		b.slot = i
 		b.state = SoldierBrain.State.GUARD
 		b.guard_facing = PI + _rng.randf_range(-0.6, 0.6)    # looking south, towards the pad
 		b.facing = b.guard_facing
+		_add(b)
+
+
+## Fighters at a village or outpost: spread among the walls, looking towards the base.
+func _spawn_site(index: int, st: Dictionary) -> void:
+	var c := _site_pos[index]
+	var roles: Array = st["roles"]
+	var spread := 30.0 if st["kind"] == "village" else 12.0
+	for i in roles.size():
+		var a := _rng.randf() * TAU
+		var p := c + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(spread * 0.3, spread)
+		p.y = ground_y(p)
+		p = CombatMath.push_out(p, obstacles, 0.8)
+		p = CombatMath.push_out(p, obstacles, 0.8)
+		p.y = ground_y(p)
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, p)
+		b.callsign = "%s %d" % [st["name"], i + 1]
+		b.set_role(roles[i])
+		b.slot = i
+		b.state = SoldierBrain.State.GUARD
+		var to_base := -p
+		b.guard_facing = atan2(-to_base.x, -to_base.z) + _rng.randf_range(-0.8, 0.8)
+		b.facing = b.guard_facing
+		_site_of[b.id] = index
 		_add(b)
 
 
@@ -188,6 +277,31 @@ func _add(b: SoldierBrain) -> void:
 
 
 # --- the world interface the brains use ------------------------------------------------
+func ground_y(p: Vector3) -> float:
+	return CombatMath.ground_y(p.x, p.z)
+
+
+## The nearest wounded teammate lying within `radius` that nobody is carrying or treating.
+func wounded_near(b: SoldierBrain, radius: float) -> SoldierBrain:
+	var best: SoldierBrain = null
+	var best_d := radius
+	for s in soldiers:
+		if s.team != b.team or s.state != SoldierBrain.State.WOUNDED or s.carried_by != null:
+			continue
+		var taken := false
+		for m in soldiers:
+			if m != b and m.patient == s:
+				taken = true
+				break
+		if taken:
+			continue
+		var d := b.pos.distance_to(s.pos)
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
+
+
 func enemies_of(team: int) -> Array:
 	var out := []
 	for s in soldiers:
@@ -215,7 +329,11 @@ func contacts(team: int) -> Dictionary:
 func find_cover(b: SoldierBrain, threat: Vector3, max_travel: float, closer: bool) -> Variant:
 	var best := -1
 	var best_score := INF
+	var reach := (max_travel + 1.0) * (max_travel + 1.0)
 	for i in _cover.size():
+		var cp := _cover[i]
+		if (cp.x - b.pos.x) * (cp.x - b.pos.x) + (cp.z - b.pos.z) * (cp.z - b.pos.z) > reach:
+			continue
 		if _cover_claims.has(i) and _cover_claims[i] != b.id:
 			continue
 		var s := CombatMath.score_cover(_cover[i], b.pos, threat, obstacles, max_travel, closer)
@@ -242,21 +360,117 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var expo := CombatMath.exposure(eye, target.pos, target.crouched, obstacles)
 	if target.crouched and not target.has_cover and not target.moving:
 		expo *= 0.5      # down low in the open: a small target, though not a hidden one
-	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, shooter.skill)
+	var skill := shooter.skill * float(shooter.stat("skill"))
+	var dmg: Array = shooter.stat("damage")
+	var blast := float(shooter.stat("blast"))
+	var sup := float(shooter.stat("suppress"))
+	if blast > 0.0:
+		_fire_rocket(shooter, target, eye, dist, maxf(expo, 0.6), skill, blast)
+		return
+	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, float(shooter.stat("falloff")))
 	var hit := _rng.randf() < p
-	target.on_shot_at(shooter.pos, hit, _rng.randf_range(30.0, 45.0))
+	target.on_shot_at(shooter.pos, hit, _rng.randf_range(dmg[0], dmg[1]))
+	target.suppression = minf(1.0, target.suppression + sup)
 	# the shooter gives away where they are
 	report_contact(target.team, shooter)
 	# rounds landing close keep the target's buddies' heads down too
 	for s in soldiers:
 		if s != target and s.team == target.team and s.alive() and s.on_ground() and s.pos.distance_to(target.pos) < 3.0:
-			s.suppression = minf(1.0, s.suppression + 0.05)
-	if (shooter.id + int(_time * 10.0)) % 2 == 0:
+			s.suppression = minf(1.0, s.suppression + sup)
+	if (shooter.id + int(_time * 10.0)) % 2 == 0 or shooter.role == "sniper":
 		var to := target.pos + Vector3(0, CombatMath.CHEST_CROUCHED if target.crouched else CombatMath.CHEST_STANDING, 0)
 		if not hit:
 			to += Vector3(_rng.randf_range(-1.5, 1.5), _rng.randf_range(-0.6, 1.0), _rng.randf_range(-1.5, 1.5))
 		var from := shooter.pos + Basis(Vector3.UP, shooter.facing) * Vector3(0.14, 0.0, -0.9) + Vector3(0, eye.y - shooter.pos.y - 0.15, 0)
 		_spawn_tracer(from, to)
+
+
+## An RPG: lands near the target (closer the better the shot), and the blast hurts and
+## suppresses everyone close to the impact, behind low cover or not.
+func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dist: float, expo: float, skill: float, radius: float) -> void:
+	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, float(shooter.stat("falloff")))
+	var miss := 0.6 if _rng.randf() < p * 1.5 else _rng.randf_range(3.0, 4.0 + dist * 0.06)
+	var a := _rng.randf() * TAU
+	var impact := target.pos + Vector3(cos(a), 0, sin(a)) * miss
+	impact.y = ground_y(impact)
+	report_contact(target.team, shooter)
+	var dmg: Array = shooter.stat("damage")
+	var full := _rng.randf_range(dmg[0], dmg[1])
+	blast_at(impact, radius, full, shooter.pos)
+	_spawn_tracer(eye + Basis(Vector3.UP, shooter.facing) * Vector3(0.14, 0.0, -0.9), impact + Vector3(0, 0.5, 0))
+
+
+## An explosion at `at`: damage falls off to nothing at `radius`; `from` is where it came from.
+func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
+	for s in soldiers:
+		if s.is_dead() or not s.on_ground():
+			continue
+		var d := s.pos.distance_to(at)
+		if d < radius * 1.8:
+			s.suppression = minf(1.0, s.suppression + 0.6 * (1.0 - d / (radius * 1.8)))
+		if d < radius:
+			var k := 1.0 - d / radius
+			s.on_shot_at(from, k > 0.15, damage * k * k)
+	_spawn_blast(at)
+
+
+func _spawn_blast(at: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 10
+	sm.rings = 5
+	mi.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.7, 0.3, 0.9)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = at + Vector3(0, 0.8, 0)
+	_blasts.append([mi, 0.0])
+
+
+func _update_blasts(dt: float) -> void:
+	var i := 0
+	while i < _blasts.size():
+		var bl: Array = _blasts[i]
+		bl[1] = float(bl[1]) + dt
+		var t: float = bl[1]
+		var mi: MeshInstance3D = bl[0]
+		if t > 1.6:
+			mi.queue_free()
+			_blasts.remove_at(i)
+			continue
+		var m := mi.material_override as StandardMaterial3D
+		mi.scale = Vector3.ONE * (1.0 + t * 4.0)
+		# fireball, then grey dust
+		var fire := clampf(1.0 - t / 0.25, 0.0, 1.0)
+		m.albedo_color = Color(0.45, 0.42, 0.38).lerp(Color(1.0, 0.7, 0.3), fire)
+		m.albedo_color.a = 0.85 * (1.0 - t / 1.6)
+		mi.position.y += dt * 1.5
+		i += 1
+
+
+## The obstacles that matter right now: near the aircraft or any friendly on the ground.
+## Keeps line-of-sight checks cheap with whole villages on the map.
+func _update_active() -> void:
+	var centres: Array[Vector3] = []
+	if heli:
+		centres.append(heli.global_position if heli.is_inside_tree() else heli.position)
+	for s in soldiers:
+		if s.team == SoldierBrain.FRIENDLY and s.on_ground() and not s.is_dead():
+			centres.append(s.pos)
+	var r2 := ACTIVE_RADIUS * ACTIVE_RADIUS
+	obstacles.clear()
+	for box in all_obstacles:
+		var c := box.get_center()
+		for p in centres:
+			if (c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) < r2:
+				obstacles.append(box)
+				break
 
 
 ## One step of a door-gun round, from `a` to `b`. Hits the first soldier on the ground whose body
@@ -306,13 +520,17 @@ func formation_anchor(b: SoldierBrain) -> Vector3:
 		var k := _rank(b)
 		var side := -1.0 if k % 2 == 1 else 1.0
 		var rank := float((k + 1) / 2)
-		return lead.pos - f * rank * 3.5 + right * side * rank * 3.5
+		var q := lead.pos - f * rank * 3.5 + right * side * rank * 3.5
+		q.y = ground_y(q)
+		return q
 	# regroup: a ring around the rally point, leader in the middle
 	if b == lead:
 		return _rally
 	var k2 := _rank(b)
 	var a := TAU * float(k2) / float(maxi(1, _alive_on_ground(b.team) - 1))
-	return _rally + Vector3(sin(a), 0, cos(a)) * 4.0
+	var p := _rally + Vector3(sin(a), 0, cos(a)) * 4.0
+	p.y = ground_y(p)
+	return p
 
 
 func leader(team: int) -> SoldierBrain:
@@ -357,7 +575,7 @@ func team_size(team: int) -> int:
 func door_point(b: SoldierBrain) -> Vector3:
 	var side := -1.0 if b.slot % 2 == 0 else 1.0
 	var p := heli.global_transform * Vector3(side * 2.2, 0, 0.0)
-	p.y = 0.0
+	p.y = ground_y(p)
 	return p
 
 
@@ -574,7 +792,7 @@ func _start_dismount() -> void:
 			x * Vector3(side * 1.3, 0.63, z),
 			x * Vector3(side * 2.3, 0.0, z + 0.3),
 		]
-		path[2].y = 0.0
+		path[2].y = ground_y(path[2])
 		var k: int = per_side[0 if side < 0 else 1]
 		per_side[0 if side < 0 else 1] = k + 1
 		s.pos = x * seat
@@ -584,28 +802,65 @@ func _start_dismount() -> void:
 
 ## Rally beside the aircraft (on the ground below it), towards the objective if one is in reach.
 func _set_rally() -> void:
-	_has_objective = heli.global_position.distance_to(enemy_position) < objective_max_walk and _enemies_left() > 0
-	_objective = enemy_position + Vector3(0, 0, 30)
+	_pick_site(heli.global_position)
+	var target_pos := _site_pos[_site]
+	_has_objective = heli.global_position.distance_to(target_pos) < objective_max_walk and _enemies_left() > 0
+	# stop short of the position, on the side we come from
+	var from := heli.global_position - target_pos
+	from.y = 0.0
+	_objective = target_pos + (from.normalized() * 30.0 if from.length() > 1.0 else Vector3(0, 0, 30))
+	if _site == 0:
+		_objective = enemy_position + Vector3(0, 0, 30)
+	_objective.y = ground_y(_objective)
 	var away := heli.global_transform.basis.x
 	if _has_objective:
-		var d := enemy_position - heli.global_position
+		var d := target_pos - heli.global_position
 		d.y = 0
 		away = d.normalized()
 	away.y = 0
 	_rally = heli.global_position + away.normalized() * 14.0
-	_rally.y = 0.0
+	_rally.y = ground_y(_rally)
 	_rally = CombatMath.push_out(_rally, obstacles, 1.0)
 	_order[SoldierBrain.FRIENDLY] = "regroup"
 	_regroup_time = 0.0
 	_secured_said = false
 
 
-func _enemies_left() -> int:
+## Enemies still fighting at the site the squad is going for (or at `site`).
+func _enemies_left(site := -1) -> int:
+	if site < 0:
+		site = _site
 	var n := 0
 	for s in soldiers:
-		if s.team == SoldierBrain.ENEMY and s.alive():
+		if s.team == SoldierBrain.ENEMY and s.alive() and _site_of.get(s.id, 0) == site:
 			n += 1
 	return n
+
+
+## Go for the nearest position (to `from`) that still has enemies; the default one if none do.
+func _pick_site(from: Vector3) -> void:
+	var best := -1
+	var best_d := INF
+	for i in _site_pos.size():
+		if _enemies_left(i) == 0:
+			continue
+		var d := from.distance_to(_site_pos[i])
+		if d < best_d:
+			best_d = d
+			best = i
+	_site = best if best >= 0 else 0
+
+
+func site_name(i: int) -> String:
+	return _site_names[i]
+
+
+func site_count() -> int:
+	return _site_pos.size()
+
+
+func site_position(i: int) -> Vector3:
+	return _site_pos[i]
 
 
 # --- frame update ------------------------------------------------------------------------
@@ -613,6 +868,10 @@ func _physics_process(dt: float) -> void:
 	if heli == null:
 		return
 	_time += dt
+	_active_t -= dt
+	if _active_t <= 0.0:
+		_active_t = 1.0
+		_update_active()
 	if _drop_pending and heli.cabin_doors_open() > 0.85:
 		_drop_pending = false
 		_start_dismount()
@@ -694,21 +953,21 @@ func _update_orders(dt: float) -> void:
 		if lead and lead.pos.distance_to(_objective) < 4.0 and contacts(f).is_empty():
 			# reached the objective with nobody around: hold there, or push on if enemies are left
 			if _enemies_left() > 0:
-				_objective = enemy_position
-				if lead.pos.distance_to(enemy_position) < 6.0:
-					_hold(enemy_position)
+				_objective = _site_pos[_site]
+				if lead.pos.distance_to(_site_pos[_site]) < 6.0:
+					_hold(_site_pos[_site])
 			else:
 				_hold(lead.pos)
 	if _enemies_left() == 0 and not _secured_said and _alive_on_ground(f) > 0:
 		_secured_said = true
-		_say("AREA SECURE: land and press DROP to pick up the squad", 5.0)
+		_say("%s SECURE: land and press PICK UP to collect the squad" % _site_names[_site].to_upper(), 5.0)
 		_hold(leader(f).pos)
 
 
 func _hold(at: Vector3) -> void:
 	_rally = at
 	_order[SoldierBrain.FRIENDLY] = "regroup"
-	_has_objective = _enemies_left() > 0 and at.distance_to(enemy_position) < objective_max_walk
+	_has_objective = _enemies_left() > 0 and at.distance_to(_site_pos[_site]) < objective_max_walk
 	_regroup_time = 0.0
 
 
@@ -726,6 +985,7 @@ func _process(dt: float) -> void:
 		else:
 			node.sync(dt, Transform3D.IDENTITY, false)
 	_update_tracers(dt)
+	_update_blasts(dt)
 	_update_label()
 
 
@@ -791,7 +1051,13 @@ func _update_label() -> void:
 		for k in states:
 			parts.append("%s %d" % [k, states[k]])
 		lines.append("       " + ", ".join(parts))
-	lines.append("ENEMY  %d left   (%d m %s)" % [_enemies_left(), int(heli.global_position.distance_to(enemy_position)), _compass(enemy_position - heli.global_position)])
+	var near := _nearest_site_with_enemies(heli.global_position)
+	if near >= 0:
+		var sp := _site_pos[near]
+		lines.append("ENEMY  %s: %d left   (%d m %s)" % [_site_names[near].to_upper(), _enemies_left(near),
+			int(Vector2(sp.x - heli.global_position.x, sp.z - heli.global_position.z).length()), _compass(sp - heli.global_position)])
+	else:
+		lines.append("ENEMY  all positions cleared")
 	if heli.is_landed() and not _boarding:
 		if fit_aboard() > 0:
 			lines.append("Press DROP TROOPS (B) to put the squad down")
@@ -805,6 +1071,19 @@ func _update_label() -> void:
 	if hurt_aboard > 0:
 		lines.append("%d wounded aboard: land on the pad to treat them" % hurt_aboard)
 	_label.text = "\n".join(lines)
+
+
+func _nearest_site_with_enemies(from: Vector3) -> int:
+	var best := -1
+	var best_d := INF
+	for i in _site_pos.size():
+		if _enemies_left(i) == 0:
+			continue
+		var d := from.distance_to(_site_pos[i])
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
 
 
 func _compass(d: Vector3) -> String:

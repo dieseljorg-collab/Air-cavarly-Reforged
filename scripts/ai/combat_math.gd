@@ -12,12 +12,22 @@ const EYE_CROUCHED := 1.0
 const CHEST_STANDING := 1.35
 const CHEST_CROUCHED := 0.8
 
+## The ground, if it is not flat: any object with height(x, z) -> float and
+## clear_line(a, b) -> bool (a Terrain). Hills then block sight and fire too.
+static var ground: Object = null
+
+
+static func ground_y(x: float, z: float) -> float:
+	return ground.height(x, z) if ground else 0.0
+
 
 ## True if the segment a -> b passes through no obstacle.
 static func has_los(a: Vector3, b: Vector3, obstacles: Array[AABB]) -> bool:
 	for box in obstacles:
 		if segment_hits_box(a, b, box):
 			return false
+	if ground and not ground.clear_line(a, b):
+		return false
 	return true
 
 
@@ -48,8 +58,9 @@ static func segment_hits_box(a: Vector3, b: Vector3, box: AABB) -> bool:
 
 ## Chance that one round from `shooter` hits a target at `dist` metres.
 ## exposure: 1 = in the open, about 0.45 = head and shoulders over cover.
-static func hit_chance(dist: float, exposure: float, shooter_moving: bool, suppression: float, skill: float) -> float:
-	var base := clampf(0.6 - dist / 250.0, 0.08, 0.6) * skill
+## `falloff`: metres over which the chance drops by 0.6 (longer for a scoped rifle).
+static func hit_chance(dist: float, exposure: float, shooter_moving: bool, suppression: float, skill: float, falloff := 250.0) -> float:
+	var base := clampf(0.6 - dist / falloff, 0.08, 0.6) * skill
 	if shooter_moving:
 		base *= 0.45
 	base *= 1.0 - 0.6 * clampf(suppression, 0.0, 1.0)
@@ -74,6 +85,7 @@ static func cover_spots(obstacles: Array[AABB]) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for box in obstacles:
 		var c := box.get_center()
+		var y := box.position.y
 		var hx := box.size.x * 0.5 + 0.7
 		var hz := box.size.z * 0.5 + 0.7
 		if box.size.y < 1.6:
@@ -82,17 +94,17 @@ static func cover_spots(obstacles: Array[AABB]) -> PackedVector3Array:
 			var nz := maxi(1, int(box.size.z / 1.5))
 			for i in nx:
 				var x := box.position.x + (i + 0.5) * box.size.x / nx
-				out.append(Vector3(x, 0, c.z - hz))
-				out.append(Vector3(x, 0, c.z + hz))
+				out.append(Vector3(x, y, c.z - hz))
+				out.append(Vector3(x, y, c.z + hz))
 			for i in nz:
 				var z := box.position.z + (i + 0.5) * box.size.z / nz
-				out.append(Vector3(c.x - hx, 0, z))
-				out.append(Vector3(c.x + hx, 0, z))
+				out.append(Vector3(c.x - hx, y, z))
+				out.append(Vector3(c.x + hx, y, z))
 		else:
 			# tall: the four corners
 			for sx in [-1.0, 1.0]:
 				for sz in [-1.0, 1.0]:
-					out.append(Vector3(c.x + sx * (hx - 0.3), 0, c.z + sz * (hz - 0.3)))
+					out.append(Vector3(c.x + sx * (hx - 0.3), y, c.z + sz * (hz - 0.3)))
 	# drop spots that land inside or against another obstacle
 	var ok := PackedVector3Array()
 	for p in out:
@@ -103,6 +115,7 @@ static func cover_spots(obstacles: Array[AABB]) -> PackedVector3Array:
 				free = false
 				break
 		if free:
+			p.y = ground_y(p.x, p.z)
 			ok.append(p)
 	return ok
 
@@ -135,7 +148,8 @@ static func score_cover(spot: Vector3, from: Vector3, threat: Vector3, obstacles
 static func push_out(p: Vector3, obstacles: Array[AABB], radius: float) -> Vector3:
 	for box in obstacles:
 		var b := box.grow(radius)
-		if p.x > b.position.x and p.x < b.end.x and p.z > b.position.z and p.z < b.end.z and b.position.y < 1.0:
+		if p.x > b.position.x and p.x < b.end.x and p.z > b.position.z and p.z < b.end.z \
+				and b.position.y < p.y + 1.0 and b.end.y > p.y + 0.3:
 			var dx_lo := p.x - b.position.x
 			var dx_hi := b.end.x - p.x
 			var dz_lo := p.z - b.position.z

@@ -82,7 +82,40 @@ godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
 godot --headless --path . --script res://tests/gun_test.gd
 godot --headless --path . --script res://tests/damage_test.gd
+godot --headless --path . --script res://tests/terrain_test.gd
 ```
+
+## The map
+
+A 6 km square valley (`scripts/world/`), built in code when the game starts (about 2 s on a PC):
+
+- **Ground**: gentle open country round the base, hills further out, a ring of rocky mountains with
+  snow on the peaks at the edge. A river winds west to east 500-900 m south of the base, with sandy
+  banks. Colours come from height, slope, the river and the built-up areas.
+- **The base (FOB)** round the helipad: HESCO walls with gates, corner towers, a hangar, tents,
+  containers, fuel bladders, two more pads. The pad is still the aid station.
+- **Villages** Qalat (east), Kotal (far north) and Darra (south, over the river): walled mud-brick
+  compounds with flat-roofed houses, market stalls, wrecks and low walls, with farmland round them.
+  Every wall and house blocks sight and fire for the infantry and stops door-gun rounds, and the
+  helicopter can land on the flat roofs.
+- **Enemy positions**: the old one 150 m north of the pad, fighters in each village (with sandbag
+  nests facing the base) and a sandbagged outpost on Hill 412 (north-east). The HUD shows the nearest
+  one with enemies left. Fly over them and they shoot at you.
+- **Landing zones** LZ FALCON, HAWK, RAVEN and EAGLE, a few hundred metres short of each position:
+  orange panels, green smoke and a name tag you can see from far off.
+- **Roads** between them, with bridges over the river; **forests** of pines and broadleaf trees,
+  bushes and rocks (none on roads, fields, the base, villages, LZs or the field north of the pad).
+- **Sky**: clouds, a lower sun with shadows, and haze that thickens with distance.
+
+Built for phones: the ground is 64 chunks with three levels of detail; trees, bushes and rocks are
+MultiMeshes in patches that switch to 8-triangle stand-ins (or disappear) with distance; each village,
+the base and the cover are one mesh each. Where things are is in `scripts/world/map_layout.gd`.
+
+- `scripts/world/terrain.gd`: the height grid (12 m) with lookup, normals and line-of-sight over hills.
+  Plain data: the flight model, the AI (`CombatMath.ground`), bullets and camera all ask it.
+- `scripts/world/terrain_view.gd`: terrain chunks, river, roads and bridges.
+- `scripts/world/vegetation.gd`, `scripts/world/settlements.gd`, `scripts/world/mesh_batch.gd`.
+- `tools/screenshots.gd`: screenshots of set spots with draw-call counts (see the file for the command).
 
 ## Infantry (the squad in the cabin)
 
@@ -110,10 +143,24 @@ next drop; land on the pad to have them treated, and they can fight again.
   share enemy positions with their team and bound forward from cover to cover.
 - `scripts/ai/combat_math.gd`: line of sight, cover spots and hit chance, plain math on boxes.
 - `scripts/ai/battlefield.gd`: spawns both sides and the cover, runs the DROP button, orders, gunfire and tracers.
-- `scripts/ai/soldier.gd`: the blocky placeholder figure that draws a brain.
+- `scripts/ai/soldier.gd`: the blocky placeholder figure that draws a brain (each role carries its own kit).
+
+**Soldier types** (`SoldierBrain.ROLES`, same for both sides):
+
+| Role | What it does |
+| --- | --- |
+| Rifleman | Short bursts, as before. |
+| Machine gunner | 100-round belt, long bursts, less accurate, keeps heads down hard; slow to reload and to move. |
+| RPG gunner | One rocket at a time, long reload; the blast hurts and pins everyone near the impact, behind cover or not. Enemy RPGs also fire at the helicopter: slow rockets, hard to lead, but they hurt. |
+| Sniper | Spots and hits out to 220 m, slow single shots. Enemy snipers fire careful single shots at the aircraft. |
+| Medic | Runs to a wounded buddy within 70 m and patches them up in about 7 s: back on their feet with half their health. |
+
+The squad has two machine gunners, an RPG gunner, a marksman, a medic and three riflemen. In open
+ground with no cover in reach they now rush forward in bounds instead of lying still.
+- `tests/terrain_test.gd`: the map (flat pads, river, roads, hills blocking sight, roofs), a drop at LZ FALCON and a fight through Qalat on uneven ground, and the medic.
 - `tests/squad_test.gd`: headless drop, firefight and pick-up. `tests/pickup_test.gd`: pickup away from the pad with wounded. `tests/fastrope_test.gd`: rope drop from a hover.
 
-Balance knobs: `ENEMY_COUNT` and `enemy_position` in battlefield.gd, `hit_chance` in combat_math.gd, and
+Balance knobs: `ENEMY_COUNT`, `ENEMY_ROLES`, `SQUAD_ROLES` and `enemy_position` in battlefield.gd, `SITES` in map_layout.gd, `ROLES` in soldier_brain.gd, `hit_chance` in combat_math.gd, and
 `skill` in soldier_brain.gd.
 
 ## Damage: where you get hit matters
