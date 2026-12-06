@@ -42,6 +42,15 @@ func _process(dt: float) -> void:
 	if target == null:
 		return
 	var d := controls.take_look_delta() if controls else Vector2.ZERO
+	if target.guns and target.guns.station != "":
+		# at a door gun: swipes aim the gun and the view looks down its barrels
+		target.guns.aim(d)
+		global_transform = target.guns.eye_transform()
+		fov = 70.0
+		near = 0.05
+		return
+	fov = 60.0 if mode == Mode.CHASE else 85.0
+	near = 0.25 if mode == Mode.CHASE else 0.05
 	var sens := 0.005
 	_yaw -= d.x * sens
 	_pitch = clampf(_pitch - d.y * sens, -1.2, 0.9)
