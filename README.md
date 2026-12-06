@@ -81,6 +81,7 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
 godot --headless --path . --script res://tests/gun_test.gd
+godot --headless --path . --script res://tests/damage_test.gd
 ```
 
 ## Infantry (the squad in the cabin)
@@ -114,3 +115,40 @@ next drop; land on the pad to have them treated, and they can fight again.
 
 Balance knobs: `ENEMY_COUNT` and `enemy_position` in battlefield.gd, `hit_chance` in combat_math.gd, and
 `skill` in soldier_brain.gd.
+
+## Damage: where you get hit matters
+
+The enemy riflemen shoot at the helicopter: when it is in the air within about 380 m, or sitting on the
+ground within 110 m, and they can see it (a rifleman fighting the squad close by keeps at that instead).
+They aim ahead of a moving aircraft but usually not far enough, so flying fast and low is safer than hovering.
+
+Every round is traced through the aircraft's **hit zones**, and what it hits decides what happens:
+
+| Zone | Effect |
+| --- | --- |
+| Fuselage, tail fin | Thin skin: minor, most of the round carries on to whatever is behind it. Only shot to pieces does it matter. |
+| Pilot, copilot | Wounded: the controls shake and respond less. Killed: the other pilot takes over after 2.5 s (controls frozen meanwhile). Both killed: the stick slumps and it crashes. |
+| No 1, No 2 engine | Each gives half the power; critical gives less; out gives none. Can catch fire and burn out. One engine out: the rotor droops if you pull more than about hover collective, so land with forward speed. |
+| Main transmission | Below 60 % it leaks oil: about 30 s of flight before it seizes and the rotor stops. Land before the timer runs out. |
+| Main rotor (blades fill ~9 % of the disc), rotor head | Less lift and the airframe shakes; destroyed means no lift. |
+| Tail rotor, tail boom | Less pedal authority. Gone (or the boom's drive shaft cut): the main rotor torque spins the nose right. Keep speed up, the fin holds it straight, or chop the power and autorotate. |
+| Fuel cells | Hits may leak (self-sealing, so often not); empty tanks stop the engines. |
+| Cabin | A round through the cabin may hit one of the troops riding in it. |
+
+With the power gone the rotor now **autorotates**: lower the collective, let it sink with some forward speed
+to keep the rotor turning, and flare and raise the lever just before the ground.
+
+The HUD shows a caution panel at the top (amber caution, flashing red warning), a top-down damage diagram
+on the left coloured green, yellow, orange, red by zone, the fuel state and who is flying, and the screen edge
+flashes red on each hit. Critical and burning zones trail smoke. RESET repairs and refuels.
+
+- `data/damage/blackhawk.json`: the hit zones: boxes and discs in the model's frame, hit points, armour,
+  how much of a round passes through, and each system's numbers. **Another helicopter gets damage by writing
+  its own file** and pointing `damage_definition` on its Helicopter at it.
+- `scripts/damage/heli_damage_model.gd`: traces rounds through the zones and turns damage into effects on the
+  flight model, warnings and events. Plain logic with no scene nodes (ports to Unity with the JSON as is).
+- `scripts/flight_model.gd`: has damage hooks (`power_available`, `rotor_thrust_scale`, `yaw_authority`,
+  `tail_rotor_lost`, `control_authority`, `control_noise`, `rotor_brake`) and engine-out rotor RPM.
+- `scripts/ai/enemy_anti_air.gd`: who shoots at the aircraft, when, and with what aim (plain logic).
+  `scripts/ai/air_defense.gd` puts those rounds into the scene.
+- `scripts/damage/damage_hud.gd`, `scripts/damage/damage_fx.gd`: the caution panel and diagram, the smoke and sparks.

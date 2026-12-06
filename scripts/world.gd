@@ -45,7 +45,35 @@ func _ready() -> void:
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
+
+	# enemies shoot back at the aircraft; where they hit decides the damage
+	var air_defense := AirDefense.new()
+	air_defense.name = "AirDefense"
+	add_child(air_defense)
+	air_defense.setup(heli, battle)
+	var dmg_hud := DamageHud.new()
+	dmg_hud.heli = heli
+	layer.add_child(dmg_hud)
+	layer.move_child(dmg_hud, 0)              # under the buttons
+	heli.damage_event.connect(func(e: Dictionary) -> void:
+		if e["type"] == "passenger_hit":
+			_hit_passenger(battle, heli))
 	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
+
+
+## A round through the cabin hits one of the troops riding in it.
+func _hit_passenger(battle: Battlefield, heli: Helicopter) -> void:
+	var riding := []
+	for s in battle.soldiers:
+		if s.team == SoldierBrain.FRIENDLY and s.state == SoldierBrain.State.RIDING:
+			riding.append(s)
+	if riding.is_empty():
+		return
+	var s: SoldierBrain = riding[randi() % riding.size()]
+	s.on_shot_at(heli.global_position, true, randf_range(40.0, 80.0))
+	if not s.alive():
+		s.pos = Vector3(heli.global_position.x, 0.0, heli.global_position.z)   # falls out of the aircraft
+		heli.controls.show_message("%s HIT IN THE CABIN" % s.callsign.to_upper(), 2.0)
 
 
 func _environment() -> void:

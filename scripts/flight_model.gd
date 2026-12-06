@@ -40,6 +40,18 @@ var on_ground := true
 var crashed := false
 var crash_reason := ""
 
+# Damage hooks, written every step by HeliDamageModel (or anything else). Undamaged values are
+# the defaults, so the flight model flies exactly as before without a damage model.
+var power_available := 1.0           # fraction of full engine power (0 = both engines out)
+var rotor_thrust_scale := 1.0        # main rotor lift (damaged blades lift less)
+var rotor_brake := 0.0               # extra rotor RPM loss per second (seized transmission)
+var yaw_authority := 1.0             # tail rotor effectiveness, scales the pedals
+var tail_rotor_lost := false         # nothing opposes the main rotor torque: the nose swings right
+var torque_yaw_rate := 2.2           # rad/s of yaw at full power with the tail rotor gone
+var control_authority := 1.0         # pitch and roll response (wounded pilot, hydraulics)
+var control_noise := 0.0             # uncommanded shaking of the attitude, 0..1
+var _noise_t := 0.0
+
 ## Height of the terrain under a world position. Replace with a real terrain query.
 var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
 
@@ -53,25 +65,49 @@ func reset(at: Vector3, heading_deg: float = 0.0) -> void:
 	crashed = false
 	crash_reason = ""
 	collective = 0.0
+	clear_damage()
+
+
+## Back to an undamaged aircraft.
+func clear_damage() -> void:
+	power_available = 1.0
+	rotor_thrust_scale = 1.0
+	rotor_brake = 0.0
+	yaw_authority = 1.0
+	tail_rotor_lost = false
+	control_authority = 1.0
+	control_noise = 0.0
 
 
 func step(dt: float) -> void:
 	if crashed:
 		return
 	# --- rotor RPM -------------------------------------------------------------------------
-	if engine_on:
-		rpm = minf(1.0, rpm + dt / spool_up_time)
-	else:
-		rpm = maxf(0.0, rpm - dt / spool_down_time)
-	var authority := clampf((rpm - 0.35) / 0.65, 0.0, 1.0)
-
 	var weight := mass * G
 	var gh: float = ground_height.call(pos)
 	var height := pos.y - gh
-	var speed := vel.length()
+	var vb0 := basis.inverse() * vel
+	var power := power_available if engine_on else 0.0
+	if power > 0.0:
+		# the engines hold full RPM while they have the power for the collective pulled; with
+		# one engine out, pulling hard droops the rotor (hover is about half collective)
+		var demand := maxf(collective * 1.1, 0.05)
+		var hold := minf(1.0, power / demand)
+		if rpm < hold:
+			rpm = minf(hold, rpm + dt / spool_up_time)
+		else:
+			rpm = maxf(hold, rpm - dt / 4.0)
+	else:
+		# unpowered: the rotor slows, faster with the lever up, and air coming up through the
+		# disc in a descent keeps it turning (autorotation: lever down, let it sink, flare)
+		rpm -= dt * (1.0 / spool_down_time + collective * 0.12)
+		if not on_ground:
+			rpm += dt * maxf(-vb0.y, 0.0) * 0.009
+	rpm = clampf(rpm - rotor_brake * dt, 0.0, 1.05)
+	var authority := clampf((rpm - 0.35) / 0.65, 0.0, 1.0)
 
 	# --- thrust ----------------------------------------------------------------------------
-	var thrust := collective * max_thrust_ratio * weight * rpm * rpm
+	var thrust := collective * max_thrust_ratio * weight * rpm * rpm * rotor_thrust_scale
 	# ground effect: up to +15 % within one rotor diameter of the ground
 	var ge := 0.15 * clampf(1.0 - height / rotor_diameter, 0.0, 1.0)
 	# translational lift: up to +12 % between about 10 and 25 kt
@@ -107,12 +143,24 @@ func step(dt: float) -> void:
 	else:
 		# rate mode: the stick sets how fast the aircraft pitches and rolls, like the real thing
 		target = Vector3(-cyclic.y * pitch_rate, -pedals * yaw_rate, -cyclic.x * roll_rate)
+	target.x *= control_authority
+	target.z *= control_authority
+	target.y *= yaw_authority
 	# coordinated turn and weathervaning once moving
 	var fwd_speed := maxf(-vb.z, 0.0)
 	var turn_blend := smoothstep(12.0, 25.0, fwd_speed)
 	target.y += -G * tan(clampf(bank, -1.2, 1.2)) / maxf(fwd_speed, 12.0) * turn_blend
 	target.y += -vb.x * 0.04 * turn_blend
 	target *= authority
+	# main rotor torque swings the nose right when the tail rotor is gone; less with the power
+	# off (autorotation) and in fast forward flight, where the tail fin keeps it straight
+	if tail_rotor_lost:
+		var torque := collective * rpm * minf(power * 2.0, 1.0)
+		target.y -= torque_yaw_rate * torque * (1.0 - 0.85 * smoothstep(15.0, 45.0, fwd_speed))
+	if control_noise > 0.0:
+		_noise_t += dt
+		var t := _noise_t
+		target += Vector3(sin(t * 2.3) + 0.5 * sin(t * 7.1), 0.6 * sin(t * 1.7 + 1.0), sin(t * 3.1 + 2.0) + 0.5 * sin(t * 6.3)) * control_noise * 0.6
 
 	if on_ground:
 		target.x = 0.0

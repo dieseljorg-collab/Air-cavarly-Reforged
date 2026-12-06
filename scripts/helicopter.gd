@@ -24,10 +24,19 @@ const DOORS := {
 ## revolutions, so 1.075 is the real UH-60's 258 rpm.
 @export var rotor_cycles_per_second := 1.075
 @export var door_open_seconds := 1.0
+## Hit zones and what they do (see HeliDamageModel). Another helicopter points at its own file.
+@export var damage_definition := "res://data/damage/blackhawk.json"
+
+## Something happened to the aircraft (see HeliDamageModel.pop_events), e.g. a passenger hit.
+signal damage_event(event: Dictionary)
+## A round hit the aircraft at `point` (world space).
+signal hit_taken(point: Vector3, zones: Array)
 
 var fm := HeliFlightModel.new()
 var anim: HeliAnimator
 var guns: DoorGuns
+var damage: HeliDamageModel
+var fx: DamageFx
 var controls: TouchControls
 var model: Node3D
 var lights_on := true
@@ -55,6 +64,9 @@ func _ready() -> void:
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	_find_effects()
+	damage = HeliDamageModel.from_file(damage_definition)
+	fx = DamageFx.new(damage)
+	model.add_child(fx)
 	fm.reset(spawn)
 	if not anim.channels.is_empty():
 		print("Black Hawk animations: ", ", ".join(PackedStringArray(anim.names())))
@@ -168,6 +180,7 @@ func _on_action(id: String) -> void:
 
 func _reset() -> void:
 	fm.reset(spawn)
+	damage.reset()
 	guns.rearm()
 	fm.engine_on = false
 	fm.rpm = 0.0
@@ -189,6 +202,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _physics_process(dt: float) -> void:
 	_read_inputs(dt)
+	if not fm.crashed:
+		damage.update(dt, fm)
+		damage.override_controls(fm, dt)
+		for e: Dictionary in damage.pop_events():
+			if controls and e["level"] >= 1:
+				controls.show_message(e["text"], 3.0 if e["level"] >= 2 else 2.0)
+			damage_event.emit(e)
 	fm.step(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
 	if fm.crashed:
@@ -321,3 +341,22 @@ func cabin_doors_open() -> float:
 ## Sitting on the ground and not sliding: troops can get in and out.
 func is_landed() -> bool:
 	return fm.on_ground and not fm.crashed and fm.vel.length() < 1.0
+
+
+# --- getting shot ---------------------------------------------------------------------------
+## Where enemies aim: the middle of the cabin, in world space.
+func aim_point() -> Vector3:
+	return global_transform * Vector3(0, 1.4, 0)
+
+
+## One round coming from `from` along `dir` (world space): works out which zones it passes
+## through and damages them. Returns {hit, point (world), zones}.
+func take_round(from: Vector3, dir: Vector3, dmg: float) -> Dictionary:
+	if fm.crashed:
+		return {"hit": false, "point": Vector3.ZERO, "zones": []}
+	var inv := global_transform.affine_inverse()
+	var r := damage.apply_round(inv * from, (inv.basis * dir).normalized(), dmg)
+	if r["hit"]:
+		r["point"] = global_transform * (r["point"] as Vector3)
+		hit_taken.emit(r["point"], r["zones"])
+	return r

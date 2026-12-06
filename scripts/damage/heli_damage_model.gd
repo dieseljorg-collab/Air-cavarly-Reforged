@@ -1,0 +1,515 @@
+class_name HeliDamageModel
+extends RefCounted
+## Where a helicopter was hit and what that does to it. Plain data and math with no scene nodes,
+## so it ports to Unity as a plain C# class (Vector3, a JSON file and a random generator).
+##
+## The aircraft is described by a JSON file of hit zones (see data/damage/blackhawk.json): boxes
+## and discs in the model's frame, each with hit points, armour, how much of a round gets through
+## to whatever is behind it, and a `system` that says what losing it does:
+##
+##   structure     airframe skin: soaks hits; only when it is shot to pieces does it matter
+##   crew          pilot or copilot: wounded shakes the controls, killed hands over or, with
+##                 nobody left, lets the aircraft fly itself into the ground
+##   engine        each gives its share of power; damaged gives less, may catch fire
+##   transmission  oil leaks below a threshold, then it runs dry and seizes: no power, rotor stops
+##   main_rotor    lift falls with damage and the airframe shakes; destroyed means no lift
+##   tail_rotor    pedal authority falls; destroyed lets the main rotor torque spin the aircraft
+##   tail_boom     takes the tail rotor drive shaft with it when destroyed
+##   fuel          hits may leak (self-sealing cells often close up); empty tanks stop the engines
+##   cabin         rounds through the cabin may hit passengers (reported as an event)
+##
+## Each step, `update()` writes the result onto a HeliFlightModel's damage hooks, and
+## `override_controls()` replaces the pilot's inputs while nobody is flying. Another helicopter
+## gets the same behaviour from its own JSON file.
+
+enum Status { OK, DAMAGED, CRITICAL, DESTROYED }
+const STATUS_NAMES := ["OK", "DAMAGED", "CRITICAL", "DESTROYED"]
+
+
+class Zone:
+	var id := ""
+	var name := ""
+	var system := ""
+	var shape := "box"
+	var center := Vector3.ZERO
+	var size := Vector3.ONE
+	var axis := Vector3.UP
+	var radius := 1.0
+	var thickness := 0.3
+	var max_hp := 100.0
+	var hp := 100.0
+	var armor := 1.0
+	var pass_through := 0.0
+	var coverage := 1.0
+	var part_of := ""
+	var params := {}
+	var on_fire := false
+
+	func fraction() -> float:
+		return clampf(hp / max_hp, 0.0, 1.0)
+
+	func status() -> int:
+		if hp <= 0.0:
+			return Status.DESTROYED
+		var f := fraction()
+		if f < 0.35:
+			return Status.CRITICAL
+		if f < 0.9:
+			return Status.DAMAGED
+		return Status.OK
+
+	func p(key: String, default: Variant) -> Variant:
+		return params.get(key, default)
+
+
+var aircraft := ""
+var zones: Array[Zone] = []
+var by_id := {}
+
+var fuel_capacity := 1100.0
+var fuel := 1100.0
+var fuel_burn := 0.13            # kg/s with the engines running
+var fuel_leak := 0.0             # kg/s through holes
+
+var flying := ""                 # id of the crew zone at the controls, "" if nobody can fly
+var takeover_left := 0.0         # >0: the other pilot is taking the controls
+var oil_time := 0.0              # seconds the transmission has been losing oil
+var seized := false
+
+var _events: Array = []          # [{text, level, type, zone}]
+var _frozen := {}                # control positions held while the controls change hands
+var _rng := RandomNumberGenerator.new()
+
+
+## Build from a dictionary in the JSON layout.
+func _init(def: Dictionary = {}, seed_value: int = 0) -> void:
+	_rng.seed = seed_value if seed_value != 0 else randi()
+	if not def.is_empty():
+		load_definition(def)
+
+
+static func from_file(path: String, seed_value: int = 0) -> HeliDamageModel:
+	var text := FileAccess.get_file_as_string(path)
+	var def: Variant = JSON.parse_string(text)
+	if typeof(def) != TYPE_DICTIONARY:
+		push_error("damage definition not readable: " + path)
+		return HeliDamageModel.new({}, seed_value)
+	return HeliDamageModel.new(def, seed_value)
+
+
+func load_definition(def: Dictionary) -> void:
+	aircraft = String(def.get("aircraft", ""))
+	fuel_capacity = float(def.get("fuel_kg", 1000.0))
+	fuel_burn = float(def.get("fuel_burn_kg_s", 0.1))
+	zones.clear()
+	by_id.clear()
+	for zd: Dictionary in def.get("zones", []):
+		var z := Zone.new()
+		z.id = String(zd["id"])
+		z.name = String(zd.get("name", z.id.to_upper()))
+		z.system = String(zd.get("system", "structure"))
+		z.shape = String(zd.get("shape", "box"))
+		z.center = _vec(zd.get("center", [0, 0, 0]))
+		z.size = _vec(zd.get("size", [1, 1, 1]))
+		z.axis = _vec(zd.get("axis", [0, 1, 0])).normalized()
+		z.radius = float(zd.get("radius", 1.0))
+		z.thickness = float(zd.get("thickness", 0.3))
+		z.max_hp = float(zd.get("hp", 100.0))
+		z.armor = float(zd.get("armor", 1.0))
+		z.pass_through = float(zd.get("pass_through", 0.0))
+		z.coverage = float(zd.get("coverage", 1.0))
+		z.part_of = String(zd.get("part_of", ""))
+		z.params = zd.get("params", {})
+		zones.append(z)
+		by_id[z.id] = z
+	reset()
+
+
+static func _vec(a: Array) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+
+## Repaired, refuelled, both pilots fit.
+func reset() -> void:
+	for z in zones:
+		z.hp = z.max_hp
+		z.on_fire = false
+	fuel = fuel_capacity
+	fuel_leak = 0.0
+	oil_time = 0.0
+	seized = false
+	takeover_left = 0.0
+	_frozen.clear()
+	_events.clear()
+	flying = ""
+	for role in ["pilot", "copilot"]:
+		var c := _crew(role)
+		if c and flying == "":
+			flying = c.id
+
+
+func zone(id: String) -> Zone:
+	return by_id.get(id)
+
+
+func status(id: String) -> int:
+	var z := zone(id)
+	return z.status() if z else Status.OK
+
+
+# --- hits ------------------------------------------------------------------------------
+## Every zone the ray from `origin` along `dir` (unit, model frame) passes through, nearest
+## first, as [zone, distance] pairs, up to `max_dist` metres.
+func trace(origin: Vector3, dir: Vector3, max_dist: float = 3000.0) -> Array:
+	var out := []
+	for z in zones:
+		var t := _ray_box(origin, dir, z.center, z.size) if z.shape == "box" else _ray_disc(origin, dir, z)
+		if t >= 0.0 and t <= max_dist:
+			out.append([z, t])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
+	return out
+
+
+## One round of `damage` along a ray in the model's frame. Works through the zones it meets
+## (skin lets part of it through to what is behind) and applies the damage.
+## Returns {hit: bool, point: Vector3 (first thing it hit), zones: [ids]}.
+func apply_round(origin: Vector3, dir: Vector3, damage: float) -> Dictionary:
+	var left := damage
+	var result := {"hit": false, "point": Vector3.ZERO, "zones": []}
+	for h: Array in trace(origin, dir):
+		var z: Zone = h[0]
+		if z.coverage < 1.0 and _rng.randf() > z.coverage:
+			continue                      # between the blades
+		if not result["hit"]:
+			result["hit"] = true
+			result["point"] = origin + dir * float(h[1])
+		var target := zone(z.part_of) if z.part_of != "" and by_id.has(z.part_of) else z
+		damage_zone(target, left * z.armor)
+		(result["zones"] as Array).append(target.id)
+		left *= z.pass_through
+		if left < 0.5:
+			break
+	return result
+
+
+## Take `amount` hit points off a zone and work out what that changes.
+func damage_zone(z: Zone, amount: float, from_fire: bool = false) -> void:
+	if z.hp <= 0.0 or amount <= 0.0:
+		return
+	var before := z.status()
+	var before_frac := z.fraction()
+	z.hp = maxf(0.0, z.hp - amount)
+	var after := z.status()
+	match z.system:
+		"engine":
+			if not from_fire and not z.on_fire and z.fraction() < 0.5 and z.hp > 0.0 \
+					and _rng.randf() < float(z.p("fire_chance", 0.0)):
+				z.on_fire = true
+				_event(z.name + " FIRE", 2, "fire", z)
+		"fuel":
+			if after == Status.DESTROYED and before != after:
+				fuel_leak += float(z.p("leak_kg_s_destroyed", 4.0))   # cells torn open
+			if not from_fire:
+				if _rng.randf() > float(z.p("self_seal_chance", 0.5)):
+					if fuel_leak <= 0.0:
+						_event("FUEL LEAK", 1, "leak", z)
+					fuel_leak += float(z.p("leak_kg_s_per_hit", 0.5))
+		"cabin":
+			if not from_fire and _rng.randf() < float(z.p("passenger_hit_chance", 0.0)):
+				_event("", 0, "passenger_hit", z)
+		"crew":
+			if after == Status.DESTROYED:
+				_event(z.name + " KILLED", 2, "crew_killed", z)
+				if flying == z.id:
+					_hand_over()
+			elif before_frac >= float(z.p("wounded_below", 0.6)) and z.fraction() < float(z.p("wounded_below", 0.6)):
+				_event(z.name + " WOUNDED", 1, "crew_wounded", z)
+			return
+	if after != before and z.system != "cabin":
+		if after == Status.DESTROYED:
+			_event(_destroyed_text(z), 2, "destroyed", z)
+		elif after == Status.CRITICAL:
+			_event(z.name + " CRITICAL", 1, "critical", z)
+		elif after == Status.DAMAGED and z.system != "structure":
+			_event(z.name + " DAMAGED", 1, "damaged", z)
+
+
+func _destroyed_text(z: Zone) -> String:
+	match z.system:
+		"engine": return z.name + " OUT"
+		"main_rotor": return "MAIN ROTOR FAILURE"
+		"tail_rotor": return "TAIL ROTOR FAILURE"
+		"tail_boom": return "TAIL ROTOR DRIVE LOST"
+		"transmission": return "TRANSMISSION SEIZED"
+		"fuel": return "FUEL CELLS DESTROYED"
+	return z.name + " DESTROYED"
+
+
+func _crew(role: String) -> Zone:
+	for z in zones:
+		if z.system == "crew" and String(z.p("role", "")) == role and z.hp > 0.0:
+			return z
+	return null
+
+
+func _hand_over() -> void:
+	var other: Zone = null
+	for z in zones:
+		if z.system == "crew" and z.hp > 0.0 and z.id != flying:
+			other = z
+			break
+	if other:
+		flying = other.id
+		takeover_left = float(other.p("takeover_s", 2.5))
+	else:
+		flying = ""
+		_event("NOBODY AT THE CONTROLS", 2, "uncontrolled", null)
+
+
+# --- per step ----------------------------------------------------------------------------
+## Run fires, leaks and the transmission, then write the damage onto the flight model.
+func update(dt: float, fm: HeliFlightModel) -> void:
+	var running := fm.engine_on and fm.power_available > 0.0
+	# fires burn their own zone until it is gone
+	for z in zones:
+		if z.on_fire:
+			damage_zone(z, float(z.p("fire_dps", 4.0)) * dt, true)
+			if z.hp <= 0.0:
+				z.on_fire = false
+	# fuel
+	var was := fuel
+	fuel = maxf(0.0, fuel - (fuel_leak + (fuel_burn if running else 0.0)) * dt)
+	if was > 0.0 and fuel <= 0.0:
+		_event("FUEL EXHAUSTED: ENGINES FLAMED OUT", 2, "fuel_out", null)
+	elif was >= fuel_capacity * 0.15 and fuel < fuel_capacity * 0.15:
+		_event("FUEL LOW", 1, "fuel_low", null)
+	# transmission running out of oil
+	var tx := _first("transmission")
+	if tx and not seized:
+		if tx.hp <= 0.0:
+			seized = true
+		elif tx.fraction() < float(tx.p("oil_leak_below", 0.6)):
+			oil_time += dt * (2.0 if fm.rpm > 0.5 else 0.3)
+			if oil_time >= float(tx.p("run_dry_s", 60.0)):
+				seized = true
+				tx.hp = 0.0
+				_event("TRANSMISSION SEIZED", 2, "destroyed", tx)
+	if takeover_left > 0.0:
+		takeover_left -= dt
+		if takeover_left <= 0.0:
+			var c := zone(flying)
+			_event((c.name if c else "COPILOT") + " HAS THE CONTROLS", 1, "takeover", c)
+	_apply(fm)
+
+
+func _apply(fm: HeliFlightModel) -> void:
+	fm.clear_damage()
+	# power from the engines
+	var power := 0.0
+	var any_engine := false
+	for z in zones:
+		if z.system != "engine":
+			continue
+		any_engine = true
+		var share := float(z.p("power_share", 0.5))
+		match z.status():
+			Status.DESTROYED: share = 0.0
+			Status.CRITICAL: share *= float(z.p("damaged_power", 0.7))
+		if z.on_fire:
+			share *= 0.8
+		power += share
+	if not any_engine:
+		power = 1.0
+	if fuel <= 0.0:
+		power = 0.0
+	var tx := _first("transmission")
+	if seized:
+		power = 0.0
+		fm.rotor_brake = float(tx.p("seized_rotor_brake", 0.35)) if tx else 0.35
+	fm.power_available = power
+
+	var noise := 0.0
+	for z in zones:
+		match z.system:
+			"main_rotor":
+				if z.part_of != "":
+					continue
+				if z.hp <= 0.0:
+					fm.rotor_thrust_scale = 0.0
+					noise += 1.0
+				else:
+					fm.rotor_thrust_scale *= lerpf(float(z.p("min_lift", 0.8)), 1.0, z.fraction())
+					noise += float(z.p("vibration", 0.3)) * (1.0 - z.fraction())
+			"tail_rotor":
+				if z.hp <= 0.0:
+					fm.tail_rotor_lost = true
+					fm.yaw_authority = 0.0
+				else:
+					fm.yaw_authority *= lerpf(float(z.p("min_authority", 0.35)), 1.0, z.fraction())
+			"tail_boom":
+				if z.hp <= 0.0:
+					fm.tail_rotor_lost = true
+					fm.yaw_authority = 0.0
+			"structure":
+				if z.hp <= 0.0 and bool(z.p("critical", true)):
+					# the airframe is coming apart
+					fm.rotor_thrust_scale *= 0.4
+					fm.control_authority *= 0.4
+					noise += 0.6
+				elif z.hp <= 0.0:
+					fm.yaw_authority *= 0.8
+	# the pilot flying
+	var pilot := zone(flying)
+	if pilot:
+		var wb := float(pilot.p("wounded_below", 0.6))
+		if pilot.fraction() < wb:
+			var hurt := 1.0 - pilot.fraction() / wb
+			fm.control_authority *= lerpf(1.0, 0.6, hurt)
+			noise += 0.35 * hurt
+	fm.control_noise = minf(noise, 1.2)
+
+
+func _first(system: String) -> Zone:
+	for z in zones:
+		if z.system == system and z.part_of == "":
+			return z
+	return null
+
+
+## Nobody's hands on the controls: while the other pilot takes over they stay where they were;
+## with nobody left, the slumped pilot lets the stick fall forward and sideways.
+func override_controls(fm: HeliFlightModel, dt: float) -> void:
+	if takeover_left > 0.0 or flying == "":
+		if _frozen.is_empty():
+			_frozen = {"collective": fm.collective, "cyclic": fm.cyclic, "pedals": fm.pedals}
+		if takeover_left > 0.0:
+			fm.collective = _frozen["collective"]
+			fm.cyclic = _frozen["cyclic"]
+			fm.pedals = _frozen["pedals"]
+			return
+		var c: Vector2 = _frozen["cyclic"]
+		_frozen["cyclic"] = c.move_toward(Vector2(0.45, 0.6), dt * 0.12)
+		_frozen["pedals"] = move_toward(float(_frozen["pedals"]), 0.35, dt * 0.1)
+		_frozen["collective"] = move_toward(float(_frozen["collective"]), 0.2, dt * 0.02)
+		fm.collective = _frozen["collective"]
+		fm.cyclic = _frozen["cyclic"]
+		fm.pedals = _frozen["pedals"]
+	else:
+		_frozen.clear()
+
+
+func can_fly() -> bool:
+	return flying != "" and takeover_left <= 0.0
+
+
+# --- readouts ----------------------------------------------------------------------------
+## New things that happened since the last call: [{text, level (0 info, 1 caution, 2 warning),
+## type, zone (id or "")}]. Types: fire, leak, passenger_hit, crew_killed, crew_wounded,
+## uncontrolled, takeover, destroyed, critical, damaged, fuel_low, fuel_out.
+func pop_events() -> Array:
+	var e := _events
+	_events = []
+	return e
+
+
+func _event(text: String, level: int, type: String, z: Zone) -> void:
+	_events.append({"text": text, "level": level, "type": type, "zone": z.id if z else ""})
+
+
+## The caution panel: what is wrong right now, as [text, level] (1 amber, 2 red).
+func warnings(fm: HeliFlightModel = null) -> Array:
+	var out := []
+	for z in zones:
+		if z.part_of != "":
+			continue
+		var s := z.status()
+		match z.system:
+			"engine":
+				if z.on_fire: out.append([z.name + " FIRE", 2])
+				if s == Status.DESTROYED: out.append([z.name + " OUT", 2])
+				elif s == Status.CRITICAL: out.append([z.name + " LOW POWER", 1])
+			"transmission":
+				if seized: out.append(["XMSN SEIZED", 2])
+				elif z.fraction() < float(z.p("oil_leak_below", 0.6)):
+					out.append(["XMSN OIL PRESS  %ds" % int(maxf(0.0, float(z.p("run_dry_s", 60.0)) - oil_time) / 2.0), 2])
+			"main_rotor":
+				if s == Status.DESTROYED: out.append(["MAIN ROTOR FAILURE", 2])
+				elif s >= Status.DAMAGED: out.append(["ROTOR DAMAGE", 1 if s == Status.DAMAGED else 2])
+			"tail_rotor":
+				if s == Status.DESTROYED: out.append(["TAIL ROTOR FAILURE", 2])
+				elif s >= Status.DAMAGED: out.append(["TAIL ROTOR DAMAGE", 1])
+			"tail_boom":
+				if s == Status.DESTROYED: out.append(["TAIL ROTOR DRIVE", 2])
+				elif s == Status.CRITICAL: out.append(["TAIL BOOM", 1])
+			"structure":
+				if s >= Status.CRITICAL: out.append([z.name, 2 if s == Status.DESTROYED else 1])
+			"crew":
+				if s == Status.DESTROYED: out.append([z.name + " KILLED", 2])
+				elif z.fraction() < float(z.p("wounded_below", 0.6)): out.append([z.name + " WOUNDED", 1])
+	if fuel_leak > 0.0 and fuel > 0.0:
+		out.append(["FUEL LEAK", 1])
+	if fuel <= 0.0:
+		out.append(["FUEL EXHAUSTED", 2])
+	elif fuel < fuel_capacity * 0.15:
+		out.append(["FUEL LOW", 2])
+	if flying == "":
+		out.append(["NO PILOT", 2])
+	if fm and not fm.on_ground and fm.rpm < 0.9 and fm.rpm > 0.0:
+		out.append(["LOW ROTOR RPM", 2])
+	return out
+
+
+## For a damage diagram: [id, name, status, fraction] of each zone with its own hit points.
+func summary() -> Array:
+	var out := []
+	for z in zones:
+		if z.part_of == "" and z.system != "cabin":
+			out.append([z.id, z.name, z.status(), z.fraction()])
+	return out
+
+
+# --- geometry ----------------------------------------------------------------------------
+## Distance along the ray to where it enters the box (0 if it starts inside), or -1.
+static func _ray_box(o: Vector3, d: Vector3, c: Vector3, s: Vector3) -> float:
+	var lo := c - s * 0.5
+	var hi := c + s * 0.5
+	var t0 := 0.0
+	var t1 := INF
+	for i in 3:
+		if absf(d[i]) < 1e-8:
+			if o[i] < lo[i] or o[i] > hi[i]:
+				return -1.0
+		else:
+			var ta := (lo[i] - o[i]) / d[i]
+			var tb := (hi[i] - o[i]) / d[i]
+			t0 = maxf(t0, minf(ta, tb))
+			t1 = minf(t1, maxf(ta, tb))
+			if t0 > t1:
+				return -1.0
+	return t0
+
+
+## Distance to where the ray crosses a disc (a flat cylinder), or -1.
+static func _ray_disc(o: Vector3, d: Vector3, z: Zone) -> float:
+	var n := z.axis
+	var denom := d.dot(n)
+	var h := (z.center - o).dot(n)
+	if absf(denom) > 1e-4:
+		# through the faces: where it crosses the mid plane
+		var t := h / denom
+		if t < 0.0:
+			return -1.0
+		var q := o + d * t - z.center
+		if (q - n * q.dot(n)).length() <= z.radius:
+			return t
+		return -1.0
+	# edge on: inside the thickness, closest approach to the hub within the radius
+	if absf(h) > z.thickness * 0.5:
+		return -1.0
+	var tc := (z.center - o).dot(d)
+	if tc < 0.0:
+		return -1.0
+	var r := (o + d * tc - z.center)
+	if r.length() > z.radius:
+		return -1.0
+	return maxf(0.0, tc - sqrt(z.radius * z.radius - r.length_squared()))
