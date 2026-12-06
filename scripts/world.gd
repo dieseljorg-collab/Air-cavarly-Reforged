@@ -72,6 +72,7 @@ func _ready() -> void:
 	battle.name = "Battlefield"
 	battle.sites = MapLayout.SITES.duplicate(true)
 	battle.world_obstacles = settlements.obstacles
+	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
@@ -95,6 +96,12 @@ func _ready() -> void:
 		if e["type"] == "passenger_hit":
 			_hit_passenger(battle, heli))
 	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
+
+	# missions: objectives, the beacon, the debrief (free flight: just the pause button)
+	var director := MissionDirector.new()
+	director.name = "Mission"
+	add_child(director)
+	director.setup(heli, battle, controls, layer)
 
 
 ## What the helicopter (and its rounds) stand on: the ground, flat roofs, or the river's surface.

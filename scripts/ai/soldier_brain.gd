@@ -83,6 +83,9 @@ var cover_spot := Vector3.ZERO
 var has_cover := false
 var guard_post := Vector3.ZERO
 var guard_facing := 0.0
+## A friendly who stays at guard_post (a team waiting for pickup) instead of following the squad.
+## Cleared once they board.
+var holds_post := false
 
 # dismounting: the path out of the helicopter, refreshed by the battlefield (world space)
 var exit_path: Array[Vector3] = []
@@ -250,6 +253,12 @@ func on_shot_at(from: Vector3, hit: bool, damage: float) -> void:
 		_has_threat_hint = true
 
 
+## Wounded from the start (missions): down and bleeding, `seconds` to get them to the pad.
+func wound(seconds: float = BLEED_OUT) -> void:
+	_wound()
+	bleed = seconds
+
+
 func _wound() -> void:
 	health = 1.0
 	state = State.WOUNDED
@@ -343,6 +352,7 @@ func abort_board() -> void:
 
 func set_riding() -> void:
 	state = State.RIDING
+	holds_post = false
 	carried_by = null
 	carrying = null
 	target = null
@@ -419,6 +429,10 @@ func _decide(world) -> void:
 		State.REGROUP, State.ADVANCE, State.GUARD:
 			if threat != null:
 				_take_cover_from(threat, world, 30.0, false)
+				return
+			if state == State.REGROUP and holds_post:
+				_set_state(State.GUARD)
+				_go(guard_post, WALK)
 				return
 			if state == State.REGROUP:
 				var anchor: Vector3 = world.formation_anchor(self)

@@ -1,0 +1,256 @@
+class_name MissionDirector
+extends Node3D
+## Runs the chosen mission in the game world: sets the battlefield up from the mission's
+## definition, feeds MissionLogic, puts a beacon on the current objective, shows the objective
+## panel and, when it is over, the debrief. Free flight (no mission chosen) does nothing here.
+##
+## The game world is what MissionLogic asks about (see the `world` contract there); this node
+## answers from the helicopter and the battlefield.
+
+## The mission picked in the menu; "" is free flight. Static so it survives a scene change.
+static var selected := ""
+
+const END_DELAY := 3.0           # seconds between the end of a mission and the debrief
+
+var mission: Dictionary
+var logic: MissionLogic
+var heli: Helicopter
+var battle: Battlefield
+var controls: TouchControls
+
+var _treated := {}               # group -> number treated at the aid station
+var _worst_damage := 0.0
+var _end_t := -1.0
+var _beacon: Node3D
+var _beacon_at := Vector2(INF, INF)
+var _panel: ObjectivePanel
+var _debrief: DebriefScreen
+
+
+## True when a mission (not free flight) is selected.
+static func active() -> bool:
+	return selected != "" and not MissionDefs.find(selected).is_empty()
+
+
+## Before Battlefield.setup(): the squad aboard, which enemy positions are manned, and the
+## friendly teams waiting on the ground. Free flight leaves the battlefield as it is.
+static func configure_battle(b: Battlefield) -> void:
+	if not active():
+		return
+	var m := MissionDefs.find(selected)
+	b.squad_size = m.get("squad", Battlefield.SQUAD_SIZE)
+	b.default_enemies = m.get("default_enemies", true)
+	if m.has("sites"):
+		b.sites = b.sites.filter(func(s): return s["name"] in m["sites"])
+	b.friendly_groups = m.get("friendly_groups", []).duplicate(true)
+
+
+func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui_layer: CanvasLayer) -> void:
+	heli = h
+	battle = b
+	controls = c
+	process_mode = Node.PROCESS_MODE_ALWAYS       # the debrief runs with the game paused
+	_panel = ObjectivePanel.new()
+	_panel.director = self
+	ui_layer.add_child(_panel)
+	_panel.pause_pressed.connect(_open_pause)
+	if not active():
+		return
+	mission = MissionDefs.find(selected)
+	logic = MissionLogic.new(mission)
+	battle.wounded_treated.connect(func(brains: Array) -> void:
+		for s: SoldierBrain in brains:
+			var g: String = battle.group_of.get(s.id, "")
+			_treated[g] = _treated.get(g, 0) + 1)
+	_beacon = _make_beacon()
+	add_child(_beacon)
+	if controls:
+		controls.show_message(mission["name"].to_upper() + ": " + String(logic.active().get("text", "")), 6.0)
+
+
+func _physics_process(dt: float) -> void:
+	if logic == null or get_tree().paused:
+		return
+	_worst_damage = maxf(_worst_damage, aircraft_damage())
+	logic.update(dt, self)
+	for e in logic.pop_events():
+		if controls:
+			controls.show_message(e, 4.0)
+	if logic.result != MissionLogic.Result.RUNNING and _end_t < 0.0:
+		_end_t = END_DELAY
+	if _end_t >= 0.0:
+		_end_t -= dt
+		if _end_t < 0.0:
+			_show_debrief()
+
+
+func _process(dt: float) -> void:
+	if _beacon == null:
+		return
+	var o := logic.active() if logic.result == MissionLogic.Result.RUNNING else {}
+	_beacon.visible = o.has("at")
+	if o.has("at"):
+		var at: Vector2 = o["at"]
+		if at != _beacon_at:
+			_beacon_at = at
+			_beacon.global_position = Vector3(at.x, battle.ground_y(Vector3(at.x, 0, at.y)), at.y)
+		# fade it out as the aircraft gets close, so it doesn't hide the LZ
+		var d := Vector2(heli.global_position.x, heli.global_position.z).distance_to(at)
+		var a := clampf((d - 60.0) / 300.0, 0.15, 0.5)
+		(_beacon.get_child(0) as MeshInstance3D).transparency = 1.0 - a
+		_beacon.rotate_y(dt * 0.5)
+
+
+func _make_beacon() -> Node3D:
+	var n := Node3D.new()
+	n.name = "ObjectiveBeacon"
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 3.0
+	cm.bottom_radius = 6.0
+	cm.height = 400.0
+	cm.radial_segments = 12
+	cm.cap_top = false
+	cm.cap_bottom = false
+	mi.mesh = cm
+	mi.position.y = 200.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(1.0, 0.75, 0.2, 1.0)
+	mat.no_depth_test = false
+	mi.material_override = mat
+	n.add_child(mi)
+	return n
+
+
+# --- end of a mission, pause ----------------------------------------------------------------
+func _show_debrief() -> void:
+	if _debrief:
+		return
+	_debrief = DebriefScreen.new()
+	_debrief.mission = mission
+	_debrief.data = logic.debrief(self)
+	_panel.get_parent().add_child(_debrief)
+	_debrief.retry.connect(_retry)
+	_debrief.to_menu.connect(_to_menu)
+	get_tree().paused = true
+
+
+func _open_pause() -> void:
+	if _debrief or get_tree().paused:
+		return
+	var p := PauseMenu.new()
+	p.in_mission = logic != null and logic.result == MissionLogic.Result.RUNNING
+	_panel.get_parent().add_child(p)
+	get_tree().paused = true
+	p.resume.connect(func() -> void:
+		get_tree().paused = false
+		p.queue_free())
+	p.retry.connect(_retry)
+	p.to_menu.connect(_to_menu)
+	p.abort.connect(func() -> void:
+		p.queue_free()
+		logic.abort()
+		_show_debrief())
+
+
+func _retry() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _to_menu() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k and k.pressed and not k.echo and k.physical_keycode == KEY_ESCAPE and not get_tree().paused:
+		_open_pause()
+
+
+# --- what MissionLogic asks about the world -------------------------------------------------
+func heli_position() -> Vector3:
+	return heli.global_position
+
+
+func heli_landed() -> bool:
+	return heli.is_landed()
+
+
+func heli_lost() -> bool:
+	return heli.fm.crashed
+
+
+func doors_open() -> bool:
+	return heli.cabin_doors_open() > 0.85
+
+
+func fit_near(group: String, at: Vector2, radius: float) -> int:
+	var n := 0
+	for s in _members(group):
+		if s.alive() and s.on_ground() and Vector2(s.pos.x, s.pos.z).distance_to(at) <= radius:
+			n += 1
+	return n
+
+
+func group_status(group: String) -> Dictionary:
+	var st := {"fit": 0, "wounded": 0, "dead": 0, "aboard": 0, "on_ground": 0}
+	for s in _members(group):
+		if s.is_dead():
+			st["dead"] += 1
+			continue
+		if s.wounded:
+			st["wounded"] += 1
+		else:
+			st["fit"] += 1
+		if s.state == SoldierBrain.State.RIDING:
+			st["aboard"] += 1
+		else:
+			st["on_ground"] += 1
+	return st
+
+
+func enemies_left(site: String) -> int:
+	for i in battle.site_count():
+		if battle.site_name(i) == site:
+			return battle._enemies_left(i)
+	return 0
+
+
+func enemies_killed() -> int:
+	var n := 0
+	for s in battle.soldiers:
+		if s.team == SoldierBrain.ENEMY and not s.alive():
+			n += 1
+	return n
+
+
+func treated(group: String) -> int:
+	return _treated.get(group, 0)
+
+
+func aircraft_damage() -> float:
+	if heli.damage == null:
+		return 0.0
+	if heli.fm.crashed:
+		return 1.0
+	var parts := heli.damage.summary()
+	if parts.is_empty():
+		return 0.0
+	var lost := 0.0
+	for p in parts:
+		lost += 1.0 - float(p[3])
+	return maxf(_worst_damage, lost / parts.size())
+
+
+func _members(group: String) -> Array:
+	var out := []
+	for s in battle.soldiers:
+		if battle.group_of.get(s.id, "") == group:
+			out.append(s)
+	return out
