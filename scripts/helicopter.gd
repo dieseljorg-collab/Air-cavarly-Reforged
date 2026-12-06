@@ -1,0 +1,293 @@
+class_name Helicopter
+extends Node3D
+## The flyable Black Hawk: loads the model, runs the flight model, and maps controls, flight
+## state and buttons onto all 20 animations in the model.
+##
+## Desktop keys for testing: W/S collective, A/D pedals, arrow keys cyclic, E engine,
+## 1-4 doors, 5 all doors, L lights, T assist, C view, R reset.
+
+const MODEL_PATH := "res://models/blackhawk.glb"
+
+const DOORS := {
+	"door_cockpit_l": "CockpitDoor_L_Open",
+	"door_cockpit_r": "CockpitDoor_R_Open",
+	"door_cabin_l": "CabinDoor_L_Open",
+	"door_cabin_r": "CabinDoor_R_Open",
+}
+
+## Flip any of these if a lever, needle or ball turns the wrong way on your model.
+@export var cyclic_roll_sign := 1.0
+@export var pedal_sign := 1.0
+@export var attitude_pitch_sign := 1.0
+@export var attitude_roll_sign := 1.0
+## Main rotor cycles of the Rotor_Spin clip per second at 100 % RPM. The clip holds 4
+## revolutions, so 1.075 is the real UH-60's 258 rpm.
+@export var rotor_cycles_per_second := 1.075
+@export var door_open_seconds := 1.0
+
+var fm := HeliFlightModel.new()
+var anim: HeliAnimator
+var controls: TouchControls
+var model: Node3D
+var lights_on := true
+var spawn := Vector3.ZERO
+
+var _door_target := {}       # anim name -> 0 or 1
+var _rotor_phase := 0.0
+var _vis_collective := 0.0
+var _vis_cyclic := Vector2.ZERO
+var _vis_pedals := 0.0
+var _crash_timer := 0.0
+var _blur_mats: Array[StandardMaterial3D] = []
+var _blur_alpha: Array[float] = []
+var _blur_node: Node3D
+var _nav_mats: Array[StandardMaterial3D] = []
+var _strobe_mats: Array[StandardMaterial3D] = []
+var _strobe_t := 0.0
+var _keys_collective := 0.0
+
+
+func _ready() -> void:
+	_load_model()
+	anim = HeliAnimator.new(model)
+	for id in DOORS:
+		_door_target[DOORS[id]] = 0.0
+	_find_effects()
+	fm.reset(spawn)
+	if not anim.channels.is_empty():
+		print("Black Hawk animations: ", ", ".join(PackedStringArray(anim.names())))
+
+
+func attach_controls(c: TouchControls) -> void:
+	controls = c
+	controls.action.connect(_on_action)
+	if model.has_meta("placeholder"):
+		controls.show_message("models/blackhawk.glb not found: flying a placeholder", 8.0)
+
+
+func _load_model() -> void:
+	if ResourceLoader.exists(MODEL_PATH):
+		var scene: PackedScene = load(MODEL_PATH)
+		model = scene.instantiate() as Node3D
+	else:
+		model = _placeholder()
+	model.name = "Model"
+	add_child(model)
+
+
+## A stand-in so the project runs before the real model is dropped into models/.
+func _placeholder() -> Node3D:
+	var root := Node3D.new()
+	root.set_meta("placeholder", true)
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(2.4, 1.8, 9.0)
+	body.mesh = bm
+	body.position = Vector3(0, 1.4, -1.0)
+	root.add_child(body)
+	var boom := MeshInstance3D.new()
+	var bb := BoxMesh.new()
+	bb.size = Vector3(0.5, 0.6, 8.0)
+	boom.mesh = bb
+	boom.position = Vector3(0, 2.4, 6.0)
+	root.add_child(boom)
+	var rotor := MeshInstance3D.new()
+	rotor.name = "Rotor"
+	var rm := BoxMesh.new()
+	rm.size = Vector3(16.0, 0.08, 0.5)
+	rotor.mesh = rm
+	rotor.position = Vector3(0, 3.45, 0)
+	root.add_child(rotor)
+	return root
+
+
+## Rotor blur disc (hidden mesh in Blender) and the nav / anti-collision light materials.
+func _find_effects() -> void:
+	_blur_node = model.find_child("RotorBlur", true, false) as Node3D
+	if _blur_node is MeshInstance3D:
+		var mi := _blur_node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			if m is StandardMaterial3D:
+				var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+				d.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				_blur_alpha.append(maxf(d.albedo_color.a, 0.35))
+				_blur_mats.append(d)
+				mi.set_surface_override_material(i, d)
+		_blur_node.visible = false
+	for n in ["NavLight_L", "NavLight_R"]:
+		var mi := model.find_child(n, true, false) as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			if not m is StandardMaterial3D:
+				continue
+			var mat_name := String(m.resource_name)
+			if mat_name.contains("Nav") or mat_name.contains("LightWhite"):
+				var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+				d.emission = d.albedo_color
+				mi.set_surface_override_material(i, d)
+				if mat_name.contains("LightWhite"):
+					_strobe_mats.append(d)
+				else:
+					_nav_mats.append(d)
+
+
+func _on_action(id: String) -> void:
+	match id:
+		"engine":
+			fm.engine_on = not fm.engine_on
+			controls.show_message("ENGINES STARTING" if fm.engine_on else "ENGINES OFF", 2.0)
+		"doors_all":
+			var any_closed := false
+			for a in _door_target:
+				if _door_target[a] < 0.5:
+					any_closed = true
+			for a in _door_target:
+				_door_target[a] = 1.0 if any_closed else 0.0
+		"lights":
+			lights_on = not lights_on
+		"assist":
+			fm.assist = not fm.assist
+			controls.show_message("AUTO-LEVEL " + ("ON" if fm.assist else "OFF"), 1.5)
+		"reset":
+			_reset()
+		"view":
+			pass    # the camera listens for this one
+		_:
+			if DOORS.has(id):
+				var a: String = DOORS[id]
+				_door_target[a] = 0.0 if _door_target[a] > 0.5 else 1.0
+
+
+func _reset() -> void:
+	fm.reset(spawn)
+	fm.engine_on = false
+	fm.rpm = 0.0
+	if controls:
+		controls.collective = 0.0
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return
+	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_T: "assist", KEY_C: "view", KEY_R: "reset"}
+	if map.has(k.physical_keycode) and controls:
+		controls.action.emit(map[k.physical_keycode])
+
+
+func _physics_process(dt: float) -> void:
+	_read_inputs(dt)
+	fm.step(dt)
+	global_transform = Transform3D(fm.basis, fm.pos)
+	if fm.crashed:
+		if _crash_timer <= 0.0:
+			_crash_timer = 3.0
+			if controls:
+				controls.show_message("CRASHED: " + fm.crash_reason, 3.0)
+		_crash_timer -= dt
+		if _crash_timer <= 0.0:
+			_reset()
+
+
+func _read_inputs(dt: float) -> void:
+	if controls == null:
+		return
+	# keyboard on top of touch, for testing on a computer
+	var kc := 0.0
+	if Input.is_physical_key_pressed(KEY_W): kc += 1.0
+	if Input.is_physical_key_pressed(KEY_S): kc -= 1.0
+	if kc != 0.0:
+		controls.collective = clampf(controls.collective + kc * 0.5 * dt, 0.0, 1.0)
+	var kp := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+	var kx := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
+	var ky := float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN))
+	fm.collective = controls.collective
+	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
+	fm.cyclic = (controls.cyclic + Vector2(kx, ky)).limit_length(1.0)
+
+
+func _process(dt: float) -> void:
+	_animate(dt)
+	_update_hud()
+
+
+func _animate(dt: float) -> void:
+	# flight controls: the levers, blades, swashplate and pedals follow the pilot's hands
+	var s := 1.0 - exp(-dt * 12.0)
+	_vis_collective = lerpf(_vis_collective, fm.collective, s)
+	_vis_cyclic = _vis_cyclic.lerp(fm.cyclic, s)
+	_vis_pedals = lerpf(_vis_pedals, fm.pedals, s)
+	anim.set_value("Collective", _vis_collective)
+	anim.set_value("Cyclic_Pitch", 0.5 - 0.5 * _vis_cyclic.y)
+	anim.set_value("Cyclic_Roll", 0.5 + 0.5 * _vis_cyclic.x * cyclic_roll_sign)
+	anim.set_value("Pedals", 0.5 + 0.5 * _vis_pedals * pedal_sign)
+
+	# rotors: main and tail turn together off one phase, scaled by rotor RPM
+	_rotor_phase = fposmod(_rotor_phase + fm.rpm * rotor_cycles_per_second * dt, 1.0)
+	anim.set_value("Rotor_Spin", _rotor_phase)
+	anim.set_value("TailRotor_Spin", _rotor_phase)
+
+	# stabilator follows airspeed, as on the real aircraft
+	var stab := (fm.stabilator_deg() + 10.0) / 50.0
+	anim.set_value("Stabilator_Pitch", stab)
+	anim.set_value("Gauge_Stabilator", stab)
+
+	# doors
+	for a in _door_target:
+		var v := anim.get_value(a)
+		anim.set_value(a, move_toward(v, _door_target[a], dt / door_open_seconds))
+
+	# instruments, pilot and copilot
+	anim.set_value("Gauge_Airspeed", fm.airspeed_kt() / 200.0)
+	anim.set_value("Gauge_Altimeter", maxf(fm.altitude_ft(), 0.0) / 10000.0)
+	anim.set_value("Gauge_RadarAlt", fm.radar_alt_ft() / 1500.0)
+	anim.set_value("Gauge_VerticalSpeed", 0.5 + fm.vertical_speed_fpm() / 8000.0)
+	anim.set_value("Gauge_Heading", fm.heading_deg() / 360.0)
+	anim.set_value("Gauge_AttitudePitch", 0.5 + attitude_pitch_sign * fm.pitch_deg() / 60.0)
+	anim.set_value("Gauge_AttitudeRoll", 0.5 + attitude_roll_sign * fm.bank_deg() / 120.0)
+	var t := Time.get_time_dict_from_system()
+	anim.set_value("Gauge_Clock", float(t.hour % 12) + t.minute / 60.0 + t.second / 3600.0)
+
+	anim.apply()
+
+	# rotor blur fades in as the rotor comes up to speed
+	if _blur_node:
+		var b := smoothstep(0.55, 0.95, fm.rpm)
+		_blur_node.visible = b > 0.01
+		for i in _blur_mats.size():
+			_blur_mats[i].albedo_color.a = _blur_alpha[i] * b
+
+	# nav lights steady, white anti-collision light flashing once a second
+	_strobe_t = fposmod(_strobe_t + dt, 1.0)
+	for m in _nav_mats:
+		m.emission_enabled = lights_on
+		m.emission_energy_multiplier = 3.0
+	for m in _strobe_mats:
+		m.emission_enabled = lights_on and _strobe_t < 0.12
+		m.emission_energy_multiplier = 8.0
+
+
+func _update_hud() -> void:
+	if controls == null:
+		return
+	controls.lit = {
+		"engine": fm.engine_on,
+		"door_cockpit_l": _door_target.get("CockpitDoor_L_Open", 0.0) > 0.5,
+		"door_cockpit_r": _door_target.get("CockpitDoor_R_Open", 0.0) > 0.5,
+		"door_cabin_l": _door_target.get("CabinDoor_L_Open", 0.0) > 0.5,
+		"door_cabin_r": _door_target.get("CabinDoor_R_Open", 0.0) > 0.5,
+		"lights": lights_on,
+		"assist": fm.assist,
+	}
+	var status := "ON GROUND" if fm.on_ground else "AIRBORNE"
+	if fm.engine_on and fm.rpm < 0.95:
+		status = "SPOOLING UP"
+	controls.hud_lines = PackedStringArray([
+		"ROTOR %3d%%   IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   %s" % [
+			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),
+			int(fm.vertical_speed_fpm()), int(fm.heading_deg()), status],
+	])
