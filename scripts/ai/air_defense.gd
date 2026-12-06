@@ -25,6 +25,10 @@ func _physics_process(dt: float) -> void:
 		var b: SoldierBrain = shot["shooter"]
 		var from: Vector3 = shot["from"]
 		var dir: Vector3 = shot["dir"]
+		if shot.get("rocket", false):
+			battle.rocket.emit(from, b.team)
+		else:
+			battle.shot.emit(from, b.role, b.team)
 		var r := heli.take_round(shot["test_from"], dir, shot["damage"])
 		var to: Vector3 = (r["point"] as Vector3) if r["hit"] else from + dir * (from.distance_to(heli.aim_point()) + 60.0)
 		if r["hit"] and heli.fx:

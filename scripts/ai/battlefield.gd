@@ -47,6 +47,15 @@ var heli: Helicopter
 var controls: TouchControls
 var obstacles: Array[AABB] = []      # the ones near the action (see ACTIVE_RADIUS)
 var all_obstacles: Array[AABB] = []
+## For sound (GameAudio): a rifle, MG or sniper round fired from `at` by a soldier of `role`.
+signal shot(at: Vector3, role: String, team: int)
+## An RPG leaving the tube at `at`.
+signal rocket(at: Vector3, team: int)
+## Something exploded at `at`.
+signal blast(at: Vector3)
+## A squad message was shown (radio chatter picks a line from it).
+signal said(text: String)
+
 var soldiers: Array[SoldierBrain] = []
 var nodes := {}                      # brain id -> Soldier
 
@@ -369,6 +378,7 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 		return
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, float(shooter.stat("falloff")))
 	var hit := _rng.randf() < p
+	shot.emit(eye, shooter.role, shooter.team)
 	target.on_shot_at(shooter.pos, hit, _rng.randf_range(dmg[0], dmg[1]))
 	target.suppression = minf(1.0, target.suppression + sup)
 	# the shooter gives away where they are
@@ -391,6 +401,7 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, float(shooter.stat("falloff")))
 	var miss := 0.6 if _rng.randf() < p * 1.5 else _rng.randf_range(3.0, 4.0 + dist * 0.06)
 	var a := _rng.randf() * TAU
+	rocket.emit(eye, shooter.team)
 	var impact := target.pos + Vector3(cos(a), 0, sin(a)) * miss
 	impact.y = ground_y(impact)
 	report_contact(target.team, shooter)
@@ -411,6 +422,7 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
 		if d < radius:
 			var k := 1.0 - d / radius
 			s.on_shot_at(from, k > 0.15, damage * k * k)
+	blast.emit(at)
 	_spawn_blast(at)
 
 
@@ -1092,6 +1104,7 @@ func _compass(d: Vector3) -> String:
 
 
 func _say(text: String, seconds: float) -> void:
+	said.emit(text)
 	if controls:
 		controls.show_message(text, seconds)
 	else:

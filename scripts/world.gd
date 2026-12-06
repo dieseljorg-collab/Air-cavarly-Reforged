@@ -81,6 +81,12 @@ func _ready() -> void:
 	air_defense.name = "AirDefense"
 	add_child(air_defense)
 	air_defense.setup(heli, battle)
+
+	# sound: listens to the aircraft and the battle, nothing calls into it
+	var audio := GameAudio.new()
+	audio.name = "GameAudio"
+	add_child(audio)
+	audio.setup(heli, battle)
 	var dmg_hud := DamageHud.new()
 	dmg_hud.heli = heli
 	layer.add_child(dmg_hud)
