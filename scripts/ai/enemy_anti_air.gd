@@ -8,6 +8,9 @@ extends RefCounted
 ## the ground within `range_landed`, if they can see it. They aim at where it will be when the
 ## round arrives, but most under-lead a moving target, and suppression spoils their aim. A soldier
 ## busy with infantry close by keeps fighting them instead.
+##
+## Machine gunners fire long bursts with more spread; snipers single, careful shots; RPG gunners
+## one slow rocket at a time (much harder to lead, but it hurts) at a closer range.
 
 const MUZZLE_VELOCITY := 800.0       # m/s, a 7.62 mm rifle
 
@@ -19,6 +22,15 @@ var spread_deg := 0.9                # aiming error of an average shooter, one s
 var burst := Vector2i(3, 6)
 var burst_gap := 0.11
 var rest := Vector2(1.2, 2.8)
+
+## Per role, where it differs from the rifle: velocity (m/s), damage, spread (deg, one sigma),
+## burst (min, max rounds), gap and rest (seconds), range (fraction of the rifle's range).
+const ROLE_FIRE := {
+	"machine_gunner": {"burst": Vector2i(8, 16), "gap": 0.075, "spread": 1.3, "rest": Vector2(1.5, 3.0)},
+	"sniper": {"burst": Vector2i(1, 1), "spread": 0.35, "damage": 14.0, "rest": Vector2(2.5, 4.5), "range": 1.2},
+	"rpg": {"burst": Vector2i(1, 1), "velocity": 140.0, "spread": 1.2, "damage": 150.0, "rest": Vector2(9.0, 14.0),
+		"range": 0.75, "rocket": true},
+}
 
 var _state := {}                     # brain id -> {cd, left}
 var _rng := RandomNumberGenerator.new()
@@ -42,9 +54,10 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 		var st: Dictionary = _state.get(b.id, {"cd": _rng.randf_range(0.0, rest.y), "left": 0})
 		_state[b.id] = st
 		st["cd"] = float(st["cd"]) - dt
+		var rf: Dictionary = ROLE_FIRE.get(b.role, {})
 		var eye := b.pos + Vector3(0, CombatMath.EYE_STANDING, 0)
 		var dist := eye.distance_to(aim_point)
-		if dist > max_range:
+		if dist > max_range * float(rf.get("range", 1.0)):
 			st["left"] = 0
 			continue
 		if b.target != null and b.target.alive() and b.target.pos.distance_to(b.pos) < ground_fight_range:
@@ -55,15 +68,18 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 			if not CombatMath.has_los(eye, aim_point, obstacles):
 				st["cd"] = 0.5
 				continue
-			st["left"] = _rng.randi_range(burst.x, burst.y)
+			var bu: Vector2i = rf.get("burst", burst)
+			st["left"] = _rng.randi_range(bu.x, bu.y)
 		st["left"] = int(st["left"]) - 1
-		st["cd"] = burst_gap if int(st["left"]) > 0 else _rng.randf_range(rest.x, rest.y) * (1.0 + b.suppression)
-		var tf := dist / MUZZLE_VELOCITY
+		var re: Vector2 = rf.get("rest", rest)
+		st["cd"] = float(rf.get("gap", burst_gap)) if int(st["left"]) > 0 else _rng.randf_range(re.x, re.y) * (1.0 + b.suppression)
+		var tf := dist / float(rf.get("velocity", MUZZLE_VELOCITY))
 		var lead := _rng.randf_range(0.3, 1.0)
 		var aim := aim_point + vel * tf * lead
-		var sigma := deg_to_rad(spread_deg * (1.0 + 2.5 * b.suppression) / maxf(b.skill, 0.3))
+		var sigma := deg_to_rad(float(rf.get("spread", spread_deg)) * (1.0 + 2.5 * b.suppression) / maxf(b.skill, 0.3))
 		var dir := _scatter((aim - eye).normalized(), sigma)
-		shots.append({"shooter": b, "from": eye, "dir": dir, "test_from": eye - vel * tf, "damage": round_damage})
+		shots.append({"shooter": b, "from": eye, "dir": dir, "test_from": eye - vel * tf,
+			"damage": float(rf.get("damage", round_damage)), "rocket": rf.get("rocket", false)})
 	return shots
 
 

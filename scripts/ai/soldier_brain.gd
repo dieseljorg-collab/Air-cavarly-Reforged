@@ -10,10 +10,36 @@ extends RefCounted
 ## The brain talks to the battlefield through `world`, which must provide:
 ##   obstacles: Array[AABB], enemies_of(team), report_contact(team, brain), contacts(team),
 ##   find_cover(brain, threat, max_travel, want_closer), release_cover(brain), fire(brain, target),
-##   order(team), formation_anchor(brain), movers(team), team_size(team), door_point(brain).
+##   order(team), formation_anchor(brain), movers(team), team_size(team), door_point(brain),
+##   ground_y(pos), wounded_near(brain, radius).
+##
+## Roles (ROLES): rifleman, machine gunner (long bursts, keeps heads down), RPG gunner
+## (one rocket at a time, blast hurts everyone near the impact, also fires at the helicopter),
+## sniper (sees and hits far, slow single shots) and medic (patches up wounded buddies in the
+## field so they can fight again: TREAT state).
 
-enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED }
-const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded"]
+enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED, TREAT }
+const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded", "treating"]
+
+## Weapon and behaviour per role. mag: rounds per magazine; burst: rounds per burst (min, max);
+## gap: seconds between rounds in a burst; rest: seconds between bursts; reload: seconds;
+## skill: accuracy multiplier; view: metres they spot enemies at; falloff: see CombatMath.hit_chance;
+## damage per hit (min, max); suppress: how much each round adds to the target's suppression;
+## blast: radius of a rocket's blast (0 = bullets); speed: walking and running multiplier.
+const ROLES := {
+	"rifleman": {"mag": 30, "burst": [2, 4], "gap": 0.11, "rest": [0.6, 1.4], "reload": 2.6, "skill": 1.0,
+		"view": 115.0, "falloff": 250.0, "damage": [30.0, 45.0], "suppress": 0.05, "blast": 0.0, "speed": 1.0},
+	"machine_gunner": {"mag": 100, "burst": [6, 12], "gap": 0.075, "rest": [0.9, 1.8], "reload": 6.5, "skill": 0.7,
+		"view": 130.0, "falloff": 260.0, "damage": [30.0, 45.0], "suppress": 0.14, "blast": 0.0, "speed": 0.85},
+	"rpg": {"mag": 1, "burst": [1, 1], "gap": 0.5, "rest": [1.0, 2.0], "reload": 7.0, "skill": 0.9,
+		"view": 140.0, "falloff": 300.0, "damage": [110.0, 140.0], "suppress": 0.6, "blast": 5.5, "speed": 0.9},
+	"sniper": {"mag": 5, "burst": [1, 1], "gap": 0.5, "rest": [2.5, 4.5], "reload": 3.5, "skill": 1.5,
+		"view": 220.0, "falloff": 700.0, "damage": [65.0, 95.0], "suppress": 0.2, "blast": 0.0, "speed": 1.0},
+	"medic": {"mag": 30, "burst": [2, 3], "gap": 0.11, "rest": [0.8, 1.6], "reload": 2.6, "skill": 0.85,
+		"view": 115.0, "falloff": 250.0, "damage": [30.0, 45.0], "suppress": 0.05, "blast": 0.0, "speed": 1.05},
+}
+const TREAT_TIME := 7.0          # seconds a medic needs to patch someone up
+const TREAT_RANGE := 70.0        # metres a medic will go for a wounded buddy
 
 const FRIENDLY := 0
 const ENEMY := 1
@@ -32,6 +58,7 @@ var callsign := ""
 var is_leader := false
 var slot := 0                    # place in the formation, 0 = leader
 var skill := 1.0                 # accuracy multiplier
+var role := "rifleman"           # a key of ROLES; set it with set_role()
 
 var pos := Vector3.ZERO
 var facing := 0.0                # yaw in radians, Godot convention: 0 looks down -Z
@@ -48,6 +75,8 @@ var wounded := false             # stays true while riding, until treated back a
 var bleed := 0.0                 # seconds left before a wounded soldier dies
 var carried_by: SoldierBrain = null
 var carrying: SoldierBrain = null    # a wounded buddy this soldier is bringing to the helicopter
+var patient: SoldierBrain = null     # the wounded buddy a medic is treating
+var _treat_left := 0.0
 var cover_spot := Vector3.ZERO
 var has_cover := false
 var guard_post := Vector3.ZERO
@@ -96,6 +125,25 @@ func _init(p_id: int, p_team: int, at: Vector3) -> void:
 	skill = _rng.randf_range(1.0, 1.25) if team == FRIENDLY else _rng.randf_range(0.55, 0.9)
 
 
+func set_role(r: String) -> void:
+	if not ROLES.has(r):
+		r = "rifleman"
+	role = r
+	mag = mag_size()
+
+
+func stat(key: String) -> Variant:
+	return ROLES[role][key]
+
+
+func mag_size() -> int:
+	return int(ROLES[role]["mag"])
+
+
+func view_range() -> float:
+	return float(ROLES[role]["view"])
+
+
 ## Able to fight or move: not dead and not lying wounded.
 func alive() -> bool:
 	return state != State.DEAD and state != State.WOUNDED
@@ -136,10 +184,10 @@ func update(dt: float, world) -> void:
 	if _reload > 0.0:
 		_reload -= dt
 		if _reload <= 0.0:
-			mag = MAG_SIZE
+			mag = mag_size()
 
 	if state == State.DISMOUNT:
-		_dismount(dt)
+		_dismount(dt, world)
 		return
 
 	_think -= dt
@@ -151,6 +199,8 @@ func update(dt: float, world) -> void:
 	match state:
 		State.ENGAGE:
 			_engage(dt, world)
+		State.TREAT:
+			_treat(dt, world)
 		State.GUARD:
 			crouched = false
 			if _has_goal:
@@ -190,6 +240,7 @@ func _wound() -> void:
 	firing = false
 	crouched = true
 	target = null
+	patient = null
 	_drop_carry()
 
 
@@ -199,6 +250,7 @@ func _die() -> void:
 	moving = false
 	firing = false
 	carried_by = null
+	patient = null
 	_drop_carry()
 
 
@@ -213,6 +265,18 @@ func heal() -> void:
 	health = 100.0
 	wounded = false
 	bleed = 0.0
+
+
+## Patched up by a medic in the field: on their feet with half their health, fighting again.
+func patch_up() -> void:
+	if state != State.WOUNDED:
+		return
+	health = 50.0
+	wounded = false
+	bleed = 0.0
+	carried_by = null
+	crouched = true
+	_set_state(State.REGROUP)
 
 
 ## Start getting out: walk the exit path after `delay` seconds.
@@ -244,6 +308,7 @@ func start_board() -> void:
 	_set_state(State.BOARD)
 	has_cover = false
 	target = null
+	patient = null
 
 
 ## Bring a wounded buddy along when boarding.
@@ -262,12 +327,13 @@ func set_riding() -> void:
 	carried_by = null
 	carrying = null
 	target = null
+	patient = null
 	has_cover = false
 	_has_goal = false
 	crouched = true
 	moving = false
 	suppression = 0.0
-	mag = MAG_SIZE
+	mag = mag_size()
 	_reload = 0.0
 
 
@@ -277,7 +343,7 @@ func _eye() -> Vector3:
 
 
 func can_see(other: SoldierBrain, obstacles: Array[AABB]) -> bool:
-	if pos.distance_to(other.pos) > VIEW_RANGE:
+	if pos.distance_to(other.pos) > view_range():
 		return false
 	return CombatMath.exposure(_eye(), other.pos, other.crouched, obstacles) > 0.0
 
@@ -289,7 +355,7 @@ func _perceive(world) -> void:
 	var best_d := INF
 	for e in world.enemies_of(team):
 		var d := pos.distance_to(e.pos)
-		if d > VIEW_RANGE:
+		if d > view_range():
 			continue
 		if can_see(e, world.obstacles):
 			world.report_contact(team, e)
@@ -308,7 +374,7 @@ func _threat(world) -> Variant:
 	for k in known:
 		var p: Vector3 = known[k]
 		var d := pos.distance_to(p)
-		if d < best_d and d < VIEW_RANGE + 20.0:
+		if d < best_d and d < view_range() + 20.0:
 			best_d = d
 			best = p
 	if best == null and _has_threat_hint:
@@ -318,6 +384,18 @@ func _threat(world) -> Variant:
 
 func _decide(world) -> void:
 	var threat: Variant = _threat(world)
+	if role == "medic" and team == FRIENDLY and state in [State.REGROUP, State.ADVANCE, State.TAKE_COVER, State.ENGAGE]:
+		# a buddy down nearby comes first, unless we are pinned or someone is right on top of us
+		var close_enemy: bool = target != null and pos.distance_to(target.pos) < 25.0
+		if suppression < 0.6 and not close_enemy:
+			var w: SoldierBrain = world.wounded_near(self, TREAT_RANGE)
+			if w:
+				world.release_cover(self)
+				has_cover = false
+				patient = w
+				_treat_left = TREAT_TIME
+				_set_state(State.TREAT)
+				return
 	match state:
 		State.REGROUP, State.ADVANCE, State.GUARD:
 			if threat != null:
@@ -365,6 +443,10 @@ func _decide(world) -> void:
 				if team == FRIENDLY and far and suppression < 0.3 and _bound_cd <= 0.0 \
 						and world.movers(team) < maxi(1, world.team_size(team) / 2):
 					_take_cover_from(target.pos, world, 25.0, true)
+		State.TREAT:
+			if patient == null or patient.state != State.WOUNDED or patient.carried_by != null:
+				patient = null
+				_set_state(State.REGROUP)
 		State.BOARD:
 			crouched = false
 			if carrying and carrying.state == State.WOUNDED and carrying.carried_by != self:
@@ -385,6 +467,14 @@ func _take_cover_from(threat: Vector3, world, max_travel: float, closer: bool) -
 	var spot: Variant = world.find_cover(self, threat, max_travel, closer)
 	_bound_cd = _rng.randf_range(5.0, 9.0)
 	_no_target_time = 0.0
+	if spot == null and closer and pos.distance_to(threat) > 35.0:
+		# open ground and they are still far: rush forward, then look again
+		has_cover = false
+		var fwd := threat - pos
+		fwd.y = 0.0
+		_set_state(State.TAKE_COVER)
+		_go(pos + fwd.normalized() * minf(_rng.randf_range(12.0, 22.0), fwd.length() - 25.0), SPRINT)
+		return
 	if spot == null:
 		# nothing nearby: get down where we are and fight
 		has_cover = false
@@ -427,7 +517,7 @@ func _engage(dt: float, world) -> void:
 		var d: Vector3 = aim_at - pos
 		facing = lerp_angle(facing, atan2(-d.x, -d.z), 1.0 - exp(-dt * 8.0))
 	if mag <= 0 and _reload <= 0.0:
-		_reload = 2.6
+		_reload = float(stat("reload"))
 	# ducked (negative) or up shooting (positive)
 	if _peek_time < 0.0:
 		crouched = true
@@ -449,15 +539,38 @@ func _engage(dt: float, world) -> void:
 	if target == null or _reload > 0.0 or _shot_cd > 0.0:
 		return
 	if _burst_left <= 0:
-		_burst_left = _rng.randi_range(2, 4)
+		var b: Array = stat("burst")
+		_burst_left = _rng.randi_range(b[0], b[1])
 	world.fire(self, target)
 	mag -= 1
 	_flash = 0.06
 	_burst_left -= 1
-	_shot_cd = 0.11 if _burst_left > 0 else _rng.randf_range(0.6, 1.4)
+	var rest: Array = stat("rest")
+	_shot_cd = float(stat("gap")) if _burst_left > 0 else _rng.randf_range(rest[0], rest[1])
 
 
-func _dismount(dt: float) -> void:
+## Medic: run to the patient, kneel and work on them, then they get up and fight again.
+func _treat(dt: float, world) -> void:
+	if patient == null:
+		return
+	if pos.distance_to(patient.pos) > 1.3:
+		_go(patient.pos, SPRINT)
+		_walk(dt, world)
+		crouched = false
+		return
+	_has_goal = false
+	moving = false
+	crouched = true
+	var d := patient.pos - pos
+	facing = atan2(-d.x, -d.z)
+	_treat_left -= dt * (1.0 - 0.5 * suppression)
+	if _treat_left <= 0.0:
+		patient.patch_up()
+		patient = null
+		_set_state(State.REGROUP)
+
+
+func _dismount(dt: float, world) -> void:
 	moving = false
 	if exit_delay > 0.0:
 		exit_delay -= dt
@@ -469,9 +582,10 @@ func _dismount(dt: float) -> void:
 			crouched = false
 			var a := exit_frame * rope_anchor
 			pos = Vector3(a.x, minf(pos.y, a.y) - ROPE_SPEED * dt, a.z)
-			if pos.y > 0.0:
+			var gy: float = world.ground_y(pos)
+			if pos.y > gy:
 				return
-			pos.y = 0.0
+			pos.y = gy
 			on_rope = false
 			fast_rope = false
 		_set_state(State.REGROUP)
@@ -530,10 +644,10 @@ func _walk(dt: float, world) -> void:
 		_has_waypoint = false
 		_replan = 0.0
 		return
-	var speed := _goal_speed * (0.6 if crouched else 1.0) * (1.0 - 0.3 * suppression)
+	var speed := _goal_speed * float(stat("speed")) * (0.6 if crouched else 1.0) * (1.0 - 0.3 * suppression)
 	var stepv := to.normalized() * minf(speed * dt, to.length())
 	pos = CombatMath.push_out(pos + stepv, world.obstacles, 0.35)
-	pos.y = 0.0
+	pos.y = world.ground_y(pos)
 	facing = lerp_angle(facing, atan2(-to.x, -to.z), 1.0 - exp(-dt * 10.0))
 	moving = true
 
@@ -541,12 +655,14 @@ func _walk(dt: float, world) -> void:
 ## If an obstacle is in the way, head for its nearest corner that gets us around it.
 func _plan_detour(obstacles: Array[AABB]) -> void:
 	_has_waypoint = false
-	var a := Vector3(pos.x, 0.5, pos.z)
-	var b := Vector3(_goal.x, 0.5, _goal.z)
 	var blocking: AABB
 	var found := false
 	var best_t := INF
 	for box in obstacles:
+		# test at knee height above the box's own base, so slopes do not matter
+		var y := box.position.y + 0.5
+		var a := Vector3(pos.x, y, pos.z)
+		var b := Vector3(_goal.x, y, _goal.z)
 		var g := box.grow(0.3)
 		if g.has_point(b):
 			continue      # the goal is right against it (cover): fine
@@ -562,11 +678,12 @@ func _plan_detour(obstacles: Array[AABB]) -> void:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var c := blocking.get_center()
-			var corner := Vector3(c.x + sx * (blocking.size.x * 0.5 + 0.9), 0, c.z + sz * (blocking.size.z * 0.5 + 0.9))
+			var corner := Vector3(c.x + sx * (blocking.size.x * 0.5 + 0.9), pos.y, c.z + sz * (blocking.size.z * 0.5 + 0.9))
 			if pos.distance_to(corner) < 0.7:
 				continue      # standing on it already: go on to the next corner
 			var cost := pos.distance_to(corner) + corner.distance_to(_goal)
-			if not CombatMath.segment_hits_box(a, Vector3(corner.x, 0.5, corner.z), blocking.grow(-0.2)) and cost < best:
+			var ky := blocking.position.y + 0.8
+			if not CombatMath.segment_hits_box(Vector3(pos.x, ky, pos.z), Vector3(corner.x, ky, corner.z), blocking.grow(-0.2)) and cost < best:
 				best = cost
 				_waypoint = corner
 				_has_waypoint = true

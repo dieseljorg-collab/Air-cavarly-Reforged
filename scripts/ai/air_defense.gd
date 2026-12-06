@@ -29,6 +29,17 @@ func _physics_process(dt: float) -> void:
 		var to: Vector3 = (r["point"] as Vector3) if r["hit"] else from + dir * (from.distance_to(heli.aim_point()) + 60.0)
 		if r["hit"] and heli.fx:
 			heli.fx.spark(to)
+		if shot.get("rocket", false):
+			# a rocket that misses flies on and bursts on the ground (or self-destructs)
+			if not r["hit"]:
+				var end := from + dir * 900.0
+				var gp := from
+				for k in 60:
+					gp = from + dir * (k * 15.0)
+					if gp.y < CombatMath.ground_y(gp.x, gp.z):
+						break
+				to = gp if gp.distance_to(from) < 890.0 else end
+			battle.blast_at(to, 4.0, 120.0, from)
 		# face the aircraft while shooting, and show the muzzle flash
 		var flat := heli.global_position - b.pos
 		b.facing = atan2(-flat.x, -flat.z)

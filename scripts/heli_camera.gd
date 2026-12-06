@@ -30,6 +30,7 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 			cycle_view())
 	_smooth_yaw = _heading_angle()
 	_label()
+	far = 7000.0
 	current = true
 
 
@@ -63,7 +64,8 @@ func _place_flyby(t: Transform3D) -> void:
 	var side := dir.cross(Vector3.UP).normalized()
 	var ahead := clampf(Vector3(v.x, 0, v.z).length() * 4.0, 40.0, 160.0)
 	_flyby_spot = t.origin + dir * ahead + side * 18.0
-	_flyby_spot.y = maxf(t.origin.y * 0.3, 0.0) + 2.0
+	var g: float = target.fm.ground_height.call(_flyby_spot)
+	_flyby_spot.y = maxf(t.origin.y * 0.3, g) + 2.0
 
 
 func _heading_angle() -> float:
@@ -116,6 +118,6 @@ func _process(dt: float) -> void:
 	var dir := Vector3(sin(yaw), 0.0, cos(yaw)) * cos(_pitch) + Vector3(0, -sin(_pitch), 0)
 	var focus := t.origin + Vector3(0, 2.2, 0)
 	var pos := focus + dir * distance + Vector3(0, height * 0.3, 0)
-	pos.y = maxf(pos.y, 1.0)
+	pos.y = maxf(pos.y, float(target.fm.ground_height.call(pos)) + 1.0)
 	global_position = pos
 	look_at(focus, Vector3.UP)

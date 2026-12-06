@@ -65,8 +65,32 @@ func _ready() -> void:
 	hel.material_override = _mat(t + "h", helmet)
 	hel.position = Vector3(0, 0.77, 0)
 	_body.add_child(hel)
-	# rifle held at the shoulder, pointing forward (-Z)
-	_box(_body, Vector3(0.06, 0.1, 0.8), Vector3(0.14, 0.45, -0.35), _mat("rifle", Color(0.1, 0.1, 0.1)))
+	# the weapon, held at the shoulder pointing forward (-Z), and what marks out each role
+	var black := _mat("rifle", Color(0.1, 0.1, 0.1))
+	var flash_z := -0.82
+	match brain.role:
+		"machine_gunner":
+			_box(_body, Vector3(0.1, 0.14, 1.05), Vector3(0.14, 0.42, -0.42), black)
+			_box(_body, Vector3(0.16, 0.14, 0.18), Vector3(0.14, 0.32, -0.22), _mat("ammo", Color(0.28, 0.3, 0.2)))   # ammo box
+			flash_z = -0.98
+		"rpg":
+			_box(_body, Vector3(0.06, 0.1, 0.7), Vector3(0.14, 0.45, -0.3), black)
+			var tube := _box(_body, Vector3(0.11, 0.11, 1.1), Vector3(-0.12, 0.62, -0.05), _mat("tube", Color(0.3, 0.34, 0.22)))
+			_box(tube, Vector3(0.2, 0.2, 0.3), Vector3(0, 0, -0.6), _mat("warhead", Color(0.25, 0.27, 0.2)))
+			_box(_body, Vector3(0.36, 0.4, 0.2), Vector3(0, 0.35, 0.22), _mat(t + "g", gear))           # rocket pack
+		"sniper":
+			_box(_body, Vector3(0.05, 0.09, 1.15), Vector3(0.14, 0.45, -0.5), black)
+			_box(_body, Vector3(0.06, 0.07, 0.3), Vector3(0.14, 0.53, -0.35), black)                    # scope
+			hel.scale = Vector3(1.25, 0.55, 1.25)                                                     # boonie hat
+			flash_z = -1.1
+		"medic":
+			_box(_body, Vector3(0.06, 0.1, 0.75), Vector3(0.14, 0.45, -0.33), black)
+			_box(_body, Vector3(0.38, 0.38, 0.2), Vector3(0, 0.36, 0.22), _mat("medpack", Color(0.4, 0.4, 0.33)))
+			_box(_body, Vector3(0.18, 0.06, 0.02), Vector3(0, 0.4, 0.33), _mat("cross", Color(0.85, 0.1, 0.1)))
+			_box(_body, Vector3(0.06, 0.18, 0.02), Vector3(0, 0.4, 0.33), _mat("cross", Color(0.85, 0.1, 0.1)))
+			_box(_body, Vector3(0.12, 0.1, 0.12), Vector3(-0.26, 0.48, 0), _mat("armband", Color(0.92, 0.92, 0.9)))
+		_:
+			_box(_body, Vector3(0.06, 0.1, 0.8), Vector3(0.14, 0.45, -0.35), black)
 	_box(_body, Vector3(0.1, 0.1, 0.4), Vector3(0.2, 0.42, -0.05), _mat(t + "u", uniform))   # arm
 	_box(_body, Vector3(0.1, 0.1, 0.4), Vector3(-0.06, 0.42, -0.25), _mat(t + "u", uniform)) # arm
 
@@ -76,7 +100,7 @@ func _ready() -> void:
 	fm.height = 0.18
 	_flash.mesh = fm
 	_flash.material_override = _mat("flash", Color(1.0, 0.8, 0.35), true)
-	_flash.position = Vector3(0.14, 0.45, -0.82)
+	_flash.position = Vector3(0.14, 0.45, flash_z)
 	_flash.visible = false
 	_body.add_child(_flash)
 
@@ -89,6 +113,20 @@ func _ready() -> void:
 		_marker.rotation_degrees.z = 180.0
 		_marker.position.y = 2.4
 		add_child(_marker)
+	_limit_range(self)
+
+
+## Too small to see past this, so skip drawing it (saves draw calls with many soldiers out).
+const DRAW_RANGE := 650.0
+
+
+func _limit_range(n: Node) -> void:
+	for c in n.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).visibility_range_end = DRAW_RANGE
+			if c != _marker:
+				(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_limit_range(c)
 
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:

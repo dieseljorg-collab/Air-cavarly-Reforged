@@ -1,15 +1,42 @@
 extends Node3D
-## Test range: flat ground, a helipad, trees and buildings for a sense of speed and height.
-## Builds the helicopter, camera and touch controls.
+## The area of operations: a 6 km valley map with hills, a river, roads, forests, villages and
+## the forward operating base round the helipad (see scripts/world/ and MapLayout for where
+## things are). Builds the helicopter, camera, touch controls, the squad and the enemy.
+
+var terrain: Terrain
+var settlements: Settlements
+
 
 func _ready() -> void:
+	var t0 := Time.get_ticks_msec()
 	_environment()
-	_ground()
-	_scenery()
+	terrain = Terrain.new()
+	MapLayout.apply(terrain)
+	terrain.build()
+	CombatMath.ground = terrain          # hills block sight and fire for the infantry too
+	var t1 := Time.get_ticks_msec()
+	var view := TerrainView.new()
+	view.name = "Terrain"
+	add_child(view)
+	view.build(terrain)
+	var t2 := Time.get_ticks_msec()
+	settlements = Settlements.new()
+	settlements.name = "Settlements"
+	add_child(settlements)
+	settlements.build(terrain)
+	var veg := Vegetation.new()
+	veg.name = "Vegetation"
+	add_child(veg)
+	veg.build(terrain, MapLayout.clearings(), settlements.fields)
+	_helipad()
+	print("World built in %d ms (terrain %d, meshes %d, rest %d): %d trees, %d bushes, %d rocks, %d obstacles" % [
+		Time.get_ticks_msec() - t0, t1 - t0, t2 - t1, Time.get_ticks_msec() - t2,
+		veg.tree_count, veg.bush_count, veg.rock_count, settlements.obstacles.size()])
 
 	var heli := Helicopter.new()
 	heli.name = "BlackHawk"
 	add_child(heli)
+	heli.fm.ground_height = ground_height
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -19,6 +46,7 @@ func _ready() -> void:
 
 	var bullets := Bullets.new()
 	bullets.name = "Bullets"
+	bullets.ground_height = ground_height
 	add_child(bullets)
 	heli.guns.bullets = bullets
 	var gun_controls := GunControls.new()
@@ -42,6 +70,8 @@ func _ready() -> void:
 	# the squad in the cabin and the enemy position they get dropped against
 	var battle := Battlefield.new()
 	battle.name = "Battlefield"
+	battle.sites = MapLayout.SITES.duplicate(true)
+	battle.world_obstacles = settlements.obstacles
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
@@ -61,6 +91,12 @@ func _ready() -> void:
 	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
 
 
+## What the helicopter (and its rounds) stand on: the ground, flat roofs, or the river's surface.
+func ground_height(p: Vector3) -> float:
+	var h := maxf(terrain.height(p.x, p.z), Terrain.WATER_LEVEL)
+	return maxf(h, settlements.roof_height(p.x, p.z))
+
+
 ## A round through the cabin hits one of the troops riding in it.
 func _hit_passenger(battle: Battlefield, heli: Helicopter) -> void:
 	var riding := []
@@ -72,7 +108,7 @@ func _hit_passenger(battle: Battlefield, heli: Helicopter) -> void:
 	var s: SoldierBrain = riding[randi() % riding.size()]
 	s.on_shot_at(heli.global_position, true, randf_range(40.0, 80.0))
 	if not s.alive():
-		s.pos = Vector3(heli.global_position.x, 0.0, heli.global_position.z)   # falls out of the aircraft
+		s.pos = Vector3(heli.global_position.x, terrain.height(heli.global_position.x, heli.global_position.z), heli.global_position.z)   # falls out
 		heli.controls.show_message("%s HIT IN THE CABIN" % s.callsign.to_upper(), 2.0)
 
 
@@ -80,44 +116,66 @@ func _environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var mat := ProceduralSkyMaterial.new()
-	mat.sky_top_color = Color(0.32, 0.52, 0.82)
-	mat.sky_horizon_color = Color(0.72, 0.8, 0.88)
-	mat.ground_horizon_color = Color(0.6, 0.65, 0.6)
-	mat.ground_bottom_color = Color(0.25, 0.3, 0.22)
+	mat.sky_top_color = Color(0.25, 0.45, 0.78)
+	mat.sky_horizon_color = Color(0.70, 0.76, 0.82)
+	mat.sky_curve = 0.12
+	mat.ground_horizon_color = Color(0.62, 0.66, 0.68)
+	mat.ground_bottom_color = Color(0.3, 0.32, 0.28)
+	mat.sun_angle_max = 25.0
+	mat.sun_curve = 0.1
+	# drifting fair-weather cumulus painted on the sky dome
+	var clouds := NoiseTexture2D.new()
+	clouds.width = 1024
+	clouds.height = 512
+	clouds.seamless = true
+	var cn := FastNoiseLite.new()
+	cn.seed = 9
+	cn.frequency = 0.006
+	cn.fractal_octaves = 5
+	cn.fractal_gain = 0.55
+	clouds.noise = cn
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.52, 0.7, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(0.97, 0.97, 1.0, 0.85), Color(1, 1, 1, 1)])
+	clouds.color_ramp = ramp
+	mat.sky_cover = clouds
+	mat.sky_cover_modulate = Color(1, 1, 1, 0.9)
 	sky.sky_material = mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = Color(0.78, 0.74, 0.66)
+	env.ambient_light_sky_contribution = 0.55
+	env.ambient_light_energy = 0.95
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
+	# haze that thickens with distance and lies in the valleys
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.7, 0.78, 0.86)
-	env.fog_density = 0.0006
+	env.fog_light_color = Color(0.68, 0.74, 0.82)
+	env.fog_sun_scatter = 0.25
+	env.fog_density = 0.00017
+	env.fog_aerial_perspective = 0.18
+	env.fog_sky_affect = 0.15
+	env.fog_height = -20.0
+	env.fog_height_density = 0.004
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-38, -150, 0)
+	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 150.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
 
 
-func _ground() -> void:
-	var g := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(8000, 8000)
-	g.mesh = pm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.33, 0.42, 0.22)
-	var noise := NoiseTexture2D.new()
-	noise.noise = FastNoiseLite.new()
-	noise.seamless = true
-	m.albedo_texture = noise
-	m.uv1_scale = Vector3(400, 400, 1)
-	g.material_override = m
-	add_child(g)
-
-	# helipad
+## The main helipad at the origin (the aid station).
+func _helipad() -> void:
 	var pad := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 12.0
@@ -127,48 +185,13 @@ func _ground() -> void:
 	var pm2 := StandardMaterial3D.new()
 	pm2.albedo_color = Color(0.2, 0.2, 0.22)
 	pad.material_override = pm2
-	pad.position.y = 0.01
+	pad.position.y = 0.02
 	add_child(pad)
 	var white := StandardMaterial3D.new()
 	white.albedo_color = Color(0.9, 0.9, 0.9)
 	for b in [Vector3(-2.5, 0, 0), Vector3(2.5, 0, 0)]:
-		_box(b + Vector3(0, 0.03, 0), Vector3(1.0, 0.02, 8.0), white)
-	_box(Vector3(0, 0.03, 0), Vector3(4.0, 0.02, 1.0), white)
-
-
-func _scenery() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	# trees as one MultiMesh (cheap on phones)
-	var tree := CylinderMesh.new()
-	tree.top_radius = 0.0
-	tree.bottom_radius = 2.2
-	tree.height = 9.0
-	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color(0.16, 0.3, 0.14)
-	tree.material = tm
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = tree
-	mm.instance_count = 1500
-	for i in mm.instance_count:
-		var p := Vector3(rng.randf_range(-1500, 1500), 0, rng.randf_range(-1500, 1500))
-		if p.length() < 60.0:
-			p = p.normalized() * 60.0 + p
-		var s := rng.randf_range(0.7, 1.6)
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s, s, s)), p + Vector3(0, 4.5 * s, 0)))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	add_child(mmi)
-
-	var bm := StandardMaterial3D.new()
-	bm.albedo_color = Color(0.55, 0.52, 0.48)
-	for i in 60:
-		var p := Vector3(rng.randf_range(-800, 800), 0, rng.randf_range(-800, 800))
-		if p.length() < 80.0:
-			continue
-		var sz := Vector3(rng.randf_range(8, 25), rng.randf_range(6, 40), rng.randf_range(8, 25))
-		_box(p + Vector3(0, sz.y * 0.5, 0), sz, bm)
+		_box(b + Vector3(0, 0.04, 0), Vector3(1.0, 0.02, 8.0), white)
+	_box(Vector3(0, 0.04, 0), Vector3(4.0, 0.02, 1.0), white)
 
 
 func _box(at: Vector3, size: Vector3, mat: Material) -> void:
