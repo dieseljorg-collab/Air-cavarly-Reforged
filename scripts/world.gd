@@ -31,6 +31,13 @@ func _ready() -> void:
 	var cam := HeliCamera.new()
 	add_child(cam)
 	cam.setup(heli, controls)
+
+	# the squad in the cabin and the enemy position they get dropped against
+	var battle := Battlefield.new()
+	battle.name = "Battlefield"
+	add_child(battle)
+	battle.setup(heli, controls, layer, self)
+	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
 	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
 
 

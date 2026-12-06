@@ -13,6 +13,9 @@ const MAX_LIFE := 6.0
 const MAX_PUFFS := 40
 
 var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
+## Optional: (from, to) -> bool, called for each round's step; true stops the round there.
+## The Battlefield uses it so rounds hit soldiers and stop on walls.
+var hit_test: Callable
 
 var _pos := PackedVector3Array()
 var _vel := PackedVector3Array()
@@ -102,7 +105,9 @@ func step(dt: float) -> void:
 			var f := (p.y - gh) / maxf(p.y - np.y, 0.0001)
 			hit_at = p.lerp(np, clampf(f, 0.0, 1.0))
 			hit_at.y = gh
-		elif space:
+		if hit_test.is_valid() and hit_test.call(p, hit_at):
+			hit = true      # a soldier or wall on the way (checked up to the ground impact)
+		elif not hit and space:
 			var q := PhysicsRayQueryParameters3D.create(p, np)
 			var r := space.intersect_ray(q)
 			if not r.is_empty():
