@@ -13,10 +13,14 @@ const GUNNER := 1
 
 const KINDS := {
 	# armour: fraction of bullet damage that gets through. health: hit points.
+	# gun_view: how far the gunner spots targets; gun_falloff: hit chance drop-off with range.
 	"gun_truck": {"seats": 5, "health": 400.0, "armour": 0.05, "max_speed": 15.0, "accel": 3.0,
-		"length": 4.9, "width": 2.2, "height": 1.9, "gun_height": 1.55},
+		"length": 4.9, "width": 2.2, "height": 1.9, "gun_height": 1.55,
+		"gun_view": 280.0, "gun_falloff": 420.0},
 	"technical": {"seats": 4, "health": 160.0, "armour": 0.6, "max_speed": 17.0, "accel": 3.5,
-		"length": 5.2, "width": 1.9, "height": 1.8, "gun_height": 1.1},
+		"length": 5.2, "width": 1.9, "height": 1.8, "gun_height": 1.1,
+		# an old gun on a bouncing pickup bed: shorter reach and wilder than the trucks' turrets
+		"gun_view": 150.0, "gun_falloff": 200.0},
 }
 const TURN_RADIUS := 7.0         # metres at low speed
 const STOP_DISTANCE := 3.0

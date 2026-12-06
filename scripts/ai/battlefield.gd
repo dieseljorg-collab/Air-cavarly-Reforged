@@ -428,7 +428,7 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	if blast > 0.0:
 		_fire_rocket(shooter, target, eye, dist, maxf(expo, 0.6), skill, blast)
 		return
-	var falloff := 420.0 if shooter.is_vehicle_gunner() else float(shooter.stat("falloff"))   # heavy mounted gun
+	var falloff := float(shooter.vehicle.stat("gun_falloff")) if shooter.is_vehicle_gunner() else float(shooter.stat("falloff"))
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, falloff)
 	var hit := _rng.randf() < p
 	shot.emit(eye, shooter.role, shooter.team)
