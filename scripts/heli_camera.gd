@@ -8,10 +8,10 @@ enum Mode { CHASE, COCKPIT }
 var target: Helicopter
 var controls: TouchControls
 var mode := Mode.CHASE
-var distance := 24.0
+var distance := 18.0
 var height := 5.0
 ## Pilot's eye, in the model's frame (pilot sits on the right, as in the UH-60).
-var cockpit_eye := Vector3(0.55, 1.95, -2.55)
+var cockpit_eye := Vector3(0.53, 2.0, -2.70)
 
 var _yaw := 0.0          # look offsets, radians
 var _pitch := -0.12
@@ -25,7 +25,7 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 		if id == "view":
 			mode = Mode.COCKPIT if mode == Mode.CHASE else Mode.CHASE
 			_yaw = 0.0
-			_pitch = -0.12 if mode == Mode.CHASE else -0.05
+			_pitch = -0.12 if mode == Mode.CHASE else -0.22
 			fov = 60.0 if mode == Mode.CHASE else 75.0
 			near = 0.25 if mode == Mode.CHASE else 0.05)
 	_smooth_yaw = _heading_angle()

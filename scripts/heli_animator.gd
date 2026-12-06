@@ -21,6 +21,11 @@ class Channel:
 	var anim: Animation
 	var ref_t := 0.0
 	var value := 0.0
+	var start := 0.0       # time of the clip's first key (Blender's frame 1 lands a frame in)
+	var span := 1.0
+
+	func time_at(v: float) -> float:
+		return start + v * span
 	var wrap := false
 	var spin := false
 
@@ -70,6 +75,12 @@ func _load_player(player: AnimationPlayer) -> void:
 		ch.wrap = short in WRAPPING
 		ch.spin = short in SPINS
 		channels[short] = ch
+		var first_key := INF
+		for i in anim.get_track_count():
+			if anim.track_get_key_count(i) > 1:
+				first_key = minf(first_key, anim.track_get_key_time(i, 0))
+		ch.start = 0.0 if first_key == INF else first_key
+		ch.span = maxf(anim.length - ch.start, 0.0001)
 		for i in anim.get_track_count():
 			var type := anim.track_get_type(i)
 			if type != Animation.TYPE_ROTATION_3D and type != Animation.TYPE_POSITION_3D:
@@ -111,21 +122,49 @@ func _add_entry(node: Node3D, ch: Channel, type: int, idx: int) -> void:
 	e.ch = ch
 	e.type = type
 	e.idx = idx
-	var length := maxf(ch.anim.length, 0.0001)
 	if type == Animation.TYPE_ROTATION_3D:
-		e.ref_rot = ch.anim.rotation_track_interpolate(idx, ch.ref_t * length)
-		e.full_rot = e.ref_rot.inverse() * ch.anim.rotation_track_interpolate(idx, length)
+		e.ref_rot = ch.anim.rotation_track_interpolate(idx, ch.time_at(ch.ref_t))
+		e.full_rot = e.ref_rot.inverse() * ch.anim.rotation_track_interpolate(idx, ch.time_at(1.0))
 		if not part.has_rot:
 			part.base_rot = e.ref_rot
 			part.has_rot = true
+		elif not ch.spin:
+			for first in part.entries:
+				if first.type == Animation.TYPE_ROTATION_3D:
+					part.base_rot = part.base_rot * _foreign_correction(first, e)
+					break
 		if ch.spin:
 			_measure_spin(e, node)
 	else:
-		e.ref_pos = ch.anim.position_track_interpolate(idx, ch.ref_t * length)
+		e.ref_pos = ch.anim.position_track_interpolate(idx, ch.time_at(ch.ref_t))
 		if not part.has_pos:
 			part.base_pos = e.ref_pos
 			part.has_pos = true
+		else:
+			pass    # no part in this model has two clips moving it along the same path
 	part.entries.append(e)
+
+
+## Blender bakes each clip with the part's other clips frozen at whatever frame the scene was
+## on (so the cyclic's pitch clip can hold the stick at full roll). The one pose both clips
+## share is where each sits at the other's frozen value; find it, then move the second clip's
+## frozen value to its own reference so the base pose is truly neutral.
+func _foreign_correction(a: Entry, b: Entry) -> Quaternion:
+	if a.type != Animation.TYPE_ROTATION_3D or a.ch.spin:
+		return Quaternion.IDENTITY
+	var best := INF
+	var fb := b.ch.ref_t
+	var steps := 40
+	for i in steps + 1:
+		var qa := a.ch.anim.rotation_track_interpolate(a.idx, a.ch.time_at(float(i) / steps))
+		for j in steps + 1:
+			var qb := b.ch.anim.rotation_track_interpolate(b.idx, b.ch.time_at(float(j) / steps))
+			var d := qa.angle_to(qb)
+			if d < best:
+				best = d
+				fb = float(j) / steps
+	var at_frozen := b.ch.anim.rotation_track_interpolate(b.idx, b.ch.time_at(fb))
+	return at_frozen.inverse() * b.ref_rot
 
 
 ## The turn between a spinning rotor's first two keys gives its axis and speed. If the keys were thinned out on export, fall back to the model's known values.
@@ -142,7 +181,7 @@ func _measure_spin(e: Entry, node: Node3D) -> void:
 		var a := d.get_angle()
 		if a > 0.001 and dt > 0.0:
 			e.spin_axis = d.get_axis()
-			e.spin_turns = a / dt * anim.length / TAU
+			e.spin_turns = a / dt * e.ch.span / TAU
 			return
 	if node.name.begins_with("Tail"):
 		e.spin_axis = Vector3.RIGHT
@@ -185,12 +224,12 @@ func apply() -> void:
 				if ch.wrap and frac > 1.0:
 					whole = mini(int(floor(frac)), 64)
 					frac -= float(whole)
-				var d := e.ref_rot.inverse() * ch.anim.rotation_track_interpolate(e.idx, frac * ch.anim.length)
+				var d := e.ref_rot.inverse() * ch.anim.rotation_track_interpolate(e.idx, ch.time_at(frac))
 				for _i in whole:
 					d = e.full_rot * d
 				q = q * d
 			else:
-				p += ch.anim.position_track_interpolate(e.idx, ch.value * ch.anim.length) - e.ref_pos
+				p += ch.anim.position_track_interpolate(e.idx, ch.time_at(ch.value)) - e.ref_pos
 		if part.has_rot:
 			part.node.quaternion = q.normalized()
 		if part.has_pos:

@@ -247,7 +247,7 @@ func _animate(dt: float) -> void:
 	anim.set_value("Gauge_RadarAlt", fm.radar_alt_ft() / 1500.0)
 	anim.set_value("Gauge_VerticalSpeed", 0.5 + fm.vertical_speed_fpm() / 8000.0)
 	anim.set_value("Gauge_Heading", fm.heading_deg() / 360.0)
-	anim.set_value("Gauge_AttitudePitch", 0.5 + attitude_pitch_sign * fm.pitch_deg() / 60.0)
+	anim.set_value("Gauge_AttitudePitch", 0.5 - attitude_pitch_sign * fm.pitch_deg() / 60.0)
 	anim.set_value("Gauge_AttitudeRoll", 0.5 + attitude_roll_sign * fm.bank_deg() / 120.0)
 	var t := Time.get_time_dict_from_system()
 	anim.set_value("Gauge_Clock", float(t.hour % 12) + t.minute / 60.0 + t.second / 3600.0)

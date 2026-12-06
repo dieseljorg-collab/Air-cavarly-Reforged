@@ -56,6 +56,11 @@ func show_message(text: String, seconds: float = 3.0) -> void:
 
 
 func _process(delta: float) -> void:
+	# a Control under a CanvasLayer has no parent Control to size it, so fill the screen here
+	var vs := get_viewport_rect().size
+	if size != vs:
+		position = Vector2.ZERO
+		size = vs
 	if _message_time > 0.0:
 		_message_time -= delta
 		if _message_time <= 0.0:

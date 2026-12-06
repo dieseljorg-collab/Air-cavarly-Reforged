@@ -5,13 +5,13 @@ modelled in Blender, with on-screen touch controls that drive every animation in
 
 ## Getting the model in
 
-The model lives in `blackhawk.blend`. Export it once (and again whenever you change it):
+`models/blackhawk.glb` is exported from `blackhawk.blend`. After changing the model in Blender, export it again:
 
 1. Open `blackhawk.blend` in Blender, go to the **Scripting** tab and open `tools/export_blackhawk.py`.
 2. Set `PROJECT` at the top to this folder, then press **Run Script**.
 3. It writes `models/blackhawk.glb` with all 20 animations. Commit that file.
 
-Until then the game runs with a box placeholder so you can try the controls.
+If the file is missing, the game flies a box placeholder so you can still try the controls.
 
 ## Controls
 
