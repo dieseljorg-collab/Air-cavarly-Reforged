@@ -4,7 +4,7 @@ extends Node3D
 ## state and buttons onto all 20 animations in the model.
 ##
 ## Desktop keys for testing: W/S collective, A/D pedals, arrow keys cyclic, E engine,
-## 1-4 doors, 5 all doors, L lights, T assist, C view, R reset.
+## 1-4 doors, 5 all doors, L lights, T assist, G tilt, C view, R reset.
 
 const MODEL_PATH := "res://models/blackhawk.glb"
 
@@ -153,6 +153,9 @@ func _on_action(id: String) -> void:
 			controls.show_message("AUTO-LEVEL " + ("ON" if fm.assist else "OFF"), 1.5)
 		"reset":
 			_reset()
+		"tilt":
+			controls.set_tilt(not controls.tilt_enabled)
+			controls.show_message("TILT ON: centred on how you hold the phone now" if controls.tilt_enabled else "TILT OFF", 2.0)
 		"view":
 			pass    # the camera listens for this one
 		_:
@@ -174,7 +177,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_T: "assist", KEY_C: "view", KEY_R: "reset"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset"}
 	if map.has(k.physical_keycode) and controls:
 		controls.action.emit(map[k.physical_keycode])
 
@@ -207,7 +210,7 @@ func _read_inputs(dt: float) -> void:
 	var ky := float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN))
 	fm.collective = controls.collective
 	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
-	fm.cyclic = (controls.cyclic + Vector2(kx, ky)).limit_length(1.0)
+	fm.cyclic = (controls.cyclic_input() + Vector2(kx, ky)).limit_length(1.0)
 
 
 func _process(dt: float) -> void:
@@ -282,6 +285,7 @@ func _update_hud() -> void:
 		"door_cabin_r": _door_target.get("CabinDoor_R_Open", 0.0) > 0.5,
 		"lights": lights_on,
 		"assist": fm.assist,
+		"tilt": controls.tilt_enabled,
 	}
 	var status := "ON GROUND" if fm.on_ground else "AIRBORNE"
 	if fm.engine_on and fm.rpm < 0.95:

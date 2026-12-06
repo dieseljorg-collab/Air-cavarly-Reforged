@@ -20,17 +20,19 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | Left stick, up/down | Collective (stays where you leave it) |
 | Left stick, left/right | Pedals (yaw) |
 | Right stick | Cyclic (pitch and roll) |
+| Tilt the phone | Also cyclic, when TILT is on: tip the top away to pitch down, tilt right to roll right |
 | ENGINE | Start or stop the engines. The rotors spool up over about 9 s; you can't lift off before. |
 | COCKPIT L / COCKPIT R / CABIN L / CABIN R | Open or close each door |
 | ALL DOORS | Open all, or close all if they're all open |
 | LIGHTS | Nav lights and the flashing anti-collision light |
 | ASSIST | On: the stick sets an attitude and letting go levels the aircraft. Off: real rate control. |
+| TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
 | VIEW | Chase camera or cockpit |
 | RESET | Back on the pad, engines off |
 | Drag on empty screen | Look around |
 
 On a computer: W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
-L lights, T assist, C view, R reset.
+L lights, T assist, G tilt, C view, R reset.
 
 ## The 20 animations and what drives them
 
@@ -44,6 +46,9 @@ L lights, T assist, C view, R reset.
 | CockpitDoor_L/R_Open, CabinDoor_L/R_Open | Door buttons |
 | Gauge_Airspeed, Gauge_Altimeter, Gauge_AttitudePitch, Gauge_AttitudeRoll, Gauge_Heading, Gauge_RadarAlt, Gauge_VerticalSpeed, Gauge_Stabilator | Live flight data, pilot and copilot panels |
 | Gauge_Clock | The phone's clock |
+
+If tilting pitches or rolls the wrong way on your phone, flip `tilt_pitch_sign` or `tilt_roll_sign` in
+`scripts/touch_controls.gd`.
 
 If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk node
 (`cyclic_roll_sign`, `pedal_sign`, `attitude_pitch_sign`, `attitude_roll_sign` in `scripts/helicopter.gd`).
