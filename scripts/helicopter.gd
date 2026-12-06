@@ -4,7 +4,7 @@ extends Node3D
 ## state and buttons onto all 20 animations in the model.
 ##
 ## Desktop keys for testing: W/S collective, A/D pedals, arrow keys cyclic, E engine,
-## 1-4 doors, 5 all doors, L lights, T assist, G tilt, C view, R reset.
+## 1-4 doors, 5 all doors, L lights, T assist, G tilt, C camera, M menu, R reset.
 
 const MODEL_PATH := "res://models/blackhawk.glb"
 
@@ -181,6 +181,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
 		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset"}
+	if k.physical_keycode == KEY_M and controls:
+		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
 		controls.action.emit(map[k.physical_keycode])
 
@@ -281,7 +283,7 @@ func _animate(dt: float) -> void:
 func _update_hud() -> void:
 	if controls == null:
 		return
-	controls.lit = {
+	controls.lit.merge({
 		"engine": fm.engine_on,
 		"door_cockpit_l": _door_target.get("CockpitDoor_L_Open", 0.0) > 0.5,
 		"door_cockpit_r": _door_target.get("CockpitDoor_R_Open", 0.0) > 0.5,
@@ -290,7 +292,7 @@ func _update_hud() -> void:
 		"lights": lights_on,
 		"assist": fm.assist,
 		"tilt": controls.tilt_enabled,
-	}
+	}, true)
 	var status := "ON GROUND" if fm.on_ground else "AIRBORNE"
 	if fm.engine_on and fm.rpm < 0.95:
 		status = "SPOOLING UP"

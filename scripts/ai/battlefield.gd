@@ -64,7 +64,7 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		controls.action.connect(_on_action)
 	if ui_layer:
 		_label = Label.new()
-		_label.position = Vector2(170, 90)    # right of the collective slider
+		_label.position = Vector2(170, 16)    # right of the collective slider
 		_label.add_theme_font_size_override("font_size", 18)
 		_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 		_label.add_theme_constant_override("outline_size", 5)
