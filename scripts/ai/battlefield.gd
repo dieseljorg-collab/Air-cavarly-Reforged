@@ -27,6 +27,9 @@ const SQUAD_ROLES := ["rifleman", "machine_gunner", "rifleman", "medic", "riflem
 const ENEMY_ROLES := ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper"]
 const ACTIVE_RADIUS := 500.0         # obstacles this close to the aircraft or a friendly count for sight
 
+## A wounded soldier landed on the pad was treated: [SoldierBrain].
+signal wounded_treated(brains: Array)
+
 ## Where the enemy position is, and how far the squad will walk to it from a drop.
 @export var enemy_position := Vector3(10, 0, -150)
 @export var objective_max_walk := 600.0
@@ -34,6 +37,15 @@ const ACTIVE_RADIUS := 500.0         # obstacles this close to the aircraft or a
 var sites: Array = []
 ## Walls and buildings of the world (villages, the base) that block sight and movement.
 var world_obstacles: Array[AABB] = []
+## How many of the squad ride in the cabin at the start (missions change it).
+var squad_size := SQUAD_SIZE
+## Whether the default enemy position (`enemy_position`) is manned.
+var default_enemies := true
+## Friendly teams already on the ground, holding their position until picked up (set before
+## setup()): [{name, center: Vector2, roles: [..], wounded: int, bleed: seconds}].
+var friendly_groups: Array = []
+## Brain id -> the group it belongs to: "squad", "enemy", or a friendly_groups name.
+var group_of := {}
 
 ## Cabin seats in the model's frame: two rows facing out to the doors (floor at y 0.63).
 const SEATS := [
@@ -47,6 +59,15 @@ var heli: Helicopter
 var controls: TouchControls
 var obstacles: Array[AABB] = []      # the ones near the action (see ACTIVE_RADIUS)
 var all_obstacles: Array[AABB] = []
+## For sound (GameAudio): a rifle, MG or sniper round fired from `at` by a soldier of `role`.
+signal shot(at: Vector3, role: String, team: int)
+## An RPG leaving the tube at `at`.
+signal rocket(at: Vector3, team: int)
+## Something exploded at `at`.
+signal blast(at: Vector3)
+## A squad message was shown (radio chatter picks a line from it).
+signal said(text: String)
+
 var soldiers: Array[SoldierBrain] = []
 var nodes := {}                      # brain id -> Soldier
 
@@ -77,6 +98,7 @@ var _active_t := 0.0
 var _blasts: Array = []              # [node, t]
 var _cover_batch: MeshBatch
 var _label: Label
+var motor_pool: MotorPool             # ground vehicles: friendly gun trucks, enemy technicals
 var _tracers: Array = []             # [node, from, to, t]
 var _tracer_mesh: BoxMesh
 var _tracer_mat: StandardMaterial3D
@@ -108,9 +130,16 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		cover_mesh.mesh = _cover_batch.commit(MeshBatch.vertex_color_material())
 		add_child(cover_mesh)
 	_spawn_squad()
-	_spawn_enemies()
+	if default_enemies:
+		_spawn_enemies()
+	for g in friendly_groups:
+		_spawn_friendly_group(g)
 	for i in sites.size():
 		_spawn_site(i + 1, sites[i])
+	motor_pool = MotorPool.new()
+	motor_pool.name = "MotorPool"
+	add_child(motor_pool)
+	motor_pool.setup(self)
 	_update_active()
 	if controls:
 		controls.action.connect(_on_action)
@@ -216,7 +245,7 @@ func _mat(c: Color) -> StandardMaterial3D:
 
 
 func _spawn_squad() -> void:
-	for i in SQUAD_SIZE:
+	for i in squad_size:
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, Vector3.ZERO)
 		b.callsign = SQUAD_NAMES[i]
 		b.set_role(SQUAD_ROLES[i])
@@ -224,7 +253,33 @@ func _spawn_squad() -> void:
 		b.is_leader = i == 0
 		b.set_riding()
 		_seat_of[b.id] = i
+		group_of[b.id] = "squad"
 		_add(b)
+
+
+## A friendly team on the ground, holding its position (some of them wounded) until picked up.
+func _spawn_friendly_group(g: Dictionary) -> void:
+	var c2: Vector2 = g["center"]
+	var c := Vector3(c2.x, 0, c2.y)
+	var roles: Array = g["roles"]
+	var hurt: int = g.get("wounded", 0)
+	for i in roles.size():
+		var a := TAU * float(i) / float(roles.size())
+		var p := c + Vector3(cos(a), 0, sin(a)) * (6.0 + 2.0 * (i % 2))
+		p = CombatMath.push_out(p, obstacles, 0.8)
+		p.y = ground_y(p)
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, p)
+		b.callsign = "%s %d" % [g["name"], i + 1]
+		b.set_role(roles[i])
+		b.slot = i
+		b.holds_post = true
+		b.state = SoldierBrain.State.GUARD
+		b.guard_facing = atan2(-(p - c).x, -(p - c).z)     # facing outwards
+		b.facing = b.guard_facing
+		group_of[b.id] = g["name"]
+		_add(b)
+		if i < hurt:
+			b.wound(float(g.get("bleed", SoldierBrain.BLEED_OUT)))
 
 
 func _spawn_enemies() -> void:
@@ -235,6 +290,7 @@ func _spawn_enemies() -> void:
 		var at: Vector3 = e + posts[i % posts.size()]
 		at.y = ground_y(at)
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, at)
+		group_of[b.id] = "enemy"
 		b.callsign = "Enemy %d" % (i + 1)
 		b.set_role(ENEMY_ROLES[i % ENEMY_ROLES.size()])
 		_site_of[b.id] = 0
@@ -261,6 +317,7 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 		b.callsign = "%s %d" % [st["name"], i + 1]
 		b.set_role(roles[i])
 		b.slot = i
+		group_of[b.id] = "enemy"
 		b.state = SoldierBrain.State.GUARD
 		var to_base := -p
 		b.guard_facing = atan2(-to_base.x, -to_base.z) + _rng.randf_range(-0.8, 0.8)
@@ -307,6 +364,8 @@ func enemies_of(team: int) -> Array:
 	for s in soldiers:
 		if s.team != team and s.alive() and s.on_ground():
 			out.append(s)
+	if motor_pool:
+		out.append_array(motor_pool.gunners_against(team))
 	return out
 
 
@@ -360,6 +419,8 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var expo := CombatMath.exposure(eye, target.pos, target.crouched, obstacles)
 	if target.crouched and not target.has_cover and not target.moving:
 		expo *= 0.5      # down low in the open: a small target, though not a hidden one
+	if target.is_vehicle_gunner():
+		expo *= 0.5      # behind the gun shield / cab
 	var skill := shooter.skill * float(shooter.stat("skill"))
 	var dmg: Array = shooter.stat("damage")
 	var blast := float(shooter.stat("blast"))
@@ -367,9 +428,13 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	if blast > 0.0:
 		_fire_rocket(shooter, target, eye, dist, maxf(expo, 0.6), skill, blast)
 		return
-	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, float(shooter.stat("falloff")))
+	var falloff := 420.0 if shooter.is_vehicle_gunner() else float(shooter.stat("falloff"))   # heavy mounted gun
+	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, falloff)
 	var hit := _rng.randf() < p
+	shot.emit(eye, shooter.role, shooter.team)
 	target.on_shot_at(shooter.pos, hit, _rng.randf_range(dmg[0], dmg[1]))
+	if not hit and target.is_vehicle_gunner() and motor_pool:
+		motor_pool.stray_round(target, _rng.randf_range(dmg[0], dmg[1]))
 	target.suppression = minf(1.0, target.suppression + sup)
 	# the shooter gives away where they are
 	report_contact(target.team, shooter)
@@ -391,6 +456,7 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, float(shooter.stat("falloff")))
 	var miss := 0.6 if _rng.randf() < p * 1.5 else _rng.randf_range(3.0, 4.0 + dist * 0.06)
 	var a := _rng.randf() * TAU
+	rocket.emit(eye, shooter.team)
 	var impact := target.pos + Vector3(cos(a), 0, sin(a)) * miss
 	impact.y = ground_y(impact)
 	report_contact(target.team, shooter)
@@ -402,6 +468,8 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 
 ## An explosion at `at`: damage falls off to nothing at `radius`; `from` is where it came from.
 func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
+	if motor_pool:
+		motor_pool.blast(at, radius, damage)
 	for s in soldiers:
 		if s.is_dead() or not s.on_ground():
 			continue
@@ -411,6 +479,7 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
 		if d < radius:
 			var k := 1.0 - d / radius
 			s.on_shot_at(from, k > 0.15, damage * k * k)
+	blast.emit(at)
 	_spawn_blast(at)
 
 
@@ -477,6 +546,8 @@ func _update_active() -> void:
 ## the step passes through (a 0.35 m thick column, lower when crouched), puts the heads down of
 ## anyone it passes close to, and stops on walls, crates and buildings. Returns true if it hit.
 func bullet_step(a: Vector3, b: Vector3) -> bool:
+	if motor_pool and motor_pool.bullet_step(a, b):
+		return true
 	var stop := false
 	for box in obstacles:
 		if CombatMath.segment_hits_box(a, b, box):
@@ -535,7 +606,7 @@ func formation_anchor(b: SoldierBrain) -> Vector3:
 
 func leader(team: int) -> SoldierBrain:
 	for s in soldiers:
-		if s.team == team and s.alive() and s.on_ground():
+		if s.team == team and s.alive() and s.on_ground() and not s.holds_post:
 			return s
 	return null
 
@@ -546,7 +617,7 @@ func _rank(b: SoldierBrain) -> int:
 	for s in soldiers:
 		if s == b:
 			return k
-		if s.team == b.team and s.alive() and s.on_ground():
+		if s.team == b.team and s.alive() and s.on_ground() and not s.holds_post:
 			k += 1
 	return k
 
@@ -554,7 +625,7 @@ func _rank(b: SoldierBrain) -> int:
 func _alive_on_ground(team: int) -> int:
 	var n := 0
 	for s in soldiers:
-		if s.team == team and s.alive() and s.on_ground():
+		if s.team == team and s.alive() and s.on_ground() and not s.holds_post:
 			n += 1
 	return n
 
@@ -883,6 +954,8 @@ func _physics_process(dt: float) -> void:
 	_update_fast_rope(dt)
 	_treat_wounded()
 	_update_orders(dt)
+	if motor_pool:
+		motor_pool.update(dt)
 	for s in soldiers:
 		s.update(dt, self)
 		if not s.alive():
@@ -906,8 +979,10 @@ func _update_boarding() -> void:
 		if landed and s.pos.distance_to(door_point(s)) < 0.8:
 			var w: SoldierBrain = s.carrying
 			s.set_riding()
+			_take_seat(s)
 			if w and w.carried_by == s:
 				w.set_riding()
+				_take_seat(w)
 	if left_behind > 0:
 		var lead := leader(SoldierBrain.FRIENDLY)
 		if lead:
@@ -920,16 +995,38 @@ func _update_boarding() -> void:
 			heli.set_cabin_doors(false)
 
 
+## Soldiers who were not in the cabin at the start need a seat (the first free one; when the
+## cabin is full they squeeze in on top of someone).
+func _take_seat(s: SoldierBrain) -> void:
+	if _seat_of.has(s.id) and _seat_free(_seat_of[s.id], s):
+		return
+	for i in SEATS.size():
+		if _seat_free(i, s):
+			_seat_of[s.id] = i
+			return
+	_seat_of[s.id] = s.id % SEATS.size()
+
+
+func _seat_free(i: int, me: SoldierBrain) -> bool:
+	for o in soldiers:
+		if o != me and o.state == SoldierBrain.State.RIDING and _seat_of.get(o.id, -1) == i:
+			return false
+	return true
+
+
 ## Landing back on the pad (the aid station) with wounded aboard gets them treated.
 func _treat_wounded() -> void:
 	if not heli.is_landed() or Vector2(heli.global_position.x, heli.global_position.z).length() > AID_STATION_RADIUS:
 		return
 	var n := 0
+	var treated := []
 	for s in soldiers:
 		if s.state == SoldierBrain.State.RIDING and s.wounded:
 			s.heal()
+			treated.append(s)
 			n += 1
 	if n > 0:
+		wounded_treated.emit(treated)
 		_say("%d WOUNDED TREATED: BACK IN THE FIGHT" % n, 3.0)
 
 
@@ -940,7 +1037,7 @@ func _update_orders(dt: float) -> void:
 		var all_there := true
 		var n := 0
 		for s in soldiers:
-			if s.team != f or not s.alive() or not s.on_ground():
+			if s.team != f or not s.alive() or not s.on_ground() or s.holds_post:
 				continue
 			n += 1
 			if s.state != SoldierBrain.State.REGROUP or s.pos.distance_to(formation_anchor(s)) > 2.5:
@@ -962,6 +1059,22 @@ func _update_orders(dt: float) -> void:
 		_secured_said = true
 		_say("%s SECURE: land and press PICK UP to collect the squad" % _site_names[_site].to_upper(), 5.0)
 		_hold(leader(f).pos)
+
+
+## Send the squad on from `at` (where the trucks dropped them) to the nearest enemy position.
+func move_squad_to(at: Vector3) -> void:
+	_pick_site(at)
+	var target_pos := _site_pos[_site]
+	var from := at - target_pos
+	from.y = 0.0
+	_objective = target_pos + (from.normalized() * 30.0 if from.length() > 1.0 else Vector3(0, 0, 30))
+	_objective.y = ground_y(_objective)
+	_rally = CombatMath.push_out(at, obstacles, 1.0)
+	_rally.y = ground_y(_rally)
+	_order[SoldierBrain.FRIENDLY] = "regroup"
+	_has_objective = _enemies_left() > 0 and at.distance_to(target_pos) < objective_max_walk
+	_regroup_time = 0.0
+	_secured_said = false
 
 
 func _hold(at: Vector3) -> void:
@@ -1070,6 +1183,8 @@ func _update_label() -> void:
 		lines.append("FAST ROPE (B): ready" if why == "" else "Fast rope: " + why.to_lower())
 	if hurt_aboard > 0:
 		lines.append("%d wounded aboard: land on the pad to treat them" % hurt_aboard)
+	if motor_pool and motor_pool.status_line() != "":
+		lines.append(motor_pool.status_line())
 	_label.text = "\n".join(lines)
 
 
@@ -1092,6 +1207,7 @@ func _compass(d: Vector3) -> String:
 
 
 func _say(text: String, seconds: float) -> void:
+	said.emit(text)
 	if controls:
 		controls.show_message(text, seconds)
 	else:

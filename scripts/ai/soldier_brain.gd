@@ -18,8 +18,8 @@ extends RefCounted
 ## sniper (sees and hits far, slow single shots) and medic (patches up wounded buddies in the
 ## field so they can fight again: TREAT state).
 
-enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED, TREAT }
-const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded", "treating"]
+enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED, TREAT, MOUNT, IN_VEHICLE }
+const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded", "treating", "mounting up", "in vehicle"]
 
 ## Weapon and behaviour per role. mag: rounds per magazine; burst: rounds per burst (min, max);
 ## gap: seconds between rounds in a burst; rest: seconds between bursts; reload: seconds;
@@ -76,11 +76,16 @@ var bleed := 0.0                 # seconds left before a wounded soldier dies
 var carried_by: SoldierBrain = null
 var carrying: SoldierBrain = null    # a wounded buddy this soldier is bringing to the helicopter
 var patient: SoldierBrain = null     # the wounded buddy a medic is treating
+var vehicle: VehicleBrain = null     # the vehicle we are getting into or riding in
+var vehicle_seat := -1               # VehicleBrain.DRIVER, GUNNER or a passenger seat
 var _treat_left := 0.0
 var cover_spot := Vector3.ZERO
 var has_cover := false
 var guard_post := Vector3.ZERO
 var guard_facing := 0.0
+## A friendly who stays at guard_post (a team waiting for pickup) instead of following the squad.
+## Cleared once they board.
+var holds_post := false
 
 # dismounting: the path out of the helicopter, refreshed by the battlefield (world space)
 var exit_path: Array[Vector3] = []
@@ -141,6 +146,8 @@ func mag_size() -> int:
 
 
 func view_range() -> float:
+	if is_vehicle_gunner():
+		return 280.0      # up high on a heavy gun with a long reach
 	return float(ROLES[role]["view"])
 
 
@@ -158,7 +165,12 @@ func state_name() -> String:
 
 
 func on_ground() -> bool:
-	return state != State.RIDING and state != State.DISMOUNT
+	return state != State.RIDING and state != State.DISMOUNT and state != State.IN_VEHICLE
+
+
+## Manning a vehicle's gun: exposed in the hatch, so enemies can shoot at us.
+func is_vehicle_gunner() -> bool:
+	return state == State.IN_VEHICLE and vehicle_seat == VehicleBrain.GUNNER
 
 
 # --- called by the battlefield ------------------------------------------------------------
@@ -188,6 +200,16 @@ func update(dt: float, world) -> void:
 
 	if state == State.DISMOUNT:
 		_dismount(dt, world)
+		return
+	if state == State.IN_VEHICLE:
+		moving = false
+		crouched = false
+		if vehicle_seat == VehicleBrain.GUNNER:
+			_think -= dt
+			if _think <= 0.0:
+				_think = 0.3
+				_perceive(world)
+			_vehicle_gun(dt, world)
 		return
 
 	_think -= dt
@@ -229,6 +251,12 @@ func on_shot_at(from: Vector3, hit: bool, damage: float) -> void:
 	if state == State.GUARD or state == State.REGROUP or state == State.ADVANCE:
 		_threat_hint = from
 		_has_threat_hint = true
+
+
+## Wounded from the start (missions): down and bleeding, `seconds` to get them to the pad.
+func wound(seconds: float = BLEED_OUT) -> void:
+	_wound()
+	bleed = seconds
 
 
 func _wound() -> void:
@@ -324,6 +352,7 @@ func abort_board() -> void:
 
 func set_riding() -> void:
 	state = State.RIDING
+	holds_post = false
 	carried_by = null
 	carrying = null
 	target = null
@@ -401,6 +430,10 @@ func _decide(world) -> void:
 			if threat != null:
 				_take_cover_from(threat, world, 30.0, false)
 				return
+			if state == State.REGROUP and holds_post:
+				_set_state(State.GUARD)
+				_go(guard_post, WALK)
+				return
 			if state == State.REGROUP:
 				var anchor: Vector3 = world.formation_anchor(self)
 				_go(anchor, WALK if pos.distance_to(anchor) < 15.0 else SPRINT)
@@ -447,6 +480,13 @@ func _decide(world) -> void:
 			if patient == null or patient.state != State.WOUNDED or patient.carried_by != null:
 				patient = null
 				_set_state(State.REGROUP)
+		State.MOUNT:
+			crouched = false
+			if vehicle == null or vehicle.destroyed:
+				vehicle = null
+				_set_state(State.REGROUP if team == FRIENDLY else State.GUARD)
+				return
+			_go(vehicle.door_point(vehicle_seat), SPRINT)
 		State.BOARD:
 			crouched = false
 			if carrying and carrying.state == State.WOUNDED and carrying.carried_by != self:
@@ -547,6 +587,55 @@ func _engage(dt: float, world) -> void:
 	_burst_left -= 1
 	var rest: Array = stat("rest")
 	_shot_cd = float(stat("gap")) if _burst_left > 0 else _rng.randf_range(rest[0], rest[1])
+
+
+## On a vehicle's gun: no ducking, just traverse onto the target and fire long bursts.
+func _vehicle_gun(dt: float, world) -> void:
+	var aim_at: Variant = target.pos if target else null
+	if aim_at != null:
+		var d: Vector3 = aim_at - pos
+		facing = lerp_angle(facing, atan2(-d.x, -d.z), 1.0 - exp(-dt * 4.0))
+	if mag <= 0 and _reload <= 0.0:
+		_reload = 5.0
+	if target == null or _reload > 0.0 or _shot_cd > 0.0:
+		return
+	if _burst_left <= 0:
+		_burst_left = _rng.randi_range(6, 12)
+	world.fire(self, target)
+	mag -= 1
+	_flash = 0.06
+	_burst_left -= 1
+	_shot_cd = 0.08 if _burst_left > 0 else _rng.randf_range(0.8, 1.6)
+
+
+## Walk to `v`'s door for `seat` and wait there; the motor pool puts us in.
+func start_mount(v: VehicleBrain, seat: int) -> void:
+	vehicle = v
+	vehicle_seat = seat
+	has_cover = false
+	target = null
+	_set_state(State.MOUNT)
+
+
+## In the seat. The gunner gets a belt-fed gun with a big box of ammunition.
+func enter_vehicle() -> void:
+	state = State.IN_VEHICLE
+	_has_goal = false
+	moving = false
+	crouched = false
+	if vehicle_seat == VehicleBrain.GUNNER:
+		mag = 200
+
+
+## Out of the vehicle, standing at `at`, ready to fight.
+func leave_vehicle(at: Vector3) -> void:
+	pos = at
+	vehicle = null
+	vehicle_seat = -1
+	mag = mag_size()
+	_set_state(State.REGROUP if team == FRIENDLY else State.GUARD)
+	if team == ENEMY:
+		guard_post = at
 
 
 ## Medic: run to the patient, kneel and work on them, then they get up and fight again.
