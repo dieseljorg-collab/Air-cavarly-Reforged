@@ -67,6 +67,8 @@ func _load_player(player: AnimationPlayer) -> void:
 	for full_name in player.get_animation_list():
 		var anim := player.get_animation(full_name)
 		var short := String(full_name).get_slice("/", String(full_name).get_slice_count("/") - 1)
+		if short.begins_with("DoorGun"):
+			continue    # the door guns are aimed and fired from code (door_guns.gd)
 		var ch := Channel.new()
 		ch.name = short
 		ch.anim = anim

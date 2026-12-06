@@ -17,6 +17,17 @@ func _ready() -> void:
 	layer.add_child(controls)
 	heli.attach_controls(controls)
 
+	var bullets := Bullets.new()
+	bullets.name = "Bullets"
+	add_child(bullets)
+	heli.guns.bullets = bullets
+	var gun_controls := GunControls.new()
+	gun_controls.guns = heli.guns
+	layer.add_child(gun_controls)     # after the flight controls, so it sees touches first
+	gun_controls.station_changed.connect(func(s: String) -> void:
+		var names := {"": "PILOT", "L": "LEFT DOOR GUN: swipe to aim, hold FIRE", "R": "RIGHT DOOR GUN: swipe to aim, hold FIRE"}
+		controls.show_message(names[s], 2.0))
+
 	var cam := HeliCamera.new()
 	add_child(cam)
 	cam.setup(heli, controls)

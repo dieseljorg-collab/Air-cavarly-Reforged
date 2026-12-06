@@ -27,6 +27,7 @@ const DOORS := {
 
 var fm := HeliFlightModel.new()
 var anim: HeliAnimator
+var guns: DoorGuns
 var controls: TouchControls
 var model: Node3D
 var lights_on := true
@@ -50,6 +51,7 @@ var _keys_collective := 0.0
 func _ready() -> void:
 	_load_model()
 	anim = HeliAnimator.new(model)
+	guns = DoorGuns.new(model)
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	_find_effects()
@@ -166,6 +168,7 @@ func _on_action(id: String) -> void:
 
 func _reset() -> void:
 	fm.reset(spawn)
+	guns.rearm()
 	fm.engine_on = false
 	fm.rpm = 0.0
 	if controls:
@@ -256,6 +259,7 @@ func _animate(dt: float) -> void:
 	anim.set_value("Gauge_Clock", float(t.hour % 12) + t.minute / 60.0 + t.second / 3600.0)
 
 	anim.apply()
+	guns.update(dt, fm.vel)
 
 	# rotor blur fades in as the rotor comes up to speed
 	if _blur_node:

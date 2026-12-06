@@ -29,10 +29,12 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
 | VIEW | Chase camera or cockpit |
 | RESET | Back on the pad, engines off |
-| Drag on empty screen | Look around |
+| Drag on empty screen | Look around (at a door gun: aim the gun) |
+| GUN | Cycle pilot, left door gun, right door gun. At a gun you look along the barrels; there is no crosshair. |
+| FIRE (at a gun) | Hold to fire. The barrels spin up for about 0.35 s first; 3000 rounds per gun, refilled by RESET. |
 
 On a computer: W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
-L lights, T assist, G tilt, C view, R reset.
+L lights, T assist, G tilt, C view, R reset, Q gun station, F (hold) fire, mouse drag aims.
 
 ## The 20 animations and what drives them
 
@@ -60,6 +62,9 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 - `scripts/helicopter.gd`: maps controls and flight state onto the animations, lights and rotor blur.
 - `scripts/touch_controls.gd`: multi-touch sticks, buttons and HUD, all drawn in code.
 - `scripts/heli_camera.gd`, `scripts/world.gd`: cameras and the test range.
+- `scripts/door_guns.gd`: aims and fires the two M134 door guns, spins the barrels, flickers the muzzle flash and keeps the gunners' hands on the grips (two-bone IK).
+- `scripts/bullets.gd`: the rounds in flight, with gravity drop and air drag, tracers every fifth round and dust where they land.
+- `scripts/gun_controls.gd`: GUN and FIRE buttons and the ammo count.
 
 ## Building for Android
 
@@ -73,4 +78,5 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 ```
 godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
+godot --headless --path . --script res://tests/gun_test.gd
 ```
