@@ -37,7 +37,7 @@ func engage_problem(fm: HeliFlightModel) -> String:
 		return "below %d ft only" % int(MAX_HEIGHT * HeliFlightModel.FT)
 	if Vector2(fm.vel.x, fm.vel.z).length() > MAX_ENGAGE_SPEED:
 		return "slow below %d kt first" % int(MAX_ENGAGE_SPEED * HeliFlightModel.KT)
-	if fm.tail_rotor_lost:
+	if fm.tail_rotor_lost or fm.tail_rotor_struck:
 		return "no tail rotor"
 	return ""
 
@@ -73,7 +73,7 @@ func pilot_override(cyclic: Vector2, pedals: float, collective: float) -> bool:
 func step(fm: HeliFlightModel, dt: float) -> void:
 	if not engaged:
 		return
-	if fm.crashed or fm.on_ground or not fm.engine_on or fm.rpm < 0.8 or fm.tail_rotor_lost:
+	if fm.crashed or fm.on_ground or not fm.engine_on or fm.rpm < 0.8 or fm.tail_rotor_lost or fm.tail_rotor_struck or fm.tumbling:
 		engaged = false
 		return
 	fm.assist = true

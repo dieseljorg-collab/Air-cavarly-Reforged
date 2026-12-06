@@ -54,6 +54,7 @@ On top of lift, drag, ground effect and translational lift, the flight model has
 - **Wind and gusts:** a steady breeze plus gusts that grow with height (`wind` and `turbulence` in `flight_model.gd`).
 - **Gyroscope:** tilt steering blends the gyro with the gravity sensor, so the stick follows the phone without the gravity sensor's lag (TILT SETUP > GYRO STEERING to turn it off).
 - **Vibration:** the phone buzzes on touchdown (harder for a firm landing), shudders in vortex ring, buzzes with the door gun and when rounds hit the aircraft.
+- **Crashes:** from the first touch until it sits still on its wheels, contact points all over the airframe push against the ground, so a tilted, fast or hard arrival bounces, tips, slides and rolls. Over 3.5 m/s down is a HARD LANDING; over 7 m/s the gear collapses (CRASH LANDING, it may still fly: OK restarts, KEEP FLYING carries on); over 11 m/s on the gear, or 9 m/s on the bare airframe, it's wrecked. Blade tips touching the ground or a hillside is a MAIN ROTOR STRIKE (the blades break, the rotor stops, the aircraft is wrecked); the tail rotor touching is a TAIL ROTOR STRIKE (the nose swings with the torque). Nothing resets by itself: the wreck keeps moving until it stops, and OK, RESTART starts again.
 - **Slopes:** on the ground the aircraft sits on the terrain's slope. Too steep with the rotor slowed, and it rolls over.
 
 ## The 20 animations and what drives them
@@ -105,6 +106,7 @@ godot --headless --path . --script res://tests/damage_test.gd
 godot --headless --path . --script res://tests/terrain_test.gd
 godot --headless --path . --script res://tests/hover_test.gd
 godot --headless --path . --script res://tests/aids_test.gd
+godot --headless --path . --script res://tests/crash_test.gd
 godot --headless --path . --script res://tests/audio_test.gd
 ```
 

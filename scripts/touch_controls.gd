@@ -79,6 +79,9 @@ var calib_open := false
 ## Close to the ground (set by the helicopter, empty to hide): alt_ft, drift (Vector2 m/s,
 ## x right, y forward), vs_fpm, hover (auto hover on).
 var landing_aid := {}
+## After a crash (set by the helicopter, empty to hide): title, text, continue (the aircraft can
+## still fly, so KEEP FLYING is offered next to OK).
+var crash_dialog := {}
 
 ## At a door gun (set by GunControls): the right stick aims the gun, and tilt stops flying.
 var gunner_mode := false
@@ -317,6 +320,15 @@ func _buttons() -> Array:
 	for b in shown:
 		out.append([b[0], labels.get(b[0], b[1]), Rect2(x, gap * 1.5, w, h)])
 		x += w + gap
+	if not crash_dialog.is_empty():
+		var cr := crash_rect()
+		var bw := 200.0
+		var by := cr.end.y - h - 14.0
+		if crash_dialog.get("continue", false):
+			out.append(["crash_ok", "OK, RESTART", Rect2(cr.get_center().x - bw - 8.0, by, bw, h)])
+			out.append(["crash_continue", "KEEP FLYING", Rect2(cr.get_center().x + 8.0, by, bw, h)])
+		else:
+			out.append(["crash_ok", "OK, RESTART", Rect2(cr.get_center().x - bw * 0.5, by, bw, h)])
 	if menu_open:
 		var items := []
 		for it in MENU_ITEMS:
@@ -331,6 +343,12 @@ func _buttons() -> Array:
 			var rx := size.x - gap - (2 - col) * (mw + gap) + gap
 			out.append([items[i][0], labels.get(items[i][0], items[i][1]), Rect2(rx, top + row * (mh + 6.0), mw, mh)])
 	return out
+
+## The crash message, top centre, clear of the flight controls.
+func crash_rect() -> Rect2:
+	var w := clampf(size.x * 0.4, 460.0, 640.0)
+	return Rect2((size.x - w) * 0.5, size.y * 0.14, w, clampf(size.y * 0.3, 190.0, 240.0))
+
 
 ## The tilt setup panel, centred.
 func calib_rect() -> Rect2:
@@ -530,6 +548,19 @@ func _draw() -> void:
 	# buttons: the top-right row and, when open, the functions menu behind a panel
 	if menu_open:
 		draw_rect(menu_rect(), Color(0, 0, 0, 0.35), true)
+	if not crash_dialog.is_empty() and not calib_open:
+		var cr := crash_rect()
+		draw_rect(cr, Color(0.12, 0.03, 0.02, 0.85), true)
+		draw_rect(cr, Color(1, 0.35, 0.25, 0.9), false, 3.0)
+		var title: String = crash_dialog.get("title", "CRASHED")
+		var tw0 := _font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
+		_text(Vector2(cr.get_center().x - tw0 * 0.5, cr.position.y + 48.0), title, 34, Color(1, 0.4, 0.3))
+		var body: String = crash_dialog.get("text", "")
+		var tw1 := _font.get_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		_text(Vector2(cr.get_center().x - tw1 * 0.5, cr.position.y + 84.0), body, 18)
+		var hint := "Press OK to restart" + (", or keep flying if it still can" if crash_dialog.get("continue", false) else "")
+		var tw2 := _font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		_text(Vector2(cr.get_center().x - tw2 * 0.5, cr.position.y + 110.0), hint, 15, Color(1, 1, 1, 0.75))
 	if calib_open:
 		_draw_calib_panel()
 	for b in _buttons():
@@ -554,7 +585,7 @@ func _draw() -> void:
 		var w := _font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 		_text(Vector2((size.x - w) * 0.5, y), line, 18)
 		y += 22.0
-	if message != "":
+	if message != "" and crash_dialog.is_empty():
 		var w2 := _font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		_text(Vector2((size.x - w2) * 0.5, size.y * 0.3), message, 28, Color(1, 0.85, 0.3))
 

@@ -45,8 +45,20 @@ var ang_vel := Vector3.ZERO          # body rates: x pitch (nose up +), y yaw (l
 var rpm := 0.0                       # rotor speed, 0..1 of nominal
 var on_ground := true
 var in_vortex_ring := false          # settling with power: read by the HUD
+## Wrecked: it can't fly any more (rotor gone, airframe broken). The physics keeps running, so
+## a wreck slides and rolls to a stop; restarting is up to the player.
 var crashed := false
 var crash_reason := ""
+## Off the wheels: bounced, tipping, sliding on its side or belly. Contact points on the airframe
+## push against the ground (rigid body) instead of the normal sit-on-the-gear handling.
+var tumbling := false
+var main_rotor_struck := false       # blades hit the ground: no lift, the rotor stops
+var tail_rotor_struck := false
+var gear_collapsed := false          # a crash landing flattened the gear: it sits on its belly
+## Things that happened on contact since the last pop_impacts(): [{text, level (1 caution,
+## 2 warning), part (gear, fuselage, main_rotor, tail_rotor), speed (m/s), crash (bool: a crash
+## landing the player is told about)}].
+var impacts: Array = []
 
 # Damage hooks, written every step by HeliDamageModel (or anything else). Undamaged values are
 # the defaults, so the flight model flies exactly as before without a damage model.
@@ -64,6 +76,31 @@ var _last_collective := 0.0
 var _torque_yaw := 0.0
 var _gust_t := 0.0
 var _heading_hold := INF
+var _air_time := 0.0
+var _last_impact_t := -10.0
+var _t := 0.0
+
+## Moments of inertia about the body axes (pitch, yaw, roll), kg m^2, after a UH-60.
+var inertia := Vector3(52000.0, 50000.0, 8600.0)
+const MAIN_ROTOR_CENTER := Vector3(0.0, 3.45, 0.0)
+const MAIN_ROTOR_RADIUS := 8.18
+const TAIL_ROTOR_CENTER := Vector3(0.4, 3.5, 10.0)
+const TAIL_ROTOR_RADIUS := 1.68
+## Where the airframe touches the ground, in the model frame: [point, kind]. Wheels first.
+const CONTACTS := [
+	[Vector3(-1.3, 0.0, -1.25), "gear"], [Vector3(1.3, 0.0, -1.25), "gear"], [Vector3(0.0, 0.0, 7.6), "gear"],
+	[Vector3(0.0, 0.6, -4.5), "fuselage"],
+	[Vector3(-1.15, 0.5, -3.2), "fuselage"], [Vector3(1.15, 0.5, -3.2), "fuselage"],
+	[Vector3(-1.15, 0.5, 2.8), "fuselage"], [Vector3(1.15, 0.5, 2.8), "fuselage"],
+	[Vector3(-1.15, 2.2, -2.6), "fuselage"], [Vector3(1.15, 2.2, -2.6), "fuselage"],
+	[Vector3(-1.0, 2.5, 1.8), "fuselage"], [Vector3(1.0, 2.5, 1.8), "fuselage"],
+	[Vector3(0.0, 3.7, 0.0), "fuselage"],
+	[Vector3(0.0, 1.2, 9.6), "tail"], [Vector3(0.07, 4.0, 9.4), "tail"],
+	[Vector3(-2.2, 1.3, 9.0), "tail"], [Vector3(2.2, 1.3, 9.0), "tail"],
+]
+const CONTACT_K := 300000.0          # N/m per point
+const CONTACT_C := 27000.0           # N s/m per point
+const CONTACT_MU := 0.55
 
 ## Height of the terrain under a world position. Replace with a real terrain query.
 var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
@@ -83,6 +120,12 @@ func reset(at: Vector3, heading_deg: float = 0.0) -> void:
 	_torque_yaw = 0.0
 	_heading_hold = INF
 	in_vortex_ring = false
+	tumbling = false
+	main_rotor_struck = false
+	tail_rotor_struck = false
+	gear_collapsed = false
+	impacts.clear()
+	_air_time = 0.0
 	clear_damage()
 
 
@@ -97,9 +140,15 @@ func clear_damage() -> void:
 	control_noise = 0.0
 
 
+## What happened on contact since the last call (see `impacts`).
+func pop_impacts() -> Array:
+	var out := impacts.duplicate()
+	impacts.clear()
+	return out
+
+
 func step(dt: float) -> void:
-	if crashed:
-		return
+	_t += dt
 	# --- rotor RPM -------------------------------------------------------------------------
 	var weight := mass * G
 	var gh: float = ground_height.call(pos)
@@ -122,12 +171,17 @@ func step(dt: float) -> void:
 		if not on_ground:
 			rpm += dt * maxf(-vb0.y, 0.0) * 0.009
 	rpm = clampf(rpm - rotor_brake * dt, 0.0, 1.05)
+	if main_rotor_struck:
+		rpm = move_toward(rpm, 0.0, dt * 1.2)    # what's left of the blades stops quickly
 	var authority := clampf((rpm - 0.35) / 0.65, 0.0, 1.0)
 
 	# --- thrust ----------------------------------------------------------------------------
 	# the blades take a moment to change pitch and the inflow to build: thrust lags the lever
 	_thrust_frac = lerpf(_thrust_frac, collective, 1.0 - exp(-dt / thrust_lag))
 	var thrust := _thrust_frac * max_thrust_ratio * weight * rpm * rpm * rotor_thrust_scale
+	if main_rotor_struck or crashed:
+		thrust = 0.0
+		authority = 0.0
 	# ground effect: up to +15 % within one rotor diameter of the ground
 	var ge := 0.15 * clampf(1.0 - height / rotor_diameter, 0.0, 1.0)
 	# translational lift: up to +12 % between about 10 and 25 kt
@@ -173,7 +227,7 @@ func step(dt: float) -> void:
 		target = Vector3(-cyclic.y * pitch_rate, -pedals * yaw_rate, -cyclic.x * roll_rate)
 	target.x *= control_authority
 	target.z *= control_authority
-	target.y *= yaw_authority
+	target.y *= 0.0 if tail_rotor_struck else yaw_authority
 	# coordinated turn and weathervaning once moving
 	var fwd_speed := maxf(-vb.z, 0.0)
 	var turn_blend := smoothstep(12.0, 25.0, fwd_speed)
@@ -189,7 +243,7 @@ func step(dt: float) -> void:
 	_torque_yaw = (_thrust_frac - 0.5) * torque_kick * rpm * minf(power * 2.0, 1.0)
 	target.y += _torque_yaw * authority
 	# assist: hold the heading while the pedals are centred and the aircraft is slow
-	if assist and absf(pedals) < 0.05 and fwd_speed < 12.0 and not on_ground and not tail_rotor_lost:
+	if assist and absf(pedals) < 0.05 and fwd_speed < 12.0 and not on_ground and not tail_rotor_lost and not tail_rotor_struck:
 		var hdg := atan2(basis.z.x, basis.z.z)
 		if _heading_hold == INF:
 			_heading_hold = hdg
@@ -201,7 +255,7 @@ func step(dt: float) -> void:
 		target += Vector3(sin(t2 * 1.3), 0.3 * sin(t2 * 0.7), sin(t2 * 1.7 + 1.0)) * vrs * 0.5
 	# main rotor torque swings the nose right when the tail rotor is gone; less with the power
 	# off (autorotation) and in fast forward flight, where the tail fin keeps it straight
-	if tail_rotor_lost:
+	if tail_rotor_lost or tail_rotor_struck:
 		var torque := collective * rpm * minf(power * 2.0, 1.0)
 		target.y -= torque_yaw_rate * torque * (1.0 - 0.85 * smoothstep(15.0, 45.0, fwd_speed))
 	if control_noise > 0.0:
@@ -209,37 +263,50 @@ func step(dt: float) -> void:
 		var t := _noise_t
 		target += Vector3(sin(t * 2.3) + 0.5 * sin(t * 7.1), 0.6 * sin(t * 1.7 + 1.0), sin(t * 3.1 + 2.0) + 0.5 * sin(t * 6.3)) * control_noise * 0.6
 
-	if on_ground:
+	if on_ground and not tumbling:
 		target.x = 0.0
 		target.z = 0.0
 		target.y *= 0.5
 	# the airframe has inertia: rates move toward the target no faster than the rotor can push
 	var want := ang_vel.lerp(target, 1.0 - exp(-dt * response))
-	var step_max := max_ang_accel * dt * maxf(authority, 0.2)
+	# (in contact with the ground the airframe physics moves it; only the rotor's own authority acts)
+	var step_max := max_ang_accel * dt * (authority if tumbling else maxf(authority, 0.2))
 	ang_vel += Vector3(clampf(want.x - ang_vel.x, -step_max.x, step_max.x),
 		clampf(want.y - ang_vel.y, -step_max.y, step_max.y),
 		clampf(want.z - ang_vel.z, -step_max.z, step_max.z))
 
-	basis = basis * Basis(Vector3.RIGHT, ang_vel.x * dt)
-	basis = basis * Basis(Vector3.UP, ang_vel.y * dt)
-	basis = basis * Basis(Vector3.BACK, ang_vel.z * dt)
-	basis = basis.orthonormalized()
-
-	pos += vel * dt
+	if tumbling:
+		_rigid_step(dt)
+	else:
+		_rotate(dt)
+		pos += vel * dt
+	_rotor_strikes()
 
 	# --- ground contact --------------------------------------------------------------------
+	if tumbling:
+		_leave_tumbling(dt)
+		return
+	if not on_ground:
+		# touching down (or flying into a hill): the contact points take it from the first touch
+		# until it sits still on its wheels, so a tilted, fast or hard arrival tips, bounces and
+		# slides the way it would
+		var hit := _first_contact(0)
+		if hit >= 0:
+			_start_tumbling(CONTACTS[hit][1])
+		return
+	# sitting on the wheels
 	gh = ground_height.call(pos)
-	if pos.y <= gh:
-		if not on_ground:
-			if vel.y < -7.0:
-				_crash("Hard landing (%d ft/min)" % int(-vel.y * FT * 60.0))
-			elif absf(bank) > deg_to_rad(35.0) or absf(pitch) > deg_to_rad(30.0):
-				_crash("Rolled over on landing")
-		pos.y = gh
+	var rest := gh - (0.35 if gear_collapsed else 0.0)
+	if pos.y <= rest:
+		pos.y = rest
 		vel.y = maxf(vel.y, 0.0)
-		on_ground = true
-	elif pos.y > gh + 0.05:
+	elif pos.y > rest + 0.05:
 		on_ground = false
+		return
+	# the airframe touching anywhere but the wheels (tail on a slope): the contact points take over
+	if _first_contact(3) >= 0:
+		_start_tumbling(CONTACTS[_first_contact(3)][1])
+		return
 
 	if on_ground:
 		# wheels with brakes on: bleed off horizontal speed, settle level, keep heading
@@ -254,12 +321,9 @@ func step(dt: float) -> void:
 			f2 = Vector3.FORWARD
 		var settled := Basis(n.cross(-f2).normalized(), n, -f2).orthonormalized()
 		basis = Basis(basis.get_rotation_quaternion().slerp(settled.get_rotation_quaternion(), 1.0 - exp(-dt * 4.0)))
-		# too steep to sit on: it slides and rolls
-		if n.y < cos(deg_to_rad(18.0)) and rpm < 0.5:
-			_crash("Rolled over on a slope")
-		# blades hitting the ground at speed
-		if Vector2(vel.x, vel.z).length() > 15.0:
-			_crash("Rolled on the ground too fast")
+		# too steep to sit on, or skidding along fast: the airframe physics decides what happens
+		if n.y < cos(deg_to_rad(18.0)) or Vector2(vel.x, vel.z).length() > 15.0:
+			_start_tumbling("")
 
 
 ## Steady wind plus gusts that grow with height above the ground (turbulence 0 = still air).
@@ -278,11 +342,188 @@ func _ground_normal() -> Vector3:
 	return Vector3(-hx, 2.0 * d, -hz).normalized()
 
 
+## The aircraft can't fly any more. It keeps moving: the wreck slides and rolls to a stop.
 func _crash(reason: String) -> void:
+	if crashed:
+		return
 	crashed = true
 	crash_reason = reason
-	vel = Vector3.ZERO
-	ang_vel = Vector3.ZERO
+	engine_on = false
+
+
+func _impact(text: String, level: int, part: String, speed: float, crash: bool) -> void:
+	impacts.append({"text": text, "level": level, "part": part, "speed": speed, "crash": crash})
+
+
+func _rotate(dt: float) -> void:
+	basis = basis * Basis(Vector3.RIGHT, ang_vel.x * dt)
+	basis = basis * Basis(Vector3.UP, ang_vel.y * dt)
+	basis = basis * Basis(Vector3.BACK, ang_vel.z * dt)
+	basis = basis.orthonormalized()
+
+
+# --- airframe on the ground: contact points, rotor strikes ---------------------------------
+func _contact_point(i: int) -> Vector3:
+	var p: Vector3 = CONTACTS[i][0]
+	if gear_collapsed and i < 3:
+		p.y += 0.35
+	return p
+
+
+## The first contact point from `first` on that is below the ground, or -1.
+func _first_contact(first: int) -> int:
+	for i in range(first, CONTACTS.size()):
+		var w := pos + basis * _contact_point(i)
+		if w.y < float(ground_height.call(w)):
+			return i
+	return -1
+
+
+func _start_tumbling(part: String) -> void:
+	if tumbling:
+		return
+	tumbling = true
+	on_ground = true
+	_air_time = 0.0
+	if part != "":
+		_classify_hit(part, _hit_speed(part, minf(vel.y, 0.0), Vector2(vel.x, vel.z).length()))
+
+
+## How hard a hit is: the speed into the ground; the wheels and their struts soak up only that,
+## while the airframe hitting first also digs in with the speed along the ground.
+func _hit_speed(part: String, vn: float, vt: float) -> float:
+	if part == "gear":
+		return maxf(-vn, 0.0)
+	return sqrt(vn * vn + 0.25 * vt * vt) if vn < 0.0 else 0.0
+
+
+## How bad a hit is. The gear (crashworthy, like the real one) takes up to about 11 m/s
+## (2200 ft/min) without wrecking the aircraft; the bare airframe about 9 m/s.
+func _classify_hit(part: String, speed: float) -> void:
+	if _t - _last_impact_t < 0.4:
+		return
+	if speed > (11.0 if part == "gear" else 9.0):
+		_last_impact_t = _t
+		_impact("CRASHED: hit the ground at %d ft/min" % int(speed * FT * 60.0), 2, "fuselage", speed, true)
+		_crash("Hit the ground at %d ft/min" % int(speed * FT * 60.0))
+	elif speed > 7.0:
+		_last_impact_t = _t
+		if part == "gear" and not gear_collapsed:
+			gear_collapsed = true
+			_impact("CRASH LANDING: landing gear collapsed", 2, "gear", speed, true)
+		else:
+			_impact("CRASH LANDING", 2, part, speed, true)
+	elif speed > 3.5:
+		_last_impact_t = _t
+		_impact("HARD LANDING" if part == "gear" else "AIRFRAME HIT THE GROUND", 1, part, speed, false)
+
+
+## Rigid-body step: the rotor's forces were already added to vel; now the ground pushes back on
+## every contact point (spring, damper, friction), in small substeps for stability.
+func _rigid_step(dt: float) -> void:
+	var n_sub := 4
+	var h := dt / n_sub
+	var worst := {}
+	var any := false
+	for _s in n_sub:
+		var force := Vector3.ZERO
+		var torque := Vector3.ZERO           # body frame
+		for i in CONTACTS.size():
+			var r := _contact_point(i)
+			var w := pos + basis * r
+			var gh: float = ground_height.call(w)
+			var depth := gh - w.y
+			if depth <= 0.0:
+				continue
+			any = true
+			var n := _normal_at(w)
+			var vp := vel + basis * ang_vel.cross(r)
+			var vn := vp.dot(n)
+			# remember the hardest hit of each part this step
+			var kind: String = CONTACTS[i][1]
+			var hs := _hit_speed(kind, vn, (vp - n * vn).length())
+			if hs > float(worst.get(kind, 0.0)):
+				worst[kind] = hs
+			var fn := maxf(CONTACT_K * minf(depth, 0.6) - CONTACT_C * vn, 0.0)
+			var vt := vp - n * vn
+			var ft := Vector3.ZERO
+			var mu := CONTACT_MU * (0.6 if kind == "gear" and not gear_collapsed else 1.0)
+			if vt.length() > 0.001:
+				ft = -vt.normalized() * minf(mu * fn, vt.length() * 40000.0)
+			var f := n * fn + ft
+			force += f
+			torque += r.cross(basis.inverse() * f)
+		vel += force / mass * h
+		ang_vel += Vector3(torque.x / inertia.x, torque.y / inertia.y, torque.z / inertia.z) * h
+		# the ground scrapes energy out of the spin
+		if any:
+			ang_vel *= exp(-h * 0.6)
+		_rotate(h)
+		pos += vel * h
+	on_ground = any
+	for kind in worst:
+		_classify_hit(kind, worst[kind])
+
+
+## Back on the wheels and still, or flying again.
+func _leave_tumbling(dt: float) -> void:
+	if not on_ground:
+		_air_time += dt
+		if _air_time > 0.25 and not crashed:
+			tumbling = false
+		return
+	_air_time = 0.0
+	# a wreck stays where it lands; on its side or upside down nothing more will fly
+	if basis.y.y < 0.35 and vel.length() < 3.0:
+		_crash("Rolled over")
+	if crashed:
+		return
+	var wheels := 0
+	for i in 3:
+		var w := pos + basis * _contact_point(i)
+		if w.y < float(ground_height.call(w)) + 0.05:
+			wheels += 1
+	var n := _ground_normal()
+	if wheels == 3 and vel.length() < 0.6 and ang_vel.length() < 0.25 and basis.y.dot(n) > 0.95 and n.y > cos(deg_to_rad(16.0)):
+		tumbling = false          # sitting on its wheels: back to normal ground handling
+		on_ground = true
+
+
+## The blade tips (every 30 degrees round the disc) and the tail rotor's rim: any of them in the
+## ground while turning is a rotor strike.
+func _rotor_strikes() -> void:
+	if rpm < 0.15:
+		return
+	if not main_rotor_struck:
+		for k in 12:
+			var a := TAU * k / 12.0
+			var tip := MAIN_ROTOR_CENTER + Vector3(cos(a), 0.0, sin(a)) * MAIN_ROTOR_RADIUS
+			var w := pos + basis * tip
+			if w.y < float(ground_height.call(w)):
+				main_rotor_struck = true
+				_impact("MAIN ROTOR STRIKE", 2, "main_rotor", rpm, true)
+				_crash("Main rotor strike")
+				# the blades dig in: a violent kick against the rotor's turn and away from the hit
+				ang_vel += Vector3(0.0, 1.8 * rpm, 0.0) + basis.inverse() * (basis * tip).normalized().cross(Vector3.UP) * 1.2 * rpm
+				_start_tumbling("main_rotor")
+				break
+	if not tail_rotor_struck:
+		for k in 8:
+			var a := TAU * k / 8.0
+			var rim := TAIL_ROTOR_CENTER + Vector3(0.0, cos(a), sin(a)) * TAIL_ROTOR_RADIUS
+			var w := pos + basis * rim
+			if w.y < float(ground_height.call(w)):
+				tail_rotor_struck = true
+				tail_rotor_lost = true
+				_impact("TAIL ROTOR STRIKE", 2, "tail_rotor", rpm, true)
+				break
+
+
+func _normal_at(p: Vector3) -> Vector3:
+	var d := 1.0
+	var hx: float = ground_height.call(p + Vector3(d, 0, 0)) - ground_height.call(p - Vector3(d, 0, 0))
+	var hz: float = ground_height.call(p + Vector3(0, 0, d)) - ground_height.call(p - Vector3(0, 0, d))
+	return Vector3(-hx, 2.0 * d, -hz).normalized()
 
 
 # --- readouts for the instruments and HUD ------------------------------------------------
