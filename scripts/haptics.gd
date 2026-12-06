@@ -19,6 +19,9 @@ var pulses: Array = []
 func setup(h: Helicopter) -> void:
 	heli = h
 	heli.hit_taken.connect(func(_p: Vector3, _z: Array) -> void: pulse(60, 0.9))
+	heli.impact.connect(func(e: Dictionary) -> void:
+		_cooldown = 0.0
+		pulse(250 if e["crash"] else 120, 1.0 if e["crash"] else 0.7))
 	_was_on_ground = heli.fm.on_ground
 
 

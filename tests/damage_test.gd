@@ -51,8 +51,17 @@ func _init() -> void:
 	# both killed: nobody flies and it goes in
 	d.damage_zone(d.zone("copilot"), 200.0)
 	fm = _hover()
-	var t := _fly(d, fm, 40.0)
-	fails += _check("nobody at the controls crashes (%s after %.0f s)" % [fm.crash_reason, t], fm.crashed)
+	var t := 0.0
+	var went_in := ""
+	while t < 40.0 and went_in == "":
+		d.update(DT, fm)
+		d.override_controls(fm, DT)
+		fm.step(DT)
+		t += DT
+		for e: Dictionary in fm.pop_impacts():
+			if e["crash"]:
+				went_in = e["text"]
+	fails += _check("nobody at the controls goes in (%s after %.0f s)" % [went_in, t], went_in != "")
 
 	# wounded pilot: shakier, softer controls, still flying
 	d.reset()

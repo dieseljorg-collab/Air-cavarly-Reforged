@@ -31,6 +31,8 @@ const DOORS := {
 signal damage_event(event: Dictionary)
 ## A round hit the aircraft at `point` (world space).
 signal hit_taken(point: Vector3, zones: Array)
+## The airframe or a rotor hit the ground (see HeliFlightModel.impacts).
+signal impact(event: Dictionary)
 
 var fm := HeliFlightModel.new()
 ## Hover hold (AUTO HOVER in the menu): holds height, spot and heading until you move a control.
@@ -49,7 +51,8 @@ var _rotor_phase := 0.0
 var _vis_collective := 0.0
 var _vis_cyclic := Vector2.ZERO
 var _vis_pedals := 0.0
-var _crash_timer := 0.0
+var _was_crashed := false
+var _blades: Array[Node3D] = []        # main rotor blades, then tail rotor blades
 var _blur_mats: Array[StandardMaterial3D] = []
 var _blur_alpha: Array[float] = []
 var _blur_node: Node3D
@@ -68,6 +71,10 @@ func _ready() -> void:
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	_find_effects()
+	for n in ["Blade_1", "Blade_2", "Blade_3", "Blade_4", "TailBlade_1", "TailBlade_2", "TailBlade_3", "TailBlade_4"]:
+		var b := model.find_child(n, true, false) as Node3D
+		if b:
+			_blades.append(b)
 	damage = HeliDamageModel.from_file(damage_definition)
 	fx = DamageFx.new(damage)
 	model.add_child(fx)
@@ -181,6 +188,11 @@ func _on_action(id: String) -> void:
 		"tilt":
 			controls.set_tilt(not controls.tilt_enabled)
 			controls.show_message("TILT ON: centred on how you hold the phone now" if controls.tilt_enabled else "TILT OFF", 2.0)
+		"crash_ok":
+			_reset()
+		"crash_continue":
+			if controls:
+				controls.crash_dialog = {}
 		"view":
 			pass    # the camera listens for this one
 		_:
@@ -211,6 +223,11 @@ func _hover_off(text: String) -> void:
 
 func _reset() -> void:
 	hover.disengage()
+	_was_crashed = false
+	for b in _blades:
+		b.scale = Vector3.ONE
+	if controls:
+		controls.crash_dialog = {}
 	fm.reset(spawn)
 	damage.reset()
 	guns.rearm()
@@ -243,14 +260,42 @@ func _physics_process(dt: float) -> void:
 			damage_event.emit(e)
 	fm.step(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
-	if fm.crashed:
-		if _crash_timer <= 0.0:
-			_crash_timer = 3.0
-			if controls:
-				controls.show_message("CRASHED: " + fm.crash_reason, 3.0)
-		_crash_timer -= dt
-		if _crash_timer <= 0.0:
-			_reset()
+	for e: Dictionary in fm.pop_impacts():
+		_on_impact(e)
+	# wrecked: the wreck keeps moving; the player restarts with OK when they want to
+	if fm.crashed and not _was_crashed:
+		_was_crashed = true
+		_show_crash("CRASHED", fm.crash_reason, false)
+
+
+## What a hit on the ground does to the aircraft, and what the player is told.
+func _on_impact(e: Dictionary) -> void:
+	var speed: float = e["speed"]
+	match e["part"]:
+		"main_rotor":
+			damage.damage_zone(damage.zone("main_rotor"), 9999.0)
+			for i in mini(4, _blades.size()):
+				_blades[i].scale = Vector3.ONE * 0.22     # stubs left on the hub
+		"tail_rotor":
+			damage.damage_zone(damage.zone("tail_rotor"), 9999.0)
+			for i in range(4, _blades.size()):
+				_blades[i].scale = Vector3.ONE * 0.3
+		_:
+			if speed > 7.0:
+				damage.damage_zone(damage.zone("fuselage"), (speed - 6.0) * 40.0)
+	impact.emit(e)
+	if controls == null:
+		return
+	if e["crash"] and not fm.crashed:
+		# still in one piece enough to fly, maybe: the player chooses
+		_show_crash("CRASH LANDING", e["text"], true)
+	elif not e["crash"]:
+		controls.show_message(e["text"], 2.0)
+
+
+func _show_crash(title: String, text: String, can_continue: bool) -> void:
+	if controls:
+		controls.crash_dialog = {"title": title, "text": text, "continue": can_continue}
 
 
 func _read_inputs(dt: float) -> void:
@@ -368,7 +413,7 @@ func _update_hud() -> void:
 		status = "VORTEX RING: lower collective, push forward"
 	# hover box close to the ground (and whenever the hover hold is on)
 	var alt := fm.radar_alt_ft()
-	if not fm.crashed and fm.rpm > 0.5 and ((not fm.on_ground and alt < 50.0) or hover.engaged):
+	if not fm.crashed and not fm.tumbling and fm.rpm > 0.5 and ((not fm.on_ground and alt < 50.0) or hover.engaged):
 		var f := Vector3(-fm.basis.z.x, 0.0, -fm.basis.z.z).normalized()
 		var r := Vector3(fm.basis.x.x, 0.0, fm.basis.x.z).normalized()
 		var v := Vector3(fm.vel.x, 0.0, fm.vel.z)
