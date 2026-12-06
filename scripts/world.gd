@@ -43,6 +43,10 @@ func _ready() -> void:
 	var controls := TouchControls.new()
 	layer.add_child(controls)
 	heli.attach_controls(controls)
+	var haptics := Haptics.new()
+	haptics.name = "Haptics"
+	add_child(haptics)
+	haptics.setup(heli)
 
 	var bullets := Bullets.new()
 	bullets.name = "Bullets"

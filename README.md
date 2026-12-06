@@ -30,14 +30,17 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | &nbsp;&nbsp;COCKPIT L / R, CABIN L / R | Open or close each door |
 | &nbsp;&nbsp;ALL DOORS | Open all, or close all if they're all open |
 | &nbsp;&nbsp;DROP TROOPS / FAST ROPE / PICK UP | Landed with fit troops aboard: opens the cabin doors and the squad gets out. In a steady 2-25 m hover it reads FAST ROPE and they slide down two ropes. Otherwise it reads PICK UP: land anywhere within 400 m of the squad, during or after the fight, and everyone still standing runs back and boards, carrying the wounded. |
+| &nbsp;&nbsp;AUTO HOVER | Hover hold, like the UH-60M's flight control computer: holds the height above the ground, the spot and the heading. Engage it below about 15 kt and 490 ft; it stops any drift and comes back to where it would have stopped. Moving the cyclic, the pedals or the collective hands control back (the collective lever moves by itself while it flies, as in the real one). Switching to a door gun in a slow hover turns it on for you. |
 | &nbsp;&nbsp;ASSIST | On: the stick sets an attitude and letting go levels the aircraft. Off: real rate control. |
 | &nbsp;&nbsp;TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
+| &nbsp;&nbsp;TILT SETUP | Sensitivity (how far you tilt for full stick), dead zone, invert pitch or roll, gyro steering, vibration, and CENTRE NOW. Saved on the phone. |
 | &nbsp;&nbsp;RESET | Back on the pad, engines off |
+| Hover box (low down) | Below 50 ft, and while AUTO HOVER is on, a box beside the aircraft shows the drift over the ground (the dot: green when steady, red past 2 m/s), a radar altitude tape to 50 ft and the vertical speed. |
 | Drag on empty screen | Look around (at a door gun: aim the gun) |
 | FIRE (at a gun) | Hold to fire. The barrels spin up for about 0.35 s first; 3000 rounds per gun, refilled by RESET. |
 
 On a computer: W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
-L lights, T assist, G tilt, C camera, M menu, R reset, Q gun station, F (hold) fire, mouse drag aims, B drop.
+L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset, Q gun station, F (hold) fire, mouse drag aims, B drop.
 
 ## Flight physics
 
@@ -49,6 +52,8 @@ On top of lift, drag, ground effect and translational lift, the flight model has
 - **Flapback:** the nose wants to rise with speed. ASSIST trims most of it out.
 - **Inertia:** pitch, roll and yaw rates build up at a limited rate instead of snapping to the stick.
 - **Wind and gusts:** a steady breeze plus gusts that grow with height (`wind` and `turbulence` in `flight_model.gd`).
+- **Gyroscope:** tilt steering blends the gyro with the gravity sensor, so the stick follows the phone without the gravity sensor's lag (TILT SETUP > GYRO STEERING to turn it off).
+- **Vibration:** the phone buzzes on touchdown (harder for a firm landing), shudders in vortex ring, buzzes with the door gun and when rounds hit the aircraft.
 - **Slopes:** on the ground the aircraft sits on the terrain's slope. Too steep with the rotor slowed, and it rolls over.
 
 ## The 20 animations and what drives them
@@ -79,6 +84,8 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 - `scripts/heli_camera.gd`, `scripts/world.gd`: cameras and the test range.
 - `scripts/door_guns.gd`: aims and fires the two M134 door guns, spins the barrels, flickers the muzzle flash and keeps the gunners' hands on the grips (two-bone IK).
 - `scripts/bullets.gd`: the rounds in flight, with gravity drop and air drag, tracers every fifth round and dust where they land.
+- `scripts/auto_hover.gd`: AUTO HOVER, engine-free like the flight model.
+- `scripts/haptics.gd`: phone vibration.
 - `scripts/gun_controls.gd`: the FIRE button, the ammo count and the GUNNER station cycle.
 
 ## Building for Android
@@ -96,6 +103,8 @@ godot --headless --path . --script res://tests/anim_test.gd [-- res://models/bla
 godot --headless --path . --script res://tests/gun_test.gd
 godot --headless --path . --script res://tests/damage_test.gd
 godot --headless --path . --script res://tests/terrain_test.gd
+godot --headless --path . --script res://tests/hover_test.gd
+godot --headless --path . --script res://tests/aids_test.gd
 ```
 
 ## The map

@@ -4,7 +4,7 @@ extends Node3D
 ## state and buttons onto all 20 animations in the model.
 ##
 ## Desktop keys for testing: W/S collective, A/D pedals, arrow keys cyclic, E engine,
-## 1-4 doors, 5 all doors, L lights, T assist, G tilt, C camera, M menu, R reset.
+## 1-4 doors, 5 all doors, L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset.
 
 const MODEL_PATH := "res://models/blackhawk.glb"
 
@@ -33,6 +33,8 @@ signal damage_event(event: Dictionary)
 signal hit_taken(point: Vector3, zones: Array)
 
 var fm := HeliFlightModel.new()
+## Hover hold (AUTO HOVER in the menu): holds height, spot and heading until you move a control.
+var hover := AutoHover.new()
 var anim: HeliAnimator
 var guns: DoorGuns
 var damage: HeliDamageModel
@@ -55,6 +57,8 @@ var _nav_mats: Array[StandardMaterial3D] = []
 var _strobe_mats: Array[StandardMaterial3D] = []
 var _strobe_t := 0.0
 var _keys_collective := 0.0
+var _assist_before_hover := true
+var _was_gunner := false
 
 
 func _ready() -> void:
@@ -162,7 +166,14 @@ func _on_action(id: String) -> void:
 				_door_target[a] = 1.0 if any_closed else 0.0
 		"lights":
 			lights_on = not lights_on
+		"hover":
+			if hover.engaged:
+				_hover_off("AUTO HOVER OFF")
+			else:
+				_hover_on()
 		"assist":
+			if hover.engaged:
+				_hover_off("")
 			fm.assist = not fm.assist
 			controls.show_message("AUTO-LEVEL " + ("ON" if fm.assist else "OFF"), 1.5)
 		"reset":
@@ -178,7 +189,28 @@ func _on_action(id: String) -> void:
 				_door_target[a] = 0.0 if _door_target[a] > 0.5 else 1.0
 
 
+func _hover_on() -> bool:
+	var was := fm.assist
+	var why := hover.engage(fm)
+	if why != "":
+		if controls:
+			controls.show_message("AUTO HOVER: " + why, 2.0)
+		return false
+	_assist_before_hover = was
+	if controls:
+		controls.show_message("AUTO HOVER: holding %d ft" % int(hover.target_height * HeliFlightModel.FT), 2.0)
+	return true
+
+
+func _hover_off(text: String) -> void:
+	hover.disengage()
+	fm.assist = _assist_before_hover
+	if controls and text != "":
+		controls.show_message(text, 1.5)
+
+
 func _reset() -> void:
+	hover.disengage()
 	fm.reset(spawn)
 	damage.reset()
 	guns.rearm()
@@ -193,7 +225,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -236,6 +268,19 @@ func _read_inputs(dt: float) -> void:
 	fm.collective = controls.collective
 	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
 	fm.cyclic = (controls.cyclic_input() + Vector2(kx, ky)).limit_length(1.0)
+	# going to a door gun in a slow hover: the hover hold flies while you shoot
+	if controls.gunner_mode and not _was_gunner and not hover.engaged and hover.engage_problem(fm) == "":
+		_hover_on()
+	_was_gunner = controls.gunner_mode
+	if hover.engaged:
+		if hover.pilot_override(fm.cyclic, fm.pedals, controls.collective):
+			_hover_off("AUTO HOVER OFF: you have control")
+		else:
+			hover.step(fm, dt)
+			if hover.engaged:
+				controls.collective = fm.collective    # the lever is back-driven, as in the real one
+			else:
+				_hover_off("AUTO HOVER OFF")
 
 
 func _process(dt: float) -> void:
@@ -312,12 +357,25 @@ func _update_hud() -> void:
 		"lights": lights_on,
 		"assist": fm.assist,
 		"tilt": controls.tilt_enabled,
+		"hover": hover.engaged,
 	}, true)
 	var status := "ON GROUND" if fm.on_ground else "AIRBORNE"
 	if fm.engine_on and fm.rpm < 0.95:
 		status = "SPOOLING UP"
+	if hover.engaged:
+		status = "AUTO HOVER %d FT" % int(hover.target_height * HeliFlightModel.FT)
 	if fm.in_vortex_ring:
 		status = "VORTEX RING: lower collective, push forward"
+	# hover box close to the ground (and whenever the hover hold is on)
+	var alt := fm.radar_alt_ft()
+	if not fm.crashed and fm.rpm > 0.5 and ((not fm.on_ground and alt < 50.0) or hover.engaged):
+		var f := Vector3(-fm.basis.z.x, 0.0, -fm.basis.z.z).normalized()
+		var r := Vector3(fm.basis.x.x, 0.0, fm.basis.x.z).normalized()
+		var v := Vector3(fm.vel.x, 0.0, fm.vel.z)
+		controls.landing_aid = {"alt_ft": alt, "drift": Vector2(v.dot(r), v.dot(f)),
+			"vs_fpm": fm.vertical_speed_fpm(), "hover": hover.engaged}
+	else:
+		controls.landing_aid = {}
 	controls.hud_lines = PackedStringArray([
 		"ROTOR %3d%%   IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   %s" % [
 			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),
