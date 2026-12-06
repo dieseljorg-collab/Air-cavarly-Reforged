@@ -1,0 +1,115 @@
+class_name ObjectivePanel
+extends Control
+## In-game: the mission's objectives down the right side (current one lit, with progress and
+## distance/bearing), and a small pause button left of the top buttons. Drawn in code; hides
+## while the flight controls' side menu is open.
+
+signal pause_pressed
+
+var director: MissionDirector
+var _font: Font
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_font = ThemeDB.fallback_font
+
+
+func _process(_dt: float) -> void:
+	var vs := get_viewport_rect().size
+	if size != vs:
+		position = Vector2.ZERO
+		size = vs
+	queue_redraw()
+
+
+func _pause_rect() -> Rect2:
+	# left of the CAMERA / GUNNER / MENU row (see TouchControls._buttons)
+	var h := clampf(size.y * 0.075, 40.0, 60.0)
+	var w := clampf(size.x * 0.085, 104.0, 150.0)
+	var n := 3 if director == null or director.controls == null or not director.controls.hidden_buttons.has("gunner") else 2
+	var x := size.x - 8.0 - n * (w + 8.0) - h
+	return Rect2(x, 12.0, h, h)
+
+
+func _input(event: InputEvent) -> void:
+	var t := event as InputEventScreenTouch
+	if t and t.pressed and _pause_rect().has_point(t.position) and not get_tree().paused:
+		get_viewport().set_input_as_handled()
+		pause_pressed.emit()
+
+
+func _draw() -> void:
+	var pr := _pause_rect()
+	draw_rect(pr, Color(0, 0, 0, 0.35))
+	draw_rect(pr, Color(1, 1, 1, 0.5), false, 2.0)
+	var bw := pr.size.x * 0.14
+	draw_rect(Rect2(pr.position + Vector2(pr.size.x * 0.3, pr.size.y * 0.25), Vector2(bw, pr.size.y * 0.5)), Color(1, 1, 1, 0.85))
+	draw_rect(Rect2(pr.position + Vector2(pr.size.x * 0.7 - bw, pr.size.y * 0.25), Vector2(bw, pr.size.y * 0.5)), Color(1, 1, 1, 0.85))
+
+	if director == null or director.logic == null:
+		return
+	if director.controls and director.controls.menu_open:
+		return
+	var logic := director.logic
+	var w := 430.0
+	var x := size.x - w - 12.0
+	var y := pr.end.y + 62.0     # under the door-gun ammo counters
+	var lines := 1
+	for o in logic.objectives:
+		lines += 1
+		if o["state"] == MissionLogic.ObjState.ACTIVE:
+			lines += 1
+	var h := 34.0 + lines * 26.0
+	draw_rect(Rect2(x, y, w, h), Color(0, 0, 0, 0.42))
+	draw_rect(Rect2(x, y, 4, h), MenuCanvas.AMBER)
+	_text(Vector2(x + 14, y + 26), director.mission["name"].to_upper(), 19, MenuCanvas.AMBER)
+	_text_right(Vector2(x + w - 12, y + 26), MenuCanvas.clock(logic.time), 18, MenuCanvas.DIM)
+	y += 38.0
+	var hp := director.heli.global_position
+	for o in logic.objectives:
+		var st: int = o["state"]
+		var mark := "[ ]"
+		var c := MenuCanvas.DIM
+		match st:
+			MissionLogic.ObjState.ACTIVE:
+				mark = "[>]"
+				c = MenuCanvas.INK
+			MissionLogic.ObjState.DONE:
+				mark = "[x]"
+				c = MenuCanvas.GOOD
+			MissionLogic.ObjState.FAILED:
+				mark = "[-]"
+				c = MenuCanvas.BAD
+		var label: String = o["text"]
+		_text(Vector2(x + 14, y + 18), mark + " " + label, 18, c)
+		y += 26.0
+		if st == MissionLogic.ObjState.ACTIVE:
+			var info := PackedStringArray()
+			if o.has("at"):
+				var at: Vector2 = o["at"]
+				var d := at - Vector2(hp.x, hp.z)
+				var deg := fposmod(rad_to_deg(atan2(d.x, -d.y)), 360.0)
+				info.append("%s m  %03d°" % [_dist(d.length()), int(round(deg))])
+			if o["note"] != "":
+				info.append(o["note"])
+			_text(Vector2(x + 52, y + 16), "   ".join(info), 16, MenuCanvas.AMBER)
+			var pw := w - 66.0
+			draw_rect(Rect2(x + 52, y + 21, pw, 3), Color(1, 1, 1, 0.15))
+			draw_rect(Rect2(x + 52, y + 21, pw * float(o["progress"]), 3), MenuCanvas.AMBER)
+			y += 26.0
+
+
+func _dist(m: float) -> String:
+	return "%.1f k" % (m / 1000.0) if m >= 1000.0 else str(int(m))
+
+
+func _text(at: Vector2, s: String, fs: int, c: Color) -> void:
+	draw_string_outline(_font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.7))
+	draw_string(_font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+
+
+func _text_right(at: Vector2, s: String, fs: int, c: Color) -> void:
+	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_text(at - Vector2(w, 0), s, fs, c)

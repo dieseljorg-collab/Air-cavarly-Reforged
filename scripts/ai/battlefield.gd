@@ -27,6 +27,9 @@ const SQUAD_ROLES := ["rifleman", "machine_gunner", "rifleman", "medic", "riflem
 const ENEMY_ROLES := ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper"]
 const ACTIVE_RADIUS := 500.0         # obstacles this close to the aircraft or a friendly count for sight
 
+## A wounded soldier landed on the pad was treated: [SoldierBrain].
+signal wounded_treated(brains: Array)
+
 ## Where the enemy position is, and how far the squad will walk to it from a drop.
 @export var enemy_position := Vector3(10, 0, -150)
 @export var objective_max_walk := 600.0
@@ -34,6 +37,15 @@ const ACTIVE_RADIUS := 500.0         # obstacles this close to the aircraft or a
 var sites: Array = []
 ## Walls and buildings of the world (villages, the base) that block sight and movement.
 var world_obstacles: Array[AABB] = []
+## How many of the squad ride in the cabin at the start (missions change it).
+var squad_size := SQUAD_SIZE
+## Whether the default enemy position (`enemy_position`) is manned.
+var default_enemies := true
+## Friendly teams already on the ground, holding their position until picked up (set before
+## setup()): [{name, center: Vector2, roles: [..], wounded: int, bleed: seconds}].
+var friendly_groups: Array = []
+## Brain id -> the group it belongs to: "squad", "enemy", or a friendly_groups name.
+var group_of := {}
 
 ## Cabin seats in the model's frame: two rows facing out to the doors (floor at y 0.63).
 const SEATS := [
@@ -108,7 +120,10 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		cover_mesh.mesh = _cover_batch.commit(MeshBatch.vertex_color_material())
 		add_child(cover_mesh)
 	_spawn_squad()
-	_spawn_enemies()
+	if default_enemies:
+		_spawn_enemies()
+	for g in friendly_groups:
+		_spawn_friendly_group(g)
 	for i in sites.size():
 		_spawn_site(i + 1, sites[i])
 	_update_active()
@@ -216,7 +231,7 @@ func _mat(c: Color) -> StandardMaterial3D:
 
 
 func _spawn_squad() -> void:
-	for i in SQUAD_SIZE:
+	for i in squad_size:
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, Vector3.ZERO)
 		b.callsign = SQUAD_NAMES[i]
 		b.set_role(SQUAD_ROLES[i])
@@ -224,7 +239,33 @@ func _spawn_squad() -> void:
 		b.is_leader = i == 0
 		b.set_riding()
 		_seat_of[b.id] = i
+		group_of[b.id] = "squad"
 		_add(b)
+
+
+## A friendly team on the ground, holding its position (some of them wounded) until picked up.
+func _spawn_friendly_group(g: Dictionary) -> void:
+	var c2: Vector2 = g["center"]
+	var c := Vector3(c2.x, 0, c2.y)
+	var roles: Array = g["roles"]
+	var hurt: int = g.get("wounded", 0)
+	for i in roles.size():
+		var a := TAU * float(i) / float(roles.size())
+		var p := c + Vector3(cos(a), 0, sin(a)) * (6.0 + 2.0 * (i % 2))
+		p = CombatMath.push_out(p, obstacles, 0.8)
+		p.y = ground_y(p)
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, p)
+		b.callsign = "%s %d" % [g["name"], i + 1]
+		b.set_role(roles[i])
+		b.slot = i
+		b.holds_post = true
+		b.state = SoldierBrain.State.GUARD
+		b.guard_facing = atan2(-(p - c).x, -(p - c).z)     # facing outwards
+		b.facing = b.guard_facing
+		group_of[b.id] = g["name"]
+		_add(b)
+		if i < hurt:
+			b.wound(float(g.get("bleed", SoldierBrain.BLEED_OUT)))
 
 
 func _spawn_enemies() -> void:
@@ -235,6 +276,7 @@ func _spawn_enemies() -> void:
 		var at: Vector3 = e + posts[i % posts.size()]
 		at.y = ground_y(at)
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, at)
+		group_of[b.id] = "enemy"
 		b.callsign = "Enemy %d" % (i + 1)
 		b.set_role(ENEMY_ROLES[i % ENEMY_ROLES.size()])
 		_site_of[b.id] = 0
@@ -261,6 +303,7 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 		b.callsign = "%s %d" % [st["name"], i + 1]
 		b.set_role(roles[i])
 		b.slot = i
+		group_of[b.id] = "enemy"
 		b.state = SoldierBrain.State.GUARD
 		var to_base := -p
 		b.guard_facing = atan2(-to_base.x, -to_base.z) + _rng.randf_range(-0.8, 0.8)
@@ -535,7 +578,7 @@ func formation_anchor(b: SoldierBrain) -> Vector3:
 
 func leader(team: int) -> SoldierBrain:
 	for s in soldiers:
-		if s.team == team and s.alive() and s.on_ground():
+		if s.team == team and s.alive() and s.on_ground() and not s.holds_post:
 			return s
 	return null
 
@@ -546,7 +589,7 @@ func _rank(b: SoldierBrain) -> int:
 	for s in soldiers:
 		if s == b:
 			return k
-		if s.team == b.team and s.alive() and s.on_ground():
+		if s.team == b.team and s.alive() and s.on_ground() and not s.holds_post:
 			k += 1
 	return k
 
@@ -554,7 +597,7 @@ func _rank(b: SoldierBrain) -> int:
 func _alive_on_ground(team: int) -> int:
 	var n := 0
 	for s in soldiers:
-		if s.team == team and s.alive() and s.on_ground():
+		if s.team == team and s.alive() and s.on_ground() and not s.holds_post:
 			n += 1
 	return n
 
@@ -906,8 +949,10 @@ func _update_boarding() -> void:
 		if landed and s.pos.distance_to(door_point(s)) < 0.8:
 			var w: SoldierBrain = s.carrying
 			s.set_riding()
+			_take_seat(s)
 			if w and w.carried_by == s:
 				w.set_riding()
+				_take_seat(w)
 	if left_behind > 0:
 		var lead := leader(SoldierBrain.FRIENDLY)
 		if lead:
@@ -920,16 +965,38 @@ func _update_boarding() -> void:
 			heli.set_cabin_doors(false)
 
 
+## Soldiers who were not in the cabin at the start need a seat (the first free one; when the
+## cabin is full they squeeze in on top of someone).
+func _take_seat(s: SoldierBrain) -> void:
+	if _seat_of.has(s.id) and _seat_free(_seat_of[s.id], s):
+		return
+	for i in SEATS.size():
+		if _seat_free(i, s):
+			_seat_of[s.id] = i
+			return
+	_seat_of[s.id] = s.id % SEATS.size()
+
+
+func _seat_free(i: int, me: SoldierBrain) -> bool:
+	for o in soldiers:
+		if o != me and o.state == SoldierBrain.State.RIDING and _seat_of.get(o.id, -1) == i:
+			return false
+	return true
+
+
 ## Landing back on the pad (the aid station) with wounded aboard gets them treated.
 func _treat_wounded() -> void:
 	if not heli.is_landed() or Vector2(heli.global_position.x, heli.global_position.z).length() > AID_STATION_RADIUS:
 		return
 	var n := 0
+	var treated := []
 	for s in soldiers:
 		if s.state == SoldierBrain.State.RIDING and s.wounded:
 			s.heal()
+			treated.append(s)
 			n += 1
 	if n > 0:
+		wounded_treated.emit(treated)
 		_say("%d WOUNDED TREATED: BACK IN THE FIGHT" % n, 3.0)
 
 
@@ -940,7 +1007,7 @@ func _update_orders(dt: float) -> void:
 		var all_there := true
 		var n := 0
 		for s in soldiers:
-			if s.team != f or not s.alive() or not s.on_ground():
+			if s.team != f or not s.alive() or not s.on_ground() or s.holds_post:
 				continue
 			n += 1
 			if s.state != SoldierBrain.State.REGROUP or s.pos.distance_to(formation_anchor(s)) > 2.5:
