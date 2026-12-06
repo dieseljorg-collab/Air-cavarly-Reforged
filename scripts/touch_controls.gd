@@ -6,6 +6,8 @@ extends Control
 ##
 ## Left stick:  up/down = collective (stays where you leave it), left/right = pedals (springs back)
 ## Right stick: cyclic (springs back to centre)
+## Tilt: with TILT on, tilting the phone also moves the cyclic. Turning TILT on takes the way
+## you are holding the phone right then as centre.
 
 signal action(id: String)
 
@@ -18,6 +20,7 @@ const BUTTONS := [
 	["doors_all", "ALL DOORS"],
 	["lights", "LIGHTS"],
 	["assist", "ASSIST"],
+	["tilt", "TILT"],
 	["view", "VIEW"],
 	["reset", "RESET"],
 ]
@@ -27,6 +30,16 @@ var collective := 0.0
 var pedals := 0.0
 var cyclic := Vector2.ZERO
 var look_delta := Vector2.ZERO
+
+# Tilt steering.
+var tilt_enabled := true
+var tilt_max_deg := 25.0          # phone tilt for full cyclic
+var tilt_deadzone_deg := 2.5
+var tilt_pitch_sign := 1.0        # flip if tilting the top of the phone away pitches the nose up
+var tilt_roll_sign := 1.0         # flip if tilting right rolls left
+var tilt := Vector2.ZERO          # current tilt input, same axes as cyclic
+var _tilt_ref := Vector3.ZERO
+var _tilt_calibrate := true
 
 ## Which buttons show as lit: id -> bool. Set by the helicopter.
 var lit := {}
@@ -50,12 +63,54 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 
 
+## Cyclic from the phone's tilt relative to how it was held when TILT was turned on.
+## x: +1 right roll (right edge down), y: +1 forward (top edge tipped away from you).
+func _update_tilt(delta: float) -> void:
+	if not tilt_enabled:
+		tilt = Vector2.ZERO
+		return
+	var g := Input.get_gravity()
+	if g.length() < 1.0:
+		g = Input.get_accelerometer()
+	if g.length() < 1.0:
+		tilt = Vector2.ZERO        # no sensor (desktop)
+		return
+	g = g.normalized()
+	if _tilt_calibrate:
+		_tilt_ref = g
+		_tilt_calibrate = false
+	# angles in the screen's frame: x right, y up, z out of the screen
+	var pitch := atan2(g.y, -g.z) - atan2(_tilt_ref.y, -_tilt_ref.z)
+	var roll := asin(clampf(g.x, -1.0, 1.0)) - asin(clampf(_tilt_ref.x, -1.0, 1.0))
+	pitch = wrapf(pitch, -PI, PI)
+	var want := Vector2(_shape(roll) * tilt_roll_sign, _shape(pitch) * tilt_pitch_sign)
+	tilt = tilt.lerp(want, 1.0 - exp(-delta * 12.0))
+
+
+func _shape(angle: float) -> float:
+	var d := rad_to_deg(angle)
+	var mag := maxf(absf(d) - tilt_deadzone_deg, 0.0) / (tilt_max_deg - tilt_deadzone_deg)
+	return clampf(signf(d) * mag, -1.0, 1.0)
+
+
+## Combined cyclic: the right stick plus the phone's tilt.
+func cyclic_input() -> Vector2:
+	return (cyclic + tilt).limit_length(1.0)
+
+
+func set_tilt(on: bool) -> void:
+	tilt_enabled = on
+	_tilt_calibrate = on
+	tilt = Vector2.ZERO
+
+
 func show_message(text: String, seconds: float = 3.0) -> void:
 	message = text
 	_message_time = seconds
 
 
 func _process(delta: float) -> void:
+	_update_tilt(delta)
 	# a Control under a CanvasLayer has no parent Control to size it, so fill the screen here
 	var vs := get_viewport_rect().size
 	if size != vs:
@@ -182,8 +237,9 @@ func _draw() -> void:
 	var rc := _right_center()
 	draw_circle(rc, r, fill)
 	draw_arc(rc, r, 0, TAU, 48, ring, 2.0)
-	draw_circle(rc + Vector2(cyclic.x, -cyclic.y) * r, r * 0.32, knob)
-	_text(rc + Vector2(-r, r + 22), "CYCLIC", 16)
+	var cy := cyclic_input()
+	draw_circle(rc + Vector2(cy.x, -cy.y) * r, r * 0.32, knob)
+	_text(rc + Vector2(-r, r + 22), "CYCLIC + TILT" if tilt_enabled else "CYCLIC", 16)
 
 	# buttons
 	var rects := _button_rects()
