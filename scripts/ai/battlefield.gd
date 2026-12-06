@@ -428,7 +428,9 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	if blast > 0.0:
 		_fire_rocket(shooter, target, eye, dist, maxf(expo, 0.6), skill, blast)
 		return
-	var falloff := 420.0 if shooter.is_vehicle_gunner() else float(shooter.stat("falloff"))   # heavy mounted gun
+	var falloff := float(shooter.stat("falloff"))
+	if shooter.is_vehicle_gunner() and shooter.vehicle:
+		falloff = float(shooter.vehicle.stat("gun_falloff"))     # heavy mounted gun
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, falloff)
 	var hit := _rng.randf() < p
 	shot.emit(eye, shooter.role, shooter.team)
@@ -976,13 +978,26 @@ func _update_boarding() -> void:
 			left_behind += 1
 			continue
 		still += 1
-		if landed and s.pos.distance_to(door_point(s)) < 0.8:
+		if s.carrying == null:
+			# empty-handed: pick up a buddy who has nobody coming for them (their carrier was hit)
+			var lone := _unclaimed_wounded(s.pos)
+			if lone:
+				s.carry(lone)
+		var fetching: bool = s.carrying != null and s.carrying.state == SoldierBrain.State.WOUNDED and s.carrying.carried_by != s
+		if landed and not fetching and s.pos.distance_to(door_point(s)) < 0.8:
 			var w: SoldierBrain = s.carrying
-			s.set_riding()
-			_take_seat(s)
 			if w and w.carried_by == s:
 				w.set_riding()
 				_take_seat(w)
+				s.carrying = null
+			var next := _unclaimed_wounded(s.pos)
+			if next and s.carrying == null:
+				# more wounded out there than hands to carry them: go back for the next one
+				s.carry(next)
+				_say("GOING BACK FOR THE WOUNDED", 2.0)
+				continue
+			s.set_riding()
+			_take_seat(s)
 	if left_behind > 0:
 		var lead := leader(SoldierBrain.FRIENDLY)
 		if lead:
@@ -993,6 +1008,24 @@ func _update_boarding() -> void:
 		if aboard() > 0 and heli.is_landed():
 			_say("%d ABOARD: DOORS CLOSING" % aboard(), 2.0)
 			heli.set_cabin_doors(false)
+
+
+## The nearest friendly lying wounded within PICKUP_RANGE of the aircraft that nobody is carrying
+## or on the way to fetch, or null.
+func _unclaimed_wounded(near: Vector3) -> SoldierBrain:
+	var claimed := {}
+	for s in soldiers:
+		if s.state == SoldierBrain.State.BOARD and s.carrying:
+			claimed[s.carrying.id] = true
+	var best: SoldierBrain = null
+	for w in soldiers:
+		if w.team != SoldierBrain.FRIENDLY or w.state != SoldierBrain.State.WOUNDED or w.carried_by or claimed.has(w.id):
+			continue
+		if w.pos.distance_to(heli.global_position) > PICKUP_RANGE:
+			continue
+		if best == null or w.pos.distance_to(near) < best.pos.distance_to(near):
+			best = w
+	return best
 
 
 ## Soldiers who were not in the cabin at the start need a seat (the first free one; when the

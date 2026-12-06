@@ -2,6 +2,7 @@ extends SceneTree
 ## Headless check of picking the squad up: godot --headless --path . --script res://tests/pickup_test.gd
 ## The squad is spread over the field with two wounded; the Black Hawk lands away from the pad,
 ## everyone in range comes back carrying the wounded, and the wounded are treated at the pad.
+## With more wounded than carriers, the fit ones go back for the rest.
 
 const DT := 1.0 / 60.0
 
@@ -86,6 +87,27 @@ func _main() -> void:
 	heli.fm.reset(Vector3.ZERO)
 	_run(1.0)
 	fails += _check("wounded treated at the pad (fit aboard %d of %d)" % [battle.fit_aboard(), battle.aboard()], battle.aboard() > 0 and battle.fit_aboard() == battle.aboard())
+
+	# more wounded than hands: one fit soldier makes trips until everyone is in
+	battle.request_drop()
+	_run(10.0)
+	var out: Array = battle.soldiers.filter(func(s): return s.team == SoldierBrain.FRIENDLY and s.on_ground() and s.alive())
+	var lone: SoldierBrain = out[0]
+	var many: Array = out.slice(1, 4)
+	for i in many.size():
+		var w: SoldierBrain = many[i]
+		w.pos = Vector3(110 + i * 8, 0, -50)
+		w.wound()
+	lone.pos = Vector3(100, 0, -50)
+	for i in range(4, out.size()):
+		out[i].pos = Vector3(-900, 0, i * 5.0)     # everyone else out of range
+	heli.fm.reset(Vector3(100, 0, -30))
+	_run(0.5)
+	var before := battle.aboard()
+	battle.request_drop()
+	_run(120.0)
+	fails += _check("one carrier brings in all 3 wounded (%d boarded)" % (battle.aboard() - before), battle.aboard() - before == 4 and \
+		many.all(func(w): return w.state == SoldierBrain.State.RIDING) and lone.state == SoldierBrain.State.RIDING)
 
 	print("FAILURES: ", fails)
 	quit(1 if fails > 0 else 0)

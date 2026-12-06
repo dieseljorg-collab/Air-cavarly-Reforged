@@ -13,10 +13,15 @@ const GUNNER := 1
 
 const KINDS := {
 	# armour: fraction of bullet damage that gets through. health: hit points.
+	# gun_view: metres the gunner spots enemies at; gun_falloff: see CombatMath.hit_chance.
+	# The gun truck's crew covers the squad from where it dismounts (~220 m out), so it reaches
+	# far. A technical's gun is a heavy machine gun on a bouncing pickup with an untrained
+	# gunner: a little further than a machine gunner on foot, so it cannot pick off a squad (or
+	# a patrol waiting for pickup) from beyond where they could see it and shoot back.
 	"gun_truck": {"seats": 5, "health": 400.0, "armour": 0.05, "max_speed": 15.0, "accel": 3.0,
-		"length": 4.9, "width": 2.2, "height": 1.9, "gun_height": 1.55},
+		"length": 4.9, "width": 2.2, "height": 1.9, "gun_height": 1.55, "gun_view": 280.0, "gun_falloff": 420.0},
 	"technical": {"seats": 4, "health": 160.0, "armour": 0.6, "max_speed": 17.0, "accel": 3.5,
-		"length": 5.2, "width": 1.9, "height": 1.8, "gun_height": 1.1},
+		"length": 5.2, "width": 1.9, "height": 1.8, "gun_height": 1.1, "gun_view": 145.0, "gun_falloff": 300.0},
 }
 const TURN_RADIUS := 7.0         # metres at low speed
 const STOP_DISTANCE := 3.0
