@@ -107,6 +107,7 @@ godot --headless --path . --script res://tests/terrain_test.gd
 godot --headless --path . --script res://tests/hover_test.gd
 godot --headless --path . --script res://tests/aids_test.gd
 godot --headless --path . --script res://tests/crash_test.gd
+godot --headless --path . --script res://tests/audio_test.gd
 ```
 
 ## The map
@@ -154,6 +155,21 @@ a time per rope, about 12 s for all eight from 14 m. Hold the hover until the HU
 if you drift, climb or descend out of the window, the ones still in the cabin sit back down (the ones on a
 rope finish their slide). Press it again in a good hover to send the rest.
 
+**Vehicles.** Two gun trucks wait at the FOB. When the squad is on the ground with nothing to do and the
+nearest enemy position is more than 300 m away (and less than 2.5 km), the squad walks to any truck within
+250 m, mounts up (a driver, a gunner on the roof gun, passengers) and drives to a point about 220 m short
+of it. They get out when they arrive or as soon as they make contact; the gunners stay on the guns and give
+covering fire, and the trucks wait there for the next move. So: drop the squad at the FOB, and they drive
+themselves to Qalat. Enemy villages have a technical (a pickup with a machine gun in the bed) crewed by two
+of the garrison. When the squad attacks another enemy position within 1.3 km, it drives over as a
+reaction force. Vehicles take hits from the door guns and rifles (the trucks are armoured, the technicals
+are not) and from RPG blasts; a destroyed one becomes a wreck that blocks sight, and the people inside may
+be killed or wounded.
+
+- `scripts/ai/vehicle_brain.gd`: one vehicle (driving, seats, damage), plain logic with no scene nodes.
+- `scripts/ai/motor_pool.gd`: who gets in, where the trucks drive, the reaction force, hits and wrecks.
+- `scripts/ai/vehicle_view.gd`: the blocky placeholder models.
+
 **Pickup.** Land anywhere within 400 m of the squad, during or after the fight, and press PICK UP (the same
 button). Everyone still standing stops fighting and runs to the nearest cabin door. Half of the hits that
 would kill a soldier leave them wounded instead (red marker, lying down, about 3 minutes to live); at a
@@ -182,7 +198,7 @@ next drop; land on the pad to have them treated, and they can fight again.
 The squad has two machine gunners, an RPG gunner, a marksman, a medic and three riflemen. In open
 ground with no cover in reach they now rush forward in bounds instead of lying still.
 - `tests/terrain_test.gd`: the map (flat pads, river, roads, hills blocking sight, roofs), a drop at LZ FALCON and a fight through Qalat on uneven ground, and the medic.
-- `tests/squad_test.gd`: headless drop, firefight and pick-up. `tests/pickup_test.gd`: pickup away from the pad with wounded. `tests/fastrope_test.gd`: rope drop from a hover.
+- `tests/squad_test.gd`: headless drop, firefight and pick-up. `tests/pickup_test.gd`: pickup away from the pad with wounded. `tests/fastrope_test.gd`: rope drop from a hover. `tests/vehicle_test.gd`: mount up, drive, dismount, reaction force, vehicle damage.
 
 Balance knobs: `ENEMY_COUNT`, `ENEMY_ROLES`, `SQUAD_ROLES` and `enemy_position` in battlefield.gd, `SITES` in map_layout.gd, `ROLES` in soldier_brain.gd, `hit_chance` in combat_math.gd, and
 `skill` in soldier_brain.gd.
@@ -223,3 +239,15 @@ flashes red on each hit. Critical and burning zones trail smoke. RESET repairs a
 - `scripts/ai/enemy_anti_air.gd`: who shoots at the aircraft, when, and with what aim (plain logic).
   `scripts/ai/air_defense.gd` puts those rounds into the scene.
 - `scripts/damage/damage_hud.gd`, `scripts/damage/damage_fx.gd`: the caution panel and diagram, the smoke and sparks.
+
+## Sound
+
+`scripts/audio/game_audio.gd` (GameAudio) plays everything: rotor slap pitched to rotor RPM and
+heavier with collective and speed, turbine start and whine following engine spool and power,
+wind from inside the cabin, the door guns' spin-up, 3000 rpm fire and wind-down, small arms
+(rifle, MG, sniper), RPG launches and explosions with the speed-of-sound delay over distance,
+rounds hitting the airframe, caution chimes and a warning tone for new red warnings, and radio
+calls from the squad and crew. It only listens to signals and state, so gameplay code never
+calls it. Buses: Aircraft, Weapons, Battle (compressed), Radio.
+
+All sounds are made by `tools/audio/make_sounds.py` and are CC0; see `audio/LICENSE.md`.
