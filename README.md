@@ -1,4 +1,7 @@
-# Air Cavalry Reforged
+# Aerial Assault
+
+(Formerly Air Cavalry Reforged: the repository and the Android package id
+`com.dieseljorg.aircavalryreforged` keep the old name, so new builds install over old ones.)
 
 A mobile (Android) helicopter game, built in Godot 4.5. The first aircraft is a flyable Black Hawk,
 modelled in Blender, with on-screen touch controls that drive every animation in the model.
@@ -93,7 +96,7 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 
 1. In Godot: **Editor > Manage Export Templates > Download**, then set the Android SDK path and a
    debug keystore under **Editor Settings > Export > Android**.
-2. **Project > Export > Android > Export Project** writes `build/AirCavalryReforged.apk`.
+2. **Project > Export > Android > Export Project** writes `build/AerialAssault.apk`.
    Or connect the phone with USB debugging on and press the Android button at the top right to run it.
 
 ## Tests

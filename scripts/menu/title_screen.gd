@@ -18,7 +18,7 @@ const MAIN_ITEMS := [
 ]
 
 const CREDITS := [
-	["AIR CAVALRY REFORGED", "An original helicopter game for Android."],
+	["AERIAL ASSAULT", "An original helicopter game for Android."],
 	["ENGINE", "Made with the Godot Engine (godotengine.org), MIT licence. Godot Engine contributors and Juan Linietsky, Ariel Manzur."],
 	["TYPE", "Saira Condensed by Omnibus-Type, and Russo One by Jovanny Lemonad, both SIL Open Font Licence 1.1."],
 	["SOUND", "Every sound is synthesised for this game; see audio/LICENSE.md."],

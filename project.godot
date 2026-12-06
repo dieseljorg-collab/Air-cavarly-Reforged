@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 
-config/name="Air Cavalry Reforged"
+config/name="Aerial Assault"
 config/description="Flyable Black Hawk with touch controls for every animation."
 run/main_scene="res://scenes/title.tscn"
 config/quit_on_go_back=false

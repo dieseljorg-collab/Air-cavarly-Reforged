@@ -74,7 +74,7 @@ func _paint() -> void:
 	draw_colored_polygon(ridge, Color(0.07, 0.08, 0.09))
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.35))
 
-	text(Vector2(size.x * 0.05, size.y * 0.1), "AIR CAVALRY REFORGED", 44, AMBER)
+	text(Vector2(size.x * 0.05, size.y * 0.1), "AERIAL ASSAULT", 44, AMBER)
 	text(Vector2(size.x * 0.05, size.y * 0.1 + 34), "Select a mission", 22, DIM)
 
 	for i in _missions.size():
