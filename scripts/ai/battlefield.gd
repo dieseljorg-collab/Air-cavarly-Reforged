@@ -86,6 +86,7 @@ var _active_t := 0.0
 var _blasts: Array = []              # [node, t]
 var _cover_batch: MeshBatch
 var _label: Label
+var motor_pool: MotorPool             # ground vehicles: friendly gun trucks, enemy technicals
 var _tracers: Array = []             # [node, from, to, t]
 var _tracer_mesh: BoxMesh
 var _tracer_mat: StandardMaterial3D
@@ -120,6 +121,10 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 	_spawn_enemies()
 	for i in sites.size():
 		_spawn_site(i + 1, sites[i])
+	motor_pool = MotorPool.new()
+	motor_pool.name = "MotorPool"
+	add_child(motor_pool)
+	motor_pool.setup(self)
 	_update_active()
 	if controls:
 		controls.action.connect(_on_action)
@@ -316,6 +321,8 @@ func enemies_of(team: int) -> Array:
 	for s in soldiers:
 		if s.team != team and s.alive() and s.on_ground():
 			out.append(s)
+	if motor_pool:
+		out.append_array(motor_pool.gunners_against(team))
 	return out
 
 
@@ -369,6 +376,8 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var expo := CombatMath.exposure(eye, target.pos, target.crouched, obstacles)
 	if target.crouched and not target.has_cover and not target.moving:
 		expo *= 0.5      # down low in the open: a small target, though not a hidden one
+	if target.is_vehicle_gunner():
+		expo *= 0.5      # behind the gun shield / cab
 	var skill := shooter.skill * float(shooter.stat("skill"))
 	var dmg: Array = shooter.stat("damage")
 	var blast := float(shooter.stat("blast"))
@@ -376,10 +385,13 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	if blast > 0.0:
 		_fire_rocket(shooter, target, eye, dist, maxf(expo, 0.6), skill, blast)
 		return
-	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, float(shooter.stat("falloff")))
+	var falloff := 420.0 if shooter.is_vehicle_gunner() else float(shooter.stat("falloff"))   # heavy mounted gun
+	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, falloff)
 	var hit := _rng.randf() < p
 	shot.emit(eye, shooter.role, shooter.team)
 	target.on_shot_at(shooter.pos, hit, _rng.randf_range(dmg[0], dmg[1]))
+	if not hit and target.is_vehicle_gunner() and motor_pool:
+		motor_pool.stray_round(target, _rng.randf_range(dmg[0], dmg[1]))
 	target.suppression = minf(1.0, target.suppression + sup)
 	# the shooter gives away where they are
 	report_contact(target.team, shooter)
@@ -413,6 +425,8 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 
 ## An explosion at `at`: damage falls off to nothing at `radius`; `from` is where it came from.
 func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
+	if motor_pool:
+		motor_pool.blast(at, radius, damage)
 	for s in soldiers:
 		if s.is_dead() or not s.on_ground():
 			continue
@@ -489,6 +503,8 @@ func _update_active() -> void:
 ## the step passes through (a 0.35 m thick column, lower when crouched), puts the heads down of
 ## anyone it passes close to, and stops on walls, crates and buildings. Returns true if it hit.
 func bullet_step(a: Vector3, b: Vector3) -> bool:
+	if motor_pool and motor_pool.bullet_step(a, b):
+		return true
 	var stop := false
 	for box in obstacles:
 		if CombatMath.segment_hits_box(a, b, box):
@@ -895,6 +911,8 @@ func _physics_process(dt: float) -> void:
 	_update_fast_rope(dt)
 	_treat_wounded()
 	_update_orders(dt)
+	if motor_pool:
+		motor_pool.update(dt)
 	for s in soldiers:
 		s.update(dt, self)
 		if not s.alive():
@@ -974,6 +992,22 @@ func _update_orders(dt: float) -> void:
 		_secured_said = true
 		_say("%s SECURE: land and press PICK UP to collect the squad" % _site_names[_site].to_upper(), 5.0)
 		_hold(leader(f).pos)
+
+
+## Send the squad on from `at` (where the trucks dropped them) to the nearest enemy position.
+func move_squad_to(at: Vector3) -> void:
+	_pick_site(at)
+	var target_pos := _site_pos[_site]
+	var from := at - target_pos
+	from.y = 0.0
+	_objective = target_pos + (from.normalized() * 30.0 if from.length() > 1.0 else Vector3(0, 0, 30))
+	_objective.y = ground_y(_objective)
+	_rally = CombatMath.push_out(at, obstacles, 1.0)
+	_rally.y = ground_y(_rally)
+	_order[SoldierBrain.FRIENDLY] = "regroup"
+	_has_objective = _enemies_left() > 0 and at.distance_to(target_pos) < objective_max_walk
+	_regroup_time = 0.0
+	_secured_said = false
 
 
 func _hold(at: Vector3) -> void:
@@ -1082,6 +1116,8 @@ func _update_label() -> void:
 		lines.append("FAST ROPE (B): ready" if why == "" else "Fast rope: " + why.to_lower())
 	if hurt_aboard > 0:
 		lines.append("%d wounded aboard: land on the pad to treat them" % hurt_aboard)
+	if motor_pool and motor_pool.status_line() != "":
+		lines.append(motor_pool.status_line())
 	_label.text = "\n".join(lines)
 
 
