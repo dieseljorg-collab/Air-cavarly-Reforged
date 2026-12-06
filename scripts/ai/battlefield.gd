@@ -10,6 +10,10 @@ extends Node3D
 
 const SQUAD_SIZE := 8
 const PICKUP_RANGE := 400.0          # metres: soldiers this close run back when you press PICK UP
+const ROPE_MIN_HEIGHT := 2.0         # fast-rope hover window, metres above the ground
+const ROPE_MAX_HEIGHT := 25.0
+const ROPE_MAX_DRIFT := 4.0          # m/s over the ground; more than this and nobody else goes
+const ROPE_ANCHORS := [Vector3(-1.45, 1.95, 0.0), Vector3(1.45, 1.95, 0.0)]   # helicopter frame
 const AID_STATION_RADIUS := 20.0     # landing this close to the pad treats the wounded aboard
 const ENEMY_COUNT := 6
 const SQUAD_NAMES := ["Lead", "Alpha 2", "Alpha 3", "Alpha 4", "Bravo 1", "Bravo 2", "Bravo 3", "Bravo 4"]
@@ -42,6 +46,10 @@ var _has_objective := false
 var _regroup_time := 0.0
 var _seat_of := {}                   # brain id -> seat index
 var _drop_pending := false
+var _rope_pending := false
+var _roping := false
+var _rope_linger := 0.0
+var _ropes: Array[MeshInstance3D] = []
 var _boarding := false
 var _time := 0.0
 var _secured_said := false
@@ -405,8 +413,17 @@ func request_drop() -> void:
 		_say("WAITING FOR %d TO BOARD" % _count_state(SoldierBrain.State.BOARD), 2.0)
 		return
 	if fit_aboard() > 0:
+		if _roping or _rope_pending:
+			_say("FAST-ROPING: HOLD THE HOVER", 2.0)
+			return
 		if not heli.is_landed():
-			_say("LAND TO DROP THE TROOPS", 2.0)
+			var why := hover_problem()
+			if why != "":
+				_say(why, 2.5)
+				return
+			heli.set_cabin_doors(true)
+			_rope_pending = true
+			_say("ROPES OUT: HOLD THE HOVER", 2.5)
 			return
 		heli.set_cabin_doors(true)
 		_drop_pending = true
@@ -446,6 +463,95 @@ func request_drop() -> void:
 	_say("PICKUP: %d COMING%s" % [runners.size(), "" if carried == 0 else ", CARRYING %d WOUNDED" % carried], 2.5)
 
 
+## Why we can't fast-rope right now ("" = we can): too high, too low or drifting.
+func hover_problem() -> String:
+	var h: float = heli.fm.pos.y - heli.fm.ground_height.call(heli.fm.pos)
+	var v := heli.fm.vel
+	if h > ROPE_MAX_HEIGHT:
+		return "TOO HIGH TO FAST-ROPE: DESCEND BELOW %d M" % int(ROPE_MAX_HEIGHT)
+	if h < ROPE_MIN_HEIGHT:
+		return "LAND OR CLIMB TO %d M TO FAST-ROPE" % int(ROPE_MIN_HEIGHT)
+	if Vector2(v.x, v.z).length() > ROPE_MAX_DRIFT or absf(v.y) > 2.0:
+		return "HOLD A STEADY HOVER TO FAST-ROPE"
+	return ""
+
+
+func _start_fast_rope() -> void:
+	var per_side := [0, 0]
+	for s in soldiers:
+		if s.team != SoldierBrain.FRIENDLY or s.state != SoldierBrain.State.RIDING or s.wounded:
+			continue
+		var seat: Vector3 = SEATS[_seat_of[s.id]]
+		var side := signf(seat.x)
+		var i := 0 if side < 0 else 1
+		var path: Array[Vector3] = [Vector3(side * 0.85, 0.63, clampf(seat.z, -0.5, 0.5)), Vector3(side * 1.3, 0.63, 0.0)]
+		s.pos = heli.global_transform * seat
+		s.exit_frame = heli.global_transform
+		s.start_fast_rope(path, ROPE_ANCHORS[i], 0.3 + per_side[i] * 1.4)
+		per_side[i] += 1
+	_roping = true
+	_set_rally()
+
+
+## Every frame while roping: soldiers follow the drifting helicopter; if the hover is lost,
+## the ones not on a rope yet sit back down.
+func _update_fast_rope(dt: float) -> void:
+	if _rope_pending and heli.cabin_doors_open() > 0.85:
+		_rope_pending = false
+		if hover_problem() == "":
+			_start_fast_rope()
+		else:
+			_say("HOVER LOST: NOBODY WENT", 2.0)
+	var on_ropes := 0
+	var waiting := 0
+	var lost := hover_problem() != "" or heli.is_landed() or heli.fm.crashed
+	for s in soldiers:
+		if s.state != SoldierBrain.State.DISMOUNT or not s.fast_rope:
+			continue
+		s.exit_frame = heli.global_transform
+		if s.exit_delay > 0.0:
+			s.pos = heli.global_transform * (SEATS[_seat_of[s.id]] as Vector3)   # still in the seat
+		if s.can_cancel_exit():
+			if lost and not heli.is_landed():
+				s.set_riding()
+				waiting += 1
+				continue
+		on_ropes += 1
+	if waiting > 0:
+		_say("HOVER LOST: %d STAYED ABOARD" % waiting, 2.5)
+	if _roping and on_ropes == 0:
+		_roping = false
+		_rope_linger = 1.5
+	_rope_linger -= dt
+	_draw_ropes(_roping or _rope_pending or _rope_linger > 0.0)
+
+
+func _draw_ropes(show: bool) -> void:
+	if _ropes.is_empty():
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.12, 0.1, 0.08)
+		for a in ROPE_ANCHORS:
+			var mi := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.035
+			cm.bottom_radius = 0.035
+			cm.height = 1.0
+			cm.radial_segments = 6
+			cm.material = m
+			mi.mesh = cm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			_ropes.append(mi)
+	for i in _ropes.size():
+		var r := _ropes[i]
+		r.visible = show and not heli.is_landed()
+		if not r.visible:
+			continue
+		var top: Vector3 = heli.global_transform * ROPE_ANCHORS[i]
+		var len := maxf(top.y, 0.1)
+		r.global_transform = Transform3D(Basis().scaled(Vector3(1, len, 1)), Vector3(top.x, top.y * 0.5, top.z))
+
+
 func _count_state(st: int) -> int:
 	var n := 0
 	for s in soldiers:
@@ -473,7 +579,11 @@ func _start_dismount() -> void:
 		per_side[0 if side < 0 else 1] = k + 1
 		s.pos = x * seat
 		s.start_dismount(path, 0.2 + k * 0.6)
-	# rally beside the aircraft, towards the objective if there is one in reach
+	_set_rally()
+
+
+## Rally beside the aircraft (on the ground below it), towards the objective if one is in reach.
+func _set_rally() -> void:
 	_has_objective = heli.global_position.distance_to(enemy_position) < objective_max_walk and _enemies_left() > 0
 	_objective = enemy_position + Vector3(0, 0, 30)
 	var away := heli.global_transform.basis.x
@@ -483,6 +593,7 @@ func _start_dismount() -> void:
 		away = d.normalized()
 	away.y = 0
 	_rally = heli.global_position + away.normalized() * 14.0
+	_rally.y = 0.0
 	_rally = CombatMath.push_out(_rally, obstacles, 1.0)
 	_order[SoldierBrain.FRIENDLY] = "regroup"
 	_regroup_time = 0.0
@@ -510,6 +621,7 @@ func _physics_process(dt: float) -> void:
 			if s.state == SoldierBrain.State.RIDING:
 				s.on_shot_at(heli.global_position, true, 999.0)
 	_update_boarding()
+	_update_fast_rope(dt)
 	_treat_wounded()
 	_update_orders(dt)
 	for s in soldiers:
@@ -651,7 +763,7 @@ func _update_tracers(dt: float) -> void:
 func _update_label() -> void:
 	# the button says what it will do
 	if controls:
-		controls.labels["drop"] = "DROP TROOPS" if fit_aboard() > 0 else "PICK UP"
+		controls.labels["drop"] = ("DROP TROOPS" if heli.is_landed() else "FAST ROPE") if fit_aboard() > 0 else "PICK UP"
 	if _label == null:
 		return
 	var ground := 0
@@ -687,6 +799,9 @@ func _update_label() -> void:
 			var r := in_pickup_range()
 			if r[0] > 0:
 				lines.append("Press PICK UP (B): %d in range%s" % [r[0], "" if r[1] == 0 else ", %d wounded" % r[1]])
+	elif fit_aboard() > 0 and not heli.is_landed() and not _roping and not _rope_pending:
+		var why := hover_problem()
+		lines.append("FAST ROPE (B): ready" if why == "" else "Fast rope: " + why.to_lower())
 	if hurt_aboard > 0:
 		lines.append("%d wounded aboard: land on the pad to treat them" % hurt_aboard)
 	_label.text = "\n".join(lines)

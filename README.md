@@ -28,7 +28,7 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | &nbsp;&nbsp;LIGHTS | Nav lights and the flashing anti-collision light |
 | &nbsp;&nbsp;COCKPIT L / R, CABIN L / R | Open or close each door |
 | &nbsp;&nbsp;ALL DOORS | Open all, or close all if they're all open |
-| &nbsp;&nbsp;DROP TROOPS / PICK UP | Landed with fit troops aboard: opens the cabin doors and the squad gets out. Otherwise it reads PICK UP: land anywhere within 400 m of the squad, during or after the fight, and everyone still standing runs back and boards, carrying the wounded. |
+| &nbsp;&nbsp;DROP TROOPS / FAST ROPE / PICK UP | Landed with fit troops aboard: opens the cabin doors and the squad gets out. In a steady 2-25 m hover it reads FAST ROPE and they slide down two ropes. Otherwise it reads PICK UP: land anywhere within 400 m of the squad, during or after the fight, and everyone still standing runs back and boards, carrying the wounded. |
 | &nbsp;&nbsp;ASSIST | On: the stick sets an attitude and letting go levels the aircraft. Off: real rate control. |
 | &nbsp;&nbsp;TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
 | &nbsp;&nbsp;RESET | Back on the pad, engines off |
@@ -90,6 +90,12 @@ aircraft and move on the enemy position 150 m north of the pad (six defenders be
 crates). The HUD top left shows how many are aboard, on the ground and down, what they are doing, and
 how far the enemy is.
 
+**Fast rope.** No need to land in a hot LZ: hold a steady hover 2-25 m up (drifting under 4 m/s) and press
+FAST ROPE (the same button). The doors open, two ropes drop and the squad slides down both sides, one at
+a time per rope, about 12 s for all eight from 14 m. Hold the hover until the HUD shows nobody left aboard:
+if you drift, climb or descend out of the window, the ones still in the cabin sit back down (the ones on a
+rope finish their slide). Press it again in a good hover to send the rest.
+
 **Pickup.** Land anywhere within 400 m of the squad, during or after the fight, and press PICK UP (the same
 button). Everyone still standing stops fighting and runs to the nearest cabin door. Half of the hits that
 would kill a soldier leave them wounded instead (red marker, lying down, about 3 minutes to live); at a
@@ -104,7 +110,7 @@ next drop; land on the pad to have them treated, and they can fight again.
 - `scripts/ai/combat_math.gd`: line of sight, cover spots and hit chance, plain math on boxes.
 - `scripts/ai/battlefield.gd`: spawns both sides and the cover, runs the DROP button, orders, gunfire and tracers.
 - `scripts/ai/soldier.gd`: the blocky placeholder figure that draws a brain.
-- `tests/squad_test.gd`: headless drop, firefight and pick-up. `tests/pickup_test.gd`: pickup away from the pad with wounded.
+- `tests/squad_test.gd`: headless drop, firefight and pick-up. `tests/pickup_test.gd`: pickup away from the pad with wounded. `tests/fastrope_test.gd`: rope drop from a hover.
 
 Balance knobs: `ENEMY_COUNT` and `enemy_position` in battlefield.gd, `hit_chance` in combat_math.gd, and
 `skill` in soldier_brain.gd.

@@ -56,6 +56,14 @@ var guard_facing := 0.0
 # dismounting: the path out of the helicopter, refreshed by the battlefield (world space)
 var exit_path: Array[Vector3] = []
 var exit_delay := 0.0
+# fast-roping: the exit path is in the helicopter's frame (it drifts in the hover), then the
+# soldier slides down the rope hanging from rope_anchor to the ground
+var exit_local := false
+var exit_frame := Transform3D.IDENTITY     # helicopter transform, refreshed every frame
+var rope_anchor := Vector3.ZERO            # helicopter frame
+var fast_rope := false
+var on_rope := false
+const ROPE_SPEED := 4.5                    # m/s down the rope
 
 var _goal := Vector3.ZERO        # where we are walking to
 var _has_goal := false
@@ -211,8 +219,23 @@ func heal() -> void:
 func start_dismount(path: Array[Vector3], delay: float) -> void:
 	exit_path = path
 	exit_delay = delay
+	exit_local = false
+	fast_rope = false
 	state = State.DISMOUNT
 	crouched = true
+
+
+## Fast-rope out of a hover: `path` (helicopter frame) to the door, then down the rope at `anchor`.
+func start_fast_rope(path: Array[Vector3], anchor: Vector3, delay: float) -> void:
+	start_dismount(path, delay)
+	exit_local = true
+	fast_rope = true
+	rope_anchor = anchor
+
+
+## Still in the cabin (has not reached the rope): can be called back if the hover is lost.
+func can_cancel_exit() -> bool:
+	return state == State.DISMOUNT and fast_rope and not on_rope
 
 
 func start_board() -> void:
@@ -440,10 +463,21 @@ func _dismount(dt: float) -> void:
 		exit_delay -= dt
 		return
 	if exit_path.is_empty():
+		if fast_rope:
+			# hands on the rope, slide down under the drifting helicopter
+			on_rope = true
+			crouched = false
+			var a := exit_frame * rope_anchor
+			pos = Vector3(a.x, minf(pos.y, a.y) - ROPE_SPEED * dt, a.z)
+			if pos.y > 0.0:
+				return
+			pos.y = 0.0
+			on_rope = false
+			fast_rope = false
 		_set_state(State.REGROUP)
 		crouched = false
 		return
-	var p: Vector3 = exit_path[0]
+	var p: Vector3 = exit_frame * exit_path[0] if exit_local else exit_path[0]
 	var to := p - pos
 	var step := 2.2 * dt
 	if to.length() <= step:
