@@ -316,6 +316,8 @@ func _update_hud() -> void:
 	var status := "ON GROUND" if fm.on_ground else "AIRBORNE"
 	if fm.engine_on and fm.rpm < 0.95:
 		status = "SPOOLING UP"
+	if fm.in_vortex_ring:
+		status = "VORTEX RING: lower collective, push forward"
 	controls.hud_lines = PackedStringArray([
 		"ROTOR %3d%%   IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   %s" % [
 			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),

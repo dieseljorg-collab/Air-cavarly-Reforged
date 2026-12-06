@@ -2,7 +2,8 @@ class_name GunControls
 extends Control
 ## Door gun controls, drawn on top of the flight controls:
 ##   GUNNER button (top right, drawn by TouchControls): cycle pilot -> left gun -> right gun
-##   FIRE button (above the cyclic, only at a gun): hold to fire
+##   FIRE button (above the AIM stick, only at a gun): hold to fire
+##   AIM stick (round, bottom right, drawn by TouchControls): turns the gun
 ##   Ammo count for both guns, under the top-right buttons.
 ## Aiming has no crosshair: at a gun you look along the barrels, and swiping on any empty
 ## part of the screen turns and tilts the gun (the flight controls pass those swipes on).
@@ -30,6 +31,8 @@ func _fire_radius() -> float:
 	return size.y * 0.09
 
 
+const AIM_STICK_RATE := 1.4         # rad/s at full AIM stick
+
 func _process(_dt: float) -> void:
 	var vs := get_viewport_rect().size
 	if size != vs:
@@ -38,6 +41,13 @@ func _process(_dt: float) -> void:
 	if guns:
 		var key_fire := Input.is_physical_key_pressed(KEY_F)
 		guns.trigger = guns.station != "" and (_fire_touch != -1 or key_fire)
+		if controls:
+			controls.gunner_mode = guns.station != ""
+			# the round AIM stick turns the gun at a steady rate (swiping still works too)
+			var a := controls.aim_stick
+			if guns.station != "" and a.length() > 0.05:
+				var px := a * absf(a.length()) * AIM_STICK_RATE * _dt / DoorGuns.AIM_SENSITIVITY
+				guns.aim(Vector2(px.x, -px.y))
 	queue_redraw()
 
 

@@ -19,10 +19,11 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | --- | --- |
 | Collective slider (far left) | Collective, the "throttle": drag up to climb, it stays where you leave it |
 | Pedal bar (bottom left) | Pedals (yaw), springs back to centre |
-| Right stick | Cyclic (pitch and roll) |
-| Tilt the phone | Also cyclic, when TILT is on: tip the top away to pitch down, tilt right to roll right |
+| Tilt the phone | Cyclic: tip the top away to pitch down and fly forward, tilt right to roll right. The square box bottom right shows the tilt. |
+| Cyclic stick | Only appears (bottom right) when TILT is off or the phone has no motion sensor |
 | CAMERA (top right) | Cycle chase, cockpit and flyby views. At a door gun it takes you back to the pilot. |
-| GUNNER (top right) | Cycle pilot, left door gun, right door gun. At a gun you look along the barrels; there is no crosshair. |
+| GUNNER (top right) | Cycle pilot, left door gun, right door gun. At a gun you see through the gunner's eyes; there is no crosshair. The aircraft holds a level hover and its heading while you shoot. |
+| AIM stick (at a gun) | Round stick bottom right: turns the gun. Swiping on the screen aims too. |
 | MENU (top right) | Open or close the helicopter functions panel on the right: |
 | &nbsp;&nbsp;ENGINE | Start or stop the engines. The rotors spool up over about 9 s; you can't lift off before. |
 | &nbsp;&nbsp;LIGHTS | Nav lights and the flashing anti-collision light |
@@ -38,12 +39,24 @@ If the file is missing, the game flies a box placeholder so you can still try th
 On a computer: W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
 L lights, T assist, G tilt, C camera, M menu, R reset, Q gun station, F (hold) fire, mouse drag aims, B drop.
 
+## Flight physics
+
+On top of lift, drag, ground effect and translational lift, the flight model has:
+
+- **Thrust lag:** the rotor takes about a quarter second to follow the collective.
+- **Torque:** more collective than the hover setting swings the nose left, and less swings it right. Hold it with the pedals. ASSIST's heading hold catches it while you're slow with the pedals centred.
+- **Vortex ring state:** sinking faster than about 800 ft/min with under about 15 kt of airspeed and power on, the rotor loses up to a third of its lift and shakes. The HUD warns you. Lower the collective and fly forward out of it.
+- **Flapback:** the nose wants to rise with speed. ASSIST trims most of it out.
+- **Inertia:** pitch, roll and yaw rates build up at a limited rate instead of snapping to the stick.
+- **Wind and gusts:** a steady breeze plus gusts that grow with height (`wind` and `turbulence` in `flight_model.gd`).
+- **Slopes:** on the ground the aircraft sits on the terrain's slope. Too steep with the rotor slowed, and it rolls over.
+
 ## The 20 animations and what drives them
 
 | Animation | Driven by |
 | --- | --- |
 | Collective | Left stick (lever, blade pitch, swashplate height) |
-| Cyclic_Pitch, Cyclic_Roll | Right stick (both sticks and the swashplate tilt) |
+| Cyclic_Pitch, Cyclic_Roll | Phone tilt (both sticks and the swashplate tilt) |
 | Pedals | Left stick sideways (pedals and tail blade pitch) |
 | Rotor_Spin, TailRotor_Spin | Rotor RPM from the ENGINE button; the RotorBlur disc fades in near full speed |
 | Stabilator_Pitch | Airspeed: 40 deg down in the hover, streamlined at cruise |

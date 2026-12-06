@@ -21,7 +21,9 @@ const AIM_SENSITIVITY := 0.0035     # radians per pixel of swipe
 const GRIP_L := Vector3(-0.09, 0.075, 0.30)
 const GRIP_R := Vector3(0.09, 0.075, 0.30)
 const MUZZLE := Vector3(0.0, 0.06, -0.72)
-const EYE := Vector3(0.0, 0.30, 0.50)
+const EYE := Vector3(0.0, 0.30, 0.50)     # fallback when the model has no gunner rig
+const HEAD_EYE_UP := 0.10                   # eyes above the head bone
+const HEAD_EYE_FWD := 0.09                  # and toward the gun
 
 class Gun:
 	var side := "L"
@@ -44,6 +46,7 @@ class Gun:
 	var firing := false
 	var shots_fired := 0
 	var arms := {}                  # "L"/"R" -> [upper, fore, hand] bone ids
+	var head_bone := -1
 
 var guns := {}                      # "L"/"R" -> Gun
 ## Which gun the player is on: "" (flying), "L" or "R".
@@ -81,6 +84,7 @@ func _init(model: Node) -> void:
 			if extras.has("pitch_min_deg"):
 				g.pitch_limits = Vector2(deg_to_rad(extras["pitch_min_deg"]), deg_to_rad(extras["pitch_max_deg"]))
 		if g.skeleton:
+			g.head_bone = g.skeleton.find_bone("Head")
 			for hand in ["L", "R"]:
 				var ids := [_bone(g.skeleton, "UpperArm", hand), _bone(g.skeleton, "Forearm", hand), _bone(g.skeleton, "Hand", hand)]
 				if not ids.has(-1):
@@ -131,11 +135,20 @@ func rearm() -> void:
 
 
 ## Where the gunner's eye is, looking along the barrels.
+## First person through the gunner's own eyes: the camera sits in the gunner's head (10 cm
+## above the head bone, a little forward) and looks where the gun points. The head's back
+## faces are culled, so it doesn't block the view from inside.
 func eye_transform() -> Transform3D:
 	var g := current()
 	if g == null:
 		return Transform3D.IDENTITY
 	var t := g.pitch_node.global_transform.orthonormalized()
+	if g.skeleton and g.head_bone >= 0:
+		var head := g.skeleton.global_transform * g.skeleton.get_bone_global_pose(g.head_bone).origin
+		var fwd := -t.basis.z
+		var flat := Vector3(fwd.x, 0.0, fwd.z).normalized() if Vector2(fwd.x, fwd.z).length() > 0.01 else fwd
+		var eye := head + t.basis.y.normalized() * HEAD_EYE_UP + flat * HEAD_EYE_FWD
+		return Transform3D(t.basis, eye)
 	return Transform3D(t.basis, t * EYE)
 
 
