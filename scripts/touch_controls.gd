@@ -17,6 +17,8 @@ extends Control
 ## and the radar altitude.
 
 signal action(id: String)
+## TILT SETUP was closed with DONE (the settings are saved by then).
+signal setup_closed
 
 ## The always-visible buttons, top right, left to right.
 const TOP_BUTTONS := [
@@ -76,6 +78,8 @@ var _gyro_err := [0.002, 0.0]    # running error for gyro sign +1 / -1 (Godot fl
 ## Phone vibration on touchdowns, gunfire, hits (read by Haptics).
 var haptics_enabled := true
 var calib_open := false
+## Only the tilt setup panel, for the main menu: no flight controls drawn or touchable.
+var setup_only := false
 ## Close to the ground (set by the helicopter, empty to hide): alt_ft, drift (Vector2 m/s,
 ## x right, y forward), vs_fpm, hover (auto hover on).
 var landing_aid := {}
@@ -230,6 +234,7 @@ func open_calibration(on: bool) -> void:
 	z_index = 10 if on else 0    # over the squad and gunner text while the panel is open
 	if not on:
 		save_settings()
+		setup_closed.emit()
 
 
 func _calib_action(id: String) -> void:
@@ -414,6 +419,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _touch_down(index: int, p: Vector2) -> void:
+	if setup_only and not calib_open:
+		return
 	for b in _buttons():
 		if (b[2] as Rect2).grow(5.0).has_point(p):
 			_pressed_button[index] = b[0]
@@ -493,6 +500,12 @@ func is_looking() -> bool:
 
 # --- drawing -----------------------------------------------------------------------------
 func _draw() -> void:
+	if setup_only:
+		if calib_open:
+			_draw_calib_panel()
+			_draw_buttons()
+			_draw_message()
+		return
 	var r := _stick_radius()
 	var ring := Color(1, 1, 1, 0.35)
 	var fill := Color(0, 0, 0, 0.25)
@@ -563,6 +576,18 @@ func _draw() -> void:
 		_text(Vector2(cr.get_center().x - tw2 * 0.5, cr.position.y + 110.0), hint, 15, Color(1, 1, 1, 0.75))
 	if calib_open:
 		_draw_calib_panel()
+	_draw_buttons()
+
+	# HUD text
+	var y := size.y - 18.0 - 22.0 * (hud_lines.size() - 1)
+	for line in hud_lines:
+		var w := _font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		_text(Vector2((size.x - w) * 0.5, y), line, 18)
+		y += 22.0
+	_draw_message()
+
+
+func _draw_buttons() -> void:
 	for b in _buttons():
 		var id: String = b[0]
 		var on: bool = menu_open if id == "menu" else (_calib_lit(id) if id.begins_with("cal_") else lit.get(id, false))
@@ -579,12 +604,8 @@ func _draw() -> void:
 		_text(rect.position + Vector2((rect.size.x - tw) * 0.5, rect.size.y * 0.5 + fs * 0.35), label, fs,
 			Color.BLACK if on else Color.WHITE)
 
-	# HUD text
-	var y := size.y - 18.0 - 22.0 * (hud_lines.size() - 1)
-	for line in hud_lines:
-		var w := _font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		_text(Vector2((size.x - w) * 0.5, y), line, 18)
-		y += 22.0
+
+func _draw_message() -> void:
 	if message != "" and crash_dialog.is_empty():
 		var w2 := _font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		_text(Vector2((size.x - w2) * 0.5, size.y * 0.3), message, 28, Color(1, 0.85, 0.3))

@@ -108,7 +108,23 @@ godot --headless --path . --script res://tests/hover_test.gd
 godot --headless --path . --script res://tests/aids_test.gd
 godot --headless --path . --script res://tests/crash_test.gd
 godot --headless --path . --script res://tests/audio_test.gd
+godot --headless --path . --script res://tests/menu_test.gd
 ```
+
+## Title screen and main menu
+
+The game opens on `scenes/title.tscn`: the logo over the Black Hawk hovering above the valley at
+dusk (`scripts/menu/title_backdrop.gd`), then TAP TO START for the main menu
+(`scripts/menu/title_screen.gd`): MISSIONS (the mission list, which now has a BACK button),
+FREE FLIGHT, TILT SETUP (the same panel as in flight), SETTINGS (master, engine & rotor,
+guns & battle and radio volumes, vibration) and CREDITS. Volumes are saved in
+`user://settings.cfg` (`scripts/menu/game_settings.gd`). Android's back button steps back one
+screen, pauses the game in flight, and closes the app from the title screen.
+
+The logo, app icon and boot splash are original artwork drawn as SVG in `tools/logo/`; re-render
+them into `assets/ui/` with `node tools/logo/render.js` (needs Playwright's Chromium). Fonts:
+Saira Condensed (UI, `assets/fonts/`) and Russo One (logo only), both SIL Open Font Licence.
+Screenshots: `tools/title_screenshots.gd`.
 
 ## The map
 

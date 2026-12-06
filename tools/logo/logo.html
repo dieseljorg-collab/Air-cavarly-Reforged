@@ -1,0 +1,58 @@
+<!DOCTYPE html><html><head><style>
+@font-face{font-family:Russo;src:url(RussoOne-Regular.ttf)}
+@font-face{font-family:Saira;src:url(../../assets/fonts/SairaCondensed-Bold.ttf)}
+html,body{margin:0;background:transparent}
+body.bg{background:#2a3038}
+svg{display:block}
+</style></head><body class="BGCLASS">
+<svg id="logo" width="1400" height="520" viewBox="0 0 1400 520" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset="0.48" stop-color="#d9dee2"/>
+    <stop offset="0.52" stop-color="#9aa3ab"/><stop offset="1" stop-color="#e8ecef"/>
+  </linearGradient>
+  <linearGradient id="molten" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffe7a3"/><stop offset="0.45" stop-color="#ffb42e"/>
+    <stop offset="1" stop-color="#e0521a"/>
+  </linearGradient>
+  <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3b4636"/><stop offset="1" stop-color="#1c2219"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#ff9a2a" stop-opacity="0.55"/><stop offset="1" stop-color="#ff9a2a" stop-opacity="0"/>
+  </radialGradient>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+    <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.7"/>
+  </filter>
+</defs>
+
+<!-- emblem: angular badge with a top-down four-blade rotor -->
+<g transform="translate(700,148)" filter="url(#shadow)">
+  <ellipse cx="0" cy="10" rx="190" ry="120" fill="url(#glow)"/>
+  <path d="M-118,-112 L118,-112 L150,-80 L150,40 L0,132 L-150,40 L-150,-80 Z" fill="url(#molten)"/>
+  <path d="M-110,-100 L110,-100 L138,-74 L138,34 L0,118 L-138,34 L-138,-74 Z" fill="url(#plate)"/>
+  <!-- rotor disc -->
+  <circle cx="0" cy="-8" r="90" fill="none" stroke="#ffb42e" stroke-width="5" stroke-opacity="0.9"/>
+  <circle cx="0" cy="-8" r="90" fill="none" stroke="#ffe7a3" stroke-width="2" stroke-dasharray="30 18" transform="rotate(12,0,-8)"/>
+  <g transform="translate(0,-8) rotate(20)">
+    <g id="blade"><path d="M0,0 L80,0 A80,80 0 0,0 69.3,-40 Z" fill="#ffb42e" fill-opacity="0.18"/><path d="M0,-8 C26,-10 56,-8 80,-5 L82,3 C56,7 26,9 0,8 Z" fill="url(#steel)"/></g>
+    <use href="#blade" transform="rotate(90)"/><use href="#blade" transform="rotate(180)"/><use href="#blade" transform="rotate(270)"/>
+    <circle r="17" fill="#2b3227" stroke="#ffb42e" stroke-width="4"/>
+    <circle r="6" fill="#ffb42e"/>
+  </g>
+  <!-- speed chevrons -->
+  <path d="M-70,74 L0,104 L70,74 L70,88 L0,118 L-70,88 Z" fill="#ffb42e"/>
+</g>
+
+<!-- wordmark -->
+<g filter="url(#shadow)" text-anchor="middle">
+  <text x="700" y="402" font-family="Russo" font-size="132" letter-spacing="4"
+        fill="url(#steel)" stroke="#11151a" stroke-width="5" paint-order="stroke">AIR CAVALRY</text>
+  <rect x="235" y="452" width="215" height="7" fill="url(#molten)"/>
+  <rect x="950" y="452" width="215" height="7" fill="url(#molten)"/>
+  <path d="M450,455.5 l-16,-11 l0,22 z" fill="#ffe7a3"/>
+  <path d="M950,455.5 l16,-11 l0,22 z" fill="#ffe7a3"/>
+  <text x="700" y="484" font-family="Saira" font-size="80" textLength="440" lengthAdjust="spacing"
+        fill="url(#molten)" stroke="#11151a" stroke-width="4" paint-order="stroke">REFORGED</text>
+</g>
+</svg></body></html>

@@ -1,0 +1,293 @@
+class_name TitleScreen
+extends MenuCanvas
+## The game's first screen, over the TitleBackdrop: the logo and TAP TO START, then the main
+## menu (missions, free flight, tilt setup, settings, credits). Android's back button steps
+## back one screen; on the title it closes the app.
+
+const SCENE := "res://scenes/title.tscn"
+const GAME_SCENE := "res://scenes/main.tscn"
+const MISSIONS_SCENE := "res://scenes/menu.tscn"
+const LOGO_PATH := "res://assets/ui/logo.png"
+
+const MAIN_ITEMS := [
+	["missions", "MISSIONS", true],
+	["free", "FREE FLIGHT", false],
+	["tilt", "TILT SETUP", false],
+	["settings", "SETTINGS", false],
+	["credits", "CREDITS", false],
+]
+
+const CREDITS := [
+	["AIR CAVALRY REFORGED", "An original helicopter game for Android."],
+	["ENGINE", "Made with the Godot Engine (godotengine.org), MIT licence. Godot Engine contributors and Juan Linietsky, Ariel Manzur."],
+	["TYPE", "Saira Condensed by Omnibus-Type, and Russo One by Jovanny Lemonad, both SIL Open Font Licence 1.1."],
+	["SOUND", "Every sound is synthesised for this game; see audio/LICENSE.md."],
+	["LOGO", "Original artwork for this game. It is not the insignia of any real military unit, and the game is not affiliated with any armed force or aircraft maker."],
+]
+
+## Set before changing to this scene to skip the title and land on the main menu (BACK from
+## the mission list).
+static var start_at_menu := false
+
+var screen := "title"          # title, main, settings, credits, tilt
+var backdrop: TitleBackdrop
+var setup: TouchControls
+var _logo: Texture2D
+var _t := 0.0
+var _anim := 0.0               # 0 title layout .. 1 menu layout
+var _loading := false
+var _haptics := true
+var _bar_rects := {}           # volume id -> Rect2 of its bar
+
+
+func _ready() -> void:
+	super()
+	dim_background = 0.0
+	GameSettings.apply_audio()
+	_haptics = GameSettings.haptics_enabled()
+	if ResourceLoader.exists(LOGO_PATH):
+		_logo = load(LOGO_PATH)
+	backdrop = get_node_or_null("../..") as TitleBackdrop
+	if start_at_menu:
+		start_at_menu = false
+		screen = "main"
+		_anim = 1.0
+	setup = TouchControls.new()
+	setup.setup_only = true
+	setup.visible = false
+	setup.setup_closed.connect(func() -> void:
+		setup.visible = false
+		screen = "main")
+	add_child(setup)
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	_anim = move_toward(_anim, 0.0 if screen == "title" else 1.0, dt * 2.5)
+	if backdrop:
+		backdrop.focus = 0.0 if screen == "title" else 1.0
+	super(dt)
+
+
+func _input(event: InputEvent) -> void:
+	if screen == "tilt":
+		return    # the tilt setup panel has the screen
+	var t := event as InputEventScreenTouch
+	if screen == "settings" and t and t.pressed:
+		for id in _bar_rects:
+			if (_bar_rects[id] as Rect2).grow(14.0).has_point(t.position):
+				var r: Rect2 = _bar_rects[id]
+				GameSettings.set_volume(id, (t.position.x - r.position.x) / r.size.x)
+				get_viewport().set_input_as_handled()
+				return
+	super(event)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		go_back()
+
+
+## Android back: one screen back; from the title, leave the game.
+func go_back() -> void:
+	match screen:
+		"tilt": setup.open_calibration(false)
+		"settings", "credits": _close_settings(); screen = "main"
+		"main": screen = "title"
+		"title": get_tree().quit()
+
+
+func _close_settings() -> void:
+	if screen == "settings":
+		GameSettings.save_settings()
+
+
+# --- layout ----------------------------------------------------------------------------------
+func _menu_column() -> Rect2:
+	var w := clampf(size.x * 0.27, 300.0, 440.0)
+	return Rect2(size.x * 0.045, 0.0, w, size.y)
+
+
+func _logo_rect() -> Rect2:
+	if _logo == null:
+		return Rect2()
+	var aspect := float(_logo.get_height()) / _logo.get_width()
+	# title: big and centred in the upper part; menu: above the button column
+	var w_title := minf(size.x * 0.62, size.y * 0.62 / aspect)
+	var r_title := Rect2((size.x - w_title) * 0.5, size.y * 0.06, w_title, w_title * aspect)
+	var col := _menu_column()
+	var w_menu := col.size.x * 1.08
+	var r_menu := Rect2(col.position.x - col.size.x * 0.04, size.y * 0.035, w_menu, w_menu * aspect)
+	var k := smoothstep(0.0, 1.0, _anim)
+	return Rect2(r_title.position.lerp(r_menu.position, k), r_title.size.lerp(r_menu.size, k))
+
+
+func _layout() -> void:
+	match screen:
+		"title":
+			buttons.append(["start", "", Rect2(Vector2.ZERO, size), false, true])
+		"main":
+			var col := _menu_column()
+			var lr := _logo_rect()
+			var h := clampf(size.y * 0.085, 52.0, 70.0)
+			var gap := h * 0.2
+			var block := MAIN_ITEMS.size() * (h + gap) - gap
+			var top := maxf(lr.end.y + size.y * 0.04, lerpf(lr.end.y, size.y, 0.5) - block * 0.5)
+			for i in MAIN_ITEMS.size():
+				var it: Array = MAIN_ITEMS[i]
+				buttons.append([it[0], "LOADING..." if _loading and it[0] == "free" else it[1],
+					Rect2(col.position.x, top + i * (h + gap), col.size.x, h), it[2]])
+		"settings":
+			_layout_settings()
+		"credits":
+			var p := _panel_rect()
+			buttons.append(["back", "BACK", Rect2(p.end.x - 200.0 - 28.0, p.position.y + 30.0, 200.0, 60.0), true])
+
+
+func _panel_rect() -> Rect2:
+	var w := clampf(size.x * 0.6, 640.0, 980.0)
+	var h := size.y * 0.88
+	return Rect2((size.x - w) * 0.5, (size.y - h) * 0.5, w, h)
+
+
+## Settings rows: 0 title, 1-4 volumes, 5 vibration, 6 back.
+func _settings_row(i: int) -> Rect2:
+	var p := _panel_rect()
+	var pad := 28.0
+	var rh := (p.size.y - pad * 2.0) / 7.0
+	return Rect2(p.position.x + pad, p.position.y + pad + rh * i, p.size.x - pad * 2.0, rh)
+
+
+func _layout_settings() -> void:
+	_bar_rects.clear()
+	var bh := clampf(size.y * 0.08, 48.0, 62.0)
+	for i in GameSettings.VOLUMES.size():
+		var id: String = GameSettings.VOLUMES[i][0]
+		var row := _settings_row(1 + i)
+		var y := row.position.y + (row.size.y - bh) * 0.5
+		var x0 := row.position.x + row.size.x * 0.36
+		var x1 := row.end.x - bh - 70.0
+		buttons.append(["down_" + id, "-", Rect2(x0, y, bh, bh), false])
+		buttons.append(["up_" + id, "+", Rect2(x1, y, bh, bh), false])
+		_bar_rects[id] = Rect2(x0 + bh + 16.0, y + bh * 0.3, x1 - x0 - bh - 32.0, bh * 0.4)
+	var vr := _settings_row(5)
+	buttons.append(["haptics", "ON" if _haptics else "OFF",
+		Rect2(vr.position.x + vr.size.x * 0.36, vr.position.y + (vr.size.y - bh) * 0.5, 160.0, bh), _haptics])
+	var br := _settings_row(6)
+	buttons.append(["back", "BACK", Rect2(br.end.x - 240.0, br.position.y + (br.size.y - 64.0) * 0.5, 240.0, 64.0), true])
+
+
+# --- actions ---------------------------------------------------------------------------------
+func _on_pressed(id: String) -> void:
+	if _loading:
+		return
+	match id:
+		"start":
+			screen = "main"
+		"missions":
+			get_tree().change_scene_to_file(MISSIONS_SCENE)
+		"free":
+			MissionDirector.selected = ""
+			_loading = true
+			await get_tree().process_frame    # show LOADING before the valley is built
+			await get_tree().process_frame
+			get_tree().change_scene_to_file(GAME_SCENE)
+		"tilt":
+			screen = "tilt"
+			setup.visible = true
+			setup.open_calibration(true)
+			if not setup.tilt_enabled:
+				setup.set_tilt(true)
+			setup.recentre()
+		"settings":
+			GameSettings.ensure_loaded()
+			_haptics = GameSettings.haptics_enabled()
+			screen = "settings"
+		"credits":
+			screen = "credits"
+		"back":
+			_close_settings()
+			screen = "main"
+		"haptics":
+			_haptics = not _haptics
+			GameSettings.set_haptics(_haptics)
+			setup.haptics_enabled = _haptics
+		_:
+			if id.begins_with("down_") or id.begins_with("up_"):
+				var vid := id.get_slice("_", 1)
+				var step := 0.1 if id.begins_with("up_") else -0.1
+				GameSettings.set_volume(vid, GameSettings.volume[vid] + step)
+
+
+# --- drawing ---------------------------------------------------------------------------------
+func _paint() -> void:
+	# darken the left side under the menu, and the bottom edge, so text reads over the sky
+	var k := smoothstep(0.0, 1.0, _anim)
+	var shade := Color(0.02, 0.03, 0.04)
+	if k > 0.0:
+		var solid := _menu_column().end.x + size.x * 0.02
+		var edge := solid + size.x * 0.12
+		draw_rect(Rect2(0, 0, solid, size.y), Color(shade, 0.72 * k))
+		_gradient(Rect2(solid, 0, edge - solid, size.y), Color(shade, 0.72 * k), Color(shade, 0.0), true)
+	if k < 1.0:
+		_gradient(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(shade, 0.0), Color(shade, 0.6 * (1.0 - k)), false)
+
+	if screen != "settings" and screen != "credits" and screen != "tilt" and _logo:
+		draw_texture_rect(_logo, _logo_rect(), false)
+
+	match screen:
+		"title":
+			var a := 0.55 + 0.45 * sin(_t * 3.0)
+			text_centered(size.x * 0.5, size.y * 0.9, "TAP TO START", 34, Color(AMBER, a), 6)
+		"settings":
+			_paint_settings()
+		"credits":
+			_paint_credits()
+
+
+## A rect filled with a gradient from `a` to `b`, left to right or top to bottom.
+func _gradient(r: Rect2, a: Color, b: Color, horizontal: bool) -> void:
+	var pts := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	var cols := PackedColorArray([a, b, b, a]) if horizontal else PackedColorArray([a, a, b, b])
+	draw_polygon(pts, cols)
+
+
+func _paint_panel(title: String) -> Rect2:
+	var p := _panel_rect()
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.04, 0.55))
+	draw_rect(p, Color(0.06, 0.08, 0.07, 0.94))
+	draw_rect(p, Color(AMBER, 0.6), false, 2.0)
+	draw_rect(Rect2(p.position, Vector2(p.size.x, 6.0)), AMBER)
+	text(p.position + Vector2(28.0, 62.0), title, 40, AMBER)
+	return p
+
+
+func _paint_settings() -> void:
+	_paint_panel("SETTINGS")
+	for i in GameSettings.VOLUMES.size():
+		var v: Array = GameSettings.VOLUMES[i]
+		var row := _settings_row(1 + i)
+		text(Vector2(row.position.x, row.get_center().y + 9.0), v[1], 26)
+		var r: Rect2 = _bar_rects[v[0]]
+		var lin: float = GameSettings.volume[v[0]]
+		draw_rect(r, Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(r.position, Vector2(r.size.x * lin, r.size.y)), Color(AMBER, 0.85))
+		for q in range(1, 10):
+			var x := r.position.x + r.size.x * q / 10.0
+			draw_line(Vector2(x, r.position.y), Vector2(x, r.position.y + r.size.y * 0.3), Color(1, 1, 1, 0.25), 1.0)
+		draw_rect(r, Color(1, 1, 1, 0.4), false, 1.5)
+		text(Vector2(row.end.x - 58.0, row.get_center().y + 9.0), "OFF" if lin <= 0.001 else "%d%%" % roundi(lin * 100.0), 24,
+			DIM if lin <= 0.001 else INK)
+	var vr := _settings_row(5)
+	text(Vector2(vr.position.x, vr.get_center().y + 9.0), "VIBRATION", 26)
+	text(Vector2(vr.position.x + vr.size.x * 0.36 + 180.0, vr.get_center().y + 8.0),
+		"touchdowns, gunfire and hits", 21, DIM)
+
+
+func _paint_credits() -> void:
+	var p := _paint_panel("CREDITS")
+	var y := p.position.y + 96.0
+	var w := p.size.x - 56.0
+	for c in CREDITS:
+		text(Vector2(p.position.x + 28.0, y + 20.0), c[0], 19, AMBER)
+		y = paragraph(Vector2(p.position.x + 28.0, y + 46.0), c[1], w, 21) + 2.0

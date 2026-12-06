@@ -29,12 +29,15 @@ func _layout() -> void:
 	for i in _missions.size():
 		buttons.append(["m%d" % i, "", Rect2(left, top + i * (h + 10.0), w, h), false])
 	buttons.append(["start", "LOADING..." if _loading else "START", Rect2(size.x - 60.0 - 260.0, size.y - 60.0 - 70.0, 260.0, 70.0), true])
+	buttons.append(["back", "BACK", Rect2(size.x - 60.0 - 180.0, size.y * 0.05, 180.0, 60.0), false])
 
 
 func _on_pressed(id: String) -> void:
 	if _loading:
 		return
-	if id.begins_with("m"):
+	if id == "back":
+		_back()
+	elif id.begins_with("m"):
 		_pick = int(id.substr(1))
 	elif id == "start":
 		MissionDirector.selected = _missions[_pick]["id"]
@@ -43,6 +46,17 @@ func _on_pressed(id: String) -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		get_tree().change_scene_to_file(GAME_SCENE)
+
+
+## BACK, or Android's back button: to the main menu.
+func _back() -> void:
+	TitleScreen.start_at_menu = true
+	get_tree().change_scene_to_file(TitleScreen.SCENE)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _loading:
+		_back()
 
 
 func _paint() -> void:
