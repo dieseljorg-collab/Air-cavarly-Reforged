@@ -9,6 +9,8 @@ extends Node3D
 ## empty, it calls the squad back aboard.
 
 const SQUAD_SIZE := 8
+const PICKUP_RANGE := 400.0          # metres: soldiers this close run back when you press PICK UP
+const AID_STATION_RADIUS := 20.0     # landing this close to the pad treats the wounded aboard
 const ENEMY_COUNT := 6
 const SQUAD_NAMES := ["Lead", "Alpha 2", "Alpha 3", "Alpha 4", "Bravo 1", "Bravo 2", "Bravo 3", "Bravo 4"]
 ## Where the enemy position is, and how far the squad will walk to it from a drop.
@@ -371,37 +373,92 @@ func aboard() -> int:
 	return n
 
 
+## Riders who can get out and fight (the wounded stay in the cabin).
+func fit_aboard() -> int:
+	var n := 0
+	for s in soldiers:
+		if s.team == SoldierBrain.FRIENDLY and s.state == SoldierBrain.State.RIDING and not s.wounded:
+			n += 1
+	return n
+
+
+## Friendlies on the ground that a pickup here would reach: [fit, wounded].
+func in_pickup_range() -> Array:
+	var fit := 0
+	var hurt := 0
+	for s in soldiers:
+		if s.team != SoldierBrain.FRIENDLY or not s.on_ground() or s.is_dead():
+			continue
+		if s.pos.distance_to(heli.global_position) > PICKUP_RANGE:
+			continue
+		if s.state == SoldierBrain.State.WOUNDED:
+			hurt += 1
+		else:
+			fit += 1
+	return [fit, hurt]
+
+
+## DROP / PICK UP button: landed with fit troops aboard, they get out; otherwise everyone on the
+## ground within PICKUP_RANGE runs back and boards, carrying their wounded, wherever you landed.
 func request_drop() -> void:
-	if aboard() > 0:
+	if _boarding:
+		_say("WAITING FOR %d TO BOARD" % _count_state(SoldierBrain.State.BOARD), 2.0)
+		return
+	if fit_aboard() > 0:
 		if not heli.is_landed():
 			_say("LAND TO DROP THE TROOPS", 2.0)
 			return
 		heli.set_cabin_doors(true)
 		_drop_pending = true
 		_say("DOORS OPEN: TROOPS OUT", 2.0)
-	else:
-		if not heli.is_landed():
-			_say("LAND TO PICK UP THE TROOPS", 2.0)
-			return
-		var n := 0
-		for s in soldiers:
-			if s.team == SoldierBrain.FRIENDLY and s.alive() and s.on_ground() and s.pos.distance_to(heli.global_position) < 150.0:
-				s.start_board()
-				release_cover(s)
-				n += 1
-		if n == 0:
-			_say("NO TROOPS NEARBY", 2.0)
-			return
-		heli.set_cabin_doors(true)
-		_boarding = true
-		_say("TROOPS BOARDING", 2.0)
+		return
+	if not heli.is_landed():
+		_say("LAND NEAR THE SQUAD TO PICK THEM UP", 2.0)
+		return
+	var runners: Array = []
+	var hurt: Array = []
+	for s in soldiers:
+		if s.team != SoldierBrain.FRIENDLY or not s.on_ground() or s.is_dead():
+			continue
+		if s.pos.distance_to(heli.global_position) > PICKUP_RANGE:
+			continue
+		if s.state == SoldierBrain.State.WOUNDED:
+			hurt.append(s)
+		else:
+			s.start_board()
+			release_cover(s)
+			runners.append(s)
+	if runners.is_empty():
+		_say("NO TROOPS WITHIN %d M" % int(PICKUP_RANGE) if hurt.is_empty() else "NOBODY LEFT TO CARRY THE WOUNDED", 2.5)
+		return
+	# each wounded soldier gets the nearest free buddy
+	var carried := 0
+	for w in hurt:
+		var best: SoldierBrain = null
+		for r in runners:
+			if r.carrying == null and (best == null or r.pos.distance_to(w.pos) < best.pos.distance_to(w.pos)):
+				best = r
+		if best:
+			best.carry(w)
+			carried += 1
+	heli.set_cabin_doors(true)
+	_boarding = true
+	_say("PICKUP: %d COMING%s" % [runners.size(), "" if carried == 0 else ", CARRYING %d WOUNDED" % carried], 2.5)
+
+
+func _count_state(st: int) -> int:
+	var n := 0
+	for s in soldiers:
+		if s.team == SoldierBrain.FRIENDLY and s.state == st:
+			n += 1
+	return n
 
 
 func _start_dismount() -> void:
 	var x := heli.global_transform
 	var per_side := [0, 0]
 	for s in soldiers:
-		if s.team != SoldierBrain.FRIENDLY or s.state != SoldierBrain.State.RIDING:
+		if s.team != SoldierBrain.FRIENDLY or s.state != SoldierBrain.State.RIDING or s.wounded:
 			continue
 		var seat: Vector3 = SEATS[_seat_of[s.id]]
 		var side := signf(seat.x)
@@ -453,6 +510,7 @@ func _physics_process(dt: float) -> void:
 			if s.state == SoldierBrain.State.RIDING:
 				s.on_shot_at(heli.global_position, true, 999.0)
 	_update_boarding()
+	_treat_wounded()
 	_update_orders(dt)
 	for s in soldiers:
 		s.update(dt, self)
@@ -465,20 +523,43 @@ func _update_boarding() -> void:
 		return
 	var landed := heli.is_landed() and heli.cabin_doors_open() > 0.85
 	var still := 0
+	var left_behind := 0
 	for s in soldiers:
 		if s.state != SoldierBrain.State.BOARD:
 			continue
 		if not heli.is_landed():
-			s.state = SoldierBrain.State.REGROUP   # the aircraft left without them
+			s.abort_board()                         # the aircraft left without them
+			left_behind += 1
 			continue
 		still += 1
 		if landed and s.pos.distance_to(door_point(s)) < 0.8:
+			var w: SoldierBrain = s.carrying
 			s.set_riding()
+			if w and w.carried_by == s:
+				w.set_riding()
+	if left_behind > 0:
+		var lead := leader(SoldierBrain.FRIENDLY)
+		if lead:
+			_hold(lead.pos)
+		_say("%d LEFT BEHIND" % left_behind, 2.5)
 	if still == 0:
 		_boarding = false
-		if aboard() > 0:
+		if aboard() > 0 and heli.is_landed():
 			_say("%d ABOARD: DOORS CLOSING" % aboard(), 2.0)
 			heli.set_cabin_doors(false)
+
+
+## Landing back on the pad (the aid station) with wounded aboard gets them treated.
+func _treat_wounded() -> void:
+	if not heli.is_landed() or Vector2(heli.global_position.x, heli.global_position.z).length() > AID_STATION_RADIUS:
+		return
+	var n := 0
+	for s in soldiers:
+		if s.state == SoldierBrain.State.RIDING and s.wounded:
+			s.heal()
+			n += 1
+	if n > 0:
+		_say("%d WOUNDED TREATED: BACK IN THE FIGHT" % n, 3.0)
 
 
 func _update_orders(dt: float) -> void:
@@ -515,7 +596,7 @@ func _update_orders(dt: float) -> void:
 func _hold(at: Vector3) -> void:
 	_rally = at
 	_order[SoldierBrain.FRIENDLY] = "regroup"
-	_has_objective = _enemies_left() > 0
+	_has_objective = _enemies_left() > 0 and at.distance_to(enemy_position) < objective_max_walk
 	_regroup_time = 0.0
 
 
@@ -568,29 +649,46 @@ func _update_tracers(dt: float) -> void:
 
 
 func _update_label() -> void:
+	# the button says what it will do
+	if controls:
+		controls.labels["drop"] = "DROP TROOPS" if fit_aboard() > 0 else "PICK UP"
 	if _label == null:
 		return
-	var f_alive := 0
-	var f_down := 0
+	var ground := 0
+	var down := 0
+	var hurt_ground := 0
+	var hurt_aboard := 0
 	var states := {}
 	for s in soldiers:
-		if s.team == SoldierBrain.FRIENDLY:
-			if s.alive():
-				f_alive += 1
-				if s.on_ground():
-					states[s.state_name()] = states.get(s.state_name(), 0) + 1
-			else:
-				f_down += 1
+		if s.team != SoldierBrain.FRIENDLY:
+			continue
+		if s.is_dead():
+			down += 1
+		elif s.state == SoldierBrain.State.RIDING:
+			if s.wounded:
+				hurt_aboard += 1
+		elif s.state == SoldierBrain.State.WOUNDED:
+			hurt_ground += 1
+		else:
+			ground += 1
+			states[s.state_name()] = states.get(s.state_name(), 0) + 1
 	var lines := PackedStringArray()
-	lines.append("SQUAD  %d aboard   %d on the ground   %d down" % [aboard(), f_alive - aboard(), f_down])
+	lines.append("SQUAD  %d aboard   %d on the ground   %d wounded   %d dead" % [aboard(), ground, hurt_ground + hurt_aboard, down])
 	if not states.is_empty():
 		var parts := PackedStringArray()
 		for k in states:
 			parts.append("%s %d" % [k, states[k]])
 		lines.append("       " + ", ".join(parts))
 	lines.append("ENEMY  %d left   (%d m %s)" % [_enemies_left(), int(heli.global_position.distance_to(enemy_position)), _compass(enemy_position - heli.global_position)])
-	if aboard() > 0 and heli.is_landed():
-		lines.append("Press DROP (B) to put the squad down")
+	if heli.is_landed() and not _boarding:
+		if fit_aboard() > 0:
+			lines.append("Press DROP TROOPS (B) to put the squad down")
+		else:
+			var r := in_pickup_range()
+			if r[0] > 0:
+				lines.append("Press PICK UP (B): %d in range%s" % [r[0], "" if r[1] == 0 else ", %d wounded" % r[1]])
+	if hurt_aboard > 0:
+		lines.append("%d wounded aboard: land on the pad to treat them" % hurt_aboard)
 	_label.text = "\n".join(lines)
 
 

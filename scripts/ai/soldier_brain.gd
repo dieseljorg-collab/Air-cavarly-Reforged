@@ -12,8 +12,8 @@ extends RefCounted
 ##   find_cover(brain, threat, max_travel, want_closer), release_cover(brain), fire(brain, target),
 ##   order(team), formation_anchor(brain), movers(team), team_size(team), door_point(brain).
 
-enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD }
-const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead"]
+enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED }
+const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded"]
 
 const FRIENDLY := 0
 const ENEMY := 1
@@ -23,6 +23,8 @@ const WALK := 2.3
 const VIEW_RANGE := 115.0
 const CONTACT_MEMORY := 20.0     # seconds a reported enemy position stays useful
 const MAG_SIZE := 30
+const WOUND_CHANCE := 0.5        # a "killing" hit leaves the soldier wounded instead, this often
+const BLEED_OUT := 180.0         # seconds a wounded soldier lasts without evacuation
 
 var id := 0
 var team := FRIENDLY
@@ -42,6 +44,10 @@ var suppression := 0.0           # 0..1, from rounds landing close
 var mag := MAG_SIZE
 
 var target: SoldierBrain = null
+var wounded := false             # stays true while riding, until treated back at the pad
+var bleed := 0.0                 # seconds left before a wounded soldier dies
+var carried_by: SoldierBrain = null
+var carrying: SoldierBrain = null    # a wounded buddy this soldier is bringing to the helicopter
 var cover_spot := Vector3.ZERO
 var has_cover := false
 var guard_post := Vector3.ZERO
@@ -82,8 +88,13 @@ func _init(p_id: int, p_team: int, at: Vector3) -> void:
 	skill = _rng.randf_range(1.0, 1.25) if team == FRIENDLY else _rng.randf_range(0.55, 0.9)
 
 
+## Able to fight or move: not dead and not lying wounded.
 func alive() -> bool:
-	return state != State.DEAD
+	return state != State.DEAD and state != State.WOUNDED
+
+
+func is_dead() -> bool:
+	return state == State.DEAD
 
 
 func state_name() -> String:
@@ -96,6 +107,16 @@ func on_ground() -> bool:
 
 # --- called by the battlefield ------------------------------------------------------------
 func update(dt: float, world) -> void:
+	if state == State.WOUNDED:
+		moving = false
+		firing = false
+		bleed -= dt
+		if bleed <= 0.0:
+			_die()
+		elif carried_by:
+			pos = carried_by.pos
+			facing = carried_by.facing
+		return
 	if state == State.DEAD or state == State.RIDING:
 		moving = false
 		return
@@ -140,14 +161,50 @@ func on_shot_at(from: Vector3, hit: bool, damage: float) -> void:
 	if hit:
 		health -= damage
 		if health <= 0.0:
-			health = 0.0
-			state = State.DEAD
-			moving = false
-			firing = false
+			if state == State.WOUNDED or state == State.RIDING or damage > 200.0 or _rng.randf() > WOUND_CHANCE:
+				_die()
+			else:
+				_wound()
 			return
+	if state == State.WOUNDED:
+		return
 	if state == State.GUARD or state == State.REGROUP or state == State.ADVANCE:
 		_threat_hint = from
 		_has_threat_hint = true
+
+
+func _wound() -> void:
+	health = 1.0
+	state = State.WOUNDED
+	wounded = true
+	bleed = BLEED_OUT
+	moving = false
+	firing = false
+	crouched = true
+	target = null
+	_drop_carry()
+
+
+func _die() -> void:
+	health = 0.0
+	state = State.DEAD
+	moving = false
+	firing = false
+	carried_by = null
+	_drop_carry()
+
+
+func _drop_carry() -> void:
+	if carrying:
+		carrying.carried_by = null
+		carrying = null
+
+
+## Treated at base: back to full health (while riding).
+func heal() -> void:
+	health = 100.0
+	wounded = false
+	bleed = 0.0
 
 
 ## Start getting out: walk the exit path after `delay` seconds.
@@ -159,13 +216,28 @@ func start_dismount(path: Array[Vector3], delay: float) -> void:
 
 
 func start_board() -> void:
-	if not on_ground() or state == State.DEAD:
+	if not on_ground() or not alive():
 		return
 	_set_state(State.BOARD)
+	has_cover = false
+	target = null
+
+
+## Bring a wounded buddy along when boarding.
+func carry(w: SoldierBrain) -> void:
+	carrying = w
+
+
+## The helicopter left before we got in: put down whoever we carry and look after ourselves.
+func abort_board() -> void:
+	_drop_carry()
+	_set_state(State.REGROUP)
 
 
 func set_riding() -> void:
 	state = State.RIDING
+	carried_by = null
+	carrying = null
 	target = null
 	has_cover = false
 	_has_goal = false
@@ -271,9 +343,18 @@ func _decide(world) -> void:
 						and world.movers(team) < maxi(1, world.team_size(team) / 2):
 					_take_cover_from(target.pos, world, 25.0, true)
 		State.BOARD:
-			var door: Vector3 = world.door_point(self)
-			_go(door, SPRINT)
 			crouched = false
+			if carrying and carrying.state == State.WOUNDED and carrying.carried_by != self:
+				# fetch the wounded buddy first
+				if pos.distance_to(carrying.pos) < 1.2:
+					carrying.carried_by = self
+				else:
+					_go(carrying.pos, SPRINT)
+					return
+			elif carrying and carrying.state != State.WOUNDED:
+				carrying = null       # died meanwhile
+			var door: Vector3 = world.door_point(self)
+			_go(door, WALK if carrying else SPRINT)
 
 
 func _take_cover_from(threat: Vector3, world, max_travel: float, closer: bool) -> void:
