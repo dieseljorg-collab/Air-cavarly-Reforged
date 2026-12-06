@@ -295,3 +295,23 @@ func _update_hud() -> void:
 			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),
 			int(fm.vertical_speed_fpm()), int(fm.heading_deg()), status],
 	])
+
+
+# --- troop drop (used by Battlefield) -------------------------------------------------------
+## Open or close both cabin doors.
+func set_cabin_doors(open: bool) -> void:
+	for a in ["CabinDoor_L_Open", "CabinDoor_R_Open"]:
+		_door_target[a] = 1.0 if open else 0.0
+
+
+## How far both cabin doors are open, 0..1 (the less open of the two).
+func cabin_doors_open() -> float:
+	var v := 1.0
+	for a in ["CabinDoor_L_Open", "CabinDoor_R_Open"]:
+		v = minf(v, anim.get_value(a) if anim.channels.has(a) else float(_door_target[a]))
+	return v
+
+
+## Sitting on the ground and not sliding: troops can get in and out.
+func is_landed() -> bool:
+	return fm.on_ground and not fm.crashed and fm.vel.length() < 1.0

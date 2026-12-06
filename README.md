@@ -29,9 +29,10 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
 | VIEW | Chase camera or cockpit |
 | RESET | Back on the pad, engines off |
+| DROP | Landed with troops aboard: opens the cabin doors and the squad gets out. Landed with the cabin empty: calls the squad back aboard. |
 | Drag on empty screen | Look around |
 
-On a computer: W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
+On a computer: B is DROP, W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
 L lights, T assist, G tilt, C view, R reset.
 
 ## The 20 animations and what drives them
@@ -74,3 +75,22 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
 ```
+
+## Infantry (the squad in the cabin)
+
+Eight soldiers ride in the cabin. Land, press DROP, and they get out of both doors, regroup beside the
+aircraft and move on the enemy position 150 m north of the pad (six defenders behind sandbags, huts and
+crates). The HUD top left shows how many are aboard, on the ground and down, what they are doing, and
+how far the enemy is.
+
+- `scripts/ai/soldier_brain.gd`: one soldier's decisions, plain logic with no scene nodes (ports to Unity).
+  States: riding, dismount, regroup, advance, take cover, engage, board, guard (enemies), dead.
+  They duck behind cover and stand up to fire bursts, reload, get suppressed by rounds landing close,
+  share enemy positions with their team and bound forward from cover to cover.
+- `scripts/ai/combat_math.gd`: line of sight, cover spots and hit chance, plain math on boxes.
+- `scripts/ai/battlefield.gd`: spawns both sides and the cover, runs the DROP button, orders, gunfire and tracers.
+- `scripts/ai/soldier.gd`: the blocky placeholder figure that draws a brain.
+- `tests/squad_test.gd`: headless drop, firefight and pick-up.
+
+Balance knobs: `ENEMY_COUNT` and `enemy_position` in battlefield.gd, `hit_chance` in combat_math.gd, and
+`skill` in soldier_brain.gd.

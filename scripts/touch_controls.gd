@@ -19,6 +19,7 @@ const BUTTONS := [
 	["door_cabin_l", "CABIN L"],
 	["door_cabin_r", "CABIN R"],
 	["doors_all", "ALL DOORS"],
+	["drop", "DROP"],
 	["lights", "LIGHTS"],
 	["assist", "ASSIST"],
 	["tilt", "TILT"],
