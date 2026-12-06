@@ -17,8 +17,8 @@ If the file is missing, the game flies a box placeholder so you can still try th
 
 | Control | What it does |
 | --- | --- |
-| Left stick, up/down | Collective (stays where you leave it) |
-| Left stick, left/right | Pedals (yaw) |
+| Collective slider (far left) | Collective, the "throttle": drag up to climb, it stays where you leave it |
+| Pedal bar (bottom left) | Pedals (yaw), springs back to centre |
 | Right stick | Cyclic (pitch and roll) |
 | Tilt the phone | Also cyclic, when TILT is on: tip the top away to pitch down, tilt right to roll right |
 | ENGINE | Start or stop the engines. The rotors spool up over about 9 s; you can't lift off before. |

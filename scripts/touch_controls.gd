@@ -4,7 +4,8 @@ extends Control
 ## toggleable animation, and drag-anywhere-else to look around. Everything is drawn here, so
 ## a thumb can hold a stick while another taps a button.
 ##
-## Left stick:  up/down = collective (stays where you leave it), left/right = pedals (springs back)
+## Throttle slider (far left): collective. Put your thumb anywhere on it; it stays where you leave it.
+## Pedal bar (bottom left): slide left or right to yaw; springs back to centre.
 ## Right stick: cyclic (springs back to centre)
 ## Tilt: with TILT on, tilting the phone also moves the cyclic. Turning TILT on takes the way
 ## you are holding the phone right then as centre.
@@ -48,11 +49,10 @@ var hud_lines: PackedStringArray = []
 var message := ""
 var _message_time := 0.0
 
-var _left_touch := -1
+var _slider_touch := -1
+var _pedal_touch := -1
 var _right_touch := -1
 var _look_touches := {}            # index -> last position
-var _left_start_collective := 0.0
-var _left_start_y := 0.0
 var _pressed_button := {}          # touch index -> button id
 var _font: Font
 
@@ -127,8 +127,20 @@ func _process(delta: float) -> void:
 func _stick_radius() -> float:
 	return size.y * 0.15
 
-func _left_center() -> Vector2:
-	return Vector2(size.x * 0.13, size.y * 0.70)
+## The collective slider's track, as a rect. 0 % at the bottom, 100 % at the top.
+func _slider_rect() -> Rect2:
+	var w := clampf(size.x * 0.05, 56.0, 90.0)
+	var top := size.y * 0.24
+	var bottom := size.y * 0.90
+	return Rect2(size.x * 0.035, top, w, bottom - top)
+
+## The pedal bar: centre and half-length.
+func _pedal_center() -> Vector2:
+	var sr := _slider_rect()
+	return Vector2(sr.end.x + size.x * 0.12, size.y * 0.84)
+
+func _pedal_half() -> float:
+	return size.x * 0.085
 
 func _right_center() -> Vector2:
 	return Vector2(size.x * 0.87, size.y * 0.70)
@@ -166,10 +178,13 @@ func _touch_down(index: int, p: Vector2) -> void:
 			action.emit(BUTTONS[i][0])
 			return
 	var r := _stick_radius()
-	if _left_touch == -1 and p.distance_to(_left_center()) < r * 1.6:
-		_left_touch = index
-		_left_start_collective = collective
-		_left_start_y = p.y
+	if _slider_touch == -1 and _slider_rect().grow_individual(30, 20, 40, 20).has_point(p):
+		_slider_touch = index
+		_touch_move(index, p)
+		return
+	var pc := _pedal_center()
+	if _pedal_touch == -1 and absf(p.y - pc.y) < 60.0 and absf(p.x - pc.x) < _pedal_half() + 30.0:
+		_pedal_touch = index
 		_touch_move(index, p)
 		return
 	if _right_touch == -1 and p.distance_to(_right_center()) < r * 1.6:
@@ -181,9 +196,11 @@ func _touch_down(index: int, p: Vector2) -> void:
 
 func _touch_move(index: int, p: Vector2) -> void:
 	var r := _stick_radius()
-	if index == _left_touch:
-		collective = clampf(_left_start_collective + (_left_start_y - p.y) / (2.0 * r), 0.0, 1.0)
-		pedals = clampf((p.x - _left_center().x) / r, -1.0, 1.0)
+	if index == _slider_touch:
+		var sr := _slider_rect()
+		collective = clampf((sr.end.y - p.y) / sr.size.y, 0.0, 1.0)
+	elif index == _pedal_touch:
+		pedals = clampf((p.x - _pedal_center().x) / _pedal_half(), -1.0, 1.0)
 	elif index == _right_touch:
 		var v := (p - _right_center()) / r
 		if v.length() > 1.0:
@@ -195,8 +212,10 @@ func _touch_move(index: int, p: Vector2) -> void:
 
 
 func _touch_up(index: int) -> void:
-	if index == _left_touch:
-		_left_touch = -1
+	if index == _slider_touch:
+		_slider_touch = -1
+	elif index == _pedal_touch:
+		_pedal_touch = -1
 		pedals = 0.0
 	elif index == _right_touch:
 		_right_touch = -1
@@ -222,16 +241,30 @@ func _draw() -> void:
 	var fill := Color(0, 0, 0, 0.25)
 	var knob := Color(1, 1, 1, 0.7)
 
-	# left: collective track plus pedal axis
-	var lc := _left_center()
-	draw_circle(lc, r, fill)
-	draw_arc(lc, r, 0, TAU, 48, ring, 2.0)
-	draw_line(lc + Vector2(0, -r), lc + Vector2(0, r), ring, 2.0)
-	draw_line(lc + Vector2(-r, 0), lc + Vector2(r, 0), Color(ring, 0.15), 2.0)
-	var lk := lc + Vector2(pedals * r, (0.5 - collective) * 2.0 * r)
-	draw_circle(lk, r * 0.32, knob)
-	_text(lc + Vector2(-r, r + 22), "COLLECTIVE %d%%" % int(collective * 100.0), 16)
-	_text(lc + Vector2(-r, -r - 10), "PEDALS", 14)
+	# throttle (collective) slider
+	var sr := _slider_rect()
+	draw_rect(sr, fill, true)
+	draw_rect(sr, ring, false, 2.0)
+	var fill_h := sr.size.y * collective
+	draw_rect(Rect2(sr.position.x, sr.end.y - fill_h, sr.size.x, fill_h), Color(0.95, 0.65, 0.15, 0.35), true)
+	for k in range(1, 10):
+		var ty := sr.end.y - sr.size.y * k / 10.0
+		var tick := 0.45 if k == 5 else 0.25
+		draw_line(Vector2(sr.position.x, ty), Vector2(sr.position.x + sr.size.x * tick, ty), ring, 2.0)
+	var thumb_y := sr.end.y - fill_h
+	var thumb := Rect2(sr.position.x - 8.0, thumb_y - 14.0, sr.size.x + 16.0, 28.0)
+	draw_rect(thumb, Color(1, 1, 1, 0.85) if _slider_touch != -1 else knob, true)
+	draw_rect(thumb, Color(0, 0, 0, 0.5), false, 2.0)
+	_text(Vector2(sr.position.x - 4.0, sr.position.y - 12.0), "COLLECTIVE %d%%" % int(collective * 100.0), 16)
+
+	# pedal bar
+	var pc := _pedal_center()
+	var ph := _pedal_half()
+	draw_rect(Rect2(pc.x - ph, pc.y - 14.0, ph * 2.0, 28.0), fill, true)
+	draw_rect(Rect2(pc.x - ph, pc.y - 14.0, ph * 2.0, 28.0), ring, false, 2.0)
+	draw_line(pc + Vector2(0, -18), pc + Vector2(0, 18), ring, 2.0)
+	draw_circle(pc + Vector2(pedals * ph, 0), 22.0, knob)
+	_text(pc + Vector2(-ph, -24.0), "PEDALS", 14)
 
 	# right: cyclic
 	var rc := _right_center()
