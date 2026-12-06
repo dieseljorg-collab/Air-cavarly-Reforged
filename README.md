@@ -28,7 +28,7 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | &nbsp;&nbsp;LIGHTS | Nav lights and the flashing anti-collision light |
 | &nbsp;&nbsp;COCKPIT L / R, CABIN L / R | Open or close each door |
 | &nbsp;&nbsp;ALL DOORS | Open all, or close all if they're all open |
-| &nbsp;&nbsp;DROP TROOPS | Landed with troops aboard: opens the cabin doors and the squad gets out. Landed with the cabin empty: calls the squad back aboard. |
+| &nbsp;&nbsp;DROP TROOPS / PICK UP | Landed with fit troops aboard: opens the cabin doors and the squad gets out. Otherwise it reads PICK UP: land anywhere within 400 m of the squad, during or after the fight, and everyone still standing runs back and boards, carrying the wounded. |
 | &nbsp;&nbsp;ASSIST | On: the stick sets an attitude and letting go levels the aircraft. Off: real rate control. |
 | &nbsp;&nbsp;TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
 | &nbsp;&nbsp;RESET | Back on the pad, engines off |
@@ -90,14 +90,21 @@ aircraft and move on the enemy position 150 m north of the pad (six defenders be
 crates). The HUD top left shows how many are aboard, on the ground and down, what they are doing, and
 how far the enemy is.
 
+**Pickup.** Land anywhere within 400 m of the squad, during or after the fight, and press PICK UP (the same
+button). Everyone still standing stops fighting and runs to the nearest cabin door. Half of the hits that
+would kill a soldier leave them wounded instead (red marker, lying down, about 3 minutes to live); at a
+pickup each wounded soldier gets the nearest buddy, who carries them over the shoulder. If you lift off
+before they are in, the ones left behind go back to fighting. Wounded soldiers stay in the cabin at the
+next drop; land on the pad to have them treated, and they can fight again.
+
 - `scripts/ai/soldier_brain.gd`: one soldier's decisions, plain logic with no scene nodes (ports to Unity).
-  States: riding, dismount, regroup, advance, take cover, engage, board, guard (enemies), dead.
+  States: riding, dismount, regroup, advance, take cover, engage, board (and carry), guard (enemies), wounded, dead.
   They duck behind cover and stand up to fire bursts, reload, get suppressed by rounds landing close,
   share enemy positions with their team and bound forward from cover to cover.
 - `scripts/ai/combat_math.gd`: line of sight, cover spots and hit chance, plain math on boxes.
 - `scripts/ai/battlefield.gd`: spawns both sides and the cover, runs the DROP button, orders, gunfire and tracers.
 - `scripts/ai/soldier.gd`: the blocky placeholder figure that draws a brain.
-- `tests/squad_test.gd`: headless drop, firefight and pick-up.
+- `tests/squad_test.gd`: headless drop, firefight and pick-up. `tests/pickup_test.gd`: pickup away from the pad with wounded.
 
 Balance knobs: `ENEMY_COUNT` and `enemy_position` in battlefield.gd, `hit_chance` in combat_math.gd, and
 `skill` in soldier_brain.gd.
