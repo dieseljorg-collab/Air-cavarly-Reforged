@@ -8,9 +8,10 @@ extends Control
 ## assist, tilt, reset). Drag anywhere else to look around.
 ## Throttle slider (far left): collective. Put your thumb anywhere on it; it stays where you leave it.
 ## Pedal bar (bottom left): slide left or right to yaw; springs back to centre.
-## Right stick: cyclic (springs back to centre)
-## Tilt: with TILT on, tilting the phone also moves the cyclic. Turning TILT on takes the way
-## you are holding the phone right then as centre.
+## Cyclic: tilt the phone (TILT on). Turning TILT on takes the way you are holding the phone
+## right then as centre. A square indicator bottom right shows the tilt. Only when tilt is off,
+## or the phone has no motion sensor, does a cyclic thumbstick appear there instead.
+## At a door gun, a round AIM stick takes that place (with the round FIRE button above it).
 
 signal action(id: String)
 
@@ -48,8 +49,14 @@ var tilt_deadzone_deg := 2.5
 var tilt_pitch_sign := 1.0        # flip if tilting the top of the phone away pitches the nose up
 var tilt_roll_sign := 1.0         # flip if tilting right rolls left
 var tilt := Vector2.ZERO          # current tilt input, same axes as cyclic
+var tilt_available := false       # a motion sensor has reported
 var _tilt_ref := Vector3.ZERO
 var _tilt_calibrate := true
+var _roll_axis := 0               # which device axis runs across the screen (picked at calibration)
+
+## At a door gun (set by GunControls): the right stick aims the gun, and tilt stops flying.
+var gunner_mode := false
+var aim_stick := Vector2.ZERO     # x right, y up, -1..1
 
 ## Which buttons show as lit: id -> bool. Set by the helicopter.
 var lit := {}
@@ -87,29 +94,42 @@ func _update_tilt(delta: float) -> void:
 	if g.length() < 1.0:
 		g = Input.get_accelerometer()
 	if g.length() < 1.0:
-		tilt = Vector2.ZERO        # no sensor (desktop)
+		tilt = Vector2.ZERO        # no sensor (desktop), or sensors not enabled in project.godot
 		return
+	tilt_available = true
 	g = g.normalized()
 	if _tilt_calibrate:
 		_tilt_ref = g
 		_tilt_calibrate = false
-	# angles in the screen's frame: x right, y up, z out of the screen
-	var pitch := atan2(g.y, -g.z) - atan2(_tilt_ref.y, -_tilt_ref.z)
-	var roll := asin(clampf(g.x, -1.0, 1.0)) - asin(clampf(_tilt_ref.x, -1.0, 1.0))
-	pitch = wrapf(pitch, -PI, PI)
+		# the axis carrying less gravity while held normally is the one across the screen
+		_roll_axis = 0 if absf(g.x) <= absf(g.y) else 1
+	# Pitch from how much gravity goes into the screen: tipping the top away lays the phone
+	# flatter whatever the platform's sign conventions are. Roll from the across-screen axis.
+	var pitch := asin(clampf(absf(g.z), 0.0, 1.0)) - asin(clampf(absf(_tilt_ref.z), 0.0, 1.0))
+	var roll := asin(clampf(g[_roll_axis], -1.0, 1.0)) - asin(clampf(_tilt_ref[_roll_axis], -1.0, 1.0))
 	var want := Vector2(_shape(roll) * tilt_roll_sign, _shape(pitch) * tilt_pitch_sign)
 	tilt = tilt.lerp(want, 1.0 - exp(-delta * 12.0))
 
 
 func _shape(angle: float) -> float:
 	var d := rad_to_deg(angle)
-	var mag := maxf(absf(d) - tilt_deadzone_deg, 0.0) / (tilt_max_deg - tilt_deadzone_deg)
-	return clampf(signf(d) * mag, -1.0, 1.0)
+	var mag := clampf(maxf(absf(d) - tilt_deadzone_deg, 0.0) / (tilt_max_deg - tilt_deadzone_deg), 0.0, 1.0)
+	# gentle near the centre for fine hover work, full deflection at the end
+	return signf(d) * (0.35 * mag + 0.65 * mag * mag)
 
 
-## Combined cyclic: the right stick plus the phone's tilt.
+## Cyclic: the phone's tilt, or the fallback stick. Nothing while at a door gun (the
+## autopilot holds a level hover and the heading).
 func cyclic_input() -> Vector2:
+	if gunner_mode:
+		return Vector2.ZERO
 	return (cyclic + tilt).limit_length(1.0)
+
+
+## The round thumbstick bottom right: the gun aim stick at a door gun, or the cyclic stick
+## when there is no tilt steering.
+func stick_shown() -> bool:
+	return gunner_mode or not tilt_enabled or not tilt_available
 
 
 func set_tilt(on: bool) -> void:
@@ -241,7 +261,7 @@ func _touch_down(index: int, p: Vector2) -> void:
 		_pedal_touch = index
 		_touch_move(index, p)
 		return
-	if _right_touch == -1 and p.distance_to(_right_center()) < r * 1.6:
+	if _right_touch == -1 and stick_shown() and p.distance_to(_right_center()) < r * 1.6:
 		_right_touch = index
 		_touch_move(index, p)
 		return
@@ -259,7 +279,10 @@ func _touch_move(index: int, p: Vector2) -> void:
 		var v := (p - _right_center()) / r
 		if v.length() > 1.0:
 			v = v.normalized()
-		cyclic = Vector2(v.x, -v.y)
+		if gunner_mode:
+			aim_stick = Vector2(v.x, -v.y)
+		else:
+			cyclic = Vector2(v.x, -v.y)
 	elif _look_touches.has(index):
 		look_delta += p - (_look_touches[index] as Vector2)
 		_look_touches[index] = p
@@ -274,6 +297,7 @@ func _touch_up(index: int) -> void:
 	elif index == _right_touch:
 		_right_touch = -1
 		cyclic = Vector2.ZERO
+		aim_stick = Vector2.ZERO
 	_look_touches.erase(index)
 	_pressed_button.erase(index)
 
@@ -317,16 +341,27 @@ func _draw() -> void:
 	draw_rect(Rect2(pc.x - ph, pc.y - 14.0, ph * 2.0, 28.0), fill, true)
 	draw_rect(Rect2(pc.x - ph, pc.y - 14.0, ph * 2.0, 28.0), ring, false, 2.0)
 	draw_line(pc + Vector2(0, -18), pc + Vector2(0, 18), ring, 2.0)
-	draw_circle(pc + Vector2(pedals * ph, 0), 22.0, knob)
+	draw_rect(Rect2(pc + Vector2(pedals * ph - 12.0, -20.0), Vector2(24.0, 40.0)), knob, true)
 	_text(pc + Vector2(-ph, -24.0), "PEDALS", 14)
 
-	# right: cyclic
+	# bottom right: round stick (gun aim, or cyclic without tilt), else the square tilt indicator
 	var rc := _right_center()
-	draw_circle(rc, r, fill)
-	draw_arc(rc, r, 0, TAU, 48, ring, 2.0)
-	var cy := cyclic_input()
-	draw_circle(rc + Vector2(cy.x, -cy.y) * r, r * 0.32, knob)
-	_text(rc + Vector2(-r, r + 22), "CYCLIC + TILT" if tilt_enabled else "CYCLIC", 16)
+	if stick_shown():
+		draw_circle(rc, r, fill)
+		draw_arc(rc, r, 0, TAU, 48, ring, 2.0)
+		var sv := aim_stick if gunner_mode else cyclic_input()
+		draw_circle(rc + Vector2(sv.x, -sv.y) * r, r * 0.32, knob)
+		_text(rc + Vector2(-r, r + 22), "AIM" if gunner_mode else "CYCLIC", 16)
+	else:
+		var half := r * 0.7
+		var box := Rect2(rc - Vector2(half, half), Vector2(half, half) * 2.0)
+		draw_rect(box, fill, true)
+		draw_rect(box, ring, false, 2.0)
+		draw_line(rc - Vector2(half, 0), rc + Vector2(half, 0), Color(ring, 0.2), 1.0)
+		draw_line(rc - Vector2(0, half), rc + Vector2(0, half), Color(ring, 0.2), 1.0)
+		var tp := rc + Vector2(tilt.x, -tilt.y) * half
+		draw_rect(Rect2(tp - Vector2(9, 9), Vector2(18, 18)), knob, true)
+		_text(box.position + Vector2(0, box.size.y + 22), "TILT", 16)
 
 	# buttons: the top-right row and, when open, the functions menu behind a panel
 	if menu_open:

@@ -63,8 +63,72 @@ func _init() -> void:
 	for i in 60 * 6:
 		fm.step(1.0 / 60.0)
 	fails += _check("levels out when the stick is let go (pitch %.1f, bank %.1f)" % [fm.pitch_deg(), fm.bank_deg()], absf(fm.pitch_deg()) < 3.0 and absf(fm.bank_deg()) < 3.0)
+	fails += _physics_checks()
 	print("FAILURES: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _hover_at(h: float, c: float) -> HeliFlightModel:
+	var t := HeliFlightModel.new()
+	t.reset(Vector3(0, h, 0)); t.rpm = 1.0; t.engine_on = true; t.on_ground = false
+	t.collective = c
+	t._thrust_frac = c
+	t._last_collective = c
+	return t
+
+
+func _physics_checks() -> int:
+	var fails := 0
+	var dt := 1.0 / 60.0
+	# thrust lags the lever: a sudden full pull doesn't jump the aircraft instantly
+	var a := _hover_at(200.0, 0.5)
+	a.turbulence = 0.0
+	a.collective = 1.0
+	a.step(dt)
+	fails += _check("thrust lags a sudden collective pull (%.2f after one frame)" % a._thrust_frac, a._thrust_frac < 0.6)
+	# vortex ring: a slow, steep, powered descent loses lift and sinks faster
+	var v := _hover_at(300.0, 0.42)
+	v.turbulence = 0.0
+	v.vel = Vector3(0, -7.0, 0)
+	var seen := false
+	for i in 60 * 3:
+		v.step(dt)
+		seen = seen or v.in_vortex_ring
+	var n := _hover_at(300.0, 0.42)
+	n.turbulence = 0.0
+	n.vel = Vector3(0, -7.0, -25.0)       # same sink with forward speed: no vortex ring
+	for i in 60 * 3:
+		n.step(dt)
+	fails += _check("vortex ring at 1400 ft/min down and no airspeed (sink %d vs %d fpm with speed)" % [int(v.vertical_speed_fpm()), int(n.vertical_speed_fpm())],
+		seen and v.vel.y < n.vel.y and not n.in_vortex_ring)
+	# torque: pulling collective with assist off swings the nose left
+	var q := _hover_at(200.0, 0.5)
+	q.turbulence = 0.0
+	q.assist = false
+	var h0 := q.heading_deg()
+	q.collective = 0.9
+	for i in 60:
+		q.step(dt)
+	var dh := wrapf(q.heading_deg() - h0, -180.0, 180.0)
+	fails += _check("pulling collective yaws the nose left without pedals (%.1f deg)" % dh, dh < -1.0)
+	# assist holds heading against that torque
+	var r := _hover_at(200.0, 0.5)
+	r.turbulence = 0.0
+	r.step(dt)
+	var h1 := r.heading_deg()
+	r.collective = 0.9
+	for i in 60 * 3:
+		r.step(dt)
+	var dh2 := absf(wrapf(r.heading_deg() - h1, -180.0, 180.0))
+	fails += _check("assist holds the heading (%.1f deg off)" % dh2, dh2 < absf(dh))
+	# landing on a slope: the aircraft sits on it rather than level
+	var s := HeliFlightModel.new()
+	s.ground_height = func(p: Vector3) -> float: return p.x * 0.15
+	s.reset(Vector3(0, 0, 0))
+	for i in 60 * 3:
+		s.step(dt)
+	fails += _check("sits on a 8.5 deg slope (bank %.1f deg)" % s.bank_deg(), absf(absf(s.bank_deg()) - 8.5) < 1.5 and not s.crashed)
+	return fails
 
 
 func _check(what: String, ok: bool) -> int:

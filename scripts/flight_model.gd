@@ -20,6 +20,13 @@ var roll_rate := 1.6
 var yaw_rate := 1.1
 var response := 3.0                  # how quickly rates follow the stick
 var rotor_diameter := 16.4
+var thrust_lag := 0.25               # seconds for rotor thrust to follow the collective (blade inertia)
+var max_ang_accel := Vector3(2.2, 1.6, 3.5)   # rad/s^2 the rotor can produce in pitch, yaw, roll
+var flapback := 0.010                # nose-up tendency per m/s of forward speed (rad/s)
+var torque_kick := 0.6               # rad/s of left yaw per unit of collective above the hover setting
+var vrs_loss := 0.35                 # thrust lost at the heart of the vortex ring state
+var turbulence := 1.0                # 0 = still air
+var wind := Vector3(3.0, 0.0, -1.5)  # steady wind, m/s (world)
 
 # Inputs, written by whoever owns the model (touch controls, keyboard, AI).
 var collective := 0.0                # 0 = lever full down, 1 = full up
@@ -37,6 +44,7 @@ var basis := Basis.IDENTITY
 var ang_vel := Vector3.ZERO          # body rates: x pitch (nose up +), y yaw (left +), z roll (left +)
 var rpm := 0.0                       # rotor speed, 0..1 of nominal
 var on_ground := true
+var in_vortex_ring := false          # settling with power: read by the HUD
 var crashed := false
 var crash_reason := ""
 
@@ -51,6 +59,11 @@ var torque_yaw_rate := 2.2           # rad/s of yaw at full power with the tail 
 var control_authority := 1.0         # pitch and roll response (wounded pilot, hydraulics)
 var control_noise := 0.0             # uncommanded shaking of the attitude, 0..1
 var _noise_t := 0.0
+var _thrust_frac := 0.0              # lagged collective actually acting on the rotor
+var _last_collective := 0.0
+var _torque_yaw := 0.0
+var _gust_t := 0.0
+var _heading_hold := INF
 
 ## Height of the terrain under a world position. Replace with a real terrain query.
 var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
@@ -65,6 +78,11 @@ func reset(at: Vector3, heading_deg: float = 0.0) -> void:
 	crashed = false
 	crash_reason = ""
 	collective = 0.0
+	_thrust_frac = 0.0
+	_last_collective = 0.0
+	_torque_yaw = 0.0
+	_heading_hold = INF
+	in_vortex_ring = false
 	clear_damage()
 
 
@@ -107,18 +125,28 @@ func step(dt: float) -> void:
 	var authority := clampf((rpm - 0.35) / 0.65, 0.0, 1.0)
 
 	# --- thrust ----------------------------------------------------------------------------
-	var thrust := collective * max_thrust_ratio * weight * rpm * rpm * rotor_thrust_scale
+	# the blades take a moment to change pitch and the inflow to build: thrust lags the lever
+	_thrust_frac = lerpf(_thrust_frac, collective, 1.0 - exp(-dt / thrust_lag))
+	var thrust := _thrust_frac * max_thrust_ratio * weight * rpm * rpm * rotor_thrust_scale
 	# ground effect: up to +15 % within one rotor diameter of the ground
 	var ge := 0.15 * clampf(1.0 - height / rotor_diameter, 0.0, 1.0)
 	# translational lift: up to +12 % between about 10 and 25 kt
 	var etl := 0.12 * smoothstep(5.0, 13.0, Vector2(vel.x, vel.z).length())
 	thrust *= 1.0 + ge + etl
+	# vortex ring state: sinking into your own downwash with power on and little forward speed
+	# (over about 800 ft/min down, under about 15 kt) the rotor loses lift and shudders
+	var air := vel - _wind_at(dt)
+	var sink := -air.y
+	var horiz := Vector2(air.x, air.z).length()
+	var vrs := smoothstep(3.5, 7.0, sink) * (1.0 - smoothstep(5.0, 9.0, horiz)) * smoothstep(0.25, 0.4, _thrust_frac)
+	in_vortex_ring = vrs > 0.3 and not on_ground
+	thrust *= 1.0 - vrs_loss * vrs
 
 	var up := basis.y
 	var force := up * thrust + Vector3.DOWN * weight
 
 	# --- drag in body axes -----------------------------------------------------------------
-	var vb := basis.inverse() * vel
+	var vb := basis.inverse() * air
 	var k := Vector3(weight / (30.0 * 30.0), weight / (25.0 * 25.0), weight / (80.0 * 80.0))
 	var drag_b := Vector3(-k.x * vb.x * absf(vb.x), -k.y * vb.y * absf(vb.y), -k.z * vb.z * absf(vb.z))
 	drag_b.y -= mass * 0.5 * vb.y * rpm        # rotor heave damping
@@ -152,6 +180,25 @@ func step(dt: float) -> void:
 	target.y += -G * tan(clampf(bank, -1.2, 1.2)) / maxf(fwd_speed, 12.0) * turn_blend
 	target.y += -vb.x * 0.04 * turn_blend
 	target *= authority
+	# flapback: the advancing blade lifts more, tipping the disc and the nose up with speed;
+	# assist trims it out, in rate mode you hold a little forward stick at cruise
+	target.x += flapback * fwd_speed * authority * (0.15 if assist else 1.0)
+	# torque reaction: the tail rotor is trimmed for the hover; more collective than that swings
+	# the nose left (less swings it right) until the pedals, or assist's heading hold, catch it
+	_last_collective = collective
+	_torque_yaw = (_thrust_frac - 0.5) * torque_kick * rpm * minf(power * 2.0, 1.0)
+	target.y += _torque_yaw * authority
+	# assist: hold the heading while the pedals are centred and the aircraft is slow
+	if assist and absf(pedals) < 0.05 and fwd_speed < 12.0 and not on_ground and not tail_rotor_lost:
+		var hdg := atan2(basis.z.x, basis.z.z)
+		if _heading_hold == INF:
+			_heading_hold = hdg
+		target.y += clampf(wrapf(_heading_hold - hdg, -PI, PI) * 4.0, -yaw_rate, yaw_rate) * authority * yaw_authority - _torque_yaw * authority * 0.8
+	else:
+		_heading_hold = INF
+	if vrs > 0.0:
+		var t2 := _gust_t * 9.0
+		target += Vector3(sin(t2 * 1.3), 0.3 * sin(t2 * 0.7), sin(t2 * 1.7 + 1.0)) * vrs * 0.5
 	# main rotor torque swings the nose right when the tail rotor is gone; less with the power
 	# off (autorotation) and in fast forward flight, where the tail fin keeps it straight
 	if tail_rotor_lost:
@@ -166,7 +213,12 @@ func step(dt: float) -> void:
 		target.x = 0.0
 		target.z = 0.0
 		target.y *= 0.5
-	ang_vel = ang_vel.lerp(target, 1.0 - exp(-dt * response))
+	# the airframe has inertia: rates move toward the target no faster than the rotor can push
+	var want := ang_vel.lerp(target, 1.0 - exp(-dt * response))
+	var step_max := max_ang_accel * dt * maxf(authority, 0.2)
+	ang_vel += Vector3(clampf(want.x - ang_vel.x, -step_max.x, step_max.x),
+		clampf(want.y - ang_vel.y, -step_max.y, step_max.y),
+		clampf(want.z - ang_vel.z, -step_max.z, step_max.z))
 
 	basis = basis * Basis(Vector3.RIGHT, ang_vel.x * dt)
 	basis = basis * Basis(Vector3.UP, ang_vel.y * dt)
@@ -194,11 +246,36 @@ func step(dt: float) -> void:
 		var f := exp(-dt * 2.5)
 		vel.x *= f
 		vel.z *= f
-		var yaw_only := Basis(Vector3.UP, atan2(basis.z.x, basis.z.z))
-		basis = Basis(basis.get_rotation_quaternion().slerp(yaw_only.get_rotation_quaternion(), 1.0 - exp(-dt * 4.0)))
+		# sit on the slope: keep the heading, match the ground's tilt under the wheels
+		var n := _ground_normal()
+		var f2 := -basis.z
+		f2 = (f2 - n * f2.dot(n)).normalized()
+		if f2.length() < 0.5:
+			f2 = Vector3.FORWARD
+		var settled := Basis(n.cross(-f2).normalized(), n, -f2).orthonormalized()
+		basis = Basis(basis.get_rotation_quaternion().slerp(settled.get_rotation_quaternion(), 1.0 - exp(-dt * 4.0)))
+		# too steep to sit on: it slides and rolls
+		if n.y < cos(deg_to_rad(18.0)) and rpm < 0.5:
+			_crash("Rolled over on a slope")
 		# blades hitting the ground at speed
 		if Vector2(vel.x, vel.z).length() > 15.0:
 			_crash("Rolled on the ground too fast")
+
+
+## Steady wind plus gusts that grow with height above the ground (turbulence 0 = still air).
+func _wind_at(dt: float) -> Vector3:
+	_gust_t += dt
+	var t := _gust_t
+	var h := clampf((pos.y - float(ground_height.call(pos))) / 60.0, 0.2, 1.0)
+	var gust := Vector3(sin(t * 0.37) + 0.5 * sin(t * 1.13 + 2.0), 0.35 * sin(t * 0.71 + 1.0), sin(t * 0.29 + 4.0) + 0.5 * sin(t * 0.97))
+	return (wind + gust * 1.6) * turbulence * h
+
+
+func _ground_normal() -> Vector3:
+	var d := 2.0
+	var hx: float = ground_height.call(pos + Vector3(d, 0, 0)) - ground_height.call(pos - Vector3(d, 0, 0))
+	var hz: float = ground_height.call(pos + Vector3(0, 0, d)) - ground_height.call(pos - Vector3(0, 0, d))
+	return Vector3(-hx, 2.0 * d, -hz).normalized()
 
 
 func _crash(reason: String) -> void:
