@@ -147,7 +147,7 @@ func mag_size() -> int:
 
 func view_range() -> float:
 	if is_vehicle_gunner():
-		return 280.0      # up high on a heavy gun with a long reach
+		return float(vehicle.stat("gun_view"))     # up high on a mounted gun
 	return float(ROLES[role]["view"])
 
 
