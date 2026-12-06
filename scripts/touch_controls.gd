@@ -12,6 +12,9 @@ extends Control
 ## right then as centre. A square indicator bottom right shows the tilt. Only when tilt is off,
 ## or the phone has no motion sensor, does a cyclic thumbstick appear there instead.
 ## At a door gun, a round AIM stick takes that place (with the round FIRE button above it).
+## TILT SETUP in the menu opens a panel for sensitivity, dead zone, inverting, gyro steering and
+## vibration; the choices are saved on the phone. Close to the ground a hover box shows the drift
+## and the radar altitude.
 
 signal action(id: String)
 
@@ -31,10 +34,21 @@ const MENU_ITEMS := [
 	["door_cabin_r", "CABIN R"],
 	["doors_all", "ALL DOORS"],
 	["drop", "DROP TROOPS"],
+	["hover", "AUTO HOVER"],
 	["assist", "ASSIST"],
 	["tilt", "TILT"],
+	["tilt_setup", "TILT SETUP"],
 	["reset", "RESET"],
 ]
+## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
+const CAL_ITEMS := [
+	["cal_sens_down", "-"], ["cal_sens_up", "+"],
+	["cal_dead_down", "-"], ["cal_dead_up", "+"],
+	["cal_inv_pitch", "INVERT PITCH"], ["cal_inv_roll", "INVERT ROLL"],
+	["cal_gyro", "GYRO STEERING"], ["cal_haptics", "VIBRATION"],
+	["cal_centre", "CENTRE NOW"], ["cal_done", "DONE"],
+]
+const SETTINGS_PATH := "user://controls.cfg"
 
 # Outputs, read every frame by the helicopter and the camera.
 var collective := 0.0
@@ -53,6 +67,18 @@ var tilt_available := false       # a motion sensor has reported
 var _tilt_ref := Vector3.ZERO
 var _tilt_calibrate := true
 var _roll_axis := 0               # which device axis runs across the screen (picked at calibration)
+## Blend the gyroscope in: the gravity sensor alone lags a little; the gyro reacts at once.
+var gyro_enabled := true
+var gyro_available := false
+var _g_est := Vector3.ZERO
+var _g_prev := Vector3.ZERO
+var _gyro_err := [0.002, 0.0]    # running error for gyro sign +1 / -1 (Godot flips some axes on Android)
+## Phone vibration on touchdowns, gunfire, hits (read by Haptics).
+var haptics_enabled := true
+var calib_open := false
+## Close to the ground (set by the helicopter, empty to hide): alt_ft, drift (Vector2 m/s,
+## x right, y forward), vs_fpm, hover (auto hover on).
+var landing_aid := {}
 
 ## At a door gun (set by GunControls): the right stick aims the gun, and tilt stops flying.
 var gunner_mode := false
@@ -82,6 +108,30 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = ThemeDB.fallback_font
+	load_settings()
+
+
+func load_settings(path: String = SETTINGS_PATH) -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return
+	tilt_max_deg = clampf(cfg.get_value("tilt", "max_deg", tilt_max_deg), 10.0, 45.0)
+	tilt_deadzone_deg = clampf(cfg.get_value("tilt", "deadzone_deg", tilt_deadzone_deg), 0.0, 8.0)
+	tilt_pitch_sign = 1.0 if cfg.get_value("tilt", "pitch_sign", 1.0) >= 0.0 else -1.0
+	tilt_roll_sign = 1.0 if cfg.get_value("tilt", "roll_sign", 1.0) >= 0.0 else -1.0
+	gyro_enabled = cfg.get_value("tilt", "gyro", gyro_enabled)
+	haptics_enabled = cfg.get_value("feel", "haptics", haptics_enabled)
+
+
+func save_settings(path: String = SETTINGS_PATH) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("tilt", "max_deg", tilt_max_deg)
+	cfg.set_value("tilt", "deadzone_deg", tilt_deadzone_deg)
+	cfg.set_value("tilt", "pitch_sign", tilt_pitch_sign)
+	cfg.set_value("tilt", "roll_sign", tilt_roll_sign)
+	cfg.set_value("tilt", "gyro", gyro_enabled)
+	cfg.set_value("feel", "haptics", haptics_enabled)
+	cfg.save(path)
 
 
 ## Cyclic from the phone's tilt relative to how it was held when TILT was turned on.
@@ -97,7 +147,7 @@ func _update_tilt(delta: float) -> void:
 		tilt = Vector2.ZERO        # no sensor (desktop), or sensors not enabled in project.godot
 		return
 	tilt_available = true
-	g = g.normalized()
+	g = _with_gyro(g.normalized(), Input.get_gyroscope(), delta)
 	if _tilt_calibrate:
 		_tilt_ref = g
 		_tilt_calibrate = false
@@ -108,7 +158,34 @@ func _update_tilt(delta: float) -> void:
 	var pitch := asin(clampf(absf(g.z), 0.0, 1.0)) - asin(clampf(absf(_tilt_ref.z), 0.0, 1.0))
 	var roll := asin(clampf(g[_roll_axis], -1.0, 1.0)) - asin(clampf(_tilt_ref[_roll_axis], -1.0, 1.0))
 	var want := Vector2(_shape(roll) * tilt_roll_sign, _shape(pitch) * tilt_pitch_sign)
-	tilt = tilt.lerp(want, 1.0 - exp(-delta * 12.0))
+	# with the gyro the reading is already clean, so less smoothing (less lag)
+	tilt = tilt.lerp(want, 1.0 - exp(-delta * (30.0 if gyro_available and gyro_enabled else 12.0)))
+
+
+## Complementary filter: turn the last estimate of "down" by the gyro's rotation (instant), then
+## pull it toward the gravity sensor (no drift): gently while turning, quickly once still. Which way the gyro axes turn differs
+## between platforms, so the sign that predicts the gravity sensor best is used.
+func _with_gyro(g: Vector3, w: Vector3, dt: float) -> Vector3:
+	if not gyro_enabled or dt <= 0.0 or (w.length_squared() < 1e-8 and not gyro_available):
+		_g_est = g
+		_g_prev = g
+		return g
+	gyro_available = true
+	if _g_est == Vector3.ZERO:
+		_g_est = g
+		_g_prev = g
+	if w.length() > 0.3:
+		for i in 2:
+			var s := 1.0 if i == 0 else -1.0
+			var pred := (_g_prev - s * w.cross(_g_prev) * dt).normalized()
+			_gyro_err[i] = _gyro_err[i] * 0.99 + pred.distance_to(g)
+	_g_prev = g
+	var gs := 1.0 if _gyro_err[0] < _gyro_err[1] else -1.0
+	_g_est = (_g_est - gs * w.cross(_g_est) * dt).normalized()
+	# while turning, trust the gyro (the gravity sensor lags); held still, settle on the sensor
+	var tau := 0.5 if w.length() > 0.2 else 0.08
+	_g_est = _g_est.lerp(g, 1.0 - exp(-dt / tau)).normalized()
+	return _g_est
 
 
 func _shape(angle: float) -> float:
@@ -136,6 +213,48 @@ func set_tilt(on: bool) -> void:
 	tilt_enabled = on
 	_tilt_calibrate = on
 	tilt = Vector2.ZERO
+
+
+## Take the way the phone is held right now as centre.
+func recentre() -> void:
+	_tilt_calibrate = true
+	_g_est = Vector3.ZERO
+
+
+func open_calibration(on: bool) -> void:
+	calib_open = on
+	menu_open = false
+	z_index = 10 if on else 0    # over the squad and gunner text while the panel is open
+	if not on:
+		save_settings()
+
+
+func _calib_action(id: String) -> void:
+	match id:
+		"cal_sens_down": tilt_max_deg = clampf(tilt_max_deg + 3.0, 10.0, 45.0)    # less sensitive
+		"cal_sens_up": tilt_max_deg = clampf(tilt_max_deg - 3.0, 10.0, 45.0)
+		"cal_dead_down": tilt_deadzone_deg = clampf(tilt_deadzone_deg - 0.5, 0.0, 8.0)
+		"cal_dead_up": tilt_deadzone_deg = clampf(tilt_deadzone_deg + 0.5, 0.0, 8.0)
+		"cal_inv_pitch": tilt_pitch_sign = -tilt_pitch_sign
+		"cal_inv_roll": tilt_roll_sign = -tilt_roll_sign
+		"cal_gyro": gyro_enabled = not gyro_enabled
+		"cal_haptics": haptics_enabled = not haptics_enabled
+		"cal_centre":
+			if not tilt_enabled:
+				set_tilt(true)
+			recentre()
+			show_message("CENTRED on how you hold the phone now", 1.5)
+		"cal_done": open_calibration(false)
+	tilt_deadzone_deg = minf(tilt_deadzone_deg, tilt_max_deg - 5.0)
+
+
+func _calib_lit(id: String) -> bool:
+	match id:
+		"cal_inv_pitch": return tilt_pitch_sign < 0.0
+		"cal_inv_roll": return tilt_roll_sign < 0.0
+		"cal_gyro": return gyro_enabled
+		"cal_haptics": return haptics_enabled
+	return false
 
 
 func show_message(text: String, seconds: float = 3.0) -> void:
@@ -184,6 +303,8 @@ func _button_h() -> float:
 
 ## Every button on screen right now: [id, label, rect].
 func _buttons() -> Array:
+	if calib_open:
+		return _calib_buttons()
 	var out := []
 	var gap := 8.0
 	var h := _button_h()
@@ -210,6 +331,40 @@ func _buttons() -> Array:
 			var rx := size.x - gap - (2 - col) * (mw + gap) + gap
 			out.append([items[i][0], labels.get(items[i][0], items[i][1]), Rect2(rx, top + row * (mh + 6.0), mw, mh)])
 	return out
+
+## The tilt setup panel, centred.
+func calib_rect() -> Rect2:
+	var w := clampf(size.x * 0.56, 560.0, 900.0)
+	var h := size.y * 0.86
+	return Rect2((size.x - w) * 0.5, (size.y - h) * 0.5, w, h)
+
+
+## Rows inside the panel: 0 title, 1 sensitivity, 2 dead zone, 3 invert, 4 gyro/vibration, 5 centre/done.
+func _calib_row(i: int) -> Rect2:
+	var p := calib_rect()
+	var pad := 18.0
+	var rh := (p.size.y - pad * 2.0) / 6.0
+	return Rect2(p.position.x + pad, p.position.y + pad + rh * i, p.size.x * 0.62 - pad, rh)
+
+
+func _calib_buttons() -> Array:
+	var out := []
+	var bh := clampf(size.y * 0.075, 40.0, 58.0)
+	for i in CAL_ITEMS.size():
+		var id: String = CAL_ITEMS[i][0]
+		var r: Rect2
+		if i < 4:
+			var row := _calib_row(1 + i / 2)
+			var bw := bh * 1.3
+			var x := row.end.x - bw if i % 2 == 1 else row.end.x - bw * 2.0 - row.size.x * 0.32
+			r = Rect2(x, row.position.y + (row.size.y - bh) * 0.5, bw, bh)
+		else:
+			var row := _calib_row(3 + (i - 4) / 2)
+			var bw := (row.size.x - 10.0) * 0.5
+			r = Rect2(row.position.x + (i % 2) * (bw + 10.0), row.position.y + (row.size.y - bh) * 0.5, bw, bh)
+		out.append([id, CAL_ITEMS[i][1], r])
+	return out
+
 
 ## The open menu's area, so other controls can stay out of it.
 func menu_rect() -> Rect2:
@@ -246,9 +401,15 @@ func _touch_down(index: int, p: Vector2) -> void:
 			_pressed_button[index] = b[0]
 			if b[0] == "menu":
 				menu_open = not menu_open
+			elif b[0] == "tilt_setup":
+				open_calibration(true)
+			elif (b[0] as String).begins_with("cal_"):
+				_calib_action(b[0])
 			else:
 				action.emit(b[0])
 			return
+	if calib_open:
+		return    # the panel takes the whole screen's attention
 	if menu_open and menu_rect().has_point(p):
 		return    # a gap inside the panel
 	var r := _stick_radius()
@@ -363,12 +524,17 @@ func _draw() -> void:
 		draw_rect(Rect2(tp - Vector2(9, 9), Vector2(18, 18)), knob, true)
 		_text(box.position + Vector2(0, box.size.y + 22), "TILT", 16)
 
+	if not landing_aid.is_empty() and not calib_open:
+		_draw_landing_aid()
+
 	# buttons: the top-right row and, when open, the functions menu behind a panel
 	if menu_open:
 		draw_rect(menu_rect(), Color(0, 0, 0, 0.35), true)
+	if calib_open:
+		_draw_calib_panel()
 	for b in _buttons():
 		var id: String = b[0]
-		var on: bool = menu_open if id == "menu" else lit.get(id, false)
+		var on: bool = menu_open if id == "menu" else (_calib_lit(id) if id.begins_with("cal_") else lit.get(id, false))
 		var held := _pressed_button.values().has(id)
 		var bg := Color(0.95, 0.65, 0.15, 0.85) if on else Color(0.1, 0.12, 0.1, 0.6)
 		if held:
@@ -377,7 +543,7 @@ func _draw() -> void:
 		draw_rect(rect, bg, true)
 		draw_rect(rect, Color(1, 1, 1, 0.5), false, 2.0)
 		var label: String = b[1]
-		var fs := 15
+		var fs := 28 if label.length() == 1 else 15
 		var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		_text(rect.position + Vector2((rect.size.x - tw) * 0.5, rect.size.y * 0.5 + fs * 0.35), label, fs,
 			Color.BLACK if on else Color.WHITE)
@@ -391,6 +557,75 @@ func _draw() -> void:
 	if message != "":
 		var w2 := _font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		_text(Vector2((size.x - w2) * 0.5, size.y * 0.3), message, 28, Color(1, 0.85, 0.3))
+
+
+## Hover box: a dot for the drift over the ground (body axes, 5 m/s to the edge), a tape for the
+## radar altitude up to 50 ft and the vertical speed.
+func _draw_landing_aid() -> void:
+	var c := Vector2(size.x * 0.68, size.y * 0.62)    # beside the aircraft in the chase view
+	var half := size.y * 0.085
+	var hover: bool = landing_aid.get("hover", false)
+	var line := Color(0.45, 1.0, 0.55, 0.85) if hover else Color(1, 1, 1, 0.7)
+	var box := Rect2(c - Vector2(half, half), Vector2(half, half) * 2.0)
+	draw_rect(box, Color(0, 0, 0, 0.25), true)
+	draw_rect(box, line, false, 2.0)
+	draw_rect(Rect2(c - Vector2(half, half) * 0.2, Vector2(half, half) * 0.4), Color(line, 0.5), false, 1.0)
+	var d: Vector2 = landing_aid.get("drift", Vector2.ZERO)
+	var dp := c + Vector2(d.x, -d.y).limit_length(5.0) / 5.0 * half
+	var dot_col := Color(0.45, 1.0, 0.55) if d.length() < 0.5 else (Color(1, 0.85, 0.3) if d.length() < 2.0 else Color(1, 0.35, 0.3))
+	draw_line(c, dp, Color(dot_col, 0.7), 2.0)
+	draw_circle(dp, 7.0, dot_col)
+	_text(box.position + Vector2(0, -8), "AUTO HOVER" if hover else "DRIFT", 14, line)
+	# radar altitude tape 0..50 ft
+	var alt: float = landing_aid.get("alt_ft", 0.0)
+	var tape := Rect2(box.end.x + 12.0, box.position.y, 16.0, box.size.y)
+	draw_rect(tape, Color(0, 0, 0, 0.25), true)
+	draw_rect(tape, line, false, 2.0)
+	var fh := tape.size.y * clampf(alt / 50.0, 0.0, 1.0)
+	draw_rect(Rect2(tape.position.x, tape.end.y - fh, tape.size.x, fh), Color(line, 0.45), true)
+	for ft in [10, 20, 30, 40]:
+		var ty: float = tape.end.y - tape.size.y * ft / 50.0
+		draw_line(Vector2(tape.position.x, ty), Vector2(tape.position.x + 6.0, ty), line, 1.0)
+	var vs: float = landing_aid.get("vs_fpm", 0.0)
+	var vs_col := Color(1, 0.35, 0.3) if vs < -500.0 else Color.WHITE
+	_text(Vector2(tape.end.x + 6.0, tape.position.y + 14.0), "%d FT" % int(alt), 15)
+	_text(Vector2(tape.end.x + 6.0, tape.position.y + 34.0), "%+d" % int(vs), 15, vs_col)
+
+
+func _draw_calib_panel() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.35), true)
+	var p := calib_rect()
+	draw_rect(p, Color(0.08, 0.1, 0.08, 0.92), true)
+	draw_rect(p, Color(1, 1, 1, 0.5), false, 2.0)
+	var t := _calib_row(0)
+	_text(t.position + Vector2(0, 30), "TILT SETUP", 26, Color(0.95, 0.65, 0.15))
+	_text(t.position + Vector2(0, 58), "Hold the phone the way you fly and tap CENTRE NOW.", 15)
+	var rows := [
+		["SENSITIVITY", "full stick at %d\u00b0" % int(tilt_max_deg)],
+		["DEAD ZONE", "%.1f\u00b0" % tilt_deadzone_deg],
+	]
+	for i in 2:
+		var r := _calib_row(1 + i)
+		_text(r.position + Vector2(0, r.size.y * 0.5 + 6), rows[i][0], 18)
+		var bh := clampf(size.y * 0.075, 40.0, 58.0)
+		var vx := r.end.x - bh * 1.3 - r.size.x * 0.32 + 6.0
+		_text(Vector2(vx, r.position.y + r.size.y * 0.5 + 6), rows[i][1], 17)
+	# live preview on the right: where the stick is right now
+	var pr := Rect2(p.position.x + p.size.x * 0.66, p.position.y + 40.0, p.size.x * 0.3, p.size.x * 0.3)
+	var pc := pr.get_center()
+	draw_rect(pr, Color(0, 0, 0, 0.4), true)
+	draw_rect(pr, Color(1, 1, 1, 0.5), false, 2.0)
+	draw_line(Vector2(pr.position.x, pc.y), Vector2(pr.end.x, pc.y), Color(1, 1, 1, 0.2), 1.0)
+	draw_line(Vector2(pc.x, pr.position.y), Vector2(pc.x, pr.end.y), Color(1, 1, 1, 0.2), 1.0)
+	var dz := pr.size.x * 0.5 * clampf(tilt_deadzone_deg / tilt_max_deg, 0.0, 1.0)
+	draw_rect(Rect2(pc - Vector2(dz, dz), Vector2(dz, dz) * 2.0), Color(1, 1, 1, 0.25), false, 1.0)
+	var tp := pc + Vector2(tilt.x, -tilt.y) * pr.size.x * 0.5
+	draw_rect(Rect2(tp - Vector2(10, 10), Vector2(20, 20)), Color(0.95, 0.65, 0.15), true)
+	var state := "no motion sensor" if not tilt_available else ("tilt off" if not tilt_enabled else ("gyro + gravity" if gyro_available and gyro_enabled else "gravity sensor"))
+	_text(Vector2(pr.position.x, pr.end.y + 22.0), "STICK  %+.2f  %+.2f" % [tilt.x, tilt.y], 15)
+	_text(Vector2(pr.position.x, pr.end.y + 42.0), state, 14, Color(1, 1, 1, 0.7))
+	_text(Vector2(pr.position.x, pr.end.y + 66.0), "Tip forward: nose down", 14, Color(1, 1, 1, 0.7))
+	_text(Vector2(pr.position.x, pr.end.y + 86.0), "Tip right: bank right", 14, Color(1, 1, 1, 0.7))
 
 
 func _text(at: Vector2, s: String, fs: int, col: Color = Color.WHITE) -> void:
