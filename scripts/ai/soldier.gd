@@ -105,6 +105,7 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> MeshInst
 ## Called every frame by the battlefield. `seat` is the cabin seat transform while riding.
 func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 	if riding:
+		_dead_t = 0.0
 		global_transform = seat
 		_crouch = 1.0
 		_pose(1.0, true)
@@ -112,6 +113,24 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 		if _marker:
 			_marker.visible = false
 		return
+	if brain.state == SoldierBrain.State.WOUNDED:
+		_flash.visible = false
+		if _marker:
+			_marker.visible = true
+			_marker.material_override = _mat("marker_hurt", Color(1.0, 0.25, 0.2), true)
+			_marker.rotate_y(dt * 4.0)
+		if brain.carried_by:
+			# over the carrier's shoulder
+			_dead_t = 1.0
+			var b := Basis(Vector3.UP, brain.facing) * Basis(Vector3.FORWARD, PI * 0.5)
+			global_transform = Transform3D(b, brain.pos + Vector3(0, 1.45, 0) + Basis(Vector3.UP, brain.facing) * Vector3(0.5, 0, 0))
+		else:
+			_dead_t = minf(1.0, _dead_t + dt * 2.5)
+			global_transform = Transform3D(Basis(Vector3.UP, brain.facing) * Basis(Vector3.FORWARD, -PI * 0.5 * _dead_t), brain.pos + Vector3(0, 0.15 * _dead_t, 0))
+		_pose(0.0, false)
+		return
+	if _marker and brain.alive():
+		_marker.material_override = _mat("marker", Color(0.3, 1.0, 0.4), true)
 	if not brain.alive():
 		_dead_t = minf(1.0, _dead_t + dt * 2.5)
 		global_transform = Transform3D(Basis(Vector3.UP, brain.facing) * Basis(Vector3.RIGHT, -PI * 0.5 * _dead_t), brain.pos + Vector3(0, 0.15 * _dead_t, 0))
