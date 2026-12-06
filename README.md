@@ -21,21 +21,22 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | Pedal bar (bottom left) | Pedals (yaw), springs back to centre |
 | Right stick | Cyclic (pitch and roll) |
 | Tilt the phone | Also cyclic, when TILT is on: tip the top away to pitch down, tilt right to roll right |
-| ENGINE | Start or stop the engines. The rotors spool up over about 9 s; you can't lift off before. |
-| COCKPIT L / COCKPIT R / CABIN L / CABIN R | Open or close each door |
-| ALL DOORS | Open all, or close all if they're all open |
-| LIGHTS | Nav lights and the flashing anti-collision light |
-| ASSIST | On: the stick sets an attitude and letting go levels the aircraft. Off: real rate control. |
-| TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
-| VIEW | Chase camera or cockpit |
-| RESET | Back on the pad, engines off |
-| DROP | Landed with troops aboard: opens the cabin doors and the squad gets out. Landed with the cabin empty: calls the squad back aboard. |
+| CAMERA (top right) | Cycle chase, cockpit and flyby views. At a door gun it takes you back to the pilot. |
+| GUNNER (top right) | Cycle pilot, left door gun, right door gun. At a gun you look along the barrels; there is no crosshair. |
+| MENU (top right) | Open or close the helicopter functions panel on the right: |
+| &nbsp;&nbsp;ENGINE | Start or stop the engines. The rotors spool up over about 9 s; you can't lift off before. |
+| &nbsp;&nbsp;LIGHTS | Nav lights and the flashing anti-collision light |
+| &nbsp;&nbsp;COCKPIT L / R, CABIN L / R | Open or close each door |
+| &nbsp;&nbsp;ALL DOORS | Open all, or close all if they're all open |
+| &nbsp;&nbsp;DROP TROOPS | Landed with troops aboard: opens the cabin doors and the squad gets out. Landed with the cabin empty: calls the squad back aboard. |
+| &nbsp;&nbsp;ASSIST | On: the stick sets an attitude and letting go levels the aircraft. Off: real rate control. |
+| &nbsp;&nbsp;TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
+| &nbsp;&nbsp;RESET | Back on the pad, engines off |
 | Drag on empty screen | Look around (at a door gun: aim the gun) |
-| GUN | Cycle pilot, left door gun, right door gun. At a gun you look along the barrels; there is no crosshair. |
 | FIRE (at a gun) | Hold to fire. The barrels spin up for about 0.35 s first; 3000 rounds per gun, refilled by RESET. |
 
 On a computer: W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
-L lights, T assist, G tilt, C view, R reset, Q gun station, F (hold) fire, mouse drag aims, B drop.
+L lights, T assist, G tilt, C camera, M menu, R reset, Q gun station, F (hold) fire, mouse drag aims, B drop.
 
 ## The 20 animations and what drives them
 
@@ -65,7 +66,7 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 - `scripts/heli_camera.gd`, `scripts/world.gd`: cameras and the test range.
 - `scripts/door_guns.gd`: aims and fires the two M134 door guns, spins the barrels, flickers the muzzle flash and keeps the gunners' hands on the grips (two-bone IK).
 - `scripts/bullets.gd`: the rounds in flight, with gravity drop and air drag, tracers every fifth round and dust where they land.
-- `scripts/gun_controls.gd`: GUN and FIRE buttons and the ammo count.
+- `scripts/gun_controls.gd`: the FIRE button, the ammo count and the GUNNER station cycle.
 
 ## Building for Android
 

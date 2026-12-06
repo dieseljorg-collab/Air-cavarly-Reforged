@@ -1,12 +1,15 @@
 class_name HeliCamera
 extends Camera3D
-## Chase camera and cockpit camera. Drag on any empty part of the screen to look around;
-## in the chase view the camera drifts back behind the tail once you let go.
+## The CAMERA button cycles chase -> cockpit -> flyby. Drag on any empty part of the screen to
+## look around; in the chase view the camera drifts back behind the tail once you let go.
+## Flyby is a camera on the ground ahead of the helicopter that watches it pass, then jumps ahead.
 
-enum Mode { CHASE, COCKPIT }
+enum Mode { CHASE, COCKPIT, FLYBY }
+const MODE_NAMES := ["CHASE", "COCKPIT", "FLYBY"]
 
 var target: Helicopter
 var controls: TouchControls
+var gun_controls: GunControls    # CAMERA at a door gun goes back to the pilot first
 var mode := Mode.CHASE
 var distance := 18.0
 var height := 5.0
@@ -24,13 +27,43 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 	controls = c
 	controls.action.connect(func(id: String) -> void:
 		if id == "view":
-			mode = Mode.COCKPIT if mode == Mode.CHASE else Mode.CHASE
-			_yaw = 0.0
-			_pitch = -0.12 if mode == Mode.CHASE else -0.10
-			fov = 60.0 if mode == Mode.CHASE else 85.0
-			near = 0.25 if mode == Mode.CHASE else 0.05)
+			cycle_view())
 	_smooth_yaw = _heading_angle()
+	_label()
 	current = true
+
+
+func cycle_view() -> void:
+	if target.guns and target.guns.station != "" and gun_controls:
+		gun_controls.to_pilot()        # back to the pilot's seat in the view you had
+		return
+	mode = ((mode + 1) % MODE_NAMES.size()) as Mode
+	_yaw = 0.0
+	_pitch = -0.10 if mode == Mode.COCKPIT else -0.12
+	_flyby_spot = Vector3.INF
+	_label()
+	controls.show_message("CAMERA: " + MODE_NAMES[mode], 1.2)
+
+
+func _label() -> void:
+	controls.labels["view"] = "CAM: " + MODE_NAMES[mode]
+
+
+var _flyby_spot := Vector3.INF
+
+
+## A spot on the ground ahead of the helicopter, off to one side.
+func _place_flyby(t: Transform3D) -> void:
+	var v := target.fm.vel
+	var dir := Vector3(v.x, 0, v.z)
+	if dir.length() < 5.0:
+		dir = -t.basis.z
+		dir.y = 0.0
+	dir = dir.normalized()
+	var side := dir.cross(Vector3.UP).normalized()
+	var ahead := clampf(Vector3(v.x, 0, v.z).length() * 4.0, 40.0, 160.0)
+	_flyby_spot = t.origin + dir * ahead + side * 18.0
+	_flyby_spot.y = maxf(t.origin.y * 0.3, 0.0) + 2.0
 
 
 func _heading_angle() -> float:
@@ -49,8 +82,8 @@ func _process(dt: float) -> void:
 		fov = 70.0
 		near = 0.05
 		return
-	fov = 60.0 if mode == Mode.CHASE else 85.0
-	near = 0.25 if mode == Mode.CHASE else 0.05
+	fov = 85.0 if mode == Mode.COCKPIT else 60.0
+	near = 0.05 if mode == Mode.COCKPIT else 0.25
 	var sens := 0.005
 	_yaw -= d.x * sens
 	_pitch = clampf(_pitch - d.y * sens, -1.2, 0.9)
@@ -61,6 +94,18 @@ func _process(dt: float) -> void:
 		global_position = t * cockpit_eye
 		var b := t.basis.orthonormalized() * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 		global_basis = b
+		return
+
+	if mode == Mode.FLYBY:
+		if _flyby_spot == Vector3.INF or _flyby_spot.distance_to(t.origin) > 260.0 \
+				or (t.origin - _flyby_spot).dot(target.fm.vel) > 0.0 and _flyby_spot.distance_to(t.origin) > 70.0:
+			_place_flyby(t)
+		global_position = _flyby_spot
+		var focus2 := t.origin + Vector3(0, 2.0, 0)
+		if global_position.distance_to(focus2) > 0.5:
+			look_at(focus2, Vector3.UP)
+		# zoom in as it gets further away
+		fov = clampf(rad_to_deg(2.0 * atan(14.0 / maxf(global_position.distance_to(focus2), 1.0))), 12.0, 70.0)
 		return
 
 	if not controls or not controls.is_looking():

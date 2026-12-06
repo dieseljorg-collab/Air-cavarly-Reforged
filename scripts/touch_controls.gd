@@ -1,9 +1,11 @@
 class_name TouchControls
 extends Control
-## On-screen controls for Android, fully multi-touch: two thumbsticks, a button bar for every
-## toggleable animation, and drag-anywhere-else to look around. Everything is drawn here, so
-## a thumb can hold a stick while another taps a button.
+## On-screen controls for Android, fully multi-touch. Everything is drawn here, so a thumb can
+## hold a stick while another taps a button.
 ##
+## Top right: CAMERA (cycles views), GUNNER (pilot -> left gun -> right gun) and MENU, which
+## opens the helicopter functions panel down the right side (engine, doors, troop drop, lights,
+## assist, tilt, reset). Drag anywhere else to look around.
 ## Throttle slider (far left): collective. Put your thumb anywhere on it; it stays where you leave it.
 ## Pedal bar (bottom left): slide left or right to yaw; springs back to centre.
 ## Right stick: cyclic (springs back to centre)
@@ -12,18 +14,24 @@ extends Control
 
 signal action(id: String)
 
-const BUTTONS := [
+## The always-visible buttons, top right, left to right.
+const TOP_BUTTONS := [
+	["view", "CAMERA"],
+	["gunner", "GUNNER"],
+	["menu", "MENU"],
+]
+## The helicopter functions in the side menu, top to bottom, two columns.
+const MENU_ITEMS := [
 	["engine", "ENGINE"],
+	["lights", "LIGHTS"],
 	["door_cockpit_l", "COCKPIT L"],
 	["door_cockpit_r", "COCKPIT R"],
 	["door_cabin_l", "CABIN L"],
 	["door_cabin_r", "CABIN R"],
 	["doors_all", "ALL DOORS"],
-	["drop", "DROP"],
-	["lights", "LIGHTS"],
+	["drop", "DROP TROOPS"],
 	["assist", "ASSIST"],
 	["tilt", "TILT"],
-	["view", "VIEW"],
 	["reset", "RESET"],
 ]
 
@@ -45,6 +53,11 @@ var _tilt_calibrate := true
 
 ## Which buttons show as lit: id -> bool. Set by the helicopter.
 var lit := {}
+## Button labels that change with state, id -> text (CAMERA: CHASE, GUNNER: LEFT...).
+var labels := {}
+## Button ids to leave out (GUNNER when the model has no door guns).
+var hidden_buttons := {}
+var menu_open := false
 ## Lines of HUD text shown along the bottom centre. Set by the helicopter.
 var hud_lines: PackedStringArray = []
 var message := ""
@@ -146,17 +159,53 @@ func _pedal_half() -> float:
 func _right_center() -> Vector2:
 	return Vector2(size.x * 0.87, size.y * 0.70)
 
-func _button_rects() -> Array:
-	var rects := []
-	var n := BUTTONS.size()
-	var gap := 8.0
-	var w := minf(132.0, (size.x - gap * (n + 1)) / n)
-	var h := clampf(size.y * 0.08, 40.0, 64.0)
-	var x := (size.x - (w * n + gap * (n - 1))) * 0.5
-	for i in n:
-		rects.append(Rect2(x + i * (w + gap), gap * 1.5, w, h))
-	return rects
+func _button_h() -> float:
+	return clampf(size.y * 0.075, 40.0, 60.0)
 
+## Every button on screen right now: [id, label, rect].
+func _buttons() -> Array:
+	var out := []
+	var gap := 8.0
+	var h := _button_h()
+	var w := clampf(size.x * 0.085, 104.0, 150.0)
+	var shown := []
+	for b in TOP_BUTTONS:
+		if not hidden_buttons.has(b[0]):
+			shown.append(b)
+	var x := size.x - gap - shown.size() * (w + gap) + gap
+	for b in shown:
+		out.append([b[0], labels.get(b[0], b[1]), Rect2(x, gap * 1.5, w, h)])
+		x += w + gap
+	if menu_open:
+		var items := []
+		for it in MENU_ITEMS:
+			if not hidden_buttons.has(it[0]):
+				items.append(it)
+		var mh := clampf(size.y * 0.066, 38.0, 54.0)
+		var mw := w * 1.1
+		var top := gap * 1.5 + h + 12.0
+		for i in items.size():
+			var col := i % 2
+			var row := i / 2
+			var rx := size.x - gap - (2 - col) * (mw + gap) + gap
+			out.append([items[i][0], labels.get(items[i][0], items[i][1]), Rect2(rx, top + row * (mh + 6.0), mw, mh)])
+	return out
+
+## The open menu's area, so other controls can stay out of it.
+func menu_rect() -> Rect2:
+	var r := Rect2()
+	var first := true
+	for b in _buttons():
+		if _is_menu_item(b[0]):
+			r = (b[2] as Rect2) if first else r.merge(b[2])
+			first = false
+	return r.grow(8.0) if not first else Rect2()
+
+func _is_menu_item(id: String) -> bool:
+	for it in MENU_ITEMS:
+		if it[0] == id:
+			return true
+	return false
 
 # --- input -------------------------------------------------------------------------------
 func _input(event: InputEvent) -> void:
@@ -172,12 +221,16 @@ func _input(event: InputEvent) -> void:
 
 
 func _touch_down(index: int, p: Vector2) -> void:
-	var rects := _button_rects()
-	for i in rects.size():
-		if (rects[i] as Rect2).grow(6.0).has_point(p):
-			_pressed_button[index] = BUTTONS[i][0]
-			action.emit(BUTTONS[i][0])
+	for b in _buttons():
+		if (b[2] as Rect2).grow(5.0).has_point(p):
+			_pressed_button[index] = b[0]
+			if b[0] == "menu":
+				menu_open = not menu_open
+			else:
+				action.emit(b[0])
 			return
+	if menu_open and menu_rect().has_point(p):
+		return    # a gap inside the panel
 	var r := _stick_radius()
 	if _slider_touch == -1 and _slider_rect().grow_individual(30, 20, 40, 20).has_point(p):
 		_slider_touch = index
@@ -275,19 +328,20 @@ func _draw() -> void:
 	draw_circle(rc + Vector2(cy.x, -cy.y) * r, r * 0.32, knob)
 	_text(rc + Vector2(-r, r + 22), "CYCLIC + TILT" if tilt_enabled else "CYCLIC", 16)
 
-	# buttons
-	var rects := _button_rects()
-	for i in rects.size():
-		var id: String = BUTTONS[i][0]
-		var on: bool = lit.get(id, false)
+	# buttons: the top-right row and, when open, the functions menu behind a panel
+	if menu_open:
+		draw_rect(menu_rect(), Color(0, 0, 0, 0.35), true)
+	for b in _buttons():
+		var id: String = b[0]
+		var on: bool = menu_open if id == "menu" else lit.get(id, false)
 		var held := _pressed_button.values().has(id)
 		var bg := Color(0.95, 0.65, 0.15, 0.85) if on else Color(0.1, 0.12, 0.1, 0.6)
 		if held:
 			bg = bg.lightened(0.25)
-		var rect: Rect2 = rects[i]
+		var rect: Rect2 = b[2]
 		draw_rect(rect, bg, true)
 		draw_rect(rect, Color(1, 1, 1, 0.5), false, 2.0)
-		var label: String = BUTTONS[i][1]
+		var label: String = b[1]
 		var fs := 15
 		var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		_text(rect.position + Vector2((rect.size.x - tw) * 0.5, rect.size.y * 0.5 + fs * 0.35), label, fs,

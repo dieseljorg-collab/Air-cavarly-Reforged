@@ -23,6 +23,12 @@ func _ready() -> void:
 	heli.guns.bullets = bullets
 	var gun_controls := GunControls.new()
 	gun_controls.guns = heli.guns
+	gun_controls.controls = controls
+	if not heli.guns.available():
+		controls.hidden_buttons["gunner"] = true
+	controls.action.connect(func(id: String) -> void:
+		if id == "gunner":
+			gun_controls.cycle())
 	layer.add_child(gun_controls)     # after the flight controls, so it sees touches first
 	gun_controls.station_changed.connect(func(s: String) -> void:
 		var names := {"": "PILOT", "L": "LEFT DOOR GUN: swipe to aim, hold FIRE", "R": "RIGHT DOOR GUN: swipe to aim, hold FIRE"}
@@ -30,6 +36,7 @@ func _ready() -> void:
 
 	var cam := HeliCamera.new()
 	add_child(cam)
+	cam.gun_controls = gun_controls
 	cam.setup(heli, controls)
 
 	# the squad in the cabin and the enemy position they get dropped against
