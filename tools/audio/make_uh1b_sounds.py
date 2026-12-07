@@ -72,26 +72,66 @@ def uh1b_tailrotor_loop():
     write("uh1b_tailrotor_loop", norm(0.8 * norm(x) + 0.3 * rasp, 0.7), sr)
 
 
-def t53_tones(t, base):
-    x = np.zeros_like(t)
-    for f, a in ((base, 0.6), (base * 2, 0.2), (base * 1.008, 0.3), (base * 0.5, 0.12), (base * 3.2, 0.05)):
-        f = round(f * 2) / 2
-        x += a * np.sin(2 * np.pi * f * t)
-    return x
+def smooth_noise(n, sr, hi, seed):
+    """Periodic slow random signal, roughly -1..1, band-limited below hi Hz."""
+    local = np.random.default_rng(seed)
+    spec = np.fft.rfft(local.standard_normal(n))
+    f = np.fft.rfftfreq(n, 1 / sr)
+    spec[f > hi] = 0
+    spec[0] = 0
+    out = np.fft.irfft(spec, n)
+    return out / (np.max(np.abs(out)) + 1e-9)
+
+
+def t53_engine(n1, sr, seed=0, rotor_rate=None):
+    """Lycoming T53 model driven by an N1 curve (fraction of 25,150 rpm, per sample).
+
+    Layers, all locked to the gas-generator shaft (419 Hz at 100 %):
+      - compressor blade-pass tones (7, 11, 13, 23 blades) with shaft-order sidebands, which
+        give the gritty, buzz-saw edge instead of a clean sine;
+      - each tone breathes: amplitude and a narrow band of noise around it wander with airflow;
+      - a lower 3rd-order howl (about 1.26 kHz) that carries the classic Huey whistle;
+      - burner rumble and exhaust roar with turbulence, chopped by the rotor wash;
+      - output-shaft gear mesh with rotor sidebands, and intake hiss.
+    Periodic when n1 is constant and len is a whole number of 0.5 s blocks."""
+    n = len(n1)
+    t = np.arange(n) / sr
+    drift = 0.0022 * smooth_noise(n, sr, 0.6, 30 + seed) + 0.0008 * smooth_noise(n, sr, 4.0, 31 + seed)
+    fs = 419.0 * n1 * (1 + drift)
+    ph = 2 * np.pi * np.cumsum(fs) / sr
+    load = np.clip(n1, 0, 1)
+    x = np.zeros(n)
+    tones = ((3, 0.55, 0.05), (7, 0.42, 0.25), (11, 0.32, 0.35), (13, 0.30, 0.4), (23, 0.12, 0.5), (1, 0.06, 0.0), (2, 0.05, 0.0))
+    for i, (k, a, sb) in enumerate(tones):
+        breath = 0.7 + 0.3 * smooth_noise(n, sr, 6.0, 40 + i + seed)
+        narrow = smooth_noise(n, sr, 90.0 + 10 * k, 60 + i + seed)
+        carrier = np.sin(k * ph + i)
+        tone = carrier * breath + 0.35 * narrow * np.sin(k * ph + 1.3 * i)
+        if sb:
+            tone += sb * (np.sin((k - 1) * ph + 0.7 * i) + np.sin((k + 1) * ph + 2.1 * i)) * 0.5
+        # high orders fade in later in the spool-up
+        x += a * tone * np.clip((load - 0.08 * k / 13) / 0.5, 0, 1)
+    x /= np.max(np.abs(x)) + 1e-9
+    rate = rotor_rate if rotor_rate is not None else np.full(n, 11.0)
+    rph = 2 * np.pi * np.cumsum(rate) / sr
+    chop = 1 - 0.18 * (0.5 + 0.5 * np.cos(rph)) ** 3
+    turb = 0.75 + 0.25 * smooth_noise(n, sr, 9.0, 80 + seed)
+    rumble = shaped_noise(n, sr, 25, 260, tilt=-3) * (0.8 + 0.2 * smooth_noise(n, sr, 3.0, 81 + seed))
+    roar = shaped_noise(n, sr, 90, 3200, tilt=-3.5) * turb * chop
+    hiss = shaped_noise(n, sr, 4500, 11000) * turb
+    gear = (np.sin(2 * np.pi * np.cumsum(540 * n1) / sr) + 0.4 * np.sin(2 * np.pi * np.cumsum(1080 * n1) / sr)
+            + 0.25 * np.sin(2 * np.pi * np.cumsum(540 * n1) / sr + rph) + 0.25 * np.sin(2 * np.pi * np.cumsum(540 * n1) / sr - rph))
+    out = (0.42 * x * load ** 1.5 * chop + 0.38 * rumble * load ** 2 + 0.55 * roar * load ** 2.2
+           + 0.06 * hiss * load ** 2 + 0.09 * gear * load ** 2)
+    return out
 
 
 def uh1b_turbine_loop():
-    """Lycoming T53 turboshaft: the bright Huey whine over exhaust roar and transmission
-    gear mesh. 2 s loop."""
+    """T53 at flight idle-to-cruise power, 2 s seamless loop (play at pitch_scale = N1%)."""
     sr = 44100
     n = sr * 2
-    t = np.arange(n) / sr
-    whine = t53_tones(t, 2210)
-    gear = 0.3 * np.sin(2 * np.pi * 540 * t) + 0.12 * np.sin(2 * np.pi * 1080 * t)
-    roar = shaped_noise(n, sr, 40, 1200, tilt=-4)
-    hiss = shaped_noise(n, sr, 3000, 9000)
-    x = 0.5 * whine / np.max(np.abs(whine)) + 0.25 * gear + 0.65 * roar + 0.08 * hiss
-    write("uh1b_turbine_loop", norm(x, 0.8), sr)
+    x = t53_engine(np.ones(n), sr)
+    write("uh1b_turbine_loop", norm(soft_clip(norm(x), 1.2), 0.85), sr)
 
 
 def spool(sr, seconds, f_from, f_to, curve):
@@ -102,16 +142,18 @@ def spool(sr, seconds, f_from, f_to, curve):
 
 
 def uh1b_startup():
-    """Starter-generator whine, igniter ticks, light-off whoomp, then the turbine spools and the
+    """Starter-generator whine, igniter ticks, light-off whoomp, then the T53 spools up and the
     rotor starts turning: slow 'whop... whop' that speeds up to flight rpm. About 16 s."""
     sr = 44100
     T = 16.0
     t = np.arange(int(T * sr)) / sr
     n = len(t)
-    f_eng = 300 + (2210 - 300) * np.clip((t - 0.5) / 13.0, 0, 1) ** 0.75
-    eng = np.sin(2 * np.pi * np.cumsum(f_eng) / sr)
-    eng = (eng + 0.3 * np.sin(2 * np.pi * np.cumsum(f_eng * 2) / sr)) * np.clip(t / 1.0, 0, 1)
-    starter = np.sin(2 * np.pi * np.cumsum(600 + 900 * np.minimum(t / 4, 1)) / sr) * np.where(t < 6, 1, np.exp(-(t - 6) / 0.8)) * 0.35
+    n1 = 0.22 * np.clip(t / 2.5, 0, 1) + 0.78 * np.clip((t - 3.0) / 11.0, 0, 1) ** 0.8
+    n1 = np.maximum(n1, 1e-3)
+    rate = 10.8 * np.clip((t - 4.0) / 11.0, 0, 1) ** 1.3
+    eng = t53_engine(n1, sr, seed=5, rotor_rate=np.maximum(rate, 0.01))
+    starter = np.sin(2 * np.pi * np.cumsum(600 + 900 * np.minimum(t / 4, 1)) / sr)
+    starter = (starter + 0.3 * np.sign(starter)) * np.where(t < 6, 1, np.exp(-(t - 6) / 0.8)) * 0.2
     ticks = np.zeros(n)
     kk = np.arange(int(0.012 * sr))
     for i in range(int(1.5 * 4), int(6 * 4)):
@@ -121,9 +163,6 @@ def uh1b_startup():
     k = np.arange(int(0.6 * sr))
     whoomp = np.zeros(n)
     whoomp[lo:lo + len(k)] = band(rng.standard_normal(len(k)), sr, 40, 500) * np.exp(-k / sr / 0.15)
-    roar = band(rng.standard_normal(n), sr, 40, 1200) * np.clip((t - 3.2) / 4, 0, 1) ** 1.5
-    # rotor: blade passage rate rises from 0 to 10.8 Hz; one slap per passage
-    rate = 10.8 * np.clip((t - 4.0) / 11.0, 0, 1) ** 1.3
     phase = np.cumsum(rate) / sr
     rotor = np.zeros(n)
     k = np.arange(int(0.25 * sr))
@@ -135,20 +174,19 @@ def uh1b_startup():
             seg = blade_slap(sr, k, amp, 50, 0.3 * rate[i] / 10.8)
             m = min(len(k), n - i)
             rotor[i:i + m] += seg[:m]
-    x = 0.4 * norm(eng) + starter + 0.25 * ticks + 0.8 * whoomp + 0.5 * norm(roar) + 0.8 * norm(rotor)
+    x = 0.55 * norm(eng) + starter + 0.25 * ticks + 0.8 * whoomp + 0.8 * norm(rotor)
     write("uh1b_startup", fade_out(norm(x, 0.85), sr, 0.3), sr)
 
 
 def uh1b_shutdown():
-    """Engine cut: whine falls away, rotor slaps slow down over 12 s."""
+    """Engine cut: the T53 winds down over 10 s, rotor slaps slow down over 12 s."""
     sr = 44100
     T = 12.0
     t = np.arange(int(T * sr)) / sr
     n = len(t)
-    f = 2210 * (1 - np.clip(t / 9, 0, 1)) ** 1.6 + 120
-    eng = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t / 4)
-    roar = band(rng.standard_normal(n), sr, 40, 1200) * np.exp(-t / 1.0)
+    n1 = np.maximum((1 - np.clip(t / 9.5, 0, 1)) ** 1.6, 1e-3)
     rate = 10.8 * np.exp(-t / 4.5)
+    eng = t53_engine(n1, sr, seed=9, rotor_rate=rate) * np.exp(-t / 6)
     phase = np.cumsum(rate) / sr
     rotor = np.zeros(n)
     k = np.arange(int(0.25 * sr))
@@ -159,7 +197,7 @@ def uh1b_shutdown():
             seg = blade_slap(sr, k, rate[i] / 10.8 + 0.1, 50, 0.4 * rate[i] / 10.8)
             m = min(len(k), n - i)
             rotor[i:i + m] += seg[:m]
-    x = 0.5 * norm(eng) + 0.5 * norm(roar) + 0.8 * norm(rotor)
+    x = 0.6 * norm(eng) + 0.8 * norm(rotor)
     write("uh1b_shutdown", fade_out(norm(x, 0.8), sr, 1.0), sr)
 
 
