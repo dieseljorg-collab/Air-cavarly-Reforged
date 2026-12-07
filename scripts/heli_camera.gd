@@ -17,6 +17,9 @@ var height := 5.0
 ## above the seat cushion, which clears the glare shield (top 1.57 m) and stays under the roof.
 var cockpit_eye := Vector3(0.53, 1.82, -2.70)
 
+## Render layers this camera never draws: the body of the gunner you're looking through.
+const FIRST_PERSON_HIDDEN := DoorGunner.BODY_HIDDEN_LAYER
+
 var _yaw := 0.0          # look offsets, radians
 var _pitch := -0.12
 var _smooth_yaw := 0.0
@@ -31,6 +34,7 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 	_smooth_yaw = _heading_angle()
 	_label()
 	far = 7000.0
+	cull_mask &= ~FIRST_PERSON_HIDDEN
 	current = true
 
 
@@ -82,7 +86,7 @@ func _process(dt: float) -> void:
 		target.guns.aim(d)
 		global_transform = target.guns.eye_transform()
 		fov = 70.0
-		near = 0.05
+		near = 0.03
 		return
 	fov = 85.0 if mode == Mode.COCKPIT else 60.0
 	near = 0.05 if mode == Mode.COCKPIT else 0.25
