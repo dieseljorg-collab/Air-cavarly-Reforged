@@ -71,6 +71,7 @@ var tilt_available := false       # a motion sensor has reported
 var _tilt_ref := Vector3.ZERO
 var _tilt_calibrate := true
 var _roll_axis := 0               # which device axis runs across the screen (picked at calibration)
+var _screen_up_z := -1.0          # sign of gravity's z while the screen faces up (-1 on Android/iOS)
 ## Blend the gyroscope in: the gravity sensor alone lags a little; the gyro reacts at once.
 var gyro_enabled := true
 var gyro_available := false
@@ -162,9 +163,16 @@ func _update_tilt(delta: float) -> void:
 		_tilt_calibrate = false
 		# the axis carrying less gravity while held normally is the one across the screen
 		_roll_axis = 0 if absf(g.x) <= absf(g.y) else 1
-	# Pitch from how much gravity goes into the screen: tipping the top away lays the phone
-	# flatter whatever the platform's sign conventions are. Roll from the across-screen axis.
-	var pitch := asin(clampf(absf(g.z), 0.0, 1.0)) - asin(clampf(absf(_tilt_ref.z), 0.0, 1.0))
+	# Learn which sign of z means "screen facing up" (nobody flies with the screen face down).
+	if absf(g.z) > 0.3:
+		_screen_up_z = signf(g.z)
+	# Pitch: the signed angle of gravity in the plane of the screen's up axis and the screen
+	# normal, so tipping either way from the centre gives opposite signs, even when the phone
+	# is held near upright (the old |g.z| version read both ways as forward there).
+	# +pitch = top tipped away = the screen turns to face more upward.
+	var u := 1 - _roll_axis
+	var pitch := wrapf(atan2(g.z, g[u]) - atan2(_tilt_ref.z, _tilt_ref[u]), -PI, PI)
+	pitch *= _screen_up_z * (1.0 if _tilt_ref[u] >= 0.0 else -1.0)
 	var roll := asin(clampf(g[_roll_axis], -1.0, 1.0)) - asin(clampf(_tilt_ref[_roll_axis], -1.0, 1.0))
 	var want := Vector2(_shape(roll) * tilt_roll_sign, _shape(pitch) * tilt_pitch_sign)
 	# with the gyro the reading is already clean, so less smoothing (less lag)
