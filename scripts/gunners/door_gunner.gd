@@ -44,6 +44,18 @@ const CHEST_FOLLOW := 0.45
 const HEAD_FOLLOW := 0.35
 
 @export var side := "L"
+## The weapon's numbers. The defaults are the M134; configure() sets an M60 or a DShK.
+var weapon := "m134"
+var fire_rate := FIRE_RATE
+var rounds_per_gun := ROUNDS_PER_GUN
+var muzzle := MUZZLE
+var spin_up_time := SPIN_UP_TIME
+var barrel_revs := BARREL_REVS
+var spread := 0.002
+## Stowed: swung in along the cabin wall (the cabin door is shut). It cannot fire or aim.
+var stowed := false
+var stow_yaw := 0.0
+var _stow_amount := 0.0
 @export var yaw_limits_deg := Vector2(-45.0, 45.0)
 @export var pitch_limits_deg := Vector2(-45.0, 15.0)
 
@@ -213,18 +225,43 @@ func _bone(base: String, hand: String) -> int:
 	return -1
 
 
+## Use another weapon's numbers: {fire_rate, rounds, muzzle, spread, spin_up}. Works out which
+## way the gun swings in to stow along the cabin wall (toward the nose).
+func configure(kind: String, g: Dictionary) -> void:
+	weapon = kind
+	fire_rate = g.get("fire_rate", fire_rate)
+	rounds_per_gun = g.get("rounds", rounds_per_gun)
+	muzzle = g.get("muzzle", muzzle)
+	spread = g.get("spread", spread)
+	spin_up_time = g.get("spin_up", spin_up_time)
+	barrel_revs = 0.0 if spin_up_time <= 0.0 else barrel_revs
+	ammo = rounds_per_gun
+	if yaw_node and is_inside_tree() and get_parent_node_3d():
+		var model_inv := get_parent_node_3d().global_transform.affine_inverse()
+		var yaw_parent := yaw_node.get_parent_node_3d().global_transform
+		var best := -INF
+		for a in [deg_to_rad(80.0), deg_to_rad(-80.0)]:
+			var t := yaw_parent * Transform3D(Basis(yaw_base * Quaternion(Vector3.UP, a)), yaw_node.position)
+			var tip := model_inv * (t * (Transform3D(Basis(pitch_base), pitch_node.position) * Vector3(0, 0, -1.0)))
+			if -tip.z > best:
+				best = -tip.z
+				stow_yaw = a
+
+
 func is_ready() -> bool:
 	return _ready_done
 
 
 ## Swipe on screen turns the gun. Swipe right aims right, up aims up.
 func aim(delta_px: Vector2) -> void:
+	if stowed:
+		return
 	yaw = clampf(yaw - delta_px.x * AIM_SENSITIVITY, yaw_limits.x, yaw_limits.y)
 	pitch = clampf(pitch - delta_px.y * AIM_SENSITIVITY, pitch_limits.x, pitch_limits.y)
 
 
 func rearm() -> void:
-	ammo = ROUNDS_PER_GUN
+	ammo = rounds_per_gun
 
 
 ## Looking through the gunner's eyes (or not). In first person his body goes to
@@ -253,27 +290,32 @@ func update(dt: float, trigger: bool, heli_vel: Vector3, bullets: Bullets) -> vo
 	if not _ready_done or not is_inside_tree():
 		return
 	firing = trigger and ammo > 0
-	spin = move_toward(spin, 1.0 if firing else 0.0, dt / (SPIN_UP_TIME if firing else 1.2))
-	spin_phase = fposmod(spin_phase + spin * BARREL_REVS * dt, 1.0)
-
-	yaw_node.quaternion = yaw_base * Quaternion(Vector3.UP, yaw)
-	pitch_node.quaternion = pitch_base * Quaternion(Vector3.RIGHT, pitch)
+	firing = firing and not stowed and _stow_amount < 0.01
+	if spin_up_time <= 0.0:
+		spin = 1.0 if firing else 0.0
+	else:
+		spin = move_toward(spin, 1.0 if firing else 0.0, dt / (spin_up_time if firing else 1.2))
+	spin_phase = fposmod(spin_phase + spin * barrel_revs * dt, 1.0)
+	_stow_amount = move_toward(_stow_amount, 1.0 if stowed else 0.0, dt / 1.2)
+	var k := smoothstep(0.0, 1.0, _stow_amount)
+	yaw_node.quaternion = yaw_base * Quaternion(Vector3.UP, lerpf(yaw, stow_yaw, k))
+	pitch_node.quaternion = pitch_base * Quaternion(Vector3.RIGHT, lerpf(pitch, 0.0, k))
 	if barrels:
 		barrels.quaternion = barrel_base * Quaternion(Vector3.BACK, spin_phase * TAU)
 
 	var shooting := firing and spin > 0.98
 	if shooting:
 		shot_timer += dt
-		var muzzle := pitch_node.global_transform * MUZZLE
+		var at := pitch_node.global_transform * muzzle
 		var dir := -pitch_node.global_basis.z.normalized()
-		while shot_timer >= 1.0 / FIRE_RATE and ammo > 0:
-			shot_timer -= 1.0 / FIRE_RATE
+		while shot_timer >= 1.0 / fire_rate and ammo > 0:
+			shot_timer -= 1.0 / fire_rate
 			ammo -= 1
 			shots_fired += 1
 			if bullets:
 				# about 2 mils of dispersion, like a pintle-mounted minigun
-				var spread := Vector3(_rng.randfn(0.0, 0.002), _rng.randfn(0.0, 0.002), _rng.randfn(0.0, 0.002))
-				bullets.fire(muzzle, (dir + spread).normalized(), heli_vel, shots_fired % 5 == 0)
+				var off := Vector3(_rng.randfn(0.0, spread), _rng.randfn(0.0, spread), _rng.randfn(0.0, spread))
+				bullets.fire(at, (dir + off).normalized(), heli_vel, shots_fired % 5 == 0)
 	else:
 		shot_timer = 0.0
 	if flash:

@@ -23,6 +23,7 @@ signal setup_closed
 ## The always-visible buttons, top right, left to right.
 const TOP_BUTTONS := [
 	["view", "CAMERA"],
+	["rockets", "ROCKETS"],
 	["gunner", "GUNNER"],
 	["menu", "MENU"],
 ]
@@ -34,6 +35,7 @@ const MENU_ITEMS := [
 	["door_cockpit_r", "COCKPIT R"],
 	["door_cabin_l", "CABIN L"],
 	["door_cabin_r", "CABIN R"],
+	["door_rear", "REAR DOORS"],
 	["doors_all", "ALL DOORS"],
 	["drop", "DROP TROOPS"],
 	["hover", "AUTO HOVER"],

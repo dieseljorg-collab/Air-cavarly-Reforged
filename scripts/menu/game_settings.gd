@@ -19,6 +19,8 @@ const VOLUMES := [
 static var volume := {"master": 1.0, "aircraft": 1.0, "combat": 1.0, "radio": 1.0}
 ## Where the settings live (tests point this elsewhere).
 static var file := PATH
+## The helicopter picked on the title screen (AircraftDef id).
+static var aircraft_id := ""
 static var _loaded := false
 
 
@@ -31,6 +33,7 @@ static func load_settings(path: String = "") -> void:
 		return
 	for v in VOLUMES:
 		volume[v[0]] = clampf(float(cfg.get_value("volume", v[0], 1.0)), 0.0, 1.0)
+	aircraft_id = str(cfg.get_value("game", "aircraft", ""))
 
 
 static func save_settings(path: String = "") -> void:
@@ -40,12 +43,27 @@ static func save_settings(path: String = "") -> void:
 	cfg.load(path)
 	for v in VOLUMES:
 		cfg.set_value("volume", v[0], volume[v[0]])
+	cfg.set_value("game", "aircraft", aircraft_id)
 	cfg.save(path)
 
 
 static func ensure_loaded() -> void:
 	if not _loaded:
 		load_settings()
+
+
+## The chosen helicopter's id; the Black Hawk until one is picked (or if its model is missing).
+static func aircraft() -> String:
+	ensure_loaded()
+	if aircraft_id == "" or not AircraftDef.ORDER.has(aircraft_id):
+		return AircraftDef.DEFAULT
+	return aircraft_id
+
+
+static func set_aircraft(id: String) -> void:
+	ensure_loaded()
+	aircraft_id = id
+	save_settings()
 
 
 static func set_volume(id: String, v: float) -> void:

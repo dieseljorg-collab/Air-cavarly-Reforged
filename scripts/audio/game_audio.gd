@@ -53,6 +53,9 @@ var _red_warnings := {}
 var _warn_poll := 0.0
 var _friendlies_up := -1
 var _rng := RandomNumberGenerator.new()
+var _blade_hz_loop := BLADE_HZ_IN_LOOP
+var _blade_hz_real := BLADE_HZ_REAL
+var _turbine_idle := 0.55
 
 
 func setup(h: Helicopter, b: Battlefield) -> void:
@@ -61,11 +64,15 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 	_make_buses()
 	_load_streams()
 
-	_rotor = _loop_player("rotor_loop", "Aircraft", 30.0, Vector3(0, 3.4, 0))
-	_turbine = _loop_player("turbine_loop", "Aircraft", 12.0, Vector3(0, 2.3, 0.9))
+	var d := heli.def if heli.def else AircraftDef.new()
+	_blade_hz_loop = d.blade_hz_in_loop if _streams.has(d.sounds["rotor"]) else BLADE_HZ_IN_LOOP
+	_blade_hz_real = d.blade_hz_real
+	_turbine_idle = d.turbine_pitch_idle if _streams.has(d.sounds["turbine"]) else 0.55
+	_rotor = _loop_player(_key("rotor", "rotor_loop"), "Aircraft", 30.0, d.rotor_sound_at)
+	_turbine = _loop_player(_key("turbine", "turbine_loop"), "Aircraft", 12.0, d.engine_sound_at)
 	_start = _3d("Aircraft", 12.0)
-	_start.stream = _streams["turbine_start"]
-	_start.position = Vector3(0, 2.3, 0.9)
+	_start.stream = _streams[_key("start", "turbine_start")]
+	_start.position = d.engine_sound_at
 	heli.add_child(_start)
 	_wind = AudioStreamPlayer.new()
 	_wind.stream = _looped("wind_loop")
@@ -77,7 +84,7 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 		for side: String in heli.guns.guns:
 			var g: DoorGunner = heli.guns.guns[side]
 			var loop := _3d("Weapons", 18.0)
-			loop.stream = _looped("minigun_loop")
+			loop.stream = _looped(_key("gun_loop", "minigun_loop"))
 			var spin := _3d("Weapons", 8.0)
 			g.pitch_node.add_child(loop)
 			g.pitch_node.add_child(spin)
@@ -106,9 +113,21 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 		battle.rocket.connect(_on_rocket)
 		battle.blast.connect(_on_blast)
 		battle.said.connect(_on_said)
+	if heli.rockets:
+		heli.rockets.fired.connect(func(at: Vector3) -> void:
+			var keys: Array = d.sounds.get("rocket", [])
+			if not keys.is_empty():
+				play_at(keys[_rng.randi() % keys.size()], at, 0.0, _rng.randf_range(0.95, 1.05), false))
 
 
 # --- setup helpers ---------------------------------------------------------------------------
+## The aircraft's own sound for `slot` if it is in audio/, else the Black Hawk's `fallback`.
+## `allow_none`: an aircraft that names no sound for the slot (an M60 has no spin-up) gets "".
+func _key(slot: String, fallback: String, allow_none: bool = false) -> String:
+	var k: String = heli.def.sounds.get(slot, fallback) if heli and heli.def else fallback
+	if k == "" and allow_none:
+		return ""
+	return k if _streams.has(k) else fallback
 func _make_buses() -> void:
 	for bus_name in ["Aircraft", "Weapons", "Battle", "Radio"]:
 		if AudioServer.get_bus_index(bus_name) != -1:
@@ -190,7 +209,7 @@ func _aircraft(dt: float) -> void:
 	var rpm := fm.rpm
 	# rotor: blade rate follows rotor RPM; the slap gets heavier with blade loading
 	var load := clampf(0.55 + 0.45 * fm.collective + 0.25 * clampf(fm.vel.length() / 70.0, 0.0, 1.0), 0.0, 1.2)
-	_set_loop(_rotor, rpm > 0.02, linear_to_db(clampf(rpm * 1.3, 0.0, 1.0) * load), maxf(rpm, 0.05) * BLADE_HZ_REAL / BLADE_HZ_IN_LOOP)
+	_set_loop(_rotor, rpm > 0.02, linear_to_db(clampf(rpm * 1.3, 0.0, 1.0) * load), maxf(rpm, 0.05) * _blade_hz_real / _blade_hz_loop)
 
 	# turbines: the start sequence plays once, then the loop takes over as the rotor comes up
 	if fm.engine_on and not _engine_was_on and rpm < 0.5 and not fm.crashed:
@@ -203,7 +222,7 @@ func _aircraft(dt: float) -> void:
 	var turb_level := clampf(spool * (0.4 + 0.6 * power), 0.0, 1.0)
 	if _start.playing:
 		turb_level *= smoothstep(0.6, 1.0, rpm)
-	_set_loop(_turbine, turb_level > 0.01, linear_to_db(turb_level) - 4.0, 0.55 + 0.45 * spool)
+	_set_loop(_turbine, turb_level > 0.01, linear_to_db(turb_level) - 4.0, _turbine_idle + (1.0 - _turbine_idle) * spool)
 
 	# wind past the airframe, only worth hearing from inside (cockpit or door gun)
 	var cam := get_viewport().get_camera_3d()
@@ -237,11 +256,13 @@ func _door_guns() -> void:
 		var loop: AudioStreamPlayer3D = s["loop"]
 		var spin: AudioStreamPlayer3D = s["spin"]
 		var shooting := g.firing and g.spin > 0.98
-		if g.firing and not s["was_firing"]:
-			spin.stream = _streams["minigun_spinup"]
+		var up := _key("gun_spinup", "minigun_spinup", true)
+		var down := _key("gun_spindown", "minigun_spindown", true)
+		if g.firing and not s["was_firing"] and up != "":
+			spin.stream = _streams[up]
 			spin.play()
-		elif not g.firing and s["was_firing"]:
-			spin.stream = _streams["minigun_spindown"]
+		elif not g.firing and s["was_firing"] and down != "":
+			spin.stream = _streams[down]
 			spin.play()
 		if shooting and not loop.playing:
 			loop.play(_rng.randf() * 0.9)

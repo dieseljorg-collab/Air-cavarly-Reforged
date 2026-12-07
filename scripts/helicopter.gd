@@ -1,19 +1,17 @@
 class_name Helicopter
 extends Node3D
-## The flyable Black Hawk: loads the model, runs the flight model, and maps controls, flight
-## state and buttons onto all 20 animations in the model.
+## The flyable helicopter (Black Hawk, Huey or Mi-8, see AircraftDef): loads the model, runs the
+## flight model, and maps controls, flight state and buttons onto the animations in the model.
 ##
 ## Desktop keys for testing: W/S collective, A/D pedals, arrow keys cyclic, E engine,
 ## 1-4 doors, 5 all doors, L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset.
 
 const MODEL_PATH := "res://models/blackhawk.glb"
 
-const DOORS := {
-	"door_cockpit_l": "CockpitDoor_L_Open",
-	"door_cockpit_r": "CockpitDoor_R_Open",
-	"door_cabin_l": "CabinDoor_L_Open",
-	"door_cabin_r": "CabinDoor_R_Open",
-}
+## Which aircraft this is. Set before adding to the tree; null = the one chosen in the menu.
+var def: AircraftDef
+## Menu button -> door clip, from the aircraft definition.
+var DOORS := {}
 
 ## Flip any of these if a lever, needle or ball turns the wrong way on your model.
 @export var cyclic_roll_sign := 1.0
@@ -62,37 +60,75 @@ var _strobe_t := 0.0
 var _keys_collective := 0.0
 var _assist_before_hover := true
 var _was_gunner := false
+var _main_blade_count := 4
+var rockets: HeliRockets
 
 
 func _ready() -> void:
+	if def == null:
+		def = AircraftDef.by_id(GameSettings.aircraft())
+	if not def.available():
+		def = AircraftDef.by_id(AircraftDef.DEFAULT)
+	DOORS = def.doors
+	rotor_cycles_per_second = def.rotor_cycles_per_second
+	damage_definition = def.damage_path
+	fm.configure(def.flight)
 	_load_model()
+	for n in def.hide_nodes:
+		var h := model.find_child(n, true, false) as Node3D
+		if h:
+			h.visible = false
 	anim = HeliAnimator.new(model)
-	guns = DoorGuns.new(model)
+	guns = DoorGuns.new(model, def)
+	rockets = HeliRockets.new()
+	rockets.name = "Rockets"
+	add_child(rockets)
+	rockets.setup(self, def)
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
+	for a in def.doors_open_at_start:
+		if _door_target.has(a):
+			_door_target[a] = 1.0
+			anim.set_value(a, 1.0)
 	_find_effects()
-	for n in ["Blade_1", "Blade_2", "Blade_3", "Blade_4", "TailBlade_1", "TailBlade_2", "TailBlade_3", "TailBlade_4"]:
+	for n in def.main_blades + def.tail_blades:
 		var b := model.find_child(n, true, false) as Node3D
 		if b:
 			_blades.append(b)
+	_main_blade_count = 0
+	for n in def.main_blades:
+		if model.find_child(n, true, false):
+			_main_blade_count += 1
 	damage = HeliDamageModel.from_file(damage_definition)
 	fx = DamageFx.new(damage)
 	model.add_child(fx)
 	fm.reset(spawn)
 	if not anim.channels.is_empty():
-		print("Black Hawk animations: ", ", ".join(PackedStringArray(anim.names())))
+		print("%s animations: " % def.display_name, ", ".join(PackedStringArray(anim.names())))
 
 
 func attach_controls(c: TouchControls) -> void:
 	controls = c
 	controls.action.connect(_on_action)
 	if model.has_meta("placeholder"):
-		controls.show_message("models/blackhawk.glb not found: flying a placeholder", 8.0)
+		controls.show_message("%s not found: flying a placeholder" % def.model_path, 8.0)
+	if not def.rocket_muzzles.is_empty():
+		controls.hidden_buttons.erase("rockets")
+	else:
+		controls.hidden_buttons["rockets"] = true
+	# door buttons this aircraft has no door for (the Mi-8 has no cockpit doors, only the Hip a rear one)
+	for b in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
+		if DOORS.has(b):
+			controls.hidden_buttons.erase(b)
+		else:
+			controls.hidden_buttons[b] = true
 
 
 func _load_model() -> void:
-	if ResourceLoader.exists(MODEL_PATH):
-		var scene: PackedScene = load(MODEL_PATH)
+	if def == null:
+		def = AircraftDef.new()
+	if ResourceLoader.exists(def.model_path):
+		var scene: PackedScene = load(def.model_path)
 		model = scene.instantiate() as Node3D
 	else:
 		model = _placeholder()
@@ -195,6 +231,10 @@ func _on_action(id: String) -> void:
 				controls.crash_dialog = {}
 		"view":
 			pass    # the camera listens for this one
+		"rockets":
+			var why := rockets.fire_pair()
+			if why != "":
+				controls.show_message(why, 1.5)
 		_:
 			if DOORS.has(id):
 				var a: String = DOORS[id]
@@ -231,6 +271,7 @@ func _reset() -> void:
 	fm.reset(spawn)
 	damage.reset()
 	guns.rearm()
+	rockets.rearm()
 	fm.engine_on = false
 	fm.rpm = 0.0
 	if controls:
@@ -274,11 +315,11 @@ func _on_impact(e: Dictionary) -> void:
 	match e["part"]:
 		"main_rotor":
 			damage.damage_zone(damage.zone("main_rotor"), 9999.0)
-			for i in mini(4, _blades.size()):
+			for i in mini(_main_blade_count, _blades.size()):
 				_blades[i].scale = Vector3.ONE * 0.22     # stubs left on the hub
 		"tail_rotor":
 			damage.damage_zone(damage.zone("tail_rotor"), 9999.0)
-			for i in range(4, _blades.size()):
+			for i in range(_main_blade_count, _blades.size()):
 				_blades[i].scale = Vector3.ONE * 0.3
 		_:
 			if speed > 7.0:
@@ -348,6 +389,8 @@ func _animate(dt: float) -> void:
 	_rotor_phase = fposmod(_rotor_phase + fm.rpm * rotor_cycles_per_second * dt, 1.0)
 	anim.set_value("Rotor_Spin", _rotor_phase)
 	anim.set_value("TailRotor_Spin", _rotor_phase)
+	anim.set_value("Gauge_RotorRPM", fm.rpm / 1.1)
+	anim.set_value("Gauge_Torque", clampf((0.15 + 0.75 * fm.collective) * fm.rpm * (fm.power_available if fm.engine_on else 0.0), 0.0, 1.0))
 
 	# stabilator follows airspeed, as on the real aircraft
 	var stab := (fm.stabilator_deg() + 10.0) / 50.0
@@ -360,17 +403,23 @@ func _animate(dt: float) -> void:
 		anim.set_value(a, move_toward(v, _door_target[a], dt / door_open_seconds))
 
 	# instruments, pilot and copilot
-	anim.set_value("Gauge_Airspeed", fm.airspeed_kt() / 200.0)
-	anim.set_value("Gauge_Altimeter", maxf(fm.altitude_ft(), 0.0) / 10000.0)
+	var gs := def.gauges
+	anim.set_value("Gauge_Airspeed", fm.airspeed_kt() / gs["airspeed_kt"])
+	anim.set_value("Gauge_Altimeter", maxf(fm.altitude_ft(), 0.0) / gs["altimeter_ft"])
 	anim.set_value("Gauge_RadarAlt", fm.radar_alt_ft() / 1500.0)
-	anim.set_value("Gauge_VerticalSpeed", 0.5 + fm.vertical_speed_fpm() / 8000.0)
+	anim.set_value("Gauge_VerticalSpeed", 0.5 + fm.vertical_speed_fpm() / (2.0 * gs["vsi_fpm"]))
 	anim.set_value("Gauge_Heading", fm.heading_deg() / 360.0)
-	anim.set_value("Gauge_AttitudePitch", 0.5 - attitude_pitch_sign * fm.pitch_deg() / 60.0)
-	anim.set_value("Gauge_AttitudeRoll", 0.5 + attitude_roll_sign * fm.bank_deg() / 120.0)
+	anim.set_value("Gauge_AttitudePitch", 0.5 - attitude_pitch_sign * fm.pitch_deg() / (2.0 * gs["pitch_deg"]))
+	anim.set_value("Gauge_AttitudeRoll", 0.5 + attitude_roll_sign * fm.bank_deg() / (2.0 * gs["roll_deg"]))
 	var t := Time.get_time_dict_from_system()
 	anim.set_value("Gauge_Clock", float(t.hour % 12) + t.minute / 60.0 + t.second / 3600.0)
 
 	anim.apply()
+	if def.gun_needs_door:
+		for side in ["L", "R"]:
+			var a := "CabinDoor_%s_Open" % side
+			if anim.has(a):
+				guns.set_stowed(side, anim.get_value(a) < 0.9)
 	guns.update(dt, fm.vel)
 
 	# rotor blur fades in as the rotor comes up to speed
@@ -395,10 +444,11 @@ func _update_hud() -> void:
 		return
 	controls.lit.merge({
 		"engine": fm.engine_on,
-		"door_cockpit_l": _door_target.get("CockpitDoor_L_Open", 0.0) > 0.5,
-		"door_cockpit_r": _door_target.get("CockpitDoor_R_Open", 0.0) > 0.5,
-		"door_cabin_l": _door_target.get("CabinDoor_L_Open", 0.0) > 0.5,
-		"door_cabin_r": _door_target.get("CabinDoor_R_Open", 0.0) > 0.5,
+		"door_cockpit_l": _door_target.get(DOORS.get("door_cockpit_l", ""), 0.0) > 0.5,
+		"door_cockpit_r": _door_target.get(DOORS.get("door_cockpit_r", ""), 0.0) > 0.5,
+		"door_cabin_l": _door_target.get(DOORS.get("door_cabin_l", ""), 0.0) > 0.5,
+		"door_cabin_r": _door_target.get(DOORS.get("door_cabin_r", ""), 0.0) > 0.5,
+		"door_rear": _door_target.get(DOORS.get("door_rear", ""), 0.0) > 0.5,
 		"lights": lights_on,
 		"assist": fm.assist,
 		"tilt": controls.tilt_enabled,
@@ -451,7 +501,7 @@ func is_landed() -> bool:
 # --- getting shot ---------------------------------------------------------------------------
 ## Where enemies aim: the middle of the cabin, in world space.
 func aim_point() -> Vector3:
-	return global_transform * Vector3(0, 1.4, 0)
+	return global_transform * def.aim_point
 
 
 ## One round coming from `from` along `dir` (world space): works out which zones it passes
