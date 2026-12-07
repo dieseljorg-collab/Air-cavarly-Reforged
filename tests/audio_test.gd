@@ -27,7 +27,7 @@ func _init() -> void:
 	if heli.guns.available():
 		var gc: GunControls = world.find_children("*", "GunControls", true, false)[0]
 		gc.process_mode = Node.PROCESS_MODE_DISABLED     # it reads the FIRE button each frame
-		heli.guns.station = "L"
+		heli.guns.set_station("L")
 		heli.guns.trigger = true
 		await _frames(5)
 		_check("spin-up while the barrels come up to speed", audio._guns["L"]["spin"].playing)
