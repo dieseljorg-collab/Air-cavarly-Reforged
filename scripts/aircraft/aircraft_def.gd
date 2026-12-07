@@ -177,7 +177,7 @@ func _uh1b() -> void:
 	door_half = 0.45
 	cabin_half_width = 1.05
 	rope_anchors = [Vector3(-1.35, 2.05, -0.9), Vector3(1.35, 2.05, -0.9)]
-	hide_nodes = ["UH_Troop_1", "UH_Troop_2", "UH_Troop_3", "UH_Troop_4"]
+	hide_nodes = ["Mi8_Troop_L1", "Mi8_Troop_L2", "Mi8_Troop_R1", "Mi8_Troop_R2"]
 	gauges = {"airspeed_kt": 150.0, "altimeter_ft": 1000.0, "vsi_fpm": 2000.0, "pitch_deg": 30.0, "roll_deg": 30.0}
 	door_gun = "m60"
 	gun = {"fire_rate": 9.2, "rounds": 1500, "muzzle": Vector3(0.0, 0.035, -0.71), "spread": 0.003, "spin_up": 0.0}
@@ -201,7 +201,7 @@ func _mi8() -> void:
 	display_name = "MI-8 HIP"
 	model_path = "res://models/mi8_gunship.glb"
 	damage_path = "res://data/damage/mi8.json"
-	rotor_cycles_per_second = 192.0 / 60.0
+	rotor_cycles_per_second = 192.0 / 60.0 / 4.0       # clip = 4 turns
 	main_blades = ["Mi8_MainRotor"]
 	tail_blades = ["Mi8_TailRotor"]
 	doors = {
@@ -209,7 +209,7 @@ func _mi8() -> void:
 		"door_cabin_r": "CabinDoor_R_Open",
 		"door_rear": "RearDoors_Open",
 	}
-	doors_open_at_start = []
+	doors_open_at_start = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
 	gun_needs_door = true
 	flight = flight.duplicate(true)
 	flight.merge({
@@ -240,11 +240,11 @@ func _mi8() -> void:
 	for s in ["L", "R"]:
 		for i in range(1, 7):
 			hide_nodes.append("Mi8_Troop_%s%d" % [s, i])
-	# CHECK against the Mi-8 gauge clips before release (guessed from the Black Hawk set)
-	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
+	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
+	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "dshk"
 	gun = {"fire_rate": 10.0, "rounds": 750, "muzzle": Vector3(0.0, 0.03, -1.21), "spread": 0.004, "spin_up": 0.0}
-	rocket_muzzles = [Vector3(-3.0, 1.55, -0.95), Vector3(3.0, 1.55, -0.95)]
+	rocket_muzzles = [Vector3(-2.55, 1.22, -1.52), Vector3(2.55, 1.22, -1.52)]
 	rockets_per_pod = 96
 	rocket_kind = "s5"
 	sounds = {
@@ -261,7 +261,7 @@ func _mi8() -> void:
 
 func _mi8_contacts() -> Array:
 	return [
-		[Vector3(0.0, 0.0, -3.9), "gear"], [Vector3(-2.05, 0.0, 0.9), "gear"], [Vector3(2.05, 0.0, 0.9), "gear"],
+		[Vector3(0.0, 0.0, -3.06), "gear"], [Vector3(-2.2, 0.0, 1.29), "gear"], [Vector3(2.2, 0.0, 1.29), "gear"],
 		[Vector3(0.0, 1.1, -5.4), "fuselage"],
 		[Vector3(-1.2, 0.65, -3.2), "fuselage"], [Vector3(1.2, 0.65, -3.2), "fuselage"],
 		[Vector3(-1.2, 0.65, 2.0), "fuselage"], [Vector3(1.2, 0.65, 2.0), "fuselage"],
