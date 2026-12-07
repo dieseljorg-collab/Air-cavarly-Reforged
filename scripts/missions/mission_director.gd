@@ -173,6 +173,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_open_pause()
 
 
+## Android's back button / gesture pauses the game (the app no longer quits on back).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not get_tree().paused:
+		_open_pause()
+
+
 # --- what MissionLogic asks about the world -------------------------------------------------
 func heli_position() -> Vector3:
 	return heli.global_position
