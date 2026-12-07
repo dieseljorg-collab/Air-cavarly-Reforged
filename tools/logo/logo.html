@@ -1,0 +1,97 @@
+<!DOCTYPE html><html><head><style>
+@font-face{font-family:Russo;src:url(RussoOne-Regular.ttf)}
+@font-face{font-family:Saira;src:url(../../assets/fonts/SairaCondensed-Bold.ttf)}
+html,body{margin:0;background:transparent}
+body.bg{background:#2a3038}
+svg{display:block}
+</style></head><body class="BGCLASS">
+<svg id="logo" width="1400" height="560" viewBox="0 0 1400 560" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset="0.48" stop-color="#d9dee2"/>
+    <stop offset="0.52" stop-color="#8f99a2"/><stop offset="1" stop-color="#e8ecef"/>
+  </linearGradient>
+  <linearGradient id="molten" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffe7a3"/><stop offset="0.45" stop-color="#ffb42e"/>
+    <stop offset="1" stop-color="#e0521a"/>
+  </linearGradient>
+  <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffe08a"/><stop offset="0.55" stop-color="#ff9a2a"/>
+    <stop offset="1" stop-color="#d9431a"/>
+  </linearGradient>
+  <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#2c3430"/><stop offset="1" stop-color="#121614"/>
+  </linearGradient>
+  <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#b8561c"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#ff9a2a" stop-opacity="0.5"/><stop offset="1" stop-color="#ff9a2a" stop-opacity="0"/>
+  </radialGradient>
+  <clipPath id="sunclip"><circle cx="0" cy="0" r="135"/></clipPath>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="140%">
+    <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.7"/>
+  </filter>
+</defs>
+
+<!-- EMBLEM: a setting sun with the helicopter flying across it -->
+<g id="emblem" transform="translate(700,175)">
+  <ellipse cx="0" cy="0" rx="260" ry="170" fill="url(#glow)"/>
+  <g clip-path="url(#sunclip)">
+    <circle r="135" fill="url(#sun)"/>
+    <!-- horizon bands cut through the lower half -->
+    <rect x="-140" y="40" width="280" height="7" fill="#1d2228"/>
+    <rect x="-140" y="62" width="280" height="10" fill="#1d2228"/>
+    <rect x="-140" y="88" width="280" height="14" fill="#1d2228"/>
+    <rect x="-140" y="118" width="280" height="30" fill="#1d2228"/>
+  </g>
+  <circle r="135" fill="none" stroke="#ffe7a3" stroke-width="3" stroke-opacity="0.6"/>
+
+  <!-- helicopter, side view, nose right and pitched down into the attack -->
+  <g transform="rotate(8) scale(1.12) translate(-345,-108)" filter="url(#shadow)">
+    <!-- rotor disc and blades -->
+    <ellipse cx="392" cy="52" rx="275" ry="11" fill="#e8ecef" fill-opacity="0.22"/>
+    <path d="M120,55 L392,49 L668,46 L668,50 L392,55 L120,59 Z" fill="#0e1210"/>
+    <path d="M300,44 L392,50 L480,58 L480,61 L392,54 L300,47 Z" fill="#0e1210"/>
+    <!-- mast and hub -->
+    <rect x="386" y="50" width="12" height="20" fill="#0e1210"/>
+    <rect x="378" y="46" width="28" height="9" rx="3" fill="#0e1210"/>
+    <!-- engine housing -->
+    <path d="M318,88 L336,66 L446,64 L470,88 Z" fill="url(#hull)" stroke="#ffb42e" stroke-width="2" stroke-opacity="0.55"/>
+    <path d="M432,70 l14,-10 l10,0 l-6,10 z" fill="#0e1210"/>
+    <!-- fuselage and tail boom -->
+    <path id="hullpath" d="M552,150 C578,146 588,128 580,116 L556,96 C548,90 530,86 505,86 L300,86 L276,100
+             L120,108 L104,54 L76,52 L80,116 L90,128 L280,134 L304,164 L525,164 C538,162 546,156 552,150 Z"
+          fill="url(#hull)" stroke="#ffb42e" stroke-width="2" stroke-opacity="0.55"/>
+    <!-- tail fin sweep highlight -->
+    <path d="M100,58 L74,56 L78,116 L92,114 Z" fill="#3a443e"/>
+    <!-- stabilator -->
+    <path d="M56,118 L128,112 L130,120 L58,126 Z" fill="#0e1210"/>
+    <!-- tail rotor -->
+    <circle cx="86" cy="66" r="30" fill="#e8ecef" fill-opacity="0.18"/>
+    <path d="M84,36 L88,36 L88,96 L84,96 Z M56,64 L116,64 L116,68 L56,68 Z" fill="#0e1210" transform="rotate(30,86,66)"/>
+    <!-- cockpit glass and cabin window -->
+    <path d="M546,98 C538,93 526,92 512,92 L506,118 L566,122 Z" fill="url(#glass)"/>
+    <path d="M498,94 L470,95 L468,118 L496,118 Z" fill="url(#glass)" fill-opacity="0.85"/>
+    <rect x="380" y="100" width="46" height="22" rx="3" fill="url(#glass)" fill-opacity="0.7"/>
+    <!-- door gun -->
+    <path d="M402,132 L362,144 L363,148 L404,137 Z" fill="#0e1210"/>
+    <!-- landing gear -->
+    <path d="M500,162 L504,176 M330,162 L326,176" stroke="#0e1210" stroke-width="6"/>
+    <circle cx="505" cy="180" r="10" fill="#0e1210"/>
+    <circle cx="325" cy="180" r="10" fill="#0e1210"/>
+    <path d="M100,126 L104,140" stroke="#0e1210" stroke-width="4"/>
+    <circle cx="105" cy="143" r="6" fill="#0e1210"/>
+    <!-- rim light along the top from the sun -->
+    
+  </g>
+</g>
+
+<!-- WORDMARK -->
+<g id="wordmark" filter="url(#shadow)" text-anchor="middle">
+  <text x="700" y="455" font-family="Russo" font-size="128" textLength="1180" lengthAdjust="spacingAndGlyphs"
+        fill="url(#steel)" stroke="#11151a" stroke-width="5" paint-order="stroke">AERIAL ASSAULT</text>
+  <rect x="260" y="490" width="880" height="7" fill="url(#molten)"/>
+  <path d="M260,493.5 l-24,0 l14,-8 z M1140,493.5 l24,0 l-14,-8 z" fill="#ffb42e"/>
+</g>
+</svg></body></html>

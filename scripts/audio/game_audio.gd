@@ -129,6 +129,7 @@ func _make_buses() -> void:
 		var lim := AudioEffectHardLimiter.new()
 		lim.ceiling_db = -0.5
 		AudioServer.add_bus_effect(master, lim)
+	GameSettings.apply_audio()    # the player's volumes from SETTINGS
 
 
 func _load_streams() -> void:
