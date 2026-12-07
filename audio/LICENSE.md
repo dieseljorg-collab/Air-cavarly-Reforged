@@ -24,3 +24,9 @@ covers the program, not the speech it outputs, so the lines are CC0 too.
 
 To swap in real recordings later, drop an .ogg with the same name in this folder (and add a row
 here with its source and licence). GameAudio picks up whatever is in the folder by name.
+| uh1b_rotor_loop, uh1b_rotor_slap_loop | UH-1B two-blade rotor (11 Hz, 2 s loops), normal and blade slap | synthesised by tools/audio/make_uh1b_sounds.py | CC0 |
+| uh1b_tailrotor_loop, uh1b_turbine_loop, uh1b_cabin_loop | Huey tail rotor, T53 whine, open-door cabin | synthesised | CC0 |
+| uh1b_startup, uh1b_shutdown | Huey start-up and shutdown with rotor run-up/run-down | synthesised | CC0 |
+| m60_shot_0..1, m60_burst_loop | M60D 7.62 mm door gun | synthesised | CC0 |
+| ffar_rocket_0..1 | 2.75 in FFAR from the XM-3 | synthesised | CC0 |
+| uh1b_door_open/close, uh1b_pilotdoor_open/close | Sliding cabin door, hinged cockpit door | synthesised | CC0 |
