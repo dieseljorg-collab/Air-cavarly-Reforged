@@ -75,7 +75,7 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 
 	if heli.guns and heli.guns.available():
 		for side: String in heli.guns.guns:
-			var g: DoorGuns.Gun = heli.guns.guns[side]
+			var g: DoorGunner = heli.guns.guns[side]
 			var loop := _3d("Weapons", 18.0)
 			loop.stream = _looped("minigun_loop")
 			var spin := _3d("Weapons", 8.0)
@@ -232,7 +232,7 @@ func _set_2d_loop(p: AudioStreamPlayer, on: bool, db: float, pitch: float) -> vo
 
 func _door_guns() -> void:
 	for side: String in _guns:
-		var g: DoorGuns.Gun = heli.guns.guns[side]
+		var g: DoorGunner = heli.guns.guns[side]
 		var s: Dictionary = _guns[side]
 		var loop: AudioStreamPlayer3D = s["loop"]
 		var spin: AudioStreamPlayer3D = s["spin"]

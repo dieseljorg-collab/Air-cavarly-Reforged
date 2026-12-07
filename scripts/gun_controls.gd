@@ -91,8 +91,7 @@ func cycle() -> void:
 ## Back to flying (CAMERA pressed while at a gun).
 func to_pilot() -> void:
 	if guns and guns.station != "":
-		guns.station = ""
-		guns.trigger = false
+		guns.set_station("")
 		_fire_touch = -1
 		station_changed.emit("")
 
@@ -117,7 +116,7 @@ func _draw() -> void:
 
 	var lines := []
 	for s in ["L", "R"]:
-		var g: DoorGuns.Gun = guns.guns.get(s)
+		var g: DoorGunner = guns.guns.get(s)
 		if g:
 			lines.append("%s GUN %4d" % ["LEFT " if s == "L" else "RIGHT", g.ammo])
 	# under the top-right buttons, or left of the menu panel when it is open

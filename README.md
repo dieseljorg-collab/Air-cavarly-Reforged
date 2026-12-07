@@ -86,11 +86,32 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 - `scripts/helicopter.gd`: maps controls and flight state onto the animations, lights and rotor blur.
 - `scripts/touch_controls.gd`: multi-touch sticks, buttons and HUD, all drawn in code.
 - `scripts/heli_camera.gd`, `scripts/world.gd`: cameras and the test range.
-- `scripts/door_guns.gd`: aims and fires the two M134 door guns, spins the barrels, flickers the muzzle flash and keeps the gunners' hands on the grips (two-bone IK).
+- `scripts/gunners/door_gunner.gd`: one door-gun station as a module (see below): aims and fires the M134, spins the barrels, flickers the muzzle flash, keeps the gunner's hands on the grips (two-bone IK) and turns his chest and head with the gun.
+- `scripts/door_guns.gd`: the stations on one helicopter: which one you're on, the trigger and the first-person view.
 - `scripts/bullets.gd`: the rounds in flight, with gravity drop and air drag, tracers every fifth round and dust where they land.
 - `scripts/auto_hover.gd`: AUTO HOVER, engine-free like the flight model.
 - `scripts/haptics.gd`: phone vibration.
 - `scripts/gun_controls.gd`: the FIRE button, the ammo count and the GUNNER station cycle.
+
+## Door gunner module
+
+Each door gunner (the M134 on its mount plus the seated gunner) is a self-contained scene:
+`scenes/gunners/door_gunner_left.tscn` and `door_gunner_right.tscn`, with `DoorGunner` on the root
+and its origin at the gun mount. To give another helicopter door gunners, add a Node3D called
+`GunnerMount_L` / `GunnerMount_R` to its model where the gun pivot goes; `DoorGuns.new(model)`
+puts the modules there. On the Black Hawk they replace the gun and gunner in the glb, at the glb's
+own `DoorGun_Mount_L` / `_R`. Aim limits (`yaw_limits_deg`, `pitch_limits_deg`) are on the module.
+
+The scenes are built from `models/blackhawk.glb`. After re-exporting the gunners from Blender, rebuild them:
+
+```
+godot --headless --path . --script res://tools/build_gunner_modules.gd
+```
+
+At a gun you look through the gunner's eyes: his body moves to render layer 20, which the camera
+leaves out, and a copy of just his forearms and hands is drawn instead, so you can't end up inside
+his head or chest. The eye turns and tilts with the gun as if he leans over it, so the gun's body
+never swings into the view. `tools/gunner_screenshots.gd` takes the view at the corners of the aim range.
 
 ## Building for Android
 
