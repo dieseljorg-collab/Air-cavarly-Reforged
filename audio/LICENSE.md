@@ -21,6 +21,12 @@ covers the program, not the speech it outputs, so the lines are CC0 too.
 | hit_metal_0..2, bullet_crack | Rounds hitting the airframe, rounds passing close | synthesised | CC0 |
 | caution_chime, warning_loop, hit_alarm | Cockpit caution and warning tones | synthesised | CC0 |
 | radio_* | Squad and crew radio calls | espeak-ng + radio filter | CC0 |
+| rotor_loop, turbine_loop, turbine_start, minigun_* (v2) | Remade by tools/audio/make_bh_sounds.py | synthesised | CC0 |
+| bh_tailrotor_loop, bh_turbine_stop, bh_cabin_loop, bh_door_open, bh_door_close | Black Hawk tail rotor, shutdown, cabin, sliding door | synthesised | CC0 |
+| mi8_rotor_loop, mi8_tailrotor_loop, mi8_turbine_loop, mi8_turbine_start, mi8_turbine_stop, mi8_cabin_loop | Mi-8 rotor (15 Hz loop), tail rotor, TV3-117 engines, cabin | synthesised (make_mi8_sounds.py) | CC0 |
+| dshk_shot_0..1, dshk_burst_loop | DShK 12.7 mm single shots and 600 rpm loop | synthesised | CC0 |
+| s5_rocket_0..1 | S-5 rocket leaving a UB-32 pod | synthesised | CC0 |
+| mi8_door_open, mi8_door_close, cockpit_switch | Mi-8 sliding door, cockpit switch click | synthesised | CC0 |
 
 To swap in real recordings later, drop an .ogg with the same name in this folder (and add a row
 here with its source and licence). GameAudio picks up whatever is in the folder by name.
