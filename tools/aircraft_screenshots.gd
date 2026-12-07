@@ -1,6 +1,7 @@
 extends SceneTree
-## Each helicopter in the game, parked and hovering, from outside and the cockpit.
-## Writes /tmp/shots/aircraft_<id>.png. Run (OpenGL, the Vulkan driver deadlocks on lavapipe):
+## Each helicopter in the game through the game's own cameras: chase, cockpit, left door gunner,
+## and the left door shut (gun stowed) from outside. Writes /tmp/shots/aircraft_<id>.png.
+## Run (OpenGL, the Vulkan driver deadlocks on lavapipe):
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 --script res://tools/aircraft_screenshots.gd -- uh1b
 var world: Node3D
 var id := "uh1b"
@@ -18,8 +19,8 @@ func _initialize() -> void:
 	_main.call_deferred()
 
 
-func _grab() -> Image:
-	for i in 4:
+func _grab(frames := 4) -> Image:
+	for i in frames:
 		await process_frame
 	var img := root.get_viewport().get_texture().get_image()
 	img.resize(640, 360)
@@ -30,28 +31,26 @@ func _main() -> void:
 	for i in 10:
 		await process_frame
 	var heli: Helicopter = world.find_children("*", "Helicopter", true, false)[0]
-	print("flying ", heli.def.id, " model ", heli.def.model_path, " placeholder ", heli.model.has_meta("placeholder"))
-	print("clips: ", ", ".join(PackedStringArray(heli.anim.names())))
-	print("guns: ", heli.guns.guns.keys(), " rockets: ", heli.rockets.left)
-	var cam: Camera3D = world.find_children("*", "HeliCamera", true, false)[0]
-	cam.set_process(false)
-	cam.fov = 55.0
-	var imgs := []
-	var x := heli.global_transform
-	for v in [[Vector3(-9, 3.5, -11), Vector3(0, 1.5, 0)], [Vector3(12, 5, 6), Vector3(0, 1.5, 0)]]:
-		cam.global_position = x * v[0]
-		cam.look_at(x * v[1])
-		imgs.append(await _grab())
-	# engine on, hover a little
+	print("flying ", heli.def.id, " placeholder ", heli.model.has_meta("placeholder"))
+	var cam: HeliCamera = world.find_children("*", "HeliCamera", true, false)[0]
 	heli.fm.engine_on = true
-	for i in 400:
-		await physics_frame
-	cam.global_position = x * Vector3(-10, 4, -6)
-	cam.look_at(x * Vector3(0, 2, 0))
-	imgs.append(await _grab())
-	cam.global_position = heli.global_transform * heli.def.cockpit_eye
-	cam.global_basis = heli.global_basis
-	cam.fov = 75.0
+	var imgs := []
+	imgs.append(await _grab(90))                       # chase
+	cam.cycle_view()                                   # cockpit
+	imgs.append(await _grab(10))
+	cam.cycle_view(); cam.cycle_view()                 # back to chase
+	heli.guns.set_station("L")
+	imgs.append(await _grab(10))                       # left gunner
+	heli.guns.set_station("")
+	# shut the left cabin door: the gun swings in
+	heli._door_target["CabinDoor_L_Open"] = 0.0
+	for i in 150:
+		await process_frame
+	cam.set_process(false)
+	cam.fov = 50.0
+	var x := heli.global_transform
+	cam.global_position = x * Vector3(-9, 2.5, -2)
+	cam.look_at(x * Vector3(0, 1.4, -0.5))
 	imgs.append(await _grab())
 	var w: int = imgs[0].get_width()
 	var h: int = imgs[0].get_height()
@@ -59,5 +58,5 @@ func _main() -> void:
 	for i in imgs.size():
 		sheet.blit_rect(imgs[i], Rect2i(0, 0, w, h), Vector2i((i % 2) * w, (i / 2) * h))
 	sheet.save_png("/tmp/shots/aircraft_%s.png" % id)
-	print("saved /tmp/shots/aircraft_%s.png rpm %.2f" % [id, heli.fm.rpm])
+	print("saved /tmp/shots/aircraft_%s.png, left gun stowed %s" % [id, heli.guns.guns["L"].stowed])
 	quit()

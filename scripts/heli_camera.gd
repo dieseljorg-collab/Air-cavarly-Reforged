@@ -13,6 +13,7 @@ var gun_controls: GunControls    # CAMERA at a door gun goes back to the pilot f
 var mode := Mode.CHASE
 var distance := 18.0
 var height := 5.0
+var chase_focus := 2.2       # look-at point above the aircraft's origin
 ## Pilot's eye, in the model's frame (pilot sits on the right, as in the UH-60): about 0.85 m
 ## above the seat cushion, which clears the glare shield (top 1.57 m) and stays under the roof.
 var cockpit_eye := Vector3(0.53, 1.82, -2.70)
@@ -23,6 +24,7 @@ const FIRST_PERSON_HIDDEN := DoorGunner.BODY_HIDDEN_LAYER
 var _yaw := 0.0          # look offsets, radians
 var _pitch := -0.12
 var _smooth_yaw := 0.0
+var _cockpit_hidden: Array[Node3D] = []
 
 
 func setup(h: Helicopter, c: TouchControls) -> void:
@@ -30,6 +32,13 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 	controls = c
 	if h.def:
 		cockpit_eye = h.def.cockpit_eye
+		distance = h.def.chase_distance
+		height = h.def.chase_height
+		chase_focus = h.def.chase_focus
+		for n in h.def.cockpit_hide:
+			var node := h.model.find_child(n, true, false) as Node3D if h.model else null
+			if node:
+				_cockpit_hidden.append(node)
 	controls.action.connect(func(id: String) -> void:
 		if id == "view":
 			cycle_view())
@@ -83,7 +92,10 @@ func _process(dt: float) -> void:
 	if target == null:
 		return
 	var d := controls.take_look_delta() if controls else Vector2.ZERO
-	if target.guns and target.guns.station != "":
+	var at_gun := target.guns != null and target.guns.station != ""
+	for n in _cockpit_hidden:
+		n.visible = at_gun or mode != Mode.COCKPIT
+	if at_gun:
 		# at a door gun: swipes aim the gun and the view looks down its barrels
 		target.guns.aim(d)
 		global_transform = target.guns.eye_transform()
@@ -122,7 +134,7 @@ func _process(dt: float) -> void:
 	_smooth_yaw = lerp_angle(_smooth_yaw, _heading_angle(), 1.0 - exp(-dt * 2.5))
 	var yaw := _smooth_yaw + _yaw
 	var dir := Vector3(sin(yaw), 0.0, cos(yaw)) * cos(_pitch) + Vector3(0, -sin(_pitch), 0)
-	var focus := t.origin + Vector3(0, 2.2, 0)
+	var focus := t.origin + Vector3(0, chase_focus, 0)
 	var pos := focus + dir * distance + Vector3(0, height * 0.3, 0)
 	pos.y = maxf(pos.y, float(target.fm.ground_height.call(pos)) + 1.0)
 	global_position = pos

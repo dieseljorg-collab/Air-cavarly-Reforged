@@ -63,6 +63,12 @@ var flight := {
 
 # --- people ----------------------------------------------------------------------------------
 var cockpit_eye := Vector3(0.53, 1.82, -2.70)
+## Chase camera: distance behind, height above, and the point it looks at (above the origin).
+var chase_distance := 18.0
+var chase_height := 5.0
+var chase_focus := 2.2
+## Hidden while you look out of the cockpit (the pilot whose head the camera sits in).
+var cockpit_hide: Array[String] = []
 ## Where enemies aim (middle of the cabin).
 var aim_point := Vector3(0, 1.4, 0)
 ## Cabin floor height, the 8 troop seats, the middle of the cabin doors along Z, and where
@@ -165,6 +171,10 @@ func _uh1b() -> void:
 		],
 	}, true)
 	cockpit_eye = Vector3(0.52, 1.84, -2.05)
+	chase_distance = 15.0
+	chase_height = 4.5
+	chase_focus = 1.9
+	cockpit_hide = ["UH_Pilot_R"]
 	aim_point = Vector3(0, 1.4, -0.9)
 	cabin_floor = 0.75
 	seats = [
@@ -224,6 +234,10 @@ func _mi8() -> void:
 	}, true)
 	flight["contacts"] = _mi8_contacts()
 	cockpit_eye = Vector3(0.45, 1.9, -4.05)
+	chase_distance = 22.0
+	chase_height = 6.5
+	chase_focus = 2.8
+	cockpit_hide = ["Mi8_Pilot_R"]
 	aim_point = Vector3(0, 1.7, -0.5)
 	cabin_floor = 0.8
 	seats = [
