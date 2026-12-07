@@ -51,7 +51,7 @@ func _run() -> void:
 	var ids := []
 	for b in ui.buttons:
 		ids.append(b[0])
-	_check("main menu has every item", ids == ["missions", "free", "tilt", "settings", "credits"])
+	_check("main menu has every item", ids == ["missions", "free", "aircraft", "tilt", "settings", "credits"])
 	for b in ui.buttons:
 		if not Rect2(Vector2.ZERO, ui.size).encloses(b[2]):
 			_check("%s on screen" % b[0], false)

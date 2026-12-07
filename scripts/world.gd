@@ -80,6 +80,9 @@ func _ready() -> void:
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
+	if heli.rockets:
+		heli.rockets.ground_height = ground_height
+		heli.rockets.blast = battle.blast_at
 
 	# enemies shoot back at the aircraft; where they hit decides the damage
 	var air_defense := AirDefense.new()

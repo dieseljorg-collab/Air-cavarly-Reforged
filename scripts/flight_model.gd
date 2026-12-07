@@ -82,12 +82,14 @@ var _t := 0.0
 
 ## Moments of inertia about the body axes (pitch, yaw, roll), kg m^2, after a UH-60.
 var inertia := Vector3(52000.0, 50000.0, 8600.0)
-const MAIN_ROTOR_CENTER := Vector3(0.0, 3.45, 0.0)
-const MAIN_ROTOR_RADIUS := 8.18
-const TAIL_ROTOR_CENTER := Vector3(0.4, 3.5, 10.0)
-const TAIL_ROTOR_RADIUS := 1.68
-## Where the airframe touches the ground, in the model frame: [point, kind]. Wheels first.
-const CONTACTS := [
+var MAIN_ROTOR_CENTER := Vector3(0.0, 3.45, 0.0)
+var MAIN_ROTOR_RADIUS := 8.18
+var TAIL_ROTOR_CENTER := Vector3(0.4, 3.5, 10.0)
+var TAIL_ROTOR_RADIUS := 1.68
+## Where the airframe touches the ground, in the model frame: [point, kind]. Wheels (or skid
+## ends) first: the first GEAR_COUNT entries are the landing gear.
+var GEAR_COUNT := 3
+var CONTACTS: Array = [
 	[Vector3(-1.3, 0.0, -1.25), "gear"], [Vector3(1.3, 0.0, -1.25), "gear"], [Vector3(0.0, 0.0, 7.6), "gear"],
 	[Vector3(0.0, 0.6, -4.5), "fuselage"],
 	[Vector3(-1.15, 0.5, -3.2), "fuselage"], [Vector3(1.15, 0.5, -3.2), "fuselage"],
@@ -304,8 +306,8 @@ func step(dt: float) -> void:
 		on_ground = false
 		return
 	# the airframe touching anywhere but the wheels (tail on a slope): the contact points take over
-	if _first_contact(3) >= 0:
-		_start_tumbling(CONTACTS[_first_contact(3)][1])
+	if _first_contact(GEAR_COUNT) >= 0:
+		_start_tumbling(CONTACTS[_first_contact(GEAR_COUNT)][1])
 		return
 
 	if on_ground:
@@ -365,7 +367,7 @@ func _rotate(dt: float) -> void:
 # --- airframe on the ground: contact points, rotor strikes ---------------------------------
 func _contact_point(i: int) -> Vector3:
 	var p: Vector3 = CONTACTS[i][0]
-	if gear_collapsed and i < 3:
+	if gear_collapsed and i < GEAR_COUNT:
 		p.y += 0.35
 	return p
 
@@ -553,3 +555,18 @@ func bank_deg() -> float:
 ## streamlining to about -5 deg at cruise.
 func stabilator_deg() -> float:
 	return lerpf(40.0, -5.0, clampf((airspeed_kt() - 30.0) / 110.0, 0.0, 1.0))
+
+
+## Take an aircraft's numbers (AircraftDef.flight): mass, rates, rotors, ground contacts.
+func configure(d: Dictionary) -> void:
+	for k in ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
+			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "inertia"]:
+		if d.has(k):
+			set(k, d[k])
+	MAIN_ROTOR_CENTER = d.get("main_rotor_center", MAIN_ROTOR_CENTER)
+	MAIN_ROTOR_RADIUS = d.get("main_rotor_radius", MAIN_ROTOR_RADIUS)
+	TAIL_ROTOR_CENTER = d.get("tail_rotor_center", TAIL_ROTOR_CENTER)
+	TAIL_ROTOR_RADIUS = d.get("tail_rotor_radius", TAIL_ROTOR_RADIUS)
+	if d.has("contacts") and not (d["contacts"] as Array).is_empty():
+		CONTACTS = d["contacts"]
+		GEAR_COUNT = d.get("gear_count", 3)

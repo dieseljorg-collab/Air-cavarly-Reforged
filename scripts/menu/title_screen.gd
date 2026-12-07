@@ -12,6 +12,7 @@ const LOGO_PATH := "res://assets/ui/logo.png"
 const MAIN_ITEMS := [
 	["missions", "MISSIONS", true],
 	["free", "FREE FLIGHT", false],
+	["aircraft", "HELICOPTER", false],
 	["tilt", "TILT SETUP", false],
 	["settings", "SETTINGS", false],
 	["credits", "CREDITS", false],
@@ -135,7 +136,12 @@ func _layout() -> void:
 			var top := maxf(lr.end.y + size.y * 0.04, lerpf(lr.end.y, size.y, 0.5) - block * 0.5)
 			for i in MAIN_ITEMS.size():
 				var it: Array = MAIN_ITEMS[i]
-				buttons.append([it[0], "LOADING..." if _loading and it[0] == "free" else it[1],
+				var label: String = it[1]
+				if _loading and it[0] == "free":
+					label = "LOADING..."
+				elif it[0] == "aircraft":
+					label = AircraftDef.display_name_of(GameSettings.aircraft())
+				buttons.append([it[0], label,
 					Rect2(col.position.x, top + i * (h + gap), col.size.x, h), it[2]])
 		"settings":
 			_layout_settings()
@@ -205,6 +211,8 @@ func _on_pressed(id: String) -> void:
 			screen = "settings"
 		"credits":
 			screen = "credits"
+		"aircraft":
+			_next_aircraft()
 		"back":
 			_close_settings()
 			screen = "main"
@@ -291,3 +299,14 @@ func _paint_credits() -> void:
 	for c in CREDITS:
 		text(Vector2(p.position.x + 28.0, y + 20.0), c[0], 19, AMBER)
 		y = paragraph(Vector2(p.position.x + 28.0, y + 46.0), c[1], w, 21) + 2.0
+
+
+## Cycle to the next helicopter whose model is in the game.
+func _next_aircraft() -> void:
+	var order: Array = AircraftDef.ORDER
+	var i := order.find(GameSettings.aircraft())
+	for step in range(1, order.size() + 1):
+		var id: String = order[(i + step) % order.size()]
+		if AircraftDef.by_id(id).available():
+			GameSettings.set_aircraft(id)
+			break

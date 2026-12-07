@@ -1,0 +1,301 @@
+{
+ "_comment": "Hit zones (see blackhawk.json for what every field means). Model frame: -Z nose, +Y up, +X right, origin on the ground under the mast.",
+ "aircraft": "Mi-8 Hip gunship",
+ "fuel_kg": 1900.0,
+ "fuel_burn_kg_s": 0.2,
+ "zones": [
+  {
+   "id": "fuselage",
+   "name": "FUSELAGE",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    0.0,
+    1.7,
+    -0.7
+   ],
+   "size": [
+    2.5,
+    2.1,
+    9.0
+   ],
+   "hp": 1300,
+   "armor": 0.3,
+   "pass_through": 0.75
+  },
+  {
+   "id": "tail_boom",
+   "name": "TAIL BOOM",
+   "system": "tail_boom",
+   "shape": "box",
+   "center": [
+    0.0,
+    3.0,
+    8.5
+   ],
+   "size": [
+    0.9,
+    0.8,
+    7.0
+   ],
+   "hp": 320,
+   "armor": 0.6,
+   "pass_through": 0.5
+  },
+  {
+   "id": "tail_fin",
+   "name": "TAIL FIN",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    0.0,
+    3.8,
+    12.6
+   ],
+   "size": [
+    0.3,
+    2.0,
+    1.6
+   ],
+   "hp": 240,
+   "armor": 1.0,
+   "pass_through": 0.5,
+   "params": {
+    "critical": false
+   }
+  },
+  {
+   "id": "pilot",
+   "name": "PILOT",
+   "system": "crew",
+   "shape": "box",
+   "center": [
+    0.45,
+    1.55,
+    -4.0
+   ],
+   "size": [
+    0.5,
+    1.0,
+    0.55
+   ],
+   "hp": 100,
+   "armor": 0.8,
+   "params": {
+    "role": "pilot",
+    "wounded_below": 0.6,
+    "takeover_s": 2.5
+   }
+  },
+  {
+   "id": "copilot",
+   "name": "COPILOT",
+   "system": "crew",
+   "shape": "box",
+   "center": [
+    -0.45,
+    1.55,
+    -4.0
+   ],
+   "size": [
+    0.5,
+    1.0,
+    0.55
+   ],
+   "hp": 100,
+   "armor": 0.8,
+   "params": {
+    "role": "copilot",
+    "wounded_below": 0.6,
+    "takeover_s": 2.5
+   }
+  },
+  {
+   "id": "engine_1",
+   "name": "NO 1 ENGINE",
+   "system": "engine",
+   "shape": "box",
+   "center": [
+    -0.33,
+    3.2,
+    -1.9
+   ],
+   "size": [
+    0.65,
+    0.65,
+    2.8
+   ],
+   "hp": 170,
+   "armor": 1.0,
+   "pass_through": 0.2,
+   "params": {
+    "power_share": 0.5,
+    "damaged_power": 0.7,
+    "fire_chance": 0.12,
+    "fire_dps": 5.0
+   }
+  },
+  {
+   "id": "engine_2",
+   "name": "NO 2 ENGINE",
+   "system": "engine",
+   "shape": "box",
+   "center": [
+    0.33,
+    3.2,
+    -1.9
+   ],
+   "size": [
+    0.65,
+    0.65,
+    2.8
+   ],
+   "hp": 170,
+   "armor": 1.0,
+   "pass_through": 0.2,
+   "params": {
+    "power_share": 0.5,
+    "damaged_power": 0.7,
+    "fire_chance": 0.12,
+    "fire_dps": 5.0
+   }
+  },
+  {
+   "id": "transmission",
+   "name": "MAIN XMSN",
+   "system": "transmission",
+   "shape": "box",
+   "center": [
+    0.0,
+    3.4,
+    0.4
+   ],
+   "size": [
+    1.2,
+    0.8,
+    1.6
+   ],
+   "hp": 160,
+   "armor": 1.0,
+   "params": {
+    "oil_leak_below": 0.6,
+    "run_dry_s": 60.0,
+    "seized_rotor_brake": 0.35
+   }
+  },
+  {
+   "id": "main_rotor",
+   "name": "MAIN ROTOR",
+   "system": "main_rotor",
+   "shape": "disc",
+   "center": [
+    0.0,
+    4.52,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "radius": 10.65,
+   "thickness": 0.5,
+   "hp": 220,
+   "armor": 1.0,
+   "pass_through": 1.0,
+   "coverage": 0.09,
+   "params": {
+    "min_lift": 0.8,
+    "vibration": 0.35
+   }
+  },
+  {
+   "id": "rotor_head",
+   "name": "ROTOR HEAD",
+   "system": "main_rotor",
+   "shape": "box",
+   "center": [
+    0.0,
+    4.35,
+    0.0
+   ],
+   "size": [
+    1.1,
+    0.8,
+    1.1
+   ],
+   "part_of": "main_rotor",
+   "armor": 0.8
+  },
+  {
+   "id": "tail_rotor",
+   "name": "TAIL ROTOR",
+   "system": "tail_rotor",
+   "shape": "disc",
+   "center": [
+    -0.45,
+    4.59,
+    12.88
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "radius": 1.95,
+   "thickness": 0.4,
+   "hp": 70,
+   "armor": 1.0,
+   "pass_through": 1.0,
+   "coverage": 0.25,
+   "params": {
+    "min_authority": 0.35
+   }
+  },
+  {
+   "id": "fuel",
+   "name": "FUEL CELLS",
+   "system": "fuel",
+   "shape": "box",
+   "center": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "size": [
+    2.8,
+    0.7,
+    2.4
+   ],
+   "hp": 180,
+   "armor": 1.0,
+   "params": {
+    "leak_kg_s_per_hit": 0.9,
+    "self_seal_chance": 0.6,
+    "leak_kg_s_destroyed": 4.0
+   }
+  },
+  {
+   "id": "cabin",
+   "name": "CABIN",
+   "system": "cabin",
+   "shape": "box",
+   "center": [
+    0.0,
+    1.7,
+    0.0
+   ],
+   "size": [
+    2.3,
+    1.8,
+    5.6
+   ],
+   "hp": 1000,
+   "armor": 1.0,
+   "pass_through": 0.8,
+   "params": {
+    "passenger_hit_chance": 0.15
+   }
+  }
+ ]
+}

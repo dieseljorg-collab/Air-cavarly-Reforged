@@ -22,8 +22,10 @@ var trigger := false
 var bullets: Bullets
 
 
-func _init(model: Node3D) -> void:
-	DoorGunner.install(model)
+func _init(model: Node3D, def: AircraftDef = null) -> void:
+	var kind := def.door_gun if def else "m134"
+	if kind == "m134":
+		DoorGunner.install(model)
 	for n in model.find_children("*", "DoorGunner", true, false):
 		var g := n as DoorGunner
 		g.setup()
@@ -34,6 +36,9 @@ func _init(model: Node3D) -> void:
 			var g := DoorGunner.extract(model, s)
 			if g and g.is_ready():
 				guns[s] = g
+	if kind != "m134":
+		for g: DoorGunner in guns.values():
+			g.configure(kind, def.gun)
 
 
 func available() -> bool:
@@ -48,14 +53,14 @@ func current() -> DoorGunner:
 func next_station() -> String:
 	var order := [""]
 	for s in SIDES:
-		if guns.has(s):
+		if guns.has(s) and not (guns[s] as DoorGunner).stowed:
 			order.append(s)
 	set_station(order[(order.find(station) + 1) % order.size()])
 	return station
 
 
 func set_station(s: String) -> void:
-	station = s if guns.has(s) else ""
+	station = s if guns.has(s) and not (guns[s] as DoorGunner).stowed else ""
 	if station == "":
 		trigger = false
 	for side in guns:
@@ -86,3 +91,15 @@ func update(dt: float, heli_vel: Vector3) -> void:
 		if g.first_person != (side == station):
 			g.set_first_person(side == station)
 		g.update(dt, trigger and side == station, heli_vel, bullets)
+
+
+## Swing a gun in along the cabin wall (its door is shut) or back out. Leaves the station.
+func set_stowed(s: String, on: bool) -> void:
+	if not guns.has(s):
+		return
+	var g: DoorGunner = guns[s]
+	if g.stowed == on:
+		return
+	g.stowed = on
+	if on and station == s:
+		set_station("")

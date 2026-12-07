@@ -645,7 +645,7 @@ func team_size(team: int) -> int:
 ## Just outside the cabin door on the soldier's seat side.
 func door_point(b: SoldierBrain) -> Vector3:
 	var side := -1.0 if b.slot % 2 == 0 else 1.0
-	var p := heli.global_transform * Vector3(side * 2.2, 0, 0.0)
+	var p := heli.global_transform * Vector3(side * (_def().cabin_half_width + 1.35), 0, _def().door_z)
 	p.y = ground_y(p)
 	return p
 
@@ -770,13 +770,13 @@ func _start_fast_rope() -> void:
 	for s in soldiers:
 		if s.team != SoldierBrain.FRIENDLY or s.state != SoldierBrain.State.RIDING or s.wounded:
 			continue
-		var seat: Vector3 = SEATS[_seat_of[s.id]]
+		var seat: Vector3 = _def().seats[_seat_of[s.id]]
 		var side := signf(seat.x)
 		var i := 0 if side < 0 else 1
-		var path: Array[Vector3] = [Vector3(side * 0.85, 0.63, clampf(seat.z, -0.5, 0.5)), Vector3(side * 1.3, 0.63, 0.0)]
+		var path: Array[Vector3] = [Vector3(side * _def().cabin_half_width, _def().cabin_floor, _door_z_clamp(seat.z)), Vector3(side * (_def().cabin_half_width + 0.45), _def().cabin_floor, _def().door_z)]
 		s.pos = heli.global_transform * seat
 		s.exit_frame = heli.global_transform
-		s.start_fast_rope(path, ROPE_ANCHORS[i], 0.3 + per_side[i] * 1.4)
+		s.start_fast_rope(path, _def().rope_anchors[i], 0.3 + per_side[i] * 1.4)
 		per_side[i] += 1
 	_roping = true
 	_set_rally()
@@ -799,7 +799,7 @@ func _update_fast_rope(dt: float) -> void:
 			continue
 		s.exit_frame = heli.global_transform
 		if s.exit_delay > 0.0:
-			s.pos = heli.global_transform * (SEATS[_seat_of[s.id]] as Vector3)   # still in the seat
+			s.pos = heli.global_transform * (_def().seats[_seat_of[s.id]] as Vector3)   # still in the seat
 		if s.can_cancel_exit():
 			if lost and not heli.is_landed():
 				s.set_riding()
@@ -819,7 +819,7 @@ func _draw_ropes(show: bool) -> void:
 	if _ropes.is_empty():
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(0.12, 0.1, 0.08)
-		for a in ROPE_ANCHORS:
+		for a in _def().rope_anchors:
 			var mi := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.035
@@ -836,7 +836,7 @@ func _draw_ropes(show: bool) -> void:
 		r.visible = show and not heli.is_landed()
 		if not r.visible:
 			continue
-		var top: Vector3 = heli.global_transform * ROPE_ANCHORS[i]
+		var top: Vector3 = heli.global_transform * _def().rope_anchors[i]
 		var len := maxf(top.y, 0.1)
 		r.global_transform = Transform3D(Basis().scaled(Vector3(1, len, 1)), Vector3(top.x, top.y * 0.5, top.z))
 
@@ -855,13 +855,13 @@ func _start_dismount() -> void:
 	for s in soldiers:
 		if s.team != SoldierBrain.FRIENDLY or s.state != SoldierBrain.State.RIDING or s.wounded:
 			continue
-		var seat: Vector3 = SEATS[_seat_of[s.id]]
+		var seat: Vector3 = _def().seats[_seat_of[s.id]]
 		var side := signf(seat.x)
-		var z := clampf(seat.z, -0.5, 0.5)
+		var z := _door_z_clamp(seat.z)
 		var path: Array[Vector3] = [
-			x * Vector3(side * 0.85, 0.63, z),
-			x * Vector3(side * 1.3, 0.63, z),
-			x * Vector3(side * 2.3, 0.0, z + 0.3),
+			x * Vector3(side * _def().cabin_half_width, _def().cabin_floor, z),
+			x * Vector3(side * (_def().cabin_half_width + 0.45), _def().cabin_floor, z),
+			x * Vector3(side * (_def().cabin_half_width + 1.45), 0.0, z + 0.3),
 		]
 		path[2].y = ground_y(path[2])
 		var k: int = per_side[0 if side < 0 else 1]
@@ -1000,11 +1000,11 @@ func _update_boarding() -> void:
 func _take_seat(s: SoldierBrain) -> void:
 	if _seat_of.has(s.id) and _seat_free(_seat_of[s.id], s):
 		return
-	for i in SEATS.size():
+	for i in _def().seats.size():
 		if _seat_free(i, s):
 			_seat_of[s.id] = i
 			return
-	_seat_of[s.id] = s.id % SEATS.size()
+	_seat_of[s.id] = s.id % _def().seats.size()
 
 
 func _seat_free(i: int, me: SoldierBrain) -> bool:
@@ -1091,7 +1091,7 @@ func _process(dt: float) -> void:
 	for s in soldiers:
 		var node: Soldier = nodes[s.id]
 		if s.state == SoldierBrain.State.RIDING:
-			var seat: Vector3 = SEATS[_seat_of[s.id]]
+			var seat: Vector3 = _def().seats[_seat_of[s.id]]
 			# face out of the nearer door
 			var b := Basis(Vector3.UP, PI * 0.5 if seat.x < 0 else -PI * 0.5)
 			node.sync(dt, x * Transform3D(b, seat), true)
@@ -1212,3 +1212,19 @@ func _say(text: String, seconds: float) -> void:
 		controls.show_message(text, seconds)
 	else:
 		print("[battlefield] ", text)
+
+
+static var _fallback_def: AircraftDef
+
+## The flown aircraft's cabin layout (seats, doors, rope anchors); the Black Hawk's without one.
+func _def() -> AircraftDef:
+	if heli and heli.def:
+		return heli.def
+	if _fallback_def == null:
+		_fallback_def = AircraftDef.new()
+	return _fallback_def
+
+
+func _door_z_clamp(z: float) -> float:
+	var d := _def()
+	return clampf(z, d.door_z - d.door_half, d.door_z + d.door_half)

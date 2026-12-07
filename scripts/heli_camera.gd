@@ -28,6 +28,8 @@ var _smooth_yaw := 0.0
 func setup(h: Helicopter, c: TouchControls) -> void:
 	target = h
 	controls = c
+	if h.def:
+		cockpit_eye = h.def.cockpit_eye
 	controls.action.connect(func(id: String) -> void:
 		if id == "view":
 			cycle_view())
