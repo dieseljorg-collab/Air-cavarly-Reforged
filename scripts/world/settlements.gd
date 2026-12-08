@@ -107,15 +107,19 @@ func _wall_piece(b: MeshBatch, a: Vector2, c: Vector2, height: float, thick: flo
 # --- the base -----------------------------------------------------------------------------
 func _build_fob() -> void:
 	var b := MeshBatch.new()
-	var x0 := -130.0
-	var x1 := 130.0
-	var z0 := -45.0
-	var z1 := 150.0
+	var w := MapLayout.FOB_WALL
+	var x0 := w.position.x
+	var x1 := w.end.x
+	var z0 := w.position.y
+	var z1 := w.end.y
 	# HESCO perimeter, gates where the roads leave and a wide one north towards the objective
-	_hesco(b, Vector2(x0, z0), Vector2(x1, z0), 0.5, 64.0)       # north
-	_hesco(b, Vector2(x0, z1), Vector2(x1, z1), 0.5, 14.0)       # south
-	_hesco(b, Vector2(x1, z0), Vector2(x1, z1), (5.0 - z0) / (z1 - z0), 16.0)    # east, gate at z 5
-	_hesco(b, Vector2(x0, z0), Vector2(x0, z1), (0.0 - z0) / (z1 - z0), 16.0)    # west, gate at z 0
+	var gate := {}
+	for g in MapLayout.FOB_GATES:
+		gate[g["name"]] = g
+	_hesco(b, Vector2(x0, z0), Vector2(x1, z0), (gate.north.at.x - x0) / (x1 - x0), gate.north.width)
+	_hesco(b, Vector2(x0, z1), Vector2(x1, z1), (gate.south.at.x - x0) / (x1 - x0), gate.south.width)
+	_hesco(b, Vector2(x1, z0), Vector2(x1, z1), (gate.east.at.y - z0) / (z1 - z0), gate.east.width)
+	_hesco(b, Vector2(x0, z0), Vector2(x0, z1), (gate.west.at.y - z0) / (z1 - z0), gate.west.width)
 	# guard towers on the corners
 	for c in [Vector2(x0, z0), Vector2(x1, z0), Vector2(x0, z1), Vector2(x1, z1)]:
 		_tower(b, c + (Vector2.ZERO - c).normalized() * 4.0)

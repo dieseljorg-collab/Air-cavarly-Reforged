@@ -9,6 +9,15 @@ const FOB := Vector2(0, 0)
 ## No enemy is placed or spawned closer to the FOB than this (metres), so taking off from the
 ## base is safe; the enemy's rifles reach about 450 m.
 const SAFE_RADIUS := 1000.0
+## The HESCO perimeter of the base (x, z) and its gates: where on the wall, how wide, and which
+## way is out. Vehicles leave and enter only through these (RoadRouter).
+const FOB_WALL := Rect2(-130, -45, 260, 195)
+const FOB_GATES := [
+	{"name": "north", "at": Vector2(0, -45), "width": 64.0, "out": Vector2(0, -1)},
+	{"name": "south", "at": Vector2(0, 150), "width": 14.0, "out": Vector2(0, 1)},
+	{"name": "east", "at": Vector2(130, 5), "width": 16.0, "out": Vector2(1, 0)},
+	{"name": "west", "at": Vector2(-130, 0), "width": 16.0, "out": Vector2(-1, 0)},
+]
 
 ## The firing position the squad is dropped against in free flight (Battlefield.enemy_position),
 ## north of the base beyond the safe radius, with LZ VIPER and an open field south of it.
@@ -43,9 +52,10 @@ const LANDING_ZONES := [
 	{"name": "LZ VIPER", "center": Vector2(90, -880)},
 ]
 
-## Dirt roads, as control points (smoothed when built).
+## Dirt roads, as control points (smoothed when built). The first starts at the truck park in the
+## base and leaves by the east gate for Qalat.
 const ROADS := [
-	[Vector2(130, 5), Vector2(260, -40), Vector2(480, -160), Vector2(700, -300), Vector2(930, -380),
+	[Vector2(42, 12), Vector2(90, 8), Vector2(130, 5), Vector2(260, -40), Vector2(480, -160), Vector2(700, -300), Vector2(930, -380),
 		Vector2(1150, -420), Vector2(1200, -650), Vector2(1170, -900), Vector2(1250, -1150), Vector2(1300, -1250)],
 	[Vector2(0, 150), Vector2(-120, 280), Vector2(-330, 420), Vector2(-500, 560), Vector2(-560, 700),
 		Vector2(-650, 840), Vector2(-750, 950)],
