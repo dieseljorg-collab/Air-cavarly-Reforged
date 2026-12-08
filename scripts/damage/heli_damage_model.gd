@@ -10,7 +10,11 @@ extends RefCounted
 ##   structure     airframe skin: soaks hits; only when it is shot to pieces does it matter
 ##   crew          pilot or copilot: wounded shakes the controls, killed hands over or, with
 ##                 nobody left, lets the aircraft fly itself into the ground
-##   engine        each gives its share of power; damaged gives less, may catch fire
+##   engine        each gives its share of power; damaged gives less, may catch fire. A fire
+##                 eats its engine and spreads heat into the transmission and the airframe
+##                 for as long as fuel reaches it, even once the engine has quit. Fire
+##                 bottles (see `set_extinguishers`) put it out; cutting the engine's fuel
+##                 (ENGINE off, or the bottle's T-handle) lets it burn out on its own.
 ##   transmission  oil leaks below a threshold, then it runs dry and seizes: no power, rotor stops
 ##   main_rotor    lift falls with damage and the airframe shakes; destroyed means no lift
 ##   tail_rotor    pedal authority falls; destroyed lets the main rotor torque spin the aircraft
@@ -44,6 +48,9 @@ class Zone:
 	var part_of := ""
 	var params := {}
 	var on_fire := false
+	var fire_t := 0.0             # seconds this fire has been burning
+	var starved_t := 0.0          # seconds it has been burning with no fuel reaching it
+	var shut_down := false        # engine: fuel shut off (fire handle pulled); gives no power
 
 	func fraction() -> float:
 		return clampf(hp / max_hp, 0.0, 1.0)
@@ -75,6 +82,16 @@ var flying := ""                 # id of the crew zone at the controls, "" if no
 var takeover_left := 0.0         # >0: the other pilot is taking the controls
 var oil_time := 0.0              # seconds the transmission has been losing oil
 var seized := false
+
+## Engine fire bottles: one name per shot, used in order (UH-60: MAIN then RESERVE). None = the
+## aircraft has only fire warning lights and the crew can only shut the engine down.
+var bottle_names: Array[String] = []
+var bottles_left := 0
+## Mi-8: the first shot fires by itself when a fire is detected (AUTO mode), after this delay.
+var auto_first_shot := false
+var auto_delay := 1.5
+## Chance one shot puts the fire out (halon flooding the engine bay).
+var bottle_success := 0.8
 
 var _events: Array = []          # [{text, level, type, zone}]
 var _frozen := {}                # control positions held while the controls change hands
@@ -129,11 +146,13 @@ static func _vec(a: Array) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
 
 
-## Repaired, refuelled, both pilots fit.
+## Repaired, refuelled, both pilots fit, fire bottles full.
 func reset() -> void:
 	for z in zones:
 		z.hp = z.max_hp
-		z.on_fire = false
+		_fire_out(z)
+		z.shut_down = false
+	bottles_left = bottle_names.size()
 	fuel = fuel_capacity
 	fuel_leak = 0.0
 	oil_time = 0.0
@@ -154,7 +173,8 @@ func reset() -> void:
 func repair_step(dt: float, fraction_per_s: float, fuel_per_s: float) -> bool:
 	var done := true
 	for z in zones:
-		z.on_fire = false
+		_fire_out(z)
+		z.shut_down = false
 		if z.hp < z.max_hp:
 			z.hp = minf(z.max_hp, z.hp + z.max_hp * fraction_per_s * dt)
 			done = done and z.hp >= z.max_hp
@@ -250,6 +270,8 @@ func damage_zone(z: Zone, amount: float, from_fire: bool = false) -> void:
 			if not from_fire and not z.on_fire and z.fraction() < 0.5 and z.hp > 0.0 \
 					and _rng.randf() < float(z.p("fire_chance", 0.0)):
 				z.on_fire = true
+				z.fire_t = 0.0
+				z.starved_t = 0.0
 				_event(z.name + " FIRE", 2, "fire", z)
 		"fuel":
 			if after == Status.DESTROYED and before != after:
@@ -315,12 +337,7 @@ func _hand_over() -> void:
 ## Run fires, leaks and the transmission, then write the damage onto the flight model.
 func update(dt: float, fm: HeliFlightModel) -> void:
 	var running := fm.engine_on and fm.power_available > 0.0
-	# fires burn their own zone until it is gone
-	for z in zones:
-		if z.on_fire:
-			damage_zone(z, float(z.p("fire_dps", 4.0)) * dt, true)
-			if z.hp <= 0.0:
-				z.on_fire = false
+	_update_fires(dt, fm.engine_on)
 	# fuel
 	var was := fuel
 	fuel = maxf(0.0, fuel - (fuel_leak + (fuel_burn if running else 0.0)) * dt)
@@ -360,6 +377,8 @@ func _apply(fm: HeliFlightModel) -> void:
 		match z.status():
 			Status.DESTROYED: share = 0.0
 			Status.CRITICAL: share *= float(z.p("damaged_power", 0.7))
+		if z.shut_down:
+			share = 0.0
 		if z.on_fire:
 			share *= 0.8
 		power += share
@@ -447,9 +466,104 @@ func can_fly() -> bool:
 	return flying != "" and takeover_left <= 0.0
 
 
+# --- fire --------------------------------------------------------------------------------
+## Fit the aircraft's fire bottles: one name per shot. `auto_first`: the first fires by itself.
+func set_extinguishers(names: Array, auto_first: bool = false, success: float = 0.8) -> void:
+	bottle_names.clear()
+	for n in names:
+		bottle_names.append(String(n))
+	bottles_left = bottle_names.size()
+	auto_first_shot = auto_first
+	bottle_success = success
+
+
+func any_fire() -> bool:
+	return burning() != null
+
+
+## The engine that has been burning longest, or null.
+func burning() -> Zone:
+	var best: Zone = null
+	for z in zones:
+		if z.on_fire and (best == null or z.fire_t > best.fire_t):
+			best = z
+	return best
+
+
+## The bottle the next shot comes from ("" when they are all used).
+func next_bottle() -> String:
+	if bottles_left <= 0 or bottle_names.is_empty():
+		return ""
+	return bottle_names[bottle_names.size() - bottles_left]
+
+
+## The crew pull the burning engine's fire handle and fire the next bottle into it. Pulling the
+## handle shuts that engine's fuel off, so it gives no more power. Returns what happened:
+## "out", "still_burning", "no_fire", "empty", "none_fitted".
+func discharge(shut_engine: bool = true) -> String:
+	if bottle_names.is_empty():
+		return "none_fitted"
+	var z := burning()
+	if z == null:
+		return "no_fire"
+	if bottles_left <= 0:
+		return "empty"
+	var bottle := next_bottle()
+	bottles_left -= 1
+	_event(bottle, 0, "fire_bottle", z)
+	if shut_engine and z.system == "engine":
+		z.shut_down = true
+	if _rng.randf() < bottle_success:
+		_fire_out(z)
+		_event(z.name + " FIRE OUT (%s)" % bottle, 1, "fire_out", z)
+		return "out"
+	_event(z.name + " STILL BURNING" + (": FIRE " + next_bottle() if bottles_left > 0 else ""), 2, "fire_ext_failed", z)
+	return "still_burning"
+
+
+## Fresh bottles fitted (FOB). True if any were missing.
+func refill_extinguishers() -> bool:
+	var was := bottles_left
+	bottles_left = bottle_names.size()
+	return was < bottles_left
+
+
+func _fire_out(z: Zone) -> void:
+	z.on_fire = false
+	z.fire_t = 0.0
+	z.starved_t = 0.0
+
+
+## Burn: the engine itself while it lasts, the transmission and airframe around it (heat),
+## for as long as fuel reaches it. With the fuel cut it dies down after `burnout_s`.
+func _update_fires(dt: float, engines_on: bool) -> void:
+	for z in zones:
+		if not z.on_fire:
+			continue
+		z.fire_t += dt
+		var dps := float(z.p("fire_dps", 4.0))
+		var fed := engines_on and not z.shut_down and fuel > 0.0
+		if not fed:
+			z.starved_t += dt
+			dps *= 0.5
+		if z.hp > 0.0:
+			damage_zone(z, dps * dt, true)
+		for target_id: String in z.p("fire_spreads_to", ["transmission", "fuselage"]):
+			var t := zone(target_id)
+			if t and t.hp > 0.0:
+				damage_zone(t, dps * float(z.p("fire_spread", 0.3)) * dt, true)
+		if not fed and z.starved_t >= float(z.p("burnout_s", 20.0)):
+			_fire_out(z)
+			_event(z.name + " FIRE OUT", 1, "fire_out", z)
+		elif z.on_fire and auto_first_shot and z.fire_t >= auto_delay \
+				and bottles_left == bottle_names.size() and bottles_left > 0:
+			discharge(false)      # AUTO mode: the first shot goes by itself; the engine keeps running
+
+
 # --- readouts ----------------------------------------------------------------------------
 ## New things that happened since the last call: [{text, level (0 info, 1 caution, 2 warning),
-## type, zone (id or "")}]. Types: fire, leak, passenger_hit, crew_killed, crew_wounded,
+## type, zone (id or "")}]. Types: fire, fire_bottle (text = which bottle), fire_out,
+## fire_ext_failed, leak, passenger_hit, crew_killed, crew_wounded,
 ## uncontrolled, takeover, destroyed, critical, damaged, fuel_low, fuel_out.
 func pop_events() -> Array:
 	var e := _events
@@ -471,7 +585,8 @@ func warnings(fm: HeliFlightModel = null) -> Array:
 		match z.system:
 			"engine":
 				if z.on_fire: out.append([z.name + " FIRE", 2])
-				if s == Status.DESTROYED: out.append([z.name + " OUT", 2])
+				if z.shut_down and s != Status.DESTROYED: out.append([z.name + " SHUT DOWN", 1])
+				elif s == Status.DESTROYED: out.append([z.name + " OUT", 2])
 				elif s == Status.CRITICAL: out.append([z.name + " LOW POWER", 1])
 			"transmission":
 				if seized: out.append(["XMSN SEIZED", 2])
@@ -497,6 +612,8 @@ func warnings(fm: HeliFlightModel = null) -> Array:
 		out.append(["FUEL EXHAUSTED", 2])
 	elif fuel < fuel_capacity * 0.15:
 		out.append(["FUEL LOW", 2])
+	if not bottle_names.is_empty() and bottles_left == 0 and any_fire():
+		out.append(["FIRE BOTTLES EMPTY", 2])
 	if flying == "":
 		out.append(["NO PILOT", 2])
 	if fm and not fm.on_ground and fm.rpm < 0.9 and fm.rpm > 0.0:

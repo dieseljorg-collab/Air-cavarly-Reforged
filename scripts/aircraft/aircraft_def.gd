@@ -101,6 +101,16 @@ var rocket_muzzles: Array[Vector3] = []
 var rockets_per_pod := 0
 var rocket_kind := ""
 
+# --- engine fire protection --------------------------------------------------------------------
+## Fire bottles, one name per shot, used in order. The UH-60 has two (MAIN and RESERVE), either
+## one discharged into whichever engine's fire handle is pulled. Empty = fire warning lights only
+## (the UH-1B has no fixed engine extinguisher: the crew shut the engine down and autorotate).
+var fire_bottles: Array[String] = ["MAIN", "RESERVE"]
+## Mi-8: the first shot discharges by itself when a fire is detected (AUTO), the second is manual.
+var fire_auto_first := false
+## Chance one shot puts the fire out.
+var fire_bottle_success := 0.8
+
 # --- sound -----------------------------------------------------------------------------------
 var sounds := {
 	"rotor": "rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
@@ -136,6 +146,7 @@ func available() -> bool:
 func _uh1b() -> void:
 	id = "uh1b"
 	display_name = "UH-1B HUEY"
+	fire_bottles = []       # FIRE warning light only; a hand extinguisher in the cabin is no use in flight
 	model_path = "res://models/uh1b.glb"
 	damage_path = "res://data/damage/uh1b.json"
 	rotor_cycles_per_second = 324.0 / 60.0          # clip = 1 turn; 324 rpm
@@ -211,6 +222,10 @@ func _uh1b() -> void:
 func _mi8() -> void:
 	id = "mi8"
 	display_name = "MI-8 HIP"
+	# two discharges ("1st" automatic on the fire signal, "2nd" by the crew), shared by both
+	# engine bays and the main gearbox compartment
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	fire_auto_first = true
 	model_path = "res://models/mi8_gunship.glb"
 	damage_path = "res://data/damage/mi8.json"
 	rotor_cycles_per_second = 192.0 / 60.0 / 4.0       # clip = 4 turns

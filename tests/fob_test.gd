@@ -4,7 +4,7 @@ extends SceneTree
 ## 1. The map: no enemy site, soldier or technical within MapLayout.SAFE_RADIUS of the FOB, and a
 ##    hover over the pad for a minute draws no fire.
 ## 2. Each aircraft lands on the pad shot up (every zone down to a fifth, an engine on fire, a
-##    leak, the pilot dead, tanks nearly dry, guns and rockets empty) with three of its squad
+##    leak, the pilot dead, tanks nearly dry, guns, rockets and fire bottles empty) with three of its squad
 ##    killed: the ground crew repairs, refuels and rearms it, and three replacements walk out
 ##    of the barracks and board. Lifting off part-way stops the work.
 
@@ -108,7 +108,9 @@ func _turnaround(d: AircraftDef) -> int:
 	for z in dmg.zones:
 		if z.system == "engine":
 			z.on_fire = true
+			z.shut_down = true
 			break
+	dmg.bottles_left = 0
 	var pilot := dmg.zone(dmg.flying)
 	pilot.hp = 0.0
 	dmg.flying = ""
@@ -150,6 +152,8 @@ func _turnaround(d: AircraftDef) -> int:
 	for g: DoorGunner in heli.guns.guns.values():
 		full = full and g.ammo == g.rounds_per_gun
 	fails += _check("door guns reloaded", full)
+	fails += _check("fire bottles replaced (%d/%d)" % [dmg.bottles_left, dmg.bottle_names.size()], dmg.bottles_left == dmg.bottle_names.size())
+	fails += _check("shut-down engine back on line", not dmg.zones.any(func(z): return z.shut_down))
 	if heli.rockets.has_rockets():
 		fails += _check("rockets reloaded (%d)" % heli.rockets.left, heli.rockets.left == d.rockets_per_pod * d.rocket_muzzles.size())
 	var want := mini(before + 3, seats)

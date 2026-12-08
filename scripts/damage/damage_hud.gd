@@ -48,7 +48,7 @@ func _draw() -> void:
 	var bh := 24.0
 	var cols := 3
 	var x0 := size.x * 0.5 - (bw * cols + 6.0 * (cols - 1)) * 0.5
-	var y0 := 72.0
+	var y0 := 140.0      # below the mission status lines top left
 	for i in warns.size():
 		var text: String = warns[i][0]
 		var level: int = warns[i][1]
@@ -85,6 +85,8 @@ func _draw() -> void:
 			var c := origin + Vector2(z.center.x, z.center.z) * scale
 			draw_line(c - Vector2(0, z.radius * scale), c + Vector2(0, z.radius * scale), col, 4.0)
 	var tag := "FUEL %d%%" % int(d.fuel / d.fuel_capacity * 100.0)
+	if not d.bottle_names.is_empty():
+		tag += "   EXT %d/%d" % [d.bottles_left, d.bottle_names.size()]
 	if d.flying != "":
 		var who := d.zone(d.flying)
 		tag += "   " + (who.name if who else "") + " FLYING"
