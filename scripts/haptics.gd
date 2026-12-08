@@ -3,6 +3,13 @@ extends Node
 ## Phone vibration for what you'd feel through the seat: touchdowns, the vortex ring shudder,
 ## the door gun firing, rounds hitting the aircraft and crashes. Android needs the VIBRATE
 ## permission (set in export_presets.cfg). Does nothing on a computer.
+##
+## Phones only feel a buzz that is long and strong enough: a vibration motor needs about 50 ms
+## to spin up, and a phone with strength control makes a 30 ms pulse at 40 % strength all but
+## silent. So every pulse is at least MIN_MS long and at least MIN_AMPLITUDE strong.
+
+const MIN_MS := 60
+const MIN_AMPLITUDE := 0.55
 
 var enabled := true
 var heli: Helicopter
@@ -33,8 +40,34 @@ func pulse(ms: int, amplitude: float) -> void:
 	pulses.append([ms, amplitude])
 	if pulses.size() > 50:
 		pulses.pop_front()
+	buzz(ms, amplitude)
+
+
+## Vibrate the phone now, with the floors that make it noticeable. Ignores the VIBRATION switch
+## (the settings TEST button uses it). Returns what was sent, [ms, amplitude], for tests.
+static func buzz(ms: int, amplitude: float) -> Array:
+	var out := [maxi(ms, MIN_MS), lerpf(MIN_AMPLITUDE, 1.0, clampf(amplitude, 0.0, 1.0))]
 	if OS.has_feature("mobile"):
-		Input.vibrate_handheld(ms, clampf(amplitude, 0.05, 1.0))
+		Input.vibrate_handheld(out[0], out[1])
+	return out
+
+
+## Why the phone may still be silent, read from Android: no motor, or battery saver on (Android
+## drops game vibration then). Empty when nothing is wrong or it can't tell.
+static func phone_status() -> String:
+	if not OS.has_feature("android") or not Engine.has_singleton("AndroidRuntime"):
+		return ""
+	var ctx: Variant = Engine.get_singleton("AndroidRuntime").getApplicationContext()
+	if ctx == null:
+		return ""
+	var notes: Array[String] = []
+	var vib: Variant = ctx.getSystemService("vibrator")
+	if vib != null and vib.hasVibrator() == false:
+		notes.append("phone reports no vibration motor")
+	var pm: Variant = ctx.getSystemService("power")
+	if pm != null and pm.isPowerSaveMode() == true:
+		notes.append("battery saver on: it blocks vibration")
+	return ", ".join(notes)
 
 
 func _physics_process(dt: float) -> void:
@@ -68,7 +101,7 @@ func _physics_process(dt: float) -> void:
 	if g and g.firing and g.spin > 0.98 and g.ammo > 0:
 		_gun_t -= dt
 		if _gun_t <= 0.0:
-			_gun_t = 0.09
-			pulse(30, 0.45)
+			_gun_t = 0.12
+			pulse(50, 0.45)
 	else:
 		_gun_t = 0.0
