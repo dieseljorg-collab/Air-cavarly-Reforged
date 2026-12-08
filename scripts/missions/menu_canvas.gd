@@ -12,7 +12,7 @@ const DIM := Color(0.7, 0.72, 0.7)
 const GOOD := Color(0.45, 0.9, 0.45)
 const BAD := Color(1.0, 0.4, 0.3)
 
-var buttons: Array = []          # [id, text, Rect2, primary: bool]
+var buttons: Array = []          # [id, text, Rect2, primary: bool, hidden: bool (tap area only)]
 var dim_background := 0.7
 var font: Font
 var _down := ""
@@ -21,7 +21,7 @@ var _down := ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	font = ThemeDB.fallback_font
+	font = ui_font()
 
 
 func _process(_dt: float) -> void:
@@ -72,15 +72,25 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.04, 0.05, dim_background))
 	_paint()
 	for b in buttons:
+		if b.size() > 4 and b[4]:
+			continue
 		var r: Rect2 = b[2]
 		var primary: bool = b.size() > 3 and b[3]
 		var held: bool = _down == b[0]
 		draw_rect(r, Color(AMBER, 0.95 if held else 0.85) if primary else Color(1, 1, 1, 0.22 if held else 0.1))
 		draw_rect(r, AMBER if primary else Color(1, 1, 1, 0.5), false, 2.0)
-		var fs := 22
+		var fs := 34 if (b[1] as String).length() == 1 else 22
 		var w := font.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_string(font, Vector2(r.position.x + (r.size.x - w) * 0.5, r.position.y + r.size.y * 0.5 + fs * 0.35),
 			b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.08, 0.08, 0.08) if primary else INK)
+
+
+## The game's UI typeface (Saira Condensed, SIL Open Font Licence), or Godot's own if missing.
+static func ui_font() -> Font:
+	const PATH := "res://assets/fonts/SairaCondensed-Bold.ttf"
+	if ResourceLoader.exists(PATH):
+		return load(PATH)
+	return ThemeDB.fallback_font
 
 
 ## Text helpers.
@@ -93,6 +103,22 @@ func paragraph(at: Vector2, s: String, width: float, fs: int, c: Color = INK) ->
 	draw_multiline_string(font, at, s, HORIZONTAL_ALIGNMENT_LEFT, width, fs, -1, c)
 	var lines := font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, width, fs)
 	return at.y + lines.y
+
+
+## Text with a dark outline, for text over the 3D scene.
+func text_outlined(at: Vector2, s: String, fs: int, c: Color = INK, outline := 6) -> void:
+	draw_string_outline(font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, outline, Color(0, 0, 0, 0.75))
+	draw_string(font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
+
+
+## Centred text; returns its width.
+func text_centered(cx: float, y: float, s: String, fs: int, c: Color = INK, outline := 0) -> float:
+	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if outline > 0:
+		text_outlined(Vector2(cx - w * 0.5, y), s, fs, c, outline)
+	else:
+		text(Vector2(cx - w * 0.5, y), s, fs, c)
+	return w
 
 
 static func clock(seconds: float) -> String:

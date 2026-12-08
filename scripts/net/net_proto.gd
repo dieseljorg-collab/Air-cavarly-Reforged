@@ -1,0 +1,209 @@
+class_name NetProto
+extends RefCounted
+## What goes over the wire in co-op, and how it is packed. Plain data in, plain data out: no scene
+## nodes, so it ports to Unity (StreamPeerBuffer is a little-endian BinaryWriter / BinaryReader).
+##
+## Every message is an Array whose first entry is its type (one of the constants below). The
+## big, frequent ones (aircraft state, the battle snapshot) carry their payload as packed bytes;
+## the rest are short Arrays of numbers, vectors and strings.
+
+## Bump when a message changes: a host and a client with different numbers refuse each other.
+const VERSION := 3
+
+# lobby (NetSession)
+const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
+const REJECT := "reject"         # host -> client: [REJECT, reason]
+const PLAYERS := "players"       # host -> all: [PLAYERS, {peer id: {name, aircraft, slot}}]
+const START := "start"           # host -> all: [START, weather id, weather seed]
+const AIRCRAFT := "aircraft"     # client -> host: [AIRCRAFT, id] (changed in the lobby)
+# in the game (CoopWorld)
+const AC := "ac"                 # anyone: [AC, peer id, sender time, bytes] an aircraft's state
+const WORLD := "world"           # host -> clients: [WORLD, time, soldier bytes, vehicle bytes, site counts]
+const EVENTS := "ev"             # host -> clients: [EVENTS, [event, ...]] (see the E_ constants)
+const FIRE := "fire"             # anyone: [FIRE, peer id, [at, muzzle vel, carrier vel, ...], [tracer | round << 1, ...]] door-gun rounds
+const ROCKETS := "rk"            # anyone: [ROCKETS, peer id] one pair of rockets fired
+const ROUND := "round"           # host -> owner: [ROUND, local from, local dir, damage, round index, speed] an enemy round hit you
+# each pilot's squad (the host runs them all)
+const ORDER := "order"           # client -> host: [ORDER, "drop"] DROP / PICK UP pressed
+const SAY := "say"               # host -> owner: [SAY, text, seconds] a message about your squad
+const DOORS := "doors"           # host -> owner: [DOORS, open] open / close your cabin doors for the troops
+const REPLENISH := "replenish"   # client -> host: [REPLENISH, base, radius] landed at the FOB
+const PAX_HIT := "pax"           # client -> host: [PAX_HIT] a round came through your cabin
+
+# events inside EVENTS
+const E_SHOT := 0                # [E_SHOT, at, role index, team]
+const E_ROCKET := 1              # [E_ROCKET, at, team]
+const E_BLAST := 2               # [E_BLAST, at, origin peer]
+const E_SAID := 3                # [E_SAID, text]
+const E_TRACER := 4              # [E_TRACER, from, to, round index] an infantry round's arc
+const E_ROUND := 5               # [E_ROUND, from, launch vel, round index] an enemy round fired at an aircraft
+
+const ROLES := ["rifleman", "machine_gunner", "rpg", "sniper", "medic"]
+const KINDS := ["gun_truck", "technical"]
+
+# aircraft flag bits
+const F_ENGINE := 1
+const F_GROUND := 2
+const F_CRASHED := 4
+const F_LIGHTS := 8
+const F_GUN_L := 16
+const F_GUN_R := 32
+const F_MAIN_BROKEN := 64
+const F_TAIL_BROKEN := 128
+
+
+static func role_index(role: String) -> int:
+	return maxi(ROLES.find(role), 0)
+
+
+# --- aircraft state ------------------------------------------------------------------------
+## One aircraft's state, 20 times a second. `s`: pos, rot (Quaternion), vel, rpm, collective,
+## cyclic (Vector2), pedals, flags (F_ bits), doors (bits), gun_l / gun_r (Vector2 yaw, pitch).
+static func write_aircraft(s: Dictionary) -> PackedByteArray:
+	var b := StreamPeerBuffer.new()
+	_v3(b, s["pos"])
+	var q: Quaternion = s["rot"]
+	b.put_float(q.x); b.put_float(q.y); b.put_float(q.z); b.put_float(q.w)
+	_v3(b, s["vel"])
+	b.put_u8(_unit(s["rpm"] / 1.25))
+	b.put_u8(_unit(s["collective"]))
+	var c: Vector2 = s["cyclic"]
+	b.put_u8(_unit(c.x * 0.5 + 0.5)); b.put_u8(_unit(c.y * 0.5 + 0.5))
+	b.put_u8(_unit(float(s["pedals"]) * 0.5 + 0.5))
+	b.put_u8(int(s["flags"]) & 0xff)
+	b.put_u8(int(s["doors"]) & 0xff)
+	for k in ["gun_l", "gun_r"]:
+		var g: Vector2 = s.get(k, Vector2.ZERO)
+		b.put_16(int(clampf(g.x, -PI, PI) * 10000.0))
+		b.put_16(int(clampf(g.y, -PI, PI) * 10000.0))
+	return b.data_array
+
+
+static func read_aircraft(bytes: PackedByteArray) -> Dictionary:
+	var b := StreamPeerBuffer.new()
+	b.data_array = bytes
+	if bytes.size() < 55:
+		return {}
+	var s := {}
+	s["pos"] = _rv3(b)
+	var q := Quaternion(b.get_float(), b.get_float(), b.get_float(), b.get_float())
+	s["rot"] = q.normalized() if q.length_squared() > 1e-6 else Quaternion.IDENTITY
+	s["vel"] = _rv3(b)
+	s["rpm"] = b.get_u8() / 255.0 * 1.25
+	s["collective"] = b.get_u8() / 255.0
+	s["cyclic"] = Vector2(b.get_u8() / 255.0 * 2.0 - 1.0, b.get_u8() / 255.0 * 2.0 - 1.0)
+	s["pedals"] = b.get_u8() / 255.0 * 2.0 - 1.0
+	s["flags"] = b.get_u8()
+	s["doors"] = b.get_u8()
+	s["gun_l"] = Vector2(b.get_16() / 10000.0, b.get_16() / 10000.0)
+	s["gun_r"] = Vector2(b.get_16() / 10000.0, b.get_16() / 10000.0)
+	return s
+
+
+# --- soldiers --------------------------------------------------------------------------------
+## Soldiers, 21 bytes each: id, team, role, state, pos, facing, flags, vehicle, seat and squad.
+## `list`: Dictionaries {id, team, role, state, pos, facing, crouched, moving, firing, wounded,
+## carried, replaced, vehicle (-1 none), seat, squad (the owning pilot's slot, -1 none)}.
+static func write_soldiers(list: Array) -> PackedByteArray:
+	var b := StreamPeerBuffer.new()
+	b.put_u16(list.size())
+	for d: Dictionary in list:
+		b.put_u16(d["id"])
+		b.put_u8((int(d["team"]) & 1) | (role_index(d["role"]) << 1))
+		b.put_u8(d["state"])
+		_v3(b, d["pos"])
+		b.put_u8(int(round(fposmod(float(d["facing"]), TAU) / TAU * 256.0)) % 256)
+		var f := int(d["crouched"]) | int(d["moving"]) << 1 | int(d["firing"]) << 2 | int(d["wounded"]) << 3 | int(d["carried"]) << 4 \
+			| int(d.get("replaced", false)) << 5
+		b.put_u8(f)
+		b.put_u8(int(d["vehicle"]) + 1)
+		b.put_u8(int(d["seat"]) + 1)
+		b.put_u8(int(d.get("squad", -1)) + 1)
+	return b.data_array
+
+
+static func read_soldiers(bytes: PackedByteArray) -> Array:
+	var b := StreamPeerBuffer.new()
+	b.data_array = bytes
+	var out := []
+	if bytes.size() < 2:
+		return out
+	var n := b.get_u16()
+	if bytes.size() < 2 + n * 21:
+		return out
+	for i in n:
+		var d := {}
+		d["id"] = b.get_u16()
+		var tr := b.get_u8()
+		d["team"] = tr & 1
+		d["role"] = ROLES[clampi(tr >> 1, 0, ROLES.size() - 1)]
+		d["state"] = b.get_u8()
+		d["pos"] = _rv3(b)
+		d["facing"] = b.get_u8() / 256.0 * TAU
+		var f := b.get_u8()
+		d["crouched"] = f & 1 != 0
+		d["moving"] = f & 2 != 0
+		d["firing"] = f & 4 != 0
+		d["wounded"] = f & 8 != 0
+		d["carried"] = f & 16 != 0
+		d["replaced"] = f & 32 != 0
+		d["vehicle"] = b.get_u8() - 1
+		d["seat"] = b.get_u8() - 1
+		d["squad"] = b.get_u8() - 1
+		out.append(d)
+	return out
+
+
+# --- vehicles --------------------------------------------------------------------------------
+## `list`: Dictionaries {id, team, kind, pos, heading, speed, destroyed}.
+static func write_vehicles(list: Array) -> PackedByteArray:
+	var b := StreamPeerBuffer.new()
+	b.put_u8(list.size())
+	for d: Dictionary in list:
+		b.put_u8(d["id"])
+		b.put_u8((int(d["team"]) & 1) | (maxi(KINDS.find(d["kind"]), 0) << 1) | (int(d["destroyed"]) << 4))
+		_v3(b, d["pos"])
+		b.put_float(d["heading"])
+		b.put_float(d["speed"])
+	return b.data_array
+
+
+static func read_vehicles(bytes: PackedByteArray) -> Array:
+	var b := StreamPeerBuffer.new()
+	b.data_array = bytes
+	var out := []
+	if bytes.size() < 1:
+		return out
+	var n := b.get_u8()
+	if bytes.size() < 1 + n * 22:
+		return out
+	for i in n:
+		var d := {}
+		d["id"] = b.get_u8()
+		var f := b.get_u8()
+		d["team"] = f & 1
+		d["kind"] = KINDS[clampi((f >> 1) & 7, 0, KINDS.size() - 1)]
+		d["destroyed"] = f & 16 != 0
+		d["pos"] = _rv3(b)
+		d["heading"] = b.get_float()
+		d["speed"] = b.get_float()
+		out.append(d)
+	return out
+
+
+# --- helpers ---------------------------------------------------------------------------------
+static func _v3(b: StreamPeerBuffer, v: Vector3) -> void:
+	b.put_float(v.x); b.put_float(v.y); b.put_float(v.z)
+
+
+static func _rv3(b: StreamPeerBuffer) -> Vector3:
+	return Vector3(b.get_float(), b.get_float(), b.get_float())
+
+
+static func _unit(x: float) -> int:
+	return clampi(int(round(clampf(x, 0.0, 1.0) * 255.0)), 0, 255)
+
+
+## A message from the network: an Array starting with a String type. Anything else is dropped.
+static func valid(msg: Variant) -> bool:
+	return msg is Array and not (msg as Array).is_empty() and (msg as Array)[0] is String

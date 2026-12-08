@@ -5,9 +5,12 @@ extends MenuCanvas
 
 signal retry
 signal to_menu
+signal replay
 
 var mission: Dictionary
 var data: Dictionary     # MissionLogic.debrief()
+## REPLAY is offered: watch the end of the mission again (back here afterwards).
+var can_replay := false
 
 
 func _ready() -> void:
@@ -17,6 +20,11 @@ func _ready() -> void:
 
 func _layout() -> void:
 	var by := size.y - 110.0
+	if can_replay:
+		buttons.append(["menu", "MISSIONS", Rect2(size.x * 0.5 - 400, by, 250, 70), false])
+		buttons.append(["replay", "REPLAY", Rect2(size.x * 0.5 - 125, by, 250, 70), false])
+		buttons.append(["retry", "RETRY", Rect2(size.x * 0.5 + 150, by, 250, 70), true])
+		return
 	buttons.append(["menu", "MISSIONS", Rect2(size.x * 0.5 - 290, by, 270, 70), false])
 	buttons.append(["retry", "RETRY", Rect2(size.x * 0.5 + 20, by, 270, 70), true])
 
@@ -26,6 +34,8 @@ func _on_pressed(id: String) -> void:
 		retry.emit()
 	elif id == "menu":
 		to_menu.emit()
+	elif id == "replay":
+		replay.emit()
 
 
 func _paint() -> void:

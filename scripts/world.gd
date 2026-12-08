@@ -5,11 +5,12 @@ extends Node3D
 
 var terrain: Terrain
 var settlements: Settlements
+var weather: Weather
 
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
-	_environment()
+	var env := _environment()
 	terrain = Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.build()
@@ -29,12 +30,22 @@ func _ready() -> void:
 	add_child(veg)
 	veg.build(terrain, MapLayout.clearings(), settlements.fields)
 	_helipad()
+	# wind, sky, fog, cloud and dust (co-op: the host's weather)
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(Weather.choose(), env, get_node("Sun") as DirectionalLight3D, terrain, ground_height)
 	print("World built in %d ms (terrain %d, meshes %d, rest %d): %d trees, %d bushes, %d rocks, %d obstacles" % [
 		Time.get_ticks_msec() - t0, t1 - t0, t2 - t1, Time.get_ticks_msec() - t2,
 		veg.tree_count, veg.bush_count, veg.rock_count, settlements.obstacles.size()])
 
+	var coop := NetSession.session().active and NetSession.session().in_game
 	var heli := Helicopter.new()
 	heli.name = "BlackHawk"
+	if coop:
+		# co-op: our own pad, and the helicopter we picked in the lobby
+		heli.spawn = NetSession.session().spawn_point(NetSession.session().my_slot())
+		heli.def = AircraftDef.by_id(str(NetSession.session().players.get(NetSession.session().my_id(), {}).get("aircraft", GameSettings.aircraft())))
 	add_child(heli)
 	heli.fm.ground_height = ground_height
 
@@ -70,6 +81,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.gun_controls = gun_controls
 	cam.setup(heli, controls)
+	weather.attach(heli, cam, layer)
 
 	# the squad in the cabin and the enemy position they get dropped against
 	var battle := Battlefield.new()
@@ -77,15 +89,28 @@ func _ready() -> void:
 	battle.sites = MapLayout.SITES.duplicate(true)
 	battle.world_obstacles = settlements.obstacles
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
+	battle.mirror = coop and not NetSession.session().is_host   # co-op: the host's game runs the battle
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
+	if heli.rockets:
+		heli.rockets.ground_height = ground_height
+		heli.rockets.blast = battle.blast_at
 
 	# enemies shoot back at the aircraft; where they hit decides the damage
-	var air_defense := AirDefense.new()
-	air_defense.name = "AirDefense"
-	add_child(air_defense)
-	air_defense.setup(heli, battle)
+	var air_defense: AirDefense = null
+	if not battle.mirror:
+		air_defense = AirDefense.new()
+		air_defense.name = "AirDefense"
+		add_child(air_defense)
+		air_defense.setup(heli, battle)
+		air_defense.weather = weather
+
+	# the ground crew at the base: repair, fuel, ammunition and replacements for the squad
+	var fob := FobService.new()
+	fob.name = "FobService"
+	add_child(fob)
+	fob.setup(heli, battle, controls)
 
 	# sound: listens to the aircraft and the battle, nothing calls into it
 	var audio := GameAudio.new()
@@ -98,14 +123,27 @@ func _ready() -> void:
 	layer.move_child(dmg_hud, 0)              # under the buttons
 	heli.damage_event.connect(func(e: Dictionary) -> void:
 		if e["type"] == "passenger_hit":
-			_hit_passenger(battle, heli))
+			battle.hit_passenger())     # one of the troops riding in the cabin (co-op: the host's game)
 	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
+
+	# replay: records the last minute of flight; REPLAY plays it back from outside
+	var replay := ReplayDirector.new()
+	add_child(replay)
+	replay.setup(self, heli, controls, layer)
 
 	# missions: objectives, the beacon, the debrief (free flight: just the pause button)
 	var director := MissionDirector.new()
 	director.name = "Mission"
+	director.replay = replay
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
+
+	# co-op: the other players' aircraft, and the battle shared between everyone
+	if coop:
+		var net := CoopWorld.new()
+		net.name = "Coop"
+		add_child(net)
+		net.setup(self, heli, battle, bullets, air_defense, audio, controls)
 
 
 ## What the helicopter (and its rounds) stand on: the ground, flat roofs, or the river's surface.
@@ -114,22 +152,7 @@ func ground_height(p: Vector3) -> float:
 	return maxf(h, settlements.roof_height(p.x, p.z))
 
 
-## A round through the cabin hits one of the troops riding in it.
-func _hit_passenger(battle: Battlefield, heli: Helicopter) -> void:
-	var riding := []
-	for s in battle.soldiers:
-		if s.team == SoldierBrain.FRIENDLY and s.state == SoldierBrain.State.RIDING:
-			riding.append(s)
-	if riding.is_empty():
-		return
-	var s: SoldierBrain = riding[randi() % riding.size()]
-	s.on_shot_at(heli.global_position, true, randf_range(40.0, 80.0))
-	if not s.alive():
-		s.pos = Vector3(heli.global_position.x, terrain.height(heli.global_position.x, heli.global_position.z), heli.global_position.z)   # falls out
-		heli.controls.show_message("%s HIT IN THE CABIN" % s.callsign.to_upper(), 2.0)
-
-
-func _environment() -> void:
+func _environment() -> Environment:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var mat := ProceduralSkyMaterial.new()
@@ -189,6 +212,7 @@ func _environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
+	return env
 
 
 ## The main helipad at the origin (the aid station).

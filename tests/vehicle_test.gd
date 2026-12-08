@@ -17,6 +17,7 @@ func _initialize() -> void:
 	world.add_child(heli)
 	battle = Battlefield.new()
 	battle.enemy_position = Vector3(3000, 0, 3000)     # the default objective is out of the way
+	battle.safe_radius = 0.0                           # Testville is 800 m from the pad
 	battle.sites = [
 		{"name": "Testville", "center": Vector2(0, -800), "kind": "outpost", "technical": true,
 			"roles": ["rifleman", "machine_gunner", "rifleman", "rifleman"]},

@@ -45,6 +45,14 @@ static func configure_battle(b: Battlefield) -> void:
 	b.friendly_groups = m.get("friendly_groups", []).duplicate(true)
 
 
+## Set by the world: REPLAY on the pause menu and the debrief.
+var replay: ReplayDirector
+
+
+func _replaying() -> bool:
+	return replay != null and replay.playing
+
+
 func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui_layer: CanvasLayer) -> void:
 	heli = h
 	battle = b
@@ -133,18 +141,29 @@ func _show_debrief() -> void:
 	_debrief = DebriefScreen.new()
 	_debrief.mission = mission
 	_debrief.data = logic.debrief(self)
+	_debrief.can_replay = replay != null and replay.available()
 	_panel.get_parent().add_child(_debrief)
+	_debrief.replay.connect(func() -> void:
+		if replay:
+			replay.start())
 	_debrief.retry.connect(_retry)
 	_debrief.to_menu.connect(_to_menu)
 	get_tree().paused = true
 
 
 func _open_pause() -> void:
-	if _debrief or get_tree().paused:
+	if _debrief or get_tree().paused or _replaying():
+		return
+	if NetSession.session().active:
+		_open_coop_menu()
 		return
 	var p := PauseMenu.new()
 	p.in_mission = logic != null and logic.result == MissionLogic.Result.RUNNING
+	p.can_replay = replay != null and replay.available()
 	_panel.get_parent().add_child(p)
+	p.replay.connect(func() -> void:
+		if replay:
+			replay.start())
 	get_tree().paused = true
 	p.resume.connect(func() -> void:
 		get_tree().paused = false
@@ -155,6 +174,21 @@ func _open_pause() -> void:
 		p.queue_free()
 		logic.abort()
 		_show_debrief())
+
+
+## Co-op: the others keep flying, so nothing pauses; the menu only offers to leave.
+func _open_coop_menu() -> void:
+	if _panel.get_parent().has_node("CoopPause"):
+		return
+	var p := PauseMenu.new()
+	p.name = "CoopPause"
+	p.coop = true
+	_panel.get_parent().add_child(p)
+	p.resume.connect(p.queue_free)
+	p.to_menu.connect(func() -> void:
+		NetSession.session().leave()
+		TitleScreen.start_at_menu = true
+		get_tree().change_scene_to_file(TitleScreen.SCENE))
 
 
 func _retry() -> void:
@@ -171,6 +205,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k and k.pressed and not k.echo and k.physical_keycode == KEY_ESCAPE and not get_tree().paused:
 		_open_pause()
+
+
+## Android's back button / gesture pauses the game (the app no longer quits on back).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not get_tree().paused and not _replaying():
+		if NetSession.session().active and _panel.get_parent().has_node("CoopPause"):
+			_panel.get_parent().get_node("CoopPause").queue_free()
+		else:
+			_open_pause()
 
 
 # --- what MissionLogic asks about the world -------------------------------------------------

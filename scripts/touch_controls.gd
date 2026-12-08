@@ -5,18 +5,25 @@ extends Control
 ##
 ## Top right: CAMERA (cycles views), GUNNER (pilot -> left gun -> right gun) and MENU, which
 ## opens the helicopter functions panel down the right side (engine, doors, troop drop, lights,
-## assist, tilt, reset). Drag anywhere else to look around.
+## assist, tilt, replay, reset, and FIRE EXT on aircraft with engine fire bottles). During an engine fire
+## MENU and FIRE EXT flash red (ENGINE on the Huey, which can only shut down). Drag anywhere else
+## to look around.
 ## Throttle slider (far left): collective. Put your thumb anywhere on it; it stays where you leave it.
 ## Pedal bar (bottom left): slide left or right to yaw; springs back to centre.
 ## Cyclic: tilt the phone (TILT on). Turning TILT on takes the way you are holding the phone
 ## right then as centre. A square indicator bottom right shows the tilt. Only when tilt is off,
 ## or the phone has no motion sensor, does a cyclic thumbstick appear there instead.
 ## At a door gun, a round AIM stick takes that place (with the round FIRE button above it).
+## Rocket pods (Huey, Mi-8): a round red ROCKETS fire button just left of the tilt indicator,
+## under the right thumb, flying only (not at a door gun, hidden while the menu is open). Hold
+## it to ripple pairs, tap for one pair.
 ## TILT SETUP in the menu opens a panel for sensitivity, dead zone, inverting, gyro steering and
 ## vibration; the choices are saved on the phone. Close to the ground a hover box shows the drift
 ## and the radar altitude.
 
 signal action(id: String)
+## TILT SETUP was closed with DONE (the settings are saved by then).
+signal setup_closed
 
 ## The always-visible buttons, top right, left to right.
 const TOP_BUTTONS := [
@@ -32,12 +39,15 @@ const MENU_ITEMS := [
 	["door_cockpit_r", "COCKPIT R"],
 	["door_cabin_l", "CABIN L"],
 	["door_cabin_r", "CABIN R"],
+	["door_rear", "REAR DOORS"],
 	["doors_all", "ALL DOORS"],
 	["drop", "DROP TROOPS"],
+	["fire_ext", "FIRE EXT"],
 	["hover", "AUTO HOVER"],
 	["assist", "ASSIST"],
 	["tilt", "TILT"],
 	["tilt_setup", "TILT SETUP"],
+	["replay", "REPLAY"],
 	["reset", "RESET"],
 ]
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
@@ -76,6 +86,8 @@ var _gyro_err := [0.002, 0.0]    # running error for gyro sign +1 / -1 (Godot fl
 ## Phone vibration on touchdowns, gunfire, hits (read by Haptics).
 var haptics_enabled := true
 var calib_open := false
+## Only the tilt setup panel, for the main menu: no flight controls drawn or touchable.
+var setup_only := false
 ## Close to the ground (set by the helicopter, empty to hide): alt_ft, drift (Vector2 m/s,
 ## x right, y forward), vs_fpm, hover (auto hover on).
 var landing_aid := {}
@@ -87,12 +99,22 @@ var crash_dialog := {}
 var gunner_mode := false
 var aim_stick := Vector2.ZERO     # x right, y up, -1..1
 
+## Rocket fire button (set by the helicopter): shown when the aircraft has pods.
+var rockets_fitted := false
+var rockets_left := 0
+## True while a finger holds the rocket fire button (the helicopter fires pairs while it is).
+var rocket_trigger := false
+var _rocket_touch := -1
+
 ## Which buttons show as lit: id -> bool. Set by the helicopter.
 var lit := {}
 ## Button labels that change with state, id -> text (CAMERA: CHASE, GUNNER: LEFT...).
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 var hidden_buttons := {}
+## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
+var alert := {}
+var _blink := 0.0
 var menu_open := false
 ## Lines of HUD text shown along the bottom centre. Set by the helicopter.
 var hud_lines: PackedStringArray = []
@@ -156,13 +178,30 @@ func _update_tilt(delta: float) -> void:
 		_tilt_calibrate = false
 		# the axis carrying less gravity while held normally is the one across the screen
 		_roll_axis = 0 if absf(g.x) <= absf(g.y) else 1
-	# Pitch from how much gravity goes into the screen: tipping the top away lays the phone
-	# flatter whatever the platform's sign conventions are. Roll from the across-screen axis.
-	var pitch := asin(clampf(absf(g.z), 0.0, 1.0)) - asin(clampf(absf(_tilt_ref.z), 0.0, 1.0))
+		if maxf(absf(g.x), absf(g.y)) < 0.3:
+			_roll_axis = 0    # held nearly flat: no telling, so x (Godot turns the axes to the screen)
+	# Pitch: the signed angle of gravity in the plane of the screen's up axis and the screen
+	# normal, so tipping either way from the centre gives opposite signs, even when the phone
+	# is held near upright. +pitch = top tipped away = the screen turns to face more upward.
+	# Godot hands us real gravity (it flips Android's reading), so the screen faces up when
+	# z < 0, always. This used to be re-learned from the sensor, which flipped the moment the
+	# screen tipped past vertical toward you: from then on pulling back read as pushing, so
+	# both ways pitched the same way.
+	var u := 1 - _roll_axis
+	var down := _ref_down_sign(u)
+	var pitch := wrapf(atan2(-g.z, g[u] * down) - atan2(-_tilt_ref.z, _tilt_ref[u] * down), -PI, PI)
 	var roll := asin(clampf(g[_roll_axis], -1.0, 1.0)) - asin(clampf(_tilt_ref[_roll_axis], -1.0, 1.0))
 	var want := Vector2(_shape(roll) * tilt_roll_sign, _shape(pitch) * tilt_pitch_sign)
 	# with the gyro the reading is already clean, so less smoothing (less lag)
 	tilt = tilt.lerp(want, 1.0 - exp(-delta * (30.0 if gyro_available and gyro_enabled else 12.0)))
+
+
+## Which way gravity ran along the screen's up axis when centred: -1 when the top of the
+## screen was up. Held nearly flat that reading is noise, so trust the usual way up then.
+func _ref_down_sign(u: int) -> float:
+	if absf(_tilt_ref[u]) < 0.15:
+		return -1.0
+	return signf(_tilt_ref[u])
 
 
 ## Complementary filter: turn the last estimate of "down" by the gyro's rotation (instant), then
@@ -230,6 +269,7 @@ func open_calibration(on: bool) -> void:
 	z_index = 10 if on else 0    # over the squad and gunner text while the panel is open
 	if not on:
 		save_settings()
+		setup_closed.emit()
 
 
 func _calib_action(id: String) -> void:
@@ -241,7 +281,10 @@ func _calib_action(id: String) -> void:
 		"cal_inv_pitch": tilt_pitch_sign = -tilt_pitch_sign
 		"cal_inv_roll": tilt_roll_sign = -tilt_roll_sign
 		"cal_gyro": gyro_enabled = not gyro_enabled
-		"cal_haptics": haptics_enabled = not haptics_enabled
+		"cal_haptics":
+			haptics_enabled = not haptics_enabled
+			if haptics_enabled:
+				Haptics.buzz(250, 1.0)
 		"cal_centre":
 			if not tilt_enabled:
 				set_tilt(true)
@@ -266,6 +309,7 @@ func show_message(text: String, seconds: float = 3.0) -> void:
 
 
 func _process(delta: float) -> void:
+	_blink = fmod(_blink + delta, 0.8)
 	_update_tilt(delta)
 	# a Control under a CanvasLayer has no parent Control to size it, so fill the screen here
 	var vs := get_viewport_rect().size
@@ -301,6 +345,17 @@ func _pedal_half() -> float:
 func _right_center() -> Vector2:
 	return Vector2(size.x * 0.87, size.y * 0.70)
 
+## The round rocket fire button: left of the tilt indicator (or cyclic stick), right thumb.
+func rocket_center() -> Vector2:
+	return Vector2(size.x * 0.87 - _stick_radius() - rocket_radius() - size.x * 0.035, size.y * 0.74)
+
+func rocket_radius() -> float:
+	return size.y * 0.095
+
+func rocket_button_shown() -> bool:
+	return rockets_fitted and not gunner_mode and not menu_open and not calib_open \
+		and crash_dialog.is_empty() and not setup_only
+
 func _button_h() -> float:
 	return clampf(size.y * 0.075, 40.0, 60.0)
 
@@ -322,13 +377,17 @@ func _buttons() -> Array:
 		x += w + gap
 	if not crash_dialog.is_empty():
 		var cr := crash_rect()
-		var bw := 200.0
 		var by := cr.end.y - h - 14.0
+		var row := [["crash_ok", "OK, RESTART"]]
 		if crash_dialog.get("continue", false):
-			out.append(["crash_ok", "OK, RESTART", Rect2(cr.get_center().x - bw - 8.0, by, bw, h)])
-			out.append(["crash_continue", "KEEP FLYING", Rect2(cr.get_center().x + 8.0, by, bw, h)])
-		else:
-			out.append(["crash_ok", "OK, RESTART", Rect2(cr.get_center().x - bw * 0.5, by, bw, h)])
+			row.append(["crash_continue", "KEEP FLYING"])
+		if not hidden_buttons.has("replay"):
+			row.append(["crash_replay", "REPLAY"])
+		var bgap := 12.0
+		var bw := minf(200.0, (cr.size.x - 28.0 - bgap * (row.size() - 1)) / row.size())
+		var bx := cr.get_center().x - (bw * row.size() + bgap * (row.size() - 1)) * 0.5
+		for i in row.size():
+			out.append([row[i][0], row[i][1], Rect2(bx + i * (bw + bgap), by, bw, h)])
 	if menu_open:
 		var items := []
 		for it in MENU_ITEMS:
@@ -414,6 +473,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _touch_down(index: int, p: Vector2) -> void:
+	if setup_only and not calib_open:
+		return
 	for b in _buttons():
 		if (b[2] as Rect2).grow(5.0).has_point(p):
 			_pressed_button[index] = b[0]
@@ -430,6 +491,11 @@ func _touch_down(index: int, p: Vector2) -> void:
 		return    # the panel takes the whole screen's attention
 	if menu_open and menu_rect().has_point(p):
 		return    # a gap inside the panel
+	if _rocket_touch == -1 and rocket_button_shown() and p.distance_to(rocket_center()) < rocket_radius() * 1.15:
+		_rocket_touch = index
+		rocket_trigger = true
+		action.emit("rockets")     # one pair at once, even on a quick tap
+		return
 	var r := _stick_radius()
 	if _slider_touch == -1 and _slider_rect().grow_individual(30, 20, 40, 20).has_point(p):
 		_slider_touch = index
@@ -468,7 +534,10 @@ func _touch_move(index: int, p: Vector2) -> void:
 
 
 func _touch_up(index: int) -> void:
-	if index == _slider_touch:
+	if index == _rocket_touch:
+		_rocket_touch = -1
+		rocket_trigger = false
+	elif index == _slider_touch:
 		_slider_touch = -1
 	elif index == _pedal_touch:
 		_pedal_touch = -1
@@ -493,6 +562,12 @@ func is_looking() -> bool:
 
 # --- drawing -----------------------------------------------------------------------------
 func _draw() -> void:
+	if setup_only:
+		if calib_open:
+			_draw_calib_panel()
+			_draw_buttons()
+			_draw_message()
+		return
 	var r := _stick_radius()
 	var ring := Color(1, 1, 1, 0.35)
 	var fill := Color(0, 0, 0, 0.25)
@@ -542,6 +617,12 @@ func _draw() -> void:
 		draw_rect(Rect2(tp - Vector2(9, 9), Vector2(18, 18)), knob, true)
 		_text(box.position + Vector2(0, box.size.y + 22), "TILT", 16)
 
+	if rocket_button_shown():
+		_draw_rocket_button()
+	elif _rocket_touch != -1:
+		_rocket_touch = -1          # hidden under a finger (menu, gunner): stop firing
+		rocket_trigger = false
+
 	if not landing_aid.is_empty() and not calib_open:
 		_draw_landing_aid()
 
@@ -563,11 +644,26 @@ func _draw() -> void:
 		_text(Vector2(cr.get_center().x - tw2 * 0.5, cr.position.y + 110.0), hint, 15, Color(1, 1, 1, 0.75))
 	if calib_open:
 		_draw_calib_panel()
+	_draw_buttons()
+
+	# HUD text
+	var y := size.y - 18.0 - 22.0 * (hud_lines.size() - 1)
+	for line in hud_lines:
+		var w := _font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		_text(Vector2((size.x - w) * 0.5, y), line, 18)
+		y += 22.0
+	_draw_message()
+
+
+func _draw_buttons() -> void:
 	for b in _buttons():
 		var id: String = b[0]
 		var on: bool = menu_open if id == "menu" else (_calib_lit(id) if id.begins_with("cal_") else lit.get(id, false))
 		var held := _pressed_button.values().has(id)
 		var bg := Color(0.95, 0.65, 0.15, 0.85) if on else Color(0.1, 0.12, 0.1, 0.6)
+		if alert.get(id, false):
+			on = false
+			bg = Color(0.85, 0.08, 0.05, 0.95 if _blink < 0.5 else 0.5)
 		if held:
 			bg = bg.lightened(0.25)
 		var rect: Rect2 = b[2]
@@ -579,12 +675,22 @@ func _draw() -> void:
 		_text(rect.position + Vector2((rect.size.x - tw) * 0.5, rect.size.y * 0.5 + fs * 0.35), label, fs,
 			Color.BLACK if on else Color.WHITE)
 
-	# HUD text
-	var y := size.y - 18.0 - 22.0 * (hud_lines.size() - 1)
-	for line in hud_lines:
-		var w := _font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		_text(Vector2((size.x - w) * 0.5, y), line, 18)
-		y += 22.0
+
+func _draw_rocket_button() -> void:
+	var c := rocket_center()
+	var rr := rocket_radius()
+	var held := _rocket_touch != -1
+	draw_circle(c, rr, Color(0.85, 0.15, 0.1, 0.75 if held else 0.45))
+	draw_arc(c, rr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+	var label := "ROCKETS" if rockets_left > 0 else "EMPTY"
+	var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	_text(c + Vector2(-tw * 0.5, 2.0), label, 18)
+	var n := str(rockets_left)
+	var nw := _font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	_text(c + Vector2(-nw * 0.5, 22.0), n, 16, Color(1, 0.85, 0.3) if rockets_left == 0 else Color.WHITE)
+
+
+func _draw_message() -> void:
 	if message != "" and crash_dialog.is_empty():
 		var w2 := _font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		_text(Vector2((size.x - w2) * 0.5, size.y * 0.3), message, 28, Color(1, 0.85, 0.3))

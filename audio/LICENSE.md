@@ -21,6 +21,19 @@ covers the program, not the speech it outputs, so the lines are CC0 too.
 | hit_metal_0..2, bullet_crack | Rounds hitting the airframe, rounds passing close | synthesised | CC0 |
 | caution_chime, warning_loop, hit_alarm | Cockpit caution and warning tones | synthesised | CC0 |
 | radio_* | Squad and crew radio calls | espeak-ng + radio filter | CC0 |
+| rotor_loop, turbine_loop, turbine_start, minigun_* (v2) | Remade by tools/audio/make_bh_sounds.py | synthesised | CC0 |
+| bh_tailrotor_loop, bh_turbine_stop, bh_cabin_loop, bh_door_open, bh_door_close | Black Hawk tail rotor, shutdown, cabin, sliding door | synthesised | CC0 |
+| mi8_rotor_loop, mi8_tailrotor_loop, mi8_turbine_loop, mi8_turbine_start, mi8_turbine_stop, mi8_cabin_loop | Mi-8 rotor (15 Hz loop), tail rotor, TV3-117 engines, cabin | synthesised (make_mi8_sounds.py) | CC0 |
+| dshk_shot_0..1, dshk_burst_loop | DShK 12.7 mm single shots and 600 rpm loop | synthesised | CC0 |
+| s5_rocket_0..1 | S-5 rocket leaving a UB-32 pod | synthesised | CC0 |
+| mi8_door_open, mi8_door_close, cockpit_switch | Mi-8 sliding door, cockpit switch click | synthesised | CC0 |
 
 To swap in real recordings later, drop an .ogg with the same name in this folder (and add a row
 here with its source and licence). GameAudio picks up whatever is in the folder by name.
+| uh1b_rotor_loop, uh1b_rotor_slap_loop | UH-1B two-blade rotor (11 Hz, 2 s loops), normal and blade slap | synthesised by tools/audio/make_uh1b_sounds.py | CC0 |
+| uh1b_tailrotor_loop, uh1b_turbine_loop, uh1b_cabin_loop | Huey tail rotor, T53 whine, open-door cabin | synthesised | CC0 |
+| uh1b_startup, uh1b_shutdown | Huey start-up and shutdown with rotor run-up/run-down | synthesised | CC0 |
+| m60_shot_0..1, m60_burst_loop | M60D 7.62 mm door gun | synthesised | CC0 |
+| ffar_rocket_0..1 | 2.75 in FFAR from the XM-3 | synthesised | CC0 |
+| uh1b_door_open/close, uh1b_pilotdoor_open/close | Sliding cabin door, hinged cockpit door | synthesised | CC0 |
+| fire_bottle | Engine fire bottle discharge (squib pop + halon rush) | synthesised (make_sounds.py fire_bottle) | CC0 |

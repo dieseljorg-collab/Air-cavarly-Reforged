@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## Mission keys:
 ##   id, name, kind (shown in the menu), briefing (text), squad (troops aboard at the start),
-##   default_enemies (man the training position north of the pad), sites (names of the
+##   default_enemies (man the firing position 1.1 km north of the base), sites (names of the
 ##   MapLayout.SITES that have fighters; all of them if missing), friendly_groups (teams on the
 ##   ground waiting for pickup, see Battlefield.friendly_groups), par_time (seconds, for the
 ##   time bonus), objectives.
@@ -44,7 +44,7 @@ static func all() -> Array:
 	return [
 		{
 			"id": "first_light", "name": "Operation First Light", "kind": "Air assault",
-			"briefing": "Insurgents have taken over Qalat, 1 km east-northeast of the base. Fly the squad to LZ FALCON, west of the village, and put them down: land or fast-rope. Support them from the door guns while they clear the compounds, then bring everyone home.",
+			"briefing": "Insurgents have taken over Qalat, 1.2 km east of the base. Fly the squad to LZ FALCON, west of the village, and put them down: land or fast-rope. Support them from the door guns while they clear the compounds, then bring everyone home.",
 			"squad": 8, "default_enemies": false, "par_time": 600.0,
 			"objectives": [
 				{"type": "insert", "text": "Insert the squad at LZ FALCON", "at": lz("LZ FALCON"), "radius": 90.0, "count": 6},

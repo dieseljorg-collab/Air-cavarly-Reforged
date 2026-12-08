@@ -3,10 +3,15 @@ config_version=5
 
 [application]
 
-config/name="Air Cavalry Reforged"
+config/name="Aerial Assault"
 config/description="Flyable Black Hawk with touch controls for every animation."
-run/main_scene="res://scenes/menu.tscn"
+run/main_scene="res://scenes/title.tscn"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.5", "Mobile")
+boot_splash/bg_color=Color(0.113725, 0.133333, 0.156863, 1)
+boot_splash/image="res://assets/ui/splash.png"
+boot_splash/fullsize=false
+config/icon="res://assets/ui/icon.png"
 
 [display]
 
@@ -29,3 +34,7 @@ sensors/enable_gyroscope=true
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
+
+[autoload]
+
+Net="*res://scripts/net/net_session.gd"

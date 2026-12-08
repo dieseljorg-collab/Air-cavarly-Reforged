@@ -11,6 +11,10 @@ var damage: HeliDamageModel
 var _smoke := {}          # zone id -> CPUParticles3D
 var _fire := {}
 var _sparks: CPUParticles3D
+## The replay sets these (bit i = damage.zones[i] smoking / burning); -1 = read the damage model.
+var forced_smoke := -1
+var forced_fire := -1
+var _index := {}          # zone id -> index in damage.zones
 
 
 func _init(d: HeliDamageModel) -> void:
@@ -19,6 +23,8 @@ func _init(d: HeliDamageModel) -> void:
 
 
 func _ready() -> void:
+	for i in damage.zones.size():
+		_index[damage.zones[i].id] = i
 	for z in damage.zones:
 		if z.part_of != "" or not SMOKERS.has(z.system):
 			continue
@@ -92,7 +98,26 @@ func spark(at: Vector3) -> void:
 	_sparks.restart()
 
 
+## Which zones smoke and burn right now, as bits (for the replay's recording).
+static func zone_bits(d: HeliDamageModel) -> Vector2i:
+	var smoke := 0
+	var fire := 0
+	for i in mini(d.zones.size(), 31):
+		var z: HeliDamageModel.Zone = d.zones[i]
+		if z.on_fire:
+			fire |= 1 << i
+		if z.status() >= HeliDamageModel.Status.CRITICAL or z.on_fire:
+			smoke |= 1 << i
+	return Vector2i(smoke, fire)
+
+
 func _process(_dt: float) -> void:
+	if forced_smoke >= 0:
+		for id: String in _smoke:
+			(_smoke[id] as CPUParticles3D).emitting = forced_smoke & (1 << int(_index[id])) != 0
+		for id: String in _fire:
+			(_fire[id] as CPUParticles3D).emitting = forced_fire & (1 << int(_index[id])) != 0
+		return
 	for id: String in _smoke:
 		var z := damage.zone(id)
 		(_smoke[id] as CPUParticles3D).emitting = z.status() >= HeliDamageModel.Status.CRITICAL or z.on_fire

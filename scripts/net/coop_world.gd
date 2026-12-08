@@ -1,0 +1,503 @@
+class_name CoopWorld
+extends Node
+## Co-op in the game world: everyone flies their own helicopter; the host's game runs the battle.
+##
+## Each player's game flies its own aircraft (so it answers the controls with no network delay)
+## and sends its state 20 times a second. The others draw it as a remote Helicopter, played back
+## a little in the past through a SnapshotBuffer so it moves smoothly.
+##
+## The host's game is the only one that runs the soldiers, vehicles and enemy fire. It sends a
+## battle snapshot 10 times a second (changed soldiers, every vehicle, enemies left per site) and
+## the events in between (shots, tracers, blasts, radio calls). Clients run a mirror Battlefield
+## that only draws and plays these.
+##
+## Weapons: every game fires its own door-gun rounds and rockets for real on its screen and sends
+## them on. The host fires a copy of each in its world, and those copies do the damage. Enemy
+## rounds aimed at another player's aircraft are traced on the host and sent to that player,
+## whose own damage model works out what they hit.
+
+const SEND_HZ := 20.0
+const WORLD_HZ := 10.0
+const FULL_EVERY := 20               # world snapshots between full ones (the rest: only changes)
+const MAX_FIRE_PER_MSG := 64
+const FIRE_TRUST_RADIUS := 40.0      # a round must start this close to the shooter's aircraft
+
+var world: Node3D
+var heli: Helicopter
+var battle: Battlefield
+var bullets: Bullets                 # our door-gun rounds
+var remote_bullets: Bullets          # the other players' rounds (on the host they do damage)
+var air_defense: AirDefense
+var audio: GameAudio
+var controls: TouchControls
+
+var puppets := {}                    # peer id -> Helicopter (remote)
+var buffers := {}                    # peer id -> SnapshotBuffer
+var _send_t := 0.0
+var _world_t := 0.0
+var _world_tick := 0
+var _fire_out := PackedVector3Array()   # at, dir, carrier vel per round
+var _fire_tracer := PackedByteArray()
+var _rockets_out := false
+var _events: Array = []              # host: unreliable events for the clients
+var _events_rel: Array = []          # host: reliable ones
+var _sent_sig := {}                  # host: soldier id -> what we last sent
+var _blast_origin := 0               # host: whose rocket made the blast being applied
+var _hud_t := 0.0
+var _seen_rounds: EnemyRounds        # client: the host's enemy tracer rounds, drawn here
+
+
+func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad: AirDefense, au: GameAudio, c: TouchControls) -> void:
+	world = w
+	heli = h
+	battle = b
+	bullets = local_bullets
+	air_defense = ad
+	audio = au
+	controls = c
+
+	remote_bullets = Bullets.new()
+	remote_bullets.name = "RemoteBullets"
+	remote_bullets.ground_height = Callable(world, "ground_height")
+	remote_bullets.hit_test = func(a: Vector3, to: Vector3) -> bool:
+		# the round came from back along its path (another player's door gun)
+		var back := a - (to - a).normalized() * 150.0 if a.distance_squared_to(to) > 1e-6 else a
+		return battle.bullet_step(a, to, back)
+	world.add_child(remote_bullets)
+
+	bullets.fired.connect(_on_local_round)
+	heli.rockets.fired.connect(func(_at: Vector3) -> void: _rockets_out = true)
+	if battle.mirror:
+		heli.rockets.blast = battle.blast_at       # our rockets' fireballs; the host does the damage
+		battle.mirror_aircraft = _heli_of_slot
+		battle.mirror_slot = NetSession.session().my_slot()
+		# our squad lives in the host's game: DROP / PICK UP, the FOB and cabin hits go there
+		battle.order_requested.connect(func(what: String) -> void:
+			NetSession.session().send(1, [NetProto.ORDER, what]))
+		battle.replenish_requested.connect(func(base: Vector3, radius: float) -> void:
+			NetSession.session().send(1, [NetProto.REPLENISH, base, radius]))
+		battle.passenger_hit_requested.connect(func() -> void:
+			NetSession.session().send(1, [NetProto.PAX_HIT]))
+	else:
+		battle.shot.connect(func(at: Vector3, role: String, team: int) -> void:
+			_events.append([NetProto.E_SHOT, at, NetProto.role_index(role), team]))
+		battle.rocket.connect(func(at: Vector3, team: int) -> void:
+			_events.append([NetProto.E_ROCKET, at, team]))
+		battle.tracer.connect(func(from: Vector3, to: Vector3, round_id: String) -> void:
+			_events.append([NetProto.E_TRACER, from, to, Ballistics.index_of(round_id)]))
+		if air_defense:
+			air_defense.rounds.fired.connect(func(from: Vector3, vel: Vector3, round_id: String) -> void:
+				_events.append([NetProto.E_ROUND, from, vel, Ballistics.index_of(round_id)]))
+		battle.blast.connect(func(at: Vector3) -> void:
+			_events_rel.append([NetProto.E_BLAST, at, _blast_origin]))
+		battle.announced.connect(func(text: String) -> void:
+			_events_rel.append([NetProto.E_SAID, text]))
+		# each pilot hears about their own squad only
+		battle.squad_said.connect(func(peer: int, text: String, seconds: float) -> void:
+			NetSession.session().send(peer, [NetProto.SAY, text, seconds]))
+		battle.aid_stations.clear()
+		for p: Vector3 in NetSession.SPAWNS:
+			battle.aid_stations.append(p)
+		if air_defense:
+			air_defense.targets = [heli]
+
+	NetSession.session().message.connect(_on_message)
+	NetSession.session().players_changed.connect(_sync_players)
+	_sync_players()
+	var others := NetSession.session().players.size() - 1
+	controls.show_message("CO-OP: %s, %d other pilot%s" % [_my_name(), others, "" if others == 1 else "s"], 4.0)
+
+
+func _exit_tree() -> void:
+	if NetSession.session().message.is_connected(_on_message):
+		NetSession.session().message.disconnect(_on_message)
+	if NetSession.session().players_changed.is_connected(_sync_players):
+		NetSession.session().players_changed.disconnect(_sync_players)
+
+
+func _my_name() -> String:
+	return str(NetSession.session().players.get(NetSession.session().my_id(), {}).get("name", "PILOT"))
+
+
+# --- players come and go -------------------------------------------------------------------------
+func _sync_players() -> void:
+	if not NetSession.session().active:
+		return
+	for id in NetSession.session().players:
+		if id != NetSession.session().my_id() and not puppets.has(id):
+			_add_puppet(id, NetSession.session().players[id])
+	for id in puppets.keys():
+		if not NetSession.session().players.has(id):
+			_remove_puppet(id)
+
+
+func _add_puppet(id: int, info: Dictionary) -> void:
+	var h := Helicopter.new()
+	h.remote = true
+	h.def = AircraftDef.by_id(str(info.get("aircraft", AircraftDef.DEFAULT)))
+	h.spawn = NetSession.session().spawn_point(int(info.get("slot", 1)))
+	h.name = "Pilot_%d" % id
+	h.visible = false                # until its first state arrives
+	world.add_child(h)
+	h.set_meta("slot", int(info.get("slot", 1)))
+	h.fm.ground_height = Callable(world, "ground_height")
+	h.rockets.ground_height = Callable(world, "ground_height")
+	if battle.mirror:
+		h.rockets.blast = Callable()    # the host sends the blast
+	else:
+		h.rockets.blast = func(at: Vector3, r: float, dmg: float, from: Vector3) -> void:
+			_blast_origin = id
+			battle.blast_at(at, r, dmg, from)
+			_blast_origin = 0
+		battle.other_aircraft.append(h)
+		if air_defense:
+			air_defense.targets.append(h)
+		# their own squad, riding in their cabin; the doors open on their screen when it gets out
+		h.cabin_doors_requested.connect(func(open: bool) -> void:
+			NetSession.session().send(id, [NetProto.DOORS, open]))
+		battle.add_squad(int(info.get("slot", 1)), h, id)
+		h.remote_round.connect(func(lf: Vector3, ld: Vector3, dmg: float, rid: String, speed: float) -> void:
+			NetSession.session().send(id, [NetProto.ROUND, lf, ld, dmg, Ballistics.index_of(rid), speed]))
+	var tag := Label3D.new()
+	tag.text = str(info.get("name", "PILOT"))
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.fixed_size = true
+	tag.pixel_size = 0.0012
+	tag.font_size = 28
+	tag.outline_size = 8
+	tag.no_depth_test = true
+	tag.modulate = Color(0.55, 0.85, 1.0)
+	tag.position = Vector3(0, 5.5, 0)
+	h.add_child(tag)
+	if audio:
+		audio.add_remote_aircraft(h)
+	puppets[id] = h
+	buffers[id] = SnapshotBuffer.new()
+	if controls:
+		controls.show_message("%s JOINED (%s)" % [tag.text, h.def.display_name.to_upper()], 3.0)
+
+
+func _remove_puppet(id: int) -> void:
+	var h: Helicopter = puppets[id]
+	puppets.erase(id)
+	buffers.erase(id)
+	battle.other_aircraft.erase(h)
+	if not battle.mirror:
+		battle.remove_squad(int(h.get_meta("slot", -1)))
+	if air_defense:
+		air_defense.targets.erase(h)
+	if controls:
+		controls.show_message("%s LEFT" % h.get_node("Label3D").text if h.has_node("Label3D") else "A PILOT LEFT", 3.0)
+	h.queue_free()
+
+
+## The aircraft flown by the player in `slot` (riders in its cabin sit there), or null.
+func _heli_of_slot(slot: int) -> Helicopter:
+	if slot == NetSession.session().my_slot():
+		return heli
+	for h: Helicopter in puppets.values():
+		if int(h.get_meta("slot", -1)) == slot:
+			return h
+	return null
+
+
+# --- every frame ---------------------------------------------------------------------------------
+func _now() -> float:
+	return Time.get_ticks_usec() / 1000000.0
+
+
+func _process(_dt: float) -> void:
+	var now := _now()
+	for id in puppets:
+		var st: Dictionary = (buffers[id] as SnapshotBuffer).sample(now)
+		if not st.is_empty():
+			_apply_state(puppets[id], st)
+
+
+func _physics_process(dt: float) -> void:
+	if not NetSession.session().active:
+		return
+	_send_t -= dt
+	if _send_t <= 0.0:
+		_send_t += 1.0 / SEND_HZ
+		_send_own_state()
+		_flush_fire()
+		if NetSession.session().is_host:
+			_flush_events()
+	if NetSession.session().is_host:
+		_world_t -= dt
+		if _world_t <= 0.0:
+			_world_t += 1.0 / WORLD_HZ
+			_send_world()
+
+
+func _send_own_state() -> void:
+	var fm := heli.fm
+	var flags := 0
+	if fm.engine_on: flags |= NetProto.F_ENGINE
+	if fm.on_ground: flags |= NetProto.F_GROUND
+	if fm.crashed: flags |= NetProto.F_CRASHED
+	if heli.lights_on: flags |= NetProto.F_LIGHTS
+	var guns := {"L": Vector2.ZERO, "R": Vector2.ZERO}
+	for side in heli.guns.guns:
+		var g: DoorGunner = heli.guns.guns[side]
+		guns[side] = Vector2(g.yaw, g.pitch)
+		if g.firing:
+			flags |= NetProto.F_GUN_L if side == "L" else NetProto.F_GUN_R
+	var broken := heli.blades_broken()
+	if broken.x: flags |= NetProto.F_MAIN_BROKEN
+	if broken.y: flags |= NetProto.F_TAIL_BROKEN
+	var bytes := NetProto.write_aircraft({"pos": fm.pos, "rot": fm.basis.get_rotation_quaternion(), "vel": fm.vel,
+		"rpm": fm.rpm, "collective": fm.collective, "cyclic": fm.cyclic, "pedals": fm.pedals,
+		"flags": flags, "doors": heli.door_bits(), "gun_l": guns["L"], "gun_r": guns["R"]})
+	NetSession.session().send(0 if NetSession.session().is_host else 1, [NetProto.AC, NetSession.session().my_id(), _now(), bytes], false)
+
+
+func _apply_state(h: Helicopter, st: Dictionary) -> void:
+	var fm := h.fm
+	fm.pos = st["pos"]
+	fm.basis = Basis(st["rot"] as Quaternion)
+	fm.vel = st["vel"]
+	fm.rpm = st["rpm"]
+	fm.collective = st["collective"]
+	fm.cyclic = st["cyclic"]
+	fm.pedals = st["pedals"]
+	var f: int = st["flags"]
+	fm.engine_on = f & NetProto.F_ENGINE != 0
+	fm.on_ground = f & NetProto.F_GROUND != 0
+	fm.crashed = f & NetProto.F_CRASHED != 0
+	h.lights_on = f & NetProto.F_LIGHTS != 0
+	h.set_door_bits(st["doors"])
+	var gl: Vector2 = st["gun_l"]
+	var gr: Vector2 = st["gun_r"]
+	h.remote_guns = {"L": [gl.x, gl.y, f & NetProto.F_GUN_L != 0], "R": [gr.x, gr.y, f & NetProto.F_GUN_R != 0]}
+	h.set_blades_broken(f & NetProto.F_MAIN_BROKEN != 0, f & NetProto.F_TAIL_BROKEN != 0)
+	h.global_transform = Transform3D(fm.basis, fm.pos)
+	h.visible = true
+
+
+# --- weapons -------------------------------------------------------------------------------------
+## Each round goes out as at, muzzle velocity vector (dir * speed), carrier velocity, and one
+## byte: bit 0 tracer, the rest the cartridge (Ballistics.ORDER index).
+func _on_local_round(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool, round_id: String, muzzle_velocity: float) -> void:
+	if _fire_tracer.size() >= MAX_FIRE_PER_MSG * 4:
+		return
+	_fire_out.append(at)
+	_fire_out.append(dir * muzzle_velocity)
+	_fire_out.append(carrier_vel)
+	_fire_tracer.append((1 if tracer else 0) | (Ballistics.index_of(round_id) << 1))
+
+
+func _flush_fire() -> void:
+	if not _fire_tracer.is_empty():
+		NetSession.session().send(0 if NetSession.session().is_host else 1, [NetProto.FIRE, NetSession.session().my_id(), _fire_out, _fire_tracer], false)
+		_fire_out = PackedVector3Array()
+		_fire_tracer = PackedByteArray()
+	if _rockets_out:
+		_rockets_out = false
+		NetSession.session().send(0 if NetSession.session().is_host else 1, [NetProto.ROCKETS, NetSession.session().my_id()])
+
+
+## Another player's rounds: fly them here too. On the host these hit soldiers and vehicles.
+func _fire_remote(shooter: int, pts: PackedVector3Array, tracers: PackedByteArray) -> void:
+	var h: Helicopter = puppets.get(shooter)
+	var n := mini(tracers.size(), pts.size() / 3)
+	n = mini(n, MAX_FIRE_PER_MSG)
+	for i in n:
+		var at := pts[i * 3]
+		# on the host, rounds that start far from the shooter's aircraft are ignored
+		if NetSession.session().is_host and h and at.distance_to(h.global_position) > FIRE_TRUST_RADIUS + h.fm.vel.length() * 0.3:
+			continue
+		var mv := pts[i * 3 + 1]
+		var speed := clampf(mv.length(), 50.0, 1200.0)
+		remote_bullets.fire(at, mv.normalized(), pts[i * 3 + 2], tracers[i] & 1 != 0, Ballistics.id_at(tracers[i] >> 1), speed)
+
+
+func _rockets_remote(shooter: int) -> void:
+	var h: Helicopter = puppets.get(shooter)
+	if h == null or not h.rockets.has_rockets():
+		return
+	h.rockets.rearm()
+	h.rockets.fire_pair()
+
+
+# --- the battle (host) ---------------------------------------------------------------------------
+func _send_world() -> void:
+	if NetSession.session().players.size() < 2:
+		return
+	_world_tick += 1
+	var full := _world_tick % FULL_EVERY == 1
+	var list := []
+	for s in battle.soldiers:
+		var d := _soldier_record(s)
+		var sig := [Vector3i((d["pos"] as Vector3) * 20.0), d["state"], int(float(d["facing"]) * 20.0),
+			d["crouched"], d["moving"], d["firing"], d["wounded"], d["carried"], d["vehicle"], d["seat"], d["squad"], d["replaced"]]
+		if full or _sent_sig.get(s.id) != sig:
+			_sent_sig[s.id] = sig
+			list.append(d)
+	var vehicles := []
+	if battle.motor_pool:
+		for v in battle.motor_pool.vehicles:
+			vehicles.append({"id": v.id, "team": v.team, "kind": v.kind, "pos": v.pos, "heading": v.heading,
+				"speed": v.speed, "destroyed": v.destroyed})
+	var left := []
+	for i in battle.site_count():
+		left.append(battle._enemies_left(i))
+	NetSession.session().send(0, [NetProto.WORLD, _now(), NetProto.write_soldiers(list), NetProto.write_vehicles(vehicles), left], false)
+
+
+func _soldier_record(s: SoldierBrain) -> Dictionary:
+	var d := {"id": s.id, "team": s.team, "role": s.role, "state": s.state, "pos": s.pos, "facing": s.facing,
+		"crouched": s.crouched, "moving": s.moving, "firing": s.firing, "wounded": s.wounded,
+		"carried": s.carried_by != null, "vehicle": -1, "seat": -1,
+		"squad": int(battle.squad_of.get(s.id, -1)) if s.team == SoldierBrain.FRIENDLY else -1,
+		"replaced": battle._replaced.has(s.id)}
+	if s.state == SoldierBrain.State.RIDING and battle._seat_of.has(s.id):
+		# riders: the seat in their pilot's cabin, in that aircraft's frame (`seat` = its slot)
+		var sq := battle.squad_for(s)
+		var seats := sq.def().seats
+		var seat: Vector3 = seats[int(battle._seat_of[s.id]) % seats.size()]
+		d["pos"] = seat
+		d["facing"] = PI * 0.5 if seat.x < 0 else -PI * 0.5
+		d["seat"] = sq.id
+	elif s.vehicle:
+		d["vehicle"] = s.vehicle.id
+		d["seat"] = s.vehicle_seat
+	return d
+
+
+func _flush_events() -> void:
+	if not _events.is_empty():
+		NetSession.session().send(0, [NetProto.EVENTS, _events], false)
+		_events = []
+	if not _events_rel.is_empty():
+		NetSession.session().send(0, [NetProto.EVENTS, _events_rel])
+		_events_rel = []
+
+
+# --- receiving -----------------------------------------------------------------------------------
+func _on_message(from: int, m: Array) -> void:
+	match String(m[0]):
+		NetProto.AC:
+			if m.size() < 4:
+				return
+			var who := int(m[1]) if not NetSession.session().is_host else from     # the host knows who sent it
+			if who == NetSession.session().my_id() or not buffers.has(who):
+				return
+			var st := NetProto.read_aircraft(m[3])
+			if st.is_empty():
+				return
+			(buffers[who] as SnapshotBuffer).push(float(m[2]), _now(), st)
+			if NetSession.session().is_host:
+				NetSession.session().send_all_but(from, [NetProto.AC, from, m[2], m[3]], false)
+		NetProto.FIRE:
+			if m.size() < 4 or not (m[2] is PackedVector3Array) or not (m[3] is PackedByteArray):
+				return
+			var who := int(m[1]) if not NetSession.session().is_host else from
+			if who == NetSession.session().my_id():
+				return
+			_fire_remote(who, m[2], m[3])
+			if NetSession.session().is_host:
+				NetSession.session().send_all_but(from, [NetProto.FIRE, from, m[2], m[3]], false)
+		NetProto.ROCKETS:
+			var who := int(m[1]) if not NetSession.session().is_host and m.size() > 1 else from
+			if who == NetSession.session().my_id():
+				return
+			_rockets_remote(who)
+			if NetSession.session().is_host:
+				NetSession.session().send_all_but(from, [NetProto.ROCKETS, from])
+		NetProto.WORLD:
+			if not NetSession.session().is_host and m.size() >= 5:
+				_apply_world(m)
+		NetProto.EVENTS:
+			if not NetSession.session().is_host and m.size() >= 2 and m[1] is Array:
+				_apply_events(m[1])
+		NetProto.ROUND:
+			if not NetSession.session().is_host and m.size() >= 4:
+				# round kind and speed (armour) came later: an older host sends neither
+				_take_round(m[1], m[2], float(m[3]), Ballistics.id_at(int(m[4])) if m.size() >= 6 else "",
+					float(m[5]) if m.size() >= 6 else 0.0)
+		# squads: the pilots ask, the host's game does it
+		NetProto.ORDER:
+			var sq := battle.squad_of_peer(from) if NetSession.session().is_host else null
+			if sq and m.size() >= 2 and str(m[1]) == "drop":
+				battle.request_drop(sq)
+		NetProto.REPLENISH:
+			var sq := battle.squad_of_peer(from) if NetSession.session().is_host else null
+			if sq and m.size() >= 3 and m[1] is Vector3:
+				var sent: Array = battle.replenish_squad(m[1], clampf(float(m[2]), 0.0, 300.0), sq)
+				var parts := PackedStringArray()
+				if sent[0] > 0:
+					parts.append("%d REPLACEMENT%s" % [sent[0], "" if sent[0] == 1 else "S"])
+				if sent[1] > 0:
+					parts.append("%d BOARDING" % sent[1])
+				if not parts.is_empty():
+					NetSession.session().send(from, [NetProto.SAY, "FOB: " + ", ".join(parts), 3.0])
+		NetProto.PAX_HIT:
+			var sq := battle.squad_of_peer(from) if NetSession.session().is_host else null
+			if sq:
+				battle.hit_passenger(sq)
+		NetProto.SAY:
+			if not NetSession.session().is_host and m.size() >= 3:
+				battle.said.emit(str(m[1]))         # the radio
+				controls.show_message(str(m[1]), clampf(float(m[2]), 0.5, 8.0))
+		NetProto.DOORS:
+			if not NetSession.session().is_host and m.size() >= 2:
+				heli.set_cabin_doors(bool(m[1]))
+
+
+func _apply_world(m: Array) -> void:
+	if battle.motor_pool and m[3] is PackedByteArray:
+		for d in NetProto.read_vehicles(m[3]):
+			battle.motor_pool.mirror_vehicle(d)
+	if m[2] is PackedByteArray:
+		for d in NetProto.read_soldiers(m[2]):
+			battle.mirror_soldier(d)
+	if m[4] is Array:
+		battle.mirror_sites(m[4])
+
+
+func _apply_events(list: Array) -> void:
+	for e in list:
+		if not (e is Array) or (e as Array).is_empty():
+			continue
+		match int(e[0]):
+			NetProto.E_SHOT:
+				battle.mirror_shot(e[1], NetProto.ROLES[clampi(int(e[2]), 0, NetProto.ROLES.size() - 1)], int(e[3]))
+			NetProto.E_ROCKET:
+				battle.mirror_rocket(e[1], int(e[2]))
+			NetProto.E_TRACER:
+				battle.mirror_tracer(e[1], e[2], Ballistics.id_at(int(e[3]) if e.size() > 3 else 0))
+			NetProto.E_ROUND:
+				if e.size() > 3 and e[1] is Vector3 and e[2] is Vector3:
+					_mirror_rounds().fire(e[1], e[2], Ballistics.id_at(int(e[3])), 0.0, true, true)
+			NetProto.E_BLAST:
+				if int(e[2]) != NetSession.session().my_id():   # our own rockets' blasts are already on screen
+					battle.blast_at(e[1], 0.0, 0.0, e[1])
+			NetProto.E_SAID:
+				battle.mirror_said(str(e[1]))
+
+
+## Client: the host's enemy tracer rounds fly here too, only to be seen (the host does the damage).
+func _mirror_rounds() -> EnemyRounds:
+	if _seen_rounds == null:
+		_seen_rounds = EnemyRounds.new()
+		_seen_rounds.name = "MirrorEnemyRounds"
+		world.add_child(_seen_rounds)
+		_seen_rounds.ground_height = func(p: Vector3) -> float: return CombatMath.ground_y(p.x, p.z)
+		_seen_rounds.aircraft = func() -> Array:
+			var out: Array = [heli]
+			out.append_array(puppets.values())
+			return out
+	return _seen_rounds
+
+
+## An enemy round the host saw cross our aircraft (in its frame): trace it through our damage model.
+func _take_round(local_from: Variant, local_dir: Variant, dmg: float, round_id := "", speed := 0.0) -> void:
+	if not (local_from is Vector3 and local_dir is Vector3):
+		return
+	var xf := heli.global_transform
+	var r := heli.take_round(xf * (local_from as Vector3), xf.basis * (local_dir as Vector3), clampf(dmg, 0.0, 200.0), INF,
+		round_id, clampf(speed, 0.0, 2000.0))
+	if r["hit"] and heli.fx:
+		heli.fx.spark(r["point"])

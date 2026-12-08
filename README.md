@@ -1,4 +1,7 @@
-# Air Cavalry Reforged
+# Aerial Assault
+
+(Formerly Air Cavalry Reforged: the repository and the Android package id
+`com.dieseljorg.aircavalryreforged` keep the old name, so new builds install over old ones.)
 
 A mobile (Android) helicopter game, built in Godot 4.5. The first aircraft is a flyable Black Hawk,
 modelled in Blender, with on-screen touch controls that drive every animation in the model.
@@ -83,17 +86,38 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 - `scripts/helicopter.gd`: maps controls and flight state onto the animations, lights and rotor blur.
 - `scripts/touch_controls.gd`: multi-touch sticks, buttons and HUD, all drawn in code.
 - `scripts/heli_camera.gd`, `scripts/world.gd`: cameras and the test range.
-- `scripts/door_guns.gd`: aims and fires the two M134 door guns, spins the barrels, flickers the muzzle flash and keeps the gunners' hands on the grips (two-bone IK).
+- `scripts/gunners/door_gunner.gd`: one door-gun station as a module (see below): aims and fires the M134, spins the barrels, flickers the muzzle flash, keeps the gunner's hands on the grips (two-bone IK) and turns his chest and head with the gun.
+- `scripts/door_guns.gd`: the stations on one helicopter: which one you're on, the trigger and the first-person view.
 - `scripts/bullets.gd`: the rounds in flight, with gravity drop and air drag, tracers every fifth round and dust where they land.
 - `scripts/auto_hover.gd`: AUTO HOVER, engine-free like the flight model.
 - `scripts/haptics.gd`: phone vibration.
 - `scripts/gun_controls.gd`: the FIRE button, the ammo count and the GUNNER station cycle.
 
+## Door gunner module
+
+Each door gunner (the M134 on its mount plus the seated gunner) is a self-contained scene:
+`scenes/gunners/door_gunner_left.tscn` and `door_gunner_right.tscn`, with `DoorGunner` on the root
+and its origin at the gun mount. To give another helicopter door gunners, add a Node3D called
+`GunnerMount_L` / `GunnerMount_R` to its model where the gun pivot goes; `DoorGuns.new(model)`
+puts the modules there. On the Black Hawk they replace the gun and gunner in the glb, at the glb's
+own `DoorGun_Mount_L` / `_R`. Aim limits (`yaw_limits_deg`, `pitch_limits_deg`) are on the module.
+
+The scenes are built from `models/blackhawk.glb`. After re-exporting the gunners from Blender, rebuild them:
+
+```
+godot --headless --path . --script res://tools/build_gunner_modules.gd
+```
+
+At a gun you look through the gunner's eyes: his body moves to render layer 20, which the camera
+leaves out, and a copy of just his forearms and hands is drawn instead, so you can't end up inside
+his head or chest. The eye turns and tilts with the gun as if he leans over it, so the gun's body
+never swings into the view. `tools/gunner_screenshots.gd` takes the view at the corners of the aim range.
+
 ## Building for Android
 
 1. In Godot: **Editor > Manage Export Templates > Download**, then set the Android SDK path and a
    debug keystore under **Editor Settings > Export > Android**.
-2. **Project > Export > Android > Export Project** writes `build/AirCavalryReforged.apk`.
+2. **Project > Export > Android > Export Project** writes `build/AerialAssault.apk`.
    Or connect the phone with USB debugging on and press the Android button at the top right to run it.
 
 ## Tests
@@ -103,6 +127,7 @@ godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
 godot --headless --path . --script res://tests/gun_test.gd
 godot --headless --path . --script res://tests/damage_test.gd
+godot --headless --path . --script res://tests/ballistics_test.gd
 godot --headless --path . --script res://tests/terrain_test.gd
 godot --headless --path . --script res://tests/hover_test.gd
 godot --headless --path . --script res://tests/aids_test.gd
@@ -113,7 +138,62 @@ godot --headless --path . --script res://tests/pickup_test.gd
 godot --headless --path . --script res://tests/fastrope_test.gd
 godot --headless --path . --script res://tests/vehicle_test.gd
 godot --headless --path . --script res://tests/mission_test.gd
+godot --headless --path . --script res://tests/menu_test.gd
+godot --headless --path . --script res://tests/net_proto_test.gd
+godot --headless --path . --script res://tests/replay_test.gd
+tools/coop_test.sh        # two games (host + client) over the network on this machine
 ```
+
+## Replay
+
+The game keeps the last minute of your flight. MENU > REPLAY (also on the crash message, the
+pause menu and the mission debrief) plays it back from outside: drag the time bar, BACK 10 S,
+PAUSE, slow motion (1/2, 1/4) and six cameras (AUTO cuts between chase, flyby, orbit and tower;
+or pick CHASE, ORBIT, FLYBY, TOWER, COCKPIT). Drag the picture to look around. Solo, the game
+waits while you watch; in co-op it goes on, so REPLAY is only offered on the ground or after a
+crash. Only your aircraft is recorded (with its guns, rockets, hits, smoke and fire); soldiers and
+vehicles show where they are now. Code: scripts/replay/.
+
+## Co-op
+
+MAIN MENU > CO-OP: one phone hosts, up to three more join on the same Wi-Fi or phone hotspot
+(the host's game shows up by itself, or type the address the host's lobby shows). Everyone picks
+a helicopter in the lobby; the host taps START and all of them load the valley, each on their own
+pad at the FOB. Someone joining a game already in flight goes straight in.
+
+- Host-authoritative: the host's game runs the soldiers, vehicles and enemy fire, and sends a
+  battle snapshot 10 times a second plus the shots, tracers, blasts and radio calls in between.
+  The other games run a mirror `Battlefield` (`mirror = true`) that only draws and plays them.
+- Each game flies its own helicopter (no lag on the controls) and sends its state 20 times a
+  second; the others draw it as a remote `Helicopter`, played back 0.12 s in the past through
+  `SnapshotBuffer` (smooth through jitter and lost packets), with the player's name over it.
+- Door-gun rounds and rockets are fired for real on the shooter's screen and sent on; the
+  host's copies do the damage. Enemies shoot at whichever aircraft is nearest; the host traces
+  rounds at another player's aircraft and sends them to that player's own damage model.
+- In co-op the pause menu does not pause (the others keep flying): RESUME or LEAVE GAME. The
+  host leaving ends the game for everyone. Co-op uses the free-flight valley; only the host has
+  a squad for now.
+- Code: `scripts/net/` (`net_session.gd` is the "Net" autoload and the only file that knows the
+  transport, ENet on UDP port 24680, LAN discovery on 24681; `net_proto.gd` packs the messages;
+  `snapshot_buffer.gd` interpolates; `coop_world.gd` wires it into the game), menu in
+  `scripts/menu/coop_menu.gd`. Protocol and buffer are engine-free for a later move to Unity.
+- Internet play needs a relay or matchmaking service in front of `net_session.gd` (phones on
+  mobile data cannot accept incoming connections); port-forwarding the host's port works today.
+
+## Title screen and main menu
+
+The game opens on `scenes/title.tscn`: the logo over the Black Hawk hovering above the valley at
+dusk (`scripts/menu/title_backdrop.gd`), then TAP TO START for the main menu
+(`scripts/menu/title_screen.gd`): MISSIONS (the mission list, which now has a BACK button),
+FREE FLIGHT, TILT SETUP (the same panel as in flight), SETTINGS (master, engine & rotor,
+guns & battle and radio volumes, vibration) and CREDITS. Volumes are saved in
+`user://settings.cfg` (`scripts/menu/game_settings.gd`). Android's back button steps back one
+screen, pauses the game in flight, and closes the app from the title screen.
+
+The logo, app icon and boot splash are original artwork drawn as SVG in `tools/logo/`; re-render
+them into `assets/ui/` with `node tools/logo/render.js` (needs Playwright's Chromium). Fonts:
+Saira Condensed (UI, `assets/fonts/`) and Russo One (logo only), both SIL Open Font Licence.
+Screenshots: `tools/title_screenshots.gd`.
 
 ## The map
 
@@ -167,7 +247,7 @@ of it. They get out when they arrive or as soon as they make contact; the gunner
 covering fire, and the trucks wait there for the next move. So: drop the squad at the FOB, and they drive
 themselves to Qalat. Enemy villages have a technical (a pickup with a machine gun in the bed) crewed by two
 of the garrison. When the squad attacks another enemy position within 1.3 km, it drives over as a
-reaction force. The truck gunners reach out about 280 m; a technical's gun only about 145 m, a little
+reaction force. The truck gunners reach out about 280 m; a technical's gun only about 150 m, a little
 further than a machine gunner on foot, so it can't pick the squad off from beyond their sight. Vehicles take hits from the door guns and rifles (the trucks are armoured, the technicals
 are not) and from RPG blasts; a destroyed one becomes a wreck that blocks sight, and the people inside may
 be killed or wounded.
