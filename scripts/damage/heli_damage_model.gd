@@ -213,10 +213,15 @@ func trace(origin: Vector3, dir: Vector3, max_dist: float = 3000.0) -> Array:
 ## One round of `damage` along a ray in the model's frame. Works through the zones it meets
 ## (skin lets part of it through to what is behind) and applies the damage.
 ## Returns {hit: bool, point: Vector3 (first thing it hit), zones: [ids]}.
-func apply_round(origin: Vector3, dir: Vector3, damage: float) -> Dictionary:
+## `max_dist`: the round only gets this far (one step of its flight); it must strike its first
+## zone within that, then works on through whatever is behind.
+func apply_round(origin: Vector3, dir: Vector3, damage: float, max_dist: float = INF) -> Dictionary:
 	var left := damage
 	var result := {"hit": false, "point": Vector3.ZERO, "zones": []}
-	for h: Array in trace(origin, dir):
+	var hits := trace(origin, dir)
+	if hits.is_empty() or float(hits[0][1]) > max_dist:
+		return result
+	for h: Array in hits:
 		var z: Zone = h[0]
 		if z.coverage < 1.0 and _rng.randf() > z.coverage:
 			continue                      # between the blades

@@ -44,6 +44,7 @@ var _events_rel: Array = []          # host: reliable ones
 var _sent_sig := {}                  # host: soldier id -> what we last sent
 var _blast_origin := 0               # host: whose rocket made the blast being applied
 var _hud_t := 0.0
+var _seen_rounds: EnemyRounds        # client: the host's enemy tracer rounds, drawn here
 
 
 func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad: AirDefense, au: GameAudio, c: TouchControls) -> void:
@@ -74,8 +75,11 @@ func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad:
 			_events.append([NetProto.E_SHOT, at, NetProto.role_index(role), team]))
 		battle.rocket.connect(func(at: Vector3, team: int) -> void:
 			_events.append([NetProto.E_ROCKET, at, team]))
-		battle.tracer.connect(func(from: Vector3, to: Vector3) -> void:
-			_events.append([NetProto.E_TRACER, from, to]))
+		battle.tracer.connect(func(from: Vector3, to: Vector3, round_id: String) -> void:
+			_events.append([NetProto.E_TRACER, from, to, Ballistics.index_of(round_id)]))
+		if air_defense:
+			air_defense.rounds.fired.connect(func(from: Vector3, vel: Vector3, round_id: String) -> void:
+				_events.append([NetProto.E_ROUND, from, vel, Ballistics.index_of(round_id)]))
 		battle.blast.connect(func(at: Vector3) -> void:
 			_events_rel.append([NetProto.E_BLAST, at, _blast_origin]))
 		battle.said.connect(func(text: String) -> void:
@@ -253,13 +257,15 @@ func _apply_state(h: Helicopter, st: Dictionary) -> void:
 
 
 # --- weapons -------------------------------------------------------------------------------------
-func _on_local_round(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool) -> void:
+## Each round goes out as at, muzzle velocity vector (dir * speed), carrier velocity, and one
+## byte: bit 0 tracer, the rest the cartridge (Ballistics.ORDER index).
+func _on_local_round(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool, round_id: String, muzzle_velocity: float) -> void:
 	if _fire_tracer.size() >= MAX_FIRE_PER_MSG * 4:
 		return
 	_fire_out.append(at)
-	_fire_out.append(dir)
+	_fire_out.append(dir * muzzle_velocity)
 	_fire_out.append(carrier_vel)
-	_fire_tracer.append(1 if tracer else 0)
+	_fire_tracer.append((1 if tracer else 0) | (Ballistics.index_of(round_id) << 1))
 
 
 func _flush_fire() -> void:
@@ -282,7 +288,9 @@ func _fire_remote(shooter: int, pts: PackedVector3Array, tracers: PackedByteArra
 		# on the host, rounds that start far from the shooter's aircraft are ignored
 		if NetSession.session().is_host and h and at.distance_to(h.global_position) > FIRE_TRUST_RADIUS + h.fm.vel.length() * 0.3:
 			continue
-		remote_bullets.fire(at, pts[i * 3 + 1].normalized(), pts[i * 3 + 2], tracers[i] != 0)
+		var mv := pts[i * 3 + 1]
+		var speed := clampf(mv.length(), 50.0, 1200.0)
+		remote_bullets.fire(at, mv.normalized(), pts[i * 3 + 2], tracers[i] & 1 != 0, Ballistics.id_at(tracers[i] >> 1), speed)
 
 
 func _rockets_remote(shooter: int) -> void:
@@ -406,12 +414,29 @@ func _apply_events(list: Array) -> void:
 			NetProto.E_ROCKET:
 				battle.mirror_rocket(e[1], int(e[2]))
 			NetProto.E_TRACER:
-				battle.mirror_tracer(e[1], e[2])
+				battle.mirror_tracer(e[1], e[2], Ballistics.id_at(int(e[3]) if e.size() > 3 else 0))
+			NetProto.E_ROUND:
+				if e.size() > 3 and e[1] is Vector3 and e[2] is Vector3:
+					_mirror_rounds().fire(e[1], e[2], Ballistics.id_at(int(e[3])), 0.0, true, true)
 			NetProto.E_BLAST:
 				if int(e[2]) != NetSession.session().my_id():   # our own rockets' blasts are already on screen
 					battle.blast_at(e[1], 0.0, 0.0, e[1])
 			NetProto.E_SAID:
 				battle.mirror_said(str(e[1]))
+
+
+## Client: the host's enemy tracer rounds fly here too, only to be seen (the host does the damage).
+func _mirror_rounds() -> EnemyRounds:
+	if _seen_rounds == null:
+		_seen_rounds = EnemyRounds.new()
+		_seen_rounds.name = "MirrorEnemyRounds"
+		world.add_child(_seen_rounds)
+		_seen_rounds.ground_height = func(p: Vector3) -> float: return CombatMath.ground_y(p.x, p.z)
+		_seen_rounds.aircraft = func() -> Array:
+			var out: Array = [heli]
+			out.append_array(puppets.values())
+			return out
+	return _seen_rounds
 
 
 ## An enemy round the host saw cross our aircraft (in its frame): trace it through our damage model.

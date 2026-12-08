@@ -47,6 +47,9 @@ const HEAD_FOLLOW := 0.35
 ## The weapon's numbers. The defaults are the M134; configure() sets an M60 or a DShK.
 var weapon := "m134"
 var fire_rate := FIRE_RATE
+## The cartridge (Ballistics.ROUNDS) and its muzzle velocity from this gun's barrel.
+var round_id := "762x51"
+var muzzle_velocity := 869.0         # M134's 22" barrels
 var rounds_per_gun := ROUNDS_PER_GUN
 var muzzle := MUZZLE
 var spin_up_time := SPIN_UP_TIME
@@ -225,11 +228,13 @@ func _bone(base: String, hand: String) -> int:
 	return -1
 
 
-## Use another weapon's numbers: {fire_rate, rounds, muzzle, spread, spin_up}. Works out which
+## Use another weapon's numbers: {fire_rate, rounds, muzzle, spread, spin_up, round, velocity}. Works out which
 ## way the gun swings in to stow along the cabin wall (toward the nose).
 func configure(kind: String, g: Dictionary) -> void:
 	weapon = kind
 	fire_rate = g.get("fire_rate", fire_rate)
+	round_id = g.get("round", round_id)
+	muzzle_velocity = g.get("velocity", Ballistics.velocity(round_id))
 	rounds_per_gun = g.get("rounds", rounds_per_gun)
 	muzzle = g.get("muzzle", muzzle)
 	spread = g.get("spread", spread)
@@ -315,7 +320,7 @@ func update(dt: float, trigger: bool, heli_vel: Vector3, bullets: Bullets) -> vo
 			if bullets:
 				# about 2 mils of dispersion, like a pintle-mounted minigun
 				var off := Vector3(_rng.randfn(0.0, spread), _rng.randfn(0.0, spread), _rng.randfn(0.0, spread))
-				bullets.fire(at, (dir + off).normalized(), heli_vel, shots_fired % 5 == 0)
+				bullets.fire(at, (dir + off).normalized(), heli_vel, shots_fired % 5 == 0, round_id, muzzle_velocity)
 	else:
 		shot_timer = 0.0
 	if flash:

@@ -71,8 +71,8 @@ signal rocket(at: Vector3, team: int)
 signal blast(at: Vector3)
 ## A squad message was shown (radio chatter picks a line from it).
 signal said(text: String)
-## A tracer drawn from `from` to `to` (co-op: the host sends these on).
-signal tracer(from: Vector3, to: Vector3)
+## A tracer of `round_id` flying from `from` to `to` (co-op: the host sends these on).
+signal tracer(from: Vector3, to: Vector3, round_id: String)
 
 var soldiers: Array[SoldierBrain] = []
 var nodes := {}                      # brain id -> Soldier
@@ -121,9 +121,11 @@ var mirror_frame: Callable
 var _mirror_left: Array = []         # per site: enemies left, from the host
 var _carrier_stub := SoldierBrain.new(-1, SoldierBrain.FRIENDLY, Vector3.ZERO)   # "being carried"
 var _replaced := {}                  # dead squad member id -> true once someone took their place
-var _tracers: Array = []             # [node, from, to, t]
+var _tracers: Array = []             # [node, pos, vel, round id, age, flight time, to]
 var _tracer_mesh: BoxMesh
-var _tracer_mat: StandardMaterial3D
+var _tracer_mats := {}               # colour -> material
+## Rounds and rockets still on their way: [seconds left, Callable to run when they arrive].
+var _in_flight: Array = []
 
 
 func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: Node) -> void:
@@ -175,11 +177,7 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		_label.add_theme_constant_override("outline_size", 5)
 		ui_layer.add_child(_label)
 	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.06, 0.06, 4.0)
-	_tracer_mat = StandardMaterial3D.new()
-	_tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_tracer_mat.albedo_color = Color(1.0, 0.75, 0.3)
-	_tracer_mesh.material = _tracer_mat
+	_tracer_mesh.size = Vector3(0.06, 0.06, 1.0)
 
 
 # --- scenery and spawning --------------------------------------------------------------
@@ -452,7 +450,10 @@ func release_cover(b: SoldierBrain) -> void:
 		_brain_cover.erase(b.id)
 
 
-## One round from `shooter` at `target`: roll the hit, suppress, and draw a tracer.
+## One round from `shooter` at `target`: roll the hit, suppress, and draw a tracer. The round
+## takes its real time of flight (Ballistics) to get there, so the hit and the suppression land
+## a moment after the shot, and the hit chance falls with how hard the drop and the target's
+## movement are to allow for at that range.
 func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var eye := shooter.pos + Vector3(0, CombatMath.EYE_STANDING if not shooter.crouched else CombatMath.EYE_CROUCHED, 0)
 	var dist := shooter.pos.distance_to(target.pos)
@@ -465,35 +466,45 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var dmg: Array = shooter.stat("damage")
 	var blast := float(shooter.stat("blast"))
 	var sup := float(shooter.stat("suppress"))
+	var rid := shooter.round_id()
 	if blast > 0.0:
 		_fire_rocket(shooter, target, eye, dist, maxf(expo, 0.6), skill, blast)
 		return
 	var falloff := float(shooter.vehicle.stat("gun_falloff")) if shooter.is_vehicle_gunner() else float(shooter.stat("falloff"))
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, falloff)
+	p *= CombatMath.ballistic_factor(dist, rid, skill, 3.0 if target.moving else 0.0)
 	var hit := _rng.randf() < p
 	shot.emit(eye, shooter.role, shooter.team)
-	target.on_shot_at(shooter.pos, hit, _rng.randf_range(dmg[0], dmg[1]))
-	if not hit and target.is_vehicle_gunner() and motor_pool:
-		motor_pool.stray_round(target, _rng.randf_range(dmg[0], dmg[1]))
-	target.suppression = minf(1.0, target.suppression + sup)
 	# the shooter gives away where they are
 	report_contact(target.team, shooter)
-	# rounds landing close keep the target's buddies' heads down too
-	for s in soldiers:
-		if s != target and s.team == target.team and s.alive() and s.on_ground() and s.pos.distance_to(target.pos) < 3.0:
-			s.suppression = minf(1.0, s.suppression + sup)
+	var amount := _rng.randf_range(dmg[0], dmg[1])
+	var stray := _rng.randf_range(dmg[0], dmg[1])
+	var from_pos := shooter.pos
+	var arrive := func() -> void:
+		target.on_shot_at(from_pos, hit, amount)
+		if not hit and target.is_vehicle_gunner() and motor_pool:
+			motor_pool.stray_round(target, stray)
+		target.suppression = minf(1.0, target.suppression + sup)
+		# rounds landing close keep the target's buddies' heads down too
+		for s in soldiers:
+			if s != target and s.team == target.team and s.alive() and s.on_ground() and s.pos.distance_to(target.pos) < 3.0:
+				s.suppression = minf(1.0, s.suppression + sup)
+	_in_flight.append([Ballistics.flight_time(rid, dist), arrive])
 	if (shooter.id + int(_time * 10.0)) % 2 == 0 or shooter.role == "sniper":
 		var to := target.pos + Vector3(0, CombatMath.CHEST_CROUCHED if target.crouched else CombatMath.CHEST_STANDING, 0)
 		if not hit:
 			to += Vector3(_rng.randf_range(-1.5, 1.5), _rng.randf_range(-0.6, 1.0), _rng.randf_range(-1.5, 1.5))
 		var from := shooter.pos + Basis(Vector3.UP, shooter.facing) * Vector3(0.14, 0.0, -0.9) + Vector3(0, eye.y - shooter.pos.y - 0.15, 0)
-		_spawn_tracer(from, to)
+		_spawn_tracer(from, to, rid)
 
 
 ## An RPG: lands near the target (closer the better the shot), and the blast hurts and
-## suppresses everyone close to the impact, behind low cover or not.
+## suppresses everyone close to the impact, behind low cover or not. The rocket flies its real
+## time (slow off the launcher, then the motor), so the blast comes a little after the launch.
 func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dist: float, expo: float, skill: float, radius: float) -> void:
+	var rid := shooter.round_id()
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, float(shooter.stat("falloff")))
+	p *= CombatMath.ballistic_factor(dist, rid, skill, 3.0 if target.moving else 0.0)
 	var miss := 0.6 if _rng.randf() < p * 1.5 else _rng.randf_range(3.0, 4.0 + dist * 0.06)
 	var a := _rng.randf() * TAU
 	rocket.emit(eye, shooter.team)
@@ -502,8 +513,22 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 	report_contact(target.team, shooter)
 	var dmg: Array = shooter.stat("damage")
 	var full := _rng.randf_range(dmg[0], dmg[1])
-	blast_at(impact, radius, full, shooter.pos)
-	_spawn_tracer(eye + Basis(Vector3.UP, shooter.facing) * Vector3(0.14, 0.0, -0.9), impact + Vector3(0, 0.5, 0))
+	var from_pos := shooter.pos
+	_in_flight.append([Ballistics.flight_time(rid, dist), func() -> void: blast_at(impact, radius, full, from_pos)])
+	_spawn_tracer(eye + Basis(Vector3.UP, shooter.facing) * Vector3(0.14, 0.0, -0.9), impact + Vector3(0, 0.5, 0), rid)
+
+
+## Rounds and rockets in flight arrive.
+func _update_in_flight(dt: float) -> void:
+	var i := 0
+	while i < _in_flight.size():
+		var f: Array = _in_flight[i]
+		f[0] = float(f[0]) - dt
+		if float(f[0]) <= 0.0:
+			_in_flight.remove_at(i)
+			(f[1] as Callable).call()
+			continue
+		i += 1
 
 
 ## An explosion at `at`: damage falls off to nothing at `radius`; `from` is where it came from.
@@ -1068,6 +1093,7 @@ func _physics_process(dt: float) -> void:
 		for s in soldiers:
 			if s.state == SoldierBrain.State.RIDING:
 				s.on_shot_at(heli.global_position, true, 999.0)
+	_update_in_flight(dt)
 	_update_boarding()
 	_update_fast_rope(dt)
 	_treat_wounded()
@@ -1226,35 +1252,60 @@ func _process(dt: float) -> void:
 	_update_label()
 
 
-func _spawn_tracer(from: Vector3, to: Vector3) -> void:
-	tracer.emit(from, to)
+## A tracer of `round_id` from `from` to `to`, flown for real: fired a little high so the drop
+## brings it down onto `to`, at the round's own (slowing) speed, burning out at its tracer range.
+## The same arc on every co-op screen, since it only depends on these three values.
+func _spawn_tracer(from: Vector3, to: Vector3, round_id := "762x39") -> void:
+	tracer.emit(from, to, round_id)
+	var dist := from.distance_to(to)
+	if dist < 0.5:
+		return
+	var rd := Ballistics.round_data(round_id)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tracer_mesh
+	mi.material_override = _tracer_mat(rd["colour"])
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	_tracers.append([mi, from, to, 0.0])
+	var v0 := Ballistics.aim_dir(from, to, round_id) * float(rd["velocity"])
+	var t := minf(Ballistics.flight_time(round_id, dist), Ballistics.time_to(float(rd["tracer"]), float(rd["velocity"]), float(rd["k"])))
+	_tracers.append([mi, from, v0, round_id, 0.0, t, to, 2.0 if rd.has("burn") or round_id == "at4" else 1.0])
 	if _tracers.size() > 60:
 		(_tracers[0][0] as Node).queue_free()
 		_tracers.remove_at(0)
+
+
+func _tracer_mat(c: Color) -> StandardMaterial3D:
+	if not _tracer_mats.has(c):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = c
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 4.0
+		_tracer_mats[c] = m
+	return _tracer_mats[c]
 
 
 func _update_tracers(dt: float) -> void:
 	var i := 0
 	while i < _tracers.size():
 		var tr: Array = _tracers[i]
-		var from: Vector3 = tr[1]
-		var to: Vector3 = tr[2]
-		var len := from.distance_to(to)
-		tr[3] = float(tr[3]) + dt * 350.0
-		var d: float = tr[3]
 		var mi: MeshInstance3D = tr[0]
-		if d > len + 3.0 or len < 0.5:
+		var age: float = float(tr[4]) + dt
+		tr[4] = age
+		if age > float(tr[5]):
 			mi.queue_free()
 			_tracers.remove_at(i)
 			continue
-		var dir := (to - from) / len
-		var head := from + dir * minf(d, len)
-		mi.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT), head - dir * 1.5)
+		var rid: String = tr[3]
+		var v: Vector3 = tr[2]
+		var nv := Ballistics.step_velocity(v, Ballistics.drag(rid), dt, Ballistics.thrust_at(rid, age - dt))
+		var p: Vector3 = tr[1] + (v + nv) * 0.5 * dt
+		tr[1] = p
+		tr[2] = nv
+		var len := clampf(nv.length() * dt * 1.5, 1.0, 10.0)
+		var fwd := nv.normalized()
+		mi.global_transform = Transform3D(Ballistics.stretch(Basis.looking_at(fwd, Vector3.UP if absf(fwd.y) < 0.99 else Vector3.RIGHT), float(tr[7]), len), p - fwd * len * 0.5)
 		i += 1
 
 
@@ -1414,8 +1465,8 @@ func mirror_rocket(at: Vector3, team: int) -> void:
 	rocket.emit(at, team)
 
 
-func mirror_tracer(from: Vector3, to: Vector3) -> void:
-	_spawn_tracer(from, to)
+func mirror_tracer(from: Vector3, to: Vector3, round_id := "762x39") -> void:
+	_spawn_tracer(from, to, round_id)
 
 
 func mirror_said(text: String) -> void:

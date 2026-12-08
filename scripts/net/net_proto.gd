@@ -8,7 +8,7 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 1
+const VERSION := 2
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
@@ -20,7 +20,7 @@ const AIRCRAFT := "aircraft"     # client -> host: [AIRCRAFT, id] (changed in th
 const AC := "ac"                 # anyone: [AC, peer id, sender time, bytes] an aircraft's state
 const WORLD := "world"           # host -> clients: [WORLD, time, soldier bytes, vehicle bytes, site counts]
 const EVENTS := "ev"             # host -> clients: [EVENTS, [event, ...]] (see the E_ constants)
-const FIRE := "fire"             # anyone: [FIRE, peer id, [at, dir, carrier vel, tracer, ...]] door-gun rounds
+const FIRE := "fire"             # anyone: [FIRE, peer id, [at, muzzle vel, carrier vel, ...], [tracer | round << 1, ...]] door-gun rounds
 const ROCKETS := "rk"            # anyone: [ROCKETS, peer id] one pair of rockets fired
 const ROUND := "round"           # host -> owner: [ROUND, local from, local dir, damage] an enemy round hit you
 
@@ -29,7 +29,8 @@ const E_SHOT := 0                # [E_SHOT, at, role index, team]
 const E_ROCKET := 1              # [E_ROCKET, at, team]
 const E_BLAST := 2               # [E_BLAST, at, origin peer]
 const E_SAID := 3                # [E_SAID, text]
-const E_TRACER := 4              # [E_TRACER, from, to]
+const E_TRACER := 4              # [E_TRACER, from, to, round index] an infantry round's arc
+const E_ROUND := 5               # [E_ROUND, from, launch vel, round index] an enemy round fired at an aircraft
 
 const ROLES := ["rifleman", "machine_gunner", "rpg", "sniper", "medic"]
 const KINDS := ["gun_truck", "technical"]

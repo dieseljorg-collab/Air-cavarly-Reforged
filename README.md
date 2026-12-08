@@ -127,6 +127,7 @@ godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
 godot --headless --path . --script res://tests/gun_test.gd
 godot --headless --path . --script res://tests/damage_test.gd
+godot --headless --path . --script res://tests/ballistics_test.gd
 godot --headless --path . --script res://tests/terrain_test.gd
 godot --headless --path . --script res://tests/hover_test.gd
 godot --headless --path . --script res://tests/aids_test.gd

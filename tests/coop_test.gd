@@ -191,6 +191,7 @@ func _client_checks() -> void:
 		# 5. the enemy shoots back while we hover over them
 		fails += _check("enemy rounds hit our aircraft (%d hits, integrity %.2f)" % [_hits, heli.damage.integrity()],
 			await _until(func() -> bool: return _hits > 0, 20.0))
+		fails += _check("the host's enemy tracers fly on our screen too", coop._seen_rounds != null)
 		# 6. rockets
 		heli.rockets.fire_pair()
 	fails += _check("the host is still there", _net().active and _net().players.size() == 2)

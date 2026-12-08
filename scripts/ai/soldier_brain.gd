@@ -141,6 +141,22 @@ func stat(key: String) -> Variant:
 	return ROLES[role][key]
 
 
+## The cartridge this soldier fires (Ballistics.ROUNDS): NATO for us, Warsaw Pact for the enemy,
+## the mounted gun's for a vehicle gunner.
+func round_id() -> String:
+	if is_vehicle_gunner():
+		return "127x99" if vehicle.kind == "gun_truck" else "127x108"
+	if team == FRIENDLY:
+		match role:
+			"sniper": return "762x51"
+			"rpg": return "at4"
+			_: return "556x45"
+	match role:
+		"machine_gunner", "sniper": return "762x54r"
+		"rpg": return "pg7v"
+	return "762x39"
+
+
 func mag_size() -> int:
 	return int(ROLES[role]["mag"])
 

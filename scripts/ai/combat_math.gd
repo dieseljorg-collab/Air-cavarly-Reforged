@@ -67,6 +67,20 @@ static func hit_chance(dist: float, exposure: float, shooter_moving: bool, suppr
 	return base * exposure
 
 
+## How much harder the bullet's flight makes a hit at `dist` (1 = no harder): the round drops
+## g t^2 / 2 on the way and the shooter holds over by a guessed range (off by about
+## `range_error` / skill), and a moving target walks `target_speed` * t while it flies (they lead
+## it, roughly). Both misses grow with the square / the time of flight, so long shots with slow
+## rounds at moving targets get hard fast. `round_id`: see Ballistics.ROUNDS.
+static func ballistic_factor(dist: float, round_id: String, skill: float, target_speed := 0.0, range_error := 0.12) -> float:
+	var t := Ballistics.flight_time(round_id, dist)
+	var drop := 0.5 * Ballistics.GRAVITY * t * t
+	var hold_err := drop * range_error / maxf(skill, 0.3)
+	var lead_err := target_speed * t * 0.25
+	var err2 := hold_err * hold_err + lead_err * lead_err
+	return 1.0 / (1.0 + err2 / (0.45 * 0.45))     # 0.45 m: about half a man's chest
+
+
 ## How much of a target standing or crouching at `target` is visible from `eye`.
 ## Returns 0 (hidden), 0.45 (only head and shoulders, the chest is behind cover) or 1.
 static func exposure(eye: Vector3, target: Vector3, crouched: bool, obstacles: Array[AABB]) -> float:
