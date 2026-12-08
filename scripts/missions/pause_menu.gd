@@ -7,16 +7,21 @@ signal resume
 signal retry
 signal abort
 signal to_menu
+signal replay
 
 var in_mission := false
 ## Co-op: the game keeps running for everyone (nothing pauses); RESUME or LEAVE GAME only.
 var coop := false
+## REPLAY is offered (there is a recording to watch).
+var can_replay := false
 
 
 func _layout() -> void:
 	var ids := [["resume", "RESUME", true], ["retry", "RESTART", false]]
 	if coop:
 		ids = [["resume", "RESUME", true], ["menu", "LEAVE GAME", false]]
+	if can_replay and not coop:
+		ids.append(["replay", "REPLAY", false])
 	if in_mission and not coop:
 		ids.append(["abort", "END MISSION", false])
 	if not coop:
@@ -40,3 +45,4 @@ func _on_pressed(id: String) -> void:
 		"retry": retry.emit()
 		"abort": abort.emit()
 		"menu": to_menu.emit()
+		"replay": replay.emit()
