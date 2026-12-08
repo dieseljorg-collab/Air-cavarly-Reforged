@@ -30,7 +30,7 @@ var gust_response := 1.0             # how much this airframe is thrown about by
 ## Top speed in level flight at full forward stick (assist), knots. The forward drag is set from
 ## it, and past it the retreating blade stalls: drag climbs steeply and the ride gets rough.
 var top_speed_kt := 140.0
-var wind := Vector3(3.0, 0.0, -1.5)  # steady wind, m/s (world)
+var wind := Vector3.ZERO             # steady wind, m/s (world); the game's Weather sets it
 
 # Inputs, written by whoever owns the model (touch controls, keyboard, AI).
 var collective := 0.0                # 0 = lever full down, 1 = full up
@@ -79,6 +79,7 @@ var _thrust_frac := 0.0              # lagged collective actually acting on the 
 var _last_collective := 0.0
 var _torque_yaw := 0.0
 var _gust_t := 0.0
+var _last_wind := Vector3.ZERO
 var _heading_hold := INF
 var _blade_stall := 0.0              # 0..1, past the top speed: read by the attitude shake
 var _air_time := 0.0
@@ -191,12 +192,13 @@ func step(dt: float) -> void:
 		authority = 0.0
 	# ground effect: up to +15 % within one rotor diameter of the ground
 	var ge := 0.15 * clampf(1.0 - height / rotor_diameter, 0.0, 1.0)
-	# translational lift: up to +12 % between about 10 and 25 kt
-	var etl := 0.12 * smoothstep(5.0, 13.0, Vector2(vel.x, vel.z).length())
+	# translational lift: up to +12 % between about 10 and 25 kt of airspeed (so a hover into
+	# a strong wind gets it too)
+	var air := vel - _wind_at(dt)
+	var etl := 0.12 * smoothstep(5.0, 13.0, Vector2(air.x, air.z).length())
 	thrust *= 1.0 + ge + etl
 	# vortex ring state: sinking into your own downwash with power on and little forward speed
 	# (over about 800 ft/min down, under about 15 kt) the rotor loses lift and shudders
-	var air := vel - _wind_at(dt)
 	var sink := -air.y
 	var horiz := Vector2(air.x, air.z).length()
 	var vrs := smoothstep(3.5, 7.0, sink) * (1.0 - smoothstep(5.0, 9.0, horiz)) * smoothstep(0.25, 0.4, _thrust_frac)
@@ -279,7 +281,7 @@ func step(dt: float) -> void:
 	if not on_ground and turbulence > 0.0:
 		var tg := _gust_t
 		var rock := Vector3(sin(tg * 1.9 + 0.5) + 0.5 * sin(tg * 4.3), 0.4 * sin(tg * 1.3 + 2.0), sin(tg * 2.3 + 1.5) + 0.5 * sin(tg * 5.1))
-		target += rock * 0.03 * turbulence * gust_response * gust_response
+		target += rock * 0.03 * minf(turbulence, 1.8) * gust_response * gust_response
 	if _blade_stall > 0.0:
 		var t3 := _t * 11.0
 		target += Vector3(0.6 + 0.4 * sin(t3 * 1.1), 0.0, sin(t3 * 1.9)) * _blade_stall * 0.35
@@ -359,13 +361,24 @@ func step(dt: float) -> void:
 			_start_tumbling("")
 
 
-## Steady wind plus gusts that grow with height above the ground (turbulence 0 = still air).
+## Steady wind plus gusts (turbulence 0 = still air). Both grow with height: near the ground
+## the wind is slowed by friction (about half at the wheels, full from 60 m up), and the gusts
+## fade more, so a landing is steadier than flight at height.
 func _wind_at(dt: float) -> Vector3:
 	_gust_t += dt
 	var t := _gust_t
-	var h := clampf((pos.y - float(ground_height.call(pos))) / 60.0, 0.2, 1.0)
+	var h := clampf((pos.y - float(ground_height.call(pos))) / 60.0, 0.0, 1.0)
 	var gust := Vector3(sin(t * 0.37) + 0.5 * sin(t * 1.13 + 2.0), 0.35 * sin(t * 0.71 + 1.0), sin(t * 0.29 + 4.0) + 0.5 * sin(t * 0.97))
-	return (wind + gust * 1.6 * gust_response) * turbulence * h
+	# stronger winds gust harder (about a third of the wind speed in a storm)
+	var gust_size := 1.6 + 0.12 * Vector2(wind.x, wind.z).length()
+	_last_wind = wind * (0.5 + 0.5 * h) + gust * gust_size * gust_response * turbulence * (0.2 + 0.8 * h)
+	return _last_wind
+
+
+## The wind (with gusts) acting on the aircraft at the last step, m/s world: for the HUD and
+## the dust, which drift with it.
+func wind_now() -> Vector3:
+	return _last_wind
 
 
 func _ground_normal() -> Vector3:
@@ -560,8 +573,9 @@ func _normal_at(p: Vector3) -> Vector3:
 
 
 # --- readouts for the instruments and HUD ------------------------------------------------
+## Speed through the air (the wind counts), knots.
 func airspeed_kt() -> float:
-	return vel.length() * KT
+	return (vel - _last_wind).length() * KT
 
 func altitude_ft() -> float:
 	return pos.y * FT

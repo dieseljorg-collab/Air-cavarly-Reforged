@@ -609,9 +609,9 @@ func _update_hud() -> void:
 	else:
 		controls.landing_aid = {}
 	controls.hud_lines = PackedStringArray([
-		"ROTOR %3d%%   IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   %s" % [
+		"ROTOR %3d%%   IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   WIND %s   %s" % [
 			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),
-			int(fm.vertical_speed_fpm()), int(fm.heading_deg()), status],
+			int(fm.vertical_speed_fpm()), int(fm.heading_deg()), WeatherDef.report(fm.wind), status],
 	])
 
 

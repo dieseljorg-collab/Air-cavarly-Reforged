@@ -21,6 +21,8 @@ static var volume := {"master": 1.0, "aircraft": 1.0, "combat": 1.0, "radio": 1.
 static var file := PATH
 ## The helicopter picked on the title screen (AircraftDef id).
 static var aircraft_id := ""
+## The weather picked on the main menu (WeatherDef.ORDER id).
+static var weather_id := ""
 static var _loaded := false
 
 
@@ -34,6 +36,7 @@ static func load_settings(path: String = "") -> void:
 	for v in VOLUMES:
 		volume[v[0]] = clampf(float(cfg.get_value("volume", v[0], 1.0)), 0.0, 1.0)
 	aircraft_id = str(cfg.get_value("game", "aircraft", ""))
+	weather_id = str(cfg.get_value("game", "weather", ""))
 
 
 static func save_settings(path: String = "") -> void:
@@ -44,6 +47,7 @@ static func save_settings(path: String = "") -> void:
 	for v in VOLUMES:
 		cfg.set_value("volume", v[0], volume[v[0]])
 	cfg.set_value("game", "aircraft", aircraft_id)
+	cfg.set_value("game", "weather", weather_id)
 	cfg.save(path)
 
 
@@ -63,6 +67,20 @@ static func aircraft() -> String:
 static func set_aircraft(id: String) -> void:
 	ensure_loaded()
 	aircraft_id = id
+	save_settings()
+
+
+## The chosen weather (WeatherDef.ORDER id, "random" included); clear skies until one is picked.
+static func weather() -> String:
+	ensure_loaded()
+	if not WeatherDef.ORDER.has(weather_id):
+		return WeatherDef.DEFAULT
+	return weather_id
+
+
+static func set_weather(id: String) -> void:
+	ensure_loaded()
+	weather_id = id
 	save_settings()
 
 

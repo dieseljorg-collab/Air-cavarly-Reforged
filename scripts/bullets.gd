@@ -17,6 +17,8 @@ const MAX_PUFFS := 40
 ## Every round fired (co-op sends ours to the other players).
 signal fired(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool, round_id: String, muzzle_velocity: float)
 
+## Wind the rounds drift in, m/s world (the game's Weather sets it; the same for every gun).
+static var wind := Vector3.ZERO
 var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
 ## Optional: (from, to) -> bool, called for each round's step; true stops the round there.
 ## The Battlefield uses it so rounds hit soldiers and stop on walls.
@@ -118,7 +120,7 @@ func step(dt: float) -> void:
 	while i < _pos.size():
 		var p := _pos[i]
 		var v := _vel[i]
-		v = Ballistics.step_velocity(v, _k[i], dt)
+		v = Ballistics.step_velocity(v - wind, _k[i], dt) + wind    # drag acts on the round's airspeed
 		var np := p + v * dt
 		var hit := false
 		var hit_at := np

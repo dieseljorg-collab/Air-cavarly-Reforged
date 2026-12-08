@@ -275,7 +275,8 @@ func _aircraft(dt: float) -> void:
 	# wind past the airframe, only worth hearing from inside (cockpit or door gun)
 	var cam := get_viewport().get_camera_3d()
 	var inside := cam != null and cam.global_position.distance_to(heli.global_position) < 6.0
-	var wind := clampf((fm.vel.length() - 5.0) / 60.0, 0.0, 1.0) * (1.0 if inside else 0.4)
+	# (the airspeed, so a strong wind howls round a hovering aircraft too)
+	var wind := clampf(((fm.vel - fm.wind_now()).length() - 5.0) / 60.0, 0.0, 1.0) * (1.0 if inside else 0.4)
 	_set_2d_loop(_wind, wind > 0.01, linear_to_db(wind) - 6.0, 0.8 + 0.4 * wind)
 
 

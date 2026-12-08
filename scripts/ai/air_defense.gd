@@ -12,6 +12,9 @@ var targets: Array = []
 var battle: Battlefield
 var logic := EnemyAntiAir.new()
 var rounds: EnemyRounds
+## Low cloud hides aircraft inside it, and dust shortens how far the enemy can see.
+var weather: Weather
+var _base_range := -1.0
 
 
 func _init() -> void:
@@ -32,6 +35,8 @@ func _aircraft() -> Array:
 	var out: Array = []
 	for h in (targets if not targets.is_empty() else [heli]):
 		if is_instance_valid(h) and h.visible and not (h as Helicopter).fm.crashed:
+			if weather and weather.hides(h.global_position):
+				continue
 			out.append(h)
 	return out
 
@@ -39,6 +44,10 @@ func _aircraft() -> Array:
 func _physics_process(dt: float) -> void:
 	if heli == null or battle == null:
 		return
+	if weather:
+		if _base_range < 0.0:
+			_base_range = logic.range_airborne
+		logic.range_airborne = _base_range * weather.enemy_range()
 	var aircraft := _aircraft()
 	if aircraft.is_empty():
 		return

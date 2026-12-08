@@ -14,7 +14,7 @@ const VERSION := 3
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
 const REJECT := "reject"         # host -> client: [REJECT, reason]
 const PLAYERS := "players"       # host -> all: [PLAYERS, {peer id: {name, aircraft, slot}}]
-const START := "start"           # host -> all: [START]
+const START := "start"           # host -> all: [START, weather id, weather seed]
 const AIRCRAFT := "aircraft"     # client -> host: [AIRCRAFT, id] (changed in the lobby)
 # in the game (CoopWorld)
 const AC := "ac"                 # anyone: [AC, peer id, sender time, bytes] an aircraft's state
