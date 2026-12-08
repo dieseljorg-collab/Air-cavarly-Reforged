@@ -1358,14 +1358,27 @@ func _update_boarding(sq: Squad) -> void:
 			left_behind += 1
 			continue
 		still += 1
-		if landed and s.pos.distance_to(door_point(s)) < 0.8:
+		if s.carrying == null:
+			# empty-handed: pick up a buddy who has nobody coming for them (their carrier was hit)
+			var lone := _unclaimed_wounded(s.pos, sq)
+			if lone:
+				s.carry(lone)
+		var fetching: bool = s.carrying != null and s.carrying.state == SoldierBrain.State.WOUNDED and s.carrying.carried_by != s
+		if landed and not fetching and s.pos.distance_to(door_point(s)) < 0.8:
 			var w: SoldierBrain = s.carrying
-			s.set_riding()
-			_take_seat(s, sq)
 			if w and w.carried_by == s:
 				w.set_riding()
 				squad_of[w.id] = sq.id
 				_take_seat(w, sq)
+				s.carrying = null
+			var next := _unclaimed_wounded(s.pos, sq)
+			if next and s.carrying == null:
+				# more wounded out there than hands to carry them: go back for the next one
+				s.carry(next)
+				_say("GOING BACK FOR THE WOUNDED", 2.0, sq)
+				continue
+			s.set_riding()
+			_take_seat(s, sq)
 	if left_behind > 0:
 		var lead := leader_of(sq)
 		if lead:
@@ -1376,6 +1389,22 @@ func _update_boarding(sq: Squad) -> void:
 		if aboard(sq) > 0 and h.is_landed():
 			_say("%d ABOARD: DOORS CLOSING" % aboard(sq), 2.0, sq)
 			h.set_cabin_doors(false)
+
+
+## The nearest friendly lying wounded that squad `sq`'s pickup can reach (see _pickable) and that
+## nobody is carrying or on the way to fetch, or null.
+func _unclaimed_wounded(near: Vector3, sq: Squad) -> SoldierBrain:
+	var claimed := {}
+	for s in soldiers:
+		if s.state == SoldierBrain.State.BOARD and s.carrying:
+			claimed[s.carrying.id] = true
+	var best: SoldierBrain = null
+	for w in soldiers:
+		if w.state != SoldierBrain.State.WOUNDED or w.carried_by or claimed.has(w.id) or not _pickable(w, sq):
+			continue
+		if best == null or w.pos.distance_to(near) < best.pos.distance_to(near):
+			best = w
+	return best
 
 
 ## Soldiers who were not in the cabin at the start need a seat (the first free one; when the
