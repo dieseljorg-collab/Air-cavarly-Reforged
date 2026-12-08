@@ -118,9 +118,15 @@ func _ready() -> void:
 			battle.hit_passenger())     # one of the troops riding in the cabin (co-op: the host's game)
 	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
 
+	# replay: records the last minute of flight; REPLAY plays it back from outside
+	var replay := ReplayDirector.new()
+	add_child(replay)
+	replay.setup(self, heli, controls, layer)
+
 	# missions: objectives, the beacon, the debrief (free flight: just the pause button)
 	var director := MissionDirector.new()
 	director.name = "Mission"
+	director.replay = replay
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
 

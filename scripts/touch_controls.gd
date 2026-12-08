@@ -5,7 +5,7 @@ extends Control
 ##
 ## Top right: CAMERA (cycles views), GUNNER (pilot -> left gun -> right gun) and MENU, which
 ## opens the helicopter functions panel down the right side (engine, doors, troop drop, lights,
-## assist, tilt, reset, and FIRE EXT on aircraft with engine fire bottles). During an engine fire
+## assist, tilt, replay, reset, and FIRE EXT on aircraft with engine fire bottles). During an engine fire
 ## MENU and FIRE EXT flash red (ENGINE on the Huey, which can only shut down). Drag anywhere else
 ## to look around.
 ## Throttle slider (far left): collective. Put your thumb anywhere on it; it stays where you leave it.
@@ -47,6 +47,7 @@ const MENU_ITEMS := [
 	["assist", "ASSIST"],
 	["tilt", "TILT"],
 	["tilt_setup", "TILT SETUP"],
+	["replay", "REPLAY"],
 	["reset", "RESET"],
 ]
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
@@ -364,13 +365,17 @@ func _buttons() -> Array:
 		x += w + gap
 	if not crash_dialog.is_empty():
 		var cr := crash_rect()
-		var bw := 200.0
 		var by := cr.end.y - h - 14.0
+		var row := [["crash_ok", "OK, RESTART"]]
 		if crash_dialog.get("continue", false):
-			out.append(["crash_ok", "OK, RESTART", Rect2(cr.get_center().x - bw - 8.0, by, bw, h)])
-			out.append(["crash_continue", "KEEP FLYING", Rect2(cr.get_center().x + 8.0, by, bw, h)])
-		else:
-			out.append(["crash_ok", "OK, RESTART", Rect2(cr.get_center().x - bw * 0.5, by, bw, h)])
+			row.append(["crash_continue", "KEEP FLYING"])
+		if not hidden_buttons.has("replay"):
+			row.append(["crash_replay", "REPLAY"])
+		var bgap := 12.0
+		var bw := minf(200.0, (cr.size.x - 28.0 - bgap * (row.size() - 1)) / row.size())
+		var bx := cr.get_center().x - (bw * row.size() + bgap * (row.size() - 1)) * 0.5
+		for i in row.size():
+			out.append([row[i][0], row[i][1], Rect2(bx + i * (bw + bgap), by, bw, h)])
 	if menu_open:
 		var items := []
 		for it in MENU_ITEMS:

@@ -135,8 +135,19 @@ godot --headless --path . --script res://tests/crash_test.gd
 godot --headless --path . --script res://tests/audio_test.gd
 godot --headless --path . --script res://tests/menu_test.gd
 godot --headless --path . --script res://tests/net_proto_test.gd
+godot --headless --path . --script res://tests/replay_test.gd
 tools/coop_test.sh        # two games (host + client) over the network on this machine
 ```
+
+## Replay
+
+The game keeps the last minute of your flight. MENU > REPLAY (also on the crash message, the
+pause menu and the mission debrief) plays it back from outside: drag the time bar, BACK 10 S,
+PAUSE, slow motion (1/2, 1/4) and six cameras (AUTO cuts between chase, flyby, orbit and tower;
+or pick CHASE, ORBIT, FLYBY, TOWER, COCKPIT). Drag the picture to look around. Solo, the game
+waits while you watch; in co-op it goes on, so REPLAY is only offered on the ground or after a
+crash. Only your aircraft is recorded (with its guns, rockets, hits, smoke and fire); soldiers and
+vehicles show where they are now. Code: scripts/replay/.
 
 ## Co-op
 

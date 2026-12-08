@@ -4,7 +4,8 @@ extends Node3D
 ## flight model, and maps controls, flight state and buttons onto the animations in the model.
 ##
 ## Desktop keys for testing: W/S collective, A/D pedals, arrow keys cyclic, E engine,
-## 1-4 doors, 5 all doors, L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset.
+## 1-4 doors, 5 all doors, L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset,
+## Y replay.
 
 const MODEL_PATH := "res://models/blackhawk.glb"
 
@@ -45,6 +46,8 @@ var remote := false
 var remote_guns := {}
 ## The rotor blades as the owner last reported them (broken stubs after a rotor strike).
 var remote_blades_broken := Vector2i.ZERO
+## Remote door guns fire their rounds into this (the replay's own tracers); null = no rounds.
+var remote_bullets: Bullets
 
 var fm := HeliFlightModel.new()
 ## Hover hold (AUTO HOVER in the menu): holds height, spot and heading until you move a control.
@@ -247,8 +250,8 @@ func _on_action(id: String) -> void:
 		"crash_continue":
 			if controls:
 				controls.crash_dialog = {}
-		"view":
-			pass    # the camera listens for this one
+		"view", "replay", "crash_replay":
+			pass    # the camera / the replay listen for these
 		"fire_ext":
 			_fire_ext()
 		"rockets":
@@ -324,7 +327,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -515,7 +518,7 @@ func _remote_guns(dt: float) -> void:
 		g.yaw = st[0]
 		g.pitch = st[1]
 		g.ammo = g.rounds_per_gun
-		g.update(dt, st[2], fm.vel, null)
+		g.update(dt, st[2], fm.vel, remote_bullets)
 
 
 ## The doors as bits for the network: bit i set = the door for DOOR_BITS[i] is open (or opening).
