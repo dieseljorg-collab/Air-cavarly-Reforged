@@ -85,7 +85,7 @@ func step(dt: float) -> void:
 			var len := seg.length()
 			if len < 1e-4:
 				continue
-			var res := h.take_round(a, seg / len, 0.0 if r["mirror"] else float(r["dmg"]), len)
+			var res := h.take_round(a, seg / len, 0.0 if r["mirror"] else float(r["dmg"]), len, r["id"], v.length())
 			if res["hit"]:
 				end = "aircraft"
 				at = res["point"]

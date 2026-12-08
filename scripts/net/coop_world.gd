@@ -69,7 +69,15 @@ func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad:
 	heli.rockets.fired.connect(func(_at: Vector3) -> void: _rockets_out = true)
 	if battle.mirror:
 		heli.rockets.blast = battle.blast_at       # our rockets' fireballs; the host does the damage
-		battle.mirror_frame = _frame_of_slot
+		battle.mirror_aircraft = _heli_of_slot
+		battle.mirror_slot = NetSession.session().my_slot()
+		# our squad lives in the host's game: DROP / PICK UP, the FOB and cabin hits go there
+		battle.order_requested.connect(func(what: String) -> void:
+			NetSession.session().send(1, [NetProto.ORDER, what]))
+		battle.replenish_requested.connect(func(base: Vector3, radius: float) -> void:
+			NetSession.session().send(1, [NetProto.REPLENISH, base, radius]))
+		battle.passenger_hit_requested.connect(func() -> void:
+			NetSession.session().send(1, [NetProto.PAX_HIT]))
 	else:
 		battle.shot.connect(func(at: Vector3, role: String, team: int) -> void:
 			_events.append([NetProto.E_SHOT, at, NetProto.role_index(role), team]))
@@ -82,8 +90,14 @@ func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad:
 				_events.append([NetProto.E_ROUND, from, vel, Ballistics.index_of(round_id)]))
 		battle.blast.connect(func(at: Vector3) -> void:
 			_events_rel.append([NetProto.E_BLAST, at, _blast_origin]))
-		battle.said.connect(func(text: String) -> void:
+		battle.announced.connect(func(text: String) -> void:
 			_events_rel.append([NetProto.E_SAID, text]))
+		# each pilot hears about their own squad only
+		battle.squad_said.connect(func(peer: int, text: String, seconds: float) -> void:
+			NetSession.session().send(peer, [NetProto.SAY, text, seconds]))
+		battle.aid_stations.clear()
+		for p: Vector3 in NetSession.SPAWNS:
+			battle.aid_stations.append(p)
 		if air_defense:
 			air_defense.targets = [heli]
 
@@ -138,8 +152,12 @@ func _add_puppet(id: int, info: Dictionary) -> void:
 		battle.other_aircraft.append(h)
 		if air_defense:
 			air_defense.targets.append(h)
-		h.remote_round.connect(func(lf: Vector3, ld: Vector3, dmg: float) -> void:
-			NetSession.session().send(id, [NetProto.ROUND, lf, ld, dmg]))
+		# their own squad, riding in their cabin; the doors open on their screen when it gets out
+		h.cabin_doors_requested.connect(func(open: bool) -> void:
+			NetSession.session().send(id, [NetProto.DOORS, open]))
+		battle.add_squad(int(info.get("slot", 1)), h, id)
+		h.remote_round.connect(func(lf: Vector3, ld: Vector3, dmg: float, rid: String, speed: float) -> void:
+			NetSession.session().send(id, [NetProto.ROUND, lf, ld, dmg, Ballistics.index_of(rid), speed]))
 	var tag := Label3D.new()
 	tag.text = str(info.get("name", "PILOT"))
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -164,6 +182,8 @@ func _remove_puppet(id: int) -> void:
 	puppets.erase(id)
 	buffers.erase(id)
 	battle.other_aircraft.erase(h)
+	if not battle.mirror:
+		battle.remove_squad(int(h.get_meta("slot", -1)))
 	if air_defense:
 		air_defense.targets.erase(h)
 	if controls:
@@ -171,14 +191,14 @@ func _remove_puppet(id: int) -> void:
 	h.queue_free()
 
 
-## The transform of the aircraft flown by the player in `slot` (riders in its cabin sit there).
-func _frame_of_slot(slot: int) -> Transform3D:
+## The aircraft flown by the player in `slot` (riders in its cabin sit there), or null.
+func _heli_of_slot(slot: int) -> Helicopter:
 	if slot == NetSession.session().my_slot():
-		return heli.global_transform
+		return heli
 	for h: Helicopter in puppets.values():
 		if int(h.get_meta("slot", -1)) == slot:
-			return h.global_transform
-	return Transform3D.IDENTITY
+			return h
+	return null
 
 
 # --- every frame ---------------------------------------------------------------------------------
@@ -311,7 +331,7 @@ func _send_world() -> void:
 	for s in battle.soldiers:
 		var d := _soldier_record(s)
 		var sig := [Vector3i((d["pos"] as Vector3) * 20.0), d["state"], int(float(d["facing"]) * 20.0),
-			d["crouched"], d["moving"], d["firing"], d["wounded"], d["carried"], d["vehicle"], d["seat"]]
+			d["crouched"], d["moving"], d["firing"], d["wounded"], d["carried"], d["vehicle"], d["seat"], d["squad"], d["replaced"]]
 		if full or _sent_sig.get(s.id) != sig:
 			_sent_sig[s.id] = sig
 			list.append(d)
@@ -329,13 +349,17 @@ func _send_world() -> void:
 func _soldier_record(s: SoldierBrain) -> Dictionary:
 	var d := {"id": s.id, "team": s.team, "role": s.role, "state": s.state, "pos": s.pos, "facing": s.facing,
 		"crouched": s.crouched, "moving": s.moving, "firing": s.firing, "wounded": s.wounded,
-		"carried": s.carried_by != null, "vehicle": -1, "seat": -1}
+		"carried": s.carried_by != null, "vehicle": -1, "seat": -1,
+		"squad": int(battle.squad_of.get(s.id, -1)) if s.team == SoldierBrain.FRIENDLY else -1,
+		"replaced": battle._replaced.has(s.id)}
 	if s.state == SoldierBrain.State.RIDING and battle._seat_of.has(s.id):
-		# riders: the seat in the host's cabin, in the aircraft's frame (slot 0 is the host)
-		var seat: Vector3 = battle._def().seats[battle._seat_of[s.id]]
+		# riders: the seat in their pilot's cabin, in that aircraft's frame (`seat` = its slot)
+		var sq := battle.squad_for(s)
+		var seats := sq.def().seats
+		var seat: Vector3 = seats[int(battle._seat_of[s.id]) % seats.size()]
 		d["pos"] = seat
 		d["facing"] = PI * 0.5 if seat.x < 0 else -PI * 0.5
-		d["seat"] = NetSession.session().my_slot()
+		d["seat"] = sq.id
 	elif s.vehicle:
 		d["vehicle"] = s.vehicle.id
 		d["seat"] = s.vehicle_seat
@@ -390,7 +414,36 @@ func _on_message(from: int, m: Array) -> void:
 				_apply_events(m[1])
 		NetProto.ROUND:
 			if not NetSession.session().is_host and m.size() >= 4:
-				_take_round(m[1], m[2], float(m[3]))
+				# round kind and speed (armour) came later: an older host sends neither
+				_take_round(m[1], m[2], float(m[3]), Ballistics.id_at(int(m[4])) if m.size() >= 6 else "",
+					float(m[5]) if m.size() >= 6 else 0.0)
+		# squads: the pilots ask, the host's game does it
+		NetProto.ORDER:
+			var sq := battle.squad_of_peer(from) if NetSession.session().is_host else null
+			if sq and m.size() >= 2 and str(m[1]) == "drop":
+				battle.request_drop(sq)
+		NetProto.REPLENISH:
+			var sq := battle.squad_of_peer(from) if NetSession.session().is_host else null
+			if sq and m.size() >= 3 and m[1] is Vector3:
+				var sent: Array = battle.replenish_squad(m[1], clampf(float(m[2]), 0.0, 300.0), sq)
+				var parts := PackedStringArray()
+				if sent[0] > 0:
+					parts.append("%d REPLACEMENT%s" % [sent[0], "" if sent[0] == 1 else "S"])
+				if sent[1] > 0:
+					parts.append("%d BOARDING" % sent[1])
+				if not parts.is_empty():
+					NetSession.session().send(from, [NetProto.SAY, "FOB: " + ", ".join(parts), 3.0])
+		NetProto.PAX_HIT:
+			var sq := battle.squad_of_peer(from) if NetSession.session().is_host else null
+			if sq:
+				battle.hit_passenger(sq)
+		NetProto.SAY:
+			if not NetSession.session().is_host and m.size() >= 3:
+				battle.said.emit(str(m[1]))         # the radio
+				controls.show_message(str(m[1]), clampf(float(m[2]), 0.5, 8.0))
+		NetProto.DOORS:
+			if not NetSession.session().is_host and m.size() >= 2:
+				heli.set_cabin_doors(bool(m[1]))
 
 
 func _apply_world(m: Array) -> void:
@@ -440,10 +493,11 @@ func _mirror_rounds() -> EnemyRounds:
 
 
 ## An enemy round the host saw cross our aircraft (in its frame): trace it through our damage model.
-func _take_round(local_from: Variant, local_dir: Variant, dmg: float) -> void:
+func _take_round(local_from: Variant, local_dir: Variant, dmg: float, round_id := "", speed := 0.0) -> void:
 	if not (local_from is Vector3 and local_dir is Vector3):
 		return
 	var xf := heli.global_transform
-	var r := heli.take_round(xf * (local_from as Vector3), xf.basis * (local_dir as Vector3), clampf(dmg, 0.0, 200.0))
+	var r := heli.take_round(xf * (local_from as Vector3), xf.basis * (local_dir as Vector3), clampf(dmg, 0.0, 200.0), INF,
+		round_id, clampf(speed, 0.0, 2000.0))
 	if r["hit"] and heli.fx:
 		heli.fx.spark(r["point"])

@@ -3,7 +3,7 @@ extends Node
 ## The ground crew at the forward operating base. Land anywhere on the FOB's pads and sit still
 ## for a moment (rotors may keep turning: a hot turnaround) and they:
 ##   - repair the aircraft zone by zone (fires out and leaks patched at once), refuel it,
-##   - reload the door guns and the rocket pods,
+##   - reload the door guns and the rocket pods and replace used engine fire bottles,
 ##   - send replacements from the barracks for squad members killed in action, and call back
 ##     any of the squad standing around the base.
 ## Lifting off stops the work; whatever was done stays done. Works the same for every aircraft:
@@ -72,8 +72,9 @@ func step(dt: float) -> void:
 		_rearmed = true
 		heli.guns.rearm()
 		heli.rockets.rearm()
+		var bottles := heli.damage.refill_extinguishers()
 		if _needed_rearm:
-			_say("FOB: REARMED", 1.5)
+			_say("FOB: REARMED" + (", FIRE BOTTLES REPLACED" if bottles else ""), 1.5)
 	if not _repaired:
 		_repaired = heli.damage.repair_step(dt, 1.0 / REPAIR_TIME, 1.0 / REFUEL_TIME)
 		if _repaired:
@@ -115,6 +116,8 @@ func _ammo_low() -> bool:
 	for g: DoorGunner in heli.guns.guns.values():
 		if g.ammo < g.rounds_per_gun:
 			return true
+	if heli.damage.bottles_left < heli.damage.bottle_names.size():
+		return true
 	if heli.rockets.has_rockets() and heli.rockets.left < heli.def.rockets_per_pod * heli.def.rocket_muzzles.size():
 		return true
 	return false

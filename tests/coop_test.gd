@@ -14,8 +14,11 @@ extends SceneTree
 ##  5. Enemies shoot at the client's aircraft (the host traces the rounds, the client takes the
 ##     damage).
 ##  6. The client's rockets explode on the host (as the client's blast).
+##  7. The client has its own squad in its cabin. Landed, its DROP puts them down (the host runs
+##     them, the client's doors open, the client is told), and PICK UP brings them back aboard.
 
 const HOLD_HOST := Vector3(140, 0, -220)     # the host parks its aircraft here (+ ground, 40 m up)
+const CLIENT_LZ := Vector3(-260, 0, 190)     # the client lands here to drop its squad (safe, off the FOB)
 const PORT_WAIT := 20.0
 
 var role := "host"
@@ -27,6 +30,8 @@ var heli: Helicopter
 var _hold := Vector3.INF
 var _hits := 0
 var _client_blasts := 0
+var _landed := false                         # _hold is on the ground
+var _says := 0                               # client: squad messages from the host
 
 
 func _initialize() -> void:
@@ -118,7 +123,7 @@ func _hold_aircraft() -> void:
 		return
 	heli.fm.pos = _hold
 	heli.fm.vel = Vector3.ZERO
-	heli.fm.on_ground = false
+	heli.fm.on_ground = _landed
 
 
 func _other() -> Helicopter:
@@ -147,6 +152,20 @@ func _host_checks() -> void:
 	fails += _check("the client's rounds hurt enemies here (%d down)" % _count_down(battle), killed)
 	var blasts := await _until(func() -> bool: return _client_blasts > 0, 30.0)
 	fails += _check("the client's rockets exploded here as its blasts (%d)" % _client_blasts, blasts)
+	# 7. the client's own squad, run here
+	var sq: Squad = battle.squads.get(1)
+	fails += _check("the client has its own squad here", sq != null and other != null and sq.heli == other)
+	if sq:
+		var n := battle.aboard(sq)
+		fails += _check("%d of them in the client's cabin, ours still 8" % n, n >= 6 and battle.aboard() == 8)
+		fails += _check("the client's DROP put them down here", await _until(func() -> bool: return battle.aboard(sq) == 0, 40.0))
+		await _until(func() -> bool: return battle.leader_of(sq) != null, 10.0)
+		var lead := battle.leader_of(sq)
+		fails += _check("they rally by the client's aircraft (%.0f m)" % (lead.pos.distance_to(other.global_position) if lead else -1.0),
+			lead != null and lead.pos.distance_to(other.global_position) < 30.0)
+		fails += _check("our own squad stayed aboard", battle.aboard() == 8)
+		var back := await _until(func() -> bool: return battle.aboard(sq) == n, 40.0)
+		fails += _check("the client's PICK UP brought them back (%d)" % battle.aboard(sq), back)
 	fails += _check("the client is still connected", net.players.size() == 2)
 	await _wait(1.0)
 
@@ -214,6 +233,48 @@ func _client_checks() -> void:
 		fails += _check("the host's enemy tracers fly on our screen too", coop._seen_rounds != null)
 		# 6. rockets
 		heli.rockets.fire_pair()
+	await _client_squad(battle)
 	fails += _check("the host is still there", _net().active and _net().players.size() == 2)
 	# stay until the host has finished its checks and leaves
 	fails += _check("the host ends the session", await _until(func() -> bool: return not _net().active, 40.0))
+
+
+## 7. Land away from the fight, DROP our squad, then PICK them UP again.
+func _client_squad(battle: Battlefield) -> void:
+	var my := _net().my_slot()
+	_net().message.connect(func(_from: int, m: Array) -> void:
+		if String(m[0]) == NetProto.SAY:
+			_says += 1
+			print("[client] host says: ", m[1]))
+	var mine := func() -> Array:
+		return battle.soldiers.filter(func(s: SoldierBrain) -> bool:
+			return s.team == SoldierBrain.FRIENDLY and int(s.get_meta("net_squad", -1)) == my and s.alive())
+	var aboard := func() -> int:
+		return mine.call().filter(func(s: SoldierBrain) -> bool: return s.state == SoldierBrain.State.RIDING).size()
+	fails += _check("our own squad rides with us (%d)" % aboard.call(), await _until(func() -> bool: return aboard.call() >= 6, 10.0))
+	var n: int = aboard.call()
+	var riders: Array = mine.call()
+	if not riders.is_empty():
+		var node := battle.nodes[riders[0].id] as Node3D
+		fails += _check("in our cabin (%.1f m from us)" % node.global_position.distance_to(heli.global_position),
+			node.global_position.distance_to(heli.global_position) < 4.0)
+	# land and drop them
+	_hold = CLIENT_LZ + Vector3(0, world.call("ground_height", CLIENT_LZ), 0)
+	_landed = true
+	await _wait(1.5)
+	fails += _check("landed", heli.is_landed())
+	fails += _check("the DROP button is ours now", not heli.controls.hidden_buttons.get("drop", false) and heli.controls.labels.get("drop", "") == "DROP TROOPS")
+	heli.controls.action.emit("drop")
+	fails += _check("the host opens our cabin doors", await _until(func() -> bool: return heli.cabin_doors_open() > 0.85, 10.0))
+	var out := await _until(func() -> bool: return aboard.call() == 0, 30.0)
+	fails += _check("our squad gets out (aboard %d)" % aboard.call(), out)
+	fails += _check("the host told us (%d messages)" % _says, _says > 0)
+	var on_ground: Array = mine.call()
+	var near := on_ground.filter(func(s: SoldierBrain) -> bool: return s.pos.distance_to(heli.global_position) < 30.0).size()
+	fails += _check("%d of them on the ground beside us" % near, near >= n - 1)
+	fails += _check("the status line shows our squad", (battle._label == null) or battle._label.text.begins_with("SQUAD"))
+	await _wait(4.0)
+	heli.controls.action.emit("drop")          # PICK UP
+	var back := await _until(func() -> bool: return aboard.call() == n, 30.0)
+	fails += _check("PICK UP brings them back aboard (%d)" % aboard.call(), back)
+	_landed = false

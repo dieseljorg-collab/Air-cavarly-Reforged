@@ -5,7 +5,9 @@ extends Control
 ##
 ## Top right: CAMERA (cycles views), GUNNER (pilot -> left gun -> right gun) and MENU, which
 ## opens the helicopter functions panel down the right side (engine, doors, troop drop, lights,
-## assist, tilt, reset). Drag anywhere else to look around.
+## assist, tilt, reset, and FIRE EXT on aircraft with engine fire bottles). During an engine fire
+## MENU and FIRE EXT flash red (ENGINE on the Huey, which can only shut down). Drag anywhere else
+## to look around.
 ## Throttle slider (far left): collective. Put your thumb anywhere on it; it stays where you leave it.
 ## Pedal bar (bottom left): slide left or right to yaw; springs back to centre.
 ## Cyclic: tilt the phone (TILT on). Turning TILT on takes the way you are holding the phone
@@ -40,6 +42,7 @@ const MENU_ITEMS := [
 	["door_rear", "REAR DOORS"],
 	["doors_all", "ALL DOORS"],
 	["drop", "DROP TROOPS"],
+	["fire_ext", "FIRE EXT"],
 	["hover", "AUTO HOVER"],
 	["assist", "ASSIST"],
 	["tilt", "TILT"],
@@ -109,6 +112,9 @@ var lit := {}
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 var hidden_buttons := {}
+## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
+var alert := {}
+var _blink := 0.0
 var menu_open := false
 ## Lines of HUD text shown along the bottom centre. Set by the helicopter.
 var hud_lines: PackedStringArray = []
@@ -290,6 +296,7 @@ func show_message(text: String, seconds: float = 3.0) -> void:
 
 
 func _process(delta: float) -> void:
+	_blink = fmod(_blink + delta, 0.8)
 	_update_tilt(delta)
 	# a Control under a CanvasLayer has no parent Control to size it, so fill the screen here
 	var vs := get_viewport_rect().size
@@ -637,6 +644,9 @@ func _draw_buttons() -> void:
 		var on: bool = menu_open if id == "menu" else (_calib_lit(id) if id.begins_with("cal_") else lit.get(id, false))
 		var held := _pressed_button.values().has(id)
 		var bg := Color(0.95, 0.65, 0.15, 0.85) if on else Color(0.1, 0.12, 0.1, 0.6)
+		if alert.get(id, false):
+			on = false
+			bg = Color(0.85, 0.08, 0.05, 0.95 if _blink < 0.5 else 0.5)
 		if held:
 			bg = bg.lightened(0.25)
 		var rect: Rect2 = b[2]

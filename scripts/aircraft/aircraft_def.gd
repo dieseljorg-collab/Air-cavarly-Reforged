@@ -41,10 +41,14 @@ var gun_needs_door := false
 
 # --- flight model --------------------------------------------------------------------------------
 var flight := {
+	# UH-60: the agile one. Fast (cruise ~150 kt), lots of power, a stiff articulated rotor
+	# with plenty of control power, so it banks hard and answers the stick quickly.
 	"mass": 7500.0, "max_thrust_ratio": 2.0, "spool_up_time": 9.0, "spool_down_time": 16.0,
-	"pitch_rate": 1.0, "roll_rate": 1.6, "yaw_rate": 1.1, "response": 3.0,
-	"rotor_diameter": 16.4, "thrust_lag": 0.25, "torque_kick": 0.6,
+	"pitch_rate": 1.05, "roll_rate": 1.75, "yaw_rate": 1.2, "response": 3.4,
+	"rotor_diameter": 16.4, "thrust_lag": 0.22, "torque_kick": 0.6,
 	"inertia": Vector3(52000.0, 50000.0, 8600.0),
+	"top_speed_kt": 150.0, "max_assist_pitch": 25.0, "max_assist_bank": 45.0,
+	"max_ang_accel": Vector3(2.4, 1.8, 4.0), "flapback": 0.008, "gust_response": 1.0,
 	"main_rotor_center": Vector3(0.0, 3.45, 0.0), "main_rotor_radius": 8.18,
 	"tail_rotor_center": Vector3(0.4, 3.5, 10.0), "tail_rotor_radius": 1.68,
 	"gear_count": 3,
@@ -101,6 +105,16 @@ var rocket_muzzles: Array[Vector3] = []
 var rockets_per_pod := 0
 var rocket_kind := ""
 
+# --- engine fire protection --------------------------------------------------------------------
+## Fire bottles, one name per shot, used in order. The UH-60 has two (MAIN and RESERVE), either
+## one discharged into whichever engine's fire handle is pulled. Empty = fire warning lights only
+## (the UH-1B has no fixed engine extinguisher: the crew shut the engine down and autorotate).
+var fire_bottles: Array[String] = ["MAIN", "RESERVE"]
+## Mi-8: the first shot discharges by itself when a fire is detected (AUTO), the second is manual.
+var fire_auto_first := false
+## Chance one shot puts the fire out.
+var fire_bottle_success := 0.8
+
 # --- sound -----------------------------------------------------------------------------------
 var sounds := {
 	"rotor": "rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
@@ -136,6 +150,7 @@ func available() -> bool:
 func _uh1b() -> void:
 	id = "uh1b"
 	display_name = "UH-1B HUEY"
+	fire_bottles = []       # FIRE warning light only; a hand extinguisher in the cabin is no use in flight
 	model_path = "res://models/uh1b.glb"
 	damage_path = "res://data/damage/uh1b.json"
 	rotor_cycles_per_second = 324.0 / 60.0          # clip = 1 turn; 324 rpm
@@ -151,10 +166,16 @@ func _uh1b() -> void:
 	gun_needs_door = true
 	flight = flight.duplicate(true)
 	flight.merge({
-		"mass": 3850.0, "max_thrust_ratio": 1.85, "spool_up_time": 11.0, "spool_down_time": 14.0,
-		"pitch_rate": 0.95, "roll_rate": 1.35, "yaw_rate": 1.0, "response": 2.6,
-		"rotor_diameter": 13.4, "thrust_lag": 0.3, "torque_kick": 0.7,
+		# UH-1B gunship: light but underpowered (one T53), loaded with guns and rockets, so it is
+		# the slowest (~110 kt) and sits high on the collective. The two-blade teetering rotor
+		# has little control power: soft, floaty answers to the stick, a lot of nose-up flapback
+		# at speed, and its low weight gets bounced about by gusts.
+		"mass": 3850.0, "max_thrust_ratio": 1.68, "spool_up_time": 11.0, "spool_down_time": 14.0,
+		"pitch_rate": 0.9, "roll_rate": 1.3, "yaw_rate": 1.15, "response": 2.4,
+		"rotor_diameter": 13.4, "thrust_lag": 0.32, "torque_kick": 0.85,
 		"inertia": Vector3(20000.0, 19000.0, 3300.0),
+		"top_speed_kt": 110.0, "max_assist_pitch": 20.0, "max_assist_bank": 35.0,
+		"max_ang_accel": Vector3(1.7, 1.7, 2.6), "flapback": 0.014, "gust_response": 1.35,
 		"main_rotor_center": Vector3(0.0, 3.72, 0.0), "main_rotor_radius": 6.7,
 		"tail_rotor_center": Vector3(-0.4, 3.32, 7.93), "tail_rotor_radius": 1.3,
 		"gear_count": 4,
@@ -211,6 +232,10 @@ func _uh1b() -> void:
 func _mi8() -> void:
 	id = "mi8"
 	display_name = "MI-8 HIP"
+	# two discharges ("1st" automatic on the fire signal, "2nd" by the crew), shared by both
+	# engine bays and the main gearbox compartment
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	fire_auto_first = true
 	model_path = "res://models/mi8_gunship.glb"
 	damage_path = "res://data/damage/mi8.json"
 	rotor_cycles_per_second = 192.0 / 60.0 / 4.0       # clip = 4 turns
@@ -225,10 +250,15 @@ func _mi8() -> void:
 	gun_needs_door = true
 	flight = flight.duplicate(true)
 	flight.merge({
+		# Mi-8: big and heavy. Fast in a straight line (~135 kt) but slow to start a turn and
+		# slow to stop one: low rates, a lazy response, a big rotor that takes its time to change
+		# thrust. Gusts hardly move it.
 		"mass": 11100.0, "max_thrust_ratio": 1.75, "spool_up_time": 14.0, "spool_down_time": 22.0,
-		"pitch_rate": 0.7, "roll_rate": 1.0, "yaw_rate": 0.8, "response": 2.2,
-		"rotor_diameter": 21.3, "thrust_lag": 0.4, "torque_kick": 0.5,
+		"pitch_rate": 0.65, "roll_rate": 0.95, "yaw_rate": 0.75, "response": 1.8,
+		"rotor_diameter": 21.3, "thrust_lag": 0.45, "torque_kick": 0.5,
 		"inertia": Vector3(100000.0, 95000.0, 16000.0),
+		"top_speed_kt": 135.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0,
+		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
 		"main_rotor_center": Vector3(0.0, 4.52, 0.0), "main_rotor_radius": 10.65,
 		"tail_rotor_center": Vector3(-0.45, 4.59, 12.88), "tail_rotor_radius": 1.95,
 		"gear_count": 3,

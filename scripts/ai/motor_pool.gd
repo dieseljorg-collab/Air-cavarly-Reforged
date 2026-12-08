@@ -38,6 +38,8 @@ var views := {}                      # vehicle id -> VehicleView
 
 var convoy := "parked"               # parked, mounting, driving, deployed
 var _convoy_site := -1
+## The squad riding the trucks (co-op: any pilot's); squad 0 until one mounts.
+var convoy_squad: Squad
 var _mount_t := 0.0
 var _qrf := {}                       # technical id -> {"state": "waiting"|"driving"|"done", "site": int}
 var _near := {}                      # vehicle id -> obstacles near it
@@ -277,24 +279,30 @@ func _update_convoy(dt: float) -> void:
 	var f := SoldierBrain.FRIENDLY
 	match convoy:
 		"parked", "deployed":
-			if bf.order(f) != "regroup" or not bf.contacts(f).is_empty() or bf._regroup_time < 4.0:
+			if not bf.contacts(f).is_empty():
 				return
-			var lead := bf.leader(f)
-			if lead == null:
+			# the first squad (co-op: any pilot's) standing by the trucks, far from the fight
+			for sq: Squad in bf.squads.values():
+				if sq.order != "regroup" or sq.regroup_time < 4.0:
+					continue
+				var lead := bf.leader_of(sq)
+				if lead == null:
+					continue
+				var site: int = bf._nearest_site_with_enemies(lead.pos)
+				if site < 0 or lead.pos.distance_to(bf._site_pos[site]) < MOUNT_DISTANCE \
+						or lead.pos.distance_to(bf._site_pos[site]) > MAX_DRIVE:
+					continue
+				var trucks := _trucks_near(lead.pos)
+				if trucks.is_empty():
+					continue
+				convoy_squad = sq
+				if _assign_seats(trucks) == 0:
+					continue
+				convoy = "mounting"
+				_convoy_site = site
+				_mount_t = 0.0
+				bf._say("MOUNT UP: TRUCKS TO %s" % bf._site_names[site].to_upper(), 3.0, sq)
 				return
-			var site: int = bf._nearest_site_with_enemies(lead.pos)
-			if site < 0 or lead.pos.distance_to(bf._site_pos[site]) < MOUNT_DISTANCE \
-					or lead.pos.distance_to(bf._site_pos[site]) > MAX_DRIVE:
-				return
-			var trucks := _trucks_near(lead.pos)
-			if trucks.is_empty():
-				return
-			if _assign_seats(trucks) == 0:
-				return
-			convoy = "mounting"
-			_convoy_site = site
-			_mount_t = 0.0
-			bf._say("MOUNT UP: TRUCKS TO %s" % bf._site_names[site].to_upper(), 3.0)
 		"mounting":
 			_mount_t += dt
 			if not bf.contacts(f).is_empty():
@@ -342,6 +350,12 @@ func _update_convoy(dt: float) -> void:
 					_dismount_all("CONTACT: DISMOUNT" if stop and not all_there else "DISMOUNT")
 
 
+func _squad() -> Squad:
+	if convoy_squad == null or not bf.squads.values().has(convoy_squad):
+		convoy_squad = bf.local_squad()
+	return convoy_squad
+
+
 func _friendly_trucks() -> Array:
 	return vehicles.filter(func(v): return v.team == SoldierBrain.FRIENDLY and v.kind == "gun_truck")
 
@@ -352,7 +366,8 @@ func _trucks_near(p: Vector3) -> Array:
 
 ## Everyone fit on the ground gets a seat: gunners first (machine gunners if we have them).
 func _assign_seats(trucks: Array) -> int:
-	var people := bf.soldiers.filter(func(s): return s.team == SoldierBrain.FRIENDLY and s.alive() and s.on_ground() \
+	var sq := _squad()
+	var people := bf.soldiers.filter(func(s): return bf._in_squad(s, sq) and s.alive() and s.on_ground() and not s.holds_post \
 		and s.state != SoldierBrain.State.BOARD and s.state != SoldierBrain.State.TREAT)
 	people.sort_custom(func(a, b): return (a.role == "machine_gunner") and not (b.role == "machine_gunner"))
 	var n := 0
@@ -390,7 +405,7 @@ func _depart() -> void:
 		dest.y = bf.ground_y(dest)
 		_drive(v, dest)
 	convoy = "driving"
-	bf._say("TRUCKS ROLLING TO %s" % bf._site_names[_convoy_site].to_upper(), 2.5)
+	bf._say("TRUCKS ROLLING TO %s" % bf._site_names[_convoy_site].to_upper(), 2.5, _squad())
 
 
 ## Send `v` to `dest` along a route: through a gate if it has to leave or enter the base, and
@@ -417,9 +432,9 @@ func _dismount_all(msg: String) -> void:
 			stop_at += s.pos
 			n += 1
 	if n > 0:
-		bf.move_squad_to(stop_at / n)
+		bf.move_squad_to(stop_at / n, _squad())
 		if msg != "":
-			bf._say(msg, 2.0)
+			bf._say(msg, 2.0, _squad())
 
 
 # --- enemy quick reaction force ---------------------------------------------------------
