@@ -133,7 +133,35 @@ godot --headless --path . --script res://tests/aids_test.gd
 godot --headless --path . --script res://tests/crash_test.gd
 godot --headless --path . --script res://tests/audio_test.gd
 godot --headless --path . --script res://tests/menu_test.gd
+godot --headless --path . --script res://tests/net_proto_test.gd
+tools/coop_test.sh        # two games (host + client) over the network on this machine
 ```
+
+## Co-op
+
+MAIN MENU > CO-OP: one phone hosts, up to three more join on the same Wi-Fi or phone hotspot
+(the host's game shows up by itself, or type the address the host's lobby shows). Everyone picks
+a helicopter in the lobby; the host taps START and all of them load the valley, each on their own
+pad at the FOB. Someone joining a game already in flight goes straight in.
+
+- Host-authoritative: the host's game runs the soldiers, vehicles and enemy fire, and sends a
+  battle snapshot 10 times a second plus the shots, tracers, blasts and radio calls in between.
+  The other games run a mirror `Battlefield` (`mirror = true`) that only draws and plays them.
+- Each game flies its own helicopter (no lag on the controls) and sends its state 20 times a
+  second; the others draw it as a remote `Helicopter`, played back 0.12 s in the past through
+  `SnapshotBuffer` (smooth through jitter and lost packets), with the player's name over it.
+- Door-gun rounds and rockets are fired for real on the shooter's screen and sent on; the
+  host's copies do the damage. Enemies shoot at whichever aircraft is nearest; the host traces
+  rounds at another player's aircraft and sends them to that player's own damage model.
+- In co-op the pause menu does not pause (the others keep flying): RESUME or LEAVE GAME. The
+  host leaving ends the game for everyone. Co-op uses the free-flight valley; only the host has
+  a squad for now.
+- Code: `scripts/net/` (`net_session.gd` is the "Net" autoload and the only file that knows the
+  transport, ENet on UDP port 24680, LAN discovery on 24681; `net_proto.gd` packs the messages;
+  `snapshot_buffer.gd` interpolates; `coop_world.gd` wires it into the game), menu in
+  `scripts/menu/coop_menu.gd`. Protocol and buffer are engine-free for a later move to Unity.
+- Internet play needs a relay or matchmaking service in front of `net_session.gd` (phones on
+  mobile data cannot accept incoming connections); port-forwarding the host's port works today.
 
 ## Title screen and main menu
 

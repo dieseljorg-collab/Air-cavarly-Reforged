@@ -33,8 +33,13 @@ func _ready() -> void:
 		Time.get_ticks_msec() - t0, t1 - t0, t2 - t1, Time.get_ticks_msec() - t2,
 		veg.tree_count, veg.bush_count, veg.rock_count, settlements.obstacles.size()])
 
+	var coop := NetSession.session().active and NetSession.session().in_game
 	var heli := Helicopter.new()
 	heli.name = "BlackHawk"
+	if coop:
+		# co-op: our own pad, and the helicopter we picked in the lobby
+		heli.spawn = NetSession.session().spawn_point(NetSession.session().my_slot())
+		heli.def = AircraftDef.by_id(str(NetSession.session().players.get(NetSession.session().my_id(), {}).get("aircraft", GameSettings.aircraft())))
 	add_child(heli)
 	heli.fm.ground_height = ground_height
 
@@ -77,6 +82,7 @@ func _ready() -> void:
 	battle.sites = MapLayout.SITES.duplicate(true)
 	battle.world_obstacles = settlements.obstacles
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
+	battle.mirror = coop and not NetSession.session().is_host   # co-op: the host's game runs the battle
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
@@ -85,10 +91,12 @@ func _ready() -> void:
 		heli.rockets.blast = battle.blast_at
 
 	# enemies shoot back at the aircraft; where they hit decides the damage
-	var air_defense := AirDefense.new()
-	air_defense.name = "AirDefense"
-	add_child(air_defense)
-	air_defense.setup(heli, battle)
+	var air_defense: AirDefense = null
+	if not battle.mirror:
+		air_defense = AirDefense.new()
+		air_defense.name = "AirDefense"
+		add_child(air_defense)
+		air_defense.setup(heli, battle)
 
 	# the ground crew at the base: repair, fuel, ammunition and replacements for the squad
 	var fob := FobService.new()
@@ -115,6 +123,15 @@ func _ready() -> void:
 	director.name = "Mission"
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
+
+	# co-op: the other players' aircraft, and the battle shared between everyone
+	if coop:
+		if battle.mirror:
+			controls.hidden_buttons["drop"] = true      # no squad of our own yet
+		var net := CoopWorld.new()
+		net.name = "Coop"
+		add_child(net)
+		net.setup(self, heli, battle, bullets, air_defense, audio, controls)
 
 
 ## What the helicopter (and its rounds) stand on: the ground, flat roofs, or the river's surface.

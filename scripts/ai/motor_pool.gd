@@ -27,6 +27,8 @@ const QRF_SHORT := 90.0
 const FRIENDLY_TRUCKS := [Vector3(30, 0, 14), Vector3(30, 0, 24)]
 
 var bf: Battlefield
+## Co-op client: vehicles come from the host (mirror_vehicle); nothing drives here.
+var mirror := false
 var vehicles: Array[VehicleBrain] = []
 var views := {}                      # vehicle id -> VehicleView
 
@@ -41,6 +43,8 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(p_bf: Battlefield) -> void:
 	bf = p_bf
+	if mirror:
+		return
 	_rng.seed = 4242
 	for p in FRIENDLY_TRUCKS:
 		var at: Vector3 = p
@@ -97,9 +101,26 @@ func gunners_against(team: int) -> Array:
 func bullet_step(a: Vector3, b: Vector3) -> bool:
 	for v in vehicles:
 		if _segment_hits_vehicle(v, a, b):
-			_hurt(v, _rng.randf_range(45.0, 70.0), false)
+			if not mirror:
+				_hurt(v, _rng.randf_range(45.0, 70.0), false)
 			return true
 	return false
+
+
+## Co-op client: create or update vehicle `d.id` from the host (see NetProto.read_vehicles).
+func mirror_vehicle(d: Dictionary) -> void:
+	var id: int = d["id"]
+	var v: VehicleBrain
+	if views.has(id):
+		v = (views[id] as VehicleView).v
+	else:
+		v = VehicleBrain.new(id, d["team"], d["kind"], d["pos"], d["heading"])
+		_add(v)
+	var to: Vector3 = d["pos"]
+	v.pos = to if v.pos.distance_to(to) > 15.0 else v.pos.lerp(to, 0.5)
+	v.heading = d["heading"]
+	v.speed = d["speed"]
+	v.destroyed = d["destroyed"]
 
 
 ## A blast at `at` (RPG, rocket): damages vehicles close to it.
@@ -410,6 +431,12 @@ func _update_qrf() -> void:
 
 # --- drawing --------------------------------------------------------------------------------
 func _process(dt: float) -> void:
+	if mirror:
+		# carry on at the last reported speed between the host's snapshots
+		for v in vehicles:
+			if not v.destroyed and absf(v.speed) > 0.05:
+				v.pos += v.forward() * v.speed * dt
+				v.pos.y = vehicle_ground(v.pos.x, v.pos.z)
 	for v in vehicles:
 		(views[v.id] as VehicleView).sync(dt)
 		for seat in v.seats.size():

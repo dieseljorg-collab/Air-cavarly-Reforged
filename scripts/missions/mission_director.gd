@@ -142,6 +142,9 @@ func _show_debrief() -> void:
 func _open_pause() -> void:
 	if _debrief or get_tree().paused:
 		return
+	if NetSession.session().active:
+		_open_coop_menu()
+		return
 	var p := PauseMenu.new()
 	p.in_mission = logic != null and logic.result == MissionLogic.Result.RUNNING
 	_panel.get_parent().add_child(p)
@@ -155,6 +158,21 @@ func _open_pause() -> void:
 		p.queue_free()
 		logic.abort()
 		_show_debrief())
+
+
+## Co-op: the others keep flying, so nothing pauses; the menu only offers to leave.
+func _open_coop_menu() -> void:
+	if _panel.get_parent().has_node("CoopPause"):
+		return
+	var p := PauseMenu.new()
+	p.name = "CoopPause"
+	p.coop = true
+	_panel.get_parent().add_child(p)
+	p.resume.connect(p.queue_free)
+	p.to_menu.connect(func() -> void:
+		NetSession.session().leave()
+		TitleScreen.start_at_menu = true
+		get_tree().change_scene_to_file(TitleScreen.SCENE))
 
 
 func _retry() -> void:
@@ -176,7 +194,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## Android's back button / gesture pauses the game (the app no longer quits on back).
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not get_tree().paused:
-		_open_pause()
+		if NetSession.session().active and _panel.get_parent().has_node("CoopPause"):
+			_panel.get_parent().get_node("CoopPause").queue_free()
+		else:
+			_open_pause()
 
 
 # --- what MissionLogic asks about the world -------------------------------------------------

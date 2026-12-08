@@ -31,6 +31,17 @@ signal damage_event(event: Dictionary)
 signal hit_taken(point: Vector3, zones: Array)
 ## The airframe or a rotor hit the ground (see HeliFlightModel.impacts).
 signal impact(event: Dictionary)
+## Co-op: an enemy round crossed this aircraft while it is another player's (`remote`). In the
+## aircraft's own frame, so the owner can trace it through their real damage model.
+signal remote_round(local_from: Vector3, local_dir: Vector3, damage: float)
+
+## Co-op: another player's aircraft. No flight model or controls run here; CoopWorld sets the
+## flight state (fm.pos, basis, rpm, levers...) from the network and this node only draws it.
+var remote := false
+## Remote door guns: [yaw, pitch, firing] per side, from the network.
+var remote_guns := {}
+## The rotor blades as the owner last reported them (broken stubs after a rotor strike).
+var remote_blades_broken := Vector2i.ZERO
 
 var fm := HeliFlightModel.new()
 ## Hover hold (AUTO HOVER in the menu): holds height, spot and heading until you move a control.
@@ -295,6 +306,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if remote:
+		global_transform = Transform3D(fm.basis, fm.pos)
+		return
 	_read_inputs(dt)
 	if not fm.crashed:
 		damage.update(dt, fm)
@@ -429,7 +443,10 @@ func _animate(dt: float) -> void:
 			var a := "CabinDoor_%s_Open" % side
 			if anim.has(a):
 				guns.set_stowed(side, anim.get_value(a) < 0.9)
-	guns.update(dt, fm.vel)
+	if remote:
+		_remote_guns(dt)
+	else:
+		guns.update(dt, fm.vel)
 
 	# rotor blur fades in as the rotor comes up to speed
 	if _blur_node:
@@ -446,6 +463,62 @@ func _animate(dt: float) -> void:
 	for m in _strobe_mats:
 		m.emission_enabled = lights_on and _strobe_t < 0.12
 		m.emission_energy_multiplier = 8.0
+
+
+## Another player's door guns: aim and fire as they report; the rounds themselves come over the
+## network separately (CoopWorld), so these guns only animate.
+func _remote_guns(dt: float) -> void:
+	for side in guns.guns:
+		var g: DoorGunner = guns.guns[side]
+		var st: Array = remote_guns.get(side, [0.0, 0.0, false])
+		g.yaw = st[0]
+		g.pitch = st[1]
+		g.ammo = g.rounds_per_gun
+		g.update(dt, st[2], fm.vel, null)
+
+
+## The doors as bits for the network: bit i set = the door for DOOR_BITS[i] is open (or opening).
+const DOOR_BITS := ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]
+
+
+func door_bits() -> int:
+	var bits := 0
+	for i in DOOR_BITS.size():
+		var a: String = DOORS.get(DOOR_BITS[i], "")
+		if a != "" and _door_target.get(a, 0.0) > 0.5:
+			bits |= 1 << i
+	return bits
+
+
+func set_door_bits(bits: int) -> void:
+	for i in DOOR_BITS.size():
+		var a: String = DOORS.get(DOOR_BITS[i], "")
+		if a != "":
+			_door_target[a] = 1.0 if bits & (1 << i) else 0.0
+
+
+## Main / tail rotor blades shown as broken stubs (a remote aircraft after a rotor strike).
+func set_blades_broken(main: bool, tail: bool) -> void:
+	var b := Vector2i(int(main), int(tail))
+	if b == remote_blades_broken:
+		return
+	remote_blades_broken = b
+	for i in _blades.size():
+		var is_main := i < _main_blade_count
+		var broken := main if is_main else tail
+		_blades[i].scale = Vector3.ONE * ((0.22 if is_main else 0.3) if broken else 1.0)
+
+
+func blades_broken() -> Vector2i:
+	var main := false
+	var tail := false
+	for i in _blades.size():
+		if _blades[i].scale.x < 0.5:
+			if i < _main_blade_count:
+				main = true
+			else:
+				tail = true
+	return Vector2i(int(main), int(tail))
 
 
 func _update_hud() -> void:
@@ -519,6 +592,15 @@ func take_round(from: Vector3, dir: Vector3, dmg: float) -> Dictionary:
 	if fm.crashed:
 		return {"hit": false, "point": Vector3.ZERO, "zones": []}
 	var inv := global_transform.affine_inverse()
+	if remote:
+		# the owner works out the damage on their own aircraft; here only where it struck
+		var lf := inv * from
+		var ld := (inv.basis * dir).normalized()
+		var hits := damage.trace(lf, ld)
+		if hits.is_empty():
+			return {"hit": false, "point": Vector3.ZERO, "zones": []}
+		remote_round.emit(lf, ld, dmg)
+		return {"hit": true, "point": global_transform * (lf + ld * float(hits[0][1])), "zones": []}
 	var r := damage.apply_round(inv * from, (inv.basis * dir).normalized(), dmg)
 	if r["hit"]:
 		r["point"] = global_transform * (r["point"] as Vector3)
