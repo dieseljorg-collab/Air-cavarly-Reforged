@@ -11,7 +11,9 @@ extends RefCounted
 ## infantry close by keeps fighting them instead.
 ##
 ## Rounds: AK 7.62x39 for riflemen, PKM / SVD 7.62x54R for machine gunners and snipers, PG-7V
-## rockets for RPG gunners (slow and arcing: much harder to lead, but it hurts).
+## rockets for RPG gunners (slow and arcing: much harder to lead, but it hurts). Gunners on the
+## technicals' DShK fire 12.7x108 armour-piercing incendiary: the round that gets through the
+## armour plate the rifles cannot.
 
 const MUZZLE_VELOCITY := 715.0       # m/s, the AK's 7.62x39 (the default round)
 const ROUND := "762x39"
@@ -34,6 +36,8 @@ const ROLE_FIRE := {
 		"tracer": 3},
 	"sniper": {"round": "762x54r", "burst": Vector2i(1, 1), "spread": 0.35, "damage": 14.0, "rest": Vector2(2.5, 4.5),
 		"range": 1.2, "range_error": 0.07},
+	"dshk": {"round": "127x108", "burst": Vector2i(5, 10), "gap": 0.1, "spread": 0.55, "damage": 40.0,
+		"rest": Vector2(1.5, 3.0), "range": 1.6, "range_error": 0.12, "tracer": 3},
 	"rpg": {"round": "pg7v", "burst": Vector2i(1, 1), "spread": 1.2, "damage": 150.0, "rest": Vector2(9.0, 14.0),
 		"range": 0.75, "rocket": true, "tracer": 1},
 }
@@ -54,20 +58,22 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 	var shots := []
 	var max_range := range_airborne if airborne else range_landed
 	for b: SoldierBrain in shooters:
-		if not b.alive() or not b.on_ground():
+		var mounted := b.is_vehicle_gunner()
+		if not b.alive() or not (b.on_ground() or mounted):
 			_state.erase(b.id)
 			continue
 		var st: Dictionary = _state.get(b.id, {"cd": _rng.randf_range(0.0, rest.y), "left": 0, "n": 0})
 		_state[b.id] = st
 		st["cd"] = float(st["cd"]) - dt
-		var rf: Dictionary = ROLE_FIRE.get(b.role, {})
-		var eye := b.pos + Vector3(0, CombatMath.EYE_STANDING, 0)
+		var rf: Dictionary = ROLE_FIRE["dshk"] if mounted else ROLE_FIRE.get(b.role, {})
+		# a mounted gunner stands in the truck bed behind the gun
+		var eye := b.pos + Vector3(0, 1.3 if mounted else CombatMath.EYE_STANDING, 0)
 		var dist := eye.distance_to(aim_point)
 		if dist > max_range * float(rf.get("range", 1.0)):
 			st["left"] = 0
 			continue
-		if b.target != null and b.target.alive() and b.target.pos.distance_to(b.pos) < ground_fight_range:
-			continue
+		if b.target != null and b.target.alive() and (mounted or b.target.pos.distance_to(b.pos) < ground_fight_range):
+			continue      # busy with the fight on the ground (a mounted gun has one barrel)
 		if float(st["cd"]) > 0.0:
 			continue
 		if int(st["left"]) <= 0:

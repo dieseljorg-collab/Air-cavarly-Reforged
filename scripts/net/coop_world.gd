@@ -156,8 +156,8 @@ func _add_puppet(id: int, info: Dictionary) -> void:
 		h.cabin_doors_requested.connect(func(open: bool) -> void:
 			NetSession.session().send(id, [NetProto.DOORS, open]))
 		battle.add_squad(int(info.get("slot", 1)), h, id)
-		h.remote_round.connect(func(lf: Vector3, ld: Vector3, dmg: float) -> void:
-			NetSession.session().send(id, [NetProto.ROUND, lf, ld, dmg]))
+		h.remote_round.connect(func(lf: Vector3, ld: Vector3, dmg: float, rid: String, speed: float) -> void:
+			NetSession.session().send(id, [NetProto.ROUND, lf, ld, dmg, Ballistics.index_of(rid), speed]))
 	var tag := Label3D.new()
 	tag.text = str(info.get("name", "PILOT"))
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -414,7 +414,9 @@ func _on_message(from: int, m: Array) -> void:
 				_apply_events(m[1])
 		NetProto.ROUND:
 			if not NetSession.session().is_host and m.size() >= 4:
-				_take_round(m[1], m[2], float(m[3]))
+				# round kind and speed (armour) came later: an older host sends neither
+				_take_round(m[1], m[2], float(m[3]), Ballistics.id_at(int(m[4])) if m.size() >= 6 else "",
+					float(m[5]) if m.size() >= 6 else 0.0)
 		# squads: the pilots ask, the host's game does it
 		NetProto.ORDER:
 			var sq := battle.squad_of_peer(from) if NetSession.session().is_host else null
@@ -491,10 +493,11 @@ func _mirror_rounds() -> EnemyRounds:
 
 
 ## An enemy round the host saw cross our aircraft (in its frame): trace it through our damage model.
-func _take_round(local_from: Variant, local_dir: Variant, dmg: float) -> void:
+func _take_round(local_from: Variant, local_dir: Variant, dmg: float, round_id := "", speed := 0.0) -> void:
 	if not (local_from is Vector3 and local_dir is Vector3):
 		return
 	var xf := heli.global_transform
-	var r := heli.take_round(xf * (local_from as Vector3), xf.basis * (local_dir as Vector3), clampf(dmg, 0.0, 200.0))
+	var r := heli.take_round(xf * (local_from as Vector3), xf.basis * (local_dir as Vector3), clampf(dmg, 0.0, 200.0), INF,
+		round_id, clampf(speed, 0.0, 2000.0))
 	if r["hit"] and heli.fx:
 		heli.fx.spark(r["point"])

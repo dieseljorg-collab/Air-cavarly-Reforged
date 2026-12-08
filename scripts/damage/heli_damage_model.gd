@@ -22,6 +22,22 @@ extends RefCounted
 ##   fuel          hits may leak (self-sealing cells often close up); empty tanks stop the engines
 ##   cabin         rounds through the cabin may hit passengers (reported as an event)
 ##
+## Armour (per zone, from the JSON), so each aircraft is as tough as the real one:
+##   plate_mm      armour plate (mm of steel, RHA) in front of the zone: crew seats, cockpit tub,
+##                 engine plates. A round whose penetration (Ballistics.pen_at) is no more than
+##                 that is stopped: the zone takes only `plate_spall` of it. Harder rounds go
+##                 through, losing the plate's thickness of penetration and some of their punch.
+##   plate_faces   which sides the plate covers: "below", "above", "left", "right", "front",
+##                 "rear" (a round is judged by the side it comes in from); all if left out.
+##   plate_cover   how much of the zone the plate shields from those sides (seat wings leave arms
+##                 and heads out): the chance a round meets the plate.
+##   tolerant_mm   ballistic tolerance: the part is built to keep working after hits up to this
+##                 calibre (UH-60 blades and gearbox: 23 mm). Such rounds do only `tolerance` of
+##                 their damage; bigger rounds and rocket warheads do all of it.
+##   params.seals_up_to_mm   fuel: self-sealing cells close up after rounds up to this calibre.
+## Rocket warheads (HEAT) also burst where they strike: every zone within the blast radius
+## takes blast damage, armour plates soak part of it.
+##
 ## Each step, `update()` writes the result onto a HeliFlightModel's damage hooks, and
 ## `override_controls()` replaces the pilot's inputs while nobody is flying. Another helicopter
 ## gets the same behaviour from its own JSON file.
@@ -47,6 +63,12 @@ class Zone:
 	var coverage := 1.0
 	var part_of := ""
 	var params := {}
+	var plate_mm := 0.0
+	var plate_faces: Array = []       # empty = every side
+	var plate_cover := 1.0
+	var plate_spall := 0.05
+	var tolerant_mm := 0.0
+	var tolerance := 0.3
 	var on_fire := false
 	var fire_t := 0.0             # seconds this fire has been burning
 	var starved_t := 0.0          # seconds it has been burning with no fuel reaching it
@@ -93,6 +115,10 @@ var auto_delay := 1.5
 ## Chance one shot puts the fire out (halon flooding the engine bay).
 var bottle_success := 0.8
 
+## Rounds that struck the aircraft, and how many of them armour plate stopped.
+var rounds_hit := 0
+var rounds_stopped := 0
+
 var _events: Array = []          # [{text, level, type, zone}]
 var _frozen := {}                # control positions held while the controls change hands
 var _rng := RandomNumberGenerator.new()
@@ -137,6 +163,12 @@ func load_definition(def: Dictionary) -> void:
 		z.coverage = float(zd.get("coverage", 1.0))
 		z.part_of = String(zd.get("part_of", ""))
 		z.params = zd.get("params", {})
+		z.plate_mm = float(zd.get("plate_mm", 0.0))
+		z.plate_faces = zd.get("plate_faces", [])
+		z.plate_cover = float(zd.get("plate_cover", 1.0))
+		z.plate_spall = float(zd.get("plate_spall", 0.05))
+		z.tolerant_mm = float(zd.get("tolerant_mm", 0.0))
+		z.tolerance = float(zd.get("tolerance", 0.3))
 		zones.append(z)
 		by_id[z.id] = z
 	reset()
@@ -153,6 +185,8 @@ func reset() -> void:
 		_fire_out(z)
 		z.shut_down = false
 	bottles_left = bottle_names.size()
+	rounds_hit = 0
+	rounds_stopped = 0
 	fuel = fuel_capacity
 	fuel_leak = 0.0
 	oil_time = 0.0
@@ -231,34 +265,113 @@ func trace(origin: Vector3, dir: Vector3, max_dist: float = 3000.0) -> Array:
 
 
 ## One round of `damage` along a ray in the model's frame. Works through the zones it meets
-## (skin lets part of it through to what is behind) and applies the damage.
-## Returns {hit: bool, point: Vector3 (first thing it hit), zones: [ids]}.
+## (skin lets part of it through to what is behind; armour plate may stop it) and applies the
+## damage. `round_id` (Ballistics.TERMINAL) and its `speed` when it strikes decide what armour
+## it gets through and how hard it still hits; "" = a rifle round at full speed.
+## Returns {hit: bool, point: Vector3 (first thing it hit), zones: [ids], stopped: bool}.
 ## `max_dist`: the round only gets this far (one step of its flight); it must strike its first
 ## zone within that, then works on through whatever is behind.
-func apply_round(origin: Vector3, dir: Vector3, damage: float, max_dist: float = INF) -> Dictionary:
-	var left := damage
-	var result := {"hit": false, "point": Vector3.ZERO, "zones": []}
+func apply_round(origin: Vector3, dir: Vector3, damage: float, max_dist: float = INF,
+		round_id := "", speed := 0.0) -> Dictionary:
+	var result := {"hit": false, "point": Vector3.ZERO, "zones": [], "stopped": false}
 	var hits := trace(origin, dir)
 	if hits.is_empty() or float(hits[0][1]) > max_dist:
 		return result
+	var term := Ballistics.terminal(round_id)
+	var heat := String(term["kind"]) == "heat"
+	var cal := float(term["cal"])
+	var pen := Ballistics.pen_at(round_id, speed)
+	var left := damage
+	if speed > 0.0 and not heat:
+		# a slower bullet carries less energy (it falls with v^2)
+		left *= clampf(pow(speed / Ballistics.velocity(round_id), 2.0), 0.25, 1.0)
+	var from_side := _side_of(-dir)
 	for h: Array in hits:
 		var z: Zone = h[0]
 		if z.coverage < 1.0 and _rng.randf() > z.coverage:
 			continue                      # between the blades
+		var target := zone(z.part_of) if z.part_of != "" and by_id.has(z.part_of) else z
 		if not result["hit"]:
 			result["hit"] = true
 			result["point"] = origin + dir * float(h[1])
-		var target := zone(z.part_of) if z.part_of != "" and by_id.has(z.part_of) else z
-		damage_zone(target, left * z.armor)
+			rounds_hit += 1
+			if heat:
+				# the warhead bursts on the first thing it meets; its jet carries on through
+				_blast(origin + dir * float(h[1]), float(term.get("blast", 2.5)), damage, -dir)
+		if z.plate_mm > 0.0 and _plate_covers(z, from_side):
+			if pen <= z.plate_mm:
+				damage_zone(target, left * z.armor * z.plate_spall, false, cal)
+				(result["zones"] as Array).append(target.id)
+				result["stopped"] = true
+				rounds_stopped += 1
+				break
+			pen -= z.plate_mm
+			left *= 0.7
+		var amount := left * z.armor
+		if not heat and z.tolerant_mm > 0.0 and cal <= z.tolerant_mm + 0.01:
+			amount *= z.tolerance
+		damage_zone(target, amount, false, cal)
 		(result["zones"] as Array).append(target.id)
 		left *= z.pass_through
+		pen *= maxf(z.pass_through, 0.5)
 		if left < 0.5:
 			break
 	return result
 
 
+## Which side of the aircraft a round coming from direction `from` (unit, model frame, pointing
+## back at the shooter) enters: the face of the box whose outward normal it is closest to.
+static func _side_of(from: Vector3) -> String:
+	var ax := absf(from.x)
+	var ay := absf(from.y)
+	var az := absf(from.z)
+	if ay >= ax and ay >= az:
+		return "above" if from.y > 0.0 else "below"
+	if ax >= az:
+		return "right" if from.x > 0.0 else "left"
+	return "rear" if from.z > 0.0 else "front"      # -Z is the nose
+
+
+func _plate_covers(z: Zone, side: String) -> bool:
+	if not z.plate_faces.is_empty() and not z.plate_faces.has(side):
+		return false
+	return z.plate_cover >= 1.0 or _rng.randf() < z.plate_cover
+
+
+## A warhead bursting at `at` (model frame): every zone within `radius` takes blast and
+## fragments, falling off with distance. Armour plate facing the burst soaks most of it.
+func _blast(at: Vector3, radius: float, damage: float, toward_shooter: Vector3) -> void:
+	var side := _side_of(toward_shooter)
+	for z in zones:
+		if z.part_of != "" or z.hp <= 0.0:
+			continue
+		var d := _dist_to_zone(at, z)
+		if d > radius:
+			continue
+		var amount := damage * 0.6 * (1.0 - d / radius)
+		if z.coverage < 1.0:
+			amount *= 0.5                 # blades: some fragments find them
+		if z.plate_mm > 0.0 and (z.plate_faces.is_empty() or z.plate_faces.has(side)):
+			amount *= 1.0 - 0.7 * z.plate_cover
+		damage_zone(z, amount, false, 85.0)
+
+
+static func _dist_to_zone(p: Vector3, z: Zone) -> float:
+	if z.shape == "box":
+		var lo := z.center - z.size * 0.5
+		var hi := z.center + z.size * 0.5
+		return p.distance_to(p.clamp(lo, hi))
+	var q := p - z.center
+	var along := q.dot(z.axis)
+	var flat := q - z.axis * along
+	var out := maxf(flat.length() - z.radius, 0.0)
+	return Vector2(out, maxf(absf(along) - z.thickness * 0.5, 0.0)).length()
+
+
 ## Take `amount` hit points off a zone and work out what that changes.
-func damage_zone(z: Zone, amount: float, from_fire: bool = false) -> void:
+## `cal`: calibre (mm) of what did it (0 = not a round): fuel cells seal only up to theirs,
+## incendiary-sized rounds start engine fires more easily.
+func damage_zone(z: Zone, amount: float, from_fire: bool = false, cal := 0.0) -> void:
 	if z.hp <= 0.0 or amount <= 0.0:
 		return
 	var before := z.status()
@@ -267,8 +380,9 @@ func damage_zone(z: Zone, amount: float, from_fire: bool = false) -> void:
 	var after := z.status()
 	match z.system:
 		"engine":
+			var chance := float(z.p("fire_chance", 0.0)) * (2.0 if cal >= 12.0 else 1.0)
 			if not from_fire and not z.on_fire and z.fraction() < 0.5 and z.hp > 0.0 \
-					and _rng.randf() < float(z.p("fire_chance", 0.0)):
+					and _rng.randf() < chance:
 				z.on_fire = true
 				z.fire_t = 0.0
 				z.starved_t = 0.0
@@ -277,7 +391,10 @@ func damage_zone(z: Zone, amount: float, from_fire: bool = false) -> void:
 			if after == Status.DESTROYED and before != after:
 				fuel_leak += float(z.p("leak_kg_s_destroyed", 4.0))   # cells torn open
 			if not from_fire:
-				if _rng.randf() > float(z.p("self_seal_chance", 0.5)):
+				var seal := float(z.p("self_seal_chance", 0.5))
+				if cal > float(z.p("seals_up_to_mm", 99.0)):
+					seal *= 0.3           # too big a hole for the cell to close
+				if _rng.randf() > seal:
 					if fuel_leak <= 0.0:
 						_event("FUEL LEAK", 1, "leak", z)
 					fuel_leak += float(z.p("leak_kg_s_per_hit", 0.5))
