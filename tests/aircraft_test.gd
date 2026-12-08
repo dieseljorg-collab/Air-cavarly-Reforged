@@ -5,11 +5,20 @@ extends SceneTree
 
 const DT := 1.0 / 60.0
 
+var _handling := {}
+
 
 func _init() -> void:
 	var fails := 0
 	for id in AircraftDef.ORDER:
 		fails += _aircraft(AircraftDef.by_id(id))
+	# each one feels different: Black Hawk fastest and quickest to bank, Huey slowest,
+	# Mi-8 the slowest to bank
+	var a: Dictionary = _handling
+	print("== handling order")
+	fails += _check_s("Black Hawk > Mi-8 > Huey on top speed", a.uh60.top_kt > a.mi8.top_kt + 10.0 and a.mi8.top_kt > a.uh1b.top_kt + 10.0)
+	fails += _check_s("Black Hawk banks quickest, Mi-8 slowest", a.uh60.t_bank30 < a.uh1b.t_bank30 and a.uh1b.t_bank30 < a.mi8.t_bank30)
+	fails += _check_s("Black Hawk accelerates quickest, Huey slowest", a.uh60.t_80kt < a.mi8.t_80kt and a.mi8.t_80kt < a.uh1b.t_80kt)
 	print("aircraft test: %s" % ("all passed" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)
 
@@ -72,25 +81,22 @@ func _aircraft(d: AircraftDef) -> int:
 		air.step(DT)
 	print("full collective: climbing %.0f ft/min" % air.vertical_speed_fpm())
 	fails += _check(d, "climbs at full collective", air.vertical_speed_fpm() > 1200.0)
-	# top speed: full forward stick in assist, collective to hold height
-	var fast := _fm(d)
-	fast.reset(Vector3(0, 300, 0))
-	fast.engine_on = true
-	fast.rpm = 1.0
-	fast.on_ground = false
-	fast.collective = 0.6
-	fast._thrust_frac = 0.6
-	var top := 0.0
-	for i in 60 * 40:
-		fast.cyclic = Vector2(0, 1.0)
-		fast.collective = clampf(0.6 - fast.vel.y * 0.05, 0.0, 1.0)
-		fast.step(DT)
-		top = maxf(top, fast.airspeed_kt())
-	print("top speed %.0f kt, height %.0f m" % [top, fast.pos.y])
-	fails += _check(d, "top speed 90..200 kt", top > 90.0 and top < 200.0 and not fast.crashed)
+	# handling: top speed (holding height), acceleration, roll-in
+	var r := HandlingProbe.measure(d.flight)
+	_handling[d.id] = r
+	print("top speed %.0f kt (preset %.0f), 0-80 kt %.1f s, 30 deg bank %.2f s, height lost %.1f m" % [
+		r.top_kt, d.flight["top_speed_kt"], r.t_80kt, r.t_bank30, r.height_lost])
+	fails += _check(d, "top speed within 8 kt of its preset", absf(r.top_kt - d.flight["top_speed_kt"]) < 8.0 and not r.crashed)
+	fails += _check(d, "holds height at full speed on the collective", absf(r.height_lost) < 5.0)
+	fails += _check(d, "rolls into 30 deg bank", r.t_bank30 > 0.0)
 	return fails
 
 
 func _check(d: AircraftDef, what: String, ok: bool) -> int:
 	print(("ok   " if ok else "FAIL ") + d.id + ": " + what)
+	return 0 if ok else 1
+
+
+func _check_s(what: String, ok: bool) -> int:
+	print(("ok   " if ok else "FAIL ") + what)
 	return 0 if ok else 1

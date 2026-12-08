@@ -26,6 +26,10 @@ var flapback := 0.010                # nose-up tendency per m/s of forward speed
 var torque_kick := 0.6               # rad/s of left yaw per unit of collective above the hover setting
 var vrs_loss := 0.35                 # thrust lost at the heart of the vortex ring state
 var turbulence := 1.0                # 0 = still air
+var gust_response := 1.0             # how much this airframe is thrown about by gusts (light = more)
+## Top speed in level flight at full forward stick (assist), knots. The forward drag is set from
+## it, and past it the retreating blade stalls: drag climbs steeply and the ride gets rough.
+var top_speed_kt := 140.0
 var wind := Vector3(3.0, 0.0, -1.5)  # steady wind, m/s (world)
 
 # Inputs, written by whoever owns the model (touch controls, keyboard, AI).
@@ -76,6 +80,7 @@ var _last_collective := 0.0
 var _torque_yaw := 0.0
 var _gust_t := 0.0
 var _heading_hold := INF
+var _blade_stall := 0.0              # 0..1, past the top speed: read by the attitude shake
 var _air_time := 0.0
 var _last_impact_t := -10.0
 var _t := 0.0
@@ -203,9 +208,22 @@ func step(dt: float) -> void:
 
 	# --- drag in body axes -----------------------------------------------------------------
 	var vb := basis.inverse() * air
-	var k := Vector3(weight / (30.0 * 30.0), weight / (25.0 * 25.0), weight / (80.0 * 80.0))
-	var drag_b := Vector3(-k.x * vb.x * absf(vb.x), -k.y * vb.y * absf(vb.y), -k.z * vb.z * absf(vb.z))
-	drag_b.y -= mass * 0.5 * vb.y * rpm        # rotor heave damping
+	var k := Vector3(weight / (30.0 * 30.0), weight / (25.0 * 25.0), forward_drag_k())
+	# up and down the airframe: the climb or descent (world vertical air) meets the full flat
+	# plate and the rotor's heave damping; the share of forward speed that a nose-down attitude
+	# turns into body-vertical flow is what the tilted disc flies on, so it meets only a little
+	# fuselage drag (otherwise cruise needs more than full collective and nothing tops 100 kt)
+	var vy_climb := (basis.inverse() * Vector3(0.0, air.y, 0.0)).y
+	var vy_fwd := vb.y - vy_climb
+	var drag_b := Vector3(-k.x * vb.x * absf(vb.x),
+		-k.y * vy_climb * absf(vy_climb) - 0.1 * k.y * vy_fwd * absf(vy_fwd),
+		-k.z * vb.z * absf(vb.z))
+	# retreating blade stall past the top speed: a wall of drag, and the aircraft shudders
+	var v_top := top_speed_kt / KT
+	var over := maxf(-vb.z - v_top, 0.0)
+	drag_b.z += k.z * over * over * 12.0
+	_blade_stall = smoothstep(0.0, 4.0, over)
+	drag_b.y -= mass * 0.5 * vy_climb * rpm    # rotor heave damping
 	force += basis * drag_b
 
 	vel += force / mass * dt
@@ -252,6 +270,14 @@ func step(dt: float) -> void:
 		target.y += clampf(wrapf(_heading_hold - hdg, -PI, PI) * 4.0, -yaw_rate, yaw_rate) * authority * yaw_authority - _torque_yaw * authority * 0.8
 	else:
 		_heading_hold = INF
+	# gusts rock a light airframe more than a heavy one
+	if not on_ground and turbulence > 0.0:
+		var tg := _gust_t
+		var rock := Vector3(sin(tg * 1.9 + 0.5) + 0.5 * sin(tg * 4.3), 0.4 * sin(tg * 1.3 + 2.0), sin(tg * 2.3 + 1.5) + 0.5 * sin(tg * 5.1))
+		target += rock * 0.03 * turbulence * gust_response * gust_response
+	if _blade_stall > 0.0:
+		var t3 := _t * 11.0
+		target += Vector3(0.6 + 0.4 * sin(t3 * 1.1), 0.0, sin(t3 * 1.9)) * _blade_stall * 0.35
 	if vrs > 0.0:
 		var t2 := _gust_t * 9.0
 		target += Vector3(sin(t2 * 1.3), 0.3 * sin(t2 * 0.7), sin(t2 * 1.7 + 1.0)) * vrs * 0.5
@@ -334,7 +360,7 @@ func _wind_at(dt: float) -> Vector3:
 	var t := _gust_t
 	var h := clampf((pos.y - float(ground_height.call(pos))) / 60.0, 0.2, 1.0)
 	var gust := Vector3(sin(t * 0.37) + 0.5 * sin(t * 1.13 + 2.0), 0.35 * sin(t * 0.71 + 1.0), sin(t * 0.29 + 4.0) + 0.5 * sin(t * 0.97))
-	return (wind + gust * 1.6) * turbulence * h
+	return (wind + gust * 1.6 * gust_response) * turbulence * h
 
 
 func _ground_normal() -> Vector3:
@@ -560,7 +586,9 @@ func stabilator_deg() -> float:
 ## Take an aircraft's numbers (AircraftDef.flight): mass, rates, rotors, ground contacts.
 func configure(d: Dictionary) -> void:
 	for k in ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
-			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "inertia"]:
+			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "inertia",
+			"top_speed_kt", "max_assist_pitch", "max_assist_bank", "max_ang_accel", "flapback",
+			"gust_response"]:
 		if d.has(k):
 			set(k, d[k])
 	MAIN_ROTOR_CENTER = d.get("main_rotor_center", MAIN_ROTOR_CENTER)
@@ -570,3 +598,11 @@ func configure(d: Dictionary) -> void:
 	if d.has("contacts") and not (d["contacts"] as Array).is_empty():
 		CONTACTS = d["contacts"]
 		GEAR_COUNT = d.get("gear_count", 3)
+
+
+## Forward drag coefficient that makes full forward stick in assist settle at top_speed_kt:
+## thrust tilted by max_assist_pitch pushes about weight * tan(pitch) forward against k v^2.
+## 0.9 covers what else slows it at that attitude (measured with tools/handling_probe.gd).
+func forward_drag_k() -> float:
+	var v := maxf(top_speed_kt, 40.0) / KT
+	return 0.9 * mass * G * tan(deg_to_rad(max_assist_pitch)) / (v * v)
