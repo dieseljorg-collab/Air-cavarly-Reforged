@@ -261,6 +261,11 @@ func step(dt: float) -> void:
 	# the nose left (less swings it right) until the pedals, or assist's heading hold, catch it
 	_last_collective = collective
 	_torque_yaw = (_thrust_frac - 0.5) * torque_kick * rpm * minf(power * 2.0, 1.0)
+	if on_ground:
+		# wheels on the ground: tyre friction holds the nose against the small torque change
+		# (flat pitch is far below the hover trim, which swung every parked or landed aircraft
+		# round to the right); only the pedals turn it here
+		_torque_yaw = 0.0
 	target.y += _torque_yaw * authority
 	# assist: hold the heading while the pedals are centred and the aircraft is slow
 	if assist and absf(pedals) < 0.05 and fwd_speed < 12.0 and not on_ground and not tail_rotor_lost and not tail_rotor_struck:
