@@ -292,6 +292,19 @@ def warnings():
     write("hit_alarm", norm(tone(sr, [1500, 1520], 0.08), 0.4), sr)
 
 
+def fire_bottle():
+    """Engine fire bottle: the squib's pop, then the halon rushing out and dying away (~1.4 s)."""
+    sr = 22050
+    n = int(1.4 * sr)
+    pop = band(rng.standard_normal(int(0.03 * sr)), sr, 300, 6000) * np.linspace(1, 0, int(0.03 * sr))
+    hiss = band(rng.standard_normal(n), sr, 1500, 9000)
+    t = np.arange(n) / sr
+    hiss *= np.clip(t / 0.04, 0, 1) * np.exp(-t / 0.45)
+    thump = np.sin(2 * np.pi * 70 * t) * np.exp(-t / 0.06)
+    x = np.concatenate([pop, np.zeros(n - len(pop))]) * 0.8 + hiss * 0.7 + thump * 0.6
+    write("fire_bottle", norm(fade_out(x, sr, 0.2), 0.7), sr)
+
+
 # --- radio -----------------------------------------------------------------------------------
 RADIO_LINES = {
     "radio_troops_out": "Troops out, troops out!",
@@ -354,6 +367,7 @@ def main():
         "rpg": rpg_launch,
         "hits": lambda: (metal_hit("hit_metal_0", 640), metal_hit("hit_metal_1", 910), metal_hit("hit_metal_2", 1270)),
         "crack": bullet_crack, "warnings": warnings, "radio": all_radio,
+        "fire_bottle": fire_bottle,
     }
     for k, fn in jobs.items():
         if not only or k in only:

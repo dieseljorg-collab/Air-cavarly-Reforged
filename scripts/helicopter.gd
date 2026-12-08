@@ -52,6 +52,7 @@ var hover := AutoHover.new()
 var anim: HeliAnimator
 var guns: DoorGuns
 var damage: HeliDamageModel
+var _red_msg_left := 0.0
 var fx: DamageFx
 var controls: TouchControls
 var model: Node3D
@@ -114,6 +115,7 @@ func _ready() -> void:
 		if model.find_child(n, true, false):
 			_main_blade_count += 1
 	damage = HeliDamageModel.from_file(damage_definition)
+	damage.set_extinguishers(def.fire_bottles, def.fire_auto_first, def.fire_bottle_success)
 	fx = DamageFx.new(damage)
 	model.add_child(fx)
 	fm.reset(spawn)
@@ -127,6 +129,10 @@ func attach_controls(c: TouchControls) -> void:
 	if model.has_meta("placeholder"):
 		controls.show_message("%s not found: flying a placeholder" % def.model_path, 8.0)
 	controls.rockets_fitted = not def.rocket_muzzles.is_empty()
+	if def.fire_bottles.is_empty():
+		controls.hidden_buttons["fire_ext"] = true
+	else:
+		controls.hidden_buttons.erase("fire_ext")
 	controls.rockets_left = rockets.left
 	# door buttons this aircraft has no door for (the Mi-8 has no cockpit doors, only the Hip a rear one)
 	for b in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
@@ -243,6 +249,8 @@ func _on_action(id: String) -> void:
 				controls.crash_dialog = {}
 		"view":
 			pass    # the camera listens for this one
+		"fire_ext":
+			_fire_ext()
 		"rockets":
 			var why := rockets.fire_pair()
 			if why != "":
@@ -251,6 +259,21 @@ func _on_action(id: String) -> void:
 			if DOORS.has(id):
 				var a: String = DOORS[id]
 				_door_target[a] = 0.0 if _door_target[a] > 0.5 else 1.0
+
+
+## Pull the burning engine's fire handle and fire the next bottle into it.
+func _fire_ext() -> void:
+	var bottle := damage.next_bottle()
+	var z := damage.burning()
+	var r := damage.discharge()
+	if controls == null:
+		return
+	match r:
+		"no_fire": controls.show_message("NO FIRE INDICATED", 1.5)
+		"empty": controls.show_message("FIRE BOTTLES EMPTY: SHUT DOWN AND LAND", 2.5)
+		"out", "still_burning":
+			if z:
+				controls.show_message("%s SHUT DOWN, %s BOTTLE FIRED" % [z.name, bottle], 2.0)
 
 
 func _hover_on() -> bool:
@@ -313,12 +336,16 @@ func _physics_process(dt: float) -> void:
 		global_transform = Transform3D(fm.basis, fm.pos)
 		return
 	_read_inputs(dt)
+	_red_msg_left -= dt
 	if not fm.crashed:
 		damage.update(dt, fm)
 		damage.override_controls(fm, dt)
 		for e: Dictionary in damage.pop_events():
-			if controls and e["level"] >= 1:
-				controls.show_message(e["text"], 3.0 if e["level"] >= 2 else 2.0)
+			# a red warning (ENGINE FIRE: what to do) stays up a moment over amber ones
+			if controls and (e["level"] >= 2 or (e["level"] == 1 and _red_msg_left <= 0.0)):
+				controls.show_message(_event_text(e), 3.0 if e["level"] >= 2 else 2.0)
+				if e["level"] >= 2:
+					_red_msg_left = 2.5
 			damage_event.emit(e)
 	fm.step(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
@@ -328,6 +355,17 @@ func _physics_process(dt: float) -> void:
 	if fm.crashed and not _was_crashed:
 		_was_crashed = true
 		_show_crash("CRASHED", fm.crash_reason, false)
+
+
+## The message for a damage event, with what to do about an engine fire.
+func _event_text(e: Dictionary) -> String:
+	var t: String = e["text"]
+	if e["type"] == "fire":
+		if def.fire_bottles.is_empty():
+			return t + ": ENGINE OFF AND AUTOROTATE"
+		if damage.bottles_left > 0 and not damage.auto_first_shot:
+			return t + ": MENU > FIRE EXT"
+	return t
 
 
 ## What a hit on the ground does to the aircraft, and what the player is told.
@@ -539,6 +577,17 @@ func _update_hud() -> void:
 		"tilt": controls.tilt_enabled,
 		"hover": hover.engaged,
 	}, true)
+	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
+	var fire := damage.any_fire() and not fm.crashed
+	var has_ext := not damage.bottle_names.is_empty()
+	controls.labels["fire_ext"] = ("FIRE EXT %d/%d" % [damage.bottles_left, damage.bottle_names.size()]) \
+			if damage.bottles_left > 0 else "EXT EMPTY"
+	controls.lit["fire_ext"] = false
+	controls.alert = {
+		"menu": fire and not controls.menu_open and (not has_ext or damage.bottles_left > 0 or fm.engine_on),
+		"fire_ext": fire and has_ext and damage.bottles_left > 0,
+		"engine": fire and fm.engine_on and (not has_ext or damage.bottles_left == 0),
+	}
 	var status := "ON GROUND" if fm.on_ground else "AIRBORNE"
 	if fm.engine_on and fm.rpm < 0.95:
 		status = "SPOOLING UP"

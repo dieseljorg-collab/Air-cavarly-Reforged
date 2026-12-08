@@ -36,3 +36,4 @@ here with its source and licence). GameAudio picks up whatever is in the folder 
 | m60_shot_0..1, m60_burst_loop | M60D 7.62 mm door gun | synthesised | CC0 |
 | ffar_rocket_0..1 | 2.75 in FFAR from the XM-3 | synthesised | CC0 |
 | uh1b_door_open/close, uh1b_pilotdoor_open/close | Sliding cabin door, hinged cockpit door | synthesised | CC0 |
+| fire_bottle | Engine fire bottle discharge (squib pop + halon rush) | synthesised (make_sounds.py fire_bottle) | CC0 |

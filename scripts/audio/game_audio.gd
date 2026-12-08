@@ -407,6 +407,7 @@ func _on_damage_event(e: Dictionary) -> void:
 		play_ui("caution_chime", -6.0)
 	match type:
 		"fire": _say_radio("radio_engine_fire", "fire", 10.0)
+		"fire_bottle": play_ui("fire_bottle", -4.0)
 		"takeover": _say_radio("radio_copilot_controls", "takeover", 10.0)
 		"uncontrolled", "fuel_out": _say_radio("radio_going_down", "down", 30.0)
 		"destroyed":
