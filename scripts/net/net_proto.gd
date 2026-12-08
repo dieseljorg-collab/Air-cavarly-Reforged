@@ -8,7 +8,7 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 2
+const VERSION := 3
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
@@ -23,6 +23,12 @@ const EVENTS := "ev"             # host -> clients: [EVENTS, [event, ...]] (see 
 const FIRE := "fire"             # anyone: [FIRE, peer id, [at, muzzle vel, carrier vel, ...], [tracer | round << 1, ...]] door-gun rounds
 const ROCKETS := "rk"            # anyone: [ROCKETS, peer id] one pair of rockets fired
 const ROUND := "round"           # host -> owner: [ROUND, local from, local dir, damage] an enemy round hit you
+# each pilot's squad (the host runs them all)
+const ORDER := "order"           # client -> host: [ORDER, "drop"] DROP / PICK UP pressed
+const SAY := "say"               # host -> owner: [SAY, text, seconds] a message about your squad
+const DOORS := "doors"           # host -> owner: [DOORS, open] open / close your cabin doors for the troops
+const REPLENISH := "replenish"   # client -> host: [REPLENISH, base, radius] landed at the FOB
+const PAX_HIT := "pax"           # client -> host: [PAX_HIT] a round came through your cabin
 
 # events inside EVENTS
 const E_SHOT := 0                # [E_SHOT, at, role index, team]
@@ -95,9 +101,9 @@ static func read_aircraft(bytes: PackedByteArray) -> Dictionary:
 
 
 # --- soldiers --------------------------------------------------------------------------------
-## Soldiers, 20 bytes each: id, team, role, state, pos, facing, flags, vehicle and seat.
+## Soldiers, 21 bytes each: id, team, role, state, pos, facing, flags, vehicle, seat and squad.
 ## `list`: Dictionaries {id, team, role, state, pos, facing, crouched, moving, firing, wounded,
-## carried, vehicle (-1 none), seat}.
+## carried, replaced, vehicle (-1 none), seat, squad (the owning pilot's slot, -1 none)}.
 static func write_soldiers(list: Array) -> PackedByteArray:
 	var b := StreamPeerBuffer.new()
 	b.put_u16(list.size())
@@ -107,10 +113,12 @@ static func write_soldiers(list: Array) -> PackedByteArray:
 		b.put_u8(d["state"])
 		_v3(b, d["pos"])
 		b.put_u8(int(round(fposmod(float(d["facing"]), TAU) / TAU * 256.0)) % 256)
-		var f := int(d["crouched"]) | int(d["moving"]) << 1 | int(d["firing"]) << 2 | int(d["wounded"]) << 3 | int(d["carried"]) << 4
+		var f := int(d["crouched"]) | int(d["moving"]) << 1 | int(d["firing"]) << 2 | int(d["wounded"]) << 3 | int(d["carried"]) << 4 \
+			| int(d.get("replaced", false)) << 5
 		b.put_u8(f)
 		b.put_u8(int(d["vehicle"]) + 1)
 		b.put_u8(int(d["seat"]) + 1)
+		b.put_u8(int(d.get("squad", -1)) + 1)
 	return b.data_array
 
 
@@ -121,7 +129,7 @@ static func read_soldiers(bytes: PackedByteArray) -> Array:
 	if bytes.size() < 2:
 		return out
 	var n := b.get_u16()
-	if bytes.size() < 2 + n * 20:
+	if bytes.size() < 2 + n * 21:
 		return out
 	for i in n:
 		var d := {}
@@ -138,8 +146,10 @@ static func read_soldiers(bytes: PackedByteArray) -> Array:
 		d["firing"] = f & 4 != 0
 		d["wounded"] = f & 8 != 0
 		d["carried"] = f & 16 != 0
+		d["replaced"] = f & 32 != 0
 		d["vehicle"] = b.get_u8() - 1
 		d["seat"] = b.get_u8() - 1
+		d["squad"] = b.get_u8() - 1
 		out.append(d)
 	return out
 

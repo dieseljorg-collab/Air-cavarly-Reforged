@@ -115,7 +115,7 @@ func _ready() -> void:
 	layer.move_child(dmg_hud, 0)              # under the buttons
 	heli.damage_event.connect(func(e: Dictionary) -> void:
 		if e["type"] == "passenger_hit":
-			_hit_passenger(battle, heli))
+			battle.hit_passenger())     # one of the troops riding in the cabin (co-op: the host's game)
 	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
 
 	# missions: objectives, the beacon, the debrief (free flight: just the pause button)
@@ -126,8 +126,6 @@ func _ready() -> void:
 
 	# co-op: the other players' aircraft, and the battle shared between everyone
 	if coop:
-		if battle.mirror:
-			controls.hidden_buttons["drop"] = true      # no squad of our own yet
 		var net := CoopWorld.new()
 		net.name = "Coop"
 		add_child(net)
@@ -138,21 +136,6 @@ func _ready() -> void:
 func ground_height(p: Vector3) -> float:
 	var h := maxf(terrain.height(p.x, p.z), Terrain.WATER_LEVEL)
 	return maxf(h, settlements.roof_height(p.x, p.z))
-
-
-## A round through the cabin hits one of the troops riding in it.
-func _hit_passenger(battle: Battlefield, heli: Helicopter) -> void:
-	var riding := []
-	for s in battle.soldiers:
-		if s.team == SoldierBrain.FRIENDLY and s.state == SoldierBrain.State.RIDING:
-			riding.append(s)
-	if riding.is_empty():
-		return
-	var s: SoldierBrain = riding[randi() % riding.size()]
-	s.on_shot_at(heli.global_position, true, randf_range(40.0, 80.0))
-	if not s.alive():
-		s.pos = Vector3(heli.global_position.x, terrain.height(heli.global_position.x, heli.global_position.z), heli.global_position.z)   # falls out
-		heli.controls.show_message("%s HIT IN THE CABIN" % s.callsign.to_upper(), 2.0)
 
 
 func _environment() -> void:
