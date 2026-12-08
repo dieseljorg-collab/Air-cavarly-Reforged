@@ -155,8 +155,7 @@ func _init() -> void:
 	for i in 60 * 30:
 		for s: Dictionary in aa.update(DT, shooters, heli_x * Vector3(0, 1.4, 0), Vector3.ZERO, true, [] as Array[AABB]):
 			fired += 1
-			var inv := heli_x.affine_inverse()
-			var res := d.apply_round(inv * (s["test_from"] as Vector3), s["dir"], s["damage"])
+			var res := _fly_round(d, heli_x, s)
 			if res["hit"]:
 				hit += 1
 				var first: String = res["zones"][0]
@@ -171,6 +170,27 @@ func _init() -> void:
 
 	print("FAILURES: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+## Flies one enemy round (Ballistics) at a parked aircraft and applies it where it strikes.
+func _fly_round(d: HeliDamageModel, heli_x: Transform3D, s: Dictionary) -> Dictionary:
+	var inv := heli_x.affine_inverse()
+	var p: Vector3 = s["from"]
+	var v: Vector3 = s["vel"]
+	var rid: String = s["round"]
+	var t := 0.0
+	while t < 4.0:
+		var nv := Ballistics.step_velocity(v, Ballistics.drag(rid), DT, Ballistics.thrust_at(rid, t))
+		var np := p + (v + nv) * 0.5 * DT
+		var seg := np - p
+		if (np - heli_x.origin).length() < 40.0:
+			var res := d.apply_round(inv * p, (inv.basis * seg).normalized(), s["damage"], seg.length())
+			if res["hit"]:
+				return res
+		p = np
+		v = nv
+		t += DT
+	return {"hit": false}
 
 
 func _hover(alt: float = 60.0) -> HeliFlightModel:

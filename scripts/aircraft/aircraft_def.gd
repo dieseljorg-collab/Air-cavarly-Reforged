@@ -94,7 +94,8 @@ var gauges := {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0,
 ## Door guns: "m134" uses the ready-made minigun modules; anything else keeps the glb's own
 ## gun and gunner (DoorGun_* / DoorGunner_Rig_*) and these numbers.
 var door_gun := "m134"
-var gun := {}      # fire_rate, rounds, muzzle (Vector3 in the gun's pitch frame), spread, spin_up
+var gun := {}      # fire_rate, rounds, muzzle (Vector3 in the gun's pitch frame), spread, spin_up,
+                   # round (Ballistics.ROUNDS id), velocity (m/s)
 ## Rocket pods: muzzles in the model frame, rockets per pod, salvo size.
 var rocket_muzzles: Array[Vector3] = []
 var rockets_per_pod := 0
@@ -190,7 +191,8 @@ func _uh1b() -> void:
 	hide_nodes = ["Mi8_Troop_L1", "Mi8_Troop_L2", "Mi8_Troop_R1", "Mi8_Troop_R2"]
 	gauges = {"airspeed_kt": 150.0, "altimeter_ft": 1000.0, "vsi_fpm": 2000.0, "pitch_deg": 30.0, "roll_deg": 30.0}
 	door_gun = "m60"
-	gun = {"fire_rate": 9.2, "rounds": 1500, "muzzle": Vector3(0.0, 0.035, -0.71), "spread": 0.003, "spin_up": 0.0}
+	gun = {"fire_rate": 9.2, "rounds": 1500, "muzzle": Vector3(0.0, 0.035, -0.71), "spread": 0.003, "spin_up": 0.0,
+		"round": "762x51", "velocity": 853.0}
 	rocket_muzzles = [Vector3(-1.47, 1.06, -0.82), Vector3(1.47, 1.06, -0.82)]
 	rockets_per_pod = 24
 	rocket_kind = "ffar"
@@ -257,7 +259,8 @@ func _mi8() -> void:
 	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
 	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "dshk"
-	gun = {"fire_rate": 10.0, "rounds": 750, "muzzle": Vector3(0.0, 0.03, -1.21), "spread": 0.004, "spin_up": 0.0}
+	gun = {"fire_rate": 10.0, "rounds": 750, "muzzle": Vector3(0.0, 0.03, -1.21), "spread": 0.004, "spin_up": 0.0,
+		"round": "127x108", "velocity": 840.0}
 	rocket_muzzles = [Vector3(-2.55, 1.22, -1.52), Vector3(2.55, 1.22, -1.52)]
 	rockets_per_pod = 96
 	rocket_kind = "s5"

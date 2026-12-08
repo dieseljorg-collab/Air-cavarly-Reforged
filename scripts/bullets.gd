@@ -1,19 +1,21 @@
 class_name Bullets
 extends Node3D
-## 7.62 mm rounds from the door guns, flown as simple point masses: gravity pulls them down
-## (bullet drop) and air drag slows them, so long shots arc and fall short. Every fifth round
-## is a tracer you can see; every round that lands throws up a puff of dust.
+## Door-gun rounds (7.62 mm from the M134 / M60, 12.7 mm from the DShK), flown as point masses
+## by Ballistics: gravity pulls them down (bullet drop), air drag slows them, and they keep the
+## helicopter's own velocity, so long shots arc and fall short and rounds fired sideways from a
+## fast helicopter drift with it. Every fifth round is a tracer (red for NATO ammunition, green
+## for Soviet) that burns out at its real range; every round that lands throws up a puff of dust.
 ##
 ## Lives in world space (not under the helicopter) so rounds keep flying after they leave.
 
-const MUZZLE_VELOCITY := 850.0      # m/s, M80 ball from an M134
-const GRAVITY := 9.81
-const DRAG := 0.0011                # 1/m: a = -DRAG * |v| * v, about 850 -> 450 m/s over 600 m
-const MAX_LIFE := 6.0
+const MUZZLE_VELOCITY := 853.0      # m/s, M80 ball (the default round, 7.62x51)
+const GRAVITY := Ballistics.GRAVITY
+const DRAG := 0.00088               # 1/m: a = -DRAG * |v| * v, 853 -> ~550 m/s over 500 m
+const MAX_LIFE := 8.0
 const MAX_PUFFS := 40
 
 ## Every round fired (co-op sends ours to the other players).
-signal fired(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool)
+signal fired(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool, round_id: String, muzzle_velocity: float)
 
 var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
 ## Optional: (from, to) -> bool, called for each round's step; true stops the round there.
@@ -23,10 +25,12 @@ var hit_test: Callable
 var _pos := PackedVector3Array()
 var _vel := PackedVector3Array()
 var _life := PackedFloat32Array()
+var _k := PackedFloat32Array()      # drag per round
+var _burnout := PackedFloat32Array()  # seconds until the tracer burns out
 var _tracer := []                   # MeshInstance3D or null per round
-var _tracer_pool: Array[MeshInstance3D] = []
+var _tracer_pool := {}              # colour -> Array[MeshInstance3D]
 var _tracer_mesh: BoxMesh
-var _tracer_mat: StandardMaterial3D
+var _tracer_mats := {}              # colour -> StandardMaterial3D
 var _puffs: Array[MeshInstance3D] = []
 var _puff_age: Array[float] = []
 var _puff_mat: StandardMaterial3D
@@ -39,13 +43,6 @@ func _ready() -> void:
 	top_level = true
 	_tracer_mesh = BoxMesh.new()
 	_tracer_mesh.size = Vector3(0.12, 0.12, 1.0)
-	_tracer_mat = StandardMaterial3D.new()
-	_tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_tracer_mat.albedo_color = Color(1.0, 0.45, 0.2)
-	_tracer_mat.emission_enabled = true
-	_tracer_mat.emission = Color(1.0, 0.4, 0.15)
-	_tracer_mat.emission_energy_multiplier = 6.0
-	_tracer_mesh.material = _tracer_mat
 	_puff_mesh = SphereMesh.new()
 	_puff_mesh.radius = 1.0
 	_puff_mesh.height = 2.0
@@ -66,21 +63,44 @@ func _ready() -> void:
 		_puff_age.append(99.0)
 
 
-func fire(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool) -> void:
-	fired.emit(at, dir, carrier_vel, tracer)
+## One round of `round_id` (see Ballistics.ROUNDS) leaving the muzzle at `at` along `dir`, with the
+## aircraft's velocity added. `muzzle_velocity` < 0 uses the cartridge's standard velocity.
+func fire(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool, round_id := "762x51", muzzle_velocity := -1.0) -> void:
+	var r := Ballistics.round_data(round_id)
+	var v0 := float(r["velocity"]) if muzzle_velocity <= 0.0 else muzzle_velocity
+	fired.emit(at, dir, carrier_vel, tracer, round_id, v0)
 	_pos.append(at)
-	_vel.append(dir * MUZZLE_VELOCITY + carrier_vel)
+	_vel.append(dir * v0 + carrier_vel)
 	_life.append(0.0)
+	_k.append(float(r["k"]))
+	_burnout.append(Ballistics.time_to(float(r["tracer"]), v0, float(r["k"])))
 	var t: MeshInstance3D = null
 	if tracer:
-		t = _tracer_pool.pop_back() if not _tracer_pool.is_empty() else null
-		if t == null:
-			t = MeshInstance3D.new()
-			t.mesh = _tracer_mesh
-			t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(t)
+		t = _take_tracer(r["colour"])
 		t.visible = true
 	_tracer.append(t)
+
+
+func _take_tracer(c: Color) -> MeshInstance3D:
+	var pool: Array = _tracer_pool.get(c, [])
+	_tracer_pool[c] = pool
+	if not pool.is_empty():
+		return pool.pop_back()
+	if not _tracer_mats.has(c):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = c
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 6.0
+		_tracer_mats[c] = m
+	var t := MeshInstance3D.new()
+	t.mesh = _tracer_mesh
+	t.material_override = _tracer_mats[c]
+	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	t.set_meta("colour", c)
+	add_child(t)
+	return t
 
 
 func count() -> int:
@@ -98,8 +118,7 @@ func step(dt: float) -> void:
 	while i < _pos.size():
 		var p := _pos[i]
 		var v := _vel[i]
-		v += Vector3.DOWN * GRAVITY * dt
-		v -= v * (DRAG * v.length() * dt)
+		v = Ballistics.step_velocity(v, _k[i], dt)
 		var np := p + v * dt
 		var hit := false
 		var hit_at := np
@@ -128,11 +147,15 @@ func step(dt: float) -> void:
 		_pos[i] = np
 		_vel[i] = v
 		var t: MeshInstance3D = _tracer[i]
+		if t and _life[i] > _burnout[i]:
+			_release_tracer(t)      # burnt out: the round flies on unseen
+			_tracer[i] = null
+			t = null
 		if t:
 			var len := clampf(v.length() * dt * 1.5, 1.0, 14.0)
 			var fwd := v.normalized()
 			var up := Vector3.UP if absf(fwd.y) < 0.99 else Vector3.RIGHT
-			t.global_transform = Transform3D(Basis.looking_at(fwd, up).scaled(Vector3(1, 1, len)), np - fwd * len * 0.5)
+			t.global_transform = Transform3D(Ballistics.stretch(Basis.looking_at(fwd, up), 1.0, len), np - fwd * len * 0.5)
 		i += 1
 	for k in _puffs.size():
 		if _puff_age[k] < 1.2:
@@ -148,17 +171,25 @@ func step(dt: float) -> void:
 func _remove(i: int) -> void:
 	var t: MeshInstance3D = _tracer[i]
 	if t:
-		t.visible = false
-		_tracer_pool.append(t)
+		_release_tracer(t)
 	var last := _pos.size() - 1
 	_pos[i] = _pos[last]
 	_vel[i] = _vel[last]
 	_life[i] = _life[last]
+	_k[i] = _k[last]
+	_burnout[i] = _burnout[last]
 	_tracer[i] = _tracer[last]
 	_pos.resize(last)
 	_vel.resize(last)
 	_life.resize(last)
+	_k.resize(last)
+	_burnout.resize(last)
 	_tracer.resize(last)
+
+
+func _release_tracer(t: MeshInstance3D) -> void:
+	t.visible = false
+	(_tracer_pool[t.get_meta("colour")] as Array).append(t)
 
 
 func _puff(at: Vector3) -> void:

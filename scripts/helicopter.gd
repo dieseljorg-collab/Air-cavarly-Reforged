@@ -588,20 +588,22 @@ func aim_point() -> Vector3:
 
 ## One round coming from `from` along `dir` (world space): works out which zones it passes
 ## through and damages them. Returns {hit, point (world), zones}.
-func take_round(from: Vector3, dir: Vector3, dmg: float) -> Dictionary:
+## `max_dist`: how far the round gets (one step of its flight); 0 damage = only find the point.
+func take_round(from: Vector3, dir: Vector3, dmg: float, max_dist: float = INF) -> Dictionary:
 	if fm.crashed:
 		return {"hit": false, "point": Vector3.ZERO, "zones": []}
 	var inv := global_transform.affine_inverse()
-	if remote:
+	if remote or dmg <= 0.0:
 		# the owner works out the damage on their own aircraft; here only where it struck
 		var lf := inv * from
 		var ld := (inv.basis * dir).normalized()
 		var hits := damage.trace(lf, ld)
-		if hits.is_empty():
+		if hits.is_empty() or float(hits[0][1]) > max_dist:
 			return {"hit": false, "point": Vector3.ZERO, "zones": []}
-		remote_round.emit(lf, ld, dmg)
+		if dmg > 0.0:
+			remote_round.emit(lf, ld, dmg)
 		return {"hit": true, "point": global_transform * (lf + ld * float(hits[0][1])), "zones": []}
-	var r := damage.apply_round(inv * from, (inv.basis * dir).normalized(), dmg)
+	var r := damage.apply_round(inv * from, (inv.basis * dir).normalized(), dmg, max_dist)
 	if r["hit"]:
 		r["point"] = global_transform * (r["point"] as Vector3)
 		hit_taken.emit(r["point"], r["zones"])
