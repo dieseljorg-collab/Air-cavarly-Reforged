@@ -6,13 +6,17 @@ extends RefCounted
 
 ## The forward operating base around the helipad at the origin (the aid station).
 const FOB := Vector2(0, 0)
+## No enemy is placed or spawned closer to the FOB than this (metres), so taking off from the
+## base is safe; the enemy's rifles reach about 450 m.
+const SAFE_RADIUS := 1000.0
 
-## The firing position the squad is dropped against by default (Battlefield.enemy_position).
-const OBJECTIVE := Vector2(10, -150)
+## The firing position the squad is dropped against in free flight (Battlefield.enemy_position),
+## north of the base beyond the safe radius, with LZ VIPER and an open field south of it.
+const OBJECTIVE := Vector2(60, -1130)
 
 ## Villages: name, centre, radius of the built-up area, number of walled compounds.
 const VILLAGES := [
-	{"name": "Qalat", "center": Vector2(900, -350), "radius": 75.0, "compounds": 7},
+	{"name": "Qalat", "center": Vector2(1150, -420), "radius": 75.0, "compounds": 7},
 	{"name": "Darra", "center": Vector2(-750, 950), "radius": 65.0, "compounds": 5},
 	{"name": "Kotal", "center": Vector2(-400, -1300), "radius": 85.0, "compounds": 8},
 ]
@@ -20,7 +24,7 @@ const VILLAGES := [
 ## Enemy positions in the world besides the default objective. kind: "village" (fighters among
 ## the compounds) or "outpost" (a sandbagged hilltop). Roles: see SoldierBrain.ROLES.
 const SITES := [
-	{"name": "Qalat", "center": Vector2(900, -350), "kind": "village",
+	{"name": "Qalat", "center": Vector2(1150, -420), "kind": "village",
 		"roles": ["rifleman", "machine_gunner", "rifleman", "rpg", "sniper"]},
 	{"name": "Kotal", "center": Vector2(-400, -1300), "kind": "village",
 		"roles": ["rifleman", "rifleman", "machine_gunner", "rpg", "rifleman", "sniper"]},
@@ -32,21 +36,22 @@ const SITES := [
 
 ## Cleared landing zones, a few hundred metres short of each enemy position.
 const LANDING_ZONES := [
-	{"name": "LZ FALCON", "center": Vector2(640, -300)},
+	{"name": "LZ FALCON", "center": Vector2(880, -360)},
 	{"name": "LZ HAWK", "center": Vector2(-430, -1040)},
 	{"name": "LZ RAVEN", "center": Vector2(1120, -1000)},
 	{"name": "LZ EAGLE", "center": Vector2(-1000, 980)},
+	{"name": "LZ VIPER", "center": Vector2(90, -880)},
 ]
 
 ## Dirt roads, as control points (smoothed when built).
 const ROADS := [
-	[Vector2(130, 5), Vector2(260, -40), Vector2(480, -160), Vector2(700, -300), Vector2(900, -350),
-		Vector2(1000, -560), Vector2(1120, -900), Vector2(1250, -1150), Vector2(1300, -1250)],
+	[Vector2(130, 5), Vector2(260, -40), Vector2(480, -160), Vector2(700, -300), Vector2(930, -380),
+		Vector2(1150, -420), Vector2(1200, -650), Vector2(1170, -900), Vector2(1250, -1150), Vector2(1300, -1250)],
 	[Vector2(0, 150), Vector2(-120, 280), Vector2(-330, 420), Vector2(-500, 560), Vector2(-560, 700),
 		Vector2(-650, 840), Vector2(-750, 950)],
 	[Vector2(-130, 0), Vector2(-260, -160), Vector2(-330, -480), Vector2(-300, -820), Vector2(-380, -1100),
 		Vector2(-400, -1300)],
-	[Vector2(900, -350), Vector2(1250, -250), Vector2(1700, -100), Vector2(2200, 50)],
+	[Vector2(1150, -420), Vector2(1450, -300), Vector2(1800, -120), Vector2(2200, 50)],
 	[Vector2(-750, 950), Vector2(-1200, 1100), Vector2(-1800, 1150), Vector2(-2300, 1300)],
 ]
 
@@ -55,6 +60,7 @@ const ROADS := [
 static func apply(t: Terrain) -> void:
 	t.zones.clear()
 	t.zones.append({"center": FOB, "inner": 120.0, "outer": 240.0, "height": 0.0})
+	t.zones.append({"center": approach_field(), "inner": 90.0, "outer": 170.0})   # before the objective: it wins
 	t.zones.append({"center": OBJECTIVE, "inner": 45.0, "outer": 120.0})
 	for v in VILLAGES:
 		t.zones.append({"center": v["center"], "inner": float(v["radius"]) + 25.0, "outer": float(v["radius"]) + 110.0})
@@ -88,13 +94,18 @@ static func smooth_path(ctrl: Array, step: float) -> PackedVector2Array:
 	return out
 
 
+## The open ground the squad crosses from LZ VIPER to the objective.
+static func approach_field() -> Vector2:
+	return OBJECTIVE + (FOB - OBJECTIVE).normalized() * 130.0
+
+
 ## Places to keep trees off: the base, villages, positions, LZs and the field the squad crosses
 ## from the pad to the default objective.
 static func clearings() -> Array:
 	var out := [
 		{"center": FOB, "radius": 170.0},
 		{"center": OBJECTIVE, "radius": 70.0},
-		{"center": (FOB + OBJECTIVE) * 0.5, "radius": 110.0},
+		{"center": approach_field(), "radius": 110.0},
 	]
 	for v in VILLAGES:
 		out.append({"center": v["center"], "radius": float(v["radius"]) + 25.0})

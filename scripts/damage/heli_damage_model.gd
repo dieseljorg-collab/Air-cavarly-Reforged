@@ -148,6 +148,46 @@ func reset() -> void:
 			flying = c.id
 
 
+## Ground crew at work (FOB service): fires out and leaks patched at once, then every zone gains
+## `fraction_per_s` of its hit points and the tanks `fuel_per_s` of their capacity each second.
+## A dead pilot is replaced as soon as that seat is repaired. Returns true once all is whole.
+func repair_step(dt: float, fraction_per_s: float, fuel_per_s: float) -> bool:
+	var done := true
+	for z in zones:
+		z.on_fire = false
+		if z.hp < z.max_hp:
+			z.hp = minf(z.max_hp, z.hp + z.max_hp * fraction_per_s * dt)
+			done = done and z.hp >= z.max_hp
+	fuel_leak = 0.0
+	fuel = minf(fuel_capacity, fuel + fuel_capacity * fuel_per_s * dt)
+	done = done and fuel >= fuel_capacity
+	var tx := _first("transmission")
+	if tx == null or tx.fraction() >= float(tx.p("oil_leak_below", 0.6)):
+		seized = false
+		oil_time = 0.0
+	if flying == "" or zone(flying) == null or zone(flying).hp <= 0.0:
+		for role in ["pilot", "copilot"]:
+			var c := _crew(role)
+			if c:
+				flying = c.id
+				takeover_left = 0.0
+				_frozen.clear()
+				break
+	if done:
+		reset()
+	return done
+
+
+## How whole the aircraft is, 0..1 (hit points over all zones).
+func integrity() -> float:
+	var hp := 0.0
+	var mx := 0.0
+	for z in zones:
+		hp += z.hp
+		mx += z.max_hp
+	return hp / mx if mx > 0.0 else 1.0
+
+
 func zone(id: String) -> Zone:
 	return by_id.get(id)
 
