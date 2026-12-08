@@ -76,7 +76,6 @@ var tilt_available := false       # a motion sensor has reported
 var _tilt_ref := Vector3.ZERO
 var _tilt_calibrate := true
 var _roll_axis := 0               # which device axis runs across the screen (picked at calibration)
-var _screen_up_z := -1.0          # sign of gravity's z while the screen faces up (-1 on Android/iOS)
 ## Blend the gyroscope in: the gravity sensor alone lags a little; the gyro reacts at once.
 var gyro_enabled := true
 var gyro_available := false
@@ -178,20 +177,30 @@ func _update_tilt(delta: float) -> void:
 		_tilt_calibrate = false
 		# the axis carrying less gravity while held normally is the one across the screen
 		_roll_axis = 0 if absf(g.x) <= absf(g.y) else 1
-	# Learn which sign of z means "screen facing up" (nobody flies with the screen face down).
-	if absf(g.z) > 0.3:
-		_screen_up_z = signf(g.z)
+		if maxf(absf(g.x), absf(g.y)) < 0.3:
+			_roll_axis = 0    # held nearly flat: no telling, so x (Godot turns the axes to the screen)
 	# Pitch: the signed angle of gravity in the plane of the screen's up axis and the screen
 	# normal, so tipping either way from the centre gives opposite signs, even when the phone
-	# is held near upright (the old |g.z| version read both ways as forward there).
-	# +pitch = top tipped away = the screen turns to face more upward.
+	# is held near upright. +pitch = top tipped away = the screen turns to face more upward.
+	# Godot hands us real gravity (it flips Android's reading), so the screen faces up when
+	# z < 0, always. This used to be re-learned from the sensor, which flipped the moment the
+	# screen tipped past vertical toward you: from then on pulling back read as pushing, so
+	# both ways pitched the same way.
 	var u := 1 - _roll_axis
-	var pitch := wrapf(atan2(g.z, g[u]) - atan2(_tilt_ref.z, _tilt_ref[u]), -PI, PI)
-	pitch *= _screen_up_z * (1.0 if _tilt_ref[u] >= 0.0 else -1.0)
+	var down := _ref_down_sign(u)
+	var pitch := wrapf(atan2(-g.z, g[u] * down) - atan2(-_tilt_ref.z, _tilt_ref[u] * down), -PI, PI)
 	var roll := asin(clampf(g[_roll_axis], -1.0, 1.0)) - asin(clampf(_tilt_ref[_roll_axis], -1.0, 1.0))
 	var want := Vector2(_shape(roll) * tilt_roll_sign, _shape(pitch) * tilt_pitch_sign)
 	# with the gyro the reading is already clean, so less smoothing (less lag)
 	tilt = tilt.lerp(want, 1.0 - exp(-delta * (30.0 if gyro_available and gyro_enabled else 12.0)))
+
+
+## Which way gravity ran along the screen's up axis when centred: -1 when the top of the
+## screen was up. Held nearly flat that reading is noise, so trust the usual way up then.
+func _ref_down_sign(u: int) -> float:
+	if absf(_tilt_ref[u]) < 0.15:
+		return -1.0
+	return signf(_tilt_ref[u])
 
 
 ## Complementary filter: turn the last estimate of "down" by the gyro's rotation (instant), then
@@ -271,7 +280,10 @@ func _calib_action(id: String) -> void:
 		"cal_inv_pitch": tilt_pitch_sign = -tilt_pitch_sign
 		"cal_inv_roll": tilt_roll_sign = -tilt_roll_sign
 		"cal_gyro": gyro_enabled = not gyro_enabled
-		"cal_haptics": haptics_enabled = not haptics_enabled
+		"cal_haptics":
+			haptics_enabled = not haptics_enabled
+			if haptics_enabled:
+				Haptics.buzz(250, 1.0)
 		"cal_centre":
 			if not tilt_enabled:
 				set_tilt(true)
