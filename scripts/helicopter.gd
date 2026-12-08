@@ -34,6 +34,9 @@ signal impact(event: Dictionary)
 ## Co-op: an enemy round crossed this aircraft while it is another player's (`remote`). In the
 ## aircraft's own frame, so the owner can trace it through their real damage model.
 signal remote_round(local_from: Vector3, local_dir: Vector3, damage: float)
+## Co-op host: our squad logic opened or closed this (`remote`) aircraft's cabin doors; its pilot's
+## game has to do it, since the doors come back in its state.
+signal cabin_doors_requested(open: bool)
 
 ## Co-op: another player's aircraft. No flight model or controls run here; CoopWorld sets the
 ## flight state (fm.pos, basis, rpm, levers...) from the network and this node only draws it.
@@ -563,6 +566,8 @@ func _update_hud() -> void:
 # --- troop drop (used by Battlefield) -------------------------------------------------------
 ## Open or close both cabin doors.
 func set_cabin_doors(open: bool) -> void:
+	if remote:
+		cabin_doors_requested.emit(open)
 	for a in ["CabinDoor_L_Open", "CabinDoor_R_Open"]:
 		_door_target[a] = 1.0 if open else 0.0
 

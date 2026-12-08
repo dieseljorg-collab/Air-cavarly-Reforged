@@ -21,6 +21,8 @@ const ROPE_ANCHORS := [Vector3(-1.45, 1.95, 0.0), Vector3(1.45, 1.95, 0.0)]   # 
 const AID_STATION_RADIUS := 20.0     # landing this close to the pad treats the wounded aboard
 const ENEMY_COUNT := 6
 const SQUAD_NAMES := ["Lead", "Alpha 2", "Alpha 3", "Alpha 4", "Bravo 1", "Bravo 2", "Bravo 3", "Bravo 4"]
+## Co-op: the other pilots' squads are "Charlie 1".."Charlie 8" (slot 1), Delta (2), Echo (3).
+const COOP_CALLSIGNS := ["Charlie", "Delta", "Echo"]
 ## The squad's weapons by seat: two machine gunners, an RPG gunner, a marksman and a medic.
 const SQUAD_ROLES := ["rifleman", "machine_gunner", "rifleman", "medic", "rifleman", "rpg", "sniper", "machine_gunner"]
 ## The defenders of the default position.
@@ -73,6 +75,16 @@ signal blast(at: Vector3)
 signal said(text: String)
 ## A tracer of `round_id` flying from `from` to `to` (co-op: the host sends these on).
 signal tracer(from: Vector3, to: Vector3, round_id: String)
+## A message for everyone (trucks, enemy technicals): co-op hosts send these to all pilots.
+signal announced(text: String)
+## Co-op host: a message for the pilot `peer` about their own squad.
+signal squad_said(peer: int, text: String, seconds: float)
+## Co-op client: the pilot pressed DROP / PICK UP ("drop"); the host's game does it.
+signal order_requested(what: String)
+## Co-op client: landed at the FOB; the host sends the replacements and calls the squad back.
+signal replenish_requested(base: Vector3, radius: float)
+## Co-op client: a round came through our cabin; the host hits one of our riders.
+signal passenger_hit_requested
 
 var soldiers: Array[SoldierBrain] = []
 var nodes := {}                      # brain id -> Soldier
@@ -81,25 +93,46 @@ var _cover: PackedVector3Array
 var _cover_claims := {}              # cover index -> brain id
 var _brain_cover := {}               # brain id -> cover index
 var _contacts := [{}, {}]            # per team: enemy id -> [pos, time]
-var _order := ["regroup", "guard"]
-var _rally := Vector3.ZERO
-var _objective := Vector3.ZERO
-var _has_objective := false
-var _regroup_time := 0.0
-var _seat_of := {}                   # brain id -> seat index
-var _drop_pending := false
-var _rope_pending := false
-var _roping := false
-var _rope_linger := 0.0
-var _ropes: Array[MeshInstance3D] = []
-var _boarding := false
+var _seat_of := {}                   # brain id -> seat index (in its squad's aircraft)
+## The squads, by player slot (0 = this game's own aircraft). Co-op host: one per pilot.
+var squads := {}
+## Friendly brain id -> the slot of the squad it belongs to (the aircraft it last rode in).
+## Friendlies not in this (a team holding its post) go with squad 0's orders.
+var squad_of := {}
+## Landing this close to one of these with wounded aboard gets them treated (co-op: every pad).
+var aid_stations: Array[Vector3] = [Vector3.ZERO]
 var _time := 0.0
-var _secured_said := false
+
+# squad 0's state under its old names (tests and older code read these)
+var _order: Array:
+	get: return [local_squad().order, "guard"]
+var _rally: Vector3:
+	get: return local_squad().rally
+	set(v): local_squad().rally = v
+var _objective: Vector3:
+	get: return local_squad().objective
+	set(v): local_squad().objective = v
+var _has_objective: bool:
+	get: return local_squad().has_objective
+	set(v): local_squad().has_objective = v
+var _regroup_time: float:
+	get: return local_squad().regroup_time
+	set(v): local_squad().regroup_time = v
+var _rope_pending: bool:
+	get: return local_squad().rope_pending
+var _roping: bool:
+	get: return local_squad().roping
+var _ropes: Array[MeshInstance3D]:
+	get: return local_squad().ropes
+var _boarding: bool:
+	get: return local_squad().boarding
+var _site: int:
+	get: return local_squad().site
+	set(v): local_squad().site = v
 var _rng := RandomNumberGenerator.new()
 var _site_names: Array[String] = []  # per site; site 0 is enemy_position
 var _site_pos: Array[Vector3] = []
 var _site_of := {}                   # enemy brain id -> site index
-var _site := 0                       # the site the squad is going for
 var _active_t := 0.0
 var _blasts: Array = []              # [node, t]
 var _cover_batch: MeshBatch
@@ -116,8 +149,11 @@ var status_extra := ""
 var mirror := false
 ## Co-op host: the other players' aircraft. They count for which obstacles are active.
 var other_aircraft: Array = []
-## Co-op client: player slot -> that player's aircraft transform (for soldiers riding in it).
-var mirror_frame: Callable
+## Co-op client: player slot -> that player's Helicopter, or null (for soldiers riding in it).
+var mirror_aircraft: Callable
+var _mirror_ropes := {}              # co-op client: slot -> [rope, rope]
+## Co-op client: our player slot (our squad's soldiers come tagged with it).
+var mirror_slot := -1
 var _mirror_left: Array = []         # per site: enemies left, from the host
 var _carrier_stub := SoldierBrain.new(-1, SoldierBrain.FRIENDLY, Vector3.ZERO)   # "being carried"
 var _replaced := {}                  # dead squad member id -> true once someone took their place
@@ -131,6 +167,7 @@ var _in_flight: Array = []
 func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: Node) -> void:
 	heli = h
 	controls = c
+	squads[0] = Squad.new(0, h)
 	_rng.seed = 1234
 	enemy_position.y = ground_y(enemy_position)
 	_site_names.append("Objective")
@@ -154,7 +191,7 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		cover_mesh.mesh = _cover_batch.commit(MeshBatch.vertex_color_material())
 		add_child(cover_mesh)
 	if not mirror:
-		_spawn_squad()
+		_spawn_squad(local_squad())
 		if default_enemies:
 			_spawn_enemies()
 		for g in friendly_groups:
@@ -270,17 +307,85 @@ func _mat(c: Color) -> StandardMaterial3D:
 	return m
 
 
-func _spawn_squad() -> void:
-	for i in squad_size:
+func _spawn_squad(sq: Squad, count := -1) -> void:
+	if count < 0:
+		count = squad_size
+	count = mini(count, mini(SQUAD_ROLES.size(), sq.def().seats.size()))
+	for i in count:
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, Vector3.ZERO)
-		b.callsign = SQUAD_NAMES[i]
+		b.callsign = SQUAD_NAMES[i] if sq.id == 0 else "%s %d" % [COOP_CALLSIGNS[(sq.id - 1) % COOP_CALLSIGNS.size()], i + 1]
 		b.set_role(SQUAD_ROLES[i])
 		b.slot = i
 		b.is_leader = i == 0
 		b.set_riding()
 		_seat_of[b.id] = i
-		group_of[b.id] = "squad"
+		group_of[b.id] = sq.group
+		squad_of[b.id] = sq.id
 		_add(b)
+
+
+# --- squads ------------------------------------------------------------------------------
+## This game's own aircraft's squad.
+func local_squad() -> Squad:
+	return squads[0]
+
+
+## Co-op host: another pilot's aircraft gets its own squad of `count` (sitting in its cabin).
+func add_squad(slot: int, h: Helicopter, peer: int, count := SQUAD_SIZE) -> Squad:
+	if squads.has(slot):
+		return squads[slot]
+	var sq := Squad.new(slot, h, peer)
+	squads[slot] = sq
+	if not mirror:
+		_spawn_squad(sq, count)
+	return sq
+
+
+## Co-op host: a pilot left. Their riders get out where the aircraft was, and the whole squad
+## joins ours.
+func remove_squad(slot: int) -> void:
+	var sq: Squad = squads.get(slot)
+	if sq == null or slot == 0:
+		return
+	var at := sq.heli.global_position if sq.heli and sq.heli.is_inside_tree() else Vector3.ZERO
+	for s in soldiers:
+		if squad_of.get(s.id, 0) != slot:
+			continue
+		squad_of[s.id] = 0
+		if s.state == SoldierBrain.State.RIDING or s.state == SoldierBrain.State.BOARD or s.state == SoldierBrain.State.DISMOUNT:
+			var p := CombatMath.push_out(at + Vector3(_rng.randf_range(-4, 4), 0, _rng.randf_range(-4, 4)), obstacles, 0.8)
+			p.y = ground_y(p)
+			_put_down(s, p)
+	for r in sq.ropes:
+		r.queue_free()
+	squads.erase(slot)
+
+
+func _put_down(s: SoldierBrain, p: Vector3) -> void:
+	s.pos = p
+	s.fast_rope = false
+	s.on_rope = false
+	if s.wounded:
+		s.state = SoldierBrain.State.WOUNDED
+	else:
+		s.state = SoldierBrain.State.REGROUP
+
+
+## The squad a friendly soldier takes orders from (squad 0 for those in none).
+func squad_for(b: SoldierBrain) -> Squad:
+	return squads.get(squad_of.get(b.id, 0), squads[0])
+
+
+func _in_squad(s: SoldierBrain, sq: Squad) -> bool:
+	return s.team == SoldierBrain.FRIENDLY and squad_of.get(s.id, 0) == sq.id
+
+
+## Co-op host: the squad of the pilot on network peer `peer`.
+func squad_of_peer(peer: int) -> Squad:
+	for sq: Squad in squads.values():
+		if sq.peer == peer:
+			return sq
+	return null
 
 
 ## A friendly team on the ground, holding its position (some of them wounded) until picked up.
@@ -653,19 +758,26 @@ func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 	return stop
 
 
+## Squad 0's order ("guard" for the enemy).
 func order(team: int) -> String:
-	return _order[team]
+	return local_squad().order if team == SoldierBrain.FRIENDLY else "guard"
+
+
+## The order this soldier's squad is under.
+func order_of(b: SoldierBrain) -> String:
+	return squad_for(b).order if b.team == SoldierBrain.FRIENDLY else "guard"
 
 
 ## Where this soldier should be in the formation right now.
 func formation_anchor(b: SoldierBrain) -> Vector3:
-	var lead := leader(b.team)
-	if _order[b.team] == "advance" and lead:
-		var f := (_objective - lead.pos)
+	var sq := squad_for(b)
+	var lead := leader_of(sq) if b.team == SoldierBrain.FRIENDLY else leader(b.team)
+	if b.team == SoldierBrain.FRIENDLY and sq.order == "advance" and lead:
+		var f := (sq.objective - lead.pos)
 		f.y = 0.0
 		f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
 		if b == lead:
-			return _objective
+			return sq.objective
 		var right := f.cross(Vector3.UP)
 		var k := _rank(b)
 		var side := -1.0 if k % 2 == 1 else 1.0
@@ -675,19 +787,36 @@ func formation_anchor(b: SoldierBrain) -> Vector3:
 		return q
 	# regroup: a ring around the rally point, leader in the middle
 	if b == lead:
-		return _rally
+		return sq.rally
 	var k2 := _rank(b)
-	var a := TAU * float(k2) / float(maxi(1, _alive_on_ground(b.team) - 1))
-	var p := _rally + Vector3(sin(a), 0, cos(a)) * 4.0
+	var a := TAU * float(k2) / float(maxi(1, _alive_on_ground_like(b) - 1))
+	var p := sq.rally + Vector3(sin(a), 0, cos(a)) * 4.0
 	p.y = ground_y(p)
 	return p
 
 
+## The first of the team on the ground (squad 0's for friendlies).
 func leader(team: int) -> SoldierBrain:
+	if team == SoldierBrain.FRIENDLY:
+		return leader_of(local_squad())
 	for s in soldiers:
 		if s.team == team and s.alive() and s.on_ground() and not s.holds_post:
 			return s
 	return null
+
+
+func leader_of(sq: Squad) -> SoldierBrain:
+	for s in soldiers:
+		if _in_squad(s, sq) and s.alive() and s.on_ground() and not s.holds_post:
+			return s
+	return null
+
+
+## Whether `s` moves with `b` (same team, and the same squad for friendlies).
+func _same_unit(s: SoldierBrain, b: SoldierBrain) -> bool:
+	if s.team != b.team:
+		return false
+	return b.team != SoldierBrain.FRIENDLY or squad_of.get(s.id, 0) == squad_of.get(b.id, 0)
 
 
 ## Position among the living teammates on the ground (0 = leader).
@@ -696,15 +825,23 @@ func _rank(b: SoldierBrain) -> int:
 	for s in soldiers:
 		if s == b:
 			return k
-		if s.team == b.team and s.alive() and s.on_ground() and not s.holds_post:
+		if _same_unit(s, b) and s.alive() and s.on_ground() and not s.holds_post:
 			k += 1
 	return k
 
 
-func _alive_on_ground(team: int) -> int:
+func _alive_on_ground_like(b: SoldierBrain) -> int:
 	var n := 0
 	for s in soldiers:
-		if s.team == team and s.alive() and s.on_ground() and not s.holds_post:
+		if _same_unit(s, b) and s.alive() and s.on_ground() and not s.holds_post:
+			n += 1
+	return n
+
+
+func _alive_on_ground(sq: Squad) -> int:
+	var n := 0
+	for s in soldiers:
+		if _in_squad(s, sq) and s.alive() and s.on_ground() and not s.holds_post:
 			n += 1
 	return n
 
@@ -717,14 +854,34 @@ func movers(team: int) -> int:
 	return n
 
 
+## Teammates of `b` (its squad, for friendlies) dashing between cover right now.
+func movers_of(b: SoldierBrain) -> int:
+	var n := 0
+	for s in soldiers:
+		if _same_unit(s, b) and s.state == SoldierBrain.State.TAKE_COVER:
+			n += 1
+	return n
+
+
 func team_size(team: int) -> int:
-	return _alive_on_ground(team)
+	var n := 0
+	for s in soldiers:
+		if s.team == team and s.alive() and s.on_ground() and not s.holds_post:
+			n += 1
+	return n
 
 
-## Just outside the cabin door on the soldier's seat side.
+## How many of `b`'s unit (its squad, for friendlies) are up and on the ground.
+func team_size_of(b: SoldierBrain) -> int:
+	return _alive_on_ground_like(b)
+
+
+## Just outside the cabin door, on the soldier's seat side, of its squad's aircraft.
 func door_point(b: SoldierBrain) -> Vector3:
+	var sq := squad_for(b)
+	var d := sq.def()
 	var side := -1.0 if b.slot % 2 == 0 else 1.0
-	var p := heli.global_transform * Vector3(side * (_def().cabin_half_width + 1.35), 0, _def().door_z)
+	var p := sq.heli.global_transform * Vector3(side * (d.cabin_half_width + 1.35), 0, d.door_z)
 	p.y = ground_y(p)
 	return p
 
@@ -737,35 +894,45 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _on_action(id: String) -> void:
-	if id == "drop" and not mirror:
+	if id != "drop":
+		return
+	if mirror:
+		order_requested.emit("drop")      # co-op client: the host's game moves our squad
+	else:
 		request_drop()
 
 
-func aboard() -> int:
+## Riders in the squad's aircraft (squad 0's by default).
+func aboard(sq: Squad = null) -> int:
+	if sq == null:
+		sq = local_squad()
 	var n := 0
 	for s in soldiers:
-		if s.team == SoldierBrain.FRIENDLY and s.state == SoldierBrain.State.RIDING:
+		if _in_squad(s, sq) and s.state == SoldierBrain.State.RIDING:
 			n += 1
 	return n
 
 
 ## Riders who can get out and fight (the wounded stay in the cabin).
-func fit_aboard() -> int:
+func fit_aboard(sq: Squad = null) -> int:
+	if sq == null:
+		sq = local_squad()
 	var n := 0
 	for s in soldiers:
-		if s.team == SoldierBrain.FRIENDLY and s.state == SoldierBrain.State.RIDING and not s.wounded:
+		if _in_squad(s, sq) and s.state == SoldierBrain.State.RIDING and not s.wounded:
 			n += 1
 	return n
 
 
-## Friendlies on the ground that a pickup here would reach: [fit, wounded].
-func in_pickup_range() -> Array:
+## Friendlies on the ground that a pickup here would reach: [fit, wounded]. Anyone's squad, or
+## a team holding its post: whoever is picked up joins this aircraft's squad.
+func in_pickup_range(sq: Squad = null) -> Array:
+	if sq == null:
+		sq = local_squad()
 	var fit := 0
 	var hurt := 0
 	for s in soldiers:
-		if s.team != SoldierBrain.FRIENDLY or not s.on_ground() or s.is_dead():
-			continue
-		if s.pos.distance_to(heli.global_position) > PICKUP_RANGE:
+		if not _pickable(s, sq):
 			continue
 		if s.state == SoldierBrain.State.WOUNDED:
 			hurt += 1
@@ -774,47 +941,64 @@ func in_pickup_range() -> Array:
 	return [fit, hurt]
 
 
+## On the ground near the aircraft and not already running to another pilot's aircraft.
+func _pickable(s: SoldierBrain, sq: Squad) -> bool:
+	if s.team != SoldierBrain.FRIENDLY or not s.on_ground() or s.is_dead():
+		return false
+	if s.pos.distance_to(sq.heli.global_position) > PICKUP_RANGE:
+		return false
+	if s.state == SoldierBrain.State.BOARD and squad_of.get(s.id, 0) != sq.id:
+		return false
+	# another pilot's squad standing next to their own landed aircraft stays theirs
+	var own: Squad = squads.get(squad_of.get(s.id, -1))
+	if own and own != sq and own.heli and own.heli.is_landed() and s.pos.distance_to(own.heli.global_position) < s.pos.distance_to(sq.heli.global_position):
+		return false
+	return true
+
+
 ## DROP / PICK UP button: landed with fit troops aboard, they get out; otherwise everyone on the
 ## ground within PICKUP_RANGE runs back and boards, carrying their wounded, wherever you landed.
-func request_drop() -> void:
-	if _boarding:
-		_say("WAITING FOR %d TO BOARD" % _count_state(SoldierBrain.State.BOARD), 2.0)
+func request_drop(sq: Squad = null) -> void:
+	if sq == null:
+		sq = local_squad()
+	var h := sq.heli
+	if sq.boarding:
+		_say("WAITING FOR %d TO BOARD" % _count_state(SoldierBrain.State.BOARD, sq), 2.0, sq)
 		return
-	if fit_aboard() > 0:
-		if _roping or _rope_pending:
-			_say("FAST-ROPING: HOLD THE HOVER", 2.0)
+	if fit_aboard(sq) > 0:
+		if sq.roping or sq.rope_pending:
+			_say("FAST-ROPING: HOLD THE HOVER", 2.0, sq)
 			return
-		if not heli.is_landed():
-			var why := hover_problem()
+		if not h.is_landed():
+			var why := hover_problem_of(h)
 			if why != "":
-				_say(why, 2.5)
+				_say(why, 2.5, sq)
 				return
-			heli.set_cabin_doors(true)
-			_rope_pending = true
-			_say("ROPES OUT: HOLD THE HOVER", 2.5)
+			h.set_cabin_doors(true)
+			sq.rope_pending = true
+			_say("ROPES OUT: HOLD THE HOVER", 2.5, sq)
 			return
-		heli.set_cabin_doors(true)
-		_drop_pending = true
-		_say("DOORS OPEN: TROOPS OUT", 2.0)
+		h.set_cabin_doors(true)
+		sq.drop_pending = true
+		_say("DOORS OPEN: TROOPS OUT", 2.0, sq)
 		return
-	if not heli.is_landed():
-		_say("LAND NEAR THE SQUAD TO PICK THEM UP", 2.0)
+	if not h.is_landed():
+		_say("LAND NEAR THE SQUAD TO PICK THEM UP", 2.0, sq)
 		return
 	var runners: Array = []
 	var hurt: Array = []
 	for s in soldiers:
-		if s.team != SoldierBrain.FRIENDLY or not s.on_ground() or s.is_dead():
-			continue
-		if s.pos.distance_to(heli.global_position) > PICKUP_RANGE:
+		if not _pickable(s, sq):
 			continue
 		if s.state == SoldierBrain.State.WOUNDED:
 			hurt.append(s)
 		else:
 			s.start_board()
 			release_cover(s)
+			squad_of[s.id] = sq.id
 			runners.append(s)
 	if runners.is_empty():
-		_say("NO TROOPS WITHIN %d M" % int(PICKUP_RANGE) if hurt.is_empty() else "NOBODY LEFT TO CARRY THE WOUNDED", 2.5)
+		_say("NO TROOPS WITHIN %d M" % int(PICKUP_RANGE) if hurt.is_empty() else "NOBODY LEFT TO CARRY THE WOUNDED", 2.5, sq)
 		return
 	# each wounded soldier gets the nearest free buddy
 	var carried := 0
@@ -825,38 +1009,48 @@ func request_drop() -> void:
 				best = r
 		if best:
 			best.carry(w)
+			squad_of[w.id] = sq.id
 			carried += 1
-	heli.set_cabin_doors(true)
-	_boarding = true
-	_say("PICKUP: %d COMING%s" % [runners.size(), "" if carried == 0 else ", CARRYING %d WOUNDED" % carried], 2.5)
+	h.set_cabin_doors(true)
+	sq.boarding = true
+	_say("PICKUP: %d COMING%s" % [runners.size(), "" if carried == 0 else ", CARRYING %d WOUNDED" % carried], 2.5, sq)
 
 
 # --- back at the base: replacements -----------------------------------------------------
 ## Squad members killed in action that nobody has replaced yet.
-func replacements_needed() -> int:
+func replacements_needed(sq: Squad = null) -> int:
+	if sq == null:
+		sq = local_squad()
 	var n := 0
 	for s in soldiers:
-		if s.is_dead() and group_of.get(s.id, "") == "squad" and not _replaced.has(s.id):
+		if s.is_dead() and group_of.get(s.id, "") == sq.group and not _replaced.has(s.id):
 			n += 1
 	return n
 
 
 ## Landed at the base: fresh soldiers walk out of the barracks to fill the seats of the squad's
 ## dead, and squad members on the ground within `radius` of `base` get back in too. Returns
-## [replacements sent, soldiers re-boarding].
-func replenish_squad(base: Vector3, radius: float) -> Array:
-	if heli == null or not heli.is_landed() or mirror:
+## [replacements sent, soldiers re-boarding]. Co-op client: asks the host, returns [0, 0].
+func replenish_squad(base: Vector3, radius: float, sq: Squad = null) -> Array:
+	if mirror:
+		replenish_requested.emit(base, radius)
 		return [0, 0]
-	var seats := _def().seats.size()
-	var taken := aboard() + _count_state(SoldierBrain.State.BOARD)
+	if sq == null:
+		sq = local_squad()
+	var h := sq.heli
+	if h == null or not h.is_landed():
+		return [0, 0]
+	var seats := sq.def().seats.size()
+	var taken := aboard(sq) + _count_state(SoldierBrain.State.BOARD, sq)
 	var runners := 0
 	for s in soldiers:
-		if group_of.get(s.id, "") != "squad" or not s.on_ground() or not s.alive() or s.state == SoldierBrain.State.BOARD:
+		if group_of.get(s.id, "") != sq.group or not s.on_ground() or not s.alive() or s.state == SoldierBrain.State.BOARD:
 			continue
 		if Vector2(s.pos.x - base.x, s.pos.z - base.z).length() > radius or taken >= seats:
 			continue
 		s.start_board()
 		release_cover(s)
+		squad_of[s.id] = sq.id
 		runners += 1
 		taken += 1
 	var fresh := 0
@@ -864,7 +1058,7 @@ func replenish_squad(base: Vector3, radius: float) -> Array:
 		var dead: SoldierBrain = soldiers[i]
 		if taken >= seats:
 			break
-		if not dead.is_dead() or group_of.get(dead.id, "") != "squad" or _replaced.has(dead.id):
+		if not dead.is_dead() or group_of.get(dead.id, "") != sq.group or _replaced.has(dead.id):
 			continue
 		_replaced[dead.id] = true
 		var k := fresh
@@ -875,85 +1069,117 @@ func replenish_squad(base: Vector3, radius: float) -> Array:
 		b.set_role(dead.role)
 		b.slot = dead.slot
 		b.is_leader = dead.is_leader
-		group_of[b.id] = "squad"
+		group_of[b.id] = sq.group
+		squad_of[b.id] = sq.id
 		_add(b)
 		b.start_board()
 		fresh += 1
 		taken += 1
 	if runners + fresh > 0:
-		heli.set_cabin_doors(true)
-		_boarding = true
+		h.set_cabin_doors(true)
+		sq.boarding = true
 	return [fresh, runners]
+
+
+## A round came through the cabin of the squad's aircraft: it hits one of the riders. Co-op
+## client: asks the host.
+func hit_passenger(sq: Squad = null) -> void:
+	if mirror:
+		passenger_hit_requested.emit()
+		return
+	if sq == null:
+		sq = local_squad()
+	var riding := []
+	for s in soldiers:
+		if _in_squad(s, sq) and s.state == SoldierBrain.State.RIDING:
+			riding.append(s)
+	if riding.is_empty():
+		return
+	var s: SoldierBrain = riding[_rng.randi() % riding.size()]
+	var at := sq.heli.global_position
+	s.on_shot_at(at, true, _rng.randf_range(40.0, 80.0))
+	if not s.alive():
+		s.pos = Vector3(at.x, ground_y(at), at.z)   # falls out
+		_say("%s HIT IN THE CABIN" % s.callsign.to_upper(), 2.0, sq)
 
 
 ## Why we can't fast-rope right now ("" = we can): too high, too low or drifting.
 func hover_problem() -> String:
-	var h: float = heli.fm.pos.y - heli.fm.ground_height.call(heli.fm.pos)
-	var v := heli.fm.vel
-	if h > ROPE_MAX_HEIGHT:
+	return hover_problem_of(heli)
+
+
+func hover_problem_of(h: Helicopter) -> String:
+	var gh: float = h.fm.pos.y - (h.fm.ground_height.call(h.fm.pos) if h.fm.ground_height.is_valid() else ground_y(h.fm.pos))
+	var v := h.fm.vel
+	if gh > ROPE_MAX_HEIGHT:
 		return "TOO HIGH TO FAST-ROPE: DESCEND BELOW %d M" % int(ROPE_MAX_HEIGHT)
-	if h < ROPE_MIN_HEIGHT:
+	if gh < ROPE_MIN_HEIGHT:
 		return "LAND OR CLIMB TO %d M TO FAST-ROPE" % int(ROPE_MIN_HEIGHT)
 	if Vector2(v.x, v.z).length() > ROPE_MAX_DRIFT or absf(v.y) > 2.0:
 		return "HOLD A STEADY HOVER TO FAST-ROPE"
 	return ""
 
 
-func _start_fast_rope() -> void:
+func _start_fast_rope(sq: Squad) -> void:
+	var d := sq.def()
+	var x := sq.heli.global_transform
 	var per_side := [0, 0]
 	for s in soldiers:
-		if s.team != SoldierBrain.FRIENDLY or s.state != SoldierBrain.State.RIDING or s.wounded:
+		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING or s.wounded:
 			continue
-		var seat: Vector3 = _def().seats[_seat_of[s.id]]
+		var seat: Vector3 = d.seats[_seat_of[s.id]]
 		var side := signf(seat.x)
 		var i := 0 if side < 0 else 1
-		var path: Array[Vector3] = [Vector3(side * _def().cabin_half_width, _def().cabin_floor, _door_z_clamp(seat.z)), Vector3(side * (_def().cabin_half_width + 0.45), _def().cabin_floor, _def().door_z)]
-		s.pos = heli.global_transform * seat
-		s.exit_frame = heli.global_transform
-		s.start_fast_rope(path, _def().rope_anchors[i], 0.3 + per_side[i] * 1.4)
+		var path: Array[Vector3] = [Vector3(side * d.cabin_half_width, d.cabin_floor, _door_z_clamp(seat.z, d)), Vector3(side * (d.cabin_half_width + 0.45), d.cabin_floor, d.door_z)]
+		s.pos = x * seat
+		s.exit_frame = x
+		s.start_fast_rope(path, d.rope_anchors[i], 0.3 + per_side[i] * 1.4)
 		per_side[i] += 1
-	_roping = true
-	_set_rally()
+	sq.roping = true
+	_set_rally(sq)
 
 
 ## Every frame while roping: soldiers follow the drifting helicopter; if the hover is lost,
 ## the ones not on a rope yet sit back down.
-func _update_fast_rope(dt: float) -> void:
-	if _rope_pending and heli.cabin_doors_open() > 0.85:
-		_rope_pending = false
-		if hover_problem() == "":
-			_start_fast_rope()
+func _update_fast_rope(sq: Squad, dt: float) -> void:
+	var h := sq.heli
+	if sq.rope_pending and h.cabin_doors_open() > 0.85:
+		sq.rope_pending = false
+		if hover_problem_of(h) == "":
+			_start_fast_rope(sq)
 		else:
-			_say("HOVER LOST: NOBODY WENT", 2.0)
+			_say("HOVER LOST: NOBODY WENT", 2.0, sq)
 	var on_ropes := 0
 	var waiting := 0
-	var lost := hover_problem() != "" or heli.is_landed() or heli.fm.crashed
+	var lost := hover_problem_of(h) != "" or h.is_landed() or h.fm.crashed
 	for s in soldiers:
-		if s.state != SoldierBrain.State.DISMOUNT or not s.fast_rope:
+		if s.state != SoldierBrain.State.DISMOUNT or not s.fast_rope or not _in_squad(s, sq):
 			continue
-		s.exit_frame = heli.global_transform
+		s.exit_frame = h.global_transform
 		if s.exit_delay > 0.0:
-			s.pos = heli.global_transform * (_def().seats[_seat_of[s.id]] as Vector3)   # still in the seat
+			s.pos = h.global_transform * (sq.def().seats[_seat_of[s.id]] as Vector3)   # still in the seat
 		if s.can_cancel_exit():
-			if lost and not heli.is_landed():
+			if lost and not h.is_landed():
 				s.set_riding()
 				waiting += 1
 				continue
 		on_ropes += 1
 	if waiting > 0:
-		_say("HOVER LOST: %d STAYED ABOARD" % waiting, 2.5)
-	if _roping and on_ropes == 0:
-		_roping = false
-		_rope_linger = 1.5
-	_rope_linger -= dt
-	_draw_ropes(_roping or _rope_pending or _rope_linger > 0.0)
+		_say("HOVER LOST: %d STAYED ABOARD" % waiting, 2.5, sq)
+	if sq.roping and on_ropes == 0:
+		sq.roping = false
+		sq.rope_linger = 1.5
+	sq.rope_linger -= dt
+	_draw_ropes(sq.ropes, h, sq.roping or sq.rope_pending or sq.rope_linger > 0.0)
 
 
-func _draw_ropes(show: bool) -> void:
-	if _ropes.is_empty():
+## Two ropes hanging from `h`'s rope anchors to the ground (made on first use into `ropes`).
+func _draw_ropes(ropes: Array, h: Helicopter, show: bool) -> void:
+	var d: AircraftDef = h.def if h and h.def else fallback_def()
+	if ropes.is_empty():
 		var m := StandardMaterial3D.new()
 		m.albedo_color = Color(0.12, 0.1, 0.08)
-		for a in _def().rope_anchors:
+		for a in d.rope_anchors:
 			var mi := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.035
@@ -964,74 +1190,77 @@ func _draw_ropes(show: bool) -> void:
 			mi.mesh = cm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
-			_ropes.append(mi)
-	for i in _ropes.size():
-		var r := _ropes[i]
-		r.visible = show and not heli.is_landed()
+			ropes.append(mi)
+	for i in ropes.size():
+		var r: MeshInstance3D = ropes[i]
+		r.visible = show and h != null and not h.is_landed()
 		if not r.visible:
 			continue
-		var top: Vector3 = heli.global_transform * _def().rope_anchors[i]
+		var top: Vector3 = h.global_transform * d.rope_anchors[i]
 		var len := maxf(top.y, 0.1)
 		r.global_transform = Transform3D(Basis().scaled(Vector3(1, len, 1)), Vector3(top.x, top.y * 0.5, top.z))
 
 
-func _count_state(st: int) -> int:
+## Friendlies in state `st` (in squad `sq` if given).
+func _count_state(st: int, sq: Squad = null) -> int:
 	var n := 0
 	for s in soldiers:
-		if s.team == SoldierBrain.FRIENDLY and s.state == st:
+		if s.team == SoldierBrain.FRIENDLY and s.state == st and (sq == null or _in_squad(s, sq)):
 			n += 1
 	return n
 
 
-func _start_dismount() -> void:
-	var x := heli.global_transform
+func _start_dismount(sq: Squad) -> void:
+	var d := sq.def()
+	var x := sq.heli.global_transform
 	var per_side := [0, 0]
 	for s in soldiers:
-		if s.team != SoldierBrain.FRIENDLY or s.state != SoldierBrain.State.RIDING or s.wounded:
+		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING or s.wounded:
 			continue
-		var seat: Vector3 = _def().seats[_seat_of[s.id]]
+		var seat: Vector3 = d.seats[_seat_of[s.id]]
 		var side := signf(seat.x)
-		var z := _door_z_clamp(seat.z)
+		var z := _door_z_clamp(seat.z, d)
 		var path: Array[Vector3] = [
-			x * Vector3(side * _def().cabin_half_width, _def().cabin_floor, z),
-			x * Vector3(side * (_def().cabin_half_width + 0.45), _def().cabin_floor, z),
-			x * Vector3(side * (_def().cabin_half_width + 1.45), 0.0, z + 0.3),
+			x * Vector3(side * d.cabin_half_width, d.cabin_floor, z),
+			x * Vector3(side * (d.cabin_half_width + 0.45), d.cabin_floor, z),
+			x * Vector3(side * (d.cabin_half_width + 1.45), 0.0, z + 0.3),
 		]
 		path[2].y = ground_y(path[2])
 		var k: int = per_side[0 if side < 0 else 1]
 		per_side[0 if side < 0 else 1] = k + 1
 		s.pos = x * seat
 		s.start_dismount(path, 0.2 + k * 0.6)
-	_set_rally()
+	_set_rally(sq)
 
 
 ## Rally beside the aircraft (on the ground below it), towards the objective if one is in reach.
-func _set_rally() -> void:
-	_pick_site(heli.global_position)
-	var target_pos := _site_pos[_site]
-	_has_objective = heli.global_position.distance_to(target_pos) < objective_max_walk and _enemies_left() > 0
+func _set_rally(sq: Squad) -> void:
+	var h := sq.heli
+	_pick_site(h.global_position, sq)
+	var target_pos := _site_pos[sq.site]
+	sq.has_objective = h.global_position.distance_to(target_pos) < objective_max_walk and _enemies_left(sq.site) > 0
 	# stop short of the position, on the side we come from
-	var from := heli.global_position - target_pos
+	var from := h.global_position - target_pos
 	from.y = 0.0
-	_objective = target_pos + (from.normalized() * 30.0 if from.length() > 1.0 else Vector3(0, 0, 30))
-	if _site == 0:
-		_objective = enemy_position + Vector3(0, 0, 30)
-	_objective.y = ground_y(_objective)
-	var away := heli.global_transform.basis.x
-	if _has_objective:
-		var d := target_pos - heli.global_position
+	sq.objective = target_pos + (from.normalized() * 30.0 if from.length() > 1.0 else Vector3(0, 0, 30))
+	if sq.site == 0:
+		sq.objective = enemy_position + Vector3(0, 0, 30)
+	sq.objective.y = ground_y(sq.objective)
+	var away := h.global_transform.basis.x
+	if sq.has_objective:
+		var d := target_pos - h.global_position
 		d.y = 0
 		away = d.normalized()
 	away.y = 0
-	_rally = heli.global_position + away.normalized() * 14.0
-	_rally.y = ground_y(_rally)
-	_rally = CombatMath.push_out(_rally, obstacles, 1.0)
-	_order[SoldierBrain.FRIENDLY] = "regroup"
-	_regroup_time = 0.0
-	_secured_said = false
+	sq.rally = h.global_position + away.normalized() * 14.0
+	sq.rally.y = ground_y(sq.rally)
+	sq.rally = CombatMath.push_out(sq.rally, obstacles, 1.0)
+	sq.order = "regroup"
+	sq.regroup_time = 0.0
+	sq.secured_said = false
 
 
-## Enemies still fighting at the site the squad is going for (or at `site`).
+## Enemies still fighting at the site squad 0 is going for (or at `site`).
 func _enemies_left(site := -1) -> int:
 	if mirror:
 		if site < 0:
@@ -1041,7 +1270,7 @@ func _enemies_left(site := -1) -> int:
 			return n
 		return int(_mirror_left[site]) if site < _mirror_left.size() else 0
 	if site < 0:
-		site = _site
+		site = local_squad().site
 	var n := 0
 	for s in soldiers:
 		if s.team == SoldierBrain.ENEMY and s.alive() and _site_of.get(s.id, 0) == site:
@@ -1050,7 +1279,9 @@ func _enemies_left(site := -1) -> int:
 
 
 ## Go for the nearest position (to `from`) that still has enemies; the default one if none do.
-func _pick_site(from: Vector3) -> void:
+func _pick_site(from: Vector3, sq: Squad = null) -> void:
+	if sq == null:
+		sq = local_squad()
 	var best := -1
 	var best_d := INF
 	for i in _site_pos.size():
@@ -1060,7 +1291,7 @@ func _pick_site(from: Vector3) -> void:
 		if d < best_d:
 			best_d = d
 			best = i
-	_site = best if best >= 0 else 0
+	sq.site = best if best >= 0 else 0
 
 
 func site_name(i: int) -> String:
@@ -1086,18 +1317,24 @@ func _physics_process(dt: float) -> void:
 		_update_active()
 	if mirror:
 		return
-	if _drop_pending and heli.cabin_doors_open() > 0.85:
-		_drop_pending = false
-		_start_dismount()
-	if heli.fm.crashed:
-		for s in soldiers:
-			if s.state == SoldierBrain.State.RIDING:
-				s.on_shot_at(heli.global_position, true, 999.0)
+	for sq: Squad in squads.values():
+		if not is_instance_valid(sq.heli):
+			continue
+		if sq.drop_pending and sq.heli.cabin_doors_open() > 0.85:
+			sq.drop_pending = false
+			_start_dismount(sq)
+		if sq.heli.fm.crashed:
+			for s in soldiers:
+				if s.state == SoldierBrain.State.RIDING and _in_squad(s, sq):
+					s.on_shot_at(sq.heli.global_position, true, 999.0)
 	_update_in_flight(dt)
-	_update_boarding()
-	_update_fast_rope(dt)
-	_treat_wounded()
-	_update_orders(dt)
+	for sq: Squad in squads.values():
+		if not is_instance_valid(sq.heli):
+			continue
+		_update_boarding(sq)
+		_update_fast_rope(sq, dt)
+		_treat_wounded(sq)
+		_update_orders(sq, dt)
 	if motor_pool:
 		motor_pool.update(dt)
 	for s in soldiers:
@@ -1106,16 +1343,17 @@ func _physics_process(dt: float) -> void:
 			release_cover(s)
 
 
-func _update_boarding() -> void:
-	if not _boarding:
+func _update_boarding(sq: Squad) -> void:
+	if not sq.boarding:
 		return
-	var landed := heli.is_landed() and heli.cabin_doors_open() > 0.85
+	var h := sq.heli
+	var landed := h.is_landed() and h.cabin_doors_open() > 0.85
 	var still := 0
 	var left_behind := 0
 	for s in soldiers:
-		if s.state != SoldierBrain.State.BOARD:
+		if s.state != SoldierBrain.State.BOARD or not _in_squad(s, sq):
 			continue
-		if not heli.is_landed():
+		if not h.is_landed():
 			s.abort_board()                         # the aircraft left without them
 			left_behind += 1
 			continue
@@ -1123,109 +1361,124 @@ func _update_boarding() -> void:
 		if landed and s.pos.distance_to(door_point(s)) < 0.8:
 			var w: SoldierBrain = s.carrying
 			s.set_riding()
-			_take_seat(s)
+			_take_seat(s, sq)
 			if w and w.carried_by == s:
 				w.set_riding()
-				_take_seat(w)
+				squad_of[w.id] = sq.id
+				_take_seat(w, sq)
 	if left_behind > 0:
-		var lead := leader(SoldierBrain.FRIENDLY)
+		var lead := leader_of(sq)
 		if lead:
-			_hold(lead.pos)
-		_say("%d LEFT BEHIND" % left_behind, 2.5)
+			_hold(lead.pos, sq)
+		_say("%d LEFT BEHIND" % left_behind, 2.5, sq)
 	if still == 0:
-		_boarding = false
-		if aboard() > 0 and heli.is_landed():
-			_say("%d ABOARD: DOORS CLOSING" % aboard(), 2.0)
-			heli.set_cabin_doors(false)
+		sq.boarding = false
+		if aboard(sq) > 0 and h.is_landed():
+			_say("%d ABOARD: DOORS CLOSING" % aboard(sq), 2.0, sq)
+			h.set_cabin_doors(false)
 
 
 ## Soldiers who were not in the cabin at the start need a seat (the first free one; when the
 ## cabin is full they squeeze in on top of someone).
-func _take_seat(s: SoldierBrain) -> void:
-	if _seat_of.has(s.id) and _seat_free(_seat_of[s.id], s):
+func _take_seat(s: SoldierBrain, sq: Squad = null) -> void:
+	if sq == null:
+		sq = squad_for(s)
+	var n := sq.def().seats.size()
+	if _seat_of.has(s.id) and _seat_of[s.id] < n and _seat_free(_seat_of[s.id], s, sq):
 		return
-	for i in _def().seats.size():
-		if _seat_free(i, s):
+	for i in n:
+		if _seat_free(i, s, sq):
 			_seat_of[s.id] = i
 			return
-	_seat_of[s.id] = s.id % _def().seats.size()
+	_seat_of[s.id] = s.id % n
 
 
-func _seat_free(i: int, me: SoldierBrain) -> bool:
+func _seat_free(i: int, me: SoldierBrain, sq: Squad) -> bool:
 	for o in soldiers:
-		if o != me and o.state == SoldierBrain.State.RIDING and _seat_of.get(o.id, -1) == i:
+		if o != me and o.state == SoldierBrain.State.RIDING and _in_squad(o, sq) and _seat_of.get(o.id, -1) == i:
 			return false
 	return true
 
 
-## Landing back on the pad (the aid station) with wounded aboard gets them treated.
-func _treat_wounded() -> void:
-	if not heli.is_landed() or Vector2(heli.global_position.x, heli.global_position.z).length() > AID_STATION_RADIUS:
+## Landing back on a pad (an aid station) with wounded aboard gets them treated.
+func _treat_wounded(sq: Squad) -> void:
+	var h := sq.heli
+	if not h.is_landed():
+		return
+	var near := false
+	for a in aid_stations:
+		if Vector2(h.global_position.x - a.x, h.global_position.z - a.z).length() <= AID_STATION_RADIUS:
+			near = true
+			break
+	if not near:
 		return
 	var n := 0
 	var treated := []
 	for s in soldiers:
-		if s.state == SoldierBrain.State.RIDING and s.wounded:
+		if s.state == SoldierBrain.State.RIDING and s.wounded and _in_squad(s, sq):
 			s.heal()
 			treated.append(s)
 			n += 1
 	if n > 0:
 		wounded_treated.emit(treated)
-		_say("%d WOUNDED TREATED: BACK IN THE FIGHT" % n, 3.0)
+		_say("%d WOUNDED TREATED: BACK IN THE FIGHT" % n, 3.0, sq)
 
 
-func _update_orders(dt: float) -> void:
-	var f := SoldierBrain.FRIENDLY
-	if _order[f] == "regroup":
-		_regroup_time += dt
+func _update_orders(sq: Squad, dt: float) -> void:
+	if sq.order == "regroup":
+		sq.regroup_time += dt
 		var all_there := true
 		var n := 0
 		for s in soldiers:
-			if s.team != f or not s.alive() or not s.on_ground() or s.holds_post:
+			if not _in_squad(s, sq) or not s.alive() or not s.on_ground() or s.holds_post:
 				continue
 			n += 1
 			if s.state != SoldierBrain.State.REGROUP or s.pos.distance_to(formation_anchor(s)) > 2.5:
 				all_there = false
-		if n > 0 and _has_objective and _enemies_left() > 0 and (all_there or _regroup_time > 15.0) and _regroup_time > 3.0:
-			_order[f] = "advance"
-			_say("SQUAD MOVING OUT", 2.0)
-	elif _order[f] == "advance":
-		var lead := leader(f)
-		if lead and lead.pos.distance_to(_objective) < 4.0 and contacts(f).is_empty():
+		if n > 0 and sq.has_objective and _enemies_left(sq.site) > 0 and (all_there or sq.regroup_time > 15.0) and sq.regroup_time > 3.0:
+			sq.order = "advance"
+			_say("SQUAD MOVING OUT", 2.0, sq)
+	elif sq.order == "advance":
+		var lead := leader_of(sq)
+		if lead and lead.pos.distance_to(sq.objective) < 4.0 and contacts(SoldierBrain.FRIENDLY).is_empty():
 			# reached the objective with nobody around: hold there, or push on if enemies are left
-			if _enemies_left() > 0:
-				_objective = _site_pos[_site]
-				if lead.pos.distance_to(_site_pos[_site]) < 6.0:
-					_hold(_site_pos[_site])
+			if _enemies_left(sq.site) > 0:
+				sq.objective = _site_pos[sq.site]
+				if lead.pos.distance_to(_site_pos[sq.site]) < 6.0:
+					_hold(_site_pos[sq.site], sq)
 			else:
-				_hold(lead.pos)
-	if _enemies_left() == 0 and not _secured_said and _alive_on_ground(f) > 0:
-		_secured_said = true
-		_say("%s SECURE: land and press PICK UP to collect the squad" % _site_names[_site].to_upper(), 5.0)
-		_hold(leader(f).pos)
+				_hold(lead.pos, sq)
+	if _enemies_left(sq.site) == 0 and not sq.secured_said and _alive_on_ground(sq) > 0:
+		sq.secured_said = true
+		_say("%s SECURE: land and press PICK UP to collect the squad" % _site_names[sq.site].to_upper(), 5.0, sq)
+		_hold(leader_of(sq).pos, sq)
 
 
 ## Send the squad on from `at` (where the trucks dropped them) to the nearest enemy position.
-func move_squad_to(at: Vector3) -> void:
-	_pick_site(at)
-	var target_pos := _site_pos[_site]
+func move_squad_to(at: Vector3, sq: Squad = null) -> void:
+	if sq == null:
+		sq = local_squad()
+	_pick_site(at, sq)
+	var target_pos := _site_pos[sq.site]
 	var from := at - target_pos
 	from.y = 0.0
-	_objective = target_pos + (from.normalized() * 30.0 if from.length() > 1.0 else Vector3(0, 0, 30))
-	_objective.y = ground_y(_objective)
-	_rally = CombatMath.push_out(at, obstacles, 1.0)
-	_rally.y = ground_y(_rally)
-	_order[SoldierBrain.FRIENDLY] = "regroup"
-	_has_objective = _enemies_left() > 0 and at.distance_to(target_pos) < objective_max_walk
-	_regroup_time = 0.0
-	_secured_said = false
+	sq.objective = target_pos + (from.normalized() * 30.0 if from.length() > 1.0 else Vector3(0, 0, 30))
+	sq.objective.y = ground_y(sq.objective)
+	sq.rally = CombatMath.push_out(at, obstacles, 1.0)
+	sq.rally.y = ground_y(sq.rally)
+	sq.order = "regroup"
+	sq.has_objective = _enemies_left(sq.site) > 0 and at.distance_to(target_pos) < objective_max_walk
+	sq.regroup_time = 0.0
+	sq.secured_said = false
 
 
-func _hold(at: Vector3) -> void:
-	_rally = at
-	_order[SoldierBrain.FRIENDLY] = "regroup"
-	_has_objective = _enemies_left() > 0 and at.distance_to(_site_pos[_site]) < objective_max_walk
-	_regroup_time = 0.0
+func _hold(at: Vector3, sq: Squad = null) -> void:
+	if sq == null:
+		sq = local_squad()
+	sq.rally = at
+	sq.order = "regroup"
+	sq.has_objective = _enemies_left(sq.site) > 0 and at.distance_to(_site_pos[sq.site]) < objective_max_walk
+	sq.regroup_time = 0.0
 
 
 func _process(dt: float) -> void:
@@ -1233,20 +1486,23 @@ func _process(dt: float) -> void:
 		return
 	if mirror:
 		mirror_smooth(dt)
-	var x := heli.global_transform
 	for s in soldiers:
 		var node: Soldier = nodes[s.id]
 		if s.state == SoldierBrain.State.RIDING and mirror:
 			# in a player's cabin: the host sends the seat in that aircraft's frame
-			var frame: Transform3D = mirror_frame.call(int(s.get_meta("net_slot", 0))) if mirror_frame.is_valid() else Transform3D.IDENTITY
+			var h: Helicopter = mirror_aircraft.call(int(s.get_meta("net_slot", 0))) if mirror_aircraft.is_valid() else null
+			var frame := h.global_transform if h else Transform3D.IDENTITY
 			node.sync(dt, frame * Transform3D(Basis(Vector3.UP, s.facing), s.pos), true)
 		elif s.state == SoldierBrain.State.RIDING:
-			var seat: Vector3 = _def().seats[_seat_of[s.id]]
+			var sq := squad_for(s)
+			var seat: Vector3 = sq.def().seats[_seat_of[s.id] % sq.def().seats.size()]
 			# face out of the nearer door
 			var b := Basis(Vector3.UP, PI * 0.5 if seat.x < 0 else -PI * 0.5)
-			node.sync(dt, x * Transform3D(b, seat), true)
+			node.sync(dt, sq.heli.global_transform * Transform3D(b, seat), true)
 		else:
 			node.sync(dt, Transform3D.IDENTITY, false)
+	if mirror:
+		_mirror_draw_ropes()
 	_update_tracers(dt)
 	_update_blasts(dt)
 	_update_label()
@@ -1309,36 +1565,60 @@ func _update_tracers(dt: float) -> void:
 		i += 1
 
 
+## The soldiers of this game's own squad (co-op client: from the host's snapshots).
+func _my_squad() -> Array:
+	var out := []
+	for s in soldiers:
+		if s.team != SoldierBrain.FRIENDLY:
+			continue
+		if mirror:
+			if int(s.get_meta("net_squad", -1)) == mirror_slot:
+				out.append(s)
+		elif squad_of.get(s.id, 0) == 0:
+			out.append(s)
+	return out
+
+
 func _update_label() -> void:
-	if mirror:
-		_update_mirror_label()
-		return
-	# the button says what it will do
-	if controls:
-		controls.labels["drop"] = ("DROP TROOPS" if heli.is_landed() else "FAST ROPE") if fit_aboard() > 0 else "PICK UP"
-	if _label == null:
-		return
+	var mine := _my_squad()
+	var aboard_n := 0
+	var fit_n := 0
+	var boarding_n := 0
+	var roping_n := 0
 	var ground := 0
 	var down := 0
 	var hurt_ground := 0
 	var hurt_aboard := 0
 	var states := {}
-	for s in soldiers:
-		if s.team != SoldierBrain.FRIENDLY:
-			continue
+	for s: SoldierBrain in mine:
 		if s.is_dead():
-			if not _replaced.has(s.id):
+			if not (_replaced.has(s.id) or s.get_meta("net_replaced", false)):
 				down += 1
 		elif s.state == SoldierBrain.State.RIDING:
+			aboard_n += 1
 			if s.wounded:
 				hurt_aboard += 1
+			else:
+				fit_n += 1
 		elif s.state == SoldierBrain.State.WOUNDED:
 			hurt_ground += 1
 		else:
 			ground += 1
 			states[s.state_name()] = states.get(s.state_name(), 0) + 1
+			if s.state == SoldierBrain.State.BOARD:
+				boarding_n += 1
+			elif s.state == SoldierBrain.State.DISMOUNT:
+				roping_n += 1
+	var boarding := local_squad().boarding if not mirror else boarding_n > 0
+	var roping := (local_squad().roping or local_squad().rope_pending) if not mirror else (roping_n > 0 and not heli.is_landed())
+	# the button says what it will do
+	if controls:
+		controls.labels["drop"] = ("DROP TROOPS" if heli.is_landed() else "FAST ROPE") if fit_n > 0 else "PICK UP"
+	if _label == null:
+		return
 	var lines := PackedStringArray()
-	lines.append("SQUAD  %d aboard   %d on the ground   %d wounded   %d dead" % [aboard(), ground, hurt_ground + hurt_aboard, down])
+	if not mine.is_empty() or not mirror:
+		lines.append("SQUAD  %d aboard   %d on the ground   %d wounded   %d dead" % [aboard_n, ground, hurt_ground + hurt_aboard, down])
 	if not states.is_empty():
 		var parts := PackedStringArray()
 		for k in states:
@@ -1349,42 +1629,58 @@ func _update_label() -> void:
 		var sp := _site_pos[near]
 		lines.append("ENEMY  %s: %d left   (%d m %s)" % [_site_names[near].to_upper(), _enemies_left(near),
 			int(Vector2(sp.x - heli.global_position.x, sp.z - heli.global_position.z).length()), _compass(sp - heli.global_position)])
-	else:
+	elif not mirror or not _mirror_left.is_empty():
 		lines.append("ENEMY  all positions cleared")
-	if heli.is_landed() and not _boarding:
-		if fit_aboard() > 0:
+	if heli.is_landed() and not boarding:
+		if fit_n > 0:
 			lines.append("Press DROP TROOPS (B) to put the squad down")
 		else:
-			var r := in_pickup_range()
+			var r := in_pickup_range() if not mirror else _mirror_pickup_range()
 			if r[0] > 0:
 				lines.append("Press PICK UP (B): %d in range%s" % [r[0], "" if r[1] == 0 else ", %d wounded" % r[1]])
-	elif fit_aboard() > 0 and not heli.is_landed() and not _roping and not _rope_pending:
+	elif fit_n > 0 and not heli.is_landed() and not roping:
 		var why := hover_problem()
 		lines.append("FAST ROPE (B): ready" if why == "" else "Fast rope: " + why.to_lower())
 	if hurt_aboard > 0:
 		lines.append("%d wounded aboard: land on the pad to treat them" % hurt_aboard)
-	if motor_pool and motor_pool.status_line() != "":
+	if not mirror and motor_pool and motor_pool.status_line() != "":
 		lines.append(motor_pool.status_line())
 	if status_extra != "":
 		lines.append(status_extra)
 	_label.text = "\n".join(lines)
 
 
-## Co-op client: no squad of our own yet, so only where the enemy is.
-func _update_mirror_label() -> void:
-	if _label == null:
+## Co-op client: friendlies on the ground near us that PICK UP would call over: [fit, wounded].
+func _mirror_pickup_range() -> Array:
+	var fit := 0
+	var hurt := 0
+	for s in soldiers:
+		if s.team != SoldierBrain.FRIENDLY or not s.on_ground() or s.is_dead():
+			continue
+		if s.pos.distance_to(heli.global_position) > PICKUP_RANGE:
+			continue
+		if s.state == SoldierBrain.State.WOUNDED:
+			hurt += 1
+		else:
+			fit += 1
+	return [fit, hurt]
+
+
+## Co-op client: ropes under any pilot's aircraft while its squad is fast-roping out.
+func _mirror_draw_ropes() -> void:
+	if not mirror_aircraft.is_valid():
 		return
-	var lines := PackedStringArray()
-	var near := _nearest_site_with_enemies(heli.global_position)
-	if near >= 0:
-		var sp := _site_pos[near]
-		lines.append("ENEMY  %s: %d left   (%d m %s)" % [_site_names[near].to_upper(), _enemies_left(near),
-			int(Vector2(sp.x - heli.global_position.x, sp.z - heli.global_position.z).length()), _compass(sp - heli.global_position)])
-	elif not _mirror_left.is_empty():
-		lines.append("ENEMY  all positions cleared")
-	if status_extra != "":
-		lines.append(status_extra)
-	_label.text = "\n".join(lines)
+	var roping := {}
+	for s in soldiers:
+		if s.team == SoldierBrain.FRIENDLY and s.state == SoldierBrain.State.DISMOUNT:
+			roping[int(s.get_meta("net_squad", -1))] = true
+	for slot in roping.keys():
+		if not _mirror_ropes.has(slot):
+			_mirror_ropes[slot] = []
+	for slot in _mirror_ropes.keys():
+		var h: Helicopter = mirror_aircraft.call(int(slot))
+		var show: bool = roping.has(slot) and h != null and h.fm.pos.y - ground_y(h.fm.pos) > 1.5
+		_draw_ropes(_mirror_ropes[slot], h, show)
 
 
 # --- co-op client: the host's soldiers and vehicles ------------------------------------------
@@ -1406,6 +1702,8 @@ func mirror_soldier(d: Dictionary) -> SoldierBrain:
 	b.firing = d["firing"]
 	b.wounded = d["wounded"]
 	b.carried_by = _carrier_stub if d["carried"] else null
+	b.set_meta("net_squad", int(d.get("squad", -1)))
+	b.set_meta("net_replaced", bool(d.get("replaced", false)))
 	var riding := b.state == SoldierBrain.State.RIDING
 	var to: Vector3 = d["pos"]
 	# snap on big jumps (getting in or out, first sight); otherwise mirror_smooth eases pos to `to`
@@ -1491,7 +1789,13 @@ func _compass(d: Vector3) -> String:
 	return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][int(round(deg / 45.0)) % 8]
 
 
-func _say(text: String, seconds: float) -> void:
+## Show a message. `sq`: about that squad (co-op: goes to its pilot only); none = for everyone.
+func _say(text: String, seconds: float, sq: Squad = null) -> void:
+	if sq and not sq.is_local():
+		squad_said.emit(sq.peer, text, seconds)
+		return
+	if sq == null:
+		announced.emit(text)
 	said.emit(text)
 	if controls:
 		controls.show_message(text, seconds)
@@ -1501,15 +1805,21 @@ func _say(text: String, seconds: float) -> void:
 
 static var _fallback_def: AircraftDef
 
-## The flown aircraft's cabin layout (seats, doors, rope anchors); the Black Hawk's without one.
-func _def() -> AircraftDef:
-	if heli and heli.def:
-		return heli.def
+## The Black Hawk's cabin layout, for squads with no aircraft definition.
+static func fallback_def() -> AircraftDef:
 	if _fallback_def == null:
 		_fallback_def = AircraftDef.new()
 	return _fallback_def
 
 
-func _door_z_clamp(z: float) -> float:
-	var d := _def()
+## This game's own aircraft's cabin layout (seats, doors, rope anchors).
+func _def() -> AircraftDef:
+	if heli and heli.def:
+		return heli.def
+	return fallback_def()
+
+
+func _door_z_clamp(z: float, d: AircraftDef = null) -> float:
+	if d == null:
+		d = _def()
 	return clampf(z, d.door_z - d.door_half, d.door_z + d.door_half)

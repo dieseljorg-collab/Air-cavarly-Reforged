@@ -454,10 +454,10 @@ func _decide(world) -> void:
 				var anchor: Vector3 = world.formation_anchor(self)
 				_go(anchor, WALK if pos.distance_to(anchor) < 15.0 else SPRINT)
 				crouched = not moving
-				if world.order(team) == "advance":
+				if world.order_of(self) == "advance":
 					_set_state(State.ADVANCE)
 			elif state == State.ADVANCE:
-				if world.order(team) == "regroup":
+				if world.order_of(self) == "regroup":
 					_set_state(State.REGROUP)
 					return
 				var a: Vector3 = world.formation_anchor(self)
@@ -483,14 +483,14 @@ func _decide(world) -> void:
 			if target == null:
 				_no_target_time += 0.3
 				# we know where they are but cannot see them from here: move up
-				if _no_target_time > 4.0 and _bound_cd <= 0.0 and world.movers(team) < maxi(1, world.team_size(team) / 2):
+				if _no_target_time > 4.0 and _bound_cd <= 0.0 and world.movers_of(self) < maxi(1, world.team_size_of(self) / 2):
 					_take_cover_from(threat, world, 35.0, true)
 			else:
 				_no_target_time = 0.0
 				# friendlies bound forward from cover to cover while the others shoot
 				var far: bool = pos.distance_to(target.pos) > 30.0
 				if team == FRIENDLY and far and suppression < 0.3 and _bound_cd <= 0.0 \
-						and world.movers(team) < maxi(1, world.team_size(team) / 2):
+						and world.movers_of(self) < maxi(1, world.team_size_of(self) / 2):
 					_take_cover_from(target.pos, world, 25.0, true)
 		State.TREAT:
 			if patient == null or patient.state != State.WOUNDED or patient.carried_by != null:
@@ -540,7 +540,7 @@ func _take_cover_from(threat: Vector3, world, max_travel: float, closer: bool) -
 	if closer and pos.distance_to(spot) < 3.0:
 		# no better cover closer in: stay and keep shooting, unless we outnumber them,
 		# then rush straight at them instead of sitting here
-		if world.team_size(team) <= world.contacts(team).size():
+		if world.team_size_of(self) <= world.contacts(team).size():
 			has_cover = pos.distance_to(spot) < 1.0
 			_set_state(State.ENGAGE)
 			return

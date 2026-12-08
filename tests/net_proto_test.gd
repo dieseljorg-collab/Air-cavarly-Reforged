@@ -43,15 +43,16 @@ func _soldiers() -> void:
 	for i in 40:
 		list.append({"id": i * 7, "team": i % 2, "role": NetProto.ROLES[i % 5], "state": i % 13,
 			"pos": Vector3(i * 3.5, 1.25, -i), "facing": i * 0.3 - 2.0, "crouched": i % 3 == 0, "moving": i % 4 == 0,
-			"firing": i % 5 == 0, "wounded": i % 6 == 0, "carried": i % 7 == 0, "vehicle": (i % 4) - 1, "seat": i % 3})
+			"firing": i % 5 == 0, "wounded": i % 6 == 0, "carried": i % 7 == 0, "replaced": i % 9 == 0, "vehicle": (i % 4) - 1, "seat": i % 3,
+			"squad": (i % 5) - 1})
 	var bytes := NetProto.write_soldiers(list)
 	var back := NetProto.read_soldiers(bytes)
-	_check("40 soldiers in %d bytes" % bytes.size(), bytes.size() == 2 + 40 * 20)
+	_check("40 soldiers in %d bytes" % bytes.size(), bytes.size() == 2 + 40 * 21)
 	var ok := back.size() == 40
 	for i in mini(back.size(), 40):
 		var a: Dictionary = list[i]
 		var b: Dictionary = back[i]
-		for k in ["id", "team", "role", "state", "pos", "crouched", "moving", "firing", "wounded", "carried", "vehicle", "seat"]:
+		for k in ["id", "team", "role", "state", "pos", "crouched", "moving", "firing", "wounded", "carried", "replaced", "vehicle", "seat", "squad"]:
 			if a[k] != b[k]:
 				ok = false
 				print("  soldier %d %s: %s != %s" % [i, k, a[k], b[k]])
