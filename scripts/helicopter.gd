@@ -261,6 +261,12 @@ func _hover_off(text: String) -> void:
 		controls.show_message(text, 1.5)
 
 
+## New blades fitted (FOB repair after a rotor strike).
+func restore_blades() -> void:
+	for b in _blades:
+		b.scale = Vector3.ONE
+
+
 func _reset() -> void:
 	hover.disengage()
 	_was_crashed = false

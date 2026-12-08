@@ -16,6 +16,8 @@ func _initialize() -> void:
 	heli = Helicopter.new()
 	world.add_child(heli)
 	battle = Battlefield.new()
+	battle.enemy_position = Vector3(10, 0, -150)     # a training fight right next to the pad
+	battle.safe_radius = 0.0
 	world.add_child(battle)
 	battle.setup(heli, null, null, world)
 	for n in [heli, battle]:

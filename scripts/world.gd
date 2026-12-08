@@ -90,6 +90,12 @@ func _ready() -> void:
 	add_child(air_defense)
 	air_defense.setup(heli, battle)
 
+	# the ground crew at the base: repair, fuel, ammunition and replacements for the squad
+	var fob := FobService.new()
+	fob.name = "FobService"
+	add_child(fob)
+	fob.setup(heli, battle, controls)
+
 	# sound: listens to the aircraft and the battle, nothing calls into it
 	var audio := GameAudio.new()
 	audio.name = "GameAudio"

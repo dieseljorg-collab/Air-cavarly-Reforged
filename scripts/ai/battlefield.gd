@@ -31,7 +31,11 @@ const ACTIVE_RADIUS := 500.0         # obstacles this close to the aircraft or a
 signal wounded_treated(brains: Array)
 
 ## Where the enemy position is, and how far the squad will walk to it from a drop.
-@export var enemy_position := Vector3(10, 0, -150)
+@export var enemy_position := Vector3(MapLayout.OBJECTIVE.x, 0, MapLayout.OBJECTIVE.y)
+## No enemy spawns within this many metres of `safe_center` (the FOB); 0 turns it off (tests
+## that fight right next to the pad).
+var safe_radius := MapLayout.SAFE_RADIUS
+var safe_center := Vector3(MapLayout.FOB.x, 0, MapLayout.FOB.y)
 @export var objective_max_walk := 600.0
 ## More enemy positions: [{name, center: Vector2, kind: "village"|"outpost", roles: [..]}].
 var sites: Array = []
@@ -99,6 +103,11 @@ var _blasts: Array = []              # [node, t]
 var _cover_batch: MeshBatch
 var _label: Label
 var motor_pool: MotorPool             # ground vehicles: friendly gun trucks, enemy technicals
+## Where replacements for the squad come from at the base (outside the operations building).
+var barracks := Vector3(0, 0, 60)
+## An extra line for the status label (the FOB service writes its progress here).
+var status_extra := ""
+var _replaced := {}                  # dead squad member id -> true once someone took their place
 var _tracers: Array = []             # [node, from, to, t]
 var _tracer_mesh: BoxMesh
 var _tracer_mat: StandardMaterial3D
@@ -203,16 +212,20 @@ func _build_enemy_position() -> void:
 	_obstacle(e + Vector3(4, 0, 0), Vector3(1.2, 1.2, 2.4), wood)
 
 
-## Low walls, crates and rock piles scattered between the pad and the enemy, so the squad
-## has something to bound between.
+## Low walls, crates and rock piles scattered on the approach to the enemy position from the
+## base side (up to 200 m out), so the squad has something to bound between.
 func _build_field_cover() -> void:
 	var stone := _mat(Color(0.42, 0.4, 0.36))
 	var wood := _mat(Color(0.45, 0.33, 0.2))
-	var start := Vector3(0, 0, -25)
-	var end := enemy_position + Vector3(0, 0, 25)
+	var to_base := Vector3(-enemy_position.x, 0, -enemy_position.z)
+	var reach := minf(200.0, to_base.length() - 25.0)
+	to_base = to_base.normalized() if to_base.length() > 1.0 else Vector3(0, 0, 1)
+	var side := to_base.cross(Vector3.UP)
+	var start := enemy_position + to_base * reach
+	var end := enemy_position + to_base * 25.0
 	for i in 22:
 		var t := _rng.randf()
-		var p := start.lerp(end, t) + Vector3(_rng.randf_range(-35, 35), 0, _rng.randf_range(-6, 6))
+		var p := start.lerp(end, t) + side * _rng.randf_range(-35, 35) + to_base * _rng.randf_range(-6, 6)
 		if Vector2(p.x, p.z).length() < 22.0:
 			continue
 		p.y = ground_y(p)
@@ -289,6 +302,8 @@ func _spawn_enemies() -> void:
 	for i in ENEMY_COUNT:
 		var at: Vector3 = e + posts[i % posts.size()]
 		at.y = ground_y(at)
+		if _too_close_to_base(at):
+			continue
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, at)
 		group_of[b.id] = "enemy"
 		b.callsign = "Enemy %d" % (i + 1)
@@ -313,6 +328,8 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 		p = CombatMath.push_out(p, obstacles, 0.8)
 		p = CombatMath.push_out(p, obstacles, 0.8)
 		p.y = ground_y(p)
+		if _too_close_to_base(p):
+			continue
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, p)
 		b.callsign = "%s %d" % [st["name"], i + 1]
 		b.set_role(roles[i])
@@ -324,6 +341,14 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 		b.facing = b.guard_facing
 		_site_of[b.id] = index
 		_add(b)
+
+
+## Enemies are never put inside the base's safe radius (MapLayout.SAFE_RADIUS).
+func _too_close_to_base(p: Vector3) -> bool:
+	if safe_radius <= 0.0 or Vector2(p.x - safe_center.x, p.z - safe_center.z).length() >= safe_radius:
+		return false
+	push_warning("enemy at %s is inside the FOB's %d m safe zone: not spawned" % [p, int(safe_radius)])
+	return true
 
 
 func _add(b: SoldierBrain) -> void:
@@ -752,6 +777,61 @@ func request_drop() -> void:
 	_say("PICKUP: %d COMING%s" % [runners.size(), "" if carried == 0 else ", CARRYING %d WOUNDED" % carried], 2.5)
 
 
+# --- back at the base: replacements -----------------------------------------------------
+## Squad members killed in action that nobody has replaced yet.
+func replacements_needed() -> int:
+	var n := 0
+	for s in soldiers:
+		if s.is_dead() and group_of.get(s.id, "") == "squad" and not _replaced.has(s.id):
+			n += 1
+	return n
+
+
+## Landed at the base: fresh soldiers walk out of the barracks to fill the seats of the squad's
+## dead, and squad members on the ground within `radius` of `base` get back in too. Returns
+## [replacements sent, soldiers re-boarding].
+func replenish_squad(base: Vector3, radius: float) -> Array:
+	if heli == null or not heli.is_landed():
+		return [0, 0]
+	var seats := _def().seats.size()
+	var taken := aboard() + _count_state(SoldierBrain.State.BOARD)
+	var runners := 0
+	for s in soldiers:
+		if group_of.get(s.id, "") != "squad" or not s.on_ground() or not s.alive() or s.state == SoldierBrain.State.BOARD:
+			continue
+		if Vector2(s.pos.x - base.x, s.pos.z - base.z).length() > radius or taken >= seats:
+			continue
+		s.start_board()
+		release_cover(s)
+		runners += 1
+		taken += 1
+	var fresh := 0
+	for i in soldiers.size():
+		var dead: SoldierBrain = soldiers[i]
+		if taken >= seats:
+			break
+		if not dead.is_dead() or group_of.get(dead.id, "") != "squad" or _replaced.has(dead.id):
+			continue
+		_replaced[dead.id] = true
+		var k := fresh
+		var at := barracks + Vector3((k % 4 - 1.5) * 1.6, 0, (k / 4) * 1.6)
+		at.y = ground_y(at)
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, at)
+		b.callsign = dead.callsign
+		b.set_role(dead.role)
+		b.slot = dead.slot
+		b.is_leader = dead.is_leader
+		group_of[b.id] = "squad"
+		_add(b)
+		b.start_board()
+		fresh += 1
+		taken += 1
+	if runners + fresh > 0:
+		heli.set_cabin_doors(true)
+		_boarding = true
+	return [fresh, runners]
+
+
 ## Why we can't fast-rope right now ("" = we can): too high, too low or drifting.
 func hover_problem() -> String:
 	var h: float = heli.fm.pos.y - heli.fm.ground_height.call(heli.fm.pos)
@@ -1148,7 +1228,8 @@ func _update_label() -> void:
 		if s.team != SoldierBrain.FRIENDLY:
 			continue
 		if s.is_dead():
-			down += 1
+			if not _replaced.has(s.id):
+				down += 1
 		elif s.state == SoldierBrain.State.RIDING:
 			if s.wounded:
 				hurt_aboard += 1
@@ -1185,6 +1266,8 @@ func _update_label() -> void:
 		lines.append("%d wounded aboard: land on the pad to treat them" % hurt_aboard)
 	if motor_pool and motor_pool.status_line() != "":
 		lines.append(motor_pool.status_line())
+	if status_extra != "":
+		lines.append(status_extra)
 	_label.text = "\n".join(lines)
 
 
