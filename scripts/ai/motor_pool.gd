@@ -8,6 +8,9 @@ extends Node3D
 ## They dismount when they get there or as soon as they make contact; the gunners stay on the
 ## guns and give covering fire, and the trucks wait there for the next move.
 ##
+## Vehicles drive on routes from RoadRouter: friendly trucks leave the FOB through a gate and
+## follow the roads where that is quicker, then go cross-country for the last stretch.
+##
 ## Enemy: technicals (pickups with a machine gun in the bed) sit at the villages with a gunner and
 ## a driver from the garrison. When the squad attacks another enemy position within QRF_RANGE, the
 ## technical drives over as a quick reaction force; its driver jumps out and the gun keeps firing.
@@ -24,6 +27,7 @@ const DISMOUNT_SHORT := 220.0        # stop this far short of the enemy position
 const CONTACT_STOP := 260.0          # friendly contact this close to a truck: stop and get out
 const QRF_RANGE := 1300.0
 const QRF_SHORT := 90.0
+const CONVOY_GAP := 20.0           # metres between trucks on the move
 const FRIENDLY_TRUCKS := [Vector3(30, 0, 14), Vector3(30, 0, 24)]
 
 var bf: Battlefield
@@ -39,6 +43,7 @@ var _qrf := {}                       # technical id -> {"state": "waiting"|"driv
 var _near := {}                      # vehicle id -> obstacles near it
 var _near_t := 0.0
 var _rng := RandomNumberGenerator.new()
+var router: RoadRouter
 
 
 func setup(p_bf: Battlefield) -> void:
@@ -46,6 +51,7 @@ func setup(p_bf: Battlefield) -> void:
 	if mirror:
 		return
 	_rng.seed = 4242
+	router = RoadRouter.from_layout()
 	for p in FRIENDLY_TRUCKS:
 		var at: Vector3 = p
 		at.y = bf.ground_y(at)
@@ -201,11 +207,29 @@ func update(dt: float) -> void:
 	_seat_people()
 	_update_convoy(dt)
 	_update_qrf()
+	_keep_spacing()
 	var ground := Callable(self, "vehicle_ground")
 	for v in vehicles:
 		var near: Array[AABB] = _near.get(v.id, [] as Array[AABB])
 		v.update(dt, near, ground)
 	_seat_people()
+
+
+## Trucks on the move keep CONVOY_GAP behind the one ahead instead of driving on top of it.
+func _keep_spacing() -> void:
+	var trucks := _friendly_trucks()
+	for i in trucks.size():
+		var v: VehicleBrain = trucks[i]
+		v.speed_cap = INF
+		if convoy != "driving":
+			continue
+		for k in i:
+			var lead: VehicleBrain = trucks[k]
+			if lead.destroyed or lead.arrived():
+				continue
+			var to := Vector3(lead.pos.x - v.pos.x, 0, lead.pos.z - v.pos.z)
+			if to.length() < CONVOY_GAP and to.dot(v.forward()) > 0.0:
+				v.speed_cap = minf(v.speed_cap, maxf(lead.speed, 0.0) * to.length() / CONVOY_GAP)
 
 
 func _refresh_near() -> void:
@@ -364,9 +388,19 @@ func _depart() -> void:
 		var v: VehicleBrain = trucks[i]
 		var dest := site_pos + dir * short + side * (i * 10.0 - (trucks.size() - 1) * 5.0)
 		dest.y = bf.ground_y(dest)
-		v.drive_to(dest)
+		_drive(v, dest)
 	convoy = "driving"
 	bf._say("TRUCKS ROLLING TO %s" % bf._site_names[_convoy_site].to_upper(), 2.5)
+
+
+## Send `v` to `dest` along a route: through a gate if it has to leave or enter the base, and
+## along the roads where they help.
+func _drive(v: VehicleBrain, dest: Vector3) -> void:
+	var pts: Array[Vector3] = []
+	for p in router.route(Vector2(v.pos.x, v.pos.z), Vector2(dest.x, dest.z)):
+		pts.append(Vector3(p.x, bf.ground_y(Vector3(p.x, 0, p.y)), p.y))
+	pts[pts.size() - 1] = dest
+	v.drive_route(pts)
 
 
 ## Everyone but the gunners gets out; the squad regroups beside the trucks and moves on.
@@ -416,7 +450,7 @@ func _update_qrf() -> void:
 					var dir := Vector3(v.pos.x - target.x, 0, v.pos.z - target.z).normalized()
 					var dest := target + dir * QRF_SHORT
 					dest.y = bf.ground_y(dest)
-					v.drive_to(dest)
+					_drive(v, dest)
 					q["state"] = "driving"
 					q["site"] = fight
 					bf._say("ENEMY TECHNICAL MOVING TO %s" % bf._site_names[fight].to_upper(), 3.0)
