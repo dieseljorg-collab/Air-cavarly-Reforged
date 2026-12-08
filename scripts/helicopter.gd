@@ -33,7 +33,7 @@ signal hit_taken(point: Vector3, zones: Array)
 signal impact(event: Dictionary)
 ## Co-op: an enemy round crossed this aircraft while it is another player's (`remote`). In the
 ## aircraft's own frame, so the owner can trace it through their real damage model.
-signal remote_round(local_from: Vector3, local_dir: Vector3, damage: float)
+signal remote_round(local_from: Vector3, local_dir: Vector3, damage: float, round_id: String, speed: float)
 ## Co-op host: our squad logic opened or closed this (`remote`) aircraft's cabin doors; its pilot's
 ## game has to do it, since the doors come back in its state.
 signal cabin_doors_requested(open: bool)
@@ -643,7 +643,8 @@ func aim_point() -> Vector3:
 ## One round coming from `from` along `dir` (world space): works out which zones it passes
 ## through and damages them. Returns {hit, point (world), zones}.
 ## `max_dist`: how far the round gets (one step of its flight); 0 damage = only find the point.
-func take_round(from: Vector3, dir: Vector3, dmg: float, max_dist: float = INF) -> Dictionary:
+## `round_id` / `speed`: what it is and how fast it still goes (armour, HeliDamageModel).
+func take_round(from: Vector3, dir: Vector3, dmg: float, max_dist: float = INF, round_id := "", speed := 0.0) -> Dictionary:
 	if fm.crashed:
 		return {"hit": false, "point": Vector3.ZERO, "zones": []}
 	var inv := global_transform.affine_inverse()
@@ -655,9 +656,9 @@ func take_round(from: Vector3, dir: Vector3, dmg: float, max_dist: float = INF) 
 		if hits.is_empty() or float(hits[0][1]) > max_dist:
 			return {"hit": false, "point": Vector3.ZERO, "zones": []}
 		if dmg > 0.0:
-			remote_round.emit(lf, ld, dmg)
+			remote_round.emit(lf, ld, dmg, round_id, speed)
 		return {"hit": true, "point": global_transform * (lf + ld * float(hits[0][1])), "zones": []}
-	var r := damage.apply_round(inv * from, (inv.basis * dir).normalized(), dmg, max_dist)
+	var r := damage.apply_round(inv * from, (inv.basis * dir).normalized(), dmg, max_dist, round_id, speed)
 	if r["hit"]:
 		r["point"] = global_transform * (r["point"] as Vector3)
 		hit_taken.emit(r["point"], r["zones"])

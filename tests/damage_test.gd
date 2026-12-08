@@ -117,8 +117,9 @@ func _init() -> void:
 	# transmission hit hard: oil leak, then it seizes and the rotor stops
 	d.reset()
 	d.damage_zone(d.zone("transmission"), 100.0)
-	fm = _hover(1500.0)
-	_fly(d, fm, 35.0)
+	fm = _hover(3000.0)
+	# oil runs out twice as fast with the rotor turning: UH-60 gearbox ~2 min of game time
+	_fly(d, fm, float(d.zone("transmission").p("run_dry_s", 60.0)) / 2.0 + 5.0)
 	fails += _check("transmission runs dry and seizes (rpm %d%%)" % int(fm.rpm * 100), d.seized and fm.power_available == 0.0 and fm.rpm < 0.5)
 
 	# main rotor destroyed: no lift, it falls and crashes

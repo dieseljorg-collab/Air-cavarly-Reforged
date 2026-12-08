@@ -37,6 +37,25 @@ const ROUNDS := {
 	"at4": {"velocity": 285.0, "k": 0.0008, "tracer": 600.0, "colour": Color(1.0, 0.7, 0.3), "life": 3.0},
 }
 
+## What a round does when it strikes (armour and hit damage): cal = calibre (mm), pen = steel
+## armour (mm RHA, flat on) it goes through at the muzzle; a bullet's falls as it slows (about
+## v^1.4, the De Marre rule). kind: "ball" (lead or mild-steel core), "ap" (hardened core),
+## "api" (armour-piercing incendiary: starts fires), "heat" (shaped-charge rocket: its jet goes
+## through whatever its speed, and it bursts: blast = radius (m) of the burst on the airframe).
+## Figures are rounded published values for the ammunition the game's guns fire:
+## 7.62x39 M43 (mild steel core) ~7 mm, 7.62x54R LPS ~10 mm, 7.62x51 M80 ~6 mm, 5.56 M855 ~7 mm,
+## 12.7x108 B-32 API ~25 mm (~20 mm at 500 m), 12.7x99 M33 ~18 mm, PG-7V ~260 mm, AT4 ~400 mm.
+const TERMINAL := {
+	"762x51": {"cal": 7.62, "pen": 6.0, "kind": "ball"},
+	"556x45": {"cal": 5.56, "pen": 7.0, "kind": "ball"},
+	"762x39": {"cal": 7.62, "pen": 7.0, "kind": "ball"},
+	"762x54r": {"cal": 7.62, "pen": 10.0, "kind": "ap"},
+	"127x108": {"cal": 12.7, "pen": 25.0, "kind": "api"},
+	"127x99": {"cal": 12.7, "pen": 18.0, "kind": "ball"},
+	"pg7v": {"cal": 85.0, "pen": 260.0, "kind": "heat", "blast": 3.0},
+	"at4": {"cal": 84.0, "pen": 400.0, "kind": "heat", "blast": 2.5},
+}
+
 ## Index of each round for the network (stable order: only ever append).
 const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4"]
 
@@ -51,6 +70,19 @@ static func index_of(id: String) -> int:
 
 static func id_at(i: int) -> String:
 	return ORDER[clampi(i, 0, ORDER.size() - 1)]
+
+
+## Terminal data (TERMINAL) of a round; "" or unknown = a rifle ball round.
+static func terminal(id: String) -> Dictionary:
+	return TERMINAL.get(id, TERMINAL["762x39"])
+
+
+## How much of its muzzle penetration a round has left at `speed` m/s (HEAT keeps all of it).
+static func pen_at(id: String, speed: float) -> float:
+	var t := terminal(id)
+	if t["kind"] == "heat" or speed <= 0.0:
+		return float(t["pen"])
+	return float(t["pen"]) * pow(clampf(speed / velocity(id), 0.05, 1.2), 1.4)
 
 
 static func velocity(id: String) -> float:

@@ -70,7 +70,7 @@ func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 		if shot.get("rocket", false):
 			battle.rocket.emit(from, b.team)
 		else:
-			battle.shot.emit(from, b.role, b.team)
+			battle.shot.emit(from, "machine_gunner" if b.is_vehicle_gunner() else b.role, b.team)
 		rounds.fire(from, shot["vel"], shot["round"], shot["damage"], shot["tracer"], false, shot.get("rocket", false))
 		# face the aircraft while shooting, and show the muzzle flash
 		var flat := target.global_position - b.pos
