@@ -5,11 +5,12 @@ extends Node3D
 
 var terrain: Terrain
 var settlements: Settlements
+var weather: Weather
 
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
-	_environment()
+	var env := _environment()
 	terrain = Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.build()
@@ -29,6 +30,11 @@ func _ready() -> void:
 	add_child(veg)
 	veg.build(terrain, MapLayout.clearings(), settlements.fields)
 	_helipad()
+	# wind, sky, fog, cloud and dust (co-op: the host's weather)
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(Weather.choose(), env, get_node("Sun") as DirectionalLight3D, terrain, ground_height)
 	print("World built in %d ms (terrain %d, meshes %d, rest %d): %d trees, %d bushes, %d rocks, %d obstacles" % [
 		Time.get_ticks_msec() - t0, t1 - t0, t2 - t1, Time.get_ticks_msec() - t2,
 		veg.tree_count, veg.bush_count, veg.rock_count, settlements.obstacles.size()])
@@ -75,6 +81,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.gun_controls = gun_controls
 	cam.setup(heli, controls)
+	weather.attach(heli, cam, layer)
 
 	# the squad in the cabin and the enemy position they get dropped against
 	var battle := Battlefield.new()
@@ -97,6 +104,7 @@ func _ready() -> void:
 		air_defense.name = "AirDefense"
 		add_child(air_defense)
 		air_defense.setup(heli, battle)
+		air_defense.weather = weather
 
 	# the ground crew at the base: repair, fuel, ammunition and replacements for the squad
 	var fob := FobService.new()
@@ -138,7 +146,7 @@ func ground_height(p: Vector3) -> float:
 	return maxf(h, settlements.roof_height(p.x, p.z))
 
 
-func _environment() -> void:
+func _environment() -> Environment:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var mat := ProceduralSkyMaterial.new()
@@ -198,6 +206,7 @@ func _environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
+	return env
 
 
 ## The main helipad at the origin (the aid station).

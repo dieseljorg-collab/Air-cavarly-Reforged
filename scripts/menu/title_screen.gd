@@ -14,6 +14,7 @@ const MAIN_ITEMS := [
 	["free", "FREE FLIGHT", false],
 	["coop", "CO-OP", false],
 	["aircraft", "HELICOPTER", false],
+	["weather", "WEATHER", false],
 	["tilt", "TILT SETUP", false],
 	["settings", "SETTINGS", false],
 	["credits", "CREDITS", false],
@@ -158,6 +159,8 @@ func _layout() -> void:
 					label = "LOADING..."
 				elif it[0] == "aircraft":
 					label = AircraftDef.display_name_of(GameSettings.aircraft())
+				elif it[0] == "weather":
+					label = "WEATHER: " + WeatherDef.display_name(GameSettings.weather())
 				buttons.append([it[0], label,
 					Rect2(col.position.x, top + i * (h + gap), col.size.x, h), it[2]])
 		"settings":
@@ -233,6 +236,8 @@ func _on_pressed(id: String) -> void:
 			coop.open()
 		"aircraft":
 			_next_aircraft()
+		"weather":
+			GameSettings.set_weather(WeatherDef.next(GameSettings.weather()))
 		"back":
 			_close_settings()
 			screen = "main"

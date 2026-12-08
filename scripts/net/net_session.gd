@@ -149,7 +149,10 @@ func _end(reason: String) -> void:
 func start_game() -> void:
 	if not is_host:
 		return
-	send(0, [NetProto.START])
+	# everyone flies in the host's weather (RANDOM is rolled once, here)
+	Weather.forced_id = WeatherDef.pick(GameSettings.weather(), randi() % 1000000)
+	Weather.forced_seed = randi() % 1000000
+	send(0, [NetProto.START, Weather.forced_id, Weather.forced_seed])
 	_load_game()
 
 
@@ -256,6 +259,9 @@ func _receive(from: int, msg: Variant) -> void:
 				players_changed.emit()
 		NetProto.START:
 			if not is_host and not in_game:
+				# [START, weather id, weather seed]: the host's weather
+				Weather.forced_id = str(m[1]) if m.size() > 2 else ""
+				Weather.forced_seed = int(m[2]) if m.size() > 2 else 0
 				_load_game()
 		NetProto.AIRCRAFT:
 			if is_host and players.has(from) and m.size() > 1 and AircraftDef.ORDER.has(str(m[1])):
@@ -293,7 +299,7 @@ func _on_hello(from: int, m: Array) -> void:
 	players[from] = {"name": "PILOT %d" % (slot + 1), "aircraft": ac, "slot": slot}
 	_broadcast_players()
 	if in_game:
-		send(from, [NetProto.START])     # late join: straight into the valley
+		send(from, [NetProto.START, Weather.forced_id, Weather.forced_seed])     # late join: straight into the valley
 
 
 func _refuse(id: int, reason: String) -> void:
