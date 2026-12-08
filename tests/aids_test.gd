@@ -82,6 +82,23 @@ func _init() -> void:
 	h.pulse(50, 1.0)
 	fails += _check("VIBRATION off stays quiet", h.pulses.size() == 1)
 	heli.free()
+	# tilt pitch works both ways however the phone is held, upright through nearly flat
+	# (landscape: the screen's up axis is x, screen facing up means gravity z < 0)
+	for hold_deg: float in [0.0, 20.0, 45.0, 70.0]:
+		for dir: float in [1.0, -1.0]:
+			var tc := TouchControls.new()
+			tc.gyro_enabled = false
+			var a := deg_to_rad(hold_deg)
+			Input.set_gravity(Vector3(-cos(a), 0, -sin(a)) * 9.8)
+			tc._update_tilt(1.0 / 60.0)
+			var b := a + dir * deg_to_rad(15.0)   # +: top tipped away, screen turns upward
+			Input.set_gravity(Vector3(-cos(b), 0, -sin(b)) * 9.8)
+			for i in 60:
+				tc._update_tilt(1.0 / 60.0)
+			fails += _check("held %d deg back, tipped %s: pitch %.2f" % [hold_deg, "away" if dir > 0 else "toward you", tc.tilt.y],
+				signf(tc.tilt.y) == dir and absf(tc.tilt.y) > 0.2 and absf(tc.tilt.x) < 0.05)
+			tc.free()
+	Input.set_gravity(Vector3.ZERO)
 	print("FAILED: %d" % fails if fails else "ALL PASSED")
 	quit(1 if fails else 0)
 

@@ -123,10 +123,8 @@ func attach_controls(c: TouchControls) -> void:
 	controls.action.connect(_on_action)
 	if model.has_meta("placeholder"):
 		controls.show_message("%s not found: flying a placeholder" % def.model_path, 8.0)
-	if not def.rocket_muzzles.is_empty():
-		controls.hidden_buttons.erase("rockets")
-	else:
-		controls.hidden_buttons["rockets"] = true
+	controls.rockets_fitted = not def.rocket_muzzles.is_empty()
+	controls.rockets_left = rockets.left
 	# door buttons this aircraft has no door for (the Mi-8 has no cockpit doors, only the Hip a rear one)
 	for b in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
 		if DOORS.has(b):
@@ -378,6 +376,11 @@ func _read_inputs(dt: float) -> void:
 	if controls.gunner_mode and not _was_gunner and not hover.engaged and hover.engage_problem(fm) == "":
 		_hover_on()
 	_was_gunner = controls.gunner_mode
+	# rockets: hold the round ROCKETS button (or X) to ripple pairs; HeliRockets paces them
+	if controls.rockets_fitted and not controls.gunner_mode and rockets.left > 0 \
+			and (controls.rocket_trigger or Input.is_physical_key_pressed(KEY_X)):
+		rockets.fire_pair()
+	controls.rockets_left = rockets.left
 	if hover.engaged:
 		if hover.pilot_override(fm.cyclic, fm.pedals, controls.collective):
 			_hover_off("AUTO HOVER OFF: you have control")
