@@ -71,6 +71,8 @@ signal rocket(at: Vector3, team: int)
 signal blast(at: Vector3)
 ## A squad message was shown (radio chatter picks a line from it).
 signal said(text: String)
+## A tracer drawn from `from` to `to` (co-op: the host sends these on).
+signal tracer(from: Vector3, to: Vector3)
 
 var soldiers: Array[SoldierBrain] = []
 var nodes := {}                      # brain id -> Soldier
@@ -107,6 +109,17 @@ var motor_pool: MotorPool             # ground vehicles: friendly gun trucks, en
 var barracks := Vector3(0, 0, 60)
 ## An extra line for the status label (the FOB service writes its progress here).
 var status_extra := ""
+## Co-op client: the host runs the battle. This battlefield builds the same cover and buildings
+## but spawns nobody and runs no AI; CoopWorld creates and moves the soldiers and vehicles from
+## the host's snapshots (mirror_soldier / mirror_vehicle) and replays its shots and blasts, so
+## everything that draws or listens (Soldier, VehicleView, GameAudio) works unchanged.
+var mirror := false
+## Co-op host: the other players' aircraft. They count for which obstacles are active.
+var other_aircraft: Array = []
+## Co-op client: player slot -> that player's aircraft transform (for soldiers riding in it).
+var mirror_frame: Callable
+var _mirror_left: Array = []         # per site: enemies left, from the host
+var _carrier_stub := SoldierBrain.new(-1, SoldierBrain.FRIENDLY, Vector3.ZERO)   # "being carried"
 var _replaced := {}                  # dead squad member id -> true once someone took their place
 var _tracers: Array = []             # [node, from, to, t]
 var _tracer_mesh: BoxMesh
@@ -138,15 +151,17 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		cover_mesh.name = "Cover"
 		cover_mesh.mesh = _cover_batch.commit(MeshBatch.vertex_color_material())
 		add_child(cover_mesh)
-	_spawn_squad()
-	if default_enemies:
-		_spawn_enemies()
-	for g in friendly_groups:
-		_spawn_friendly_group(g)
-	for i in sites.size():
-		_spawn_site(i + 1, sites[i])
+	if not mirror:
+		_spawn_squad()
+		if default_enemies:
+			_spawn_enemies()
+		for g in friendly_groups:
+			_spawn_friendly_group(g)
+		for i in sites.size():
+			_spawn_site(i + 1, sites[i])
 	motor_pool = MotorPool.new()
 	motor_pool.name = "MotorPool"
+	motor_pool.mirror = mirror
 	add_child(motor_pool)
 	motor_pool.setup(self)
 	_update_active()
@@ -493,6 +508,11 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 
 ## An explosion at `at`: damage falls off to nothing at `radius`; `from` is where it came from.
 func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
+	if mirror:
+		# the host does the damage; here only the fireball and the bang
+		blast.emit(at)
+		_spawn_blast(at)
+		return
 	if motor_pool:
 		motor_pool.blast(at, radius, damage)
 	for s in soldiers:
@@ -554,6 +574,9 @@ func _update_active() -> void:
 	var centres: Array[Vector3] = []
 	if heli:
 		centres.append(heli.global_position if heli.is_inside_tree() else heli.position)
+	for h: Node3D in other_aircraft:
+		if is_instance_valid(h):
+			centres.append(h.global_position if h.is_inside_tree() else h.position)
 	for s in soldiers:
 		if s.team == SoldierBrain.FRIENDLY and s.on_ground() and not s.is_dead():
 			centres.append(s.pos)
@@ -570,7 +593,12 @@ func _update_active() -> void:
 ## One step of a door-gun round, from `a` to `b`. Hits the first soldier on the ground whose body
 ## the step passes through (a 0.35 m thick column, lower when crouched), puts the heads down of
 ## anyone it passes close to, and stops on walls, crates and buildings. Returns true if it hit.
-func bullet_step(a: Vector3, b: Vector3) -> bool:
+## `shooter`: where the round was fired from (another player's aircraft in co-op); INF = ours.
+## On a co-op client (`mirror`) rounds stop on soldiers and walls but hurt nobody: the host's copy
+## of each round does that.
+func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
+	if shooter == Vector3.INF:
+		shooter = heli.global_position
 	if motor_pool and motor_pool.bullet_step(a, b):
 		return true
 	var stop := false
@@ -592,9 +620,10 @@ func bullet_step(a: Vector3, b: Vector3) -> bool:
 		var p := a + seg * t
 		var flat := Vector2(p.x - s.pos.x, p.z - s.pos.z).length()
 		if flat < 0.35 and p.y > s.pos.y and p.y < s.pos.y + top:
-			s.on_shot_at(heli.global_position, true, _rng.randf_range(45.0, 70.0))
+			if not mirror:
+				s.on_shot_at(shooter, true, _rng.randf_range(45.0, 70.0))
 			return true
-		if flat < 3.0 and p.y < s.pos.y + top + 2.0:
+		if flat < 3.0 and p.y < s.pos.y + top + 2.0 and not mirror:
 			s.suppression = minf(1.0, s.suppression + 0.08)
 	return stop
 
@@ -683,7 +712,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _on_action(id: String) -> void:
-	if id == "drop":
+	if id == "drop" and not mirror:
 		request_drop()
 
 
@@ -791,7 +820,7 @@ func replacements_needed() -> int:
 ## dead, and squad members on the ground within `radius` of `base` get back in too. Returns
 ## [replacements sent, soldiers re-boarding].
 func replenish_squad(base: Vector3, radius: float) -> Array:
-	if heli == null or not heli.is_landed():
+	if heli == null or not heli.is_landed() or mirror:
 		return [0, 0]
 	var seats := _def().seats.size()
 	var taken := aboard() + _count_state(SoldierBrain.State.BOARD)
@@ -979,6 +1008,13 @@ func _set_rally() -> void:
 
 ## Enemies still fighting at the site the squad is going for (or at `site`).
 func _enemies_left(site := -1) -> int:
+	if mirror:
+		if site < 0:
+			var n := 0
+			for k in _mirror_left:
+				n += int(k)
+			return n
+		return int(_mirror_left[site]) if site < _mirror_left.size() else 0
 	if site < 0:
 		site = _site
 	var n := 0
@@ -1023,6 +1059,8 @@ func _physics_process(dt: float) -> void:
 	if _active_t <= 0.0:
 		_active_t = 1.0
 		_update_active()
+	if mirror:
+		return
 	if _drop_pending and heli.cabin_doors_open() > 0.85:
 		_drop_pending = false
 		_start_dismount()
@@ -1167,10 +1205,16 @@ func _hold(at: Vector3) -> void:
 func _process(dt: float) -> void:
 	if heli == null:
 		return
+	if mirror:
+		mirror_smooth(dt)
 	var x := heli.global_transform
 	for s in soldiers:
 		var node: Soldier = nodes[s.id]
-		if s.state == SoldierBrain.State.RIDING:
+		if s.state == SoldierBrain.State.RIDING and mirror:
+			# in a player's cabin: the host sends the seat in that aircraft's frame
+			var frame: Transform3D = mirror_frame.call(int(s.get_meta("net_slot", 0))) if mirror_frame.is_valid() else Transform3D.IDENTITY
+			node.sync(dt, frame * Transform3D(Basis(Vector3.UP, s.facing), s.pos), true)
+		elif s.state == SoldierBrain.State.RIDING:
 			var seat: Vector3 = _def().seats[_seat_of[s.id]]
 			# face out of the nearer door
 			var b := Basis(Vector3.UP, PI * 0.5 if seat.x < 0 else -PI * 0.5)
@@ -1183,6 +1227,7 @@ func _process(dt: float) -> void:
 
 
 func _spawn_tracer(from: Vector3, to: Vector3) -> void:
+	tracer.emit(from, to)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tracer_mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1214,6 +1259,9 @@ func _update_tracers(dt: float) -> void:
 
 
 func _update_label() -> void:
+	if mirror:
+		_update_mirror_label()
+		return
 	# the button says what it will do
 	if controls:
 		controls.labels["drop"] = ("DROP TROOPS" if heli.is_landed() else "FAST ROPE") if fit_aboard() > 0 else "PICK UP"
@@ -1269,6 +1317,109 @@ func _update_label() -> void:
 	if status_extra != "":
 		lines.append(status_extra)
 	_label.text = "\n".join(lines)
+
+
+## Co-op client: no squad of our own yet, so only where the enemy is.
+func _update_mirror_label() -> void:
+	if _label == null:
+		return
+	var lines := PackedStringArray()
+	var near := _nearest_site_with_enemies(heli.global_position)
+	if near >= 0:
+		var sp := _site_pos[near]
+		lines.append("ENEMY  %s: %d left   (%d m %s)" % [_site_names[near].to_upper(), _enemies_left(near),
+			int(Vector2(sp.x - heli.global_position.x, sp.z - heli.global_position.z).length()), _compass(sp - heli.global_position)])
+	elif not _mirror_left.is_empty():
+		lines.append("ENEMY  all positions cleared")
+	if status_extra != "":
+		lines.append(status_extra)
+	_label.text = "\n".join(lines)
+
+
+# --- co-op client: the host's soldiers and vehicles ------------------------------------------
+## Create or update soldier `d.id` from the host (see NetProto.read_soldiers). A soldier riding in
+## an aircraft comes with its seat in that aircraft's frame and `seat` = the owner's player slot.
+func mirror_soldier(d: Dictionary) -> SoldierBrain:
+	var id: int = d["id"]
+	var b: SoldierBrain = null
+	if nodes.has(id):
+		b = (nodes[id] as Soldier).brain
+	else:
+		b = SoldierBrain.new(id, d["team"], d["pos"])
+		b.set_role(d["role"])
+		_add_mirrored(b)
+	var riding_before := b.state == SoldierBrain.State.RIDING
+	b.state = d["state"]
+	b.crouched = d["crouched"]
+	b.moving = d["moving"]
+	b.firing = d["firing"]
+	b.wounded = d["wounded"]
+	b.carried_by = _carrier_stub if d["carried"] else null
+	var riding := b.state == SoldierBrain.State.RIDING
+	var to: Vector3 = d["pos"]
+	# snap on big jumps (getting in or out, first sight); otherwise mirror_smooth eases pos to `to`
+	if riding or riding_before or b.pos.distance_to(to) > 12.0:
+		b.pos = to
+		b.facing = d["facing"]
+	b.set_meta("net_pos", to)
+	b.set_meta("net_facing", float(d["facing"]))
+	if riding:
+		b.set_meta("net_slot", int(d["seat"]))
+		return b
+	var vid: int = d["vehicle"]
+	if vid >= 0 and motor_pool.views.has(vid):
+		var v: VehicleBrain = (motor_pool.views[vid] as VehicleView).v
+		b.vehicle = v
+		b.vehicle_seat = d["seat"]
+		if b.vehicle_seat >= 0 and b.vehicle_seat < v.seats.size():
+			v.seats[b.vehicle_seat] = b
+	elif b.vehicle:
+		var old := b.vehicle
+		for i in old.seats.size():
+			if old.seats[i] == b:
+				old.seats[i] = null
+		b.vehicle = null
+		b.vehicle_seat = -1
+	return b
+
+
+func _add_mirrored(b: SoldierBrain) -> void:
+	soldiers.append(b)
+	var s := Soldier.new(b)
+	add_child(s)
+	nodes[b.id] = s
+
+
+## Ease mirrored soldiers towards their last reported spot (snapshots come 10 times a second).
+func mirror_smooth(dt: float) -> void:
+	var k := 1.0 - exp(-dt * 10.0)
+	for b in soldiers:
+		if not b.has_meta("net_pos") or b.state == SoldierBrain.State.RIDING:
+			continue
+		var to: Vector3 = b.get_meta("net_pos")
+		b.pos = b.pos.lerp(to, k)
+		b.facing = lerp_angle(b.facing, float(b.get_meta("net_facing")), k)
+
+
+func mirror_sites(left: Array) -> void:
+	_mirror_left = left
+
+
+## Replays one of the host's soldier shots: the sound, and the tracer if it had one.
+func mirror_shot(at: Vector3, role: String, team: int) -> void:
+	shot.emit(at, role, team)
+
+
+func mirror_rocket(at: Vector3, team: int) -> void:
+	rocket.emit(at, team)
+
+
+func mirror_tracer(from: Vector3, to: Vector3) -> void:
+	_spawn_tracer(from, to)
+
+
+func mirror_said(text: String) -> void:
+	_say(text, 3.0)
 
 
 func _nearest_site_with_enemies(from: Vector3) -> int:

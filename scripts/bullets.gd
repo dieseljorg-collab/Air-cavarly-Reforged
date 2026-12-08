@@ -12,6 +12,9 @@ const DRAG := 0.0011                # 1/m: a = -DRAG * |v| * v, about 850 -> 450
 const MAX_LIFE := 6.0
 const MAX_PUFFS := 40
 
+## Every round fired (co-op sends ours to the other players).
+signal fired(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool)
+
 var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
 ## Optional: (from, to) -> bool, called for each round's step; true stops the round there.
 ## The Battlefield uses it so rounds hit soldiers and stop on walls.
@@ -64,6 +67,7 @@ func _ready() -> void:
 
 
 func fire(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool) -> void:
+	fired.emit(at, dir, carrier_vel, tracer)
 	_pos.append(at)
 	_vel.append(dir * MUZZLE_VELOCITY + carrier_vel)
 	_life.append(0.0)

@@ -9,13 +9,18 @@ signal abort
 signal to_menu
 
 var in_mission := false
+## Co-op: the game keeps running for everyone (nothing pauses); RESUME or LEAVE GAME only.
+var coop := false
 
 
 func _layout() -> void:
 	var ids := [["resume", "RESUME", true], ["retry", "RESTART", false]]
-	if in_mission:
+	if coop:
+		ids = [["resume", "RESUME", true], ["menu", "LEAVE GAME", false]]
+	if in_mission and not coop:
 		ids.append(["abort", "END MISSION", false])
-	ids.append(["menu", "MISSIONS", false])
+	if not coop:
+		ids.append(["menu", "MISSIONS", false])
 	var w := 320.0
 	var h := 64.0
 	var top := size.y * 0.5 - ids.size() * (h + 14.0) * 0.5 + 30.0
@@ -24,7 +29,7 @@ func _layout() -> void:
 
 
 func _paint() -> void:
-	var s := "PAUSED"
+	var s := "CO-OP: THE GAME GOES ON" if coop else "PAUSED"
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
 	text(Vector2((size.x - w) * 0.5, (buttons[0][2] as Rect2).position.y - 36.0), s, 40, AMBER)
 

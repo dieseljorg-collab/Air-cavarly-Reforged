@@ -12,6 +12,7 @@ const LOGO_PATH := "res://assets/ui/logo.png"
 const MAIN_ITEMS := [
 	["missions", "MISSIONS", true],
 	["free", "FREE FLIGHT", false],
+	["coop", "CO-OP", false],
 	["aircraft", "HELICOPTER", false],
 	["tilt", "TILT SETUP", false],
 	["settings", "SETTINGS", false],
@@ -29,8 +30,10 @@ const CREDITS := [
 ## Set before changing to this scene to skip the title and land on the main menu (BACK from
 ## the mission list).
 static var start_at_menu := false
+## Set with start_at_menu to open CO-OP straight away (back from a co-op game).
+static var open_coop := false
 
-var screen := "title"          # title, main, settings, credits, tilt
+var screen := "title"          # title, main, settings, credits, tilt, coop
 var backdrop: TitleBackdrop
 var setup: TouchControls
 var _logo: Texture2D
@@ -39,6 +42,7 @@ var _anim := 0.0               # 0 title layout .. 1 menu layout
 var _loading := false
 var _haptics := true
 var _bar_rects := {}           # volume id -> Rect2 of its bar
+var coop: CoopMenu
 
 
 func _ready() -> void:
@@ -60,6 +64,15 @@ func _ready() -> void:
 		setup.visible = false
 		screen = "main")
 	add_child(setup)
+	coop = CoopMenu.new()
+	coop.visible = false
+	coop.closed.connect(func() -> void: screen = "main")
+	add_child(coop)
+	if open_coop or NetSession.session().active:
+		open_coop = false
+		screen = "coop"
+		_anim = 1.0
+		coop.open.call_deferred()
 
 
 func _process(dt: float) -> void:
@@ -71,8 +84,8 @@ func _process(dt: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if screen == "tilt":
-		return    # the tilt setup panel has the screen
+	if screen == "tilt" or screen == "coop":
+		return    # the tilt setup / co-op panel has the screen
 	var t := event as InputEventScreenTouch
 	if screen == "settings" and t and t.pressed:
 		for id in _bar_rects:
@@ -93,6 +106,7 @@ func _notification(what: int) -> void:
 func go_back() -> void:
 	match screen:
 		"tilt": setup.open_calibration(false)
+		"coop": coop.go_back()
 		"settings", "credits": _close_settings(); screen = "main"
 		"main": screen = "title"
 		"title": get_tree().quit()
@@ -131,6 +145,9 @@ func _layout() -> void:
 			var col := _menu_column()
 			var lr := _logo_rect()
 			var h := clampf(size.y * 0.085, 52.0, 70.0)
+			# all items fit between the logo and the bottom edge
+			var room := size.y * 0.97 - (lr.end.y + size.y * 0.04)
+			h = minf(h, room / (MAIN_ITEMS.size() * 1.2 - 0.2))
 			var gap := h * 0.2
 			var block := MAIN_ITEMS.size() * (h + gap) - gap
 			var top := maxf(lr.end.y + size.y * 0.04, lerpf(lr.end.y, size.y, 0.5) - block * 0.5)
@@ -211,6 +228,9 @@ func _on_pressed(id: String) -> void:
 			screen = "settings"
 		"credits":
 			screen = "credits"
+		"coop":
+			screen = "coop"
+			coop.open()
 		"aircraft":
 			_next_aircraft()
 		"back":
@@ -240,7 +260,7 @@ func _paint() -> void:
 	if k < 1.0:
 		_gradient(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(shade, 0.0), Color(shade, 0.6 * (1.0 - k)), false)
 
-	if screen != "settings" and screen != "credits" and screen != "tilt" and _logo:
+	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and _logo:
 		draw_texture_rect(_logo, _logo_rect(), false)
 
 	match screen:

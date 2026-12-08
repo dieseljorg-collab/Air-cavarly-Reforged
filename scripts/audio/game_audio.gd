@@ -56,6 +56,7 @@ var _rng := RandomNumberGenerator.new()
 var _blade_hz_loop := BLADE_HZ_IN_LOOP
 var _blade_hz_real := BLADE_HZ_REAL
 var _turbine_idle := 0.55
+var _remotes: Array[Dictionary] = []   # co-op: other players' aircraft
 
 
 func setup(h: Helicopter, b: Battlefield) -> void:
@@ -192,11 +193,58 @@ func _loop_player(key: String, bus: String, unit: float, at: Vector3) -> AudioSt
 	return p
 
 
+# --- other players' aircraft (co-op) -----------------------------------------------------------
+## Rotor and turbine sound for another player's helicopter.
+func add_remote_aircraft(h: Helicopter) -> void:
+	if _streams.is_empty():
+		return
+	var d := h.def if h.def else AircraftDef.new()
+	var rk: String = d.sounds.get("rotor", "rotor_loop")
+	var tk: String = d.sounds.get("turbine", "turbine_loop")
+	var has_rotor := _streams.has(rk)
+	var has_turb := _streams.has(tk)
+	var rotor := _3d("Aircraft", 30.0)
+	rotor.stream = _looped(rk if has_rotor else "rotor_loop")
+	rotor.position = d.rotor_sound_at
+	rotor.max_distance = 4000.0
+	rotor.volume_db = -80.0
+	h.add_child(rotor)
+	var turb := _3d("Aircraft", 12.0)
+	turb.stream = _looped(tk if has_turb else "turbine_loop")
+	turb.position = d.engine_sound_at
+	turb.max_distance = 1500.0
+	turb.volume_db = -80.0
+	h.add_child(turb)
+	_remotes.append({"heli": h, "rotor": rotor, "turbine": turb,
+		"hz_loop": d.blade_hz_in_loop if has_rotor else BLADE_HZ_IN_LOOP, "hz_real": d.blade_hz_real,
+		"idle": d.turbine_pitch_idle if has_turb else 0.55})
+
+
+func _remote_aircraft() -> void:
+	var i := 0
+	while i < _remotes.size():
+		var r: Dictionary = _remotes[i]
+		var h: Helicopter = r["heli"] if is_instance_valid(r["heli"]) else null
+		if h == null:
+			_remotes.remove_at(i)
+			continue
+		var fm := h.fm
+		var load := clampf(0.55 + 0.45 * fm.collective + 0.25 * clampf(fm.vel.length() / 70.0, 0.0, 1.0), 0.0, 1.2)
+		_set_loop(r["rotor"], h.visible and fm.rpm > 0.02, linear_to_db(clampf(fm.rpm * 1.3, 0.0, 1.0) * load),
+			maxf(fm.rpm, 0.05) * float(r["hz_real"]) / float(r["hz_loop"]))
+		var spool := fm.rpm if fm.engine_on else fm.rpm * 0.6
+		var lvl := clampf(spool, 0.0, 1.0)
+		var idle: float = r["idle"]
+		_set_loop(r["turbine"], h.visible and lvl > 0.01, linear_to_db(lvl) - 4.0, idle + (1.0 - idle) * spool)
+		i += 1
+
+
 # --- every frame -----------------------------------------------------------------------------
 func _process(dt: float) -> void:
 	if heli == null or _streams.is_empty():
 		return
 	_time += dt
+	_remote_aircraft()
 	_aircraft(dt)
 	_door_guns()
 	_play_due()
