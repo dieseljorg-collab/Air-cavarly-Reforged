@@ -47,7 +47,10 @@ func _run() -> void:
 		h.cannon.update(1.0 / 60.0, true, Vector3.ZERO)
 	_check("fires ~12 rounds a second (%d)" % h.cannon.shots, h.cannon.shots >= 11 and h.cannon.shots <= 14)
 	_check("ammo counts down", h.cannon.ammo == 240 - h.cannon.shots)
-	var flashed := flash != null and flash.visible
+	var flashed := false
+	for i in 10:
+		h.cannon.update(0.001, true, Vector3.ZERO)
+		flashed = flashed or (flash != null and flash.visible)
 	h.cannon.update(0.2, false, Vector3.ZERO)
 	_check("flash shows while firing and hides after", flash == null or (flashed and not flash.visible))
 	for i in 240:
@@ -95,5 +98,31 @@ func _run() -> void:
 		h.missiles.step(1.0 / 60.0)
 		t += 1.0 / 60.0
 	_check("looking away breaks the guidance (lands >100 m off)", hit_at.is_empty() or (hit_at[0] as Vector3).distance_to(target) > 100.0)
+	# the door-gun fit: two guns, rear doors locked open, no troops; forward limit = towards the nose
+	var dg := Helicopter.new()
+	dg.def = AircraftDef.by_id("gazelle_dg")
+	root.add_child(dg)
+	_check("door-gun Gazelle has guns L and R", dg.guns.guns.has("L") and dg.guns.guns.has("R"))
+	_check("door-gun Gazelle carries no troops", dg.def.seats.is_empty())
+	_check("rear doors locked open", dg.anim.get_value("RearDoor_L_Open") > 0.99 and dg.anim.get_value("RearDoor_R_Open") > 0.99 \
+		and not dg.DOORS.has("door_cabin_l"))
+	var dgh := dg.model.find_child("Gz_DoorGuns", true, false) as Node3D
+	var trh := h.model.find_child("Gz_DoorGuns", true, false) as Node3D
+	_check("troop Gazelle hides the door-gun fit", trh == null or not trh.visible)
+	_check("door-gun Gazelle shows it", dgh != null and dgh.visible)
+	for side in ["L", "R"]:
+		var g: DoorGunner = dg.guns.guns.get(side)
+		if g == null:
+			continue
+		var fwd_lim := g.yaw_limits.y if side == "R" else g.yaw_limits.x
+		var z := {}
+		for a in [0.0, fwd_lim]:
+			g.yaw = a
+			g.update(0.016, false, Vector3.ZERO, null)
+			var mx: Transform3D = dg.model.global_transform.affine_inverse() * g.pitch_node.global_transform
+			z[a] = [mx.origin, -mx.basis.z]
+		print("%s gun at rest points %s, at the forward limit %.0f deg points %s" % [side, z[0.0][1], rad_to_deg(fwd_lim), z[fwd_lim][1]])
+		_check("%s gun points out of its side at rest" % side, (z[0.0][1] as Vector3).x * (1.0 if side == "R" else -1.0) > 0.9)
+		_check("%s gun's forward limit swings it towards the nose" % side, (z[fwd_lim][1] as Vector3).z < -0.3)
 	print("gazelle weapons test: %s" % ("all passed" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)

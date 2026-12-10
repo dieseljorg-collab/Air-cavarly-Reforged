@@ -379,7 +379,7 @@ func _gazelle() -> void:
 			[Vector3(-1.0, 1.45, 4.8), "tail"], [Vector3(1.0, 1.45, 4.8), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.34, 1.55, -1.17)
+	cockpit_eye = Vector3(0.34, 1.58, -1.00)
 	chase_distance = 12.0
 	chase_height = 3.8
 	chase_focus = 1.6
@@ -400,14 +400,14 @@ func _gazelle() -> void:
 	# 20x102 HEI, ~750 rds/min, 240 rounds; harmonised a little below the nose so the rounds
 	# meet the sight in a shallow dive.
 	fixed_gun = {"fire_rate": 12.5, "rounds": 240, "round": "20x102", "velocity": 1005.0, "spread": 0.0035,
-		"muzzle": Vector3(1.06, 0.85, -1.58), "muzzle_node": "Gz_Cannon_Muzzle", "flash_node": "Gz_Cannon_Flash",
+		"muzzle": Vector3(0.80, 0.85, -0.38), "muzzle_node": "Gz_Cannon_Muzzle", "flash_node": "Gz_Cannon_Flash",
 		"depression_deg": 1.0}
 	# 68 mm SNEB, 12 in the pod under the left outrigger (flies like the FFAR)
-	rocket_muzzles = [Vector3(-1.06, 0.80, -0.63)]
+	rocket_muzzles = [Vector3(-1.06, 0.80, -0.27)]
 	rockets_per_pod = 12
 	rocket_kind = "sneb68"
 	# HOT: 4 wire-guided anti-tank missiles, outer tubes first
-	missile_muzzles = [Vector3(-1.21, 1.15, -0.71), Vector3(1.21, 1.15, -0.71), Vector3(-1.0, 1.15, -0.71), Vector3(1.0, 1.15, -0.71)]
+	missile_muzzles = [Vector3(-1.21, 1.15, -0.35), Vector3(1.21, 1.15, -0.35), Vector3(-1.0, 1.15, -0.35), Vector3(1.0, 1.15, -0.35)]
 	missile_kind = "hot"
 	sounds = {
 		"rotor": "gazelle_rotor_loop", "turbine": "gazelle_turbine_loop", "start": "gazelle_startup",
@@ -420,10 +420,8 @@ func _gazelle() -> void:
 	turbine_pitch_idle = 0.5
 	rotor_sound_at = Vector3(0, 2.7, 0)
 	engine_sound_at = Vector3(0, 1.8, 1.5)
-	# the door-gunner fit stays in the glb; the troop carrier hides it
-	for side in ["L", "R"]:
-		for n in ["DoorGun_Mount_%s", "DoorGunner_%s", "DoorGunner_Rig_%s"]:
-			hide_nodes.append(n % side)
+	# the door-gunner fit (gunners, seat, guns) is in the glb; the troop carrier hides it
+	hide_nodes.append("Gz_DoorGuns")
 
 
 ## The Gazelle's other fit: door gunners on the rear bench instead of troops. The rear doors are
@@ -431,7 +429,7 @@ func _gazelle() -> void:
 func _gazelle_door_guns() -> void:
 	id = "gazelle_dg"
 	display_name = "SA.342M GAZELLE DOOR GUNS"
-	hide_nodes = ["Gz_Cannon_Flash"]
+	hide_nodes = ["Gz_Cannon_Flash", "DoorGun_Flash_L", "DoorGun_Flash_R"]
 	seats = []
 	doors.erase("door_cabin_l")
 	doors.erase("door_cabin_r")
@@ -439,6 +437,8 @@ func _gazelle_door_guns() -> void:
 	gun_needs_door = false
 	# FN MAG / AA-52 class 7.62x51 general-purpose MG on a pintle
 	door_gun = "mag"
-	gun = {"fire_rate": 11.0, "rounds": 1000, "muzzle": Vector3(0.0, 0.03, -0.9), "spread": 0.003, "spin_up": 0.0,
-		"round": "762x51", "velocity": 840.0}
+	# the guns swing 25 deg forward (the open door) to 20 deg aft (the HOT tubes)
+	gun = {"fire_rate": 11.0, "rounds": 1000, "muzzle": Vector3(0.0, 0.035, -0.71), "spread": 0.003, "spin_up": 0.0,
+		"round": "762x51", "velocity": 840.0,
+		"yaw_limits": {"R": Vector2(-20.0, 25.0), "L": Vector2(-25.0, 20.0)}, "pitch_limits": Vector2(-45.0, 15.0)}
 	sounds["gun_loop"] = "m60_burst_loop"
