@@ -744,8 +744,8 @@ def _remove_glass_where(g, test):
 
 
 # --- cockpit interior and crew -------------------------------------------------------------------------
-GUNNER_SEAT = (1.20, -0.30, -0.10)     # drawing x, seat pan y, s (front seat, operates the nose gun)
-PILOT_SEAT = (2.45, -0.06, 0.18)       # behind and above, a little to starboard
+GUNNER_SEAT = (1.20, -0.30, -0.16)     # drawing x, seat pan y, s (front seat, operates the nose gun)
+PILOT_SEAT = (2.45, -0.06, 0.28)       # behind and above, a little to starboard
 ENGINEER_SEAT = (3.45, -0.20, -0.38)
 FLOOR_Y = -0.52
 
@@ -760,12 +760,13 @@ def gunner_eye():
     return D(x - 0.06, y + 0.80, s)
 
 
-def _seat(name, at, mats, back_h=0.62):
+def _seat(name, at, mats, back_h=0.62, armour=True):
     x, y, s = at
     parts = [L.box(name + "_Pan", D(x - 0.02, y - 0.04, s), (0.46, 0.46, 0.08), mats["seat"], rot=(L.PITCH, 0, 0), bevel=0.02),
              L.box(name + "_Back", D(x + 0.22, y + back_h / 2, s), (0.46, 0.07, back_h), mats["seat"], rot=(L.PITCH - math.radians(10), 0, 0), bevel=0.02),
-             L.box(name + "_Armour", D(x + 0.28, y + back_h / 2, s), (0.52, 0.03, back_h + 0.1), mats["interior"], rot=(L.PITCH - math.radians(10), 0, 0)),
              L.box(name + "_Base", D(x + 0.02, (y + FLOOR_Y) / 2, s), (0.30, 0.30, max(y - FLOOR_Y - 0.05, 0.05)), mats["panel"], rot=(L.PITCH, 0, 0))]
+    if armour:
+        parts.append(L.box(name + "_Armour", D(x + 0.28, y + back_h / 2, s), (0.52, 0.03, back_h + 0.1), mats["interior"], rot=(L.PITCH - math.radians(10), 0, 0)))
     return parts
 
 
@@ -815,20 +816,21 @@ def build_cockpit(mats):
     verts = [D(3.98, y * 0.97 + 0.0, s * 0.95) for (y, s) in ring]
     parts.append(L.mesh_object("Mi24_Pit_Bulkhead", verts, [tuple(range(len(verts)))], mats["interior"], smooth=False))
     # seats
-    parts += _seat("Mi24_Pit_GunnerSeat", GUNNER_SEAT, mats)
+    parts += _seat("Mi24_Pit_GunnerSeat", GUNNER_SEAT, mats, back_h=0.5, armour=False)
     parts += _seat("Mi24_Pit_PilotSeat", PILOT_SEAT, mats)
     parts += _seat("Mi24_Pit_EngSeat", ENGINEER_SEAT, mats, back_h=0.45)
     # gunner: low panel in the nose, the gun sight and the gun's control handles
     parts.append(L.box("Mi24_Pit_GunnerPanel", D(0.52, -0.05, 0), (0.80, 0.06, 0.32), mats["panel"], rot=(L.PITCH - math.radians(35), 0, 0)))
-    parts.append(L.box("Mi24_Pit_GunSight", D(0.66, 0.26, GUNNER_SEAT[2]), (0.12, 0.22, 0.14), mats["dark"], rot=(L.PITCH, 0, 0)))
-    parts.append(L.cylinder("Mi24_Pit_GunSightLens", D(0.55, 0.30, GUNNER_SEAT[2]), D(0.54, 0.30, GUNNER_SEAT[2]), 0.045, segs=12, mat=mats["glass"]))
+    parts.append(L.box("Mi24_Pit_GunSight", D(0.62, 0.10, GUNNER_SEAT[2]), (0.09, 0.16, 0.09), mats["dark"], rot=(L.PITCH, 0, 0)))
+    parts.append(L.cylinder("Mi24_Pit_GunSightLens", D(0.53, 0.12, GUNNER_SEAT[2]), D(0.52, 0.12, GUNNER_SEAT[2]), 0.035, segs=12, mat=mats["glass"]))
     parts.append(L.tube("Mi24_Pit_GunHandles", [D(0.82, 0.02, GUNNER_SEAT[2] - 0.2), D(0.82, 0.02, GUNNER_SEAT[2] + 0.2)], 0.022, 8, mats["metal"]))
     # pilot: instrument panel above and behind the gunner's head, cyclic, collective, pedals
     px, py, ps = PILOT_SEAT
-    parts.append(L.box("Mi24_Pit_PilotPanel", D(px - 0.78, py + 0.40, ps), (0.70, 0.05, 0.36), mats["panel"], rot=(L.PITCH - math.radians(12), 0, 0)))
-    for i in range(6):
-        gx = ps - 0.25 + 0.1 * i
-        for gy in (0.30, 0.48):
+    # pilot's panel low and to the right, so he looks over the gunner's head and out of the nose
+    parts.append(L.box("Mi24_Pit_PilotPanel", D(px - 0.78, py + 0.22, ps + 0.12), (0.56, 0.05, 0.24), mats["panel"], rot=(L.PITCH - math.radians(25), 0, 0)))
+    for i in range(5):
+        gx = ps - 0.10 + 0.1 * i
+        for gy in (0.17, 0.29):
             parts.append(L.cylinder("Mi24_Pit_Dial%d_%d" % (i, int(gy * 100)), D(px - 0.81, py + gy, gx), D(px - 0.80, py + gy, gx), 0.035, segs=12, mat=mats["metal"]))
     parts.append(L.tube("Mi24_Pit_Cyclic", [D(px - 0.30, FLOOR_Y, ps), D(px - 0.33, py + 0.22, ps)], 0.018, 8, mats["dark"]))
     parts.append(L.tube("Mi24_Pit_Collective", [D(px - 0.05, py + 0.02, ps - 0.30), D(px - 0.35, py + 0.18, ps - 0.30)], 0.02, 8, mats["dark"]))
@@ -893,8 +895,8 @@ def build_details(mats):
 
 # --- paint: Soviet two-tone camouflage, light blue undersides, red stars --------------------------------
 TEX_W, TEX_H = 2048, 1024
-SKIN_COLORS = {"sand": (0.56, 0.52, 0.36), "green": (0.30, 0.34, 0.20), "brown": (0.38, 0.30, 0.20),
-               "blue": (0.52, 0.66, 0.76)}
+SKIN_COLORS = {"sand": (0.46, 0.42, 0.29), "green": (0.24, 0.28, 0.16), "brown": (0.31, 0.24, 0.15),
+               "blue": (0.50, 0.62, 0.70)}
 
 
 def _noise(rng, w, h, cells_x, cells_y):
