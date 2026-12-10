@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "mi8", "gazelle", "gazelle_dg"]
+const ORDER := ["uh60", "uh1b", "mi8", "gazelle", "gazelle_dg", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -149,6 +149,11 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 		"gazelle_dg":
 			d._gazelle()
 			d._gazelle_door_guns()
+		"ah6":
+			d._little_bird()
+		"mh6":
+			d._little_bird()
+			d._mh6()
 	return d
 
 
@@ -442,3 +447,113 @@ func _gazelle_door_guns() -> void:
 		"round": "762x51", "velocity": 840.0,
 		"yaw_limits": {"R": Vector2(-20.0, 25.0), "L": Vector2(-25.0, 20.0)}, "pitch_limits": Vector2(-45.0, 15.0)}
 	sounds["gun_loop"] = "m60_burst_loop"
+
+
+## AH-6J Little Bird (MD 500/530 family): the gunship fit. Two M134 miniguns fixed forward and
+## two seven-tube 2.75 in rocket pods on the crossbeam; the pilot aims both with the nose.
+## Model: tools/littlebird/build_littlebird.py (one glb with both fits, LB_AH6 / LB_MH6).
+func _little_bird() -> void:
+	id = "ah6"
+	display_name = "AH-6J LITTLE BIRD"
+	fire_bottles = []          # no fixed engine extinguisher: FIRE light, shut down, autorotate
+	model_path = "res://models/littlebird.glb"
+	damage_path = "res://data/damage/littlebird.json"
+	rotor_cycles_per_second = 492.0 / 60.0         # clip = 1 turn; 492 rpm
+	main_blades = ["LB_MainRotor"]
+	tail_blades = ["LB_TailRotor"]
+	# front doors are off (as they fly), the rear doors stay shut: no door buttons
+	doors = {}
+	cabin_doors = []
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Little Bird: the lightest and most agile of the lot. ~1.4 t, one Allison 250, a small
+		# stiff five-blade rotor: very quick in pitch and roll, almost no inertia, a snappy tail
+		# rotor. Fast for its size (~135 kt loaded) and easily pushed about by gusts.
+		"mass": 1400.0, "max_thrust_ratio": 1.72, "spool_up_time": 6.5, "spool_down_time": 9.0,
+		"pitch_rate": 1.4, "roll_rate": 2.4, "yaw_rate": 1.8, "response": 4.3,
+		"rotor_diameter": 8.33, "thrust_lag": 0.15, "torque_kick": 0.7,
+		"inertia": Vector3(4200.0, 4000.0, 900.0),
+		"top_speed_kt": 132.0, "max_assist_pitch": 24.0, "max_assist_bank": 55.0,
+		"max_ang_accel": Vector3(3.2, 2.6, 5.0), "flapback": 0.006, "gust_response": 1.7,
+		"main_rotor_center": Vector3(0.0, 2.5, 0.0), "main_rotor_radius": 4.165,
+		"tail_rotor_center": Vector3(-0.235, 1.52, 4.87), "tail_rotor_radius": 0.70,
+		"gear_count": 4,
+		"contacts": [
+			[Vector3(-0.98, 0.0, -1.95), "gear"], [Vector3(0.98, 0.0, -1.95), "gear"],
+			[Vector3(-0.98, 0.0, 0.70), "gear"], [Vector3(0.98, 0.0, 0.70), "gear"],
+			[Vector3(0.0, 1.06, -2.14), "fuselage"],
+			[Vector3(-0.62, 0.5, -1.2), "fuselage"], [Vector3(0.62, 0.5, -1.2), "fuselage"],
+			[Vector3(-0.62, 0.45, 0.5), "fuselage"], [Vector3(0.62, 0.45, 0.5), "fuselage"],
+			[Vector3(-0.62, 1.8, -0.8), "fuselage"], [Vector3(0.62, 1.8, -0.8), "fuselage"],
+			[Vector3(-0.3, 2.3, 0.8), "fuselage"], [Vector3(0.3, 2.3, 0.8), "fuselage"],
+			[Vector3(0.0, 2.62, 0.0), "fuselage"],
+			[Vector3(0.0, 0.72, 4.92), "tail"], [Vector3(0.0, 2.68, 5.2), "tail"],
+			[Vector3(-0.56, 2.66, 5.2), "tail"], [Vector3(0.56, 2.66, 5.2), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.33, 1.47, -0.86)
+	chase_distance = 11.0
+	chase_height = 3.5
+	chase_focus = 1.4
+	cockpit_hide = ["LB_Pilot_R"]
+	aim_point = Vector3(0, 1.2, -0.3)
+	cabin_floor = 0.47
+	seats = []                  # the gunship carries no troops
+	door_z = 0.0
+	door_half = 0.4
+	cabin_half_width = 0.7
+	rope_anchors = [Vector3(-1.2, 0.8, 0.0), Vector3(1.2, 0.8, 0.0)]
+	hide_nodes = ["LB_MH6", "LB_Gun_Flash_R", "LB_Gun_Flash_L"]
+	gauges = {"airspeed_kt": 150.0, "altimeter_ft": 1000.0, "vsi_fpm": 2000.0, "pitch_deg": 30.0, "roll_deg": 30.0}
+	door_gun = "none"
+	gun = {}
+	# two M134s, fired together by the pilot (alternating rounds), 2000 rpm each, 1500 rounds
+	# each; harmonised a little below the nose
+	fixed_gun = {"fire_rate": 66.0, "rounds": 3000, "round": "762x51", "velocity": 853.0, "spread": 0.004,
+		"muzzle": Vector3(0.86, 0.66, -1.65),
+		"muzzle_nodes": ["LB_Gun_Muzzle_R", "LB_Gun_Muzzle_L"], "flash_nodes": ["LB_Gun_Flash_R", "LB_Gun_Flash_L"],
+		"spin_nodes": ["LB_M134_Barrels_R", "LB_M134_Barrels_L"], "spin_up": 0.35, "tracer_every": 5,
+		"depression_deg": 1.0}
+	# two 7-tube pods of 2.75 in Hydra 70
+	rocket_muzzles = [Vector3(-1.36, 0.60, -0.68), Vector3(1.36, 0.60, -0.68)]
+	rockets_per_pod = 7
+	rocket_kind = "hydra70"
+	sounds = {
+		"rotor": "littlebird_rotor_loop", "turbine": "littlebird_turbine_loop", "start": "littlebird_startup",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"cannon_loop": "minigun_loop",
+		"rocket": ["ffar_rocket_0", "ffar_rocket_1"], "door_open": "", "door_close": "",
+	}
+	blade_hz_in_loop = 41.0
+	blade_hz_real = 41.0         # 5 blades x 492 rpm
+	turbine_pitch_idle = 0.45
+	rotor_sound_at = Vector3(0, 2.5, 0)
+	engine_sound_at = Vector3(0, 1.9, 1.3)
+
+
+## MH-6J: the troop fit. Outboard benches, three operators a side, no weapons; they sit facing
+## out with their feet on the footrests and step straight off (or fast-rope from the benches).
+func _mh6() -> void:
+	id = "mh6"
+	display_name = "MH-6J LITTLE BIRD"
+	hide_nodes = ["LB_AH6"]
+	fixed_gun = {}
+	rocket_muzzles = []
+	rockets_per_pod = 0
+	rocket_kind = ""
+	# lighter without the guns and pods
+	flight["top_speed_kt"] = 138.0
+	sounds["cannon_loop"] = ""
+	# soldier origin = where his feet would be: the bench top is ~0.48 above it (Sit clip)
+	cabin_floor = 0.36
+	seats = [
+		Vector3(-1.02, 0.36, -0.70), Vector3(1.02, 0.36, -0.70),
+		Vector3(-1.02, 0.36, -0.12), Vector3(1.02, 0.36, -0.12),
+		Vector3(-1.02, 0.36, 0.46), Vector3(1.02, 0.36, 0.46),
+	]
+	door_z = -0.12
+	door_half = 0.85
+	cabin_half_width = 1.02
+	rope_anchors = [Vector3(-1.28, 0.75, -0.12), Vector3(1.28, 0.75, -0.12)]

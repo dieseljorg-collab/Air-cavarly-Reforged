@@ -914,7 +914,7 @@ PANEL_T = math.radians(-24)          # leaning back
 console = Matrix.Translation(PANEL_C) @ Matrix.Rotation(PANEL_T, 4, 'X')
 inte.add(*xform(box((0, 0, 0), (0.86, 0.06, 0.32)), console), M_PANEL, smooth=False)
 inte.add(*xform(box((0, -0.10, 0.19), (0.90, 0.26, 0.03)), console), M_PANEL, smooth=False)    # glareshield
-inte.add(*box((0, 1.52, 0.75), (0.26, 0.30, 0.62)), M_PANEL, smooth=False)                       # pedestal
+inte.add(*box((0, 1.50, 0.84), (0.26, 0.26, 0.36)), M_PANEL, smooth=False)                       # pedestal
 inte.add(*box((0, 1.10, 0.62), (0.18, 0.55, 0.25)), M_PANEL, smooth=False)                       # centre console
 o_int = inte.build("LB_Cockpit", ROOT)
 
@@ -1216,8 +1216,7 @@ def rot_clip(obj, name, axis, values, base=None):
 # rotors: one turn per clip; main rotor turns anticlockwise seen from above
 rot_clip(o_mr, "Rotor_Spin", 'Z', [(1, 0), (16, 90), (31, 180), (46, 270), (61, 360)])
 rot_clip(o_tr, "TailRotor_Spin", 'X', [(1, 0), (16, -90), (31, -180), (46, -270), (61, -360)])
-for s in ("R", "L"):
-    rot_clip(barrels[s], "Gun_Spin_" + s, 'Y', [(1, 0), (16, 90), (31, 180), (46, 270), (61, 360)])
+# the M134 barrel clusters are spun by the game (FixedGun spin_nodes), no clip
 # controls
 for s in ("R", "L"):
     rot_clip(controls["col_" + s], "Collective", 'X', [(1, 0), (61, 16)])
