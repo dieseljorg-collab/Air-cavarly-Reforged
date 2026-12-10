@@ -132,6 +132,11 @@ func _ready() -> void:
 	damage.set_extinguishers(def.fire_bottles, def.fire_auto_first, def.fire_bottle_success)
 	fx = DamageFx.new(damage)
 	model.add_child(fx)
+	fx.attach(model, _main_rotor_nodes())
+	fx.mirror = remote
+	fx.world_parent = get_parent()
+	fx.velocity = func() -> Vector3: return fm.vel
+	fx.ground = func(p: Vector3) -> float: return float(fm.ground_height.call(p))
 	fm.reset(spawn)
 	if not anim.channels.is_empty():
 		print("%s animations: " % def.display_name, ", ".join(PackedStringArray(anim.names())))
@@ -171,6 +176,23 @@ func _load_model() -> void:
 		model = _placeholder()
 	model.name = "Model"
 	add_child(model)
+
+
+## The main rotor (blades and the hub they hang from): the tail can break off, the rotor can't.
+func _main_rotor_nodes() -> Array[Node]:
+	var out: Array[Node] = []
+	for n in def.main_blades:
+		var b := model.find_child(n, true, false)
+		if b == null:
+			continue
+		out.append(b)
+		var p := b.get_parent()
+		if p and p != model and p.name.to_lower().contains("rotor") and not p.name.to_lower().contains("tail"):
+			out.append(p)
+	var blur := model.find_child("RotorBlur", true, false)
+	if blur:
+		out.append(blur)
+	return out
 
 
 ## A stand-in so the project runs before the real model is dropped into models/.
@@ -560,6 +582,9 @@ func _remote_guns(dt: float) -> void:
 
 ## The doors as bits for the network: bit i set = the door for DOOR_BITS[i] is open (or opening).
 const DOOR_BITS := ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]
+## Rides along in the door bits (co-op state, replay): the tail boom has broken off. Older games
+## ignore the bit, so co-op needs no new protocol version.
+const TAIL_OFF_BIT := 128
 
 
 func door_bits() -> int:
@@ -568,6 +593,8 @@ func door_bits() -> int:
 		var a: String = DOORS.get(DOOR_BITS[i], "")
 		if a != "" and _door_target.get(a, 0.0) > 0.5:
 			bits |= 1 << i
+	if damage and (damage.tail_separated or (fx and fx.forced_tail > 0)):
+		bits |= TAIL_OFF_BIT
 	return bits
 
 
@@ -576,6 +603,8 @@ func set_door_bits(bits: int) -> void:
 		var a: String = DOORS.get(DOOR_BITS[i], "")
 		if a != "":
 			_door_target[a] = 1.0 if bits & (1 << i) else 0.0
+	if fx and remote:
+		fx.forced_tail = 1 if bits & TAIL_OFF_BIT else 0
 
 
 ## Main / tail rotor blades shown as broken stubs (a remote aircraft after a rotor strike).
@@ -718,11 +747,22 @@ func take_round(from: Vector3, dir: Vector3, dmg: float, max_dist: float = INF, 
 		var hits := damage.trace(lf, ld)
 		if hits.is_empty() or float(hits[0][1]) > max_dist:
 			return {"hit": false, "point": Vector3.ZERO, "zones": []}
+		var at := global_transform * (lf + ld * float(hits[0][1]))
 		if dmg > 0.0:
 			remote_round.emit(lf, ld, dmg, round_id, speed)
-		return {"hit": true, "point": global_transform * (lf + ld * float(hits[0][1])), "zones": []}
+			_mark_hit(at, dir, round_id)
+		return {"hit": true, "point": at, "zones": []}
 	var r := damage.apply_round(inv * from, (inv.basis * dir).normalized(), dmg, max_dist, round_id, speed)
 	if r["hit"]:
 		r["point"] = global_transform * (r["point"] as Vector3)
 		hit_taken.emit(r["point"], r["zones"])
+		_mark_hit(r["point"], dir, round_id)
 	return r
+
+
+## The hole a round leaves (DamageFx / DamageMarks), sized by what it was.
+func _mark_hit(point: Vector3, dir: Vector3, round_id: String) -> void:
+	if fx == null:
+		return
+	var term := Ballistics.terminal(round_id)
+	fx.hit(point, dir, float(term["cal"]), String(term["kind"]) == "heat")

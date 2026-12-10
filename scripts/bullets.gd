@@ -26,11 +26,16 @@ var hit_test: Callable
 ## Optional: (at, radius, damage, from) -> void, for rounds that burst where they strike (the
 ## Gazelle's 20 mm HEI). The Battlefield's small_blast.
 var explode: Callable
+## The cartridge and speed (m/s) of the round whose step hit_test is looking at, for whoever
+## needs more than where it is (MotorPool's armour). Set just before each hit_test call.
+static var step_round := ""
+static var step_speed := 0.0
 
 var _pos := PackedVector3Array()
 var _vel := PackedVector3Array()
 var _life := PackedFloat32Array()
 var _k := PackedFloat32Array()      # drag per round
+var _rid := PackedStringArray()     # cartridge per round (Ballistics id)
 var _burnout := PackedFloat32Array()  # seconds until the tracer burns out
 var _he := []                       # [radius, damage, from] per round, or null
 var _tracer := []                   # MeshInstance3D or null per round
@@ -79,6 +84,7 @@ func fire(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool, round_i
 	_vel.append(dir * v0 + carrier_vel)
 	_life.append(0.0)
 	_k.append(float(r["k"]))
+	_rid.append(round_id)
 	_burnout.append(Ballistics.time_to(float(r["tracer"]), v0, float(r["k"])))
 	_he.append([float(r["he"]), float(r.get("he_damage", 0.0)), at] if r.has("he") else null)
 	var t: MeshInstance3D = null
@@ -135,6 +141,9 @@ func step(dt: float) -> void:
 			var f := (p.y - gh) / maxf(p.y - np.y, 0.0001)
 			hit_at = p.lerp(np, clampf(f, 0.0, 1.0))
 			hit_at.y = gh
+		if hit_test.is_valid():
+			step_round = _rid[i]
+			step_speed = v.length()
 		if hit_test.is_valid() and hit_test.call(p, hit_at):
 			hit = true      # a soldier or wall on the way (checked up to the ground impact)
 		elif not hit and space:
@@ -187,6 +196,7 @@ func _remove(i: int) -> void:
 	_vel[i] = _vel[last]
 	_life[i] = _life[last]
 	_k[i] = _k[last]
+	_rid[i] = _rid[last]
 	_burnout[i] = _burnout[last]
 	_he[i] = _he[last]
 	_tracer[i] = _tracer[last]
@@ -194,6 +204,7 @@ func _remove(i: int) -> void:
 	_vel.resize(last)
 	_life.resize(last)
 	_k.resize(last)
+	_rid.resize(last)
 	_burnout.resize(last)
 	_he.resize(last)
 	_tracer.resize(last)
