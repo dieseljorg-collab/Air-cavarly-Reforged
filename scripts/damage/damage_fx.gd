@@ -4,6 +4,11 @@ extends Node3D
 ## critical or destroyed, flames from one that is burning, and a puff of sparks on every hit.
 ## Engines, transmission, fuel and the tail boom smoke; the rest only spark. Placed from the
 ## zone centres in the damage file, so it works on any helicopter. Child of the model node.
+##
+## Battle damage you can see stays on the airframe (DamageMarks): bullet holes, cracked glass,
+## soot from warheads and fires. Engines smoke thinly once damaged and black when critical, a
+## leaking fuel cell trails a mist, and a boom torn off by a heavy round (HeliDamageModel.
+## tail_separated) breaks away and falls (TailBreak). All of it goes again when it is repaired.
 
 const SMOKERS := ["engine", "transmission", "fuel", "tail_boom", "main_rotor"]
 
@@ -15,11 +20,44 @@ var _sparks: CPUParticles3D
 var forced_smoke := -1
 var forced_fire := -1
 var _index := {}          # zone id -> index in damage.zones
+## The replay and co-op set this from the recorded/sent flags; -1 = read the damage model.
+var forced_tail := -1
+## Another player's aircraft or a replay ghost: its damage model isn't the real one, so marks stay
+## until told otherwise.
+var mirror := false
+var marks: DamageMarks
+var tail: TailBreak
+var _wisp := {}           # zone id -> thin smoke for a damaged (not yet critical) engine
+var _mist: CPUParticles3D
+var _sooted := {}         # zone id -> true once its fire has blackened the skin
+var _whole := true        # nothing marked since the last repair
+## Where the wreck goes when the tail comes off, how fast it was going, and the ground under it.
+var world_parent: Node
+var velocity: Callable = func() -> Vector3: return Vector3.ZERO
+var ground: Callable = func(_p: Vector3) -> float: return 0.0
 
 
 func _init(d: HeliDamageModel) -> void:
 	damage = d
 	name = "DamageFx"
+
+
+## The model the marks go on, and the nodes the tail cut must leave alone (main rotor).
+func attach(model: Node3D, keep: Array[Node] = []) -> void:
+	marks = DamageMarks.new()
+	model.add_child(marks)
+	marks.setup(model)
+	var boom := _first_of("tail_boom")
+	if boom:
+		var cut := float(boom.p("tear_at_z", boom.center.z + boom.size.z * 0.1))
+		tail = TailBreak.new(model, cut, keep)
+
+
+func _first_of(system: String) -> HeliDamageModel.Zone:
+	for z in damage.zones:
+		if z.system == system and z.part_of == "":
+			return z
+	return null
 
 
 func _ready() -> void:
@@ -34,6 +72,14 @@ func _ready() -> void:
 		_smoke[z.id] = _emitter(at, Color(0.18, 0.18, 0.18, 0.55), 1.6, 3.5, 40)
 		if z.system == "engine" or z.system == "fuel":
 			_fire[z.id] = _emitter(at, Color(1.0, 0.45, 0.1, 0.9), 0.5, 0.6, 30)
+		if z.system == "engine" or z.system == "transmission":
+			_wisp[z.id] = _emitter(at, Color(0.55, 0.55, 0.55, 0.3), 0.9, 2.2, 14)
+	var fuel := _first_of("fuel")
+	if fuel:
+		# a leaking cell trails a thin vapour from underneath
+		_mist = _emitter(fuel.center - Vector3(0, fuel.size.y * 0.5, 0), Color(0.85, 0.88, 0.9, 0.35), 0.5, 1.4, 24)
+		_mist.direction = Vector3.DOWN
+		_mist.gravity = Vector3(0, -2.0, 0)
 	_sparks = _emitter(Vector3.ZERO, Color(1.0, 0.85, 0.4, 1.0), 0.06, 0.25, 12)
 	_sparks.one_shot = true
 	_sparks.explosiveness = 1.0
@@ -111,7 +157,52 @@ static func zone_bits(d: HeliDamageModel) -> Vector2i:
 	return Vector2i(smoke, fire)
 
 
+## A round struck at `point` going along `dir` (world space): sparks, and the hole it leaves.
+## `cal`: calibre in mm (Ballistics.terminal); `heat`: a warhead that burst there.
+func hit(point: Vector3, dir: Vector3, cal: float, heat := false) -> void:
+	spark(point)
+	if marks:
+		var inv := marks.model.global_transform.affine_inverse()
+		if marks.add_hit(inv * point, inv.basis * dir, cal, heat):
+			_whole = false
+
+
+## Mended: holes, glass and soot gone, the tail back on.
+func repaired() -> void:
+	if marks:
+		marks.clear()
+	_sooted.clear()
+	if tail and tail.is_broken():
+		tail.restore()
+	_whole = true
+
+
+func _tail_state() -> bool:
+	if forced_tail >= 0:
+		return forced_tail != 0
+	return damage.tail_separated
+
+
+func _update_tail() -> void:
+	if tail == null:
+		return
+	var off := _tail_state()
+	if off and not tail.is_broken():
+		var parent: Node = world_parent if world_parent and is_instance_valid(world_parent) else get_tree().current_scene
+		if parent == null:
+			parent = get_tree().root
+		var d := tail.tear(parent, velocity.call(), ground)
+		spark(d.global_position)
+		_whole = false
+	elif not off and tail.is_broken():
+		tail.restore()
+
+
 func _process(_dt: float) -> void:
+	_update_tail()
+	if not mirror and forced_smoke < 0 and not _whole and damage.rounds_hit == 0 and not damage.tail_separated:
+		# the damage model was reset (FOB repair finished, new flight)
+		repaired()
 	if forced_smoke >= 0:
 		for id: String in _smoke:
 			(_smoke[id] as CPUParticles3D).emitting = forced_smoke & (1 << int(_index[id])) != 0
@@ -122,4 +213,14 @@ func _process(_dt: float) -> void:
 		var z := damage.zone(id)
 		(_smoke[id] as CPUParticles3D).emitting = z.status() >= HeliDamageModel.Status.CRITICAL or z.on_fire
 	for id: String in _fire:
-		(_fire[id] as CPUParticles3D).emitting = damage.zone(id).on_fire
+		var z := damage.zone(id)
+		(_fire[id] as CPUParticles3D).emitting = z.on_fire
+		if z.on_fire and z.fire_t > 2.0 and not _sooted.has(id) and marks:
+			_sooted[id] = true
+			_whole = false
+			marks.add_scorch(z.center, maxf(z.size.x, z.size.z) * 1.1)
+	for id: String in _wisp:
+		var st := damage.zone(id).status()
+		(_wisp[id] as CPUParticles3D).emitting = st == HeliDamageModel.Status.DAMAGED and not damage.zone(id).on_fire
+	if _mist:
+		_mist.emitting = damage.fuel_leak > 0.0 and damage.fuel > 0.0

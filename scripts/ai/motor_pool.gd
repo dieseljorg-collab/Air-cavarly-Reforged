@@ -2,7 +2,7 @@ class_name MotorPool
 extends Node3D
 ## Ground vehicles and the infantry that use them.
 ##
-## Friendly: two gun trucks wait at the FOB. When the squad is on the ground with nothing to do
+## Friendly: an M-ATV and two M1151 Humvees wait at the FOB's truck park. When the squad is on the ground with nothing to do
 ## and the nearest enemy position is too far to walk (MOUNT_DISTANCE), they walk to any truck within
 ## reach, mount up (driver, gunner on the roof gun, passengers) and drive to a point short of it.
 ## They dismount when they get there or as soon as they make contact; the gunners stay on the
@@ -11,12 +11,16 @@ extends Node3D
 ## Vehicles drive on routes from RoadRouter: friendly trucks leave the FOB through a gate and
 ## follow the roads where that is quicker, then go cross-country for the last stretch.
 ##
-## Enemy: technicals (pickups with a machine gun in the bed) sit at the villages with a gunner and
-## a driver from the garrison. When the squad attacks another enemy position within QRF_RANGE, the
-## technical drives over as a quick reaction force; its driver jumps out and the gun keeps firing.
+## Enemy: technicals (pickups with a DShK in the bed) sit at the villages with a gunner and a
+## driver from the garrison. Some positions also keep light armour (ARMOUR_AT): a BRDM-2 scout car
+## or a BTR-70 with its own crew, the BTR with a section of riflemen in the back. When the squad
+## attacks another enemy position within QRF_RANGE, they drive over as a quick reaction force: the
+## technical's driver jumps out and the gun keeps firing; the BTR drops its section and both
+## armoured cars stay buttoned up with the KPVT firing.
 ##
-## Vehicles take hits from the door guns and rifles (trucks are armoured, technicals are not) and
-## from RPG and other blasts. A destroyed vehicle is a wreck that blocks sight and movement, and the
+## Vehicles take hits from the door guns and rifles through the armour model in
+## VehicleBrain.take_round (rifles bounce off the BTR, a .50 goes through a Humvee door, anything
+## goes through a pickup) and from RPG and other blasts. A destroyed vehicle is a wreck that blocks sight and movement, and the
 ## people inside may be killed or wounded.
 
 const MOUNT_DISTANCE := 300.0        # further than this and the squad drives
@@ -27,8 +31,13 @@ const DISMOUNT_SHORT := 220.0        # stop this far short of the enemy position
 const CONTACT_STOP := 260.0          # friendly contact this close to a truck: stop and get out
 const QRF_RANGE := 1300.0
 const QRF_SHORT := 90.0
+const DIRECT_HIT := 2.5             # blast damage multiplier for a burst on the vehicle itself
 const CONVOY_GAP := 20.0           # metres between trucks on the move
-const FRIENDLY_TRUCKS := [Vector3(30, 0, 14), Vector3(30, 0, 24)]
+const FRIENDLY_TRUCKS := [["matv", Vector3(30, 0, 14)], ["gun_truck", Vector3(30, 0, 24)], ["gun_truck", Vector3(30, 0, 34)]]
+## Light armour kept at enemy positions, by name (a site's own "armour" key wins).
+const ARMOUR_AT := {"Kotal": "btr70", "Hill 412": "brdm2"}
+## The section that rides in the back of a BTR and gets out at the fight.
+const BTR_SECTION := ["rifleman", "machine_gunner", "rifleman", "rpg"]
 
 var bf: Battlefield
 ## Co-op client: vehicles come from the host (mirror_vehicle); nothing drives here.
@@ -54,14 +63,17 @@ func setup(p_bf: Battlefield) -> void:
 		return
 	_rng.seed = 4242
 	router = RoadRouter.from_layout()
-	for p in FRIENDLY_TRUCKS:
-		var at: Vector3 = p
+	for t in FRIENDLY_TRUCKS:
+		var at: Vector3 = t[1]
 		at.y = bf.ground_y(at)
-		_add(VehicleBrain.new(vehicles.size(), SoldierBrain.FRIENDLY, "gun_truck", at, 0.0))
+		_add(VehicleBrain.new(vehicles.size(), SoldierBrain.FRIENDLY, t[0], at, 0.0))
 	for i in range(1, bf._site_pos.size()):
 		var st: Dictionary = bf.sites[i - 1]
 		if st.get("kind", "") == "village" or st.get("technical", false):
 			_spawn_technical(i)
+		var armour: String = st.get("armour", ARMOUR_AT.get(st.get("name", ""), ""))
+		if armour != "":
+			_spawn_armour(i, armour)
 	_refresh_near()
 
 
@@ -95,6 +107,42 @@ func _spawn_technical(index: int) -> void:
 	_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}
 
 
+## A BRDM-2 or BTR-70 parked at site `index` with a crew of its own (and the BTR's section).
+func _spawn_armour(index: int, kind: String) -> void:
+	var c: Vector3 = bf._site_pos[index]
+	var to_base := Vector3(-c.x, 0, -c.z).normalized()
+	var at := c + to_base * 26.0 - Vector3(to_base.z, 0, -to_base.x) * 8.0
+	at = CombatMath.push_out(at, bf.all_obstacles, 4.0)
+	at = CombatMath.push_out(at, bf.all_obstacles, 4.0)
+	at.y = bf.ground_y(at)
+	if bf._too_close_to_base(at):
+		return
+	var v := VehicleBrain.new(vehicles.size(), SoldierBrain.ENEMY, kind, at, atan2(-to_base.x, -to_base.z))
+	_add(v)
+	var roles := ["rifleman", "machine_gunner"]           # driver, gunner
+	if kind == "btr70":
+		roles.append_array(BTR_SECTION)
+	var site_name: String = bf._site_names[index] if index < bf._site_names.size() else "Armour"
+	for k in roles.size():
+		var b := SoldierBrain.new(bf.soldiers.size(), SoldierBrain.ENEMY, at)
+		b.callsign = "%s %s %d" % [site_name, v.display_name(), k + 1]
+		b.set_role(roles[k])
+		b.slot = 20 + k
+		bf.group_of[b.id] = "enemy"
+		b.state = SoldierBrain.State.GUARD
+		b.guard_facing = v.heading
+		b.facing = v.heading
+		bf._site_of[b.id] = index
+		bf._add(b)
+		var seat := VehicleBrain.DRIVER if k == 0 else (VehicleBrain.GUNNER if k == 1 else k)
+		b.vehicle = v
+		b.vehicle_seat = seat
+		v.seats[seat] = b
+		b.enter_vehicle()
+		b.pos = v.seat_point(seat)
+	_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}
+
+
 # --- queries for the battlefield ---------------------------------------------------------
 ## Gunners of the other team, which soldiers can see and shoot at.
 func gunners_against(team: int) -> Array:
@@ -105,14 +153,25 @@ func gunners_against(team: int) -> Array:
 	return out
 
 
-## One step of a door-gun round: hits a vehicle's box. True if it hit.
+## One step of a door-gun round: hits a vehicle's box and meets its armour. True if it hit.
+## The round's cartridge and speed come from Bullets.step_round / step_speed.
 func bullet_step(a: Vector3, b: Vector3) -> bool:
 	for v in vehicles:
 		if _segment_hits_vehicle(v, a, b):
 			if not mirror:
-				_hurt(v, _rng.randf_range(45.0, 70.0), false)
+				var rid := Bullets.step_round if Bullets.step_round != "" else "762x51"
+				var spd := Bullets.step_speed if Bullets.step_speed > 0.0 else Ballistics.velocity(rid) * 0.8
+				round_hit(v, rid, spd, b - a, _rng.randf_range(45.0, 70.0))
 			return true
 	return false
+
+
+## A bullet of `round_id` at `speed` m/s travelling along `dir` strikes vehicle `v`.
+func round_hit(v: VehicleBrain, round_id: String, speed: float, dir: Vector3, amount: float) -> void:
+	if v.destroyed or mirror:
+		return
+	if v.take_round(round_id, speed, dir, amount):
+		_destroyed(v)
 
 
 ## Co-op client: create or update vehicle `d.id` from the host (see NetProto.read_vehicles).
@@ -138,13 +197,34 @@ func blast(at: Vector3, radius: float, damage: float) -> void:
 			continue
 		var d := maxf(0.0, v.pos.distance_to(at) - float(v.stat("length")) * 0.4)
 		if d < radius:
-			_hurt(v, damage * 1.6 * (1.0 - d / radius), true)
+			# a burst on the vehicle itself (an RPG's shaped charge) gets through any of these
+			# armours and wrecks the inside: a Humvee or BRDM goes in one hit, a BTR in two
+			var direct := d < 0.6
+			if v.take_damage(damage * 1.6 * (1.0 - d / radius) * (DIRECT_HIT if direct else 1.0), true, direct):
+				_destroyed(v)
 
 
 ## A rifle or machine-gun round aimed at a vehicle's gunner that missed may still hit the vehicle.
-func stray_round(target: SoldierBrain, damage: float) -> void:
+## `round_id`, fired from `from`, meets the armour like any other round.
+func stray_round(target: SoldierBrain, damage: float, round_id := "", from := Vector3.INF) -> void:
 	if target.vehicle and _rng.randf() < 0.5:
-		_hurt(target.vehicle, damage, false)
+		_round_from(target.vehicle, round_id, from, damage)
+
+
+## A rifle or machine-gun round from `from` that struck vehicle `v` (aimed at its turret).
+func _round_from(v: VehicleBrain, round_id: String, from: Vector3, damage: float) -> void:
+	if round_id == "" or from == Vector3.INF:
+		_hurt(v, damage, false)
+		return
+	var dist := from.distance_to(v.pos)
+	var spd := Ballistics.speed_at(dist, Ballistics.velocity(round_id), Ballistics.drag(round_id))
+	round_hit(v, round_id, spd, v.pos + Vector3(0, 1, 0) - from, damage)
+
+
+## A round aimed at an enclosed vehicle's gunner that hit: it strikes the turret / hull.
+func turret_round(target: SoldierBrain, damage: float, round_id: String, from: Vector3) -> void:
+	if target.vehicle:
+		_round_from(target.vehicle, round_id, from, damage)
 
 
 func _segment_hits_vehicle(v: VehicleBrain, a: Vector3, b: Vector3) -> bool:
@@ -165,7 +245,7 @@ func _hurt(v: VehicleBrain, amount: float, is_blast: bool) -> void:
 
 
 func _destroyed(v: VehicleBrain) -> void:
-	bf._say("%s DESTROYED" % ("GUN TRUCK" if v.team == SoldierBrain.FRIENDLY else "ENEMY TECHNICAL"), 2.5)
+	bf._say("%s DESTROYED" % (v.display_name() if v.team == SoldierBrain.FRIENDLY else "ENEMY " + v.display_name()), 2.5)
 	bf._spawn_blast(v.pos + Vector3(0, 1, 0))
 	for seat in v.seats.size():
 		var s: SoldierBrain = v.seats[seat]
@@ -357,7 +437,7 @@ func _squad() -> Squad:
 
 
 func _friendly_trucks() -> Array:
-	return vehicles.filter(func(v): return v.team == SoldierBrain.FRIENDLY and v.kind == "gun_truck")
+	return vehicles.filter(func(v): return v.team == SoldierBrain.FRIENDLY)
 
 
 func _trucks_near(p: Vector3) -> Array:
@@ -468,14 +548,17 @@ func _update_qrf() -> void:
 					_drive(v, dest)
 					q["state"] = "driving"
 					q["site"] = fight
-					bf._say("ENEMY TECHNICAL MOVING TO %s" % bf._site_names[fight].to_upper(), 3.0)
+					bf._say("ENEMY %s MOVING TO %s" % [v.display_name(), bf._site_names[fight].to_upper()], 3.0)
 			"driving":
 				if v.arrived() or not v.can_drive():
 					q["state"] = "done"
-					var d := v.driver()
-					if d and d.state == SoldierBrain.State.IN_VEHICLE:
-						v.seats[VehicleBrain.DRIVER] = null
-						d.leave_vehicle(_ground_at(v.door_point(VehicleBrain.DRIVER)))
+					# armour stays buttoned up and drops its section; a technical's driver gets out
+					var out: Array = range(2, v.seats.size()) if v.enclosed() else [VehicleBrain.DRIVER]
+					for seat in out:
+						var d: SoldierBrain = v.seats[seat]
+						if d and d.state == SoldierBrain.State.IN_VEHICLE:
+							v.seats[seat] = null
+							d.leave_vehicle(_ground_at(v.door_point(seat)))
 
 
 # --- drawing --------------------------------------------------------------------------------
@@ -491,8 +574,9 @@ func _process(dt: float) -> void:
 		for seat in v.seats.size():
 			var s: SoldierBrain = v.seats[seat]
 			if s and bf.nodes.has(s.id):
-				# passengers and drivers are inside; the gunner stands up in the hatch / bed
-				(bf.nodes[s.id] as Node3D).visible = seat == VehicleBrain.GUNNER or s.state != SoldierBrain.State.IN_VEHICLE
+				# passengers and drivers are inside; the gunner stands up in the hatch / bed, or
+				# sits inside the turret of the armoured cars
+				(bf.nodes[s.id] as Node3D).visible = (seat == VehicleBrain.GUNNER and not v.enclosed()) or s.state != SoldierBrain.State.IN_VEHICLE
 	for s in bf.soldiers:
 		if s.vehicle == null and bf.nodes.has(s.id) and s.state != SoldierBrain.State.RIDING:
 			(bf.nodes[s.id] as Node3D).visible = true
