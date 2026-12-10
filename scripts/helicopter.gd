@@ -115,9 +115,10 @@ func _ready() -> void:
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	for a in def.doors_open_at_start:
+		# a door with no button (the door-gun Gazelle's rear doors) stays locked open
 		if _door_target.has(a):
 			_door_target[a] = 1.0
-			anim.set_value(a, 1.0)
+		anim.set_value(a, 1.0)
 	_find_effects()
 	for n in def.main_blades + def.tail_blades:
 		var b := model.find_child(n, true, false) as Node3D
@@ -679,7 +680,8 @@ func set_cabin_doors(open: bool) -> void:
 	if remote:
 		cabin_doors_requested.emit(open)
 	for a in def.cabin_doors:
-		_door_target[a] = 1.0 if open else 0.0
+		if _door_target.has(a):       # locked-open doors (door-gun Gazelle) stay open
+			_door_target[a] = 1.0 if open else 0.0
 
 
 ## How far both cabin doors are open, 0..1 (the less open of the two).

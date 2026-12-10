@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "mi8", "gazelle"]
+const ORDER := ["uh60", "uh1b", "mi8", "gazelle", "gazelle_dg"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -146,6 +146,9 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._mi8()
 		"gazelle":
 			d._gazelle()
+		"gazelle_dg":
+			d._gazelle()
+			d._gazelle_door_guns()
 	return d
 
 
@@ -417,3 +420,25 @@ func _gazelle() -> void:
 	turbine_pitch_idle = 0.5
 	rotor_sound_at = Vector3(0, 2.7, 0)
 	engine_sound_at = Vector3(0, 1.8, 1.5)
+	# the door-gunner fit stays in the glb; the troop carrier hides it
+	for side in ["L", "R"]:
+		for n in ["DoorGun_Mount_%s", "DoorGunner_%s", "DoorGunner_Rig_%s"]:
+			hide_nodes.append(n % side)
+
+
+## The Gazelle's other fit: door gunners on the rear bench instead of troops. The rear doors are
+## locked open (no door buttons for them), and nobody rides in the back.
+func _gazelle_door_guns() -> void:
+	id = "gazelle_dg"
+	display_name = "SA.342M GAZELLE DOOR GUNS"
+	hide_nodes = ["Gz_Cannon_Flash"]
+	seats = []
+	doors.erase("door_cabin_l")
+	doors.erase("door_cabin_r")
+	doors_open_at_start = ["RearDoor_L_Open", "RearDoor_R_Open"]
+	gun_needs_door = false
+	# FN MAG / AA-52 class 7.62x51 general-purpose MG on a pintle
+	door_gun = "mag"
+	gun = {"fire_rate": 11.0, "rounds": 1000, "muzzle": Vector3(0.0, 0.03, -0.9), "spread": 0.003, "spin_up": 0.0,
+		"round": "762x51", "velocity": 840.0}
+	sounds["gun_loop"] = "m60_burst_loop"
