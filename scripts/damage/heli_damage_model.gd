@@ -104,6 +104,11 @@ var flying := ""                 # id of the crew zone at the controls, "" if no
 var takeover_left := 0.0         # >0: the other pilot is taking the controls
 var oil_time := 0.0              # seconds the transmission has been losing oil
 var seized := false
+## The tail boom broke off (a heavy round or a warhead finished it): no tail rotor, no fin, and
+## the nose drops. Rifle fire that shoots the boom to pieces only cuts the drive shaft.
+var tail_separated := false
+## Calibre (mm) from which a round can tear a wrecked boom off; params.tear_mm on the boom zone.
+const TEAR_MM := 12.0
 
 ## Engine fire bottles: one name per shot, used in order (UH-60: MAIN then RESERVE). None = the
 ## aircraft has only fire warning lights and the crew can only shut the engine down.
@@ -191,6 +196,7 @@ func reset() -> void:
 	fuel_leak = 0.0
 	oil_time = 0.0
 	seized = false
+	tail_separated = false
 	takeover_left = 0.0
 	_frozen.clear()
 	_events.clear()
@@ -372,7 +378,12 @@ static func _dist_to_zone(p: Vector3, z: Zone) -> float:
 ## `cal`: calibre (mm) of what did it (0 = not a round): fuel cells seal only up to theirs,
 ## incendiary-sized rounds start engine fires more easily.
 func damage_zone(z: Zone, amount: float, from_fire: bool = false, cal := 0.0) -> void:
-	if z.hp <= 0.0 or amount <= 0.0:
+	if amount <= 0.0:
+		return
+	if z.hp <= 0.0:
+		# a boom already shot through snaps off when something heavy hits it again
+		if z.system == "tail_boom" and not from_fire:
+			_maybe_tear_tail(z, cal, amount)
 		return
 	var before := z.status()
 	var before_frac := z.fraction()
@@ -409,6 +420,10 @@ func damage_zone(z: Zone, amount: float, from_fire: bool = false, cal := 0.0) ->
 			elif before_frac >= float(z.p("wounded_below", 0.6)) and z.fraction() < float(z.p("wounded_below", 0.6)):
 				_event(z.name + " WOUNDED", 1, "crew_wounded", z)
 			return
+	if z.system == "tail_boom" and after == Status.DESTROYED and not from_fire:
+		_maybe_tear_tail(z, cal, amount)
+		if tail_separated:
+			return
 	if after != before and z.system != "cabin":
 		if after == Status.DESTROYED:
 			_event(_destroyed_text(z), 2, "destroyed", z)
@@ -416,6 +431,14 @@ func damage_zone(z: Zone, amount: float, from_fire: bool = false, cal := 0.0) ->
 			_event(z.name + " CRITICAL", 1, "critical", z)
 		elif after == Status.DAMAGED and z.system != "structure":
 			_event(z.name + " DAMAGED", 1, "damaged", z)
+
+
+func _maybe_tear_tail(z: Zone, cal: float, amount: float) -> void:
+	if tail_separated or cal < float(z.p("tear_mm", TEAR_MM)) or amount < z.max_hp * 0.05:
+		return
+	tail_separated = true
+	z.hp = 0.0
+	_event("TAIL BOOM SEPARATED", 2, "tail_off", z)
 
 
 func _destroyed_text(z: Zone) -> String:
@@ -531,6 +554,8 @@ func _apply(fm: HeliFlightModel) -> void:
 				if z.hp <= 0.0:
 					fm.tail_rotor_lost = true
 					fm.yaw_authority = 0.0
+				if tail_separated:
+					fm.tail_off = true
 			"structure":
 				if z.hp <= 0.0 and bool(z.p("critical", true)):
 					# the airframe is coming apart
