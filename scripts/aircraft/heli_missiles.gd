@@ -136,13 +136,14 @@ func step(dt: float) -> void:
 			var s := sight()
 			var o: Vector3 = s[0]
 			var los: Vector3 = s[1]
-			var along := (m.pos - o).dot(los)
-			var off := rad_to_deg(los.angle_to(m.pos - o)) if along > 5.0 else 0.0
+			var mp: Vector3 = m.pos
+			var along: float = (mp - o).dot(los)
+			var off: float = rad_to_deg(los.angle_to(mp - o)) if along > 5.0 else 0.0
 			if along > MAX_RANGE or off > WIRE_ANGLE or bool(heli.get("fm").crashed if heli.get("fm") else false):
 				m.wire = false
 			else:
 				var aim := o + los * (maxf(along, 0.0) + maxf(speed, 60.0) * 0.6)
-				var want := (aim - m.pos).normalized()
+				var want: Vector3 = (aim - mp).normalized()
 				var turn := minf(dir.angle_to(want) * GAIN, TURN_RATE) * dt
 				if dir.angle_to(want) > 0.0001:
 					var axis := dir.cross(want)

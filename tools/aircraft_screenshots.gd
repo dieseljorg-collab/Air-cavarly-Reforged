@@ -39,13 +39,24 @@ func _main() -> void:
 	cam.cycle_view()                                   # cockpit
 	imgs.append(await _grab(10))
 	cam.cycle_view(); cam.cycle_view()                 # back to chase
-	heli.guns.set_station("L")
-	imgs.append(await _grab(10))                       # left gunner
-	heli.guns.set_station("")
-	# shut the left cabin door: the gun swings in
-	heli._door_target["CabinDoor_L_Open"] = 0.0
-	for i in 150:
-		await process_frame
+	if heli.guns.available():
+		heli.guns.set_station("L")
+		imgs.append(await _grab(10))                   # left gunner
+		heli.guns.set_station("")
+		# shut the left cabin door: the gun swings in
+		heli._door_target[heli.def.cabin_doors[0]] = 0.0
+		for i in 150:
+			await process_frame
+	else:
+		# pilot's weapons: cannon burst, a HOT in flight, gunsight on the HUD
+		heli.cannon.bullets = world.find_children("*", "Bullets", true, false)[0]
+		for i in 40:
+			heli.controls.weapon_trigger["cannon"] = true
+			await process_frame
+		if heli.missiles.has_missiles():
+			heli.missiles.fire()
+		imgs.append(await _grab(20))
+		heli.controls.weapon_trigger["cannon"] = false
 	cam.set_process(false)
 	cam.fov = 50.0
 	var x := heli.global_transform
@@ -58,5 +69,5 @@ func _main() -> void:
 	for i in imgs.size():
 		sheet.blit_rect(imgs[i], Rect2i(0, 0, w, h), Vector2i((i % 2) * w, (i / 2) * h))
 	sheet.save_png("/tmp/shots/aircraft_%s.png" % id)
-	print("saved /tmp/shots/aircraft_%s.png, left gun stowed %s" % [id, heli.guns.guns["L"].stowed])
+	print("saved /tmp/shots/aircraft_%s.png" % id)
 	quit()
