@@ -38,7 +38,8 @@ func _main() -> void:
 	var mp := battle.motor_pool
 	var trucks: Array = mp.vehicles.filter(func(v): return v.kind == "gun_truck")
 	var techs: Array = mp.vehicles.filter(func(v): return v.kind == "technical")
-	fails += _check("2 gun trucks at the FOB and 2 crewed technicals", trucks.size() == 2 and techs.size() == 2 \
+	var matvs: Array = mp.vehicles.filter(func(v): return v.kind == "matv")
+	fails += _check("an M-ATV and 2 Humvees at the FOB and 2 crewed technicals", trucks.size() == 2 and matvs.size() == 1 and techs.size() == 2 \
 		and techs.all(func(v): return v.gunner() != null and v.driver() != null))
 
 	battle.request_drop()

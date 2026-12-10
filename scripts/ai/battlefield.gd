@@ -565,7 +565,10 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var expo := CombatMath.exposure(eye, target.pos, target.crouched, obstacles)
 	if target.crouched and not target.has_cover and not target.moving:
 		expo *= 0.5      # down low in the open: a small target, though not a hidden one
-	if target.is_vehicle_gunner():
+	var turret := target.is_vehicle_gunner() and target.vehicle.enclosed()
+	if turret:
+		expo = 1.0       # aiming at a whole armoured car: the round hits the armour, not the gunner
+	elif target.is_vehicle_gunner():
 		expo *= 0.5      # behind the gun shield / cab
 	var skill := shooter.skill * float(shooter.stat("skill"))
 	var dmg: Array = shooter.stat("damage")
@@ -586,9 +589,15 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var stray := _rng.randf_range(dmg[0], dmg[1])
 	var from_pos := shooter.pos
 	var arrive := func() -> void:
-		target.on_shot_at(from_pos, hit, amount)
-		if not hit and target.is_vehicle_gunner() and motor_pool:
-			motor_pool.stray_round(target, stray)
+		if turret:
+			# inside the turret: the round meets the armour, the crew only hear it
+			target.on_shot_at(from_pos, false, 0.0)
+			if hit and motor_pool and target.vehicle:
+				motor_pool.turret_round(target, amount, rid, from_pos)
+		else:
+			target.on_shot_at(from_pos, hit, amount)
+		if not hit and not turret and target.is_vehicle_gunner() and motor_pool:
+			motor_pool.stray_round(target, stray, rid, from_pos)
 		target.suppression = minf(1.0, target.suppression + sup)
 		# rounds landing close keep the target's buddies' heads down too
 		for s in soldiers:
