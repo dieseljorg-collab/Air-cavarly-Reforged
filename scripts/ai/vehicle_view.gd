@@ -1,17 +1,27 @@
 class_name VehicleView
 extends Node3D
-## Draws a VehicleBrain as a blocky placeholder: a tan gun truck with a roof turret, or a white
-## pickup technical with a machine gun on a post in the bed. Wheels turn, the body follows the
-## slope, the gun follows the gunner, and a destroyed vehicle turns into a black wreck.
+## Draws a VehicleBrain with its model (models/vehicles/<kind>.glb, built by
+## tools/vehicles/build_vehicles.gd): Humvee, M-ATV, pickup technical, BRDM-2 or BTR-70.
+## The body follows the slope, the wheels turn, the turret follows the gunner and the gun lifts
+## toward his target, a muzzle flash shows while he fires, and a destroyed vehicle becomes a
+## burnt-out wreck.
+##
+## Each model is about 3-5k triangles in one body mesh (2 materials) plus the turret, gun and
+## wheels, all sharing one small palette texture, so a vehicle costs ~10-20 draw calls.
+
+const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55}
 
 var v: VehicleBrain
-var _gun: Node3D                 # turns with the gunner
-var _wheels: Array[MeshInstance3D] = []
-var _meshes: Array[MeshInstance3D] = []
+var _model: Node3D
+var _turret: Node3D
+var _gun: Node3D
+var _wheels: Array[Node3D] = []
+var _wheel_r := 0.45
 var _wheel_angle := 0.0
 var _wrecked := false
 var _flash: MeshInstance3D
 
+static var _models := {}             # kind -> PackedScene (or null when missing)
 static var _mats := {}
 
 
@@ -25,72 +35,70 @@ static func _mat(key: String, col: Color, emissive := false) -> StandardMaterial
 	return _mats[key]
 
 
+static func model_scene(kind: String) -> PackedScene:
+	if not _models.has(kind):
+		var path := "res://models/vehicles/%s.glb" % kind
+		_models[kind] = load(path) if ResourceLoader.exists(path) else null
+	return _models[kind]
+
+
 func _init(p_v: VehicleBrain) -> void:
 	v = p_v
 	name = "%s_%d" % [v.kind, v.id]
 
 
 func _ready() -> void:
-	var truck := v.kind == "gun_truck"
-	var paint := _mat("tan", Color(0.6, 0.54, 0.4)) if truck else _mat("white", Color(0.82, 0.8, 0.74))
-	var dark := _mat("dark", Color(0.12, 0.12, 0.12))
-	var glass := _mat("glass", Color(0.2, 0.25, 0.3))
-	var L := float(v.stat("length"))
-	var W := float(v.stat("width"))
-	if truck:
-		_box(Vector3(W, 0.9, L), Vector3(0, 0.95, 0), paint)                 # hull
-		_box(Vector3(W * 0.96, 0.75, L * 0.5), Vector3(0, 1.75, 0.1), paint)  # cabin
-		_box(Vector3(W * 0.9, 0.35, 0.05), Vector3(0, 1.8, -L * 0.15 - 0.01), glass)   # windscreen
-		_box(Vector3(W * 0.9, 0.2, L * 0.3), Vector3(0, 1.45, -L * 0.33), paint)       # bonnet
+	_wheel_r = float(WHEEL_RADIUS.get(v.kind, 0.45))
+	var scene := model_scene(v.kind)
+	if scene:
+		_model = scene.instantiate()
 	else:
-		_box(Vector3(W, 0.7, L), Vector3(0, 0.85, 0), paint)                 # body
-		_box(Vector3(W * 0.95, 0.75, 1.5), Vector3(0, 1.55, -L * 0.15), paint)       # cab
-		_box(Vector3(W * 0.9, 0.4, 0.05), Vector3(0, 1.6, -L * 0.15 - 0.76), glass)   # windscreen
-		_box(Vector3(0.08, 1.0, 0.08), Vector3(0, 1.3, 1.4), dark)           # gun post
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var w := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.45
-			cm.bottom_radius = 0.45
-			cm.height = 0.35
-			cm.radial_segments = 10
-			w.mesh = cm
-			w.material_override = dark
-			w.position = Vector3(sx * (W * 0.5 - 0.05), 0.45, sz * L * 0.32)
-			w.rotation.z = PI * 0.5
-			add_child(w)
-			_wheels.append(w)
-	# the gun: turret ring and shield on the truck, a bare gun on the technical
-	_gun = Node3D.new()
-	# same spot as VehicleBrain.seat_point(GUNNER), in the vehicle's frame
-	_gun.position = Vector3(0, float(v.stat("gun_height")) + 0.05, 0.3 if truck else 1.4)
-	add_child(_gun)
-	if truck:
-		_box(Vector3(1.1, 0.12, 1.1), Vector3(0, 0, 0), paint, _gun)          # ring
-		_box(Vector3(1.0, 0.6, 0.06), Vector3(0, 0.45, -0.55), paint, _gun)   # shield
-	_box(Vector3(0.12, 0.14, 1.2), Vector3(0, 0.75 if truck else 0.35, -0.6), dark, _gun)
+		_model = _placeholder()
+	add_child(_model)
+	_turret = _model.find_child("Turret", true, false) as Node3D
+	_gun = _model.find_child("Gun", true, false) as Node3D
+	for c in _model.get_children():
+		if c.name.begins_with("Wheel_"):
+			_wheels.append(c)
 	_flash = MeshInstance3D.new()
 	var fm := SphereMesh.new()
 	fm.radius = 0.15
 	fm.height = 0.3
+	fm.radial_segments = 8
+	fm.rings = 4
 	_flash.mesh = fm
 	_flash.material_override = _mat("vflash", Color(1.0, 0.8, 0.35), true)
-	_flash.position = Vector3(0, 0.75 if truck else 0.35, -1.3)
+	_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flash.visible = false
-	_gun.add_child(_flash)
+	var muzzle := _model.find_child("Muzzle", true, false) as Node3D
+	(muzzle if muzzle else self).add_child(_flash)
 
 
-func _box(size: Vector3, at: Vector3, mat: Material, parent: Node3D = null) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
+## A box with a turret, for a kind without a model.
+func _placeholder() -> Node3D:
+	var root := Node3D.new()
+	var L := float(v.stat("length"))
+	var W := float(v.stat("width"))
+	var H := float(v.stat("height"))
+	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = at
-	(parent if parent else self).add_child(mi)
-	_meshes.append(mi)
-	return mi
+	bm.size = Vector3(W, H * 0.6, L)
+	body.mesh = bm
+	body.position.y = H * 0.5
+	body.material_override = _mat("placeholder", Color(0.5, 0.48, 0.4))
+	root.add_child(body)
+	var t := Node3D.new()
+	t.name = "Turret"
+	t.position = Vector3(0, H * 0.85, float(v.stat("gun_z")))
+	root.add_child(t)
+	var g := Node3D.new()
+	g.name = "Gun"
+	t.add_child(g)
+	var m := Node3D.new()
+	m.name = "Muzzle"
+	m.position = Vector3(0, 0, -1.2)
+	g.add_child(m)
+	return root
 
 
 func sync(dt: float) -> void:
@@ -106,20 +114,41 @@ func sync(dt: float) -> void:
 	var pitch := atan2(front - back, L * 2.0)
 	var roll := atan2(left - rt, W * 2.0)
 	global_transform = Transform3D(Basis(Vector3.UP, v.heading) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.FORWARD, roll), v.pos)
-	_wheel_angle += v.speed * dt / 0.45
+	if _wrecked:
+		return
+	_wheel_angle = wrapf(_wheel_angle - v.speed * dt / _wheel_r, -TAU, TAU)
 	for w in _wheels:
 		w.rotation.x = _wheel_angle
 	var g := v.gunner()
 	if g and g.state == SoldierBrain.State.IN_VEHICLE:
-		_gun.rotation.y = lerp_angle(_gun.rotation.y, wrapf(g.facing - v.heading, -PI, PI), 1.0 - exp(-dt * 8.0))
-		_flash.visible = g.firing
+		var k := 1.0 - exp(-dt * (4.0 if v.enclosed() else 8.0))     # a hand-cranked turret is slower
+		if _turret:
+			_turret.rotation.y = lerp_angle(_turret.rotation.y, wrapf(g.facing - v.heading, -PI, PI), k)
+		if _gun:
+			var elev := 0.0
+			if g.target:
+				var to := g.target.pos - g.pos
+				elev = clampf(atan2(to.y + 0.8, Vector2(to.x, to.z).length()), -0.1, 0.6)
+			_gun.rotation.x = lerpf(_gun.rotation.x, elev, k)
+		_flash.visible = g.firing and not _flash.visible     # flicker while the gun runs
 	else:
 		_flash.visible = false
 	if v.destroyed and not _wrecked:
-		_wrecked = true
-		var wreck := _mat("wreck", Color(0.08, 0.07, 0.06))
-		for m in _meshes:
-			m.material_override = wreck
-		for w in _wheels:
-			w.visible = false
-		position.y -= 0.3
+		_wreck()
+
+
+## Burnt out: everything black and rust, tyres gone, turret knocked askew.
+func _wreck() -> void:
+	_wrecked = true
+	_flash.visible = false
+	var burnt := _mat("wreck", Color(0.09, 0.08, 0.07))
+	for n in _model.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).material_override = burnt
+	for w in _wheels:
+		w.scale = Vector3(1.0, 0.8, 0.8)       # tyres burnt down to the rims
+	if _turret:
+		_turret.rotation.y += 0.6
+		_turret.position.y -= 0.05
+	if _gun:
+		_gun.rotation.x = -0.12
+	_model.position.y = -_wheel_r * 0.2

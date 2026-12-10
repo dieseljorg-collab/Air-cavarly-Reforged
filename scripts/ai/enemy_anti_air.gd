@@ -38,6 +38,9 @@ const ROLE_FIRE := {
 		"range": 1.2, "range_error": 0.07},
 	"dshk": {"round": "127x108", "burst": Vector2i(5, 10), "gap": 0.1, "spread": 0.55, "damage": 40.0,
 		"rest": Vector2(1.5, 3.0), "range": 1.6, "range_error": 0.12, "tracer": 3},
+	# KPVT 14.5 mm in a BPU-1 turret (BRDM-2, BTR-70): steadier than a DShK on a pickup, longer reach
+	"kpvt": {"round": "145x114", "burst": Vector2i(4, 8), "gap": 0.1, "spread": 0.45, "damage": 60.0,
+		"rest": Vector2(1.5, 3.0), "range": 1.8, "range_error": 0.1, "tracer": 3},
 	"rpg": {"round": "pg7v", "burst": Vector2i(1, 1), "spread": 1.2, "damage": 150.0, "rest": Vector2(9.0, 14.0),
 		"range": 0.75, "rocket": true, "tracer": 1},
 }
@@ -65,7 +68,7 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 		var st: Dictionary = _state.get(b.id, {"cd": _rng.randf_range(0.0, rest.y), "left": 0, "n": 0})
 		_state[b.id] = st
 		st["cd"] = float(st["cd"]) - dt
-		var rf: Dictionary = ROLE_FIRE["dshk"] if mounted else ROLE_FIRE.get(b.role, {})
+		var rf: Dictionary = ROLE_FIRE.get(String(b.vehicle.stat("aa_fire")), ROLE_FIRE["dshk"]) if mounted else ROLE_FIRE.get(b.role, {})
 		# a mounted gunner stands in the truck bed behind the gun
 		var eye := b.pos + Vector3(0, 1.3 if mounted else CombatMath.EYE_STANDING, 0)
 		var dist := eye.distance_to(aim_point)

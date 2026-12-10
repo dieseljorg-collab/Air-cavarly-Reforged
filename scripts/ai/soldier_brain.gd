@@ -145,7 +145,7 @@ func stat(key: String) -> Variant:
 ## the mounted gun's for a vehicle gunner.
 func round_id() -> String:
 	if is_vehicle_gunner():
-		return "127x99" if vehicle.kind == "gun_truck" else "127x108"
+		return String(vehicle.stat("gun_round"))
 	if team == FRIENDLY:
 		match role:
 			"sniper": return "762x51"
