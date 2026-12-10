@@ -35,6 +35,10 @@ const ROUNDS := {
 		"burn": 0.45, "thrust": 420.0, "life": 4.3},
 	# M136 AT4: 285 m/s, no sustainer
 	"at4": {"velocity": 285.0, "k": 0.0008, "tracer": 600.0, "colour": Color(1.0, 0.7, 0.3), "life": 3.0},
+	# 20x102 HEI (GIAT M621 on the Gazelle): ~1005 m/s, ~690 m/s at 1000 m. he/he_damage: the
+	# shell bursts where it strikes (fragment radius m, damage at the centre)
+	"20x102": {"velocity": 1005.0, "k": 0.00038, "tracer": 2000.0, "colour": Color(1.0, 0.38, 0.15),
+		"he": 3.0, "he_damage": 90.0},
 }
 
 ## What a round does when it strikes (armour and hit damage): cal = calibre (mm), pen = steel
@@ -54,10 +58,11 @@ const TERMINAL := {
 	"127x99": {"cal": 12.7, "pen": 18.0, "kind": "ball"},
 	"pg7v": {"cal": 85.0, "pen": 260.0, "kind": "heat", "blast": 3.0},
 	"at4": {"cal": 84.0, "pen": 400.0, "kind": "heat", "blast": 2.5},
+	"20x102": {"cal": 20.0, "pen": 15.0, "kind": "api"},
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "20x102"]
 
 
 static func round_data(id: String) -> Dictionary:

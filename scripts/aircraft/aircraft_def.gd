@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "mi8"]
+const ORDER := ["uh60", "uh1b", "mi8", "gazelle"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -34,6 +34,8 @@ var doors := {
 	"door_cabin_l": "CabinDoor_L_Open",
 	"door_cabin_r": "CabinDoor_R_Open",
 }
+## The two cabin (troop) door clips, left then right: the squad gets in and out through these.
+var cabin_doors: Array[String] = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
 ## Door clips that start open when the aircraft spawns (a Huey flies with its cabin doors back).
 var doors_open_at_start: Array[String] = []
 ## A door gun can only shoot while the cabin door on its side is open this far.
@@ -104,6 +106,13 @@ var gun := {}      # fire_rate, rounds, muzzle (Vector3 in the gun's pitch frame
 var rocket_muzzles: Array[Vector3] = []
 var rockets_per_pod := 0
 var rocket_kind := ""
+## A gun fixed to the airframe, fired by the pilot (FixedGun): fire_rate, rounds, round,
+## velocity, spread, muzzle (model frame), muzzle_node / flash_node (model nodes),
+## depression_deg (harmonised that far below the nose). Empty = none.
+var fixed_gun := {}
+## Guided missile tubes (HeliMissiles), model frame, fired in this order. Empty = none.
+var missile_muzzles: Array[Vector3] = []
+var missile_kind := ""
 
 # --- engine fire protection --------------------------------------------------------------------
 ## Fire bottles, one name per shot, used in order. The UH-60 has two (MAIN and RESERVE), either
@@ -135,6 +144,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._uh1b()
 		"mi8":
 			d._mi8()
+		"gazelle":
+			d._gazelle()
 	return d
 
 
@@ -318,3 +329,91 @@ func _mi8_contacts() -> Array:
 		[Vector3(0.0, 1.8, 11.1), "tail"], [Vector3(0.0, 4.75, 13.2), "tail"],
 		[Vector3(-1.6, 2.95, 10.45), "tail"], [Vector3(1.6, 2.95, 10.45), "tail"],
 	]
+
+
+func _gazelle() -> void:
+	id = "gazelle"
+	display_name = "SA.342M GAZELLE"
+	fire_bottles = ["BOTTLE"]          # one engine-bay extinguisher
+	model_path = "res://models/gazelle.glb"
+	damage_path = "res://data/damage/gazelle.json"
+	rotor_cycles_per_second = 378.0 / 60.0         # clip = 1 turn; 378 rpm
+	main_blades = ["Gz_MainRotor"]
+	tail_blades = ["Gz_Fenestron"]
+	doors = {
+		"door_cockpit_l": "PilotDoor_L_Open",
+		"door_cockpit_r": "PilotDoor_R_Open",
+		"door_cabin_l": "RearDoor_L_Open",
+		"door_cabin_r": "RearDoor_R_Open",
+	}
+	cabin_doors = ["RearDoor_L_Open", "RearDoor_R_Open"]
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Gazelle: the light, nimble scout. ~1.9 t, one Astazou, a stiff hingeless 3-blade rotor:
+		# quick to roll and pitch, little inertia, crisp yaw from the fenestron (no tail rotor torque
+		# kick), fast for its size (~140 kt) but easily pushed about by gusts.
+		"mass": 1900.0, "max_thrust_ratio": 1.75, "spool_up_time": 7.0, "spool_down_time": 10.0,
+		"pitch_rate": 1.25, "roll_rate": 2.1, "yaw_rate": 1.6, "response": 3.9,
+		"rotor_diameter": 10.5, "thrust_lag": 0.18, "torque_kick": 0.45,
+		"inertia": Vector3(6500.0, 6200.0, 1400.0),
+		"top_speed_kt": 140.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0,
+		"max_ang_accel": Vector3(2.8, 2.2, 4.4), "flapback": 0.007, "gust_response": 1.6,
+		"main_rotor_center": Vector3(0.0, 2.66, 0.0), "main_rotor_radius": 5.25,
+		"tail_rotor_center": Vector3(0.0, 1.70, 6.15), "tail_rotor_radius": 0.36,
+		"gear_count": 4,
+		"contacts": [
+			[Vector3(-1.0, 0.0, -1.9), "gear"], [Vector3(1.0, 0.0, -1.9), "gear"],
+			[Vector3(-1.0, 0.0, 0.8), "gear"], [Vector3(1.0, 0.0, 0.8), "gear"],
+			[Vector3(0.0, 1.15, -2.86), "fuselage"],
+			[Vector3(-0.72, 0.6, -1.5), "fuselage"], [Vector3(0.72, 0.6, -1.5), "fuselage"],
+			[Vector3(-0.72, 0.6, 0.3), "fuselage"], [Vector3(0.72, 0.6, 0.3), "fuselage"],
+			[Vector3(-0.6, 1.7, -1.5), "fuselage"], [Vector3(0.6, 1.7, -1.5), "fuselage"],
+			[Vector3(-0.4, 2.1, 0.5), "fuselage"], [Vector3(0.4, 2.1, 0.5), "fuselage"],
+			[Vector3(0.0, 2.8, 0.0), "fuselage"],
+			[Vector3(0.0, 1.0, 6.0), "tail"], [Vector3(0.0, 3.22, 6.4), "tail"],
+			[Vector3(-1.0, 1.45, 4.8), "tail"], [Vector3(1.0, 1.45, 4.8), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.34, 1.55, -1.17)
+	chase_distance = 12.0
+	chase_height = 3.8
+	chase_focus = 1.6
+	cockpit_hide = ["Gz_Pilot_R"]
+	aim_point = Vector3(0, 1.15, -0.8)
+	cabin_floor = 0.58
+	# 3 seats on the rear bench (a 5-seater: 2 crew + 3)
+	seats = [Vector3(-0.4, 0.70, -0.1), Vector3(0.0, 0.70, -0.1), Vector3(0.4, 0.70, -0.1)]
+	door_z = -0.68
+	door_half = 0.3
+	cabin_half_width = 0.72
+	rope_anchors = [Vector3(-0.9, 1.75, -0.68), Vector3(0.9, 1.75, -0.68)]
+	hide_nodes = ["Gz_Cannon_Flash"]
+	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 1000.0, "vsi_fpm": 2000.0, "pitch_deg": 30.0, "roll_deg": 30.0}
+	door_gun = "none"
+	gun = {}
+	# GIAT M621 20 mm under the right outrigger, fixed forward: the pilot aims with the nose.
+	# 20x102 HEI, ~750 rds/min, 240 rounds; harmonised a little below the nose so the rounds
+	# meet the sight in a shallow dive.
+	fixed_gun = {"fire_rate": 12.5, "rounds": 240, "round": "20x102", "velocity": 1005.0, "spread": 0.0035,
+		"muzzle": Vector3(1.06, 0.85, -1.58), "muzzle_node": "Gz_Cannon_Muzzle", "flash_node": "Gz_Cannon_Flash",
+		"depression_deg": 1.0}
+	# 68 mm SNEB, 12 in the pod under the left outrigger (flies like the FFAR)
+	rocket_muzzles = [Vector3(-1.06, 0.80, -0.63)]
+	rockets_per_pod = 12
+	rocket_kind = "sneb68"
+	# HOT: 4 wire-guided anti-tank missiles, outer tubes first
+	missile_muzzles = [Vector3(-1.21, 1.15, -0.71), Vector3(1.21, 1.15, -0.71), Vector3(-1.0, 1.15, -0.71), Vector3(1.0, 1.15, -0.71)]
+	missile_kind = "hot"
+	sounds = {
+		"rotor": "gazelle_rotor_loop", "turbine": "gazelle_turbine_loop", "start": "gazelle_startup",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"cannon_loop": "m621_burst_loop", "missile": "hot_launch",
+		"rocket": ["sneb_rocket_0", "sneb_rocket_1"], "door_open": "gazelle_door_open", "door_close": "gazelle_door_close",
+	}
+	blade_hz_in_loop = 19.0
+	blade_hz_real = 18.9         # 3 blades x 378 rpm
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 2.7, 0)
+	engine_sound_at = Vector3(0, 1.8, 1.5)

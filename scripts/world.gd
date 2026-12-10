@@ -64,6 +64,7 @@ func _ready() -> void:
 	bullets.ground_height = ground_height
 	add_child(bullets)
 	heli.guns.bullets = bullets
+	heli.cannon.bullets = bullets
 	var gun_controls := GunControls.new()
 	gun_controls.guns = heli.guns
 	gun_controls.controls = controls
@@ -93,6 +94,11 @@ func _ready() -> void:
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
+	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
+	if heli.missiles:
+		heli.missiles.ground_height = ground_height
+		heli.missiles.blast = battle.blast_at
+		heli.missiles.hit_test = battle.bullet_step
 	if heli.rockets:
 		heli.rockets.ground_height = ground_height
 		heli.rockets.blast = battle.blast_at
