@@ -24,6 +24,8 @@ var bullets: Bullets
 
 func _init(model: Node3D, def: AircraftDef = null) -> void:
 	var kind := def.door_gun if def else "m134"
+	if kind == "none":
+		return      # no door guns (the troop-carrying Gazelle hides its door-gun fit)
 	if kind == "m134":
 		DoorGunner.install(model)
 	for n in model.find_children("*", "DoorGunner", true, false):

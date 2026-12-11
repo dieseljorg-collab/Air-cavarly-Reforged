@@ -688,7 +688,27 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
 	_spawn_blast(at)
 
 
-func _spawn_blast(at: Vector3) -> void:
+## A cannon shell bursting (the Gazelle's 20 mm HEI): fragments hurt soldiers and vehicles close
+## by, a small flash and dust. No `blast` signal (no big bang for every shell); co-op: each game
+## flies every round itself, so the host does the damage and the others only show the flash.
+func small_blast(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
+	if not mirror:
+		if motor_pool:
+			motor_pool.blast(at, radius, damage * 0.5)
+		for s in soldiers:
+			if s.is_dead() or not s.on_ground():
+				continue
+			var d := s.pos.distance_to(at)
+			if d < radius * 2.5:
+				s.suppression = minf(1.0, s.suppression + 0.35 * (1.0 - d / (radius * 2.5)))
+			if d < radius:
+				var k := 1.0 - d / radius
+				s.on_shot_at(from, k > 0.3, damage * k)
+	if _blasts.size() < 40:
+		_spawn_blast(at, 0.22)
+
+
+func _spawn_blast(at: Vector3, size := 1.0) -> void:
 	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 1.0
@@ -703,8 +723,8 @@ func _spawn_blast(at: Vector3) -> void:
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	mi.global_position = at + Vector3(0, 0.8, 0)
-	_blasts.append([mi, 0.0])
+	mi.global_position = at + Vector3(0, 0.8 * size, 0)
+	_blasts.append([mi, 0.0, size])
 
 
 func _update_blasts(dt: float) -> void:
@@ -719,7 +739,8 @@ func _update_blasts(dt: float) -> void:
 			_blasts.remove_at(i)
 			continue
 		var m := mi.material_override as StandardMaterial3D
-		mi.scale = Vector3.ONE * (1.0 + t * 4.0)
+		var sz: float = bl[2] if bl.size() > 2 else 1.0
+		mi.scale = Vector3.ONE * (1.0 + t * 4.0) * sz
 		# fireball, then grey dust
 		var fire := clampf(1.0 - t / 0.25, 0.0, 1.0)
 		m.albedo_color = Color(0.45, 0.42, 0.38).lerp(Color(1.0, 0.7, 0.3), fire)

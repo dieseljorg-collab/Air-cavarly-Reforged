@@ -39,6 +39,7 @@ var _turbine: AudioStreamPlayer3D
 var _start: AudioStreamPlayer3D
 var _wind: AudioStreamPlayer
 var _guns := {}                     # "L"/"R" -> {loop, spin, was_firing, was_shooting}
+var _cannon: AudioStreamPlayer3D     # the Gazelle's 20 mm burst loop
 var _pool: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _delayed := []                  # [due_time, stream, position, volume_db, pitch]
@@ -90,6 +91,16 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 			g.pitch_node.add_child(loop)
 			g.pitch_node.add_child(spin)
 			_guns[side] = {"loop": loop, "spin": spin, "was_firing": false, "was_shooting": false}
+
+	# the pilot's fixed cannon (Gazelle) and its guided missiles
+	if heli.cannon and heli.cannon.fitted() and _streams.has(str(d.sounds.get("cannon_loop", ""))):
+		_cannon = _3d("Weapons", 22.0)
+		_cannon.stream = _looped(d.sounds["cannon_loop"])
+		_cannon.position = d.fixed_gun.get("muzzle", Vector3.ZERO)
+		heli.add_child(_cannon)
+	if heli.missiles:
+		heli.missiles.fired.connect(func(at: Vector3) -> void:
+			play_at(str(d.sounds.get("missile", "")), at, 0.0, _rng.randf_range(0.97, 1.03), false))
 
 	for i in VOICES:
 		var p := _3d("Battle", 14.0)
@@ -247,6 +258,12 @@ func _process(dt: float) -> void:
 	_remote_aircraft()
 	_aircraft(dt)
 	_door_guns()
+	if _cannon:
+		var on := heli.cannon.firing
+		if on and not _cannon.playing:
+			_cannon.play(_rng.randf() * 1.5)
+		elif not on and _cannon.playing:
+			_cannon.stop()
 	_play_due()
 	_warnings(dt)
 	_squad_losses()

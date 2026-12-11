@@ -1,0 +1,112 @@
+class_name FixedGun
+extends RefCounted
+## A gun fixed to the airframe and fired by the pilot, who aims it by pointing the nose (the
+## Gazelle's GIAT M621 20 mm on the right outrigger). Numbers come from AircraftDef.fixed_gun.
+##
+## The muzzle is the model's `muzzle_node` empty when it has one, else `muzzle` (model frame).
+## The flash node (exported visible) is hidden at rest and flickers while the gun fires.
+
+var def: AircraftDef
+var model: Node3D
+var bullets: Bullets
+var ammo := 0
+var rounds := 0
+var firing := false          # trigger held and rounds going out (for sound and the HUD)
+var shots := 0               # rounds fired since the start (tracer count, tests)
+var _cool := 0.0
+var _muzzle: Node3D
+var _flash: Node3D
+var _flash_t := 0.0
+var _flash_scale := Vector3.ONE
+var _rng := RandomNumberGenerator.new()
+
+
+func _init(m: Node3D, d: AircraftDef) -> void:
+	model = m
+	def = d
+	rounds = int(d.fixed_gun.get("rounds", 0))
+	ammo = rounds
+	if model:
+		_muzzle = model.find_child(str(d.fixed_gun.get("muzzle_node", "")), true, false) as Node3D
+		_flash = model.find_child(str(d.fixed_gun.get("flash_node", "")), true, false) as Node3D
+	if _flash:
+		_flash_scale = _flash.scale
+		_flash.visible = false
+
+
+func fitted() -> bool:
+	return rounds > 0
+
+
+func rearm() -> void:
+	ammo = rounds
+
+
+## The muzzle in world space, pointing where the rounds go (-Z forward).
+func muzzle_transform() -> Transform3D:
+	var heli_xf := model.global_transform if model else Transform3D.IDENTITY
+	var p: Vector3 = heli_xf * (def.fixed_gun.get("muzzle", Vector3.ZERO) as Vector3)
+	if _muzzle:
+		p = _muzzle.global_position
+	# the gun is harmonised with the aircraft's nose (a few mils down, set in the def)
+	var down: float = def.fixed_gun.get("depression_deg", 0.0)
+	var b := heli_xf.basis.orthonormalized() * Basis(Vector3.RIGHT, -deg_to_rad(down))
+	return Transform3D(b, p)
+
+
+## Muzzle velocity of the round (m/s).
+func velocity() -> float:
+	return float(def.fixed_gun.get("velocity", Ballistics.velocity(round_id())))
+
+
+func round_id() -> String:
+	return str(def.fixed_gun.get("round", "762x51"))
+
+
+func update(dt: float, trigger: bool, carrier_vel: Vector3) -> void:
+	_cool = maxf(_cool - dt, 0.0)
+	firing = trigger and ammo > 0
+	if firing:
+		var rate: float = def.fixed_gun.get("fire_rate", 10.0)
+		var spread: float = def.fixed_gun.get("spread", 0.003)
+		while _cool <= 0.0 and ammo > 0:
+			_cool += 1.0 / rate
+			ammo -= 1
+			shots += 1
+			var xf := muzzle_transform()
+			var dir := -xf.basis.z
+			dir = (dir + xf.basis.x * _rng.randfn(0.0, spread) + xf.basis.y * _rng.randfn(0.0, spread)).normalized()
+			if bullets:
+				bullets.fire(xf.origin, dir, carrier_vel, shots % 3 == 0, round_id(), velocity())
+	else:
+		_cool = maxf(_cool, 0.0)
+	# muzzle flash: random size and roll every frame while firing
+	if _flash:
+		_flash_t = 0.06 if firing else maxf(_flash_t - dt, 0.0)
+		_flash.visible = _flash_t > 0.0 and _rng.randf() > 0.2
+		if _flash.visible:
+			var s := _rng.randf_range(0.7, 1.25)
+			_flash.scale = _flash_scale * Vector3(s, s, _rng.randf_range(0.8, 1.4))
+
+
+## Where the rounds fired now would strike the ground (world), flying them through Ballistics
+## with the aircraft's velocity; INF if they don't come down within `max_t` seconds. The HUD's
+## gunsight pipper.
+func impact_point(carrier_vel: Vector3, ground_height: Callable, max_t := 3.0) -> Vector3:
+	var xf := muzzle_transform()
+	var p := xf.origin
+	var v := -xf.basis.z * velocity() + carrier_vel
+	var k := Ballistics.drag(round_id())
+	var dt := 1.0 / 30.0
+	var t := 0.0
+	while t < max_t:
+		var nv := Ballistics.step_velocity(v, k, dt)
+		var np := p + nv * dt
+		var g: float = ground_height.call(np) if ground_height.is_valid() else 0.0
+		if np.y <= g:
+			var f := (p.y - g) / maxf(p.y - np.y, 0.0001)
+			return p.lerp(np, clampf(f, 0.0, 1.0))
+		p = np
+		v = nv
+		t += dt
+	return Vector3.INF

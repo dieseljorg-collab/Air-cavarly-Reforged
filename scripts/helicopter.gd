@@ -79,7 +79,12 @@ var _keys_collective := 0.0
 var _assist_before_hover := true
 var _was_gunner := false
 var _main_blade_count := 4
+var _cannon_trigger := false
 var rockets: HeliRockets
+## The pilot's fixed gun (the Gazelle's 20 mm cannon); fitted() is false on the others.
+var cannon: FixedGun
+## Guided missiles (the Gazelle's HOT).
+var missiles: HeliMissiles
 
 
 func _ready() -> void:
@@ -102,12 +107,18 @@ func _ready() -> void:
 	rockets.name = "Rockets"
 	add_child(rockets)
 	rockets.setup(self, def)
+	cannon = FixedGun.new(model, def)
+	missiles = HeliMissiles.new()
+	missiles.name = "Missiles"
+	add_child(missiles)
+	missiles.setup(self, def)
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	for a in def.doors_open_at_start:
+		# a door with no button (the door-gun Gazelle's rear doors) stays locked open
 		if _door_target.has(a):
 			_door_target[a] = 1.0
-			anim.set_value(a, 1.0)
+		anim.set_value(a, 1.0)
 	_find_effects()
 	for n in def.main_blades + def.tail_blades:
 		var b := model.find_child(n, true, false) as Node3D
@@ -142,6 +153,11 @@ func attach_controls(c: TouchControls) -> void:
 	else:
 		controls.hidden_buttons.erase("fire_ext")
 	controls.rockets_left = rockets.left
+	controls.weapon_buttons.clear()
+	if cannon.fitted():
+		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo, "offset": Vector2(0.0, -2.3)}
+	if missiles.has_missiles():
+		controls.weapon_buttons["missile"] = {"label": "HOT", "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
 	# door buttons this aircraft has no door for (the Mi-8 has no cockpit doors, only the Hip a rear one)
 	for b in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
 		if DOORS.has(b):
@@ -280,6 +296,15 @@ func _on_action(id: String) -> void:
 			var why := rockets.fire_pair()
 			if why != "":
 				controls.show_message(why, 1.5)
+		"cannon":
+			if cannon.ammo <= 0:
+				controls.show_message("GUN EMPTY", 1.5)
+		"missile":
+			var why := missiles.fire()
+			if why != "":
+				controls.show_message(why, 1.5)
+			else:
+				controls.show_message("HOT AWAY: keep the cross on the target", 2.0)
 		_:
 			if DOORS.has(id):
 				var a: String = DOORS[id]
@@ -338,6 +363,8 @@ func _reset() -> void:
 	damage.reset()
 	guns.rearm()
 	rockets.rearm()
+	cannon.rearm()
+	missiles.rearm()
 	fm.engine_on = false
 	fm.rpm = 0.0
 	if controls:
@@ -349,7 +376,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_L: "lights", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -447,6 +474,13 @@ func _read_inputs(dt: float) -> void:
 			and (controls.rocket_trigger or Input.is_physical_key_pressed(KEY_X)):
 		rockets.fire_pair()
 	controls.rockets_left = rockets.left
+	# fixed gun: hold GUN (or F)
+	_cannon_trigger = cannon.fitted() and not controls.gunner_mode and not fm.crashed \
+			and (bool(controls.weapon_trigger.get("cannon", false)) or Input.is_physical_key_pressed(KEY_F))
+	if controls.weapon_buttons.has("cannon"):
+		controls.weapon_buttons["cannon"]["count"] = cannon.ammo
+	if controls.weapon_buttons.has("missile"):
+		controls.weapon_buttons["missile"]["count"] = missiles.left
 	if hover.engaged:
 		if hover.pilot_override(fm.cyclic, fm.pedals, controls.collective):
 			_hover_off("AUTO HOVER OFF: you have control")
@@ -505,14 +539,17 @@ func _animate(dt: float) -> void:
 
 	anim.apply()
 	if def.gun_needs_door:
-		for side in ["L", "R"]:
-			var a := "CabinDoor_%s_Open" % side
+		for i in 2:
+			var side: String = ["L", "R"][i]
+			var a: String = def.cabin_doors[i] if i < def.cabin_doors.size() else ""
 			if anim.has(a):
 				guns.set_stowed(side, anim.get_value(a) < 0.9)
 	if remote:
 		_remote_guns(dt)
 	else:
 		guns.update(dt, fm.vel)
+		if cannon.fitted():
+			cannon.update(dt, _cannon_trigger, fm.vel)
 
 	# rotor blur fades in as the rotor comes up to speed
 	if _blur_node:
@@ -637,6 +674,7 @@ func _update_hud() -> void:
 			"vs_fpm": fm.vertical_speed_fpm(), "hover": hover.engaged}
 	else:
 		controls.landing_aid = {}
+	_update_sights()
 	controls.hud_lines = PackedStringArray([
 		"ROTOR %3d%%   IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   WIND %s   %s" % [
 			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),
@@ -644,20 +682,42 @@ func _update_hud() -> void:
 	])
 
 
+## Gunsight pipper (where the cannon's rounds land now) and the HOT sight, on screen.
+func _update_sights() -> void:
+	controls.gunsight = Vector2.INF
+	controls.missile_sight = Vector2.INF
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or fm.crashed:
+		return
+	if cannon.fitted() and cannon.ammo > 0:
+		var p := cannon.impact_point(fm.vel, fm.ground_height)
+		if p == Vector3.INF:
+			var xf := cannon.muzzle_transform()
+			p = xf.origin - xf.basis.z * 1500.0      # no impact within range: the bore line
+		if not cam.is_position_behind(p):
+			controls.gunsight = cam.unproject_position(p)
+	if missiles.has_missiles() and (missiles.left > 0 or missiles.in_flight() > 0):
+		var s := missiles.sight()
+		var q: Vector3 = s[0] + (s[1] as Vector3) * 2000.0
+		if not cam.is_position_behind(q):
+			controls.missile_sight = cam.unproject_position(q)
+
+
 # --- troop drop (used by Battlefield) -------------------------------------------------------
 ## Open or close both cabin doors.
 func set_cabin_doors(open: bool) -> void:
 	if remote:
 		cabin_doors_requested.emit(open)
-	for a in ["CabinDoor_L_Open", "CabinDoor_R_Open"]:
-		_door_target[a] = 1.0 if open else 0.0
+	for a in def.cabin_doors:
+		if _door_target.has(a):       # locked-open doors (door-gun Gazelle) stay open
+			_door_target[a] = 1.0 if open else 0.0
 
 
 ## How far both cabin doors are open, 0..1 (the less open of the two).
 func cabin_doors_open() -> float:
 	var v := 1.0
-	for a in ["CabinDoor_L_Open", "CabinDoor_R_Open"]:
-		v = minf(v, anim.get_value(a) if anim.channels.has(a) else float(_door_target[a]))
+	for a in def.cabin_doors:
+		v = minf(v, anim.get_value(a) if anim.channels.has(a) else float(_door_target.get(a, 0.0)))
 	return v
 
 
