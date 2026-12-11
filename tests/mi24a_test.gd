@@ -101,5 +101,28 @@ func _run() -> void:
 			pilot = {"plate": z.plate_mm, "faces": z.plate_faces}
 	_check("pilot plated 25 mm on every face", pilot.get("plate", 0.0) >= 25.0 and (pilot.get("faces", []) as Array).size() == 6)
 	_check("12.7 mm API cannot beat the plate at 300 m", Ballistics.pen_at("127x108", 680.0) <= 25.0)
+
+	# retractable gear: the clip folds the main wheels up and back, the flight model lands on its belly
+	_check("gear is retractable", d.retractable_gear and h.anim.has("Gear_Retract"))
+	var leg := h.model.find_child("Mi24_GearMain_L", true, false) as Node3D
+	if leg:
+		var inv := h.model.global_transform.affine_inverse()
+		var w0 := inv * leg.global_transform * Vector3(0, -0.8, -0.35)
+		h.anim.set_value("Gear_Retract", 1.0)
+		h.anim.apply()
+		var w1 := inv * leg.global_transform * Vector3(0, -0.8, -0.35)
+		print("main wheel %s -> %s" % [w0, w1])
+		_check("main gear folds up and back", w1.y > w0.y + 0.3 and w1.z > w0.z + 0.3)
+		h.anim.set_value("Gear_Retract", 0.0)
+		h.anim.apply()
+	h.fm.gear_up = true
+	_check("gear up: the gear contacts sit 0.35 m higher", is_equal_approx(h.fm._contact_point(0).y, d.flight["contacts"][0][0].y + 0.35))
+	h.fm.gear_up = false
+
+	# instruments and cabin
+	for c in ["Gauge_Airspeed", "Gauge_Altimeter", "Gauge_VerticalSpeed", "Gauge_Heading", "Gauge_AttitudePitch", "Gauge_AttitudeRoll", "Gauge_Clock", "Gauge_RadarAlt"]:
+		_check("gauge clip %s" % c, h.anim.has(c))
+	_check("troop cabin interior", h.model.find_child("Mi24_Cabin_Interior", true, false) != null)
+	_check("ATGM sight available", h.missiles.has_missiles() and h.missiles.status() == "")
 	print("mi24a test: %s" % ("all passed" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)

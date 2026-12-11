@@ -94,6 +94,8 @@ var rope_anchors: Array[Vector3] = [Vector3(-1.45, 1.95, 0.0), Vector3(1.45, 1.9
 var hide_nodes: Array[String] = []
 ## Full-scale value of each gauge clip (the clip's frame 61). VSI, pitch and roll are centred
 ## clips: the value is +-this at the ends.
+## Retractable landing gear (the Mi-24): GEAR in the menu, clip Gear_Retract (0 down, 1 up).
+var retractable_gear := false
 var gauges := {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 
 # --- weapons ---------------------------------------------------------------------------------
@@ -500,6 +502,7 @@ func _mi24a() -> void:
 	chase_height = 6.0
 	chase_focus = 2.6
 	cockpit_hide = ["Mi24_Pilot"]
+	retractable_gear = true
 	aim_point = Vector3(0, 1.8, -1.5)
 	cabin_floor = 0.99
 	# eight troops, two back-to-back rows of four along the cabin
@@ -523,7 +526,7 @@ func _mi24a() -> void:
 		"yaw_limits": {"L": Vector2(-60.0, 60.0)}, "pitch_limits": Vector2(-40.0, 15.0),
 		"labels": {"L": "NOSE"}}
 	# four UB-32 pods of 57 mm S-5 under the stub wings
-	rocket_muzzles = [Vector3(-1.62, 1.74, 0.03), Vector3(1.62, 1.74, 0.03), Vector3(-2.5, 1.55, 0.02), Vector3(2.5, 1.55, 0.02)]
+	rocket_muzzles = [Vector3(-1.62, 1.52, 0.26), Vector3(1.62, 1.52, 0.26), Vector3(-2.42, 1.35, 0.25), Vector3(2.42, 1.35, 0.25)]
 	rockets_per_pod = 32
 	rocket_kind = "s5"
 	# 9M17M Falanga-M on the wingtip rails, upper pair first

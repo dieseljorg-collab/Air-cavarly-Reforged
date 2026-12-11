@@ -129,6 +129,17 @@ def mats():
         "helmet": L.material("Mi24_Helmet", (0.75, 0.75, 0.72), 0.5),
         "skin_face": L.material("Mi24_Face", (0.72, 0.55, 0.45), 0.7),
         "panel": L.material("Mi24_Panel", (0.08, 0.09, 0.09), 0.7),
+        "duct": L.material("Mi24_Duct", (0.32, 0.33, 0.31), 0.5, 0.4),
+        "needle": L.material("Mi24_Needle", (0.95, 0.95, 0.9), 0.4, emission=(0.35, 0.35, 0.33)),
+        "amber": L.material("Mi24_Amber", (0.9, 0.55, 0.1), 0.4, emission=(0.6, 0.35, 0.05)),
+        "lamp_r": L.material("Mi24_LampRed", (0.7, 0.08, 0.05), 0.4, emission=(0.5, 0.02, 0.0)),
+        "lamp_g": L.material("Mi24_LampGreen", (0.15, 0.6, 0.15), 0.4, emission=(0.05, 0.4, 0.05)),
+        "lamp_w": L.material("Mi24_LampWhite", (0.9, 0.9, 0.8), 0.4, emission=(0.5, 0.5, 0.45)),
+        "adi_sky": L.material("Mi24_AdiSky", (0.25, 0.45, 0.65), 0.5),
+        "adi_ground": L.material("Mi24_AdiGround", (0.35, 0.22, 0.12), 0.6),
+        "floor": L.material("Mi24_Floor", (0.16, 0.17, 0.16), 0.9),
+        "canvas": L.material("Mi24_Canvas", (0.33, 0.32, 0.22), 0.95),
+        "cushion": L.material("Mi24_Cushion", (0.22, 0.24, 0.17), 0.95),
         "flash": L.material("Mi24_Flash", (1.0, 0.75, 0.3), 0.5, emission=(1.0, 0.6, 0.2)),
         "light_red": L.material("Mi24_NavRed", (0.8, 0.05, 0.05), 0.3, emission=(1.0, 0.0, 0.0)),
         "light_green": L.material("Mi24_NavGreen", (0.05, 0.8, 0.1), 0.3, emission=(0.0, 1.0, 0.0)),
@@ -170,13 +181,25 @@ def build_deck(mats):
                           s_offset=side * INTAKE["s"], mat=mats["skin"])
         parts.append(nac)
         # intake: dark duct with the engine's bullet nose a little way in
-        c0 = D(INTAKE["x"] + 0.01, INTAKE["y"], side * INTAKE["s"])
-        c1 = D(INTAKE["x"] + 0.45, INTAKE["y"], side * INTAKE["s"])
-        duct = L.cylinder("Mi24_Intake_" + sfx, c0, c1, INTAKE["r"] - 0.012, segs=20, mat=mats["dark"])
+        # open duct: its wall faces inwards, the engine's face sits 0.7 m down it
+        ip = [D(INTAKE["x"] + 0.005 + 0.1 * k, INTAKE["y"], side * INTAKE["s"]) for k in range(8)]
+        duct = L.tube("Mi24_Intake_" + sfx, ip, INTAKE["r"] - 0.012, 24, mats["duct"], cap=False,
+                      radii=[INTAKE["r"] - 0.012 - 0.012 * k for k in range(8)])
+        duct.data.flip_normals()
+        face = L.cylinder("Mi24_IntakeFace_" + sfx, D(INTAKE["x"] + 0.70, INTAKE["y"], side * INTAKE["s"]),
+                          D(INTAKE["x"] + 0.72, INTAKE["y"], side * INTAKE["s"]), INTAKE["r"] - 0.09, segs=24, mat=mats["dark"])
+        blades = []
+        for k in range(14):
+            a = 2 * math.pi * k / 14
+            ca, sa = math.cos(a), math.sin(a)
+            blades.append(L.tube("Mi24_IntakeBlade_%s%d" % (sfx, k),
+                                 [D(INTAKE["x"] + 0.69, INTAKE["y"] + 0.07 * ca, side * INTAKE["s"] + 0.07 * sa),
+                                  D(INTAKE["x"] + 0.69, INTAKE["y"] + 0.20 * ca, side * INTAKE["s"] + 0.20 * sa)], 0.012, 4, mats["metal"]))
+        duct = L.join("Mi24_Intake_" + sfx, [duct, face] + blades)
         lip = L.tube("Mi24_IntakeLip_" + sfx, [D(INTAKE["x"] + 0.005 * k, INTAKE["y"], side * INTAKE["s"]) for k in range(2)],
                      INTAKE["r"] - 0.005, 24, mats["metal"], cap=False)
-        cone = L.cylinder("Mi24_IntakeCone_" + sfx, D(INTAKE["x"] + 0.12, INTAKE["y"], side * INTAKE["s"]),
-                          D(INTAKE["x"] + 0.40, INTAKE["y"], side * INTAKE["s"]), 0.03, 0.13, segs=16, mat=mats["metal"])
+        cone = L.cylinder("Mi24_IntakeCone_" + sfx, D(INTAKE["x"] + 0.38, INTAKE["y"], side * INTAKE["s"]),
+                          D(INTAKE["x"] + 0.69, INTAKE["y"], side * INTAKE["s"]), 0.03, 0.10, segs=16, mat=mats["metal"])
         # exhaust: short pipe turned out and down from the nacelle's tail (no IR screens on the A)
         p = [D(7.45, 1.48, side * 0.50), D(7.75, 1.45, side * 0.64), D(8.05, 1.38, side * 0.80)]
         ex = L.tube("Mi24_Exhaust_" + sfx, p, 0.20, 18, mats["skin"], cap=False, radii=[0.19, 0.2, 0.21])
@@ -362,6 +385,10 @@ VIEWS = {
     "nose_left": ((-7.0, 8.5, 2.6), (0, 3.6, 1.6), 0),
     "nose_right": ((6.5, 8.5, 2.4), (0, 3.6, 1.6), 0),
     "cockpit_close": ((-3.2, 6.2, 2.9), (0, 3.4, 1.7), 0),
+    "door_left": ((-5.5, 2.5, 2.4), (0, 0.4, 2.2), 0),
+    "pilot_view": ((0.28, 3.52, 2.45), (0.28, 6.0, 1.75), -16),
+    "gunner_view": ((-0.16, 4.78, 2.24), (-0.16, 7.0, 1.55), -16),
+    "cabin": ((0.0, -1.2, 2.0), (0.0, 2.2, 1.2), -16),
 }
 
 
@@ -375,11 +402,13 @@ def preview(path, view, engine="BLENDER_WORKBENCH", res=(1600, 900), hide=("REF_
     cam.location = loc
     d = Vector(at) - Vector(loc)
     cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
-    cam.data.type = 'ORTHO' if ortho else 'PERSP'
-    if ortho:
+    # third value: > 0 ortho scale, 0 a 45 mm lens, < 0 that lens in mm (wide views from the seats)
+    cam.data.type = 'ORTHO' if ortho > 0 else 'PERSP'
+    if ortho > 0:
         cam.data.ortho_scale = ortho
     else:
-        cam.data.lens = 45
+        cam.data.lens = -ortho if ortho < 0 else 45
+    cam.data.clip_start = 0.02
     cam.data.clip_end = 200
     sc.camera = cam
     sc.render.engine = engine
@@ -529,27 +558,47 @@ def _wheel(name, axle_d, radius, width, mats, segs=24):
     return [tyre, hub]
 
 
+MAIN_HINGE = (7.35, -0.30, 0.92)      # drawing x, y, |s|: top of the main oleo, in the sponson
+NOSE_HINGE = (2.40, -0.85)
+MAIN_STOWED = (7.98, -0.40, 0.98)    # drawing x, y, |s| of the main wheel when up: in the fairing
+GEAR_UP_NOSE = math.radians(-85)     # nose leg folds back, the wheels stay half out (as on the real one)
+
+
 def build_gear(mats):
+    """Retractable tricycle gear, drawn down. Each leg (with its wheels and struts) is one object
+    whose origin is its hinge; the Gear_Retract clip folds them back (0 down, 1 up)."""
     L.clear(["Mi24_Gear", "Mi24_GearFairing"])
-    parts = []
+    out = []
     mx, my, mr = L.MAIN_WHEEL
+    static = []
     for side in (1, -1):
         sfx = "R" if side > 0 else "L"
         s = side * L.TRACK
-        parts += _wheel("Mi24_Gear_Main" + sfx, (mx, my, s), mr, 0.30, mats)
-        # oleo leg from the sponson down to the axle, and the drag strut from the wing root
-        parts.append(L.tube("Mi24_Gear_Oleo" + sfx, [D(7.35, -0.30, side * 0.92), D(mx + 0.1, my + 0.10, s - side * 0.20)], 0.07, 12, mats["metal"]))
-        parts.append(L.tube("Mi24_Gear_Drag" + sfx, [D(6.70, 0.55, side * 0.92), D(mx, my + 0.05, s - side * 0.20)], 0.05, 10, mats["metal"]))
-        parts.append(L.tube("Mi24_Gear_Axle" + sfx, [D(mx, my, s - side * 0.22), D(mx, my, s)], 0.05, 10, mats["metal"]))
-        # sponson the leg folds back into
-        parts.append(L.uv_sphere("Mi24_GearFairing_" + sfx, D(7.75, -0.45, side * 0.78), 0.4, 18, 10, mats["skin"], scale=(0.55, 1.6, 0.55)))
+        hx, hy, hs = MAIN_HINGE
+        parts = _wheel("Mi24_GearMain" + sfx, (mx, my, s), mr, 0.30, mats)
+        parts.append(L.tube("Mi24_GearMain_Oleo" + sfx, [D(hx, hy, side * hs), D(mx + 0.1, my + 0.10, s - side * 0.20)], 0.07, 12, mats["metal"]))
+        parts.append(L.tube("Mi24_GearMain_Brace" + sfx, [D(hx - 0.35, hy - 0.05, side * hs), D(mx, my + 0.05, s - side * 0.20)], 0.045, 10, mats["metal"]))
+        parts.append(L.tube("Mi24_GearMain_Axle" + sfx, [D(mx, my, s - side * 0.22), D(mx, my, s)], 0.05, 10, mats["metal"]))
+        leg = L.join("Mi24_GearMain_" + sfx, parts)
+        L.set_origin(leg, D(hx, hy, side * hs))
+        out.append(leg)
+        # sponson fairing the leg folds back into
+        static.append(L.uv_sphere("Mi24_GearFairing_" + sfx, D(7.95, -0.40, side * 0.86), 0.44, 20, 10, mats["skin"], scale=(0.62, 1.75, 0.62)))
     nx, ny, nr = L.NOSE_WHEEL
+    hx, hy = NOSE_HINGE
+    parts = []
     for side in (1, -1):
-        parts += _wheel("Mi24_Gear_Nose" + ("R" if side > 0 else "L"), (nx, ny, side * 0.17), nr, 0.17, mats)
-    parts.append(L.tube("Mi24_Gear_NoseLeg", [D(2.40, -0.85, 0), D(2.48, -1.25, 0), D(nx, ny, 0)], 0.06, 12, mats["metal"]))
-    parts.append(L.tube("Mi24_Gear_NoseAxle", [D(nx, ny, -0.26), D(nx, ny, 0.26)], 0.04, 10, mats["metal"]))
-    parts.append(L.tube("Mi24_Gear_NoseDrag", [D(3.05, -0.86, 0), D(nx + 0.05, ny + 0.25, 0)], 0.035, 8, mats["metal"]))
-    return L.join("Mi24_Gear", parts)
+        parts += _wheel("Mi24_GearNoseW" + ("R" if side > 0 else "L"), (nx, ny, side * 0.17), nr, 0.17, mats)
+    parts.append(L.tube("Mi24_GearNose_Leg", [D(hx, hy, 0), D(hx + 0.08, -1.25, 0), D(nx, ny, 0)], 0.06, 12, mats["metal"]))
+    parts.append(L.tube("Mi24_GearNose_Axle", [D(nx, ny, -0.26), D(nx, ny, 0.26)], 0.04, 10, mats["metal"]))
+    parts.append(L.tube("Mi24_GearNose_Drag", [D(hx + 0.45, hy - 0.02, 0), D(nx + 0.05, ny + 0.25, 0)], 0.035, 8, mats["metal"]))
+    nose = L.join("Mi24_GearNose", parts)
+    L.set_origin(nose, D(hx, hy, 0))
+    out.append(nose)
+    # nose wheel well: a dark recess under the nose the leg folds into
+    static.append(L.box("Mi24_GearWell", D(2.85, -0.86, 0), (0.42, 0.85, 0.05), mats["dark"], rot=(L.PITCH, 0, 0)))
+    out.append(L.join("Mi24_GearFairing", static))
+    return out
 
 
 # --- rotors -----------------------------------------------------------------------------------------
@@ -620,7 +669,13 @@ def _skin_piece(name, solid, cutter, mats, thickness=0.03):
     L.boolean(g, cutter, 'INTERSECT')
     bm = bmesh.new()
     bm.from_mesh(g.data)
-    drop = [f for f in bm.faces if (bvh.find_nearest(f.calc_center_median())[3] or 1) > 0.003]
+    # a skin face has every corner on the skin; a cutter wall face has corners deep inside. (Face
+    # centres misjudge the boolean's long curved n-gons and punched holes in the doors.)
+    def near(co):
+        dist = bvh.find_nearest(co)[3]
+        return dist is not None and dist < 0.002
+    on = {v.index: near(v.co) for v in bm.verts}
+    drop = [f for f in bm.faces if not all(on[v.index] for v in f.verts)]
     bmesh.ops.delete(bm, geom=drop, context='FACES')
     bm.to_mesh(g.data)
     bm.free()
@@ -646,7 +701,13 @@ def _glass_piece(name, solid, cutter, mats):
     L.boolean(g, cutter, 'INTERSECT')
     bm = bmesh.new()
     bm.from_mesh(g.data)
-    drop = [f for f in bm.faces if (bvh.find_nearest(f.calc_center_median())[3] or 1) > 0.003]
+    # a skin face has every corner on the skin; a cutter wall face has corners deep inside. (Face
+    # centres misjudge the boolean's long curved n-gons and punched holes in the doors.)
+    def near(co):
+        dist = bvh.find_nearest(co)[3]
+        return dist is not None and dist < 0.002
+    on = {v.index: near(v.co) for v in bm.verts}
+    drop = [f for f in bm.faces if not all(on[v.index] for v in f.verts)]
     bmesh.ops.delete(bm, geom=drop, context='FACES')
     for v in bm.verts:
         loc, nrm, idx, dist = bvh.find_nearest(v.co)
@@ -677,9 +738,14 @@ def build_doors(mats):
     out = []
     for side in (1, -1):
         sfx = "R" if side > 0 else "L"
-        up = rounded([(d["x0"], d["split"] + 0.02), (d["x0"], d["top"]), (d["x1"], d["top"]), (d["x1"], d["split"] + 0.02)], 0.09)
-        lo = rounded([(d["x0"], d["bottom"]), (d["x0"], d["split"] - 0.02), (d["x1"], d["split"] - 0.02), (d["x1"], d["bottom"])], 0.09)
-        whole = rounded([(d["x0"], d["bottom"]), (d["x0"], d["top"]), (d["x1"], d["top"]), (d["x1"], d["bottom"])], 0.09)
+        # both halves share the opening's rounded outline and meet at the split with a hairline
+        # gap, so the closed door shows no slot into the cabin
+        n = 4
+        whole = rounded([(d["x0"], d["bottom"]), (d["x0"], d["top"]), (d["x1"], d["top"]), (d["x1"], d["bottom"])], 0.09, n)
+        gap = 0.004
+        c0, c1, c2, c3 = (whole[k * (n + 1):(k + 1) * (n + 1)] for k in range(4))
+        up = [(d["x0"], d["split"] + gap)] + c1 + c2 + [(d["x1"], d["split"] + gap)]
+        lo = [(d["x0"], d["split"] - gap), (d["x1"], d["split"] - gap)] + c3 + c0
         c_up, c_lo = _side_prism("TMP_up", up, side), _side_prism("TMP_lo", lo, side)
         upper = _skin_piece("Mi24_CabinDoor_Up_" + sfx, solid, c_up, mats)
         lower = _skin_piece("Mi24_CabinDoor_Low_" + sfx, solid, c_lo, mats)
@@ -823,38 +889,329 @@ def build_cockpit(mats):
     parts += _seat("Mi24_Pit_PilotSeat", PILOT_SEAT, mats)
     parts += _seat("Mi24_Pit_EngSeat", ENGINEER_SEAT, mats, back_h=0.45)
     # gunner: low panel in the nose, the gun sight and the gun's control handles
-    parts.append(L.box("Mi24_Pit_GunnerPanel", D(0.55, -0.16, 0), (0.80, 0.06, 0.28), mats["panel"], rot=(L.PITCH - math.radians(35), 0, 0)))
-    parts.append(L.box("Mi24_Pit_GunSight", D(0.66, -0.02, GUNNER_SEAT[2]), (0.09, 0.16, 0.09), mats["dark"], rot=(L.PITCH, 0, 0)))
-    parts.append(L.cylinder("Mi24_Pit_GunSightLens", D(0.57, 0.0, GUNNER_SEAT[2]), D(0.56, 0.0, GUNNER_SEAT[2]), 0.035, segs=12, mat=mats["glass"]))
+    parts.append(L.box("Mi24_Pit_GunSight", D(0.76, 0.17, GUNNER_SEAT[2]), (0.08, 0.10, 0.07), mats["dark"], rot=(L.PITCH, 0, 0)))
+    parts.append(L.cylinder("Mi24_Pit_GunSightLens", D(0.82, 0.19, GUNNER_SEAT[2]), D(0.81, 0.19, GUNNER_SEAT[2]), 0.035, segs=12, mat=mats["glass"]))
     parts.append(L.tube("Mi24_Pit_GunHandles", [D(0.84, -0.12, GUNNER_SEAT[2] - 0.2), D(0.84, -0.12, GUNNER_SEAT[2] + 0.2)], 0.022, 8, mats["metal"]))
     # pilot: instrument panel above and behind the gunner's head, cyclic, collective, pedals
     px, py, ps = PILOT_SEAT
     # pilot's panel low and to the right, so he looks over the gunner's head and out of the nose
-    parts.append(L.box("Mi24_Pit_PilotPanel", D(px - 0.78, py + 0.22, ps + 0.12), (0.56, 0.05, 0.24), mats["panel"], rot=(L.PITCH - math.radians(25), 0, 0)))
-    for i in range(5):
-        gx = ps - 0.10 + 0.1 * i
-        for gy in (0.17, 0.29):
-            parts.append(L.cylinder("Mi24_Pit_Dial%d_%d" % (i, int(gy * 100)), D(px - 0.81, py + gy, gx), D(px - 0.80, py + gy, gx), 0.035, segs=12, mat=mats["metal"]))
     parts.append(L.tube("Mi24_Pit_Cyclic", [D(px - 0.30, FLOOR_Y, ps), D(px - 0.33, py + 0.22, ps)], 0.018, 8, mats["dark"]))
     parts.append(L.tube("Mi24_Pit_Collective", [D(px - 0.05, py + 0.02, ps - 0.30), D(px - 0.35, py + 0.18, ps - 0.30)], 0.02, 8, mats["dark"]))
     for side in (1, -1):
         parts.append(L.box("Mi24_Pit_Pedal%d" % side, D(px - 0.72, FLOOR_Y + 0.12, ps + side * 0.12), (0.08, 0.04, 0.22), mats["metal"], rot=(L.PITCH - 0.6, 0, 0)))
     parts.append(L.box("Mi24_Pit_SideConsole", D(2.3, -0.20, 0.62), (0.18, 1.1, 0.12), mats["panel"], rot=(L.PITCH, 0, 0)))
     parts.append(L.box("Mi24_Pit_SideConsoleL", D(1.9, -0.25, -0.62), (0.18, 1.4, 0.12), mats["panel"], rot=(L.PITCH, 0, 0)))
+    static, moving = build_instruments(mats)
+    parts += static
     cockpit = L.join("Mi24_Pit", parts)
+    for ob in moving:
+        if ob.parent is None:
+            L.parent_keep(ob, cockpit)
     pilot = _crew("Mi24_Pilot", PILOT_SEAT, mats, hands_fwd=0.40, hands_y=0.20)
     gunner = _crew("DoorGunner_L", GUNNER_SEAT, mats, hands_fwd=0.38, hands_y=0.20)
     return [cockpit, pilot, gunner]
 
 
+# --- instruments: panels with working gauges (needles move in the game via Gauge_* clips) -------------
+# Each gauge needle is its own object under a pivot empty whose Z points out of the dial face, so a
+# clip only turns it about local Z. HeliAnimator drives the clips (helicopter.gd sets their values).
+GAUGE_CLIPS = []      # (object name, clip, [(frame, value)], euler index): built in build_clips
+
+
+def _dial_image(kind):
+    """256 px dial faces: 'arc' (300 deg scale), 'full' (360 deg), 'compass', 'clock', 'vsi'."""
+    import numpy as np
+    name = "Mi24_Dial_" + kind
+    img = bpy.data.images.get(name)
+    if img is not None:
+        return img
+    n = 256
+    yy, xx = np.mgrid[0:n, 0:n]
+    dx, dy = (xx + 0.5) / n * 2 - 1, (yy + 0.5) / n * 2 - 1
+    r = np.hypot(dx, dy)
+    th = np.degrees(np.arctan2(-dx, dy))            # degrees anticlockwise from straight up
+    col = np.zeros((n, n, 4), dtype=np.float32)
+    col[..., 3] = 1.0
+    col[..., :3] = 0.03
+    if kind in ("arc", "vsi"):
+        lo, hi, major, minor = (-150, 150, 30, 10) if kind == "arc" else (-170, 170, 34, 17)
+        on = (th >= lo) & (th <= hi)
+    else:
+        on = np.ones_like(th, dtype=bool)
+        major, minor = (30, 6) if kind == "clock" else (30, 10)
+    big = on & (r > 0.70) & (r < 0.92) & (np.abs((th + 720) % major - major / 2) > major / 2 - 2.2)
+    small = on & (r > 0.80) & (r < 0.92) & (np.abs((th + 720) % minor - minor / 2) > minor / 2 - 1.1)
+    col[big | small, :3] = 0.92
+    if kind == "compass":
+        # N mark: a red triangle at the top of the card, white letters' places as bars at E, S, W
+        tri = (dy > 0.45) & (dy < 0.66) & (np.abs(dx) < (0.66 - dy) * 0.55)
+        col[tri, :3] = (0.85, 0.15, 0.1)
+        for a in (90, 180, 270):
+            ca, sa = np.cos(np.radians(a)), np.sin(np.radians(a))
+            u, v = dx * ca + dy * sa, -dx * sa + dy * ca
+            col[(v > 0.48) & (v < 0.62) & (np.abs(u) < 0.04), :3] = 0.92
+    if kind == "arc":
+        col[(r > 0.93) & (r < 0.97) & (th > 90) & (th < 150), :3] = (0.8, 0.12, 0.1)    # red limit arc
+    col[r > 0.985, :3] = 0.0
+    img = bpy.data.images.new(name, n, n, alpha=False)
+    img.pixels.foreach_set(col.ravel())
+    img.pack()
+    return img
+
+
+def _dial_mat(kind):
+    return L.material("Mi24_DialMat_" + kind, (0.05, 0.05, 0.05), 0.5, image=_dial_image(kind))
+
+
+def _panel_frame(center, tilt_deg):
+    """World matrix for a panel facing aft (towards the crew), tilted back by tilt_deg."""
+    t = math.radians(tilt_deg)
+    zax = L.D_dir(math.cos(t), math.sin(t)).normalized()       # out of the panel, towards the crew
+    xax = Vector((1, 0, 0))                                      # the crew's right
+    yax = zax.cross(xax).normalized()
+    m = Matrix((xax, yax, zax)).transposed().to_4x4()
+    m.translation = center
+    return m
+
+
+def _disc_verts(r, segs, z=0.0):
+    return [Vector((r * math.cos(2 * math.pi * k / segs), r * math.sin(2 * math.pi * k / segs), z)) for k in range(segs)]
+
+
+def _face(name, M, u, v, r, mat, z=0.004, segs=28):
+    vs = [M @ (Vector((u, v, 0)) + p) for p in _disc_verts(r, segs, z)]
+    ob = L.mesh_object(name, vs, [tuple(range(segs))], mat, smooth=False)
+    uvl = ob.data.uv_layers.new(name="UVMap")
+    for li, loop in enumerate(ob.data.loops):
+        k = loop.vertex_index
+        a = 2 * math.pi * k / segs
+        uvl.data[li].uv = (0.5 + 0.5 * math.cos(a), 0.5 + 0.5 * math.sin(a))
+    return ob
+
+
+def _bezel(name, M, u, v, r, mats):
+    # a short ring standing proud of the panel round the glass
+    outer = [M @ (Vector((u, v, 0)) + p) for p in _disc_verts(r + 0.008, 24, 0.0)]
+    top = [M @ (Vector((u, v, 0)) + p) for p in _disc_verts(r + 0.008, 24, 0.012)]
+    inner = [M @ (Vector((u, v, 0)) + p) for p in _disc_verts(r, 24, 0.012)]
+    vs = outer + top + inner
+    faces = []
+    for k in range(24):
+        k1 = (k + 1) % 24
+        faces.append((k, k1, 24 + k1, 24 + k))
+        faces.append((24 + k, 24 + k1, 48 + k1, 48 + k))
+    return L.mesh_object(name, vs, faces, mats["metal"], smooth=False)
+
+
+def _needle(name, M, u, v, r, mats, angle_deg, clip=None, end_deg=None, length=0.82, width=0.006, mat=None):
+    """A needle on its own pivot; clip turns it from angle_deg (value 0) to end_deg (value 1)."""
+    piv = L.empty(name + "_Pivot", (0, 0, 0), size=0.02)
+    piv.matrix_world = M @ Matrix.Translation(Vector((u, v, 0.009)))
+    L_ = r * length
+    vs = [Vector((-width, -0.15 * L_, 0)), Vector((width, -0.15 * L_, 0)), Vector((width * 0.4, L_, 0)), Vector((-width * 0.4, L_, 0))]
+    hand = L.mesh_object(name + "_Hand", vs, [(0, 1, 2, 3)], mat or mats["needle"], smooth=False)
+    hand.parent = piv
+    hand.rotation_mode = 'XYZ'
+    hand.rotation_euler = (0, 0, math.radians(angle_deg))
+    if clip:
+        GAUGE_CLIPS.append((hand.name, clip, [(1, math.radians(angle_deg)), (61, math.radians(end_deg))], 2))
+    return [piv, hand]
+
+
+def _adi(name, M, u, v, r, mats):
+    """Attitude ball: sky above, earth below, a white horizon; pitch about X, roll about Z."""
+    piv = L.empty(name + "_Pivot", (0, 0, 0), size=0.02)
+    piv.matrix_world = M @ Matrix.Translation(Vector((u, v, -0.02)))
+    ball = L.uv_sphere(name + "_Ball", Vector((0, 0, 0)), r * 0.98, 32, 16, mats["adi_sky"])
+    me = ball.data
+    me.materials.append(mats["adi_ground"])
+    me.materials.append(mats["needle"])
+    for p in me.polygons:
+        cy = p.center.y
+        p.material_index = 2 if abs(cy) < r * 0.04 else (0 if cy > 0 else 1)
+    ball.parent = piv
+    ball.matrix_parent_inverse.identity()
+    ball.location = (0, 0, 0)
+    ball.rotation_mode = 'XYZ'
+    ball.rotation_euler = (0, 0, 0)
+    GAUGE_CLIPS.append((ball.name, "Gauge_AttitudePitch", [(1, math.radians(-30)), (61, math.radians(30))], 0))
+    GAUGE_CLIPS.append((ball.name, "Gauge_AttitudeRoll", [(1, math.radians(-60)), (61, math.radians(60))], 2))
+    # fixed aircraft symbol in front of the ball
+    sym = [M @ Vector((u + a, v + b, 0.012)) for a, b in ((-0.75 * r, 0.006), (-0.2 * r, 0.006), (-0.2 * r, -0.006), (-0.75 * r, -0.006),
+                                                           (0.2 * r, 0.006), (0.75 * r, 0.006), (0.75 * r, -0.006), (0.2 * r, -0.006))]
+    wing = L.mesh_object(name + "_Symbol", sym, [(0, 1, 2, 3), (4, 5, 6, 7)], mats["amber"], smooth=False)
+    return [piv, ball, wing]
+
+
+def _panel(prefix, M, w, h, gauges, mats, lights=8):
+    """Panel slab with gauges. gauges: [(kind, u, v, r, clip or None, a0, a1)]. Returns
+    (static meshes to join, moving objects)."""
+    static, moving = [], []
+    slab = [M @ Vector(p) for p in ((-w / 2, -h / 2, -0.03), (w / 2, -h / 2, -0.03), (w / 2, h / 2, -0.03), (-w / 2, h / 2, -0.03),
+                                       (-w / 2, -h / 2, 0.0), (w / 2, -h / 2, 0.0), (w / 2, h / 2, 0.0), (-w / 2, h / 2, 0.0))]
+    static.append(L.mesh_object(prefix + "_Slab", slab, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)],
+                                mats["panel"], smooth=False))
+    # glare shield: a hood over the top edge, towards the crew
+    hood = [M @ Vector(p) for p in ((-w / 2 - 0.02, h / 2, 0.0), (w / 2 + 0.02, h / 2, 0.0), (w / 2 + 0.02, h / 2 + 0.01, 0.13),
+                                       (-w / 2 - 0.02, h / 2 + 0.01, 0.13), (-w / 2 - 0.02, h / 2 + 0.035, 0.0), (w / 2 + 0.02, h / 2 + 0.035, 0.0),
+                                       (w / 2 + 0.02, h / 2 + 0.035, 0.13), (-w / 2 - 0.02, h / 2 + 0.035, 0.13))]
+    static.append(L.mesh_object(prefix + "_Hood", hood, [(0, 1, 2, 3), (4, 7, 6, 5), (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2)],
+                                mats["panel"], smooth=False))
+    for i, g in enumerate(gauges):
+        kind, u, v, r, clip, a0, a1 = g
+        tag = "%s_G%d" % (prefix, i)
+        static.append(_bezel(tag + "_Bezel", M, u, v, r, mats))
+        if kind == "adi":
+            moving += _adi(tag, M, u, v, r, mats)
+            continue
+        if kind == "compass":
+            # the card turns; a fixed lubber line on the bezel
+            piv = L.empty(tag + "_Pivot", (0, 0, 0), size=0.02)
+            piv.matrix_world = M @ Matrix.Translation(Vector((u, v, 0.004)))
+            card = _face(tag + "_Card", Matrix.Identity(4), 0, 0, r, _dial_mat("compass"), z=0.0)
+            card.parent = piv
+            card.rotation_mode = 'XYZ'
+            GAUGE_CLIPS.append((card.name, clip, [(1, 0.0), (61, 2 * math.pi)], 2))
+            moving += [piv, card]
+            moving += _needle(tag + "_Lubber", M, u, v, r, mats, 0.0, length=0.95, width=0.003, mat=mats["amber"])
+            continue
+        static.append(_face(tag + "_Face", M, u, v, r, _dial_mat(kind)))
+        if kind == "clock":
+            moving += _needle(tag + "_Min", M, u, v, r, mats, 0.0, clip, -360.0)
+            moving += _needle(tag + "_Hour", M, u, v, r, mats, 0.0, clip, -30.0, length=0.55, width=0.008)
+        else:
+            moving += _needle(tag + "_N", M, u, v, r, mats, a0, clip, a1)
+    # caution light strip along the bottom edge
+    for k in range(lights):
+        u = -w / 2 + 0.04 + k * (w - 0.08) / max(lights - 1, 1)
+        m = mats["lamp_r"] if k % 4 == 0 else (mats["lamp_g"] if k % 3 == 0 else mats["amber"])
+        c = M @ Vector((u, -h / 2 + 0.025, 0.006))
+        b = L.box(prefix + "_Lamp%d" % k, c, (0.022, 0.012, 0.014), m)
+        b.rotation_euler = M.to_euler()
+        static.append(b)
+    return static, moving
+
+
+ARC = ("arc", -150 + 300, -150)          # (kind, angle at 0, angle at 1): value 0 at 7 o'clock, clockwise
+
+
+def build_instruments(mats):
+    """Pilot's and gunner's instrument panels. Returns (static meshes, moving objects)."""
+    GAUGE_CLIPS.clear()
+    px, py, ps = PILOT_SEAT
+    Mp = _panel_frame(D(px - 0.70, py + 0.36, ps), 22.0)
+    p_g = [
+        ("adi", 0.0, 0.045, 0.058, None, 0, 0),
+        ("arc", -0.135, 0.045, 0.046, "Gauge_Airspeed", 150, -150),
+        ("full", 0.135, 0.045, 0.046, "Gauge_Altimeter", 0, -360),
+        ("vsi", 0.245, 0.045, 0.040, "Gauge_VerticalSpeed", 260, -80),
+        ("compass", 0.0, -0.085, 0.050, "Gauge_Heading", 0, 0),
+        ("arc", -0.135, -0.085, 0.040, "Gauge_RadarAlt", 150, -150),
+        ("clock", 0.245, -0.085, 0.034, "Gauge_Clock", 0, 0),
+        ("arc", -0.245, 0.045, 0.036, None, 40, 0),        # engine rpm (static)
+        ("arc", -0.245, -0.085, 0.036, None, -20, 0),      # gas temperature
+        ("arc", 0.135, -0.085, 0.034, None, 75, 0),        # rotor rpm
+    ]
+    s1, m1 = _panel("Mi24_Pit_PPanel", Mp, 0.60, 0.25, p_g, mats)
+    gx, gy, gs = GUNNER_SEAT
+    Mg = _panel_frame(D(gx - 0.62, gy + 0.30, gs), 28.0)
+    g_g = [
+        ("adi", 0.0, 0.03, 0.040, None, 0, 0),
+        ("arc", -0.10, 0.03, 0.036, "Gauge_Airspeed", 150, -150),
+        ("full", 0.10, 0.03, 0.036, "Gauge_Altimeter", 0, -360),
+        ("clock", -0.10, -0.055, 0.028, "Gauge_Clock", 0, 0),
+        ("arc", 0.10, -0.055, 0.030, None, 10, 0),         # weapons bus voltage
+    ]
+    s2, m2 = _panel("Mi24_Pit_GPanel", Mg, 0.32, 0.18, g_g, mats, lights=5)
+    # gunner's Falanga guidance sight (periscopic, to his right) and its control box with the thumb stick
+    sight = [L.box("Mi24_Pit_AtgmSight", D(gx - 0.40, gy + 0.50, gs + 0.26), (0.13, 0.26, 0.18), mats["panel"], rot=(L.PITCH, 0, 0), bevel=0.01),
+             L.cylinder("Mi24_Pit_AtgmEyecup", D(gx - 0.27, gy + 0.56, gs + 0.26), D(gx - 0.22, gy + 0.565, gs + 0.26), 0.035, 0.045, segs=14, mat=mats["seat"], cap=False),
+             L.box("Mi24_Pit_AtgmBox", D(gx - 0.05, gy + 0.25, gs + 0.36), (0.16, 0.26, 0.10), mats["panel"], rot=(L.PITCH, 0, 0)),
+             L.tube("Mi24_Pit_AtgmStick", [D(gx - 0.08, gy + 0.30, gs + 0.36), D(gx - 0.10, gy + 0.40, gs + 0.36)], 0.016, 8, mats["dark"])]
+    # switch rows on the side consoles
+    sw = []
+    for (cx, cs, n) in ((2.3, 0.62, 9), (1.9, -0.62, 11)):
+        for k in range(n):
+            x = cx - 0.45 + k * 0.1
+            sw.append(L.tube("Mi24_Pit_Sw%d_%d" % (int(cx * 10), k), [D(x, -0.14, cs), D(x - 0.01, -0.10, cs)], 0.006, 5, mats["metal"]))
+            sw.append(L.box("Mi24_Pit_SwLamp%d_%d" % (int(cx * 10), k), D(x + 0.04, -0.135, cs), (0.02, 0.012, 0.01),
+                            mats["amber"] if k % 2 else mats["lamp_g"]))
+    return s1 + s2 + sight + sw, m1 + m2
+
+
+# --- troop cabin ----------------------------------------------------------------------------------
+CABIN_X = (4.00, 7.30)
+# troop seats as the game places them (AircraftDef._mi24a seats, Godot frame)
+CABIN_SEATS_GODOT = [(-0.3, 0.99, -1.58), (0.3, 0.99, -1.58), (-0.3, 0.97, -1.18), (0.3, 0.97, -1.18),
+                     (-0.3, 0.94, -0.78), (0.3, 0.94, -0.78), (-0.3, 0.92, -0.38), (0.3, 0.92, -0.38)]
+
+
+def build_cabin(mats):
+    """Troop compartment: floor, back-to-back benches for eight, frames, ceiling, rear bulkhead,
+    handrails and lights."""
+    L.clear(["Mi24_Cabin_"])
+    parts = []
+    x0, x1 = CABIN_X
+    seats = [L.model_to_drawing(Vector((gx, -gz, gy))) for gx, gy, gz in CABIN_SEATS_GODOT]
+    fy = sum(y for _, y, _ in seats) / len(seats)          # floor height the game stands troops on
+    # floor with rubber treads
+    xs = [x0 + (x1 - x0) * i / 24 for i in range(25)]
+    edge = [(x, hull_loft.half_width(x, fy) - 0.03) for x in xs]
+    vs = [D(x, fy, w) for x, w in edge] + [D(x, fy, -w) for x, w in reversed(edge)]
+    parts.append(L.mesh_object("Mi24_Cabin_Floor", vs, [tuple(range(len(vs)))], mats["floor"], smooth=False))
+    for k in range(int((x1 - x0) / 0.22)):
+        x = x0 + 0.1 + k * 0.22
+        parts.append(L.box("Mi24_Cabin_Tread%d" % k, D(x, fy + 0.008, 0), (2 * (hull_loft.half_width(x, fy) - 0.12), 0.05, 0.012),
+                           mats["seat"], rot=(L.PITCH, 0, 0)))
+    # benches: a centre backrest, seat pans either side, tube legs
+    sx0 = min(x for x, _, _ in seats) - 0.25
+    sx1 = max(x for x, _, _ in seats) + 0.25
+    seat_h = 0.43
+    parts.append(L.box("Mi24_Cabin_Backrest", D((sx0 + sx1) / 2, fy + 0.72, 0), (0.05, sx1 - sx0, 0.55), mats["canvas"], rot=(L.PITCH, 0, 0), bevel=0.01))
+    parts.append(L.box("Mi24_Cabin_Spine", D((sx0 + sx1) / 2, fy + 0.22, 0), (0.06, sx1 - sx0, 0.44), mats["interior"], rot=(L.PITCH, 0, 0)))
+    for side in (1, -1):
+        parts.append(L.box("Mi24_Cabin_Pan%d" % side, D((sx0 + sx1) / 2, fy + seat_h, side * 0.27), (0.38, sx1 - sx0, 0.05), mats["canvas"],
+                           rot=(L.PITCH, 0, 0), bevel=0.01))
+        for k, (x, _, _) in enumerate(seats[::2]):
+            parts.append(L.tube("Mi24_Cabin_Leg%d_%d" % (side, k), [D(x, fy, side * 0.42), D(x, fy + seat_h - 0.03, side * 0.42)], 0.015, 6, mats["metal"]))
+        for k, (x, _, _) in enumerate(seats[::2]):
+            # one cushion and one back pad per place, so the bench reads as eight seats
+            parts.append(L.box("Mi24_Cabin_Cushion%d_%d" % (side, k), D(x, fy + seat_h + 0.04, side * 0.27), (0.34, 0.34, 0.05), mats["cushion"],
+                               rot=(L.PITCH, 0, 0), bevel=0.015))
+            parts.append(L.box("Mi24_Cabin_Pad%d_%d" % (side, k), D(x, fy + 0.78, side * 0.05), (0.04, 0.34, 0.36), mats["cushion"],
+                               rot=(L.PITCH, 0, 0), bevel=0.012))
+    # frames round the walls and a flat ceiling
+    ceil = 0.86
+    for k in range(8):
+        x = x0 + 0.15 + k * (x1 - x0 - 0.3) / 7
+        ring = [(y, sv) for (y, sv) in hull_loft.ring(x, 32) if fy < y < ceil]
+        for side in (1, -1):
+            pts = sorted([(y, sv) for (y, sv) in ring if sv > 0.05], key=lambda t: t[0])
+            if len(pts) >= 2:
+                parts.append(L.tube("Mi24_Cabin_Frame%d_%d" % (k, side), [D(x, y, side * (w - 0.04)) for y, w in pts], 0.025, 5, mats["interior"]))
+    cw = hull_loft.half_width((x0 + x1) / 2, ceil) - 0.04
+    parts.append(L.box("Mi24_Cabin_Ceiling", D((x0 + x1) / 2, ceil, 0), (2 * cw, x1 - x0, 0.03), mats["interior"], rot=(L.PITCH, 0, 0)))
+    for side in (1, -1):
+        parts.append(L.tube("Mi24_Cabin_Rail%d" % side, [D(x0 + 0.2, ceil - 0.08, side * 0.35), D(x1 - 0.2, ceil - 0.08, side * 0.35)], 0.014, 6, mats["metal"]))
+    for k, x in enumerate((x0 + 0.9, x1 - 0.9)):
+        parts.append(L.box("Mi24_Cabin_Light%d" % k, D(x, ceil - 0.02, 0), (0.18, 0.10, 0.03), mats["lamp_w"], rot=(L.PITCH, 0, 0)))
+    # rear bulkhead with a first-aid box and an extinguisher
+    ring = hull_loft.ring(x1, 24)
+    vs = [D(x1, y * 0.97, sv * 0.95) for (y, sv) in ring]
+    parts.append(L.mesh_object("Mi24_Cabin_RearWall", vs, [tuple(range(len(vs)))], mats["interior"], smooth=False))
+    parts.append(L.box("Mi24_Cabin_FirstAid", D(x1 - 0.06, 0.35, 0.45), (0.25, 0.08, 0.18), mats["helmet"], rot=(L.PITCH, 0, 0)))
+    parts.append(L.cylinder("Mi24_Cabin_Ext", D(x1 - 0.1, fy + 0.15, -0.55), D(x1 - 0.1, fy + 0.62, -0.55), 0.06, segs=12, mat=mats["red"]))
+    return L.join("Mi24_Cabin_Interior", parts)
+
+
 # --- nose gun: A-12.7 on the NUV-1 flexible mount ------------------------------------------------------
-GUN_PIVOT = (0.06, -0.40, 0.0)
+GUN_PIVOT = (0.22, -0.80, 0.0)    # NUV-1 ball under the chin, as on the real Mi-24A
 
 
 def build_nose_gun(mats):
     """Hierarchy the game's DoorGunner reads: DoorGun_Mount_L > DoorGun_Yaw_L (turns about Z) >
     DoorGun_Pitch_L (tilts about X) > gun meshes and DoorGun_Flash_L. Barrel along +Y."""
-    L.clear(["DoorGun_"])
+    L.clear(["DoorGun_", "Mi24_GunBlister"])
     p = D(*GUN_PIVOT)
     mount = L.empty("DoorGun_Mount_L", p, size=0.15)
     yaw = L.empty("DoorGun_Yaw_L", (0, 0, 0), mount, size=0.12)
@@ -862,6 +1219,8 @@ def build_nose_gun(mats):
     for k, v in (("yaw_min_deg", -60.0), ("yaw_max_deg", 60.0), ("pitch_min_deg", -40.0), ("pitch_max_deg", 15.0)):
         yaw[k] = v
     o = Vector((0, 0, 0))
+    # the fixed blister the ball turns in, part of the airframe
+    blister = L.uv_sphere("Mi24_GunBlister", p + Vector((0, -0.05, 0.02)), 0.20, 20, 10, mats["skin"], scale=(1.0, 1.35, 0.75))
     gparts = [L.uv_sphere("DoorGun_Ball", o, 0.15, 18, 10, mats["skin"]),
               L.box("DoorGun_Receiver", o + Vector((0, -0.18, 0.0)), (0.10, 0.55, 0.13), mats["dark"]),
               L.cylinder("DoorGun_Jacket", o + Vector((0, 0.05, 0.0)), o + Vector((0, 0.42, 0.0)), 0.038, segs=12, mat=mats["dark"]),
@@ -872,7 +1231,7 @@ def build_nose_gun(mats):
     gun.parent = pitch
     flash = L.cylinder("DoorGun_Flash_L", o + Vector((0, 1.12, 0)), o + Vector((0, 1.45, 0)), 0.07, 0.01, segs=10, mat=mats["flash"])
     flash.parent = pitch
-    return [mount, yaw, pitch, gun, flash]
+    return [mount, yaw, pitch, gun, flash, blister]
 
 
 # --- small details ------------------------------------------------------------------------------------
@@ -954,14 +1313,20 @@ def skin_image():
     # red star with a white edge on the tail boom (both sides share the UVs)
     cx, cy, R = 11.6, 1.22, 0.30
     X, Y = np.meshgrid(x, y)
-    ang = np.arctan2(X - cx, (Y - cy) * 1.0)
+    # angle from straight up, so one point stands upright
+    ang = np.arctan2(X - cx, Y - cy)
     rad = np.hypot(X - cx, Y - cy)
-    k = (ang + np.pi) / (2 * np.pi / 5)
-    frac = np.abs(k - np.round(k))
-    # radius of a 5-point star outline at this angle (outer R, inner 0.382 R)
-    r_star = R * (0.382 + (1 - 0.382) * (1 - frac * 2) ** 2.2)
-    col[(rad < r_star + 0.035)] = (0.9, 0.9, 0.88)
-    col[(rad < r_star)] = (0.65, 0.05, 0.04)
+    sector = 2 * np.pi / 5
+    a = np.mod(ang, sector)
+    t = np.minimum(a, sector - a)              # angle from the nearest point
+    beta = sector / 2
+
+    def star_r(Ro):
+        # the edge from a point (Ro, 0) to the notch (0.382 Ro, beta), in polar form
+        ri = 0.382 * Ro
+        return Ro * ri * np.sin(beta) / (ri * np.sin(beta - t) + Ro * np.sin(t))
+    col[rad < star_r(R + 0.05)] = (0.9, 0.9, 0.88)
+    col[rad < star_r(R)] = (0.65, 0.05, 0.04)
     rgba = np.ones((h, w, 4), dtype=np.float32)
     rgba[:, :, :3] = col
     img = bpy.data.images.new("Mi24_SkinTex", w, h, alpha=False)
@@ -1066,6 +1431,22 @@ def build_clips():
         _clip(lo, "CabinDoor_%s_Open" % sfx, [(1, 0.0), (61, side * math.radians(95))], index=1, interp='BEZIER')
     door = bpy.data.objects["Mi24_CockpitDoor_L"]
     _clip(door, "CockpitDoor_L_Open", [(1, 0.0), (61, math.radians(-95))], index=2, interp='BEZIER')
+    # landing gear: 0 down and locked, 1 up. Legs turn about the lateral (model X) axis.
+    _clip(bpy.data.objects["Mi24_GearNose"], "Gear_Retract", [(1, 0.0), (61, GEAR_UP_NOSE)], index=0, interp='BEZIER')
+    # main legs swing up, back and in, so the wheels end in the sponson fairings beside the cabin
+    mx, my, mr = L.MAIN_WHEEL
+    for sfx, side in (("L", -1), ("R", 1)):
+        ob = bpy.data.objects["Mi24_GearMain_" + sfx]
+        hinge = D(MAIN_HINGE[0], MAIN_HINGE[1], side * MAIN_HINGE[2])
+        v = D(mx, my, side * L.TRACK) - hinge
+        t = D(*MAIN_STOWED[:2], side * MAIN_STOWED[2]) - hinge
+        t = t.normalized() * v.length
+        q = v.rotation_difference(t)
+        ob.rotation_mode = 'QUATERNION'
+        ob.rotation_quaternion = (1, 0, 0, 0)
+        _clip(ob, "Gear_Retract", [(1, (1.0, 0.0, 0.0, 0.0)), (61, tuple(q))], path="rotation_quaternion", interp='BEZIER')
+    for name, clip, keys, idx in GAUGE_CLIPS:
+        _clip(bpy.data.objects[name], clip, keys, index=idx)
     sc.frame_set(1)
 
 
@@ -1086,6 +1467,7 @@ def build_all(refs=True):
     build_gear(m)
     build_rotors(m)
     build_cockpit(m)
+    build_cabin(m)
     build_nose_gun(m)
     build_details(m)
     build_paint(m)

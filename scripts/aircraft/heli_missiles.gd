@@ -118,6 +118,14 @@ func in_flight() -> int:
 	return _missiles.size()
 
 
+## The newest missile in the air, for the sight: "" when none.
+func status() -> String:
+	if _missiles.is_empty():
+		return ""
+	var m: Dictionary = _missiles[_missiles.size() - 1]
+	return "MSL %4.1f S  %s" % [float(m.t), "GUIDED" if m.wire else "LOST"]
+
+
 ## The sight line: from the aircraft's nose straight ahead (world).
 func sight() -> Array:
 	var xf := heli.global_transform
