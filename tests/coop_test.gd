@@ -3,6 +3,8 @@ extends SceneTree
 ## client, talking over ENet on localhost. Run both (tools/coop_test.sh does):
 ##   godot --headless --path . --script res://tests/coop_test.gd -- host
 ##   godot --headless --path . --script res://tests/coop_test.gd -- client
+## Add "relay" after the role to play through the internet relay (AA_RELAY_URL, e.g. a local
+## relay/node_server.js) with a game code instead of ENet; tools/coop_test.sh relay does.
 ## Host flies the Black Hawk, client the Huey. Checks:
 ##  1. The client joins the lobby, the host starts, both load the valley.
 ##  2. Each sees the other's helicopter, where the other one put it.
@@ -20,6 +22,8 @@ const CLIENT_LZ := Vector3(-260, 0, 190)     # the client lands here to drop its
 const PORT_WAIT := 20.0
 
 var role := "host"
+var relay := false
+const CODE_FILE := "/tmp/aa_coop_code.txt"
 var fails := 0
 var world: Node3D
 var heli: Helicopter
@@ -33,6 +37,7 @@ var _says := 0                               # client: squad messages from the h
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	role = args[0] if not args.is_empty() else "host"
+	relay = args.has("relay")
 	_main.call_deferred()
 
 
@@ -66,7 +71,12 @@ func _main() -> void:
 	physics_frame.connect(_hold_aircraft)
 	if role == "host":
 		GameSettings.set_aircraft("uh60")
-		fails += _check("host opens the game", net.host("uh60") == "")
+		fails += _check("host opens the game", net.host("uh60", relay) == "")
+		if relay:
+			fails += _check("relay gives a game code", await _until(func() -> bool: return net.game_code().length() == 6, PORT_WAIT))
+			var f := FileAccess.open(CODE_FILE, FileAccess.WRITE)
+			f.store_string(net.game_code())
+			f.close()
 		fails += _check("client joins the lobby", await _until(func() -> bool: return net.players.size() == 2, PORT_WAIT))
 		await _wait(0.5)
 		net.start_game()
@@ -75,7 +85,17 @@ func _main() -> void:
 	else:
 		GameSettings.set_aircraft("uh1b")
 		await _wait(1.0)
-		fails += _check("client connects", net.join("127.0.0.1", "uh1b") == "")
+		if relay:
+			await _until(func() -> bool: return FileAccess.file_exists(CODE_FILE), PORT_WAIT)
+			var c := FileAccess.get_file_as_string(CODE_FILE)
+			DirAccess.remove_absolute(CODE_FILE)
+			fails += _check("wrong code is refused", net.join_code("000000" if c != "000000" else "111111", "uh1b") == "")
+			await _until(func() -> bool: return not net.active, PORT_WAIT)
+			print("[client] refusal: ", net.notice)
+			fails += _check("refusal says why", net.notice.contains("No game with that code"))
+			fails += _check("client connects with the code", net.join_code(c, "uh1b") == "")
+		else:
+			fails += _check("client connects", net.join("127.0.0.1", "uh1b") == "")
 		fails += _check("client is in the lobby (2 players)", await _until(func() -> bool: return net.players.size() == 2, PORT_WAIT))
 		fails += _check("host starts the game", await _until(func() -> bool: return net.in_game, PORT_WAIT))
 		_load_world()
