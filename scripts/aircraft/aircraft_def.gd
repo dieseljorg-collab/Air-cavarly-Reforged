@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "mi8", "gazelle", "gazelle_dg"]
+const ORDER := ["uh60", "uh1b", "mi8", "gazelle", "gazelle_dg", "mi24a"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -94,6 +94,8 @@ var rope_anchors: Array[Vector3] = [Vector3(-1.45, 1.95, 0.0), Vector3(1.45, 1.9
 var hide_nodes: Array[String] = []
 ## Full-scale value of each gauge clip (the clip's frame 61). VSI, pitch and roll are centred
 ## clips: the value is +-this at the ends.
+## Retractable landing gear (the Mi-24): GEAR in the menu, clip Gear_Retract (0 down, 1 up).
+var retractable_gear := false
 var gauges := {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 
 # --- weapons ---------------------------------------------------------------------------------
@@ -151,6 +153,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 		"gazelle_dg":
 			d._gazelle()
 			d._gazelle_door_guns()
+		"mi24a":
+			d._mi24a()
 	return d
 
 
@@ -446,3 +450,103 @@ func _gazelle_door_guns() -> void:
 		"round": "762x51", "velocity": 840.0,
 		"yaw_limits": {"R": Vector2(-20.0, 25.0), "L": Vector2(-25.0, 20.0)}, "pitch_limits": Vector2(-45.0, 15.0)}
 	sounds["gun_loop"] = "m60_burst_loop"
+
+
+## Mi-24A Hind-A (early "greenhouse" cockpit): gunner in the nose with the A-12.7 on its NUV-1
+## flexible mount, the pilot behind and above him, a flight engineer, eight troops in the cabin.
+## Model: tools/mi24/ (built in Blender from the AiV 3/96 Mi-24V sheet aft of the cockpit and
+## museum photos of the A's greenhouse). It sits nose-up 4.4 deg on its wheels like the real one.
+func _mi24a() -> void:
+	id = "mi24a"
+	display_name = "MI-24A HIND"
+	# two engine bays and the gearbox share two bottles, the first fired automatically (as the Mi-8)
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	fire_auto_first = true
+	model_path = "res://models/mi24a.glb"
+	damage_path = "res://data/damage/mi24a.json"
+	rotor_cycles_per_second = 240.0 / 60.0         # clip = 1 turn; 240 rpm
+	main_blades = ["Mi24_MainRotor"]
+	tail_blades = ["Mi24_TailRotor"]
+	doors = {
+		"door_cockpit_l": "CockpitDoor_L_Open",
+		"door_cabin_l": "CabinDoor_L_Open",
+		"door_cabin_r": "CabinDoor_R_Open",
+	}
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Mi-24A: a heavy, fast "flying tank" (~11 t, 2 x TV3-117, 17.3 m five-blade rotor). Quick in
+		# a straight line (~170 kt clean, less with stores) with the stub wings unloading the rotor at
+		# speed, but heavy in roll and slow to stop; the tail rotor is short of authority.
+		"mass": 10500.0, "max_thrust_ratio": 1.65, "spool_up_time": 13.0, "spool_down_time": 20.0,
+		"pitch_rate": 0.8, "roll_rate": 1.15, "yaw_rate": 0.75, "response": 2.3,
+		"rotor_diameter": 17.3, "thrust_lag": 0.35, "torque_kick": 0.6,
+		"inertia": Vector3(90000.0, 85000.0, 14000.0),
+		"top_speed_kt": 165.0, "max_assist_pitch": 22.0, "max_assist_bank": 40.0,
+		"max_ang_accel": Vector3(1.6, 1.0, 2.2), "flapback": 0.007, "gust_response": 0.7,
+		"main_rotor_center": Vector3(0.0, 4.35, 0.0), "main_rotor_radius": 8.65,
+		"tail_rotor_center": Vector3(0.42, 3.61, 11.23), "tail_rotor_radius": 1.95,
+		"gear_count": 3,
+		"contacts": [
+			[Vector3(0.0, 0.0, -3.46), "gear"], [Vector3(-1.5, 0.0, 0.95), "gear"], [Vector3(1.5, 0.0, 0.95), "gear"],
+			[Vector3(0.0, 1.39, -5.86), "fuselage"], [Vector3(0.0, 1.07, -5.39), "fuselage"],
+			[Vector3(-0.8, 1.38, -4.46), "fuselage"], [Vector3(0.8, 1.38, -4.46), "fuselage"],
+			[Vector3(-0.88, 1.0, 0.52), "fuselage"], [Vector3(0.88, 1.0, 0.52), "fuselage"],
+			[Vector3(-0.7, 2.54, -1.36), "fuselage"], [Vector3(0.7, 2.54, -1.36), "fuselage"],
+			[Vector3(0.0, 2.87, -4.35), "fuselage"], [Vector3(0.0, 3.73, 0.23), "fuselage"],
+			[Vector3(0.0, 4.45, 0.0), "fuselage"],
+			[Vector3(-3.33, 1.7, 1.28), "fuselage"], [Vector3(3.33, 1.7, 1.28), "fuselage"],
+			[Vector3(0.0, 0.89, 10.25), "tail"], [Vector3(0.0, 4.18, 11.9), "tail"],
+			[Vector3(-1.75, 2.06, 9.13), "tail"], [Vector3(1.75, 2.06, 9.13), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.28, 2.45, -3.49)
+	# the gunner's ATGM guidance sight, behind the flat front pane of the nose glazing
+	sight_eye = Vector3(0.0, 2.03, -5.62)
+	chase_distance = 21.0
+	chase_height = 6.0
+	chase_focus = 2.6
+	cockpit_hide = ["Mi24_Pilot"]
+	retractable_gear = true
+	aim_point = Vector3(0, 1.8, -1.5)
+	cabin_floor = 0.99
+	# eight troops, two back-to-back rows of four along the cabin
+	seats = [
+		Vector3(-0.17, 0.99, -1.58), Vector3(0.17, 0.99, -1.58),
+		Vector3(-0.17, 0.97, -1.18), Vector3(0.17, 0.97, -1.18),
+		Vector3(-0.17, 0.94, -0.78), Vector3(0.17, 0.94, -0.78),
+		Vector3(-0.17, 0.92, -0.38), Vector3(0.17, 0.92, -0.38),
+	]
+	door_z = -1.23
+	door_half = 0.45
+	cabin_half_width = 0.88
+	rope_anchors = [Vector3(-1.0, 2.58, -1.16), Vector3(1.0, 2.58, -1.16)]
+	hide_nodes = []
+	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
+	# A-12.7 (12.7x108) on the NUV-1 in the nose, worked by the gunner from the front seat: the
+	# game's gun station "L" (labelled NOSE), the view from his eyes behind the glass
+	door_gun = "a12_7"
+	gun = {"fire_rate": 16.0, "rounds": 900, "muzzle": Vector3(0.0, 0.0, -1.12), "spread": 0.0035, "spin_up": 0.0,
+		"round": "127x108", "velocity": 820.0, "eye": Vector3(-0.16, 2.24, -4.76),
+		"yaw_limits": {"L": Vector2(-60.0, 60.0)}, "pitch_limits": Vector2(-40.0, 15.0),
+		"labels": {"L": "NOSE"}}
+	# four UB-32 pods of 57 mm S-5 under the stub wings
+	rocket_muzzles = [Vector3(-1.62, 1.52, 0.26), Vector3(1.62, 1.52, 0.26), Vector3(-2.42, 1.35, 0.25), Vector3(2.42, 1.35, 0.25)]
+	rockets_per_pod = 32
+	rocket_kind = "s5"
+	# 9M17M Falanga-M on the wingtip rails, upper pair first
+	missile_muzzles = [Vector3(-3.49, 1.67, 0.38), Vector3(3.49, 1.67, 0.38), Vector3(-3.54, 1.22, 0.34), Vector3(3.54, 1.22, 0.34)]
+	missile_kind = "falanga"
+	sounds = {
+		"rotor": "mi8_rotor_loop", "turbine": "mi8_turbine_loop", "start": "mi8_turbine_start",
+		"gun_loop": "dshk_burst_loop", "gun_spinup": "", "gun_spindown": "",
+		"missile": "hot_launch",
+		"rocket": ["s5_rocket_0", "s5_rocket_1"], "door_open": "mi8_door_open", "door_close": "mi8_door_close",
+	}
+	# five blades at 240 rpm = 20 blade passes a second (the Mi-8 loop is 15 Hz at pitch 1)
+	blade_hz_in_loop = 15.0
+	blade_hz_real = 20.0
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 4.35, 0)
+	engine_sound_at = Vector3(0, 3.1, -0.82)
