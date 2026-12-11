@@ -128,7 +128,7 @@ func _turnaround(d: AircraftDef) -> int:
 	var seats := d.seats.size()
 	var before := battle.aboard()
 	fails += _check("shot up: integrity %d%%, %d aboard, %d to replace" % [int(dmg.integrity() * 100), before, battle.replacements_needed()],
-		dmg.integrity() < 0.4 and battle.replacements_needed() == 3)
+		dmg.integrity() < 0.4 and battle.replacements_needed() == mini(3, seats))
 
 	# lift off after 5 s of work: the crew stops, nothing more gets done
 	_run(heli, battle, fob, 5.0)

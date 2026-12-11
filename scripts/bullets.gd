@@ -23,6 +23,9 @@ var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
 ## Optional: (from, to) -> bool, called for each round's step; true stops the round there.
 ## The Battlefield uses it so rounds hit soldiers and stop on walls.
 var hit_test: Callable
+## Optional: (at, radius, damage, from) -> void, for rounds that burst where they strike (the
+## Gazelle's 20 mm HEI). The Battlefield's small_blast.
+var explode: Callable
 ## The cartridge and speed (m/s) of the round whose step hit_test is looking at, for whoever
 ## needs more than where it is (MotorPool's armour). Set just before each hit_test call.
 static var step_round := ""
@@ -34,6 +37,7 @@ var _life := PackedFloat32Array()
 var _k := PackedFloat32Array()      # drag per round
 var _rid := PackedStringArray()     # cartridge per round (Ballistics id)
 var _burnout := PackedFloat32Array()  # seconds until the tracer burns out
+var _he := []                       # [radius, damage, from] per round, or null
 var _tracer := []                   # MeshInstance3D or null per round
 var _tracer_pool := {}              # colour -> Array[MeshInstance3D]
 var _tracer_mesh: BoxMesh
@@ -82,6 +86,7 @@ func fire(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool, round_i
 	_k.append(float(r["k"]))
 	_rid.append(round_id)
 	_burnout.append(Ballistics.time_to(float(r["tracer"]), v0, float(r["k"])))
+	_he.append([float(r["he"]), float(r.get("he_damage", 0.0)), at] if r.has("he") else null)
 	var t: MeshInstance3D = null
 	if tracer:
 		t = _take_tracer(r["colour"])
@@ -151,7 +156,10 @@ func step(dt: float) -> void:
 		if hit or _life[i] > MAX_LIFE:
 			if hit:
 				impacts += 1
-				if impacts % 2 == 0:
+				var he = _he[i]
+				if he != null and explode.is_valid():
+					explode.call(hit_at, he[0], he[1], he[2])
+				elif impacts % 2 == 0:
 					_puff(hit_at)
 			_remove(i)
 			continue
@@ -190,6 +198,7 @@ func _remove(i: int) -> void:
 	_k[i] = _k[last]
 	_rid[i] = _rid[last]
 	_burnout[i] = _burnout[last]
+	_he[i] = _he[last]
 	_tracer[i] = _tracer[last]
 	_pos.resize(last)
 	_vel.resize(last)
@@ -197,6 +206,7 @@ func _remove(i: int) -> void:
 	_k.resize(last)
 	_rid.resize(last)
 	_burnout.resize(last)
+	_he.resize(last)
 	_tracer.resize(last)
 
 

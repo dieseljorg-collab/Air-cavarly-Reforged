@@ -37,3 +37,7 @@ here with its source and licence). GameAudio picks up whatever is in the folder 
 | ffar_rocket_0..1 | 2.75 in FFAR from the XM-3 | synthesised | CC0 |
 | uh1b_door_open/close, uh1b_pilotdoor_open/close | Sliding cabin door, hinged cockpit door | synthesised | CC0 |
 | fire_bottle | Engine fire bottle discharge (squib pop + halon rush) | synthesised (make_sounds.py fire_bottle) | CC0 |
+| gazelle_rotor_loop, gazelle_turbine_loop | Gazelle 3-blade rotor (19 Hz, 2 s loop), Astazou whine + fenestron buzz | synthesised by tools/audio/make_gazelle_sounds.py | CC0 |
+| gazelle_startup, gazelle_shutdown, gazelle_door_open/close | Gazelle start-up, shutdown, hinged doors | synthesised | CC0 |
+| m621_burst_loop | GIAT M621 20 mm cannon, 750 rpm loop | synthesised | CC0 |
+| sneb_rocket_0..1, hot_launch | 68 mm SNEB rocket; HOT missile eject, boost and sustainer | synthesised | CC0 |

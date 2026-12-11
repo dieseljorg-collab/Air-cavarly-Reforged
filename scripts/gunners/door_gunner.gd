@@ -216,6 +216,12 @@ func setup() -> void:
 				break
 		if body and fp_arms == null:
 			fp_arms = _arms_only_mesh(body)
+	if body == null and get_parent():
+		# a static (unrigged) gunner mesh beside the gun, like the Gazelle's: still hide it in
+		# first person so his head doesn't fill the view
+		var ms := get_parent().find_children("DoorGunner_" + side, "MeshInstance3D", true, false)
+		if not ms.is_empty():
+			body = ms[0]
 	if is_inside_tree():
 		_pose(true)
 
@@ -239,6 +245,14 @@ func configure(kind: String, g: Dictionary) -> void:
 	muzzle = g.get("muzzle", muzzle)
 	spread = g.get("spread", spread)
 	spin_up_time = g.get("spin_up", spin_up_time)
+	# per-side aim limits in degrees (the Gazelle's guns stop short of the open door and the HOT)
+	var yl: Dictionary = g.get("yaw_limits", {})
+	if yl.has(side):
+		yaw_limits_deg = yl[side]
+		yaw_limits = Vector2(deg_to_rad(yaw_limits_deg.x), deg_to_rad(yaw_limits_deg.y))
+	if g.has("pitch_limits"):
+		pitch_limits_deg = g["pitch_limits"]
+		pitch_limits = Vector2(deg_to_rad(pitch_limits_deg.x), deg_to_rad(pitch_limits_deg.y))
 	barrel_revs = 0.0 if spin_up_time <= 0.0 else barrel_revs
 	ammo = rounds_per_gun
 	if yaw_node and is_inside_tree() and get_parent_node_3d():

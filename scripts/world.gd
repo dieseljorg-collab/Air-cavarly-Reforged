@@ -74,6 +74,7 @@ func _ready() -> void:
 	bullets.ground_height = ground_height
 	add_child(bullets)
 	heli.guns.bullets = bullets
+	heli.cannon.bullets = bullets
 	var gun_controls := GunControls.new()
 	gun_controls.guns = heli.guns
 	gun_controls.controls = controls
@@ -86,6 +87,14 @@ func _ready() -> void:
 	gun_controls.station_changed.connect(func(s: String) -> void:
 		var names := {"": "PILOT", "L": "LEFT DOOR GUN: swipe to aim, hold FIRE", "R": "RIGHT DOOR GUN: swipe to aim, hold FIRE"}
 		controls.show_message(names[s], 2.0))
+
+	if heli.sight:
+		var sight_controls := SightControls.new()
+		sight_controls.heli = heli
+		sight_controls.controls = controls
+		layer.add_child(sight_controls)     # on top: FIRE / ZOOM see touches before the flight controls
+	else:
+		controls.hidden_buttons["sight"] = true
 
 	var cam := HeliCamera.new()
 	add_child(cam)
@@ -103,6 +112,14 @@ func _ready() -> void:
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
+	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
+	if heli.missiles:
+		heli.missiles.ground_height = ground_height
+		heli.missiles.blast = battle.blast_at
+		heli.missiles.hit_test = battle.bullet_step
+	if heli.sight:
+		heli.sight.ground_height = ground_height
+		heli.sight.ray = battle.sight_ray
 	if heli.rockets:
 		heli.rockets.ground_height = ground_height
 		heli.rockets.blast = battle.blast_at
