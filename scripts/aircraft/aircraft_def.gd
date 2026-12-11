@@ -495,7 +495,7 @@ func _mi24a() -> void:
 			[Vector3(-1.75, 2.06, 9.13), "tail"], [Vector3(1.75, 2.06, 9.13), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.28, 2.55, -3.48)
+	cockpit_eye = Vector3(0.28, 2.45, -3.49)
 	chase_distance = 21.0
 	chase_height = 6.0
 	chase_focus = 2.6
@@ -519,7 +519,7 @@ func _mi24a() -> void:
 	# game's gun station "L" (labelled NOSE), the view from his eyes behind the glass
 	door_gun = "a12_7"
 	gun = {"fire_rate": 16.0, "rounds": 900, "muzzle": Vector3(0.0, 0.0, -1.12), "spread": 0.0035, "spin_up": 0.0,
-		"round": "127x108", "velocity": 820.0, "eye": Vector3(-0.16, 2.4, -4.74),
+		"round": "127x108", "velocity": 820.0, "eye": Vector3(-0.16, 2.24, -4.76),
 		"yaw_limits": {"L": Vector2(-60.0, 60.0)}, "pitch_limits": Vector2(-40.0, 15.0),
 		"labels": {"L": "NOSE"}}
 	# four UB-32 pods of 57 mm S-5 under the stub wings
