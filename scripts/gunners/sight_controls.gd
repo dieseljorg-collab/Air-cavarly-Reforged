@@ -1,0 +1,181 @@
+class_name SightControls
+extends Control
+## What you see and touch while looking through the gunner sight camera (SIGHT button):
+##   crosshair in the middle, range to the laser dot, zoom, missiles left, what the pilot does
+##   FIRE (round, above the AIM stick): launch a missile; it flies to the laser dot
+##   ZOOM (round, left of FIRE): 1x -> 3x -> 8x
+##   AIM stick / swipes: turn the sight (handled by TouchControls and HeliCamera)
+##
+## Desktop keys: K in and out of the sight, F fire, Z zoom, mouse drag aims.
+
+var heli: Helicopter
+var controls: TouchControls
+var _fire_touch := -1
+var _font: Font
+var _flash := 0.0           # "MISSILE AWAY" blink
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_font = ThemeDB.fallback_font
+
+
+func _on() -> bool:
+	return heli != null and heli.sight != null and controls != null and controls.sight_mode \
+		and heli.sight.active and controls.crash_dialog.is_empty()
+
+
+func _fire_center() -> Vector2:
+	return Vector2(size.x * 0.87, size.y * 0.34)
+
+func _fire_radius() -> float:
+	return size.y * 0.09
+
+func _zoom_center() -> Vector2:
+	return _fire_center() + Vector2(-_fire_radius() * 2.3, _fire_radius() * 0.25)
+
+func _zoom_radius() -> float:
+	return size.y * 0.065
+
+
+const AIM_STICK_RATE := 0.9         # rad/s at full AIM stick, widest zoom
+
+func _process(dt: float) -> void:
+	var vs := get_viewport_rect().size
+	if size != vs:
+		position = Vector2.ZERO
+		size = vs
+	_flash = maxf(_flash - dt, 0.0)
+	if _on():
+		# the round AIM stick turns the sight at a steady rate (slower when zoomed in)
+		var a := controls.aim_stick
+		if a.length() > 0.05:
+			var px := a * a.length() * AIM_STICK_RATE * dt / GunnerSight.SENSITIVITY
+			heli.sight.aim(Vector2(px.x, -px.y))
+	else:
+		_fire_touch = -1
+	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if not _on():
+		return
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		if k.pressed and not k.echo:
+			if k.physical_keycode == KEY_F:
+				_fire()
+			elif k.physical_keycode == KEY_Z:
+				_zoom()
+		return
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed:
+			if controls.menu_open:
+				return
+			if t.position.distance_to(_fire_center()) < _fire_radius() * 1.2:
+				_fire_touch = t.index
+				_fire()
+				get_viewport().set_input_as_handled()
+			elif t.position.distance_to(_zoom_center()) < _zoom_radius() * 1.25:
+				_zoom()
+				get_viewport().set_input_as_handled()
+		elif t.index == _fire_touch:
+			_fire_touch = -1
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		if (event as InputEventScreenDrag).index == _fire_touch:
+			get_viewport().set_input_as_handled()
+
+
+func _fire() -> void:
+	var why := heli.missiles.fire()
+	if why != "":
+		controls.show_message(why, 1.5)
+	else:
+		_flash = 1.5
+
+
+func _zoom() -> void:
+	controls.show_message("ZOOM " + heli.sight.cycle_zoom(), 0.8)
+
+
+func _draw() -> void:
+	if not _on():
+		return
+	var s := heli.sight
+	var c := size * 0.5
+	var g := Color(0.6, 1.0, 0.55, 0.95)
+	# the round view (TouchControls darkens round it): tick marks round the edge
+	var rad := size.y * 0.47
+	for i in 36:
+		var ang := TAU * i / 36.0
+		var d := Vector2(cos(ang), sin(ang))
+		var l := 14.0 if i % 9 == 0 else 7.0
+		draw_line(c + d * (rad - l), c + d * rad, Color(g, 0.6), 2.0)
+
+	# crosshair: four lines with a gap, a dot, a box when it is on a vehicle
+	var gap := 12.0
+	var arm := size.y * 0.12
+	for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		draw_line(c + d * gap, c + d * (gap + arm), Color(0, 0, 0, 0.6), 4.0)
+		draw_line(c + d * gap, c + d * (gap + arm), g, 2.0)
+	draw_circle(c, 2.0, Color(1.0, 0.25, 0.15))
+	if s.on_vehicle:
+		var b := 26.0
+		draw_rect(Rect2(c - Vector2(b, b), Vector2(b, b) * 2.0), Color(1.0, 0.3, 0.2, 0.95), false, 2.0)
+
+	# readouts left and right of the circle
+	var lx := c.x - rad - 10.0
+	var ty := c.y - rad * 0.55
+	var rng := "RANGE ----" if s.point == Vector3.INF else "RANGE %4d m" % int(s.range_m)
+	_right(Vector2(lx, ty), rng, 20, g)
+	_right(Vector2(lx, ty + 26.0), "ZOOM " + GunnerSight.ZOOM_NAMES[s.zoom], 20, g)
+	_right(Vector2(lx, ty + 52.0), ("TRACKING VEHICLE" if s.tracking() else "TARGET: VEHICLE") if s.on_vehicle else ("LASER ON" if s.point != Vector3.INF else "NO LASER DOT"), 18,
+		Color(1.0, 0.45, 0.35) if s.on_vehicle else g)
+	var m := heli.missiles
+	_right(Vector2(lx, ty + 90.0), "MISSILES %d" % m.left, 20, Color(1, 0.85, 0.3) if m.left == 0 else g)
+	if m.in_flight() > 0:
+		_right(Vector2(lx, ty + 116.0), "IN FLIGHT %d" % m.in_flight(), 18, Color(1, 0.9, 0.5))
+	var pilot := "PILOT: HOVERING %d FT" % int(heli.hover.target_height * HeliFlightModel.FT) if heli.hover.engaged \
+		else ("PILOT: ON THE GROUND" if heli.fm.on_ground else "PILOT: NOT HOVERING")
+	_right(Vector2(lx, c.y + rad * 0.55), pilot, 16, Color(1, 1, 1, 0.85))
+	# how far the sight is swung off the nose
+	var rel := rad_to_deg(wrapf(s.yaw - s.heli_heading(), -PI, PI))
+	_right(Vector2(lx, c.y + rad * 0.55 + 22.0), "NOSE %+4d" % int(-rel), 16, Color(1, 1, 1, 0.85))
+	if _flash > 0.0 and fmod(_flash, 0.5) > 0.2:
+		var t := "MISSILE AWAY"
+		var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+		_text(Vector2(c.x - w * 0.5, c.y + arm + 60.0), t, 24, Color(1, 0.9, 0.5))
+
+	if controls.menu_open:
+		return
+	# FIRE and ZOOM
+	var fc := _fire_center()
+	var fr := _fire_radius()
+	draw_circle(fc, fr, Color(0.85, 0.15, 0.1, 0.75 if _fire_touch != -1 else 0.45))
+	draw_arc(fc, fr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+	_centered(fc + Vector2(0, 2), "FIRE" if m.left > 0 else "EMPTY", 20, Color.WHITE)
+	_centered(fc + Vector2(0, 24), str(m.left), 16, Color(1, 0.85, 0.3) if m.left == 0 else Color.WHITE)
+	var zc := _zoom_center()
+	var zr := _zoom_radius()
+	draw_circle(zc, zr, Color(0.1, 0.1, 0.1, 0.5))
+	draw_arc(zc, zr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+	_centered(zc + Vector2(0, 0), "ZOOM", 16, Color.WHITE)
+	_centered(zc + Vector2(0, 20), GunnerSight.ZOOM_NAMES[s.zoom], 16, Color.WHITE)
+
+
+func _right(at: Vector2, t: String, fs: int, col: Color) -> void:
+	var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_text(Vector2(at.x - w, at.y), t, fs, col)
+
+
+func _centered(at: Vector2, t: String, fs: int, col: Color) -> void:
+	var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_text(at - Vector2(w * 0.5, 0), t, fs, col)
+
+
+func _text(at: Vector2, t: String, fs: int, col: Color = Color.WHITE) -> void:
+	draw_string_outline(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.8))
+	draw_string(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

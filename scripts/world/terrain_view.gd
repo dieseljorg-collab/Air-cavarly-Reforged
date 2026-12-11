@@ -1,38 +1,58 @@
 class_name TerrainView
 extends Node3D
-## Draws a Terrain: square chunks in three levels of detail (switched by distance with
-## visibility ranges, so far hills cost a few triangles each), the river, the dirt roads and
-## their bridges. Colours come from height, slope, the river banks and the built-up areas,
-## stored per vertex, times a small noise texture for grain.
+## Draws a Terrain, section by section (768 m squares), in three levels of detail: full detail
+## near the camera, every other grid point further out, and a coarse 96 m grid for the rest of
+## the map. The near levels carry the dirt roads and their bridges. Colours come from height,
+## slope, the river banks and the built-up areas, stored per vertex, times a small noise texture
+## for grain.
+##
+## The meshes are made by MapStreamer as the camera moves (on a worker thread: the *_arrays
+## functions only read their arguments), and installed here on the main thread.
 
-const CHUNK_CELLS := 64                    # grid cells along a chunk edge (768 m)
-## [step, begin, end]: ranges are to the chunk's centre, so they include half a chunk diagonal.
-const LODS := [[1, 0.0, 1150.0], [2, 1150.0, 2300.0], [8, 2300.0, 0.0]]
+const CHUNK_CELLS := Terrain.SECTION_CELLS
+const LOD_STEPS := [1, 2, 8]
 const SKIRT := 10.0                        # metres the chunk edges hang down, hides LOD cracks
 
 var terrain: Terrain
-var _colors := PackedColorArray()
 var _mat: StandardMaterial3D
+var _road_mat: StandardMaterial3D
+var _dry := FastNoiseLite.new()
+## section index -> PackedInt32Array of road samples that start in it (road << 16 | sample)
+var _road_items: Array = []
+## section index -> PackedInt32Array of zone indices near it (packed-earth colouring)
+var _built_near: Array = []
+## Vector3i(sx, sz, lod) -> MeshInstance3D
+var meshes := {}
 
 
-func build(t: Terrain) -> void:
+func setup(t: Terrain) -> void:
 	terrain = t
 	_make_material()
-	_compute_colors()
-	var chunks := (t.n - 1) / CHUNK_CELLS
-	for cz in chunks:
-		for cx in chunks:
-			for lod in LODS:
-				var mi := MeshInstance3D.new()
-				mi.mesh = _chunk_mesh(cx * CHUNK_CELLS, cz * CHUNK_CELLS, int(lod[0]))
-				mi.visibility_range_begin = lod[1]
-				mi.visibility_range_end = lod[2]
-				# the far levels never get close enough to cast a shadow worth drawing
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if int(lod[0]) == 1 \
-						else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				add_child(mi)
+	_road_mat = MeshBatch.vertex_color_material(0.95, true)
+	_dry.seed = 77
+	_dry.frequency = 1.0 / 350.0
+	_dry.fractal_octaves = 3
+	var count := t.sections * t.sections
+	_road_items.clear()
+	_built_near.clear()
+	for k in count:
+		_road_items.append(PackedInt32Array())
+		_built_near.append(PackedInt32Array())
+	for r in t.roads.size():
+		var road: PackedVector2Array = t.roads[r]
+		for j in road.size():
+			var s := t.section_of(road[j].x, road[j].y)
+			var k := s.y * t.sections + s.x
+			var items: PackedInt32Array = _road_items[k]
+			items.append((r << 16) | j)
+			_road_items[k] = items
+	for zi in t.zones.size():
+		var zn: Dictionary = t.zones[zi]
+		for k in t._sections_touching(zn["center"], float(zn["inner"]) + 40.0):
+			var zl: PackedInt32Array = _built_near[k]
+			zl.append(zi)
+			_built_near[k] = zl
 	_build_water()
-	_build_roads()
 
 
 func _make_material() -> void:
@@ -57,58 +77,72 @@ func _make_material() -> void:
 	_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 
-## One colour per grid point.
-func _compute_colors() -> void:
-	var t := terrain
-	var n := t.n
-	_colors.resize(n * n)
-	var dry := FastNoiseLite.new()
-	dry.seed = 77
-	dry.frequency = 1.0 / 350.0
-	dry.fractal_octaves = 3
-	var grass := Color(0.29, 0.38, 0.17)
-	var grass_dry := Color(0.50, 0.46, 0.28)
-	var dirt := Color(0.50, 0.42, 0.30)
-	var rock := Color(0.44, 0.41, 0.37)
-	var high_rock := Color(0.56, 0.54, 0.52)
-	var snow := Color(0.92, 0.93, 0.96)
-	var sand := Color(0.56, 0.51, 0.40)
-	var mud := Color(0.32, 0.29, 0.22)
-	var built := []
-	for zn in t.zones:
-		built.append([zn["center"], float(zn["inner"])])
-	for iz in n:
-		var z := t.origin.y + iz * t.cell
-		for ix in n:
-			var x := t.origin.x + ix * t.cell
-			var h := t.heights[iz * n + ix]
-			var hx := t.grid_height(ix + 1, iz) - t.grid_height(ix - 1, iz)
-			var hz := t.grid_height(ix, iz + 1) - t.grid_height(ix, iz - 1)
-			var up := 2.0 * t.cell / sqrt(hx * hx + hz * hz + 4.0 * t.cell * t.cell)   # normal.y
-			var d := dry.get_noise_2d(x, z) * 0.5 + 0.5
-			var c := grass.lerp(grass_dry, clampf(d * 1.3 - 0.15 + h / 400.0, 0.0, 1.0))
-			# packed earth in the base, villages and landing zones
-			for b in built:
-				var dist := Vector2(x, z).distance_to(b[0])
-				if dist < float(b[1]) + 30.0:
-					c = c.lerp(dirt, (1.0 - smoothstep(float(b[1]) * 0.6, float(b[1]) + 30.0, dist)) * 0.75)
-			# river banks: sand, mud at the water line
-			if h < Terrain.WATER_LEVEL + 3.5:
-				c = c.lerp(sand, 1.0 - smoothstep(Terrain.WATER_LEVEL + 1.0, Terrain.WATER_LEVEL + 3.5, h))
-			if h < Terrain.WATER_LEVEL + 0.5:
-				c = mud
-			# bare rock on steep ground and high up, snow on the peaks
-			c = c.lerp(rock, 1.0 - smoothstep(0.72, 0.86, up))
-			c = c.lerp(high_rock, smoothstep(220.0, 340.0, h) * 0.8)
-			if h > 380.0:
-				c = c.lerp(snow, smoothstep(380.0, 430.0, h + d * 30.0) * smoothstep(0.6, 0.8, up))
-			_colors[iz * n + ix] = c
+# --- installing (main thread) --------------------------------------------------------------
+func install(key: Vector3i, data: Dictionary) -> void:
+	if meshes.has(key):
+		return
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data["terrain"])
+	m.surface_set_material(0, _mat)
+	if data.has("road"):
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data["road"])
+		m.surface_set_material(1, _road_mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "Chunk_%d_%d_%d" % [key.x, key.y, key.z]
+	mi.mesh = m
+	# the far levels never get close enough to cast a shadow worth drawing
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if key.z == 0 \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	add_child(mi)
+	meshes[key] = mi
 
 
-func _chunk_mesh(gx0: int, gz0: int, step: int) -> ArrayMesh:
+func unload(key: Vector3i) -> void:
+	if meshes.has(key):
+		meshes[key].queue_free()
+		meshes.erase(key)
+
+
+## Show the level `want` of section s if it is there, else the nearest level that is.
+func show_level(s: Vector2i, want: int) -> int:
+	var shown := -1
+	for d in [0, -1, 1, -2, 2]:
+		var lod: int = want + d
+		if lod >= 0 and lod < LOD_STEPS.size() and meshes.has(Vector3i(s.x, s.y, lod)):
+			shown = lod
+			break
+	for lod in LOD_STEPS.size():
+		var key := Vector3i(s.x, s.y, lod)
+		if meshes.has(key):
+			meshes[key].visible = lod == shown
+	return shown
+
+
+# --- making (any thread) -------------------------------------------------------------------
+## Mesh arrays for section s at level lod. Levels 0 and 1 read heights from `store` (a
+## Terrain.snapshot() that holds the section and its neighbours); level 2 samples the ground
+## itself, so the whole map has a horizon long before its heights are made.
+func chunk_arrays(store: Array, s: Vector2i, lod: int) -> Dictionary:
 	var t := terrain
+	var step: int = LOD_STEPS[lod]
 	var cells := CHUNK_CELLS / step
 	var row := cells + 1
+	var gx0 := s.x * CHUNK_CELLS
+	var gz0 := s.y * CHUNK_CELLS
+	# heights on a grid one step wider all round, for the normals
+	var hw := row + 2
+	var hs := PackedFloat32Array()
+	hs.resize(hw * hw)
+	for j in hw:
+		for i in hw:
+			var ix := gx0 + (i - 1) * step
+			var iz := gz0 + (j - 1) * step
+			if lod == 2:
+				hs[j * hw + i] = t.point_height(t.origin.x + clampi(ix, 0, t.n - 1) * t.cell, t.origin.y + clampi(iz, 0, t.n - 1) * t.cell)
+			else:
+				hs[j * hw + i] = t.grid_height_in(store, ix, iz)
+	var zl: PackedInt32Array = _built_near[s.y * t.sections + s.x]
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
@@ -118,13 +152,14 @@ func _chunk_mesh(gx0: int, gz0: int, step: int) -> ArrayMesh:
 		for i in row:
 			var ix := gx0 + i * step
 			var iz := gz0 + j * step
-			var p := Vector3(t.origin.x + ix * t.cell, t.heights[iz * t.n + ix], t.origin.y + iz * t.cell)
+			var h := hs[(j + 1) * hw + i + 1]
+			var p := Vector3(t.origin.x + ix * t.cell, h, t.origin.y + iz * t.cell)
 			verts.append(p)
-			var e := step
-			var hx := t.grid_height(ix + e, iz) - t.grid_height(ix - e, iz)
-			var hz := t.grid_height(ix, iz + e) - t.grid_height(ix, iz - e)
-			norms.append(Vector3(-hx, 2.0 * e * t.cell, -hz).normalized())
-			cols.append(_colors[iz * t.n + ix])
+			var hx := hs[(j + 1) * hw + i + 2] - hs[(j + 1) * hw + i]
+			var hz := hs[(j + 2) * hw + i + 1] - hs[j * hw + i + 1]
+			var nrm := Vector3(-hx, 2.0 * step * t.cell, -hz).normalized()
+			norms.append(nrm)
+			cols.append(_color(p.x, p.z, h, nrm.y, zl))
 			uvs.append(Vector2(p.x, p.z) / 24.0)
 	for j in cells:
 		for i in cells:
@@ -157,10 +192,44 @@ func _chunk_mesh(gx0: int, gz0: int, step: int) -> ArrayMesh:
 	arr[Mesh.ARRAY_COLOR] = cols
 	arr[Mesh.ARRAY_TEX_UV] = uvs
 	arr[Mesh.ARRAY_INDEX] = idx
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	m.surface_set_material(0, _mat)
-	return m
+	var out := {"terrain": arr}
+	if lod < 2:
+		var road := _road_arrays(store, s)
+		if not road.is_empty():
+			out["road"] = road
+	return out
+
+
+## The colour of the ground at one point.
+func _color(x: float, z: float, h: float, up: float, zl: PackedInt32Array) -> Color:
+	var grass := Color(0.29, 0.38, 0.17)
+	var grass_dry := Color(0.50, 0.46, 0.28)
+	var dirt := Color(0.50, 0.42, 0.30)
+	var rock := Color(0.44, 0.41, 0.37)
+	var high_rock := Color(0.56, 0.54, 0.52)
+	var snow := Color(0.92, 0.93, 0.96)
+	var sand := Color(0.56, 0.51, 0.40)
+	var mud := Color(0.32, 0.29, 0.22)
+	var d := _dry.get_noise_2d(x, z) * 0.5 + 0.5
+	var c := grass.lerp(grass_dry, clampf(d * 1.3 - 0.15 + h / 400.0, 0.0, 1.0))
+	# packed earth in the base, villages and landing zones
+	for k in zl:
+		var zn: Dictionary = terrain.zones[k]
+		var inner: float = zn["inner"]
+		var dist := Vector2(x, z).distance_to(zn["center"])
+		if dist < inner + 30.0:
+			c = c.lerp(dirt, (1.0 - smoothstep(inner * 0.6, inner + 30.0, dist)) * 0.75)
+	# river banks: sand, mud at the water line
+	if h < Terrain.WATER_LEVEL + 3.5:
+		c = c.lerp(sand, 1.0 - smoothstep(Terrain.WATER_LEVEL + 1.0, Terrain.WATER_LEVEL + 3.5, h))
+	if h < Terrain.WATER_LEVEL + 0.5:
+		c = mud
+	# bare rock on steep ground and high up, snow on the peaks
+	c = c.lerp(rock, 1.0 - smoothstep(0.72, 0.86, up))
+	c = c.lerp(high_rock, smoothstep(220.0, 340.0, h) * 0.8)
+	if h > 380.0:
+		c = c.lerp(snow, smoothstep(380.0, 430.0, h + d * 30.0) * smoothstep(0.6, 0.8, up))
+	return c
 
 
 # --- water --------------------------------------------------------------------------------
@@ -231,44 +300,56 @@ void fragment() {
 
 
 # --- roads and bridges -------------------------------------------------------------------
-func _build_roads() -> void:
+## The road strips (and bridges) for the samples that start in section s, as mesh arrays.
+func _road_arrays(store: Array, s: Vector2i) -> Array:
+	var items: PackedInt32Array = _road_items[s.y * terrain.sections + s.x]
+	if items.is_empty():
+		return []
 	var batch := MeshBatch.new()
 	var road_col := Color(0.47, 0.40, 0.30)
 	var rut_col := Color(0.40, 0.34, 0.25)
 	var deck_y := Terrain.WATER_LEVEL + 3.2
-	for road: PackedVector2Array in terrain.roads:
-		var prev_l := Vector3.INF
-		var prev_r := Vector3.INF
-		for j in road.size():
-			var p := road[j]
-			var dir := (road[mini(j + 1, road.size() - 1)] - road[maxi(j - 1, 0)]).normalized()
-			var side := Vector2(-dir.y, dir.x) * 2.9
-			var on_bridge := terrain.distance_to_river(p) < 45.0
-			var l2 := p + side
-			var r2 := p - side
-			var yl := terrain.height(l2.x, l2.y) + 0.3
-			var yr := terrain.height(r2.x, r2.y) + 0.3
-			if on_bridge:
-				yl = maxf(yl, deck_y)
-				yr = maxf(yr, deck_y)
-			var l := Vector3(l2.x, yl, l2.y)
-			var r := Vector3(r2.x, yr, r2.y)
-			if prev_l != Vector3.INF:
-				batch.quad(prev_r, prev_l, l, r, road_col if j % 2 == 0 else rut_col.lerp(road_col, 0.6))
-			prev_l = l
-			prev_r = r
-			if on_bridge and j % 2 == 0:
-				var c := Vector3(p.x, deck_y, p.y)
-				var yaw := atan2(-dir.x, -dir.y)
-				batch.box_rotated(c - Vector3(0, 0.5, 0), Vector3(7.0, 0.5, 8.5), yaw, Color(0.36, 0.33, 0.3))
-				var off := Basis(Vector3.UP, yaw) * Vector3(3.4, 0, 0)
-				batch.box_rotated(c + off, Vector3(0.25, 1.0, 8.5), yaw, Color(0.3, 0.27, 0.24))
-				batch.box_rotated(c - off, Vector3(0.25, 1.0, 8.5), yaw, Color(0.3, 0.27, 0.24))
-				if terrain.height(p.x, p.y) < deck_y - 2.0:
-					var g := terrain.height(p.x, p.y) - 2.0
-					batch.box(Vector3(p.x, g, p.y), Vector3(1.2, deck_y - g - 0.5, 1.2), Color(0.38, 0.36, 0.33))
-	var mi := MeshInstance3D.new()
-	mi.name = "Roads"
-	mi.mesh = batch.commit(MeshBatch.vertex_color_material(0.95, true))
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	for it in items:
+		var road: PackedVector2Array = terrain.roads[it >> 16]
+		var j := it & 0xFFFF
+		var p := road[j]
+		var dir := (road[mini(j + 1, road.size() - 1)] - road[maxi(j - 1, 0)]).normalized()
+		var on_bridge := terrain.distance_to_river(p) < 45.0
+		if j > 0:
+			var lr := _road_edge(store, road, j, deck_y)
+			var plr := _road_edge(store, road, j - 1, deck_y)
+			batch.quad(plr[1], plr[0], lr[0], lr[1], road_col if j % 2 == 0 else rut_col.lerp(road_col, 0.6))
+		if on_bridge and j % 2 == 0:
+			var c := Vector3(p.x, deck_y, p.y)
+			var yaw := atan2(-dir.x, -dir.y)
+			batch.box_rotated(c - Vector3(0, 0.5, 0), Vector3(7.0, 0.5, 8.5), yaw, Color(0.36, 0.33, 0.3))
+			var off := Basis(Vector3.UP, yaw) * Vector3(3.4, 0, 0)
+			batch.box_rotated(c + off, Vector3(0.25, 1.0, 8.5), yaw, Color(0.3, 0.27, 0.24))
+			batch.box_rotated(c - off, Vector3(0.25, 1.0, 8.5), yaw, Color(0.3, 0.27, 0.24))
+			var gh := terrain.height_in(store, p.x, p.y)
+			if gh < deck_y - 2.0:
+				var g := gh - 2.0
+				batch.box(Vector3(p.x, g, p.y), Vector3(1.2, deck_y - g - 0.5, 1.2), Color(0.38, 0.36, 0.33))
+	if batch.is_empty():
+		return []
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = batch.verts
+	arr[Mesh.ARRAY_NORMAL] = batch.norms
+	arr[Mesh.ARRAY_COLOR] = batch.cols
+	return arr
+
+
+## Left and right edge of the road at sample j.
+func _road_edge(store: Array, road: PackedVector2Array, j: int, deck_y: float) -> Array:
+	var p := road[j]
+	var dir := (road[mini(j + 1, road.size() - 1)] - road[maxi(j - 1, 0)]).normalized()
+	var side := Vector2(-dir.y, dir.x) * 2.9
+	var l2 := p + side
+	var r2 := p - side
+	var yl := terrain.height_in(store, l2.x, l2.y) + 0.3
+	var yr := terrain.height_in(store, r2.x, r2.y) + 0.3
+	if terrain.distance_to_river(p) < 45.0:
+		yl = maxf(yl, deck_y)
+		yr = maxf(yr, deck_y)
+	return [Vector3(l2.x, yl, l2.y), Vector3(r2.x, yr, r2.y)]

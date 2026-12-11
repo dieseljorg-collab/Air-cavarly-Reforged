@@ -91,6 +91,9 @@ var first_person := false
 ## gun's back end never swings into the view when you aim low.
 var eye_in_yaw := Vector3.INF
 var eye_pitch_follow := 1.0
+## Eye fixed in the model frame (the gunner's head), when the gun is far from him: the Mi-24A's
+## nose gun is worked from the front seat by remote linkage. The view still follows the gun.
+var fixed_eye := Vector3.INF
 var _ready_done := false
 var _rng := RandomNumberGenerator.new()
 
@@ -253,6 +256,7 @@ func configure(kind: String, g: Dictionary) -> void:
 	if g.has("pitch_limits"):
 		pitch_limits_deg = g["pitch_limits"]
 		pitch_limits = Vector2(deg_to_rad(pitch_limits_deg.x), deg_to_rad(pitch_limits_deg.y))
+	fixed_eye = g.get("eye", Vector3.INF)
 	barrel_revs = 0.0 if spin_up_time <= 0.0 else barrel_revs
 	ammo = rounds_per_gun
 	if yaw_node and is_inside_tree() and get_parent_node_3d():
@@ -296,6 +300,8 @@ func set_first_person(on: bool) -> void:
 ## First person through the gunner's eyes, looking along the barrels.
 func eye_transform() -> Transform3D:
 	var t := pitch_node.global_transform.orthonormalized()
+	if fixed_eye != Vector3.INF and get_parent_node_3d():
+		return Transform3D(t.basis, get_parent_node_3d().global_transform * fixed_eye)
 	if eye_in_yaw != Vector3.INF:
 		var rest := Transform3D(Basis(pitch_base), pitch_node.position)
 		var follow := Transform3D(Basis(pitch_base * Quaternion(Vector3.RIGHT, pitch * eye_pitch_follow)), pitch_node.position)

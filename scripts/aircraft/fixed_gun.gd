@@ -35,10 +35,12 @@ func _init(m: Node3D, d: AircraftDef) -> void:
 	def = d
 	rounds = int(d.fixed_gun.get("rounds", 0))
 	ammo = rounds
-	if model and str(d.fixed_gun.get("muzzle_node", "")) != "":
-		_muzzle = model.find_child(str(d.fixed_gun["muzzle_node"]), true, false) as Node3D
-	if model and str(d.fixed_gun.get("flash_node", "")) != "":
-		_flash = model.find_child(str(d.fixed_gun["flash_node"]), true, false) as Node3D
+	var muzzle_name := str(d.fixed_gun.get("muzzle_node", ""))
+	var flash_name := str(d.fixed_gun.get("flash_node", ""))
+	if model and muzzle_name != "":
+		_muzzle = model.find_child(muzzle_name, true, false) as Node3D
+	if model and flash_name != "":
+		_flash = model.find_child(flash_name, true, false) as Node3D
 	if _flash:
 		_flash_scale = _flash.scale
 		_flash.visible = false

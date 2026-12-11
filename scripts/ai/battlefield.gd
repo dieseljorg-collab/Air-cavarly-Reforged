@@ -27,6 +27,9 @@ const COOP_CALLSIGNS := ["Charlie", "Delta", "Echo"]
 const SQUAD_ROLES := ["rifleman", "machine_gunner", "rifleman", "medic", "rifleman", "rpg", "sniper", "machine_gunner"]
 ## The defenders of the default position.
 const ENEMY_ROLES := ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper"]
+## Sites further than this from the base sleep: their fighters are put on the map only once an
+## aircraft or a friendly soldier comes this close (the 12 km map has too many for a phone).
+const SITE_WAKE := 3000.0
 const ACTIVE_RADIUS := 500.0         # obstacles this close to the aircraft or a friendly count for sight
 
 ## A wounded soldier landed on the pad was treated: [SoldierBrain].
@@ -41,6 +44,8 @@ var safe_center := Vector3(MapLayout.FOB.x, 0, MapLayout.FOB.y)
 @export var objective_max_walk := 600.0
 ## More enemy positions: [{name, center: Vector2, kind: "village"|"outpost", roles: [..]}].
 var sites: Array = []
+## Indices into `sites` whose fighters are not spawned yet (see SITE_WAKE).
+var sleeping: Array[int] = []
 ## Walls and buildings of the world (villages, the base) that block sight and movement.
 var world_obstacles: Array[AABB] = []
 ## How many of the squad ride in the cabin at the start (missions change it).
@@ -197,7 +202,10 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		for g in friendly_groups:
 			_spawn_friendly_group(g)
 		for i in sites.size():
-			_spawn_site(i + 1, sites[i])
+			if _site_pos[i + 1].distance_to(safe_center) > SITE_WAKE:
+				sleeping.append(i)
+			else:
+				_spawn_site(i + 1, sites[i])
 	motor_pool = MotorPool.new()
 	motor_pool.name = "MotorPool"
 	motor_pool.mirror = mirror
@@ -459,6 +467,19 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 		b.facing = b.guard_facing
 		_site_of[b.id] = index
 		_add(b)
+
+
+## Spawn the fighters of sleeping sites that someone has come near.
+func _wake_sites(centres: Array[Vector3]) -> void:
+	if mirror or sleeping.is_empty():
+		return
+	for i in sleeping.duplicate():
+		var c := _site_pos[i + 1]
+		for p in centres:
+			if Vector2(p.x - c.x, p.z - c.z).length() < SITE_WAKE:
+				sleeping.erase(i)
+				_spawn_site(i + 1, sites[i])
+				break
 
 
 ## Enemies are never put inside the base's safe radius (MapLayout.SAFE_RADIUS).
@@ -740,6 +761,7 @@ func _update_active() -> void:
 	for s in soldiers:
 		if s.team == SoldierBrain.FRIENDLY and s.on_ground() and not s.is_dead():
 			centres.append(s.pos)
+	_wake_sites(centres)
 	var r2 := ACTIVE_RADIUS * ACTIVE_RADIUS
 	obstacles.clear()
 	for box in all_obstacles:
@@ -756,6 +778,26 @@ func _update_active() -> void:
 ## `shooter`: where the round was fired from (another player's aircraft in co-op); INF = ours.
 ## On a co-op client (`mirror`) rounds stop on soldiers and walls but hurt nobody: the host's copy
 ## of each round does that.
+## The gunner sight's laser from a to b: [the first point it touches on a wall, building or
+## vehicle (Vector3.INF if none), 1 for a wall or building / 2 for a vehicle, the vehicle or null].
+## Checks every building on the map (not just the ones near the action); hurts nobody.
+func sight_ray(a: Vector3, b: Vector3) -> Array:
+	var best := INF
+	var out := [Vector3.INF, 0, null]
+	for box in all_obstacles:
+		var hit = box.intersects_segment(a, b)
+		if hit != null:
+			var d := a.distance_squared_to(hit)
+			if d < best:
+				best = d
+				out = [hit, 1, null]
+	if motor_pool:
+		var vr := motor_pool.vehicle_ray(a, b)
+		if vr[1] != null and a.distance_squared_to(vr[0]) <= best:
+			out = [vr[0], 2, vr[1]]
+	return out
+
+
 func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 	if shooter == Vector3.INF:
 		shooter = heli.global_position
@@ -1301,6 +1343,8 @@ func _enemies_left(site := -1) -> int:
 		return int(_mirror_left[site]) if site < _mirror_left.size() else 0
 	if site < 0:
 		site = local_squad().site
+	if site > 0 and (site - 1) in sleeping:
+		return (sites[site - 1]["roles"] as Array).size()     # nobody has been there yet
 	var n := 0
 	for s in soldiers:
 		if s.team == SoldierBrain.ENEMY and s.alive() and _site_of.get(s.id, 0) == site:

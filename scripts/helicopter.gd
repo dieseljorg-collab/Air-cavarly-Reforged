@@ -58,11 +58,15 @@ var damage: HeliDamageModel
 var _red_msg_left := 0.0
 var fx: DamageFx
 var controls: TouchControls
+## The ATGM sight picture is wanted (SIGHT button); AtgmSight reads it.
 var model: Node3D
 var lights_on := true
 var spawn := Vector3.ZERO
 
 var _door_target := {}       # anim name -> 0 or 1
+## Retractable gear (AircraftDef.retractable_gear): 0 down, 1 up; Gear_Retract follows it.
+var gear_target := 0.0
+const GEAR_SECONDS := 6.0
 var _rotor_phase := 0.0
 var _vis_collective := 0.0
 var _vis_cyclic := Vector2.ZERO
@@ -85,6 +89,13 @@ var rockets: HeliRockets
 var cannon: FixedGun
 ## Guided missiles (the Gazelle's HOT).
 var missiles: HeliMissiles
+## The gunner's sight camera (SIGHT button); null when the aircraft has none.
+var sight: GunnerSight
+var _was_sight := false
+## The AI pilot keeps at least this far (m, over the ground) from the laser dot while you aim:
+## further from a vehicle, a little less from a spot on the ground.
+const SIGHT_STANDOFF := 600.0
+const SIGHT_STANDOFF_GROUND := 300.0
 
 
 func _ready() -> void:
@@ -112,6 +123,13 @@ func _ready() -> void:
 	missiles.name = "Missiles"
 	add_child(missiles)
 	missiles.setup(self, def)
+	if def.sight_eye != Vector3.INF and missiles.has_missiles():
+		sight = GunnerSight.new()
+		sight.name = "Sight"
+		add_child(sight)
+		sight.setup(self, def.sight_eye)
+		missiles.target_point = func() -> Vector3:
+			return sight.point if sight.active else Vector3.INF
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	for a in def.doors_open_at_start:
@@ -152,12 +170,16 @@ func attach_controls(c: TouchControls) -> void:
 		controls.hidden_buttons["fire_ext"] = true
 	else:
 		controls.hidden_buttons.erase("fire_ext")
+	if def.retractable_gear:
+		controls.hidden_buttons.erase("gear")
+	else:
+		controls.hidden_buttons["gear"] = true
 	controls.rockets_left = rockets.left
 	controls.weapon_buttons.clear()
 	if cannon.fitted():
 		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo, "offset": Vector2(0.0, -2.3)}
 	if missiles.has_missiles():
-		controls.weapon_buttons["missile"] = {"label": "HOT", "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
+		controls.weapon_buttons["missile"] = {"label": missiles.label(), "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
 	# door buttons this aircraft has no door for (the Mi-8 has no cockpit doors, only the Hip a rear one)
 	for b in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
 		if DOORS.has(b):
@@ -268,6 +290,14 @@ func _on_action(id: String) -> void:
 				_door_target[a] = 1.0 if any_closed else 0.0
 		"lights":
 			lights_on = not lights_on
+		"gear":
+			if not def.retractable_gear:
+				pass
+			elif gear_target < 0.5 and fm.on_ground:
+				controls.show_message("WEIGHT ON WHEELS: gear stays down", 1.5)
+			else:
+				gear_target = 0.0 if gear_target > 0.5 else 1.0
+				controls.show_message("GEAR UP" if gear_target > 0.5 else "GEAR DOWN", 1.5)
 		"hover":
 			if hover.engaged:
 				_hover_off("AUTO HOVER OFF")
@@ -303,8 +333,13 @@ func _on_action(id: String) -> void:
 			var why := missiles.fire()
 			if why != "":
 				controls.show_message(why, 1.5)
+			elif sight and sight.active:
+				controls.show_message("MISSILE AWAY: keep the crosshair on the target", 2.0)
 			else:
-				controls.show_message("HOT AWAY: keep the cross on the target", 2.0)
+				controls.show_message("%s AWAY: keep the cross on the target" % missiles.label(), 2.0)
+		"sight":
+			if sight and controls:
+				set_sight(not controls.sight_mode)
 		_:
 			if DOORS.has(id):
 				var a: String = DOORS[id]
@@ -365,6 +400,11 @@ func _reset() -> void:
 	rockets.rearm()
 	cannon.rearm()
 	missiles.rearm()
+	gear_target = 0.0
+	if anim.has("Gear_Retract"):
+		anim.set_value("Gear_Retract", 0.0)
+	fm.gear_up = false
+	set_sight(false)
 	fm.engine_on = false
 	fm.rpm = 0.0
 	if controls:
@@ -376,7 +416,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_L: "lights", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -465,6 +505,7 @@ func _read_inputs(dt: float) -> void:
 	fm.collective = controls.collective
 	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
 	fm.cyclic = (controls.cyclic_input() + Vector2(kx, ky)).limit_length(1.0)
+	_sight_pilot()
 	# going to a door gun in a slow hover: the hover hold flies while you shoot
 	if controls.gunner_mode and not _was_gunner and not hover.engaged and hover.engage_problem(fm) == "":
 		_hover_on()
@@ -490,6 +531,64 @@ func _read_inputs(dt: float) -> void:
 				controls.collective = fm.collective    # the lever is back-driven, as in the real one
 			else:
 				_hover_off("AUTO HOVER OFF")
+
+
+## Into or out of the gunner sight. In it the AI pilot flies (a steady hover).
+func set_sight(on: bool) -> void:
+	if sight == null or controls == null:
+		return
+	on = on and not fm.crashed
+	if on == controls.sight_mode:
+		return
+	controls.sight_mode = on
+	if on:
+		if guns and guns.station != "":
+			guns.set_station("")
+		controls.menu_open = false
+		sight.enter()
+		controls.show_message("SIGHT: swipe to aim, ZOOM, hold the crosshair on the target and FIRE", 3.0)
+	else:
+		sight.leave()
+		hover.face_yaw = INF
+		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
+		controls.show_message("PILOT", 1.5)
+
+
+## While you look through the sight the AI pilot hovers, turns the nose to where you look and
+## backs off if the laser dot is too close.
+func _sight_pilot() -> void:
+	if sight == null:
+		return
+	if controls.sight_mode and fm.crashed:
+		set_sight(false)
+	if sight.active and not controls.sight_mode:     # left from elsewhere (GUNNER button)
+		sight.leave()
+		hover.face_yaw = INF
+		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
+	var on := controls.sight_mode
+	controls.lit["sight"] = on
+	if on and not _was_sight and not hover.engaged:
+		var was_assist := fm.assist
+		var why := hover.engage_for_sight(fm)
+		if why == "":
+			_assist_before_hover = was_assist
+			controls.show_message("SIGHT: the pilot holds a hover at %d ft" % int(hover.target_height * HeliFlightModel.FT), 2.5)
+		elif why != "lift off first":
+			controls.show_message("SIGHT: the pilot can't hover (%s)" % why, 2.5)
+	_was_sight = on
+	if not on:
+		return
+	sight.update()
+	if not hover.engaged:
+		return
+	hover.face_yaw = sight.yaw
+	if sight.point != Vector3.INF:
+		var away := Vector3(fm.pos.x - sight.point.x, 0.0, fm.pos.z - sight.point.z)
+		var dist := away.length()
+		var want := SIGHT_STANDOFF if sight.on_vehicle else SIGHT_STANDOFF_GROUND
+		if dist < want - 50.0 and dist > 1.0:
+			var spot := sight.point + away / dist * want
+			hover.target_pos = Vector3(spot.x, hover.target_pos.y, spot.z)
 
 
 func _process(dt: float) -> void:
@@ -524,6 +623,11 @@ func _animate(dt: float) -> void:
 	for a in _door_target:
 		var v := anim.get_value(a)
 		anim.set_value(a, move_toward(v, _door_target[a], dt / door_open_seconds))
+	# landing gear: once any of it has left the down lock the aircraft lands on its belly
+	if def.retractable_gear and anim.has("Gear_Retract"):
+		var gv := move_toward(anim.get_value("Gear_Retract"), gear_target, dt / GEAR_SECONDS)
+		anim.set_value("Gear_Retract", gv)
+		fm.gear_up = gv > 0.02
 
 	# instruments, pilot and copilot
 	var gs := def.gauges
@@ -642,10 +746,12 @@ func _update_hud() -> void:
 		"door_cabin_r": _door_target.get(DOORS.get("door_cabin_r", ""), 0.0) > 0.5,
 		"door_rear": _door_target.get(DOORS.get("door_rear", ""), 0.0) > 0.5,
 		"lights": lights_on,
+		"gear": gear_target < 0.5,
 		"assist": fm.assist,
 		"tilt": controls.tilt_enabled,
 		"hover": hover.engaged,
 	}, true)
+	controls.labels["gear"] = "GEAR UP" if gear_target > 0.5 else "GEAR DOWN"
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
 	var fire := damage.any_fire() and not fm.crashed
 	var has_ext := not damage.bottle_names.is_empty()

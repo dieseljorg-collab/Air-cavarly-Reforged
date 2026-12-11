@@ -2,28 +2,50 @@ class_name Terrain
 extends RefCounted
 ## The height of the ground anywhere on the map, as a grid of heights with bilinear lookup.
 ## Plain data with no scene nodes: the flight model, the infantry AI, the bullets and the
-## camera all ask `height(x, z)`. A Unity port can bake `heights` into a TerrainData as-is.
+## camera all ask `height(x, z)`. A Unity port can bake the sections into TerrainData tiles.
 ##
-## Built from the map layout (MapLayout): rolling noise hills that grow into a ring of
-## mountains at the edge, a river valley, and flat ground under the base, villages, firing
-## positions, landing zones and roads.
+## The 12 x 12 km map is cut into 16 x 16 sections of 768 m. A section's heights are made the
+## first time something needs them (or ahead of time by MapStreamer on a background thread),
+## so the game never has to build the whole map at once on a phone. Every grid point depends only
+## on its own position, so sections made in any order, on any thread, join up exactly.
+##
+## Built from the map layout (MapLayout): rolling noise hills round the base, mountain ranges
+## further out with valleys cut along the roads and the river, a ring of high mountains at the
+## edge, and flat ground under the base, villages, firing positions, landing zones and roads.
 
 const WATER_LEVEL := -6.0
+const SECTION_CELLS := 64        # grid cells along a section edge (768 m)
+const VALLEY_CELL := 128.0       # metres between points of the coarse valley map
 
-var size := 6144.0               # metres, edge of the square map
+var size := 12288.0              # metres, edge of the square map
 var cell := 12.0                 # metres between grid points
 var n := 0                       # grid points along an edge
 var origin := Vector2.ZERO       # world x, z of grid point (0, 0)
-var heights := PackedFloat32Array()
+var sections := 0                # sections along an edge
+var row := SECTION_CELLS + 1     # grid points along a section edge (shared with the neighbour)
 
 ## Map features in world x/z (see MapLayout). Zones: {center: Vector2, inner, outer, height}
 var zones: Array = []
 var roads: Array = []            # Array of PackedVector2Array (smoothed centre lines)
+## Lines the big valleys follow through the mountains (usually the roads).
+var valley_lines: Array = []
 var has_river := true            # the river runs west to east along river_z(x)
+
+## Section heights: index sz * sections + sx -> PackedFloat32Array (row * row), empty until made.
+var _sec: Array = []
+var _prepared := false
+var _zone_target := PackedFloat32Array()
+var _road_pts := PackedVector2Array()       # every road sample that flattens the ground, in order
+var _road_h := PackedFloat32Array()         # the road's smoothed height there
+var _road_of_section: Array = []            # section -> PackedInt32Array of _road_pts indices
+var _zones_of_section: Array = []           # section -> PackedInt32Array of zone indices
+var _valley := PackedFloat32Array()         # 0..1, how much a valley floor is here
+var _vn := 0
 
 var _relief := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
 var _ridge := FastNoiseLite.new()
+var _ranges := FastNoiseLite.new()
 
 
 func _init() -> void:
@@ -38,6 +60,9 @@ func _init() -> void:
 	_ridge.frequency = 1.0 / 1400.0
 	_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_ridge.fractal_octaves = 4
+	_ranges.seed = 61
+	_ranges.frequency = 1.0 / 2600.0
+	_ranges.fractal_octaves = 2
 
 
 # --- lookup ------------------------------------------------------------------------------
@@ -46,12 +71,36 @@ func height(x: float, z: float) -> float:
 	var gz := clampf((z - origin.y) / cell, 0.0, n - 1.001)
 	var ix := int(gx)
 	var iz := int(gz)
+	var sx := mini(ix / SECTION_CELLS, sections - 1)
+	var sz := mini(iz / SECTION_CELLS, sections - 1)
+	var h: PackedFloat32Array = _sec[sz * sections + sx]
+	if h.is_empty():
+		h = ensure_section(sx, sz)
+	var i := (iz - sz * SECTION_CELLS) * row + ix - sx * SECTION_CELLS
 	var fx := gx - ix
-	var fz := gz - iz
-	var i := iz * n + ix
-	var a := lerpf(heights[i], heights[i + 1], fx)
-	var b := lerpf(heights[i + n], heights[i + n + 1], fx)
-	return lerpf(a, b, fz)
+	var a := lerpf(h[i], h[i + 1], fx)
+	var b := lerpf(h[i + row], h[i + row + 1], fx)
+	return lerpf(a, b, gz - iz)
+
+
+## Like height(), but reads a snapshot of the sections (see snapshot()) and never builds one:
+## safe on a worker thread. Where the snapshot has no section yet it falls back to the ground
+## without the road cuttings.
+func height_in(store: Array, x: float, z: float) -> float:
+	var gx := clampf((x - origin.x) / cell, 0.0, n - 1.001)
+	var gz := clampf((z - origin.y) / cell, 0.0, n - 1.001)
+	var ix := int(gx)
+	var iz := int(gz)
+	var sx := mini(ix / SECTION_CELLS, sections - 1)
+	var sz := mini(iz / SECTION_CELLS, sections - 1)
+	var h: PackedFloat32Array = store[sz * sections + sx]
+	if h.is_empty():
+		return point_height(x, z)
+	var i := (iz - sz * SECTION_CELLS) * row + ix - sx * SECTION_CELLS
+	var fx := gx - ix
+	var a := lerpf(h[i], h[i + 1], fx)
+	var b := lerpf(h[i + row], h[i + row + 1], fx)
+	return lerpf(a, b, gz - iz)
 
 
 func height_at(p: Vector3) -> float:
@@ -63,8 +112,32 @@ func normal(x: float, z: float) -> Vector3:
 	return Vector3(height(x - e, z) - height(x + e, z), 2.0 * e, height(x, z - e) - height(x, z + e)).normalized()
 
 
+func normal_in(store: Array, x: float, z: float) -> Vector3:
+	var e := cell
+	return Vector3(height_in(store, x - e, z) - height_in(store, x + e, z), 2.0 * e,
+		height_in(store, x, z - e) - height_in(store, x, z + e)).normalized()
+
+
 func grid_height(ix: int, iz: int) -> float:
-	return heights[clampi(iz, 0, n - 1) * n + clampi(ix, 0, n - 1)]
+	ix = clampi(ix, 0, n - 1)
+	iz = clampi(iz, 0, n - 1)
+	var sx := mini(ix / SECTION_CELLS, sections - 1)
+	var sz := mini(iz / SECTION_CELLS, sections - 1)
+	var h: PackedFloat32Array = _sec[sz * sections + sx]
+	if h.is_empty():
+		h = ensure_section(sx, sz)
+	return h[(iz - sz * SECTION_CELLS) * row + ix - sx * SECTION_CELLS]
+
+
+func grid_height_in(store: Array, ix: int, iz: int) -> float:
+	ix = clampi(ix, 0, n - 1)
+	iz = clampi(iz, 0, n - 1)
+	var sx := mini(ix / SECTION_CELLS, sections - 1)
+	var sz := mini(iz / SECTION_CELLS, sections - 1)
+	var h: PackedFloat32Array = store[sz * sections + sx]
+	if h.is_empty():
+		return point_height(origin.x + ix * cell, origin.y + iz * cell)
+	return h[(iz - sz * SECTION_CELLS) * row + ix - sx * SECTION_CELLS]
 
 
 ## True if the straight line a -> b stays above the ground (hills block sight and fire).
@@ -85,37 +158,233 @@ func is_water(x: float, z: float) -> bool:
 	return height(x, z) < WATER_LEVEL
 
 
+# --- sections ----------------------------------------------------------------------------
+## Section (sx, sz) that holds world point (x, z).
+func section_of(x: float, z: float) -> Vector2i:
+	return Vector2i(clampi(int((x - origin.x) / (cell * SECTION_CELLS)), 0, sections - 1),
+		clampi(int((z - origin.y) / (cell * SECTION_CELLS)), 0, sections - 1))
+
+
+func section_center(s: Vector2i) -> Vector2:
+	var w := cell * SECTION_CELLS
+	return origin + Vector2((s.x + 0.5) * w, (s.y + 0.5) * w)
+
+
+func has_section(s: Vector2i) -> bool:
+	return not (_sec[s.y * sections + s.x] as PackedFloat32Array).is_empty()
+
+
+func ready_count() -> int:
+	var k := 0
+	for h: PackedFloat32Array in _sec:
+		if not h.is_empty():
+			k += 1
+	return k
+
+
+## Shallow copy of the section table for a worker thread (sections are never changed once made).
+func snapshot() -> Array:
+	return _sec.duplicate()
+
+
+## Make the section now if nobody has (main thread only).
+func ensure_section(sx: int, sz: int) -> PackedFloat32Array:
+	var k := sz * sections + sx
+	var h: PackedFloat32Array = _sec[k]
+	if h.is_empty():
+		h = make_section(sx, sz)
+		_sec[k] = h
+	return h
+
+
+## Store a section made on another thread (main thread only). Keeps the first one made.
+func store_section(sx: int, sz: int, h: PackedFloat32Array) -> void:
+	var k := sz * sections + sx
+	if (_sec[k] as PackedFloat32Array).is_empty():
+		_sec[k] = h
+
+
 # --- building ----------------------------------------------------------------------------
-## Fill the grid. Takes about a second on a phone (GDScript loop over 263k points).
-func build() -> void:
+## Set up the grid and everything the sections are made from (roads, zones, valleys). Cheap;
+## nothing is made yet. Call after MapLayout.apply().
+func prepare() -> void:
 	n = int(size / cell) + 1
 	origin = Vector2(-size * 0.5, -size * 0.5)
-	heights.resize(n * n)
-	var zone_targets := []
-	for zn in zones:
+	sections = (n - 1) / SECTION_CELLS
+	row = SECTION_CELLS + 1
+	_sec.clear()
+	_sec.resize(sections * sections)
+	for k in _sec.size():
+		_sec[k] = PackedFloat32Array()
+	_build_valleys()
+	_zone_target.resize(zones.size())
+	for k in zones.size():
+		var zn: Dictionary = zones[k]
 		var c: Vector2 = zn["center"]
-		zone_targets.append(zn["height"] if zn.has("height") else _natural(c.x, c.y))
-	for iz in n:
-		var z := origin.y + iz * cell
-		for ix in n:
-			var x := origin.x + ix * cell
-			heights[iz * n + ix] = _natural(x, z)
-	_carve_river()
-	_flatten_zones(zone_targets)
-	_flatten_roads()
+		_zone_target[k] = zn["height"] if zn.has("height") else _natural(c.x, c.y)
+	_zones_of_section.clear()
+	_road_of_section.clear()
+	for k in sections * sections:
+		_zones_of_section.append(PackedInt32Array())
+		_road_of_section.append(PackedInt32Array())
+	for k in zones.size():
+		var zn: Dictionary = zones[k]
+		for s in _sections_touching(zn["center"], float(zn["outer"])):
+			var zl: PackedInt32Array = _zones_of_section[s]
+			zl.append(k)
+			_zones_of_section[s] = zl          # packed arrays are values: put it back
+	_prepare_roads()
+	_prepared = true
 
 
-## The ground before any flattening: gentle in the middle of the map, hilly further out and
-## mountains around the edge.
+## Make every section now (tests, tools). The game streams them instead (MapStreamer).
+func build() -> void:
+	if not _prepared:
+		prepare()
+	for sz in sections:
+		for sx in sections:
+			ensure_section(sx, sz)
+
+
+## Make the sections within `radius` of `center` now.
+func build_near(center: Vector2, radius: float) -> void:
+	if not _prepared:
+		prepare()
+	for s in _sections_touching(center, radius):
+		ensure_section(s % sections, s / sections)
+
+
+func _sections_touching(c: Vector2, r: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var w := cell * SECTION_CELLS
+	var x0 := clampi(int(floor((c.x - r - origin.x) / w)), 0, sections - 1)
+	var x1 := clampi(int(floor((c.x + r - origin.x) / w)), 0, sections - 1)
+	var z0 := clampi(int(floor((c.y - r - origin.y) / w)), 0, sections - 1)
+	var z1 := clampi(int(floor((c.y + r - origin.y) / w)), 0, sections - 1)
+	for sz in range(z0, z1 + 1):
+		for sx in range(x0, x1 + 1):
+			out.append(sz * sections + sx)
+	return out
+
+
+## The heights of one section (row x row points). Thread-safe: reads only what prepare() set.
+func make_section(sx: int, sz: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(row * row)
+	var gx0 := sx * SECTION_CELLS
+	var gz0 := sz * SECTION_CELLS
+	var zl: PackedInt32Array = _zones_of_section[sz * sections + sx]
+	for j in row:
+		var z := origin.y + (gz0 + j) * cell
+		for i in row:
+			var x := origin.x + (gx0 + i) * cell
+			var h := _river(x, z, _natural(x, z))
+			for k in zl:
+				h = _zone(k, x, z, h)
+			out[j * row + i] = h
+	# roads: each sample pulls the ground near it towards the road's height, in road order
+	var r := 14.0
+	for k in _road_of_section[sz * sections + sx]:
+		var p := _road_pts[k]
+		var ph := _road_h[k]
+		var ix0 := maxi(int(floor((p.x - r - origin.x) / cell)), gx0)
+		var ix1 := mini(int(ceil((p.x + r - origin.x) / cell)), gx0 + SECTION_CELLS)
+		var iz0 := maxi(int(floor((p.y - r - origin.y) / cell)), gz0)
+		var iz1 := mini(int(ceil((p.y + r - origin.y) / cell)), gz0 + SECTION_CELLS)
+		for iz in range(iz0, iz1 + 1):
+			for ix in range(ix0, ix1 + 1):
+				var q := Vector2(origin.x + ix * cell, origin.y + iz * cell)
+				var d := q.distance_to(p)
+				if d >= r:
+					continue
+				var w := 1.0 - smoothstep(5.0, r, d)
+				var i := (iz - gz0) * row + ix - gx0
+				out[i] = lerpf(out[i], ph, w)
+	return out
+
+
+## The ground at one point without the road cuttings (far terrain, fallbacks). Thread-safe.
+func point_height(x: float, z: float) -> float:
+	var h := _river(x, z, _natural(x, z))
+	var s := section_of(x, z)
+	for k in _zones_of_section[s.y * sections + s.x]:
+		h = _zone(k, x, z, h)
+	return h
+
+
+func _zone(k: int, x: float, z: float, h: float) -> float:
+	var zn: Dictionary = zones[k]
+	var d := Vector2(x, z).distance_to(zn["center"])
+	var outer: float = zn["outer"]
+	if d >= outer:
+		return h
+	return lerpf(h, _zone_target[k], 1.0 - smoothstep(float(zn["inner"]), outer, d))
+
+
+## The ground before any flattening: gentle in the middle of the map, hilly further out,
+## mountain ranges beyond the old valley with valleys along the roads and the river, and high
+## mountains round the edge. Inside 1.7 km it is exactly the old 6 km map.
 func _natural(x: float, z: float) -> float:
 	var r := Vector2(x, z).length()
 	var hill_amount := lerpf(0.12, 1.0, smoothstep(300.0, 1100.0, r))
 	var base := pow(_relief.get_noise_2d(x, z) * 0.5 + 0.5, 1.5) * 95.0 * hill_amount
 	base += _detail.get_noise_2d(x, z) * 4.0 * lerpf(0.4, 1.0, hill_amount)
+	var v := 0.0
+	if r > 1700.0:
+		v = valley(x, z) * smoothstep(1700.0, 2300.0, r)
 	var ridge := _ridge.get_noise_2d(x, z) * 0.5 + 0.5
-	base += ridge * ridge * 140.0 * smoothstep(900.0, 2200.0, r)
-	base += smoothstep(2100.0, 2900.0, r) * (260.0 + 160.0 * _relief.get_noise_2d(z * 1.7, x * 1.7))
+	base += ridge * ridge * 140.0 * smoothstep(900.0, 2200.0, r) * (1.0 - 0.75 * v)
+	var m := smoothstep(2100.0, 2900.0, r)
+	if r > 3000.0:
+		var ranges := smoothstep(-0.2, 0.3, _ranges.get_noise_2d(x, z))
+		m *= lerpf(1.0, 0.2 + 0.8 * ranges, smoothstep(3000.0, 4200.0, r))
+	m *= 1.0 - v
+	m = maxf(m, smoothstep(5000.0, 5900.0, maxf(absf(x), absf(z))))
+	base += m * (260.0 + 160.0 * _relief.get_noise_2d(z * 1.7, x * 1.7))
 	return base
+
+
+## 0..1: how far into a valley floor (x, z) is (1 on a valley road or the river).
+func valley(x: float, z: float) -> float:
+	var v := 1.0 - smoothstep(260.0, 900.0, distance_to_river(Vector2(x, z), 900.0))
+	if _vn == 0:
+		return v
+	var gx := clampf((x - origin.x) / VALLEY_CELL, 0.0, _vn - 1.001)
+	var gz := clampf((z - origin.y) / VALLEY_CELL, 0.0, _vn - 1.001)
+	var ix := int(gx)
+	var iz := int(gz)
+	var i := iz * _vn + ix
+	var a := lerpf(_valley[i], _valley[i + 1], gx - ix)
+	var b := lerpf(_valley[i + _vn], _valley[i + _vn + 1], gx - ix)
+	return maxf(v, lerpf(a, b, gz - iz))
+
+
+## A coarse map of how close the valley lines are, stamped from points along them.
+func _build_valleys() -> void:
+	_vn = int(size / VALLEY_CELL) + 1
+	var dist := PackedFloat32Array()
+	dist.resize(_vn * _vn)
+	dist.fill(1e9)
+	var reach := 750.0
+	var cr := int(ceil(reach / VALLEY_CELL))
+	for line: PackedVector2Array in valley_lines:
+		var last := Vector2.INF
+		for p in line:
+			if p.length() < 1300.0 or (last != Vector2.INF and p.distance_to(last) < 80.0):
+				continue
+			last = p
+			var cx := int(round((p.x - origin.x) / VALLEY_CELL))
+			var cz := int(round((p.y - origin.y) / VALLEY_CELL))
+			for iz in range(maxi(cz - cr, 0), mini(cz + cr, _vn - 1) + 1):
+				for ix in range(maxi(cx - cr, 0), mini(cx + cr, _vn - 1) + 1):
+					var q := origin + Vector2(ix, iz) * VALLEY_CELL
+					var d := q.distance_to(p)
+					var i := iz * _vn + ix
+					if d < dist[i]:
+						dist[i] = d
+	_valley.resize(_vn * _vn)
+	for i in dist.size():
+		_valley[i] = 1.0 - smoothstep(220.0, reach, dist[i])
 
 
 ## Centre line of the river: z for a given x (it winds west to east, south of the base).
@@ -123,62 +392,35 @@ static func river_z(x: float) -> float:
 	return 700.0 + 180.0 * sin(x / 520.0) + 90.0 * sin(x / 233.0 + 1.3)
 
 
-func _carve_river() -> void:
+## The river's flat valley floor and channel, cut into height h at (x, z).
+func _river(x: float, z: float, h: float) -> float:
 	if not has_river:
-		return
-	for ix in n:
-		var x := origin.x + ix * cell
-		var zc := river_z(x)
-		var slope := (river_z(x + 1.0) - river_z(x - 1.0)) * 0.5
-		var k := 1.0 / sqrt(1.0 + slope * slope)
-		var z0 := int(floor((zc - 280.0 - origin.y) / cell))
-		var z1 := int(ceil((zc + 280.0 - origin.y) / cell))
-		for iz in range(maxi(z0, 0), mini(z1, n - 1) + 1):
-			var z := origin.y + iz * cell
-			var d := absf(z - zc) * k
-			if d >= 260.0:
-				continue
-			var i := iz * n + ix
-			var h := heights[i]
-			var bank := WATER_LEVEL + 2.0
-			# a wide flat valley floor, then the channel
-			var valley := lerpf(bank, h, smoothstep(40.0, 260.0, d))
-			h = minf(h, valley)
-			var bed := WATER_LEVEL - 3.5 + 2.5 * smoothstep(0.0, 22.0, d)
-			if d < 30.0:
-				h = lerpf(bed, h, smoothstep(18.0, 30.0, d))
-			heights[i] = h
-
-
-func _flatten_zones(targets: Array) -> void:
-	for k in zones.size():
-		var zn: Dictionary = zones[k]
-		var c: Vector2 = zn["center"]
-		var inner: float = zn["inner"]
-		var outer: float = zn["outer"]
-		var target: float = targets[k]
-		var x0 := int(floor((c.x - outer - origin.x) / cell))
-		var x1 := int(ceil((c.x + outer - origin.x) / cell))
-		var z0 := int(floor((c.y - outer - origin.y) / cell))
-		var z1 := int(ceil((c.y + outer - origin.y) / cell))
-		for iz in range(maxi(z0, 0), mini(z1, n - 1) + 1):
-			for ix in range(maxi(x0, 0), mini(x1, n - 1) + 1):
-				var p := Vector2(origin.x + ix * cell, origin.y + iz * cell)
-				var d := p.distance_to(c)
-				if d >= outer:
-					continue
-				var w := 1.0 - smoothstep(inner, outer, d)
-				var i := iz * n + ix
-				heights[i] = lerpf(heights[i], target, w)
+		return h
+	var zc := river_z(x)
+	if absf(z - zc) >= 280.0:
+		return h
+	var slope := (river_z(x + 1.0) - river_z(x - 1.0)) * 0.5
+	var d := absf(z - zc) / sqrt(1.0 + slope * slope)
+	if d >= 260.0:
+		return h
+	var bank := WATER_LEVEL + 2.0
+	var vfloor := lerpf(bank, h, smoothstep(40.0, 260.0, d))
+	h = minf(h, vfloor)
+	var bed := WATER_LEVEL - 3.5 + 2.5 * smoothstep(0.0, 22.0, d)
+	if d < 30.0:
+		h = lerpf(bed, h, smoothstep(18.0, 30.0, d))
+	return h
 
 
 ## Roads follow a smoothed version of the ground, cut into hillsides and filled over dips.
-func _flatten_roads() -> void:
+func _prepare_roads() -> void:
+	_road_pts = PackedVector2Array()
+	_road_h = PackedFloat32Array()
 	for road: PackedVector2Array in roads:
 		# the road's own height profile, smoothed along its length
 		var prof := PackedFloat32Array()
 		for p in road:
-			prof.append(height(p.x, p.y))
+			prof.append(point_height(p.x, p.y))
 		for pass_i in 6:
 			var sm := prof.duplicate()
 			for j in range(1, prof.size() - 1):
@@ -188,19 +430,13 @@ func _flatten_roads() -> void:
 			var p := road[j]
 			if distance_to_river(p) < 45.0:
 				continue          # the bridge carries it here; leave the river alone
-			var ph := maxf(prof[j], WATER_LEVEL + 1.5)
-			var r := 14.0
-			var ix0 := int(floor((p.x - r - origin.x) / cell))
-			var iz0 := int(floor((p.y - r - origin.y) / cell))
-			for iz in range(maxi(iz0, 0), mini(iz0 + 4, n - 1) + 1):
-				for ix in range(maxi(ix0, 0), mini(ix0 + 4, n - 1) + 1):
-					var q := Vector2(origin.x + ix * cell, origin.y + iz * cell)
-					var d := q.distance_to(p)
-					if d >= r:
-						continue
-					var w := 1.0 - smoothstep(5.0, r, d)
-					var i := iz * n + ix
-					heights[i] = lerpf(heights[i], ph, w)
+			var k := _road_pts.size()
+			_road_pts.append(p)
+			_road_h.append(maxf(prof[j], WATER_LEVEL + 1.5))
+			for s in _sections_touching(p, 14.0 + cell):
+				var rl: PackedInt32Array = _road_of_section[s]
+				rl.append(k)
+				_road_of_section[s] = rl
 
 
 ## Shortest distance from p to a polyline (gives up early beyond `cap`).
