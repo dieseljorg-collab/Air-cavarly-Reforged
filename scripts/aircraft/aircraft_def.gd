@@ -115,6 +115,8 @@ var fixed_gun := {}
 ## Guided missile tubes (HeliMissiles), model frame, fired in this order. Empty = none.
 var missile_muzzles: Array[Vector3] = []
 var missile_kind := ""
+## The gunner's sight camera (SIGHT button), model frame; Vector3.INF = none.
+var sight_eye := Vector3.INF
 
 # --- engine fire protection --------------------------------------------------------------------
 ## Fire bottles, one name per shot, used in order. The UH-60 has two (MAIN and RESERVE), either
@@ -413,6 +415,8 @@ func _gazelle() -> void:
 	# HOT: 4 wire-guided anti-tank missiles, outer tubes first
 	missile_muzzles = [Vector3(-1.21, 1.15, -0.35), Vector3(1.21, 1.15, -0.35), Vector3(-1.0, 1.15, -0.35), Vector3(1.0, 1.15, -0.35)]
 	missile_kind = "hot"
+	# the gunner's roof sight, above the left (gunner's) seat, ahead of the rotor mast
+	sight_eye = Vector3(-0.34, 2.12, -1.15)
 	sounds = {
 		"rotor": "gazelle_rotor_loop", "turbine": "gazelle_turbine_loop", "start": "gazelle_startup",
 		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
@@ -498,6 +502,8 @@ func _mi24a() -> void:
 		],
 	}, true)
 	cockpit_eye = Vector3(0.28, 2.45, -3.49)
+	# the gunner's ATGM guidance sight, behind the flat front pane of the nose glazing
+	sight_eye = Vector3(0.0, 2.03, -5.62)
 	chase_distance = 21.0
 	chase_height = 6.0
 	chase_focus = 2.6

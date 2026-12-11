@@ -64,11 +64,11 @@ func _process(dt: float) -> void:
 	var m := _missiles()
 	var flying := m != null and m.in_flight() > 0
 	_linger = LINGER if flying else maxf(_linger - dt, 0.0)
-	var busy := controls != null and (controls.gunner_mode or controls.menu_open or controls.calib_open)
+	# (the gunner's own sight view, GunnerSight, already looks down the sight line)
+	var busy := controls != null and (controls.gunner_mode or controls.sight_mode or controls.menu_open or controls.calib_open)
 	var fm = heli.get("fm") if heli else null
 	var dead: bool = fm != null and bool(fm.crashed)
-	var wanted := bool(heli.get("atgm_sight_wanted")) if heli else false
-	var show := m != null and m.has_missiles() and not busy and not dead and (wanted or flying or _linger > 0.0)
+	var show := m != null and m.has_missiles() and not busy and not dead and (flying or _linger > 0.0)
 	if show != _box.visible:
 		_box.visible = show
 		_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show else SubViewport.UPDATE_DISABLED

@@ -72,6 +72,8 @@ var rotor_thrust_scale := 1.0        # main rotor lift (damaged blades lift less
 var rotor_brake := 0.0               # extra rotor RPM loss per second (seized transmission)
 var yaw_authority := 1.0             # tail rotor effectiveness, scales the pedals
 var tail_rotor_lost := false         # nothing opposes the main rotor torque: the nose swings right
+var tail_off := false                # the whole tail boom is gone: no fin either, and the nose drops
+var tail_off_pitch := 0.45           # rad/s of nose-down the lost tail weight asks for
 var torque_yaw_rate := 2.2           # rad/s of yaw at full power with the tail rotor gone
 var control_authority := 1.0         # pitch and roll response (wounded pilot, hydraulics)
 var control_noise := 0.0             # uncommanded shaking of the attitude, 0..1
@@ -145,6 +147,7 @@ func clear_damage() -> void:
 	rotor_brake = 0.0
 	yaw_authority = 1.0
 	tail_rotor_lost = false
+	tail_off = false
 	control_authority = 1.0
 	control_noise = 0.0
 
@@ -293,7 +296,11 @@ func step(dt: float) -> void:
 	# off (autorotation) and in fast forward flight, where the tail fin keeps it straight
 	if tail_rotor_lost or tail_rotor_struck:
 		var torque := collective * rpm * minf(power * 2.0, 1.0)
-		target.y -= torque_yaw_rate * torque * (1.0 - 0.85 * smoothstep(15.0, 45.0, fwd_speed))
+		var fin := 0.0 if tail_off else 0.85 * smoothstep(15.0, 45.0, fwd_speed)
+		target.y -= torque_yaw_rate * torque * (1.0 - fin)
+	if tail_off and not on_ground:
+		# the centre of gravity jumps forward: the nose goes down and the cyclic can't hold it
+		target.x -= tail_off_pitch
 	if control_noise > 0.0:
 		_noise_t += dt
 		var t := _noise_t
@@ -424,6 +431,8 @@ func _on_belly() -> bool:
 ## The first contact point from `first` on that is below the ground, or -1.
 func _first_contact(first: int) -> int:
 	for i in range(first, CONTACTS.size()):
+		if tail_off and CONTACTS[i][1] == "tail":
+			continue
 		var w := pos + basis * _contact_point(i)
 		if w.y < float(ground_height.call(w)):
 			return i
@@ -480,6 +489,8 @@ func _rigid_step(dt: float) -> void:
 		var force := Vector3.ZERO
 		var torque := Vector3.ZERO           # body frame
 		for i in CONTACTS.size():
+			if tail_off and CONTACTS[i][1] == "tail":
+				continue                     # broken off
 			var r := _contact_point(i)
 			var w := pos + basis * r
 			var gh: float = ground_height.call(w)
@@ -558,7 +569,7 @@ func _rotor_strikes() -> void:
 				ang_vel += Vector3(0.0, 1.8 * rpm, 0.0) + basis.inverse() * (basis * tip).normalized().cross(Vector3.UP) * 1.2 * rpm
 				_start_tumbling("main_rotor")
 				break
-	if not tail_rotor_struck:
+	if not tail_rotor_struck and not tail_off:
 		for k in 8:
 			var a := TAU * k / 8.0
 			var rim := TAIL_ROTOR_CENTER + Vector3(0.0, cos(a), sin(a)) * TAIL_ROTOR_RADIUS

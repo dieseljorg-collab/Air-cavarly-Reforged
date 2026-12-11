@@ -42,7 +42,7 @@ func _process(_dt: float) -> void:
 		var key_fire := Input.is_physical_key_pressed(KEY_F)
 		guns.trigger = guns.station != "" and (_fire_touch != -1 or key_fire)
 		if controls:
-			controls.gunner_mode = guns.station != ""
+			controls.gunner_mode = guns.station != "" or controls.sight_mode
 			# the round AIM stick turns the gun at a steady rate (swiping still works too)
 			var a := controls.aim_stick
 			if guns.station != "" and a.length() > 0.05:
@@ -75,6 +75,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _cycle() -> void:
+	if controls and controls.sight_mode:
+		controls.sight_mode = false     # the helicopter notices and leaves the sight
 	var s := guns.next_station()
 	_fire_touch = -1
 	if s != "" and controls:

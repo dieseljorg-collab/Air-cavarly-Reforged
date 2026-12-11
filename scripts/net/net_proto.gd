@@ -39,7 +39,7 @@ const E_TRACER := 4              # [E_TRACER, from, to, round index] an infantry
 const E_ROUND := 5               # [E_ROUND, from, launch vel, round index] an enemy round fired at an aircraft
 
 const ROLES := ["rifleman", "machine_gunner", "rpg", "sniper", "medic"]
-const KINDS := ["gun_truck", "technical"]
+const KINDS := ["gun_truck", "technical", "matv", "brdm2", "btr70"]   # only ever append
 
 # aircraft flag bits
 const F_ENGINE := 1
