@@ -85,6 +85,13 @@ var rockets: HeliRockets
 var cannon: FixedGun
 ## Guided missiles (the Gazelle's HOT).
 var missiles: HeliMissiles
+## The gunner's sight camera (SIGHT button); null when the aircraft has none.
+var sight: GunnerSight
+var _was_sight := false
+## The AI pilot keeps at least this far (m, over the ground) from the laser dot while you aim:
+## further from a vehicle, a little less from a spot on the ground.
+const SIGHT_STANDOFF := 600.0
+const SIGHT_STANDOFF_GROUND := 300.0
 
 
 func _ready() -> void:
@@ -112,6 +119,13 @@ func _ready() -> void:
 	missiles.name = "Missiles"
 	add_child(missiles)
 	missiles.setup(self, def)
+	if def.sight_eye != Vector3.INF and missiles.has_missiles():
+		sight = GunnerSight.new()
+		sight.name = "Sight"
+		add_child(sight)
+		sight.setup(self, def.sight_eye)
+		missiles.target_point = func() -> Vector3:
+			return sight.point if sight.active else Vector3.INF
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	for a in def.doors_open_at_start:
@@ -303,8 +317,13 @@ func _on_action(id: String) -> void:
 			var why := missiles.fire()
 			if why != "":
 				controls.show_message(why, 1.5)
+			elif sight and sight.active:
+				controls.show_message("MISSILE AWAY: keep the crosshair on the target", 2.0)
 			else:
 				controls.show_message("HOT AWAY: keep the cross on the target", 2.0)
+		"sight":
+			if sight and controls:
+				set_sight(not controls.sight_mode)
 		_:
 			if DOORS.has(id):
 				var a: String = DOORS[id]
@@ -365,6 +384,7 @@ func _reset() -> void:
 	rockets.rearm()
 	cannon.rearm()
 	missiles.rearm()
+	set_sight(false)
 	fm.engine_on = false
 	fm.rpm = 0.0
 	if controls:
@@ -376,7 +396,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_L: "lights", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -465,6 +485,7 @@ func _read_inputs(dt: float) -> void:
 	fm.collective = controls.collective
 	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
 	fm.cyclic = (controls.cyclic_input() + Vector2(kx, ky)).limit_length(1.0)
+	_sight_pilot()
 	# going to a door gun in a slow hover: the hover hold flies while you shoot
 	if controls.gunner_mode and not _was_gunner and not hover.engaged and hover.engage_problem(fm) == "":
 		_hover_on()
@@ -490,6 +511,64 @@ func _read_inputs(dt: float) -> void:
 				controls.collective = fm.collective    # the lever is back-driven, as in the real one
 			else:
 				_hover_off("AUTO HOVER OFF")
+
+
+## Into or out of the gunner sight. In it the AI pilot flies (a steady hover).
+func set_sight(on: bool) -> void:
+	if sight == null or controls == null:
+		return
+	on = on and not fm.crashed
+	if on == controls.sight_mode:
+		return
+	controls.sight_mode = on
+	if on:
+		if guns and guns.station != "":
+			guns.set_station("")
+		controls.menu_open = false
+		sight.enter()
+		controls.show_message("SIGHT: swipe to aim, ZOOM, hold the crosshair on the target and FIRE", 3.0)
+	else:
+		sight.leave()
+		hover.face_yaw = INF
+		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
+		controls.show_message("PILOT", 1.5)
+
+
+## While you look through the sight the AI pilot hovers, turns the nose to where you look and
+## backs off if the laser dot is too close.
+func _sight_pilot() -> void:
+	if sight == null:
+		return
+	if controls.sight_mode and fm.crashed:
+		set_sight(false)
+	if sight.active and not controls.sight_mode:     # left from elsewhere (GUNNER button)
+		sight.leave()
+		hover.face_yaw = INF
+		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
+	var on := controls.sight_mode
+	controls.lit["sight"] = on
+	if on and not _was_sight and not hover.engaged:
+		var was_assist := fm.assist
+		var why := hover.engage_for_sight(fm)
+		if why == "":
+			_assist_before_hover = was_assist
+			controls.show_message("SIGHT: the pilot holds a hover at %d ft" % int(hover.target_height * HeliFlightModel.FT), 2.5)
+		elif why != "lift off first":
+			controls.show_message("SIGHT: the pilot can't hover (%s)" % why, 2.5)
+	_was_sight = on
+	if not on:
+		return
+	sight.update()
+	if not hover.engaged:
+		return
+	hover.face_yaw = sight.yaw
+	if sight.point != Vector3.INF:
+		var away := Vector3(fm.pos.x - sight.point.x, 0.0, fm.pos.z - sight.point.z)
+		var dist := away.length()
+		var want := SIGHT_STANDOFF if sight.on_vehicle else SIGHT_STANDOFF_GROUND
+		if dist < want - 50.0 and dist > 1.0:
+			var spot := sight.point + away / dist * want
+			hover.target_pos = Vector3(spot.x, hover.target_pos.y, spot.z)
 
 
 func _process(dt: float) -> void:

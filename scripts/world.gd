@@ -88,6 +88,14 @@ func _ready() -> void:
 		var names := {"": "PILOT", "L": "LEFT DOOR GUN: swipe to aim, hold FIRE", "R": "RIGHT DOOR GUN: swipe to aim, hold FIRE"}
 		controls.show_message(names[s], 2.0))
 
+	if heli.sight:
+		var sight_controls := SightControls.new()
+		sight_controls.heli = heli
+		sight_controls.controls = controls
+		layer.add_child(sight_controls)     # on top: FIRE / ZOOM see touches before the flight controls
+	else:
+		controls.hidden_buttons["sight"] = true
+
 	var cam := HeliCamera.new()
 	add_child(cam)
 	cam.gun_controls = gun_controls
@@ -109,6 +117,9 @@ func _ready() -> void:
 		heli.missiles.ground_height = ground_height
 		heli.missiles.blast = battle.blast_at
 		heli.missiles.hit_test = battle.bullet_step
+	if heli.sight:
+		heli.sight.ground_height = ground_height
+		heli.sight.ray = battle.sight_ray
 	if heli.rockets:
 		heli.rockets.ground_height = ground_height
 		heli.rockets.blast = battle.blast_at

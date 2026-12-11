@@ -26,6 +26,7 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | Cyclic stick | Only appears (bottom right) when TILT is off or the phone has no motion sensor |
 | CAMERA (top right) | Cycle chase, cockpit and flyby views. At a door gun it takes you back to the pilot. |
 | GUNNER (top right) | Cycle pilot, left door gun, right door gun. At a gun you see through the gunner's eyes; there is no crosshair. The aircraft holds a level hover and its heading while you shoot. |
+| SIGHT (top right, Gazelle) | Look through the gunner's roof camera: a steady, zoomable view (ZOOM 1x / 3x / 8x) with a crosshair and a laser dot where it points, the range to it, and a box when it is on a vehicle (the view then follows that vehicle). FIRE launches a missile that flies to the laser dot and follows it if you move the crosshair. An AI pilot flies meanwhile: it stops, holds a hover at least 50 ft up, turns the nose to where you look and backs off to about 600 m from a vehicle you aim at. SIGHT again or CAMERA goes back to the pilot. |
 | AIM stick (at a gun) | Round stick bottom right: turns the gun. Swiping on the screen aims too. |
 | MENU (top right) | Open or close the helicopter functions panel on the right: |
 | &nbsp;&nbsp;ENGINE | Start or stop the engines. The rotors spool up over about 9 s; you can't lift off before. |
@@ -43,7 +44,7 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | FIRE (at a gun) | Hold to fire. The barrels spin up for about 0.35 s first; 3000 rounds per gun, refilled by RESET. |
 
 On a computer: W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
-L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset, Q gun station, F (hold) fire, mouse drag aims, B drop.
+L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset, Q gun station, F (hold) fire, mouse drag aims, B drop, K gunner sight (F fire, Z zoom).
 
 ## Flight physics
 
@@ -92,6 +93,7 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 - `scripts/auto_hover.gd`: AUTO HOVER, engine-free like the flight model.
 - `scripts/haptics.gd`: phone vibration.
 - `scripts/gun_controls.gd`: the FIRE button, the ammo count and the GUNNER station cycle.
+- `scripts/aircraft/gunner_sight.gd`, `scripts/gunners/sight_controls.gd`: the gunner sight camera (any aircraft with `sight_eye` set and missiles fitted), its crosshair, FIRE and ZOOM.
 
 ## Door gunner module
 

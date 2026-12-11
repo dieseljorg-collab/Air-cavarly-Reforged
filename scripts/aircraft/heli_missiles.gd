@@ -6,6 +6,10 @@ extends Node3D
 ## the pilot steers the missile by holding the nose on the target. Turn more than WIRE_ANGLE
 ## away from the missile, or let it pass MAX_RANGE, and the wire breaks: it flies on unguided.
 ##
+## Fired from the gunner sight (target_point gives a point), a missile instead flies straight to
+## the sight's laser dot and follows it as the gunner moves the crosshair; if the gunner leaves
+## the sight it keeps going for the last dot.
+##
 ## Lives in world space (top_level). world.gd wires `ground_height`, `blast` (Battlefield.blast_at)
 ## and `hit_test` (Battlefield.bullet_step: vehicles, soldiers, walls).
 
@@ -33,6 +37,11 @@ var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
 var blast: Callable
 ## (from, to) -> bool: true stops the missile there (it hit something)
 var hit_test: Callable
+## () -> Vector3: the gunner sight's laser dot, or Vector3.INF when the sight is not in use.
+var target_point: Callable
+
+const POINT_TURN_RATE := 2.4    # rad/s when flying to the sight's dot (it steers harder)
+const POINT_GAIN := 4.0
 
 var heli: Node3D
 var def: AircraftDef
@@ -112,10 +121,17 @@ func fire() -> String:
 	node.add_child(flame)
 	add_child(node)
 	node.global_position = p
+	var tp := _sight_point()
 	_missiles.append({"pos": p, "vel": vel + fwd * EJECT_SPEED, "t": 0.0, "wire": true, "start": p,
-		"node": node, "flame": flame})
+		"node": node, "flame": flame, "point": tp, "to_point": tp != Vector3.INF})
 	fired.emit(p)
 	return ""
+
+
+func _sight_point() -> Vector3:
+	if target_point.is_valid():
+		return target_point.call()
+	return Vector3.INF
 
 
 func _physics_process(dt: float) -> void:
@@ -131,8 +147,23 @@ func step(dt: float) -> void:
 		var v: Vector3 = m.vel
 		var speed := v.length()
 		var dir := v / maxf(speed, 0.001)
+		if m.to_point:
+			# fly to the sight's laser dot, following it while the gunner moves it
+			var tp := _sight_point()
+			if tp != Vector3.INF:
+				m.point = tp
+			var want: Vector3 = ((m.point as Vector3) - (m.pos as Vector3)).normalized()
+			var ang := dir.angle_to(want)
+			if m.t > 0.15 and ang > 0.0001:
+				var axis := dir.cross(want)
+				if axis.length_squared() > 1e-8:
+					dir = dir.rotated(axis.normalized(), minf(minf(ang * POINT_GAIN, POINT_TURN_RATE) * dt, ang))
+				v = dir * speed
+			if (m.pos as Vector3).distance_to(m.start) > MAX_RANGE + 500.0:
+				m.to_point = false
+				m.wire = false
 		# guidance: steer towards a point a little further down the sight line than the missile
-		if m.wire and heli and is_instance_valid(heli):
+		elif m.wire and heli and is_instance_valid(heli):
 			var s := sight()
 			var o: Vector3 = s[0]
 			var los: Vector3 = s[1]

@@ -778,6 +778,26 @@ func _update_active() -> void:
 ## `shooter`: where the round was fired from (another player's aircraft in co-op); INF = ours.
 ## On a co-op client (`mirror`) rounds stop on soldiers and walls but hurt nobody: the host's copy
 ## of each round does that.
+## The gunner sight's laser from a to b: [the first point it touches on a wall, building or
+## vehicle (Vector3.INF if none), 1 for a wall or building / 2 for a vehicle, the vehicle or null].
+## Checks every building on the map (not just the ones near the action); hurts nobody.
+func sight_ray(a: Vector3, b: Vector3) -> Array:
+	var best := INF
+	var out := [Vector3.INF, 0, null]
+	for box in all_obstacles:
+		var hit = box.intersects_segment(a, b)
+		if hit != null:
+			var d := a.distance_squared_to(hit)
+			if d < best:
+				best = d
+				out = [hit, 1, null]
+	if motor_pool:
+		var vr := motor_pool.vehicle_ray(a, b)
+		if vr[1] != null and a.distance_squared_to(vr[0]) <= best:
+			out = [vr[0], 2, vr[1]]
+	return out
+
+
 func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 	if shooter == Vector3.INF:
 		shooter = heli.global_position
