@@ -124,5 +124,33 @@ func _run() -> void:
 		_check("gauge clip %s" % c, h.anim.has(c))
 	_check("troop cabin interior", h.model.find_child("Mi24_Cabin_Interior", true, false) != null)
 	_check("ATGM sight available", h.missiles.has_missiles() and h.missiles.status() == "")
+
+	# gunner sight (GunnerSight, shared with the Gazelle): a Falanga fired while looking through it
+	# flies to the dot, here 20 deg right of the nose on flat ground
+	_check("gunner sight made for the Hind", h.sight != null)
+	if h.sight:
+		var s := h.sight
+		s.ground_height = func(_p: Vector3) -> float: return 0.0
+		s.enter()
+		var nose := -h.global_transform.basis.z
+		nose.y = 0.0
+		var gp := Vector3(0, 100, 0) + nose.normalized().rotated(Vector3.UP, deg_to_rad(-20.0)) * 1500.0
+		gp.y = 0.0
+		s.look_at_point(gp)
+		s.update()
+		_check("sight dot on the ground point (%s)" % s.point, s.point != Vector3.INF and s.point.distance_to(gp) < 1.0)
+		var mhits := []
+		h.missiles.blast = func(at: Vector3, _r: float, _d: float, _f: Vector3) -> void: mhits.append(at)
+		h.missiles.ground_height = func(_p: Vector3) -> float: return 0.0
+		h.missiles.rearm()
+		h.missiles.fire()
+		var ft := 0.0
+		while mhits.is_empty() and ft < 20.0:
+			h.missiles.step(1.0 / 60.0)
+			s.update()
+			ft += 1.0 / 60.0
+		print("falanga to the dot: %s after %.1f s" % [mhits, ft])
+		_check("Falanga lands on the sight dot", not mhits.is_empty() and (mhits[0] as Vector3).distance_to(gp) < 6.0)
+		s.leave()
 	print("mi24a test: %s" % ("all passed" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)
