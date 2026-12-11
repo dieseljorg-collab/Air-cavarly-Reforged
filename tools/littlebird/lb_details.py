@@ -77,7 +77,8 @@ for sg in (1, -1):
     ext.add(*tube(pts, 0.004, 4, cap=False), M_FRAME)
 # boom: rivet band lines and the drive-shaft cover seam on top
 for yy in (-3.2, -3.9, -4.5):
-    ext.add(*tube([section(yy, 2 * math.pi * k / 24) + normal_at(section(yy, 2 * math.pi * k / 24)) * 0.002 for k in range(25)], 0.003, 4, cap=False), M_FRAME)
+    ring = boom_ring(yy, 32)
+    ext.add(*tube([q + normal_at(q) * 0.002 for q in ring + ring[:1]], 0.003, 4, cap=False), M_FRAME)
 
 # ---- pitot tube (on the canopy roof frame), antennas, lights --------------------------------
 pz = top_z(1.55, 0.0)
@@ -156,13 +157,15 @@ def text_mesh(body, size, y0, z0, sg, follow, m=M_STENCIL):
 for sg in (1, -1):
     def on_boom(yy, zz, sg=sg):
         p = section(yy, sg * math.pi / 2)
+        # keep the lettering parallel to the boom's centre line
         h = (ZT(yy) - ZB(yy)) * 0.5
         c = (ZT(yy) + ZB(yy)) * 0.5
-        q = max(-0.95, min(0.95, (zz - c) / h))
+        c0 = (ZT(-3.55) + ZB(-3.55)) * 0.5
+        q = max(-0.95, min(0.95, (zz - c0) / h))
         th = sg * math.acos(q)
         s = section(yy, th)
         return s + normal_at(s) * 0.0025
-    text_mesh("UNITED STATES ARMY", 0.062, -3.45, ZW(-3.45) - 0.03, sg, on_boom)
+    text_mesh("UNITED STATES ARMY", 0.05, -3.55, (ZT(-3.55) + ZB(-3.55)) * 0.5 - 0.02, sg, on_boom)
     def on_fin(yy, zz, sg=sg):
         return Vector((sg * 0.035, yy, zz))
     text_mesh("26834", 0.08, -4.95, 2.05, sg, on_fin)

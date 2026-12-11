@@ -331,6 +331,20 @@ def ZW(y):
     k = 0.47 if y > -2.0 else 0.47 + 0.03 * min(1.0, (-2.0 - y) / 0.6)
     return ZB(y) + k * (ZT(y) - ZB(y))
 
+def boom_ring(y0, n):
+    """Skin ring square to the boom's centre line (not to the ground) at station y0."""
+    cz = lambda y: (ZT(y) + ZB(y)) * 0.5
+    slope = (cz(y0 - 0.15) - cz(y0 + 0.15)) / -0.30   # dz/dy of the centre line
+    pts = []
+    for k in range(n):
+        th = 2 * math.pi * k / n
+        y = y0
+        for _ in range(4):
+            p = section(y, th)
+            y = y0 - slope * (p.z - cz(y0))
+        pts.append(section(y, th))
+    return pts
+
 def spow(v, e):
     return math.copysign(abs(v) ** e, v)
 
@@ -721,7 +735,7 @@ for yy in (Y_ROOF_REAR, 1.05):
     strip([Vector((x, yy, top_z(yy, x))) for x in [(-X_ROOF + 2 * X_ROOF * k / 20) for k in range(21)]], 0.032)
 # panel lines on the rear pod (engine and fuel access), and the tail-boom joint ring
 for yy in (-2.55,):
-    strip([section(yy, 2 * math.pi * k / 48) for k in range(48)], 0.03, closed=True)
+    strip(boom_ring(yy, 48), 0.03, closed=True)
 for sg in (1, -1):
     pl = round_poly([(-0.55, 1.05), (-0.55, 1.75), (-1.35, 1.70), (-1.35, 1.10)], 0.05)
     strip([Vector((side_x(q.x, q.y, sg), q.x, q.y)) for q in sample_poly(pl, 0.04)], 0.012, lift=0.002, crown=0.002, closed=True)
@@ -808,12 +822,12 @@ tail.add(*sphere((-0.07, -4.87, 1.52), 0.09, 12, 8, (1.0, 1.3, 0.9)), M_DARK)
 tail.add(*cyl((-0.07, -4.87, 1.52), (-0.20, -4.87, 1.52), 0.035, 10), M_METAL)
 o_tail = tail.build("LB_Tail", ROOT)
 
-# tail rotor: 2 blades (J), 1.40 m, spins about X; origin at the hub
+# tail rotor: 4 blades (person's call, 2026-12-11), 1.40 m, spins about X; origin at the hub
 TR_HUB = Vector((-0.235, -4.87, 1.52))
 tr = MB()
 tr.add(*cyl((0.035, 0, 0), (-0.04, 0, 0), 0.05, 12), M_DARK)
-for k in range(2):
-    a = math.pi * k
+for k in range(4):
+    a = math.pi * k / 2
     R = Matrix.Rotation(a, 4, 'X')
     bladeV, bladeF = slab([(-0.055, 0.06), (0.055, 0.06), (0.045, 0.70), (-0.045, 0.70)], 0.014, 'x')
     tr.add([R @ v for v in bladeV], bladeF, M_ROTOR, smooth=False)
