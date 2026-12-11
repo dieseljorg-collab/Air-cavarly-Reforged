@@ -63,4 +63,14 @@ func _main() -> void:
 		await process_frame
 	print("cabin camera at ", heli.global_transform.affine_inverse() * cam.global_position)
 	await _save("cabin", 1)
+	# the troops from outside, beside the left cabin door: nothing may poke through the skin
+	cam.fov = 55.0
+	for i in 6:
+		heli.fm.vel = Vector3.ZERO
+		heli.fm.pos.y = heli.spawn.y + 25.0
+		var xf := heli.global_transform
+		cam.global_position = xf * Vector3(-4.5, 2.2, -0.9)
+		cam.look_at(xf * Vector3(0.0, 1.6, -0.9))
+		await process_frame
+	await _save("cabin_outside", 1)
 	quit()

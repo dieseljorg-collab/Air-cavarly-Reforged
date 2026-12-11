@@ -507,10 +507,10 @@ func _mi24a() -> void:
 	cabin_floor = 0.99
 	# eight troops, two back-to-back rows of four along the cabin
 	seats = [
-		Vector3(-0.3, 0.99, -1.58), Vector3(0.3, 0.99, -1.58),
-		Vector3(-0.3, 0.97, -1.18), Vector3(0.3, 0.97, -1.18),
-		Vector3(-0.3, 0.94, -0.78), Vector3(0.3, 0.94, -0.78),
-		Vector3(-0.3, 0.92, -0.38), Vector3(0.3, 0.92, -0.38),
+		Vector3(-0.17, 0.99, -1.58), Vector3(0.17, 0.99, -1.58),
+		Vector3(-0.17, 0.97, -1.18), Vector3(0.17, 0.97, -1.18),
+		Vector3(-0.17, 0.94, -0.78), Vector3(0.17, 0.94, -0.78),
+		Vector3(-0.17, 0.92, -0.38), Vector3(0.17, 0.92, -0.38),
 	]
 	door_z = -1.23
 	door_half = 0.45
