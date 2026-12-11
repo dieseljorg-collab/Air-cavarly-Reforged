@@ -165,6 +165,8 @@ func step(dt: float) -> void:
 		_rearmed = true
 		heli.guns.rearm()
 		heli.rockets.rearm()
+		heli.cannon.rearm()
+		heli.missiles.rearm()
 		var bottles := heli.damage.refill_extinguishers()
 		if _needed_rearm:
 			_say("FOB: REARMED" + (", FIRE BOTTLES REPLACED" if bottles else ""), 1.5)
@@ -212,6 +214,10 @@ func _ammo_low() -> bool:
 	if heli.damage.bottles_left < heli.damage.bottle_names.size():
 		return true
 	if heli.rockets.has_rockets() and heli.rockets.left < heli.def.rockets_per_pod * heli.def.rocket_muzzles.size():
+		return true
+	if heli.cannon and heli.cannon.ammo < heli.cannon.rounds:
+		return true
+	if heli.missiles and heli.missiles.left < heli.def.missile_muzzles.size():
 		return true
 	return false
 

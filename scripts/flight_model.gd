@@ -59,6 +59,7 @@ var tumbling := false
 var main_rotor_struck := false       # blades hit the ground: no lift, the rotor stops
 var tail_rotor_struck := false
 var gear_collapsed := false          # a crash landing flattened the gear: it sits on its belly
+var gear_up := false                 # retractable gear raised (or on its way): lands on its belly too
 ## Things that happened on contact since the last pop_impacts(): [{text, level (1 caution,
 ## 2 warning), part (gear, fuselage, main_rotor, tail_rotor), speed (m/s), crash (bool: a crash
 ## landing the player is told about)}].
@@ -338,7 +339,7 @@ func step(dt: float) -> void:
 		return
 	# sitting on the wheels
 	gh = ground_height.call(pos)
-	var rest := gh - (0.35 if gear_collapsed else 0.0)
+	var rest := gh - (0.35 if _on_belly() else 0.0)
 	if pos.y <= rest:
 		pos.y = rest
 		vel.y = maxf(vel.y, 0.0)
@@ -418,9 +419,13 @@ func _rotate(dt: float) -> void:
 # --- airframe on the ground: contact points, rotor strikes ---------------------------------
 func _contact_point(i: int) -> Vector3:
 	var p: Vector3 = CONTACTS[i][0]
-	if gear_collapsed and i < GEAR_COUNT:
+	if _on_belly() and i < GEAR_COUNT:
 		p.y += 0.35
 	return p
+
+
+func _on_belly() -> bool:
+	return gear_collapsed or gear_up
 
 
 ## The first contact point from `first` on that is below the ground, or -1.
@@ -504,7 +509,7 @@ func _rigid_step(dt: float) -> void:
 			var fn := maxf(CONTACT_K * minf(depth, 0.6) - CONTACT_C * vn, 0.0)
 			var vt := vp - n * vn
 			var ft := Vector3.ZERO
-			var mu := CONTACT_MU * (0.6 if kind == "gear" and not gear_collapsed else 1.0)
+			var mu := CONTACT_MU * (0.6 if kind == "gear" and not _on_belly() else 1.0)
 			if vt.length() > 0.001:
 				ft = -vt.normalized() * minf(mu * fn, vt.length() * 40000.0)
 			var f := n * fn + ft

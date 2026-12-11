@@ -81,6 +81,30 @@ func _main() -> void:
 	_run(heli, battle, fob, 40.0)
 	_check("squad back aboard the Black Hawk (%d)" % battle.aboard(), battle.aboard() == 8)
 
+	# every other aircraft in turn: its own weapons, sight and seats, nothing left over
+	for id: String in AircraftDef.ORDER:
+		var d := AircraftDef.by_id(id)
+		if not d.available() or id == heli.def.id:
+			continue
+		why = fob.swap(id)
+		var sights := 0
+		var missile_nodes := 0
+		for c in heli.get_children():
+			if c is GunnerSight:
+				sights += 1
+			if c is HeliMissiles:
+				missile_nodes += 1
+		_run(heli, battle, fob, 40.0)
+		var want := mini(8, d.seats.size())
+		_check("%s: swapped (%s), sight %s, one missile launcher, %d of %d aboard, %s" % [
+			d.display_name, why, heli.sight != null, battle.aboard(), want, d.role_text()],
+			why == "" and heli.def.id == id and (heli.sight != null) == (sights == 1) and sights <= 1
+			and missile_nodes == 1 and heli.missiles.has_missiles() == not d.missile_muzzles.is_empty()
+			and heli.cannon.fitted() == not d.fixed_gun.is_empty() and battle.aboard() == want)
+	why = fob.swap("uh60")
+	_run(heli, battle, fob, 40.0)
+	_check("back in the Black Hawk with the squad (%s, %d aboard)" % [why, battle.aboard()], heli.def.id == "uh60" and battle.aboard() == 8)
+
 	# and it flies: engine on, collective up, it leaves the ground
 	heli.fm.engine_on = true
 	heli.fm.rpm = 1.0

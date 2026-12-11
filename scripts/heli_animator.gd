@@ -169,23 +169,48 @@ func _foreign_correction(a: Entry, b: Entry) -> Quaternion:
 	return at_frozen.inverse() * b.ref_rot
 
 
-## The turn between a spinning rotor's first two keys gives its axis and speed. If the keys were thinned out on export, fall back to the model's known values.
-func _measure_spin(e: Entry, node: Node3D) -> void:
+## A spinning rotor's axis and how many turns its clip holds, added up key by key.
+##
+## Godot's importer pads every clip with a copy of the first key at time 0 and thins out keys
+## where the turn is steady, so the first two keys can be the same and later keys up to half a
+## turn apart. Every step between keys is under half a turn (the slerp would go the other way
+## otherwise), so summing the steps gives the true number of turns. Older code read only the
+## first two keys and fell back on the node's name: the Huey's and Mi-8's "UH_TailRotor" /
+## "Mi8_TailRotor" didn't start with "Tail", so their whole tail rotor turned about the vertical
+## axis like a main rotor.
+func _measure_spin(e: Entry, _node: Node3D) -> void:
 	var anim := e.ch.anim
 	var keys := anim.track_get_key_count(e.idx)
-	if keys >= 2:
-		var q0: Quaternion = anim.track_get_key_value(e.idx, 0)
-		var q1: Quaternion = anim.track_get_key_value(e.idx, 1)
-		var dt := anim.track_get_key_time(e.idx, 1) - anim.track_get_key_time(e.idx, 0)
+	var axis := Vector3.ZERO
+	var total := 0.0
+	var t0 := INF
+	var t1 := 0.0
+	for k in range(1, keys):
+		var q0: Quaternion = anim.track_get_key_value(e.idx, k - 1)
+		var q1: Quaternion = anim.track_get_key_value(e.idx, k)
 		var d := q0.inverse() * q1
 		if d.w < 0.0:
 			d = -d
 		var a := d.get_angle()
-		if a > 0.001 and dt > 0.0:
-			e.spin_axis = d.get_axis()
-			e.spin_turns = a / dt * e.ch.span / TAU
-			return
-	if node.name.begins_with("Tail"):
+		if a < 0.0001:
+			continue
+		var ax := d.get_axis()
+		if axis == Vector3.ZERO:
+			axis = ax
+		total += a * signf(ax.dot(axis))
+		t0 = minf(t0, anim.track_get_key_time(e.idx, k - 1))
+		t1 = maxf(t1, anim.track_get_key_time(e.idx, k))
+	if axis != Vector3.ZERO and t1 > t0:
+		# rotors turn about one of their own axes; a part tilted by another clip (the Black
+		# Hawk's swashplate, frozen at full cyclic) measures a slanted one, so snap to the nearest
+		var i := axis.abs().max_axis_index()
+		e.spin_axis = Vector3.ZERO
+		e.spin_axis[i] = signf(axis[i])
+		var turns := absf(total) / TAU
+		# a whole number of turns per clip, so the phase wraps without a jump
+		e.spin_turns = roundf(turns) if absf(turns - roundf(turns)) < 0.1 and turns > 0.5 else turns
+		return
+	if e.ch.name.begins_with("Tail"):
 		e.spin_axis = Vector3.RIGHT
 		e.spin_turns = 18.0
 	else:

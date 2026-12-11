@@ -29,12 +29,14 @@ signal setup_closed
 const TOP_BUTTONS := [
 	["view", "CAMERA"],
 	["gunner", "GUNNER"],
+	["sight", "SIGHT"],
 	["menu", "MENU"],
 ]
 ## The helicopter functions in the side menu, top to bottom, two columns.
 const MENU_ITEMS := [
 	["engine", "ENGINE"],
 	["lights", "LIGHTS"],
+	["gear", "GEAR DOWN"],
 	["door_cockpit_l", "COCKPIT L"],
 	["door_cockpit_r", "COCKPIT R"],
 	["door_cabin_l", "CABIN L"],
@@ -98,6 +100,8 @@ var crash_dialog := {}
 
 ## At a door gun (set by GunControls): the right stick aims the gun, and tilt stops flying.
 var gunner_mode := false
+## True while looking through the gunner sight camera (also sets gunner_mode: the AI pilot flies).
+var sight_mode := false
 var aim_stick := Vector2.ZERO     # x right, y up, -1..1
 
 ## Rocket fire button (set by the helicopter): shown when the aircraft has pods.
@@ -106,6 +110,16 @@ var rockets_left := 0
 ## True while a finger holds the rocket fire button (the helicopter fires pairs while it is).
 var rocket_trigger := false
 var _rocket_touch := -1
+## More round fire buttons for the pilot's own weapons (the Gazelle's GUN and HOT), placed
+## around the ROCKETS button: id -> {"label", "count", "offset" (in button radii from it), "hold"}.
+## A press emits action(id); weapon_trigger[id] stays true while held.
+var weapon_buttons := {}
+var weapon_trigger := {}
+var _weapon_touch := {}      # id -> touch index
+## Gunsight pipper (where the fixed gun's rounds will strike) and the missile sight, in screen
+## pixels; Vector2.INF = not shown.
+var gunsight := Vector2.INF
+var missile_sight := Vector2.INF
 
 ## Which buttons show as lit: id -> bool. Set by the helicopter.
 var lit := {}
@@ -357,6 +371,14 @@ func rocket_button_shown() -> bool:
 	return rockets_fitted and not gunner_mode and not menu_open and not calib_open \
 		and crash_dialog.is_empty() and not setup_only
 
+func weapon_center(id: String) -> Vector2:
+	var o: Vector2 = weapon_buttons[id].get("offset", Vector2.ZERO)
+	return rocket_center() + o * rocket_radius()
+
+func weapon_button_shown(id: String) -> bool:
+	return weapon_buttons.has(id) and not gunner_mode and not menu_open and not calib_open \
+		and crash_dialog.is_empty() and not setup_only
+
 func _button_h() -> float:
 	return clampf(size.y * 0.075, 40.0, 60.0)
 
@@ -497,13 +519,19 @@ func _touch_down(index: int, p: Vector2) -> void:
 		rocket_trigger = true
 		action.emit("rockets")     # one pair at once, even on a quick tap
 		return
+	for wid: String in weapon_buttons:
+		if not _weapon_touch.has(wid) and weapon_button_shown(wid) and p.distance_to(weapon_center(wid)) < rocket_radius() * 1.15:
+			_weapon_touch[wid] = index
+			weapon_trigger[wid] = true
+			action.emit(wid)
+			return
 	var r := _stick_radius()
-	if _slider_touch == -1 and _slider_rect().grow_individual(30, 20, 40, 20).has_point(p):
+	if _slider_touch == -1 and not sight_mode and _slider_rect().grow_individual(30, 20, 40, 20).has_point(p):
 		_slider_touch = index
 		_touch_move(index, p)
 		return
 	var pc := _pedal_center()
-	if _pedal_touch == -1 and absf(p.y - pc.y) < 60.0 and absf(p.x - pc.x) < _pedal_half() + 30.0:
+	if _pedal_touch == -1 and not sight_mode and absf(p.y - pc.y) < 60.0 and absf(p.x - pc.x) < _pedal_half() + 30.0:
 		_pedal_touch = index
 		_touch_move(index, p)
 		return
@@ -535,6 +563,11 @@ func _touch_move(index: int, p: Vector2) -> void:
 
 
 func _touch_up(index: int) -> void:
+	for wid: String in _weapon_touch.keys():
+		if _weapon_touch[wid] == index:
+			_weapon_touch.erase(wid)
+			weapon_trigger[wid] = false
+			return
 	if index == _rocket_touch:
 		_rocket_touch = -1
 		rocket_trigger = false
@@ -573,7 +606,23 @@ func _draw() -> void:
 	var ring := Color(1, 1, 1, 0.35)
 	var fill := Color(0, 0, 0, 0.25)
 	var knob := Color(1, 1, 1, 0.7)
+	if sight_mode:
+		_draw_sight_mask()
+	else:
+		_draw_flight_levers(ring, fill, knob)
+	_draw_stick_and_weapons(r, ring, fill, knob)
 
+
+## In the gunner sight: everything outside the round view dark, under the buttons and text.
+func _draw_sight_mask() -> void:
+	var c := size * 0.5
+	var rad := size.y * 0.47
+	var w := size.length()
+	draw_arc(c, rad + w * 0.5, 0, TAU, 72, Color(0.02, 0.03, 0.02, 0.9), w)
+	draw_arc(c, rad, 0, TAU, 96, Color(0, 0, 0, 1.0), 5.0)
+
+
+func _draw_flight_levers(ring: Color, fill: Color, knob: Color) -> void:
 	# throttle (collective) slider
 	var sr := _slider_rect()
 	draw_rect(sr, fill, true)
@@ -599,6 +648,8 @@ func _draw() -> void:
 	draw_rect(Rect2(pc + Vector2(pedals * ph - 12.0, -20.0), Vector2(24.0, 40.0)), knob, true)
 	_text(pc + Vector2(-ph, -24.0), "PEDALS", 14)
 
+
+func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) -> void:
 	# bottom right: round stick (gun aim, or cyclic without tilt), else the square tilt indicator
 	var rc := _right_center()
 	if stick_shown():
@@ -623,10 +674,21 @@ func _draw() -> void:
 	elif _rocket_touch != -1:
 		_rocket_touch = -1          # hidden under a finger (menu, gunner): stop firing
 		rocket_trigger = false
+	for wid: String in weapon_buttons:
+		if weapon_button_shown(wid):
+			_draw_weapon_button(wid)
+		elif _weapon_touch.has(wid):
+			_weapon_touch.erase(wid)
+			weapon_trigger[wid] = false
+	if not gunner_mode and not calib_open and crash_dialog.is_empty():
+		_draw_sights()
 
-	if not landing_aid.is_empty() and not calib_open:
+	if not landing_aid.is_empty() and not calib_open and not sight_mode:
 		_draw_landing_aid()
+	_draw_rest()
 
+
+func _draw_rest() -> void:
 	# buttons: the top-right row and, when open, the functions menu behind a panel
 	if menu_open:
 		draw_rect(menu_rect(), Color(0, 0, 0, 0.35), true)
@@ -689,6 +751,42 @@ func _draw_rocket_button() -> void:
 	var n := str(rockets_left)
 	var nw := _font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	_text(c + Vector2(-nw * 0.5, 22.0), n, 16, Color(1, 0.85, 0.3) if rockets_left == 0 else Color.WHITE)
+
+
+func _draw_weapon_button(id: String) -> void:
+	var b: Dictionary = weapon_buttons[id]
+	var c := weapon_center(id)
+	var rr := rocket_radius()
+	var held := _weapon_touch.has(id)
+	var n: int = b.get("count", 0)
+	# count -1: a toggle with no ammo count (the ATGM SIGHT), lit while on
+	var on: bool = n < 0 and bool(lit.get(id, false))
+	var fill := Color(0.2, 0.55, 0.2, 0.75) if on else Color(0.85, 0.15, 0.1, 0.75 if held else 0.45)
+	if n < 0 and not on:
+		fill = Color(0.15, 0.25, 0.15, 0.75 if held else 0.45)
+	draw_circle(c, rr, fill)
+	draw_arc(c, rr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+	var label: String = b.get("label", id.to_upper()) if n != 0 else "EMPTY"
+	var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	_text(c + Vector2(-tw * 0.5, 2.0 if n >= 0 else 8.0), label, 18)
+	if n < 0:
+		return
+	var t := str(n)
+	var nw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	_text(c + Vector2(-nw * 0.5, 22.0), t, 16, Color(1, 0.85, 0.3) if n == 0 else Color.WHITE)
+
+
+## The fixed gun's pipper (a ring with a dot: where the rounds will land) and the missile sight
+## (a cross: keep it on the target until the missile hits).
+func _draw_sights() -> void:
+	var g := Color(0.55, 1.0, 0.45, 0.9)
+	if missile_sight != Vector2.INF:
+		var m := missile_sight
+		for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			draw_line(m + d * 10.0, m + d * 26.0, g, 2.0)
+	if gunsight != Vector2.INF:
+		draw_arc(gunsight, 16.0, 0, TAU, 32, g, 2.0)
+		draw_circle(gunsight, 2.5, g)
 
 
 func _draw_message() -> void:

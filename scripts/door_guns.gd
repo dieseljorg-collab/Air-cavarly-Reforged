@@ -20,10 +20,14 @@ var guns := {}                      # "L"/"R" -> DoorGunner
 var station := ""
 var trigger := false
 var bullets: Bullets
+## HUD names per station ("L" -> "NOSE" on the Mi-24A, whose one gun uses the left station).
+var labels := {"L": "LEFT", "R": "RIGHT"}
 
 
 func _init(model: Node3D, def: AircraftDef = null) -> void:
 	var kind := def.door_gun if def else "m134"
+	if kind == "none":
+		return      # no door guns (the troop-carrying Gazelle hides its door-gun fit)
 	if kind == "m134":
 		DoorGunner.install(model)
 	for n in model.find_children("*", "DoorGunner", true, false):
@@ -39,6 +43,8 @@ func _init(model: Node3D, def: AircraftDef = null) -> void:
 	if kind != "m134":
 		for g: DoorGunner in guns.values():
 			g.configure(kind, def.gun)
+	if def and def.gun.has("labels"):
+		labels.merge(def.gun["labels"], true)
 
 
 func available() -> bool:

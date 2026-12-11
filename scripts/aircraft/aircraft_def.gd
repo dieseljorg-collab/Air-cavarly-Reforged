@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "mi8"]
+const ORDER := ["uh60", "uh1b", "mi8", "gazelle", "gazelle_dg", "mi24a", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -34,6 +34,8 @@ var doors := {
 	"door_cabin_l": "CabinDoor_L_Open",
 	"door_cabin_r": "CabinDoor_R_Open",
 }
+## The two cabin (troop) door clips, left then right: the squad gets in and out through these.
+var cabin_doors: Array[String] = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
 ## Door clips that start open when the aircraft spawns (a Huey flies with its cabin doors back).
 var doors_open_at_start: Array[String] = []
 ## A door gun can only shoot while the cabin door on its side is open this far.
@@ -92,6 +94,8 @@ var rope_anchors: Array[Vector3] = [Vector3(-1.45, 1.95, 0.0), Vector3(1.45, 1.9
 var hide_nodes: Array[String] = []
 ## Full-scale value of each gauge clip (the clip's frame 61). VSI, pitch and roll are centred
 ## clips: the value is +-this at the ends.
+## Retractable landing gear (the Mi-24): GEAR in the menu, clip Gear_Retract (0 down, 1 up).
+var retractable_gear := false
 var gauges := {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 
 # --- weapons ---------------------------------------------------------------------------------
@@ -104,6 +108,15 @@ var gun := {}      # fire_rate, rounds, muzzle (Vector3 in the gun's pitch frame
 var rocket_muzzles: Array[Vector3] = []
 var rockets_per_pod := 0
 var rocket_kind := ""
+## A gun fixed to the airframe, fired by the pilot (FixedGun): fire_rate, rounds, round,
+## velocity, spread, muzzle (model frame), muzzle_node / flash_node (model nodes),
+## depression_deg (harmonised that far below the nose). Empty = none.
+var fixed_gun := {}
+## Guided missile tubes (HeliMissiles), model frame, fired in this order. Empty = none.
+var missile_muzzles: Array[Vector3] = []
+var missile_kind := ""
+## The gunner's sight camera (SIGHT button), model frame; Vector3.INF = none.
+var sight_eye := Vector3.INF
 
 # --- engine fire protection --------------------------------------------------------------------
 ## Fire bottles, one name per shot, used in order. The UH-60 has two (MAIN and RESERVE), either
@@ -135,6 +148,18 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._uh1b()
 		"mi8":
 			d._mi8()
+		"gazelle":
+			d._gazelle()
+		"gazelle_dg":
+			d._gazelle()
+			d._gazelle_door_guns()
+		"mi24a":
+			d._mi24a()
+		"ah6":
+			d._little_bird()
+		"mh6":
+			d._little_bird()
+			d._mh6()
 	return d
 
 
@@ -144,12 +169,18 @@ static func display_name_of(aircraft_id: String) -> String:
 
 ## What it is for, from what it carries: troops, rockets or both.
 func role_text() -> String:
+	var arms := PackedStringArray()
+	if not rocket_muzzles.is_empty():
+		arms.append("rockets")
+	if not missile_muzzles.is_empty():
+		arms.append("missiles")
+	if not fixed_gun.is_empty():
+		arms.append("fixed guns")
 	var troops := not seats.is_empty()
-	var rockets := not rocket_muzzles.is_empty()
-	if troops and rockets:
-		return "ASSAULT TRANSPORT: %d troops, rockets" % seats.size()
-	if rockets:
-		return "ATTACK: rockets and guns"
+	if troops and not arms.is_empty():
+		return "ASSAULT TRANSPORT: %d troops, %s" % [seats.size(), ", ".join(arms)]
+	if not arms.is_empty():
+		return "ATTACK: " + ", ".join(arms)
 	if troops:
 		return "TROOP TRANSPORT: %d troops" % seats.size()
 	return "SCOUT"
@@ -331,3 +362,325 @@ func _mi8_contacts() -> Array:
 		[Vector3(0.0, 1.8, 11.1), "tail"], [Vector3(0.0, 4.75, 13.2), "tail"],
 		[Vector3(-1.6, 2.95, 10.45), "tail"], [Vector3(1.6, 2.95, 10.45), "tail"],
 	]
+
+
+func _gazelle() -> void:
+	id = "gazelle"
+	display_name = "SA.342M GAZELLE"
+	fire_bottles = ["BOTTLE"]          # one engine-bay extinguisher
+	model_path = "res://models/gazelle.glb"
+	damage_path = "res://data/damage/gazelle.json"
+	rotor_cycles_per_second = 378.0 / 60.0         # clip = 1 turn; 378 rpm
+	main_blades = ["Gz_MainRotor"]
+	tail_blades = ["Gz_Fenestron"]
+	doors = {
+		"door_cockpit_l": "PilotDoor_L_Open",
+		"door_cockpit_r": "PilotDoor_R_Open",
+		"door_cabin_l": "RearDoor_L_Open",
+		"door_cabin_r": "RearDoor_R_Open",
+	}
+	cabin_doors = ["RearDoor_L_Open", "RearDoor_R_Open"]
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Gazelle: the light, nimble scout. ~1.9 t, one Astazou, a stiff hingeless 3-blade rotor:
+		# quick to roll and pitch, little inertia, crisp yaw from the fenestron (no tail rotor torque
+		# kick), fast for its size (~140 kt) but easily pushed about by gusts.
+		"mass": 1900.0, "max_thrust_ratio": 1.75, "spool_up_time": 7.0, "spool_down_time": 10.0,
+		"pitch_rate": 1.25, "roll_rate": 2.1, "yaw_rate": 1.6, "response": 3.9,
+		"rotor_diameter": 10.5, "thrust_lag": 0.18, "torque_kick": 0.45,
+		"inertia": Vector3(6500.0, 6200.0, 1400.0),
+		"top_speed_kt": 140.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0,
+		"max_ang_accel": Vector3(2.8, 2.2, 4.4), "flapback": 0.007, "gust_response": 1.6,
+		"main_rotor_center": Vector3(0.0, 2.66, 0.0), "main_rotor_radius": 5.25,
+		"tail_rotor_center": Vector3(0.0, 1.70, 6.15), "tail_rotor_radius": 0.36,
+		"gear_count": 4,
+		"contacts": [
+			[Vector3(-1.0, 0.0, -1.9), "gear"], [Vector3(1.0, 0.0, -1.9), "gear"],
+			[Vector3(-1.0, 0.0, 0.8), "gear"], [Vector3(1.0, 0.0, 0.8), "gear"],
+			[Vector3(0.0, 1.15, -2.86), "fuselage"],
+			[Vector3(-0.72, 0.6, -1.5), "fuselage"], [Vector3(0.72, 0.6, -1.5), "fuselage"],
+			[Vector3(-0.72, 0.6, 0.3), "fuselage"], [Vector3(0.72, 0.6, 0.3), "fuselage"],
+			[Vector3(-0.6, 1.7, -1.5), "fuselage"], [Vector3(0.6, 1.7, -1.5), "fuselage"],
+			[Vector3(-0.4, 2.1, 0.5), "fuselage"], [Vector3(0.4, 2.1, 0.5), "fuselage"],
+			[Vector3(0.0, 2.8, 0.0), "fuselage"],
+			[Vector3(0.0, 1.0, 6.0), "tail"], [Vector3(0.0, 3.22, 6.4), "tail"],
+			[Vector3(-1.0, 1.45, 4.8), "tail"], [Vector3(1.0, 1.45, 4.8), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.34, 1.58, -1.00)
+	chase_distance = 12.0
+	chase_height = 3.8
+	chase_focus = 1.6
+	cockpit_hide = ["Gz_Pilot_R"]
+	aim_point = Vector3(0, 1.15, -0.8)
+	cabin_floor = 0.58
+	# 3 seats on the rear bench (a 5-seater: 2 crew + 3)
+	seats = [Vector3(-0.4, 0.70, -0.1), Vector3(0.0, 0.70, -0.1), Vector3(0.4, 0.70, -0.1)]
+	door_z = -0.68
+	door_half = 0.3
+	cabin_half_width = 0.72
+	rope_anchors = [Vector3(-0.9, 1.75, -0.68), Vector3(0.9, 1.75, -0.68)]
+	hide_nodes = ["Gz_Cannon_Flash"]
+	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 1000.0, "vsi_fpm": 2000.0, "pitch_deg": 30.0, "roll_deg": 30.0}
+	door_gun = "none"
+	gun = {}
+	# GIAT M621 20 mm under the right outrigger, fixed forward: the pilot aims with the nose.
+	# 20x102 HEI, ~750 rds/min, 240 rounds; harmonised a little below the nose so the rounds
+	# meet the sight in a shallow dive.
+	fixed_gun = {"fire_rate": 12.5, "rounds": 240, "round": "20x102", "velocity": 1005.0, "spread": 0.0035,
+		"muzzle": Vector3(0.80, 0.85, -0.38), "muzzle_node": "Gz_Cannon_Muzzle", "flash_node": "Gz_Cannon_Flash",
+		"depression_deg": 1.0}
+	# 68 mm SNEB, 12 in the pod under the left outrigger (flies like the FFAR)
+	rocket_muzzles = [Vector3(-1.06, 0.80, -0.27)]
+	rockets_per_pod = 12
+	rocket_kind = "sneb68"
+	# HOT: 4 wire-guided anti-tank missiles, outer tubes first
+	missile_muzzles = [Vector3(-1.21, 1.15, -0.35), Vector3(1.21, 1.15, -0.35), Vector3(-1.0, 1.15, -0.35), Vector3(1.0, 1.15, -0.35)]
+	missile_kind = "hot"
+	# the gunner's roof sight, above the left (gunner's) seat, ahead of the rotor mast
+	sight_eye = Vector3(-0.34, 2.12, -1.15)
+	sounds = {
+		"rotor": "gazelle_rotor_loop", "turbine": "gazelle_turbine_loop", "start": "gazelle_startup",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"cannon_loop": "m621_burst_loop", "missile": "hot_launch",
+		"rocket": ["sneb_rocket_0", "sneb_rocket_1"], "door_open": "gazelle_door_open", "door_close": "gazelle_door_close",
+	}
+	blade_hz_in_loop = 19.0
+	blade_hz_real = 18.9         # 3 blades x 378 rpm
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 2.7, 0)
+	engine_sound_at = Vector3(0, 1.8, 1.5)
+	# the door-gunner fit (gunners, seat, guns) is in the glb; the troop carrier hides it
+	hide_nodes.append("Gz_DoorGuns")
+
+
+## The Gazelle's other fit: door gunners on the rear bench instead of troops. The rear doors are
+## locked open (no door buttons for them), and nobody rides in the back.
+func _gazelle_door_guns() -> void:
+	id = "gazelle_dg"
+	display_name = "SA.342M GAZELLE DOOR GUNS"
+	hide_nodes = ["Gz_Cannon_Flash", "DoorGun_Flash_L", "DoorGun_Flash_R"]
+	seats = []
+	doors.erase("door_cabin_l")
+	doors.erase("door_cabin_r")
+	doors_open_at_start = ["RearDoor_L_Open", "RearDoor_R_Open"]
+	gun_needs_door = false
+	# FN MAG / AA-52 class 7.62x51 general-purpose MG on a pintle
+	door_gun = "mag"
+	# the guns swing 25 deg forward (the open door) to 20 deg aft (the HOT tubes)
+	gun = {"fire_rate": 11.0, "rounds": 1000, "muzzle": Vector3(0.0, 0.035, -0.71), "spread": 0.003, "spin_up": 0.0,
+		"round": "762x51", "velocity": 840.0,
+		"yaw_limits": {"R": Vector2(-20.0, 25.0), "L": Vector2(-25.0, 20.0)}, "pitch_limits": Vector2(-45.0, 15.0)}
+	sounds["gun_loop"] = "m60_burst_loop"
+
+
+## Mi-24A Hind-A (early "greenhouse" cockpit): gunner in the nose with the A-12.7 on its NUV-1
+## flexible mount, the pilot behind and above him, a flight engineer, eight troops in the cabin.
+## Model: tools/mi24/ (built in Blender from the AiV 3/96 Mi-24V sheet aft of the cockpit and
+## museum photos of the A's greenhouse). It sits nose-up 4.4 deg on its wheels like the real one.
+func _mi24a() -> void:
+	id = "mi24a"
+	display_name = "MI-24A HIND"
+	# two engine bays and the gearbox share two bottles, the first fired automatically (as the Mi-8)
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	fire_auto_first = true
+	model_path = "res://models/mi24a.glb"
+	damage_path = "res://data/damage/mi24a.json"
+	rotor_cycles_per_second = 240.0 / 60.0         # clip = 1 turn; 240 rpm
+	main_blades = ["Mi24_MainRotor"]
+	tail_blades = ["Mi24_TailRotor"]
+	doors = {
+		"door_cockpit_l": "CockpitDoor_L_Open",
+		"door_cabin_l": "CabinDoor_L_Open",
+		"door_cabin_r": "CabinDoor_R_Open",
+	}
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Mi-24A: a heavy, fast "flying tank" (~11 t, 2 x TV3-117, 17.3 m five-blade rotor). Quick in
+		# a straight line (~170 kt clean, less with stores) with the stub wings unloading the rotor at
+		# speed, but heavy in roll and slow to stop; the tail rotor is short of authority.
+		"mass": 10500.0, "max_thrust_ratio": 1.65, "spool_up_time": 13.0, "spool_down_time": 20.0,
+		"pitch_rate": 0.8, "roll_rate": 1.15, "yaw_rate": 0.75, "response": 2.3,
+		"rotor_diameter": 17.3, "thrust_lag": 0.35, "torque_kick": 0.6,
+		"inertia": Vector3(90000.0, 85000.0, 14000.0),
+		"top_speed_kt": 165.0, "max_assist_pitch": 22.0, "max_assist_bank": 40.0,
+		"max_ang_accel": Vector3(1.6, 1.0, 2.2), "flapback": 0.007, "gust_response": 0.7,
+		"main_rotor_center": Vector3(0.0, 4.35, 0.0), "main_rotor_radius": 8.65,
+		"tail_rotor_center": Vector3(0.42, 3.61, 11.23), "tail_rotor_radius": 1.95,
+		"gear_count": 3,
+		"contacts": [
+			[Vector3(0.0, 0.0, -3.46), "gear"], [Vector3(-1.5, 0.0, 0.95), "gear"], [Vector3(1.5, 0.0, 0.95), "gear"],
+			[Vector3(0.0, 1.39, -5.86), "fuselage"], [Vector3(0.0, 1.07, -5.39), "fuselage"],
+			[Vector3(-0.8, 1.38, -4.46), "fuselage"], [Vector3(0.8, 1.38, -4.46), "fuselage"],
+			[Vector3(-0.88, 1.0, 0.52), "fuselage"], [Vector3(0.88, 1.0, 0.52), "fuselage"],
+			[Vector3(-0.7, 2.54, -1.36), "fuselage"], [Vector3(0.7, 2.54, -1.36), "fuselage"],
+			[Vector3(0.0, 2.87, -4.35), "fuselage"], [Vector3(0.0, 3.73, 0.23), "fuselage"],
+			[Vector3(0.0, 4.45, 0.0), "fuselage"],
+			[Vector3(-3.33, 1.7, 1.28), "fuselage"], [Vector3(3.33, 1.7, 1.28), "fuselage"],
+			[Vector3(0.0, 0.89, 10.25), "tail"], [Vector3(0.0, 4.18, 11.9), "tail"],
+			[Vector3(-1.75, 2.06, 9.13), "tail"], [Vector3(1.75, 2.06, 9.13), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.28, 2.45, -3.49)
+	# the gunner's ATGM guidance sight, behind the flat front pane of the nose glazing
+	sight_eye = Vector3(0.0, 2.03, -5.62)
+	chase_distance = 21.0
+	chase_height = 6.0
+	chase_focus = 2.6
+	cockpit_hide = ["Mi24_Pilot"]
+	retractable_gear = true
+	aim_point = Vector3(0, 1.8, -1.5)
+	cabin_floor = 0.99
+	# eight troops, two back-to-back rows of four along the cabin
+	seats = [
+		Vector3(-0.17, 0.99, -1.58), Vector3(0.17, 0.99, -1.58),
+		Vector3(-0.17, 0.97, -1.18), Vector3(0.17, 0.97, -1.18),
+		Vector3(-0.17, 0.94, -0.78), Vector3(0.17, 0.94, -0.78),
+		Vector3(-0.17, 0.92, -0.38), Vector3(0.17, 0.92, -0.38),
+	]
+	door_z = -1.23
+	door_half = 0.45
+	cabin_half_width = 0.88
+	rope_anchors = [Vector3(-1.0, 2.58, -1.16), Vector3(1.0, 2.58, -1.16)]
+	hide_nodes = []
+	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
+	# A-12.7 (12.7x108) on the NUV-1 in the nose, worked by the gunner from the front seat: the
+	# game's gun station "L" (labelled NOSE), the view from his eyes behind the glass
+	door_gun = "a12_7"
+	gun = {"fire_rate": 16.0, "rounds": 900, "muzzle": Vector3(0.0, 0.0, -1.12), "spread": 0.0035, "spin_up": 0.0,
+		"round": "127x108", "velocity": 820.0, "eye": Vector3(-0.16, 2.24, -4.76),
+		"yaw_limits": {"L": Vector2(-60.0, 60.0)}, "pitch_limits": Vector2(-40.0, 15.0),
+		"labels": {"L": "NOSE"}}
+	# four UB-32 pods of 57 mm S-5 under the stub wings
+	rocket_muzzles = [Vector3(-1.62, 1.52, 0.26), Vector3(1.62, 1.52, 0.26), Vector3(-2.42, 1.35, 0.25), Vector3(2.42, 1.35, 0.25)]
+	rockets_per_pod = 32
+	rocket_kind = "s5"
+	# 9M17M Falanga-M on the wingtip rails, upper pair first
+	missile_muzzles = [Vector3(-3.49, 1.67, 0.38), Vector3(3.49, 1.67, 0.38), Vector3(-3.54, 1.22, 0.34), Vector3(3.54, 1.22, 0.34)]
+	missile_kind = "falanga"
+	sounds = {
+		"rotor": "mi8_rotor_loop", "turbine": "mi8_turbine_loop", "start": "mi8_turbine_start",
+		"gun_loop": "dshk_burst_loop", "gun_spinup": "", "gun_spindown": "",
+		"missile": "hot_launch",
+		"rocket": ["s5_rocket_0", "s5_rocket_1"], "door_open": "mi8_door_open", "door_close": "mi8_door_close",
+	}
+	# five blades at 240 rpm = 20 blade passes a second (the Mi-8 loop is 15 Hz at pitch 1)
+	blade_hz_in_loop = 15.0
+	blade_hz_real = 20.0
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 4.35, 0)
+	engine_sound_at = Vector3(0, 3.1, -0.82)
+
+
+## AH-6J Little Bird (MD 500/530 family): the gunship fit. Two M134 miniguns fixed forward and
+## two seven-tube 2.75 in rocket pods on the crossbeam; the pilot aims both with the nose.
+## Model: tools/littlebird/build_littlebird.py (one glb with both fits, LB_AH6 / LB_MH6).
+func _little_bird() -> void:
+	id = "ah6"
+	display_name = "AH-6J LITTLE BIRD"
+	fire_bottles = []          # no fixed engine extinguisher: FIRE light, shut down, autorotate
+	model_path = "res://models/littlebird.glb"
+	damage_path = "res://data/damage/littlebird.json"
+	rotor_cycles_per_second = 492.0 / 60.0         # clip = 1 turn; 492 rpm
+	main_blades = ["LB_MainRotor"]
+	tail_blades = ["LB_TailRotor"]
+	# front doors are off (as they fly), the rear doors stay shut: no door buttons
+	doors = {}
+	cabin_doors = []
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Little Bird: the lightest and most agile of the lot. ~1.4 t, one Allison 250, a small
+		# stiff five-blade rotor: very quick in pitch and roll, almost no inertia, a snappy tail
+		# rotor. Fast for its size (~135 kt loaded) and easily pushed about by gusts.
+		"mass": 1400.0, "max_thrust_ratio": 1.72, "spool_up_time": 6.5, "spool_down_time": 9.0,
+		"pitch_rate": 1.4, "roll_rate": 2.4, "yaw_rate": 1.8, "response": 4.3,
+		"rotor_diameter": 8.33, "thrust_lag": 0.15, "torque_kick": 0.7,
+		"inertia": Vector3(4200.0, 4000.0, 900.0),
+		"top_speed_kt": 132.0, "max_assist_pitch": 24.0, "max_assist_bank": 55.0,
+		"max_ang_accel": Vector3(3.2, 2.6, 5.0), "flapback": 0.006, "gust_response": 1.7,
+		"main_rotor_center": Vector3(0.0, 2.5, 0.0), "main_rotor_radius": 4.165,
+		"tail_rotor_center": Vector3(-0.235, 1.52, 4.87), "tail_rotor_radius": 0.70,
+		"gear_count": 4,
+		"contacts": [
+			[Vector3(-0.98, 0.0, -1.95), "gear"], [Vector3(0.98, 0.0, -1.95), "gear"],
+			[Vector3(-0.98, 0.0, 0.70), "gear"], [Vector3(0.98, 0.0, 0.70), "gear"],
+			[Vector3(0.0, 1.06, -2.14), "fuselage"],
+			[Vector3(-0.62, 0.5, -1.2), "fuselage"], [Vector3(0.62, 0.5, -1.2), "fuselage"],
+			[Vector3(-0.62, 0.45, 0.5), "fuselage"], [Vector3(0.62, 0.45, 0.5), "fuselage"],
+			[Vector3(-0.62, 1.8, -0.8), "fuselage"], [Vector3(0.62, 1.8, -0.8), "fuselage"],
+			[Vector3(-0.3, 2.3, 0.8), "fuselage"], [Vector3(0.3, 2.3, 0.8), "fuselage"],
+			[Vector3(0.0, 2.62, 0.0), "fuselage"],
+			[Vector3(0.0, 0.72, 4.92), "tail"], [Vector3(0.0, 2.68, 5.2), "tail"],
+			[Vector3(-0.56, 2.66, 5.2), "tail"], [Vector3(0.56, 2.66, 5.2), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.33, 1.47, -0.86)
+	chase_distance = 11.0
+	chase_height = 3.5
+	chase_focus = 1.4
+	cockpit_hide = ["LB_Pilot_R"]
+	aim_point = Vector3(0, 1.2, -0.3)
+	cabin_floor = 0.47
+	seats = []                  # the gunship carries no troops
+	door_z = 0.0
+	door_half = 0.4
+	cabin_half_width = 0.7
+	rope_anchors = [Vector3(-1.2, 0.8, 0.0), Vector3(1.2, 0.8, 0.0)]
+	hide_nodes = ["LB_MH6", "LB_Gun_Flash_R", "LB_Gun_Flash_L"]
+	gauges = {"airspeed_kt": 150.0, "altimeter_ft": 1000.0, "vsi_fpm": 2000.0, "pitch_deg": 30.0, "roll_deg": 30.0}
+	door_gun = "none"
+	gun = {}
+	# two M134s, fired together by the pilot (alternating rounds), 2000 rpm each, 1500 rounds
+	# each; harmonised a little below the nose
+	fixed_gun = {"fire_rate": 66.0, "rounds": 3000, "round": "762x51", "velocity": 853.0, "spread": 0.004,
+		"muzzle": Vector3(0.86, 0.66, -1.65),
+		"muzzle_nodes": ["LB_Gun_Muzzle_R", "LB_Gun_Muzzle_L"], "flash_nodes": ["LB_Gun_Flash_R", "LB_Gun_Flash_L"],
+		"spin_nodes": ["LB_M134_Barrels_R", "LB_M134_Barrels_L"], "spin_up": 0.35, "tracer_every": 5,
+		"depression_deg": 1.0}
+	# two 7-tube pods of 2.75 in Hydra 70
+	rocket_muzzles = [Vector3(-1.36, 0.60, -0.68), Vector3(1.36, 0.60, -0.68)]
+	rockets_per_pod = 7
+	rocket_kind = "hydra70"
+	sounds = {
+		"rotor": "littlebird_rotor_loop", "turbine": "littlebird_turbine_loop", "start": "littlebird_startup",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"cannon_loop": "minigun_loop",
+		"rocket": ["ffar_rocket_0", "ffar_rocket_1"], "door_open": "", "door_close": "",
+	}
+	blade_hz_in_loop = 41.0
+	blade_hz_real = 41.0         # 5 blades x 492 rpm
+	turbine_pitch_idle = 0.45
+	rotor_sound_at = Vector3(0, 2.5, 0)
+	engine_sound_at = Vector3(0, 1.9, 1.3)
+
+
+## MH-6J: the troop fit. Outboard benches, three operators a side, no weapons; they sit facing
+## out with their feet on the footrests and step straight off (or fast-rope from the benches).
+func _mh6() -> void:
+	id = "mh6"
+	display_name = "MH-6J LITTLE BIRD"
+	hide_nodes = ["LB_AH6"]
+	fixed_gun = {}
+	rocket_muzzles = []
+	rockets_per_pod = 0
+	rocket_kind = ""
+	# lighter without the guns and pods
+	flight["top_speed_kt"] = 138.0
+	sounds["cannon_loop"] = ""
+	# soldier origin = where his feet would be: the bench top is ~0.48 above it (Sit clip)
+	cabin_floor = 0.36
+	seats = [
+		Vector3(-1.02, 0.36, -0.70), Vector3(1.02, 0.36, -0.70),
+		Vector3(-1.02, 0.36, -0.12), Vector3(1.02, 0.36, -0.12),
+		Vector3(-1.02, 0.36, 0.46), Vector3(1.02, 0.36, 0.46),
+	]
+	door_z = -0.12
+	door_half = 0.85
+	cabin_half_width = 1.02
+	rope_anchors = [Vector3(-1.28, 0.75, -0.12), Vector3(1.28, 0.75, -0.12)]

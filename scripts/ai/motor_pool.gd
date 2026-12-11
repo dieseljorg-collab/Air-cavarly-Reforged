@@ -227,6 +227,28 @@ func turret_round(target: SoldierBrain, damage: float, round_id: String, from: V
 		_round_from(target.vehicle, round_id, from, damage)
 
 
+## The first (not destroyed) vehicle along a..b: [where the segment enters it, the vehicle], or
+## [Vector3.INF, null]. Hurts nothing (the gunner sight).
+func vehicle_ray(a: Vector3, b: Vector3) -> Array:
+	var best := INF
+	var out := [Vector3.INF, null]
+	for v in vehicles:
+		if v.destroyed:
+			continue
+		var rot := Basis(Vector3.UP, v.heading)
+		var inv := rot.inverse()
+		var size := Vector3(float(v.stat("width")), float(v.stat("height")), float(v.stat("length")))
+		var box := AABB(Vector3(-size.x * 0.5, 0.0, -size.z * 0.5), size)
+		var hit = box.intersects_segment(inv * (a - v.pos), inv * (b - v.pos))
+		if hit != null:
+			var p: Vector3 = v.pos + rot * (hit as Vector3)
+			var d := a.distance_squared_to(p)
+			if d < best:
+				best = d
+				out = [p, v]
+	return out
+
+
 func _segment_hits_vehicle(v: VehicleBrain, a: Vector3, b: Vector3) -> bool:
 	if v.destroyed:
 		return false

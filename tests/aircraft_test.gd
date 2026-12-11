@@ -11,6 +11,8 @@ var _handling := {}
 func _init() -> void:
 	var fails := 0
 	for id in AircraftDef.ORDER:
+		if id == "gazelle_dg":
+			continue    # flies exactly as the Gazelle
 		fails += _aircraft(AircraftDef.by_id(id))
 	# each one feels different: Black Hawk fastest and quickest to bank, Huey slowest,
 	# Mi-8 the slowest to bank
