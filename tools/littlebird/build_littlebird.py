@@ -273,12 +273,13 @@ PROF = [
     (-1.950, 1.875, 1.060, 0.225),
     (-2.100, 1.860, 1.270, 0.180),
     (-2.300, 1.845, 1.420, 0.150),
+    (-2.450, 1.836, 1.548, 0.134),
     (-2.600, 1.820, 1.540, 0.130),
-    (-3.000, 1.775, 1.517, 0.122),
-    (-3.500, 1.720, 1.495, 0.108),
-    (-4.000, 1.667, 1.462, 0.093),
-    (-4.410, 1.620, 1.440, 0.082),
-    (-4.900, 1.565, 1.415, 0.072),
+    (-3.000, 1.776, 1.518, 0.120),
+    (-3.500, 1.720, 1.491, 0.107),
+    (-4.000, 1.665, 1.464, 0.095),
+    (-4.410, 1.619, 1.442, 0.084),
+    (-4.900, 1.565, 1.415, 0.072),   # boom -2.6 .. -4.9 is a straight cone
     (-5.050, 1.545, 1.430, 0.058),
     (-5.110, 1.510, 1.462, 0.030),
     (-5.125, 1.486, 1.486, 0.000),
@@ -478,7 +479,9 @@ def classify(p):
     if side and sd_poly((p.y, p.z), FRONT_DOOR) < 0:
         return "hole"
     if side and sd_poly((p.y, p.z), REAR_WIN) < 0:
-        return "glass"
+        return "doorglass"
+    if side and sd_poly((p.y, p.z), REAR_DOOR) < 0:
+        return "door"
     # nose glazing
     if p.y > 0.3 and p.z > Z_CHIN:
         if not (abs(p.x) < X_KEEL and p.z < Z_BAR) and p.y > door_front_y(min(max(p.z, 0.81), 1.99)):
@@ -491,6 +494,7 @@ def classify(p):
 def border_fns(p):
     out = [lambda q: sd_poly((q.y, q.z), FRONT_DOOR),
            lambda q: sd_poly((q.y, q.z), REAR_WIN),
+           lambda q: sd_poly((q.y, q.z), REAR_DOOR),
            lambda q: q.z - Z_CHIN,
            lambda q: abs(q.x) - X_KEEL,
            lambda q: q.z - Z_BAR,
@@ -580,6 +584,11 @@ body = MB()
 glass = MB()
 body.add(grid, [f for f, c in zip(faces, cls) if c == "body"], M_BODY)
 glass.add(grid, [f for f, c in zip(faces, cls) if c == "glass"], M_GLASS)
+# rear doors are separate (fitted on the MH-6, off on the AH-6 so its ammo cans show)
+door_mb = MB()
+door_mb.add(grid, [f for f, c in zip(faces, cls) if c == "door"], M_BODY)
+door_glass_mb = MB()
+door_glass_mb.add(grid, [f for f, c in zip(faces, cls) if c == "doorglass"], M_GLASS)
 # cap the nose tip and the tail-cone end
 tipc = len(body.v)
 body.add([section(Y_TIP + 0.004, 0) * 0 + Vector((0, Y_TIP + 0.003, 1.06))], [], M_BODY)
@@ -602,7 +611,7 @@ for v in o_glass.data.vertices:
 # ---- frames: strips laid on the skin --------------------------------------------------------
 frames = MB()
 
-def strip(points, width=0.03, lift=0.005, m=None, crown=0.003, closed=False):
+def strip(points, width=0.03, lift=0.005, m=None, crown=0.003, closed=False, mb=None):
     """A flat, slightly crowned strip following skin points."""
     m = m or M_FRAME
     pts = [Vector(p) for p in points]
@@ -621,7 +630,7 @@ def strip(points, width=0.03, lift=0.005, m=None, crown=0.003, closed=False):
     for i in range(n - 1 + (1 if closed else 0)):
         a, b = i * 3, ((i + 1) % n) * 3
         F += [(a, a + 1, b + 1, b), (a + 1, a + 2, b + 2, b + 1)]
-    frames.add(V, F, m)
+    (mb or frames).add(V, F, m)
 
 def rim(poly2d, sign, depth=0.05, width=0.035):
     """The door opening's edge: a frame on the skin plus a return into the opening."""
@@ -660,6 +669,7 @@ def rim(poly2d, sign, depth=0.05, width=0.035):
 
 for sg in (1, -1):
     rim(FRONT_DOOR, sg)
+    rim(REAR_DOOR, sg, width=0.02)
 
 def sample_poly(poly, step=0.03):
     P = [Vector(p) for p in poly]
@@ -674,7 +684,7 @@ def sample_poly(poly, step=0.03):
 
 for sg in (1, -1):
     # rear door window frame and the door seam
-    strip([Vector((side_x(q.x, q.y, sg), q.x, q.y)) for q in sample_poly(REAR_WIN)], 0.04, closed=True)
+    strip([Vector((side_x(q.x, q.y, sg), q.x, q.y)) for q in sample_poly(REAR_WIN)], 0.04, closed=True, mb=door_mb)
     strip([Vector((side_x(q.x, q.y, sg), q.x, q.y)) for q in sample_poly(REAR_DOOR)], 0.012, lift=0.002, crown=0.002, closed=True)
     # canopy: the horizontal bar and the chin-window sill, from the door edge round to the keel
     for zz, wd in ((Z_BAR, 0.035), (Z_CHIN, 0.04)):

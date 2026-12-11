@@ -54,7 +54,7 @@ for sg in (1, -1):
     for zz in (1.05, 1.80):
         yy = 0.62 - (zz - 0.78) / (2.02 - 0.78) * 0.32 - 0.03
         skin_box(yy, zz, sg, (0.018, 0.04, 0.07), M_METAL)
-    skin_box(-0.20, 1.35, sg, (0.015, 0.10, 0.025), M_METAL)
+    skin_box(-0.20, 1.35, sg, (0.015, 0.10, 0.025), M_METAL, M=door_mb)
     # front door hinge halves left on the post (the doors are off)
     for zz in (1.10, 1.75):
         yy = door_front_y(zz) + 0.035
@@ -99,8 +99,25 @@ for (yy, xx, r) in ((1.70, 0.20, 0.055), (1.45, -0.22, 0.065)):
 # formation light strips (boom, both sides) and the tail position light
 for sg in (1, -1):
     for yy in (-3.0, -4.1):
-        p = section(yy, sg * math.pi / 2)
-        ext.add(*box((p.x + sg * 0.004, yy, p.z), (0.006, 0.22, 0.025)), M_FORM, smooth=False)
+        # strip laid on the skin so it follows the boom's slope and taper
+        V, F, n = [], [], 7
+        for i in range(n):
+            y = yy - 0.11 + 0.22 * i / (n - 1)
+            hgt = (ZT(y) - ZB(y)) * 0.5
+            dth = 0.0125 / hgt
+            for th in (sg * (math.pi / 2 - dth), sg * (math.pi / 2 + dth)):
+                q = section(y, th)
+                V.append(q + normal_at(q) * 0.004)
+                V.append(q + normal_at(q) * 0.0005)
+        for i in range(n - 1):
+            a, b = 4 * i, 4 * (i + 1)
+            quads = [(a, b, b + 2, a + 2), (a, a + 1, b + 1, b), (a + 2, b + 2, b + 3, a + 3)]
+            for f in quads:
+                F.append(f if sg > 0 else tuple(reversed(f)))
+        F.append((0, 2, 3, 1) if sg > 0 else (1, 3, 2, 0))
+        e = 4 * (n - 1)
+        F.append((e, e + 1, e + 3, e + 2) if sg > 0 else (e + 2, e + 3, e + 1, e))
+        ext.add(V, F, M_FORM, smooth=False)
     skin_box(0.10, 1.95, sg, (0.006, 0.18, 0.02), M_FORM)
 # engine air intake screen on the cowl front, oil-cooler outlet under the exhaust
 for sg in (1, -1):
@@ -218,7 +235,33 @@ for sg in (1, -1):
     wd.add(*cyl((px, 0.60, 0.60), (px, 0.64, 0.60), 0.13, 20, cap=False), M_METAL)
     wd.add(*cyl((px, -0.80, 0.60), (px, -0.86, 0.60), 0.025, 8), M_DARK)
     wd.add(*box((px, -0.70, 0.60 + 0.125), (0.04, 0.10, 0.02)), M_DARK, smooth=False)
+# M134 ammunition: one big can per gun in the rear cabin, a flexible feed chute over the door
+# sill down to each gun's delinking feeder
+M_AMMO = mat("LB_AmmoCan", (0.20, 0.23, 0.14), 0.7)
+for sg in (1, -1):
+    cx = sg * 0.27
+    zb, zt, yc = 0.55, 1.00, -0.08          # can bottom, top, centre station (kept inside the skin)
+    zc = (zb + zt) / 2
+    wd.add(*box((sg * 0.26, -0.08, (FLOOR_Z + zb) / 2), (0.28, 0.34, zb - FLOOR_Z)), M_DARK, smooth=False)   # tray
+    wd.add(*box((cx, yc, zc), (0.36, 0.50, zt - zb)), M_AMMO, smooth=False)
+    wd.add(*box((cx, yc, zt + 0.015), (0.38, 0.52, 0.03)), M_DARK, smooth=False)              # lid
+    for yy in (yc - 0.18, yc + 0.18):                                                         # lid latches
+        wd.add(*box((cx + sg * 0.185, yy, zt - 0.05), (0.012, 0.06, 0.05)), M_METAL, smooth=False)
+    wd.add(*tube([(cx - 0.07, yc, zt + 0.03), (cx - 0.07, yc, zt + 0.08),
+                  (cx + 0.07, yc, zt + 0.08), (cx + 0.07, yc, zt + 0.03)], 0.008, 6, cap=False), M_METAL)
+    for yy in (yc - 0.12, yc + 0.12):                                                         # tie-down straps
+        wd.add(*box((cx, yy, zc), (0.37, 0.035, zt - zb + 0.01)), M_STRAP, smooth=False)
+    # feed chute: out of the can's outboard top, over the sill, down to the feeder
+    gx = sg * GUN_X
+    wd.add(*tube([(cx + sg * 0.12, 0.10, zt + 0.02), (sg * 0.58, 0.22, zt - 0.02),
+                  (sg * 0.76, 0.30, 0.86), (gx, 0.36, 0.74), (gx, 0.36, 0.71)],
+                 0.035, 6, ellipse=(1.7, 0.6)), M_DARK)
 o_wd = wd.build("LB_WeaponDetails", AH6)
+o_door = door_mb.build("LB_RearDoors", MH6)
+o_dg = door_glass_mb.build("LB_RearDoorGlass", MH6)
+o_dg.data.polygons.foreach_set("use_smooth", [True] * len(o_dg.data.polygons))
+for v in o_dg.data.vertices:
+    v.co -= normal_at(Vector(v.co)) * 0.003
 
 # ---- benches: grab handles on the fuselage, seat straps, footrest grip --------------------------
 bd = MB()
