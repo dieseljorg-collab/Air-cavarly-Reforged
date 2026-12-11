@@ -62,6 +62,13 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var controls := TouchControls.new()
+	# the ATGM sight picture sits under the buttons (drawn first, takes no touches)
+	if not heli.def.missile_muzzles.is_empty():
+		var atgm := AtgmSight.new()
+		atgm.heli = heli
+		atgm.controls = controls
+		atgm.ground_height = ground_height
+		layer.add_child(atgm)
 	layer.add_child(controls)
 	heli.attach_controls(controls)
 	var haptics := Haptics.new()

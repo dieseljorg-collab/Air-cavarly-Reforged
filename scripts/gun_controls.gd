@@ -109,10 +109,8 @@ func _draw() -> void:
 	var at_gun := guns.station != ""
 	if controls:
 		var label := "GUNNER"
-		if guns.station == "L":
-			label = "GUNNER: LEFT"
-		elif guns.station == "R":
-			label = "GUNNER: RIGHT"
+		if guns.station != "":
+			label = "GUNNER: " + str(guns.labels.get(guns.station, guns.station))
 		controls.labels["gunner"] = label
 		controls.lit["gunner"] = at_gun
 
@@ -120,7 +118,7 @@ func _draw() -> void:
 	for s in ["L", "R"]:
 		var g: DoorGunner = guns.guns.get(s)
 		if g:
-			lines.append("%s GUN %4d" % ["LEFT " if s == "L" else "RIGHT", g.ammo])
+			lines.append("%-5s GUN %4d" % [guns.labels.get(s, s), g.ammo])
 	# under the top-right buttons, or left of the menu panel when it is open
 	var x := size.x - 150.0
 	var y := clampf(size.y * 0.075, 40.0, 60.0) + 40.0

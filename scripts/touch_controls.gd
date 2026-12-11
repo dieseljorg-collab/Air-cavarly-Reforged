@@ -36,6 +36,7 @@ const TOP_BUTTONS := [
 const MENU_ITEMS := [
 	["engine", "ENGINE"],
 	["lights", "LIGHTS"],
+	["gear", "GEAR DOWN"],
 	["door_cockpit_l", "COCKPIT L"],
 	["door_cockpit_r", "COCKPIT R"],
 	["door_cabin_l", "CABIN L"],
@@ -757,11 +758,18 @@ func _draw_weapon_button(id: String) -> void:
 	var rr := rocket_radius()
 	var held := _weapon_touch.has(id)
 	var n: int = b.get("count", 0)
-	draw_circle(c, rr, Color(0.85, 0.15, 0.1, 0.75 if held else 0.45))
+	# count -1: a toggle with no ammo count (the ATGM SIGHT), lit while on
+	var on: bool = n < 0 and bool(lit.get(id, false))
+	var fill := Color(0.2, 0.55, 0.2, 0.75) if on else Color(0.85, 0.15, 0.1, 0.75 if held else 0.45)
+	if n < 0 and not on:
+		fill = Color(0.15, 0.25, 0.15, 0.75 if held else 0.45)
+	draw_circle(c, rr, fill)
 	draw_arc(c, rr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
-	var label: String = b.get("label", id.to_upper()) if n > 0 else "EMPTY"
+	var label: String = b.get("label", id.to_upper()) if n != 0 else "EMPTY"
 	var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	_text(c + Vector2(-tw * 0.5, 2.0), label, 18)
+	_text(c + Vector2(-tw * 0.5, 2.0 if n >= 0 else 8.0), label, 18)
+	if n < 0:
+		return
 	var t := str(n)
 	var nw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	_text(c + Vector2(-nw * 0.5, 22.0), t, 16, Color(1, 0.85, 0.3) if n == 0 else Color.WHITE)

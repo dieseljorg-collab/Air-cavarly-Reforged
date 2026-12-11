@@ -43,8 +43,30 @@ var target_point: Callable
 const POINT_TURN_RATE := 2.4    # rad/s when flying to the sight's dot (it steers harder)
 const POINT_GAIN := 4.0
 
+## Per-missile numbers that differ from the HOT's (the constants above): AircraftDef.missile_kind.
+## The Mi-24A's 9M17M Falanga-M (AT-2 Swatter) is radio-command guided, slower, steers more lazily
+## and is bigger; there is no wire to break, but the guidance still loses it off the sight line.
+const KINDS := {
+	"hot": {"label": "HOT"},
+	"falanga": {"label": "ATGM", "cruise_speed": 200.0, "boost_accel": 120.0, "boost_time": 1.1, "sustain_accel": 18.0,
+		"burn_time": 20.0, "turn_rate": 0.7, "max_range": 4000.0, "wire_angle": 25.0, "reload": 2.0,
+		"max_life": 24.0, "blast_radius": 7.0, "blast_damage": 520.0, "radius": 0.071, "length": 1.16},
+}
+
 var heli: Node3D
 var def: AircraftDef
+var cruise_speed := CRUISE_SPEED
+var boost_accel := BOOST_ACCEL
+var boost_time := BOOST_TIME
+var sustain_accel := SUSTAIN_ACCEL
+var burn_time := BURN_TIME
+var turn_rate := TURN_RATE
+var max_range := MAX_RANGE
+var wire_angle := WIRE_ANGLE
+var reload := RELOAD
+var max_life := MAX_LIFE
+var blast_radius := BLAST_RADIUS
+var blast_damage := BLAST_DAMAGE
 var left := 0
 var _cooldown := 0.0
 var _next := 0
@@ -57,9 +79,22 @@ func setup(h: Node3D, d: AircraftDef) -> void:
 	heli = h
 	def = d
 	top_level = true
+	var k: Dictionary = KINDS.get(d.missile_kind if d else "", {})
+	cruise_speed = k.get("cruise_speed", CRUISE_SPEED)
+	boost_accel = k.get("boost_accel", BOOST_ACCEL)
+	boost_time = k.get("boost_time", BOOST_TIME)
+	sustain_accel = k.get("sustain_accel", SUSTAIN_ACCEL)
+	burn_time = k.get("burn_time", BURN_TIME)
+	turn_rate = k.get("turn_rate", TURN_RATE)
+	max_range = k.get("max_range", MAX_RANGE)
+	wire_angle = k.get("wire_angle", WIRE_ANGLE)
+	reload = k.get("reload", RELOAD)
+	max_life = k.get("max_life", MAX_LIFE)
+	blast_radius = k.get("blast_radius", BLAST_RADIUS)
+	blast_damage = k.get("blast_damage", BLAST_DAMAGE)
 	_mesh = CapsuleMesh.new()
-	_mesh.radius = 0.075
-	_mesh.height = 1.3
+	_mesh.radius = k.get("radius", 0.075)
+	_mesh.height = k.get("length", 1.3)
 	_mesh.radial_segments = 8
 	_mesh.rings = 1
 	var body := StandardMaterial3D.new()
@@ -79,12 +114,25 @@ func rearm() -> void:
 	_next = 0
 
 
+## The weapon button's name.
+func label() -> String:
+	return str(KINDS.get(def.missile_kind if def else "", {}).get("label", "HOT"))
+
+
 func has_missiles() -> bool:
 	return def != null and not def.missile_muzzles.is_empty()
 
 
 func in_flight() -> int:
 	return _missiles.size()
+
+
+## The newest missile in the air, for the sight: "" when none.
+func status() -> String:
+	if _missiles.is_empty():
+		return ""
+	var m: Dictionary = _missiles[_missiles.size() - 1]
+	return "MSL %4.1f S  %s" % [float(m.t), "GUIDED" if m.wire else "LOST"]
 
 
 ## The sight line: from the aircraft's nose straight ahead (world).
@@ -101,7 +149,7 @@ func fire() -> String:
 		return "MISSILES EMPTY"
 	if _cooldown > 0.0:
 		return ""
-	_cooldown = RELOAD
+	_cooldown = reload
 	left -= 1
 	var xf := heli.global_transform
 	var m: Vector3 = def.missile_muzzles[_next % def.missile_muzzles.size()]
@@ -169,13 +217,14 @@ func step(dt: float) -> void:
 			var los: Vector3 = s[1]
 			var mp: Vector3 = m.pos
 			var along: float = (mp - o).dot(los)
-			var off: float = rad_to_deg(los.angle_to(mp - o)) if along > 5.0 else 0.0
-			if along > MAX_RANGE or off > WIRE_ANGLE or bool(heli.get("fm").crashed if heli.get("fm") else false):
+			# (judged once it is well out: tubes far out on the wingtips start a few metres off the line)
+			var off: float = rad_to_deg(los.angle_to(mp - o)) if along > 60.0 else 0.0
+			if along > max_range or off > wire_angle or bool(heli.get("fm").crashed if heli.get("fm") else false):
 				m.wire = false
 			else:
 				var aim := o + los * (maxf(along, 0.0) + maxf(speed, 60.0) * 0.6)
 				var want: Vector3 = (aim - mp).normalized()
-				var turn := minf(dir.angle_to(want) * GAIN, TURN_RATE) * dt
+				var turn := minf(dir.angle_to(want) * GAIN, turn_rate) * dt
 				if dir.angle_to(want) > 0.0001:
 					var axis := dir.cross(want)
 					if axis.length_squared() > 1e-8:
@@ -183,12 +232,12 @@ func step(dt: float) -> void:
 				v = dir * speed
 		# motor: booster, then the sustainer holds the cruise speed; gravity always
 		var thrust := 0.0
-		if m.t < BOOST_TIME:
-			thrust = BOOST_ACCEL
-		elif m.t < BURN_TIME and speed < CRUISE_SPEED:
-			thrust = SUSTAIN_ACCEL + (CRUISE_SPEED - speed) * 2.0
+		if m.t < boost_time:
+			thrust = boost_accel
+		elif m.t < burn_time and speed < cruise_speed:
+			thrust = sustain_accel + (cruise_speed - speed) * 2.0
 		else:
-			(m.flame as Node3D).visible = m.t < BURN_TIME
+			(m.flame as Node3D).visible = m.t < burn_time
 		v = Ballistics.step_velocity(v, DRAG, dt, thrust)
 		# a guided missile holds its height against gravity (the guidance flies it, not a ballistic arc)
 		if m.wire:
@@ -201,10 +250,10 @@ func step(dt: float) -> void:
 			np.y = g
 		if not hit and hit_test.is_valid() and m.t > 0.3 and hit_test.call(prev, np):
 			hit = true
-		if hit or m.t > MAX_LIFE:
+		if hit or m.t > max_life:
 			if hit:
 				if blast.is_valid():
-					blast.call(np, BLAST_RADIUS, BLAST_DAMAGE, m.start)
+					blast.call(np, blast_radius, blast_damage, m.start)
 				exploded.emit(np)
 			(m.node as Node).queue_free()
 			_missiles.remove_at(i)

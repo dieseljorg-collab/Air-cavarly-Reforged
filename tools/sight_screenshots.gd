@@ -7,7 +7,7 @@ var world: Node3D
 
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
-	GameSettings.aircraft_id = "gazelle"
+	GameSettings.aircraft_id = OS.get_environment("SIGHT_AIRCRAFT") if OS.get_environment("SIGHT_AIRCRAFT") != "" else "gazelle"
 	DirAccess.make_dir_recursive_absolute("/tmp/shots")
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -17,7 +17,7 @@ func _initialize() -> void:
 func _save(name: String, frames := 4) -> void:
 	for i in frames:
 		await process_frame
-	root.get_viewport().get_texture().get_image().save_png("/tmp/shots/sight_%s.png" % name)
+	root.get_viewport().get_texture().get_image().save_png("/tmp/shots/sight_%s%s.png" % [OS.get_environment("SIGHT_AIRCRAFT") + "_" if OS.get_environment("SIGHT_AIRCRAFT") != "" else "", name])
 	print("saved ", name)
 
 
