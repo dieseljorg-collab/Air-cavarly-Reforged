@@ -1175,6 +1175,9 @@ for sg in (1, -1):
     bn.add(*tube([(side_x(yy, 1.35, sg) + sg * 0.03, yy, 1.35) for yy in (0.62, 0.2, -0.2, -0.5)], 0.012, 6), M_METAL)
 o_bn = bn.build("LB_Benches", MH6)
 
+# small details (panel seams, antennas, lights, stencils, cockpit, weapons, benches)
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "lb_details.py")).read())
+
 # --------------------------------------------------------------------------------------------
 # animations (NLA tracks, 30 fps, frames 1..61)
 def key_track(obj, name, path, frames_values, interp='LINEAR'):
