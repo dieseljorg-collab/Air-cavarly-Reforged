@@ -58,21 +58,22 @@ def build_refs():
 
 # --- hull ----------------------------------------------------------------------------------------
 # (x, y_bottom, y_widest, y_top, half_width, n_top, n_bottom), drawing frame.
-# x 0-4: the Mi-24A "greenhouse" (from museum photos: blunt lower nose, raked windscreen, near
-# flat glazed sides, flat roof, intakes over the rear of the cockpit). Aft of x 4: the AiV
-# sheet's sections V..I and its side/belly views.
+# Every station follows the AiV sheet's side and belly views. x -0.1..4: the Mi-24A greenhouse,
+# kept inside the drawing's nose envelope (top line rises smoothly over both seats instead of the
+# V's two stepped bubbles). Aft of x 4: sections V..I.
 HULL = [
-    (0.00, -0.42, -0.30, -0.18, 0.12, 2.2, 2.2),
-    (0.05, -0.58, -0.27, 0.00, 0.34, 2.6, 2.3),
-    (0.14, -0.70, -0.22, 0.22, 0.47, 3.0, 2.5),
-    (0.30, -0.80, -0.18, 0.45, 0.57, 3.4, 2.7),
-    (0.55, -0.86, -0.16, 0.64, 0.66, 3.8, 2.9),
-    (0.95, -0.89, -0.15, 0.84, 0.74, 4.2, 3.1),
-    (1.50, -0.90, -0.14, 1.00, 0.80, 4.5, 3.3),
-    (2.20, -0.90, -0.12, 1.08, 0.85, 4.6, 3.4),
-    (3.00, -0.90, -0.06, 1.12, 0.87, 4.6, 3.5),
-    (3.90, -0.90, 0.02, 1.12, 0.88, 4.5, 3.6),
-    (4.40, -0.90, 0.08, 1.06, 0.88, 4.5, 3.6),
+    (-0.10, -0.58, -0.47, -0.36, 0.10, 2.2, 2.2),
+    (-0.04, -0.68, -0.44, -0.22, 0.30, 2.4, 2.3),
+    (0.05, -0.75, -0.40, -0.10, 0.42, 2.7, 2.4),
+    (0.20, -0.81, -0.34, 0.06, 0.52, 3.0, 2.6),
+    (0.40, -0.85, -0.28, 0.20, 0.61, 3.4, 2.8),
+    (0.65, -0.88, -0.22, 0.33, 0.69, 3.8, 3.0),
+    (0.95, -0.89, -0.18, 0.45, 0.75, 4.2, 3.1),
+    (1.50, -0.90, -0.15, 0.64, 0.80, 4.5, 3.3),
+    (2.20, -0.90, -0.12, 0.90, 0.85, 4.6, 3.4),
+    (2.80, -0.90, -0.08, 1.00, 0.87, 4.6, 3.5),
+    (3.50, -0.90, -0.02, 1.00, 0.88, 4.5, 3.6),
+    (4.40, -0.90, 0.05, 1.02, 0.88, 4.5, 3.6),
     (6.60, -0.88, 0.10, 1.05, 0.88, 4.5, 3.6),
     (7.40, -0.86, 0.15, 1.05, 0.86, 4.2, 3.4),
     (8.20, -0.62, 0.32, 1.25, 0.72, 3.4, 2.8),
@@ -86,7 +87,7 @@ hull_loft = L.Loft(HULL)
 
 
 def hull_xs():
-    xs = [0.0, 0.012, 0.03, 0.055, 0.09, 0.13, 0.18, 0.24, 0.31, 0.39]
+    xs = [-0.10, -0.088, -0.07, -0.045, -0.015, 0.02, 0.06, 0.11, 0.17, 0.24, 0.31, 0.39]
     x = 0.48
     while x < 4.6:
         xs.append(round(x, 3))
@@ -137,22 +138,22 @@ def mats():
 # --- engines and gearbox deck ---------------------------------------------------------------------
 DECK = [
     (3.90, 0.90, 1.10, 1.30, 0.30, 2.5, 2.5),
-    (4.30, 0.90, 1.30, 2.00, 0.64, 3.0, 3.0),
-    (4.80, 0.90, 1.35, 2.15, 0.74, 3.6, 3.0),
-    (6.00, 0.90, 1.35, 2.20, 0.76, 3.6, 3.0),
-    (7.40, 0.90, 1.35, 2.18, 0.74, 3.2, 3.0),
+    (4.30, 0.90, 1.30, 2.00, 0.64, 2.6, 3.0),
+    (4.80, 0.90, 1.35, 2.15, 0.74, 2.7, 3.0),
+    (6.00, 0.90, 1.35, 2.20, 0.76, 2.7, 3.0),
+    (7.40, 0.90, 1.35, 2.18, 0.74, 2.6, 3.0),
     (8.30, 1.00, 1.40, 2.05, 0.56, 2.8, 2.6),
     (9.20, 1.10, 1.45, 1.83, 0.40, 2.4, 2.4),
     (9.90, 1.20, 1.45, 1.66, 0.30, 2.2, 2.2),
 ]
 deck_loft = L.Loft(DECK)
-INTAKE = dict(x=3.62, y=1.40, s=0.40, r=0.31)
+INTAKE = dict(x=3.62, y=1.36, s=0.34, r=0.31)   # front view: intakes almost touch
 NACELLE = [
-    (3.62, 1.09, 1.40, 1.71, 0.31, 2.0, 2.0),
-    (4.00, 1.04, 1.42, 1.82, 0.36, 2.1, 2.1),
-    (4.60, 1.00, 1.45, 1.95, 0.40, 2.3, 2.2),
-    (7.30, 1.00, 1.45, 1.95, 0.40, 2.3, 2.2),
-    (7.70, 1.10, 1.48, 1.86, 0.32, 2.1, 2.1),
+    (3.62, 1.05, 1.36, 1.67, 0.31, 2.0, 2.0),
+    (4.00, 1.00, 1.38, 1.78, 0.36, 2.1, 2.1),
+    (4.60, 0.98, 1.41, 1.91, 0.38, 2.3, 2.2),
+    (7.30, 0.98, 1.41, 1.91, 0.38, 2.3, 2.2),
+    (7.70, 1.08, 1.44, 1.82, 0.30, 2.1, 2.1),
 ]
 nacelle_loft = L.Loft(NACELLE)
 
@@ -177,7 +178,7 @@ def build_deck(mats):
         cone = L.cylinder("Mi24_IntakeCone_" + sfx, D(INTAKE["x"] + 0.12, INTAKE["y"], side * INTAKE["s"]),
                           D(INTAKE["x"] + 0.40, INTAKE["y"], side * INTAKE["s"]), 0.03, 0.13, segs=16, mat=mats["metal"])
         # exhaust: short pipe turned out and down from the nacelle's tail (no IR screens on the A)
-        p = [D(7.45, 1.50, side * 0.55), D(7.75, 1.47, side * 0.72), D(8.05, 1.40, side * 0.95)]
+        p = [D(7.45, 1.48, side * 0.50), D(7.75, 1.45, side * 0.64), D(8.05, 1.38, side * 0.80)]
         ex = L.tube("Mi24_Exhaust_" + sfx, p, 0.20, 18, mats["skin"], cap=False, radii=[0.19, 0.2, 0.21])
         ex_in = L.tube("Mi24_ExhaustIn_" + sfx, [p[1], p[2]], 0.18, 18, mats["dark"], cap=True)
         parts += [duct, lip, cone, ex, ex_in]
@@ -204,9 +205,9 @@ def build_tail(mats):
     tg = L.uv_sphere("Mi24_TailGearbox", D(TAIL_ROTOR["x"] + 0.05, TAIL_ROTOR["y"], 0.10), 0.22, 16, 8,
                      mats["skin"], scale=(1.1, 1.5, 1.0))
     sec = []
-    for s in (-1.75, 0.0, 1.75):
-        le = D(14.78 + abs(s) * 0.1, 1.22, s)
-        chord = 0.9 - abs(s) * 0.12
+    for s in (-1.72, 0.0, 1.72):          # belly view: root chord 0.78, tip 0.53, LE swept a little
+        le = D(14.82 + abs(s) * 0.047, 1.22, s)
+        chord = 0.78 - abs(s) * 0.145
         sec.append((le, L.D_dir(1, 0), Vector((0, 0, 1)), chord, 0.12))
     stab = L.wing_mesh("Mi24_Stab", sec, mats["skin"])
     skid = L.tube("Mi24_TailSkid", [D(15.15, 0.98), D(15.65, 0.55), D(16.0, 0.20), D(16.2, 0.14)], 0.045, 10,
@@ -234,17 +235,18 @@ def rounded(points, r, n=4):
     return out
 
 
-def _side_top(x, k=0.70):
+def _side_top(x, k=0.80):
     yb, yc, yt, W, nt, nb = hull_loft.sec(x)
     return yc + k * (yt - yc)
 
 
 SILL = -0.12
+SILL_FRONT = -0.30
 
 
 def side_panes():
     """Side window outlines in the side view (x, y), same both sides except the left door."""
-    p1 = [(0.30, SILL)] + [(x, _side_top(x) - 0.02) for x in (0.50, 0.8, 1.05, 1.28)] + [(1.28, SILL)]
+    p1 = [(0.30, SILL_FRONT)] + [(x, _side_top(x) - 0.02) for x in (0.50, 0.8, 1.05, 1.28)] + [(1.28, SILL)]
     p1[1] = (0.50, _side_top(0.50) - 0.04)
     p2 = [(1.40, SILL), (1.40, _side_top(1.40) - 0.02), (2.15, _side_top(2.15) - 0.02),
           (2.88, _side_top(2.88) - 0.02), (2.88, SILL)]
@@ -255,14 +257,14 @@ def side_panes():
 def roof_panes():
     """Roof glazing in the top view (x, s): two panes either side of a centre frame."""
     out = {}
-    xs = [0.42, 0.7, 1.0, 1.4, 1.8, 2.25]
+    xs = [0.30, 0.55, 0.85, 1.2, 1.6, 2.0, 2.4]
     for side in (1, -1):
         edge = []
         for x in xs:
             yb, yc, yt, W, nt, nb = hull_loft.sec(x)
-            w = hull_loft.half_width(x, yc + 0.82 * (yt - yc)) - 0.06
+            w = hull_loft.half_width(x, yc + 0.88 * (yt - yc)) - 0.05
             edge.append((x, side * w))
-        poly = [(0.42, side * 0.05)] + edge + [(2.25, side * 0.05)]
+        poly = [(0.30, side * 0.05)] + edge + [(2.4, side * 0.05)]
         out["Roof_" + ("R" if side > 0 else "L")] = rounded(poly, 0.05)
     return out
 
@@ -270,9 +272,9 @@ def roof_panes():
 def front_panes():
     """Windscreen in the front view (s, y): a centre pane and two corner panes."""
     return {
-        "Front_C": rounded([(-0.26, -0.06), (-0.22, 0.40), (0.22, 0.40), (0.26, -0.06)], 0.05),
-        "Front_R": rounded([(0.33, -0.06), (0.30, 0.36), (0.50, 0.30), (0.56, -0.06)], 0.05),
-        "Front_L": rounded([(-0.56, -0.06), (-0.50, 0.30), (-0.30, 0.36), (-0.33, -0.06)], 0.05),
+        "Front_C": rounded([(-0.22, -0.22), (-0.20, 0.14), (0.20, 0.14), (0.22, -0.22)], 0.05),
+        "Front_R": rounded([(0.29, -0.24), (0.27, 0.12), (0.46, 0.08), (0.52, -0.24)], 0.05),
+        "Front_L": rounded([(-0.52, -0.24), (-0.46, 0.08), (-0.27, 0.12), (-0.29, -0.24)], 0.05),
     }
 
 
@@ -285,8 +287,8 @@ def pane_cutters():
             pts = [D(x, y, side * 0.35) for (x, y) in poly]
             cutters.append(("%s_%s" % (key, sfx), L.prism("CUT_%s_%s" % (key, sfx), pts, D(0, 0, side * 0.35), D(0, 0, side * 1.4))))
     for key, poly in roof_panes().items():
-        pts = [D(x, 0.45, s) for (x, s) in poly]
-        cutters.append((key, L.prism("CUT_" + key, pts, D(0, 0.45, 0), D(0, 2.0, 0))))
+        pts = [D(x, 0.0, s) for (x, s) in poly]
+        cutters.append((key, L.prism("CUT_" + key, pts, D(0, 0.0, 0), D(0, 2.0, 0))))
     for key, poly in front_panes().items():
         pts = [D(0.5, y, s) for (s, y) in poly]
         cutters.append((key, L.prism("CUT_" + key, pts, D(0.5, 0, 0), D(-0.6, 0, 0))))
@@ -405,8 +407,8 @@ def preview(path, view, engine="BLENDER_WORKBENCH", res=(1600, 900), hide=("REF_
 # --- stub wings, pylons, UB-32 pods, wingtip Falanga launchers ----------------------------------------
 WING = dict(x_le=6.55, root_s=0.80, root_y=0.80, root_chord=1.55, tip_s=3.33, tip_chord=1.15,
             tip_x_le=6.78, anhedral=math.radians(12.0), thick=0.15)
-PYLONS_S = (1.62, 2.50)
-POD = dict(len=2.0, r=0.21, drop=0.42, x_front=5.95)
+PYLONS_S = (1.62, 2.42)
+POD = dict(len=1.7, r=0.26, drop=0.62, x_front=6.20)   # front/belly views
 
 
 def wing_y(s):
@@ -507,11 +509,12 @@ def _ub32(name, s, mats):
     face = L.cylinder(name + "_Face", D(x0 - 0.005, cy, s), D(x0 + 0.02, cy, s), r * 0.93, segs=20, mat=mats["dark"])
     tubes = []
     # 32 tubes: rings of 1 + 7 + 11 + 13 (the UB-32's honeycomb face)
-    for ring, n in ((0.0, 1), (0.06, 7), (0.115, 11), (0.165, 13)):
+    k = r / 0.21
+    for ring, n in ((0.0, 1), (0.06 * k, 7), (0.115 * k, 11), (0.165 * k, 13)):
         for k in range(n):
             a = 2 * math.pi * k / n
             ys, ss = cy + ring * math.cos(a), s + ring * math.sin(a)
-            tubes.append(L.cylinder(name + "_T%d_%d" % (n, k), D(x0 - 0.012, ys, ss), D(x0 + 0.01, ys, ss), 0.024,
+            tubes.append(L.cylinder(name + "_T%d_%d" % (n, k), D(x0 - 0.012, ys, ss), D(x0 + 0.01, ys, ss), 0.024 * k,
                                     segs=8, mat=mats["metal"], cap=False))
     return L.join(name, [body, face] + tubes)
 
@@ -597,7 +600,7 @@ def build_rotors(mats):
 # --- doors and cabin windows -------------------------------------------------------------------------
 CABIN_DOOR = dict(x0=4.08, x1=5.30, top=0.86, split=0.16, bottom=-0.58)
 CABIN_WINDOWS = [(4.32, 0.47), (4.92, 0.47), (5.62, 0.47), (6.21, 0.47)]     # centre x, y; 0.27 m square
-COCKPIT_DOOR = dict(x0=2.98, x1=3.94, y0=-0.26, y1=0.98)
+COCKPIT_DOOR = dict(x0=2.98, x1=3.94, y0=-0.26, y1=0.90)
 
 
 def _closed_hull():
@@ -744,10 +747,10 @@ def _remove_glass_where(g, test):
 
 
 # --- cockpit interior and crew -------------------------------------------------------------------------
-GUNNER_SEAT = (1.20, -0.30, -0.16)     # drawing x, seat pan y, s (front seat, operates the nose gun)
-PILOT_SEAT = (2.45, -0.06, 0.28)       # behind and above, a little to starboard
+GUNNER_SEAT = (1.20, -0.46, -0.16)     # drawing x, seat pan y, s (front seat, operates the nose gun)
+PILOT_SEAT = (2.45, -0.16, 0.28)       # behind and above, a little to starboard
 ENGINEER_SEAT = (3.45, -0.20, -0.38)
-FLOOR_Y = -0.52
+FLOOR_Y = -0.66
 
 
 def pilot_eye():
@@ -820,10 +823,10 @@ def build_cockpit(mats):
     parts += _seat("Mi24_Pit_PilotSeat", PILOT_SEAT, mats)
     parts += _seat("Mi24_Pit_EngSeat", ENGINEER_SEAT, mats, back_h=0.45)
     # gunner: low panel in the nose, the gun sight and the gun's control handles
-    parts.append(L.box("Mi24_Pit_GunnerPanel", D(0.52, -0.05, 0), (0.80, 0.06, 0.32), mats["panel"], rot=(L.PITCH - math.radians(35), 0, 0)))
-    parts.append(L.box("Mi24_Pit_GunSight", D(0.62, 0.10, GUNNER_SEAT[2]), (0.09, 0.16, 0.09), mats["dark"], rot=(L.PITCH, 0, 0)))
-    parts.append(L.cylinder("Mi24_Pit_GunSightLens", D(0.53, 0.12, GUNNER_SEAT[2]), D(0.52, 0.12, GUNNER_SEAT[2]), 0.035, segs=12, mat=mats["glass"]))
-    parts.append(L.tube("Mi24_Pit_GunHandles", [D(0.82, 0.02, GUNNER_SEAT[2] - 0.2), D(0.82, 0.02, GUNNER_SEAT[2] + 0.2)], 0.022, 8, mats["metal"]))
+    parts.append(L.box("Mi24_Pit_GunnerPanel", D(0.55, -0.16, 0), (0.80, 0.06, 0.28), mats["panel"], rot=(L.PITCH - math.radians(35), 0, 0)))
+    parts.append(L.box("Mi24_Pit_GunSight", D(0.66, -0.02, GUNNER_SEAT[2]), (0.09, 0.16, 0.09), mats["dark"], rot=(L.PITCH, 0, 0)))
+    parts.append(L.cylinder("Mi24_Pit_GunSightLens", D(0.57, 0.0, GUNNER_SEAT[2]), D(0.56, 0.0, GUNNER_SEAT[2]), 0.035, segs=12, mat=mats["glass"]))
+    parts.append(L.tube("Mi24_Pit_GunHandles", [D(0.84, -0.12, GUNNER_SEAT[2] - 0.2), D(0.84, -0.12, GUNNER_SEAT[2] + 0.2)], 0.022, 8, mats["metal"]))
     # pilot: instrument panel above and behind the gunner's head, cyclic, collective, pedals
     px, py, ps = PILOT_SEAT
     # pilot's panel low and to the right, so he looks over the gunner's head and out of the nose
