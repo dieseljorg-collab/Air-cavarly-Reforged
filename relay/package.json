@@ -1,0 +1,16 @@
+{
+  "name": "aerial-assault-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node node_server.js",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
