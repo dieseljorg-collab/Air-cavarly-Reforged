@@ -27,6 +27,9 @@ const COOP_CALLSIGNS := ["Charlie", "Delta", "Echo"]
 const SQUAD_ROLES := ["rifleman", "machine_gunner", "rifleman", "medic", "rifleman", "rpg", "sniper", "machine_gunner"]
 ## The defenders of the default position.
 const ENEMY_ROLES := ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper"]
+## Sites further than this from the base sleep: their fighters are put on the map only once an
+## aircraft or a friendly soldier comes this close (the 12 km map has too many for a phone).
+const SITE_WAKE := 3000.0
 const ACTIVE_RADIUS := 500.0         # obstacles this close to the aircraft or a friendly count for sight
 
 ## A wounded soldier landed on the pad was treated: [SoldierBrain].
@@ -41,6 +44,8 @@ var safe_center := Vector3(MapLayout.FOB.x, 0, MapLayout.FOB.y)
 @export var objective_max_walk := 600.0
 ## More enemy positions: [{name, center: Vector2, kind: "village"|"outpost", roles: [..]}].
 var sites: Array = []
+## Indices into `sites` whose fighters are not spawned yet (see SITE_WAKE).
+var sleeping: Array[int] = []
 ## Walls and buildings of the world (villages, the base) that block sight and movement.
 var world_obstacles: Array[AABB] = []
 ## How many of the squad ride in the cabin at the start (missions change it).
@@ -197,7 +202,10 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		for g in friendly_groups:
 			_spawn_friendly_group(g)
 		for i in sites.size():
-			_spawn_site(i + 1, sites[i])
+			if _site_pos[i + 1].distance_to(safe_center) > SITE_WAKE:
+				sleeping.append(i)
+			else:
+				_spawn_site(i + 1, sites[i])
 	motor_pool = MotorPool.new()
 	motor_pool.name = "MotorPool"
 	motor_pool.mirror = mirror
@@ -461,6 +469,19 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 		_add(b)
 
 
+## Spawn the fighters of sleeping sites that someone has come near.
+func _wake_sites(centres: Array[Vector3]) -> void:
+	if mirror or sleeping.is_empty():
+		return
+	for i in sleeping.duplicate():
+		var c := _site_pos[i + 1]
+		for p in centres:
+			if Vector2(p.x - c.x, p.z - c.z).length() < SITE_WAKE:
+				sleeping.erase(i)
+				_spawn_site(i + 1, sites[i])
+				break
+
+
 ## Enemies are never put inside the base's safe radius (MapLayout.SAFE_RADIUS).
 func _too_close_to_base(p: Vector3) -> bool:
 	if safe_radius <= 0.0 or Vector2(p.x - safe_center.x, p.z - safe_center.z).length() >= safe_radius:
@@ -565,7 +586,10 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var expo := CombatMath.exposure(eye, target.pos, target.crouched, obstacles)
 	if target.crouched and not target.has_cover and not target.moving:
 		expo *= 0.5      # down low in the open: a small target, though not a hidden one
-	if target.is_vehicle_gunner():
+	var turret := target.is_vehicle_gunner() and target.vehicle.enclosed()
+	if turret:
+		expo = 1.0       # aiming at a whole armoured car: the round hits the armour, not the gunner
+	elif target.is_vehicle_gunner():
 		expo *= 0.5      # behind the gun shield / cab
 	var skill := shooter.skill * float(shooter.stat("skill"))
 	var dmg: Array = shooter.stat("damage")
@@ -586,9 +610,15 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var stray := _rng.randf_range(dmg[0], dmg[1])
 	var from_pos := shooter.pos
 	var arrive := func() -> void:
-		target.on_shot_at(from_pos, hit, amount)
-		if not hit and target.is_vehicle_gunner() and motor_pool:
-			motor_pool.stray_round(target, stray)
+		if turret:
+			# inside the turret: the round meets the armour, the crew only hear it
+			target.on_shot_at(from_pos, false, 0.0)
+			if hit and motor_pool and target.vehicle:
+				motor_pool.turret_round(target, amount, rid, from_pos)
+		else:
+			target.on_shot_at(from_pos, hit, amount)
+		if not hit and not turret and target.is_vehicle_gunner() and motor_pool:
+			motor_pool.stray_round(target, stray, rid, from_pos)
 		target.suppression = minf(1.0, target.suppression + sup)
 		# rounds landing close keep the target's buddies' heads down too
 		for s in soldiers:
@@ -731,6 +761,7 @@ func _update_active() -> void:
 	for s in soldiers:
 		if s.team == SoldierBrain.FRIENDLY and s.on_ground() and not s.is_dead():
 			centres.append(s.pos)
+	_wake_sites(centres)
 	var r2 := ACTIVE_RADIUS * ACTIVE_RADIUS
 	obstacles.clear()
 	for box in all_obstacles:
@@ -1292,6 +1323,8 @@ func _enemies_left(site := -1) -> int:
 		return int(_mirror_left[site]) if site < _mirror_left.size() else 0
 	if site < 0:
 		site = local_squad().site
+	if site > 0 and (site - 1) in sleeping:
+		return (sites[site - 1]["roles"] as Array).size()     # nobody has been there yet
 	var n := 0
 	for s in soldiers:
 		if s.team == SoldierBrain.ENEMY and s.alive() and _site_of.get(s.id, 0) == site:

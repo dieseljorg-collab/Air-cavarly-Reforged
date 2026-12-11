@@ -1,11 +1,13 @@
 extends Node3D
-## The area of operations: a 6 km valley map with hills, a river, roads, forests, villages and
-## the forward operating base round the helipad (see scripts/world/ and MapLayout for where
-## things are). Builds the helicopter, camera, touch controls, the squad and the enemy.
+## The area of operations: a 12 x 12 km mountain province with a river, roads, forests, villages
+## and the forward operating base round the helipad (see scripts/world/ and MapLayout for where
+## things are), streamed in sections round the camera (MapStreamer). Builds the helicopter,
+## camera, touch controls, the squad and the enemy.
 
 var terrain: Terrain
 var settlements: Settlements
 var weather: Weather
+var streamer: MapStreamer
 
 
 func _ready() -> void:
@@ -13,33 +15,41 @@ func _ready() -> void:
 	var env := _environment()
 	terrain = Terrain.new()
 	MapLayout.apply(terrain)
-	terrain.build()
+	terrain.prepare()                    # sections are made as they are needed
 	CombatMath.ground = terrain          # hills block sight and fire for the infantry too
+	var coop := NetSession.session().active and NetSession.session().in_game
+	var start := Vector3.ZERO
+	if coop:
+		start = NetSession.session().spawn_point(NetSession.session().my_slot())
 	var t1 := Time.get_ticks_msec()
-	var view := TerrainView.new()
-	view.name = "Terrain"
-	add_child(view)
-	view.build(terrain)
-	var t2 := Time.get_ticks_msec()
 	settlements = Settlements.new()
 	settlements.name = "Settlements"
 	add_child(settlements)
 	settlements.build(terrain)
+	var t2 := Time.get_ticks_msec()
+	var view := TerrainView.new()
+	view.name = "Terrain"
+	add_child(view)
+	view.setup(terrain)
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
 	add_child(veg)
-	veg.build(terrain, MapLayout.clearings(), settlements.fields)
+	veg.setup(terrain, MapLayout.clearings(), settlements.fields)
+	streamer = MapStreamer.new()
+	streamer.name = "MapStreamer"
+	add_child(streamer)
+	streamer.setup(terrain, view, veg, start)
 	_helipad()
 	# wind, sky, fog, cloud and dust (co-op: the host's weather)
 	weather = Weather.new()
 	weather.name = "Weather"
 	add_child(weather)
 	weather.setup(Weather.choose(), env, get_node("Sun") as DirectionalLight3D, terrain, ground_height)
-	print("World built in %d ms (terrain %d, meshes %d, rest %d): %d trees, %d bushes, %d rocks, %d obstacles" % [
+	print("World built in %d ms (setup %d, settlements %d, near map %d): %d of %d sections, %d trees, %d bushes, %d rocks, %d obstacles" % [
 		Time.get_ticks_msec() - t0, t1 - t0, t2 - t1, Time.get_ticks_msec() - t2,
+		terrain.ready_count(), terrain.sections * terrain.sections,
 		veg.tree_count, veg.bush_count, veg.rock_count, settlements.obstacles.size()])
 
-	var coop := NetSession.session().active and NetSession.session().in_game
 	var heli := Helicopter.new()
 	heli.name = "BlackHawk"
 	if coop:
@@ -150,6 +160,11 @@ func _ready() -> void:
 		net.name = "Coop"
 		add_child(net)
 		net.setup(self, heli, battle, bullets, air_defense, audio, controls)
+
+
+## Load everything the current camera wants now (screenshots, tests, after jumping somewhere).
+func settle_map(at: Variant = null) -> void:
+	streamer.settle(at)
 
 
 ## What the helicopter (and its rounds) stand on: the ground, flat roofs, or the river's surface.

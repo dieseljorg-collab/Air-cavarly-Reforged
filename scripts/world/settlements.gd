@@ -80,6 +80,8 @@ func _finish(b: MeshBatch, node_name: String) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = b.commit(MeshBatch.vertex_color_material())
+	mi.visibility_range_end = 4500.0       # the map is 12 km across: far villages are not drawn
+	mi.visibility_range_end_margin = 200.0
 	add_child(mi)
 
 
@@ -350,7 +352,6 @@ func _wreck(b: MeshBatch, at: Vector2) -> void:
 ## Irrigated plots round the villages and on the river flats: a patchwork of green, yellow and
 ## ploughed strips draped over the ground, with earth banks between them. One mesh.
 func _build_fields() -> void:
-	var b := MeshBatch.new()
 	var crops := [Color(0.33, 0.45, 0.16), Color(0.42, 0.50, 0.18), Color(0.62, 0.56, 0.28), Color(0.45, 0.36, 0.25), Color(0.28, 0.40, 0.17)]
 	var centres := []
 	for v in MapLayout.VILLAGES:
@@ -360,6 +361,7 @@ func _build_fields() -> void:
 		centres.append([Vector2(x, Terrain.river_z(x)), 70.0, 230.0, 10])
 	var keep_out := MapLayout.clearings()
 	for c in centres:
+		var b := MeshBatch.new()           # one mesh per village, so far ones can be culled
 		var ctr: Vector2 = c[0]
 		var placed: Array[Rect2] = []
 		var tries := 0
@@ -385,12 +387,14 @@ func _build_fields() -> void:
 			placed.append(rect)
 			fields.append(rect)
 			_field(b, rect, crops[_rng.randi() % crops.size()])
-	var mi := MeshInstance3D.new()
-	mi.name = "Fields"
-	mi.mesh = b.commit(MeshBatch.vertex_color_material(1.0, true))
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visibility_range_end = 3500.0
-	add_child(mi)
+		if b.is_empty():
+			continue
+		var mi := MeshInstance3D.new()
+		mi.name = "Fields"
+		mi.mesh = b.commit(MeshBatch.vertex_color_material(1.0, true))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 3500.0
+		add_child(mi)
 
 
 func _field(b: MeshBatch, rect: Rect2, col: Color) -> void:
