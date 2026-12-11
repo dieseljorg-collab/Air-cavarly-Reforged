@@ -1,57 +1,133 @@
 class_name Vegetation
 extends Node3D
 ## Trees, bushes and rocks as MultiMeshes (one draw call per kind per patch of ground).
-## Close by: full low-poly pines, broadleaf trees, bushes and rocks in 256 m patches that are
-## hidden past a few hundred metres. Far away: one 8-triangle stand-in per tree in big patches,
-## which also fills in under the near trees (it is smaller, so it stays hidden inside them).
-## Pines grow on the hills, broadleaf trees along the river and in the lowlands, and nothing
-## grows on roads, in the base, villages, positions, landing zones or the squad's field.
+## Close by: full low-poly pines, broadleaf trees, bushes and rocks in 384 m patches that are
+## hidden past a few hundred metres. Far away: one 8-triangle stand-in per tree, one patch per
+## map section, which also fills in under the near trees (it is smaller, so it stays hidden
+## inside them). Pines grow on the hills, broadleaf trees along the river and in the lowlands,
+## nothing above the tree line, and nothing on roads, in the base, villages, positions, landing
+## zones or the squad's field.
+##
+## Made a map section at a time by MapStreamer (section_buffers() runs on a worker thread and
+## only reads its arguments), installed here, and dropped again when the camera is far away.
 
 const NEAR_PATCH := 384.0
-const FAR_PATCH := 768.0
 const NEAR_TREE_RANGE := 600.0              # to the patch centre, so trees go out to ~330-600 m
 const BUSH_RANGE := 380.0
 const ROCK_RANGE := 650.0
 const FAR_TREE_RANGE := 3200.0
-const MAX_RADIUS := 2850.0
+const STEP := 13.0                          # metres between candidate spots
+const KINDS := ["pine", "broad", "bush", "rock"]
 
 var terrain: Terrain
 var tree_count := 0
 var bush_count := 0
 var rock_count := 0
 
+var _clearings: Array = []
+var _open_rects: Array[Rect2] = []
+var _forest := FastNoiseLite.new()
 var _road_mask := PackedByteArray()      # 1 where a road is within 9 m, 8 m cells
 var _mask_n := 0
 var _mask_cell := 8.0
+var _meshes := {}
+var _far_mesh: ArrayMesh
+var _loaded := {}                        # Vector2i section -> [nodes], counts
 
 
-func build(t: Terrain, clearings: Array, open_rects: Array[Rect2] = []) -> void:
+func setup(t: Terrain, clearings: Array, open_rects: Array[Rect2] = []) -> void:
 	terrain = t
+	_clearings = clearings
+	_open_rects = open_rects
 	_rasterize_roads()
-	var forest := FastNoiseLite.new()
-	forest.seed = 31
-	forest.frequency = 1.0 / 420.0
-	forest.fractal_octaves = 3
+	_forest.seed = 31
+	_forest.frequency = 1.0 / 420.0
+	_forest.fractal_octaves = 3
+	var mat := MeshBatch.vertex_color_material(1.0)
+	_meshes = {"pine": _pine_mesh(mat), "broad": _broad_mesh(mat), "bush": _bush_mesh(mat), "rock": _rock_mesh(mat)}
+	_far_mesh = _far_mesh_make(mat)
+
+
+func is_loaded(s: Vector2i) -> bool:
+	return _loaded.has(s)
+
+
+## Plant section s: buffers from section_buffers(). Main thread.
+func install(s: Vector2i, data: Dictionary) -> void:
+	if _loaded.has(s):
+		return
+	var nodes := []
+	var ranges := {"pine": NEAR_TREE_RANGE, "broad": NEAR_TREE_RANGE, "bush": BUSH_RANGE, "rock": ROCK_RANGE}
+	for kind in KINDS:
+		var patches: Dictionary = data["near"][kind]
+		for key in patches:
+			var mmi := _multimesh(_meshes[kind], patches[key])
+			mmi.visibility_range_end = ranges[kind]
+			mmi.visibility_range_end_margin = 30.0
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind != "bush" \
+					else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mmi)
+			nodes.append(mmi)
+	var far: PackedFloat32Array = data["far"]
+	if not far.is_empty():
+		var mmi := _multimesh(_far_mesh, far)
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = FAR_TREE_RANGE
+		add_child(mmi)
+		nodes.append(mmi)
+	var c: Vector3i = data["counts"]
+	tree_count += c.x
+	bush_count += c.y
+	rock_count += c.z
+	_loaded[s] = [nodes, c]
+
+
+func unload(s: Vector2i) -> void:
+	if not _loaded.has(s):
+		return
+	for nd in _loaded[s][0]:
+		nd.queue_free()
+	var c: Vector3i = _loaded[s][1]
+	tree_count -= c.x
+	bush_count -= c.y
+	rock_count -= c.z
+	_loaded.erase(s)
+
+
+## Everything that grows in section s, as MultiMesh buffers. Reads heights from `store` (a
+## Terrain.snapshot() holding the section and its neighbours). Any thread.
+func section_buffers(store: Array, s: Vector2i) -> Dictionary:
+	var t := terrain
+	var w := t.cell * Terrain.SECTION_CELLS
+	var x0 := t.origin.x + s.x * w
+	var z0 := t.origin.y + s.y * w
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 4242
-	# near patches: kind -> patch key -> Array of [Transform3D, Color]
+	rng.seed = 4242 + s.x * 7919 + s.y * 104729
 	var near := {"pine": {}, "broad": {}, "bush": {}, "rock": {}}
-	var far := {}
-	var step := 13.0
-	var half := MAX_RADIUS
-	var z := -half
-	while z < half:
-		var x := -half
-		while x < half:
-			var px := x + rng.randf_range(0.0, step)
-			var pz := z + rng.randf_range(0.0, step)
-			x += step
+	var far := PackedFloat32Array()
+	var counts := Vector3i.ZERO
+	# only the clearings and fields that reach into this section
+	var box := Rect2(x0, z0, w, w).grow(60.0)
+	var clear := []
+	for c in _clearings:
+		var r: float = c["radius"]
+		if box.grow(r).has_point(c["center"]):
+			clear.append(c)
+	var rects: Array[Rect2] = []
+	for rc in _open_rects:
+		if box.intersects(rc):
+			rects.append(rc)
+	var z := z0
+	while z < z0 + w:
+		var x := x0
+		while x < x0 + w:
+			var px := x + rng.randf_range(0.0, STEP)
+			var pz := z + rng.randf_range(0.0, STEP)
+			x += STEP
 			var r := Vector2(px, pz).length()
-			if r > MAX_RADIUS:
-				continue
-			var f := forest.get_noise_2d(px, pz)
+			var f := _forest.get_noise_2d(px, pz)
 			var roll := rng.randf()
-			var h := t.height(px, pz)
+			var h := t.height_in(store, px, pz)
 			if h < Terrain.WATER_LEVEL + 0.8:
 				continue
 			# what could grow here
@@ -60,8 +136,8 @@ func build(t: Terrain, clearings: Array, open_rects: Array[Rect2] = []) -> void:
 			tree_p += (1.0 - smoothstep(40.0, 160.0, river_d)) * 0.35      # gallery woods on the river
 			tree_p *= 1.0 - smoothstep(330.0, 420.0, h)                   # tree line
 			tree_p *= lerpf(0.35, 1.0, smoothstep(250.0, 700.0, r))        # open country round the base
-			var bush_p := 0.07 + 0.12 * smoothstep(-0.3, 0.2, f)
-			var rock_p := 0.012
+			var bush_p := (0.07 + 0.12 * smoothstep(-0.3, 0.2, f)) * (1.0 - smoothstep(380.0, 470.0, h))
+			var rock_p := 0.012 + 0.03 * smoothstep(250.0, 420.0, h)
 			var kind := ""
 			if roll < tree_p:
 				kind = "tree"
@@ -71,17 +147,17 @@ func build(t: Terrain, clearings: Array, open_rects: Array[Rect2] = []) -> void:
 				kind = "rock"
 			if kind == "":
 				continue
-			var nrm := t.normal(px, pz)
+			var nrm := t.normal_in(store, px, pz)
 			if kind == "tree" and nrm.y < 0.8:
 				kind = "rock" if rng.randf() < 0.3 else ""
 			elif kind == "bush" and nrm.y < 0.72:
 				kind = ""
 			if kind == "":
 				continue
-			if _on_road(px, pz) or _in_clearing(Vector2(px, pz), clearings, kind == "rock" or kind == "bush"):
+			if _on_road(px, pz) or _in_clearing(Vector2(px, pz), clear, kind == "rock" or kind == "bush"):
 				continue
 			var in_field := false
-			for rc in open_rects:
+			for rc in rects:
 				if rc.grow(2.0).has_point(Vector2(px, pz)):
 					in_field = true
 					break
@@ -94,61 +170,53 @@ func build(t: Terrain, clearings: Array, open_rects: Array[Rect2] = []) -> void:
 					var pine := h > 60.0 or f > 0.25 and river_d > 200.0
 					if rng.randf() < 0.25:
 						pine = not pine
-					var s := rng.randf_range(0.75, 1.35)
+					var sc := rng.randf_range(0.75, 1.35)
 					var tint := Color(rng.randf_range(0.85, 1.1), rng.randf_range(0.88, 1.08), rng.randf_range(0.8, 1.0))
-					var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s * rng.randf_range(0.9, 1.15), s)), Vector3(px, h - 0.3, pz))
+					var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.15), sc)), Vector3(px, h - 0.3, pz))
 					_add(near["pine" if pine else "broad"], nk, xf, tint)
-					var fk := Vector2i(int(floor(px / FAR_PATCH)), int(floor(pz / FAR_PATCH)))
-					var fs := Vector3(s * (2.3 if pine else 3.4), s * (10.0 if pine else 8.0), s * (2.3 if pine else 3.4))
+					var fs := Vector3(sc * (2.3 if pine else 3.4), sc * (10.0 if pine else 8.0), sc * (2.3 if pine else 3.4))
 					var fcol := Color(0.17, 0.27, 0.14) if pine else Color(0.24, 0.33, 0.15)
-					_add(far, fk, Transform3D(Basis(Vector3.UP, yaw).scaled(fs), Vector3(px, h - 0.3, pz)), fcol * Color(tint.r, tint.g, tint.b))
-					tree_count += 1
+					far.append_array(_floats(Transform3D(Basis(Vector3.UP, yaw).scaled(fs), Vector3(px, h - 0.3, pz)), fcol * Color(tint.r, tint.g, tint.b)))
+					counts.x += 1
 				"bush":
-					var s := rng.randf_range(0.6, 1.5)
+					var sc := rng.randf_range(0.6, 1.5)
 					var tint := Color(rng.randf_range(0.8, 1.15), rng.randf_range(0.85, 1.1), rng.randf_range(0.75, 1.0))
-					_add(near["bush"], nk, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s * 0.8, s)), Vector3(px, h - 0.15, pz)), tint)
-					bush_count += 1
+					_add(near["bush"], nk, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * 0.8, sc)), Vector3(px, h - 0.15, pz)), tint)
+					counts.y += 1
 				"rock":
-					var s := rng.randf_range(0.6, 2.6)
+					var sc := rng.randf_range(0.6, 2.6)
 					var tilt := Basis(Vector3(rng.randf() - 0.5, 0, rng.randf() - 0.5).normalized(), rng.randf_range(0.0, 0.35))
 					var tint := Color.WHITE * rng.randf_range(0.8, 1.1)
-					_add(near["rock"], nk, Transform3D(tilt * Basis(Vector3.UP, yaw).scaled(Vector3(s * rng.randf_range(0.8, 1.6), s * rng.randf_range(0.5, 0.9), s)), Vector3(px, h - 0.4 * s, pz)), tint)
-					rock_count += 1
-		z += step
-	var mat := MeshBatch.vertex_color_material(1.0)
-	var meshes := {"pine": _pine_mesh(mat), "broad": _broad_mesh(mat), "bush": _bush_mesh(mat), "rock": _rock_mesh(mat)}
-	var ranges := {"pine": NEAR_TREE_RANGE, "broad": NEAR_TREE_RANGE, "bush": BUSH_RANGE, "rock": ROCK_RANGE}
+					_add(near["rock"], nk, Transform3D(tilt * Basis(Vector3.UP, yaw).scaled(Vector3(sc * rng.randf_range(0.8, 1.6), sc * rng.randf_range(0.5, 0.9), sc)), Vector3(px, h - 0.4 * sc, pz)), tint)
+					counts.z += 1
+		z += STEP
 	for kind in near:
 		for key in near[kind]:
-			var mmi := _multimesh(meshes[kind], near[kind][key])
-			mmi.visibility_range_end = ranges[kind]
-			mmi.visibility_range_end_margin = 30.0
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind != "bush" \
-					else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mmi)
-	var far_mesh := _far_mesh(mat)
-	for key in far:
-		var mmi := _multimesh(far_mesh, far[key])
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_end = FAR_TREE_RANGE
-		add_child(mmi)
+			near[kind][key] = PackedFloat32Array(near[kind][key])
+	return {"near": near, "far": far, "counts": counts}
 
 
 func _add(group: Dictionary, key: Vector2i, xf: Transform3D, col: Color) -> void:
 	if not group.has(key):
 		group[key] = []
-	group[key].append([xf, col])
+	(group[key] as Array).append_array(_floats(xf, col))
 
 
-func _multimesh(mesh: Mesh, items: Array) -> MultiMeshInstance3D:
+## One instance in MultiMesh buffer layout (3x4 transform by rows, then the colour).
+static func _floats(xf: Transform3D, col: Color) -> Array:
+	var b := xf.basis
+	var o := xf.origin
+	return [b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z,
+		col.r, col.g, col.b, col.a]
+
+
+func _multimesh(mesh: Mesh, buf: PackedFloat32Array) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = mesh
-	mm.instance_count = items.size()
-	for i in items.size():
-		mm.set_instance_transform(i, items[i][0])
-		mm.set_instance_color(i, items[i][1])
+	mm.instance_count = buf.size() / 16
+	mm.buffer = buf
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	return mmi
@@ -224,7 +292,7 @@ func _rock_mesh(mat: Material) -> ArrayMesh:
 
 
 ## Distant tree: a unit-sized diamond, scaled per instance; colour comes from the instance.
-func _far_mesh(mat: Material) -> ArrayMesh:
+func _far_mesh_make(mat: Material) -> ArrayMesh:
 	var b := MeshBatch.new()
 	b.cone(Vector3.ZERO, 0.08, 0.3, 3, Color(0.35, 0.27, 0.19), 0.05)
 	b.blob(Vector3(0, 0.22, 0), 0.5, 0.78, 4, Color.WHITE, 0.3)
