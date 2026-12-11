@@ -142,6 +142,19 @@ static func display_name_of(aircraft_id: String) -> String:
 	return by_id(aircraft_id).display_name
 
 
+## What it is for, from what it carries: troops, rockets or both.
+func role_text() -> String:
+	var troops := not seats.is_empty()
+	var rockets := not rocket_muzzles.is_empty()
+	if troops and rockets:
+		return "ASSAULT TRANSPORT: %d troops, rockets" % seats.size()
+	if rockets:
+		return "ATTACK: rockets and guns"
+	if troops:
+		return "TROOP TRANSPORT: %d troops" % seats.size()
+	return "SCOUT"
+
+
 ## The glb is in the project (the Black Hawk always is).
 func available() -> bool:
 	return ResourceLoader.exists(model_path)

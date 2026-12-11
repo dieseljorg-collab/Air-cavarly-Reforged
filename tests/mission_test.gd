@@ -17,6 +17,7 @@ class FakeWorld:
 	var squad := {"fit": 8, "wounded": 0, "dead": 0, "aboard": 8, "on_ground": 0}
 	var near := 0
 	var left := 5
+	var flag := 0.0
 	func heli_position() -> Vector3: return pos
 	func heli_landed() -> bool: return landed
 	func heli_lost() -> bool: return lost
@@ -24,6 +25,7 @@ class FakeWorld:
 	func fit_near(_g: String, _at: Vector2, _r: float) -> int: return near
 	func group_status(_g: String) -> Dictionary: return squad
 	func enemies_left(_s: String) -> int: return left
+	func flag_progress(_s: String) -> float: return flag
 	func enemies_killed() -> int: return 5 - left
 	func treated(_g: String) -> int: return 0
 	func aircraft_damage() -> float: return 0.1
@@ -54,7 +56,10 @@ func _logic_tests() -> void:
 	_check("insert done, clear active", m.active()["type"] == "clear")
 	w.left = 0
 	m.update(DT, w)
-	_check("clear done, extract active", m.active()["type"] == "extract")
+	_check("no defenders left but no flag yet: still clearing", m.active()["type"] == "clear")
+	w.flag = 1.0
+	m.update(DT, w)
+	_check("flag raised: clear done, extract active", m.active()["type"] == "extract")
 	w.landed = true
 	w.pos = Vector3(640, 0, -300)
 	w.squad = {"fit": 7, "wounded": 1, "dead": 0, "aboard": 8, "on_ground": 0}

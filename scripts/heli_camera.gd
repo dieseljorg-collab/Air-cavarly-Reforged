@@ -30,6 +30,21 @@ var _cockpit_hidden: Array[Node3D] = []
 func setup(h: Helicopter, c: TouchControls) -> void:
 	target = h
 	controls = c
+	apply_aircraft()
+	controls.action.connect(func(id: String) -> void:
+		if id == "view":
+			cycle_view())
+	_smooth_yaw = _heading_angle()
+	_label()
+	far = 7000.0
+	cull_mask &= ~FIRST_PERSON_HIDDEN
+	current = true
+
+
+## Where the cockpit eye and the chase camera sit for the target's aircraft (again after a swap).
+func apply_aircraft() -> void:
+	_cockpit_hidden.clear()
+	var h: Helicopter = target
 	if h.def:
 		cockpit_eye = h.def.cockpit_eye
 		distance = h.def.chase_distance
@@ -39,14 +54,6 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 			var node := h.model.find_child(n, true, false) as Node3D if h.model else null
 			if node:
 				_cockpit_hidden.append(node)
-	controls.action.connect(func(id: String) -> void:
-		if id == "view":
-			cycle_view())
-	_smooth_yaw = _heading_angle()
-	_label()
-	far = 7000.0
-	cull_mask &= ~FIRST_PERSON_HIDDEN
-	current = true
 
 
 func cycle_view() -> void:

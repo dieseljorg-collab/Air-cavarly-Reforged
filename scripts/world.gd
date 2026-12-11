@@ -120,7 +120,19 @@ func _ready() -> void:
 	var fob := FobService.new()
 	fob.name = "FobService"
 	add_child(fob)
-	fob.setup(heli, battle, controls)
+	fob.setup(heli, battle, controls, layer)
+	if not coop:
+		# the hangar: take another aircraft at the base (co-op: everyone keeps the one they picked)
+		fob.swap_to = func(id: String) -> void:
+			gun_controls.to_pilot()
+			battle.unload_for_swap()
+			heli.change_aircraft(AircraftDef.by_id(id))
+			gun_controls.guns = heli.guns
+			if heli.guns.available():
+				controls.hidden_buttons.erase("gunner")
+			else:
+				controls.hidden_buttons["gunner"] = true
+			cam.apply_aircraft()
 
 	# sound: listens to the aircraft and the battle, nothing calls into it
 	var audio := GameAudio.new()
