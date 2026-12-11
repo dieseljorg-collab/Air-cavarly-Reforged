@@ -167,6 +167,17 @@ var _tracer_mesh: BoxMesh
 var _tracer_mats := {}               # colour -> material
 ## Rounds and rockets still on their way: [seconds left, Callable to run when they arrive].
 var _in_flight: Array = []
+## Running count of the infantry fight for balance tests: "F shots", "E hits", "F down by E rpg"...
+## (F = friendly, E = enemy; a key "<victim> down by <shooter team> <role>" per wound or death).
+var tally := {}
+
+
+func _count(key: String, n := 1) -> void:
+	tally[key] = int(tally.get(key, 0)) + n
+
+
+static func _tk(team: int) -> String:
+	return "F" if team == SoldierBrain.FRIENDLY else "E"
 
 
 func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: Node) -> void:
@@ -603,6 +614,7 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, falloff)
 	p *= CombatMath.ballistic_factor(dist, rid, skill, 3.0 if target.moving else 0.0)
 	var hit := _rng.randf() < p
+	_count(_tk(shooter.team) + " shots")
 	shot.emit(eye, shooter.role, shooter.team)
 	# the shooter gives away where they are
 	report_contact(target.team, shooter)
@@ -616,7 +628,12 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 			if hit and motor_pool and target.vehicle:
 				motor_pool.turret_round(target, amount, rid, from_pos)
 		else:
+			var up := target.alive()
 			target.on_shot_at(from_pos, hit, amount)
+			if hit:
+				_count(_tk(shooter.team) + " hits")
+			if up and not target.alive():
+				_count("%s down by %s %s" % [_tk(target.team), _tk(shooter.team), shooter.role])
 		if not hit and not turret and target.is_vehicle_gunner() and motor_pool:
 			motor_pool.stray_round(target, stray, rid, from_pos)
 		target.suppression = minf(1.0, target.suppression + sup)
@@ -649,7 +666,8 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 	var dmg: Array = shooter.stat("damage")
 	var full := _rng.randf_range(dmg[0], dmg[1])
 	var from_pos := shooter.pos
-	_in_flight.append([Ballistics.flight_time(rid, dist), func() -> void: blast_at(impact, radius, full, from_pos)])
+	var who := _tk(shooter.team) + " rpg"
+	_in_flight.append([Ballistics.flight_time(rid, dist), func() -> void: blast_at(impact, radius, full, from_pos, who)])
 	_spawn_tracer(eye + Basis(Vector3.UP, shooter.facing) * Vector3(0.14, 0.0, -0.9), impact + Vector3(0, 0.5, 0), rid)
 
 
@@ -667,7 +685,7 @@ func _update_in_flight(dt: float) -> void:
 
 
 ## An explosion at `at`: damage falls off to nothing at `radius`; `from` is where it came from.
-func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
+func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "blast") -> void:
 	if mirror:
 		# the host does the damage; here only the fireball and the bang
 		blast.emit(at)
@@ -683,7 +701,10 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
 			s.suppression = minf(1.0, s.suppression + 0.6 * (1.0 - d / (radius * 1.8)))
 		if d < radius:
 			var k := 1.0 - d / radius
-			s.on_shot_at(from, k > 0.15, damage * k * k)
+			var up := s.alive()
+			s.on_shot_at(from, k > 0.15, damage * k * k, true)
+			if up and not s.alive():
+				_count("%s down by %s" % [_tk(s.team), who])
 	blast.emit(at)
 	_spawn_blast(at)
 
