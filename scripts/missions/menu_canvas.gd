@@ -12,10 +12,24 @@ const DIM := Color(0.7, 0.72, 0.7)
 const GOOD := Color(0.45, 0.9, 0.45)
 const BAD := Color(1.0, 0.4, 0.3)
 
-var buttons: Array = []          # [id, text, Rect2, primary: bool, hidden: bool (tap area only)]
+var buttons: Array = []          # [id, text, Rect2, primary: bool, hidden: bool (tap area only), in_list: bool]
 var dim_background := 0.7
 var font: Font
 var _down := ""
+
+## A scrolling list (optional). A subclass sets list_rect (the window on screen) and
+## list_height (all its rows) in _layout(), adds each row's tap area with list_button() at
+## list_top() + row y, and draws the rows in _paint_list(ci) with ci.draw_*: that drawing is
+## clipped to list_rect. Drag up/down to scroll (with a flick it keeps going), or the mouse wheel.
+var list_rect := Rect2()
+var list_height := 0.0
+var scroll := 0.0
+const DRAG_START := 12.0          # px a finger moves before a tap turns into a scroll
+var _vel := 0.0                   # px/s, flick momentum
+var _touch_index := -1            # the finger on the list
+var _touch_from := Vector2.ZERO
+var _dragging := false
+var _clip: Control
 
 
 func _ready() -> void:
@@ -24,14 +38,96 @@ func _ready() -> void:
 	font = ui_font()
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	var vs := get_viewport_rect().size
 	if size != vs:
 		position = Vector2.ZERO
 		size = vs
+	if _touch_index < 0 and absf(_vel) > 1.0:
+		scroll += _vel * dt
+		_vel *= exp(-3.5 * dt)
+		if scroll < 0.0 or scroll > max_scroll():
+			_vel = 0.0
+	else:
+		_vel = 0.0 if _touch_index < 0 else _vel
 	buttons.clear()
+	list_rect = Rect2()
 	_layout()
+	scroll = clampf(scroll, 0.0, max_scroll())
+	if list_rect.has_area():
+		buttons.clear()          # again, with the clamped scroll
+		_layout()
+	_update_clip()
 	queue_redraw()
+
+
+func max_scroll() -> float:
+	return maxf(0.0, list_height - list_rect.size.y)
+
+
+## Screen y of the list's first row.
+func list_top() -> float:
+	return list_rect.position.y - scroll
+
+
+## A tap area for a list row; taps only count inside the visible list window.
+func list_button(id: String, r: Rect2) -> void:
+	buttons.append([id, "", r, false, true, true])
+
+
+## Scroll just enough to show the rows from y0 to y1 (offsets from the top of the list).
+func scroll_to_show(y0: float, y1: float) -> void:
+	if y0 < scroll:
+		scroll = y0
+	elif y1 > scroll + list_rect.size.y:
+		scroll = y1 - list_rect.size.y
+	scroll = clampf(scroll, 0.0, max_scroll())
+	_vel = 0.0
+
+
+func _paint_list(_ci: Control) -> void:
+	pass
+
+
+func _update_clip() -> void:
+	if not list_rect.has_area():
+		if _clip:
+			_clip.visible = false
+		return
+	if _clip == null:
+		_clip = Control.new()
+		_clip.clip_contents = true
+		_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_clip.draw.connect(_draw_list)
+		add_child(_clip)
+		move_child(_clip, 0)     # under any panel this canvas holds
+	_clip.visible = true
+	_clip.position = list_rect.position
+	_clip.size = list_rect.size
+	_clip.queue_redraw()
+
+
+func _draw_list() -> void:
+	_clip.draw_set_transform(-list_rect.position)    # rows draw in screen coordinates
+	_paint_list(_clip)
+	_clip.draw_set_transform(Vector2.ZERO)
+	if max_scroll() <= 0.5:
+		return
+	# fades where rows run on past the edge, and a scroll bar
+	var w := list_rect.size.x
+	var h := list_rect.size.y
+	var fade := minf(36.0, h * 0.15)
+	var shade := Color(0.04, 0.05, 0.05)
+	if scroll > 1.0:
+		_clip.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, fade), Vector2(0, fade)]),
+			PackedColorArray([Color(shade, 0.9), Color(shade, 0.9), Color(shade, 0.0), Color(shade, 0.0)]))
+	if scroll < max_scroll() - 1.0:
+		_clip.draw_polygon(PackedVector2Array([Vector2(0, h - fade), Vector2(w, h - fade), Vector2(w, h), Vector2(0, h)]),
+			PackedColorArray([Color(shade, 0.0), Color(shade, 0.0), Color(shade, 0.9), Color(shade, 0.9)]))
+	var bar_h := maxf(36.0, h * h / list_height)
+	var bar_y := (h - bar_h) * scroll / max_scroll()
+	_clip.draw_rect(Rect2(w - 6.0, 0.0, 6.0, h), Color(1, 1, 1, 0.08))
+	_clip.draw_rect(Rect2(w - 6.0, bar_y, 6.0, bar_h), Color(AMBER, 0.75))
 
 
 func _layout() -> void:
@@ -43,15 +139,48 @@ func _paint() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	var t := event as InputEventScreenTouch
-	if t == null or not is_visible_in_tree():
+	if not is_visible_in_tree():
 		return
+	var mb := event as InputEventMouseButton
+	if mb and mb.pressed and list_rect.has_point(mb.position) \
+			and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		scroll = clampf(scroll + (-70.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 70.0), 0.0, max_scroll())
+		get_viewport().set_input_as_handled()
+		return
+	var d := event as InputEventScreenDrag
+	if d:
+		if d.index == _touch_index:
+			if not _dragging and absf(d.position.y - _touch_from.y) > DRAG_START:
+				_dragging = true
+				_down = ""       # it is a scroll, not a tap
+			if _dragging:
+				scroll = clampf(scroll - d.relative.y, 0.0, max_scroll())
+				_vel = -d.velocity.y
+		get_viewport().set_input_as_handled()
+		return
+	var t := event as InputEventScreenTouch
+	if t == null:
+		return
+	if not t.pressed and t.index == _touch_index:
+		_touch_index = -1
+		if _dragging:
+			_dragging = false
+			_down = ""
+			get_viewport().set_input_as_handled()
+			return
 	var hit := ""
 	for b in buttons:
+		if b.size() > 5 and b[5] and not list_rect.has_point(t.position):
+			continue    # a row scrolled out of the window
 		if (b[2] as Rect2).has_point(t.position):
 			hit = b[0]
 	if t.pressed:
 		_down = hit
+		if list_rect.has_point(t.position) and _touch_index < 0:
+			_touch_index = t.index
+			_touch_from = t.position
+			_dragging = false
+			_vel = 0.0
 	elif hit != "" and hit == _down:
 		_down = ""
 		pressed.emit(hit)

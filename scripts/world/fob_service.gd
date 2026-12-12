@@ -84,6 +84,7 @@ func open_hangar() -> void:
 	_panel = HangarPanel.new()
 	_panel.fob = self
 	_layer.add_child(_panel)
+	_panel.open()
 	_panel.pressed.connect(func(id: String) -> void:
 		if id == "close":
 			close_hangar()
