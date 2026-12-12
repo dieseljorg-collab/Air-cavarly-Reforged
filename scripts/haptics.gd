@@ -7,9 +7,24 @@ extends Node
 ## Phones only feel a buzz that is long and strong enough: a vibration motor needs about 50 ms
 ## to spin up, and a phone with strength control makes a 30 ms pulse at 40 % strength all but
 ## silent. So every pulse is at least MIN_MS long and at least MIN_AMPLITUDE strong.
+##
+## Android 13+ files a short buzz sent without a usage (which is what Godot's
+## Input.vibrate_handheld sends) as TOUCH feedback, and drops it when the phone's touch /
+## keyboard vibration is switched off, which many people do. So on Android the buzz goes to
+## the Vibrator directly, marked as MEDIA (what games use), through JavaClassWrapper. Godot's
+## own call stays as the fallback.
 
 const MIN_MS := 60
 const MIN_AMPLITUDE := 0.55
+const USAGE_MEDIA := 19    # android.os.VibrationAttributes.USAGE_MEDIA
+
+## How buzzes reach the motor: "media" (Android, direct), "godot" (Input.vibrate_handheld),
+## or "" before the first buzz.
+static var route := ""
+static var _vibrator: Variant = null
+static var _effects: Variant = null      # JavaClass android.os.VibrationEffect
+static var _attrs: Variant = null        # VibrationAttributes(USAGE_MEDIA)
+static var _vibrate_method: Variant = null    # Vibrator.vibrate(VibrationEffect, VibrationAttributes)
 
 var enabled := true
 var heli: Helicopter
@@ -47,9 +62,62 @@ func pulse(ms: int, amplitude: float) -> void:
 ## (the settings TEST button uses it). Returns what was sent, [ms, amplitude], for tests.
 static func buzz(ms: int, amplitude: float) -> Array:
 	var out := [maxi(ms, MIN_MS), lerpf(MIN_AMPLITUDE, 1.0, clampf(amplitude, 0.0, 1.0))]
-	if OS.has_feature("mobile"):
-		Input.vibrate_handheld(out[0], out[1])
+	if not OS.has_feature("mobile"):
+		return out
+	if route == "":
+		_bind_android()
+	if route == "media" and _vibrate_media(out[0], out[1]):
+		return out
+	Input.vibrate_handheld(out[0], out[1])
 	return out
+
+
+## Find Vibrator.vibrate(VibrationEffect, VibrationAttributes) (Android 13+). It is called
+## through reflection because the phone's Vibrator is a hidden subclass whose own vibrate()
+## overloads would shadow the public ones in JavaClassWrapper.
+static func _bind_android() -> void:
+	route = "godot"
+	if not OS.has_feature("android") or not Engine.has_singleton("AndroidRuntime"):
+		return
+	var cls: Variant = JavaClassWrapper.wrap("java.lang.Class")
+	if cls == null:
+		return
+	# forName throws (and returns null) on Android 12 and older, which have no VibrationAttributes
+	var attrs_class: Variant = cls.forName("android.os.VibrationAttributes")
+	if attrs_class == null or JavaClassWrapper.get_exception() != null:
+		print("Haptics: no VibrationAttributes (Android 12 or older), using Godot's vibrate")
+		return
+	var ctx: Variant = Engine.get_singleton("AndroidRuntime").getApplicationContext()
+	if ctx == null:
+		return
+	_vibrator = ctx.getSystemService("vibrator")
+	_effects = JavaClassWrapper.wrap("android.os.VibrationEffect")
+	var attrs_wrap: Variant = JavaClassWrapper.wrap("android.os.VibrationAttributes")
+	if _vibrator == null or _effects == null or attrs_wrap == null:
+		return
+	_attrs = attrs_wrap.createForUsage(USAGE_MEDIA)
+	var vib_class: Variant = cls.forName("android.os.Vibrator")
+	var eff_class: Variant = cls.forName("android.os.VibrationEffect")
+	if _attrs == null or vib_class == null or eff_class == null or JavaClassWrapper.get_exception() != null:
+		return
+	_vibrate_method = vib_class.getMethod("vibrate", [eff_class, attrs_class])
+	if _vibrate_method == null or JavaClassWrapper.get_exception() != null:
+		return
+	route = "media"
+	print("Haptics: vibrating as MEDIA through the Android Vibrator")
+
+
+static func _vibrate_media(ms: int, amplitude: float) -> bool:
+	var effect: Variant = _effects.createOneShot(ms, clampi(roundi(amplitude * 255.0), 1, 255))
+	if effect == null or JavaClassWrapper.get_exception() != null:
+		route = "godot"
+		return false
+	_vibrate_method.invoke(_vibrator, [effect, _attrs])
+	if JavaClassWrapper.get_exception() != null:
+		print("Haptics: MEDIA vibration failed, falling back to Godot's vibrate")
+		route = "godot"
+		return false
+	return true
 
 
 ## Why the phone may still be silent, read from Android: no motor, or battery saver on (Android

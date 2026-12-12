@@ -265,6 +265,10 @@ func _on_pressed(id: String) -> void:
 		"haptics_test":
 			Haptics.buzz(400, 1.0)
 			_phone_status = Haptics.phone_status()
+			if _phone_status == "" and OS.has_feature("android"):
+				# say which way it went, so a still phone can be reported precisely
+				_phone_status = "test sent as media vibration" if Haptics.route == "media" \
+					else "test sent the old way (Godot vibrate)"
 		_:
 			if id.begins_with("down_") or id.begins_with("up_"):
 				var vid := id.get_slice("_", 1)
