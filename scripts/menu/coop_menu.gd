@@ -1,13 +1,15 @@
 class_name CoopMenu
 extends MenuCanvas
 ## CO-OP from the main menu: host a game, or join one found on the same Wi-Fi / phone hotspot or
-## typed in as an IP address (number pad, no system keyboard needed), then the lobby: who is in,
-## which helicopter each flies, and START for the host.
+## typed in as an IP address (number pad, no system keyboard needed), or play over the internet:
+## the host gets a 6-digit game code, the others type it in. Then the lobby: who is in, which
+## helicopter each flies, and START for the host.
 
 signal closed
 
-var screen := "choose"           # choose, join, lobby
+var screen := "choose"           # choose, join, code, lobby
 var ip_text := ""
+var code_text := ""
 var _status := ""
 var picker: AircraftPicker
 
@@ -54,6 +56,8 @@ func go_back() -> void:
 		"join":
 			NetSession.session().stop_discovery()
 			screen = "choose"
+		"code":
+			screen = "choose"
 		_:
 			close()
 
@@ -61,7 +65,7 @@ func go_back() -> void:
 func _on_players() -> void:
 	if _status.begins_with("Connecting"):
 		_status = ""
-	if NetSession.session().active and screen == "join":
+	if NetSession.session().active and (screen == "join" or screen == "code"):
 		screen = "lobby"
 		NetSession.session().stop_discovery()
 
@@ -78,12 +82,28 @@ func _layout() -> void:
 	buttons.append(["back", "BACK" if screen != "lobby" else "LEAVE", Rect2(p.end.x - 228.0, p.position.y + 24.0, 200.0, bh), false])
 	match screen:
 		"choose":
-			var w := 360.0
-			var x := p.get_center().x - w * 0.5
-			buttons.append(["host", "HOST A GAME", Rect2(x, p.position.y + p.size.y * 0.3, w, bh * 1.2), true])
-			buttons.append(["join", "JOIN A GAME", Rect2(x, p.position.y + p.size.y * 0.3 + bh * 1.6, w, bh * 1.2), false])
+			# two columns: same Wi-Fi, left; over the internet, right
+			var w := minf(360.0, (p.size.x - 56.0 - 40.0) * 0.5)
+			var lx := p.get_center().x - 20.0 - w
+			var rx := p.get_center().x + 20.0
+			var y0 := p.position.y + p.size.y * 0.36
+			buttons.append(["host", "HOST", Rect2(lx, y0, w, bh * 1.2), true])
+			buttons.append(["join", "JOIN", Rect2(lx, y0 + bh * 1.6, w, bh * 1.2), false])
+			buttons.append(["host_online", "HOST", Rect2(rx, y0, w, bh * 1.2), true])
+			buttons.append(["join_online", "JOIN WITH CODE", Rect2(rx, y0 + bh * 1.6, w, bh * 1.2), false])
+			var aw := 420.0
 			buttons.append(["aircraft", "FLYING: " + AircraftDef.display_name_of(GameSettings.aircraft()),
-				Rect2(x, p.position.y + p.size.y * 0.3 + bh * 3.2, w, bh), false])
+				Rect2(p.get_center().x - aw * 0.5, y0 + bh * 3.4, aw, bh), false])
+		"code":
+			var pad := _pad_rect()
+			var k := pad.size.x / 3.0
+			var keys := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<"]
+			for n in keys.size():
+				if keys[n] == "":
+					continue
+				var r := Rect2(pad.position.x + (n % 3) * k + 4.0, pad.position.y + (n / 3) * (k * 0.62) + 4.0, k - 8.0, k * 0.62 - 8.0)
+				buttons.append(["digit:" + keys[n], keys[n], r, false])
+			buttons.append(["join_code", "JOIN", Rect2(pad.position.x, pad.position.y + 4 * k * 0.62 + 8.0, pad.size.x, bh), code_text.length() == 6])
 		"join":
 			# games found on the network, left; the number pad, right
 			var lx := p.position.x + 28.0
@@ -126,6 +146,13 @@ func _on_pressed(id: String) -> void:
 		elif ip_text.length() < 15:
 			ip_text += k
 		return
+	if id.begins_with("digit:"):
+		var d := id.substr(6)
+		if d == "<":
+			code_text = code_text.left(maxi(code_text.length() - 1, 0))
+		elif code_text.length() < 6:
+			code_text += d
+		return
 	if id.begins_with("game:"):
 		_join(id.substr(5))
 		return
@@ -141,6 +168,20 @@ func _on_pressed(id: String) -> void:
 		"join":
 			screen = "join"
 			NetSession.session().start_discovery()
+		"host_online":
+			var err := NetSession.session().host(GameSettings.aircraft(), true)
+			if err != "":
+				_status = err
+			else:
+				screen = "lobby"
+		"join_online":
+			screen = "code"
+		"join_code":
+			var err := NetSession.session().join_code(code_text, GameSettings.aircraft())
+			if err != "":
+				_status = err
+			else:
+				_status = "Connecting to game %s..." % _spaced(code_text)
 		"connect":
 			if ip_text.is_valid_ip_address():
 				_join(ip_text)
@@ -162,19 +203,33 @@ func _join(ip: String) -> void:
 		_status = "Connecting to %s..." % ip
 
 
+## "123456" -> "123 456", easier to read out.
+static func _spaced(c: String) -> String:
+	return c.left(3) + " " + c.substr(3) if c.length() == 6 else c
+
 
 func _paint() -> void:
 	var p := _panel()
 	draw_rect(p, Color(0.06, 0.08, 0.07, 0.95))
 	draw_rect(p, Color(AMBER, 0.6), false, 2.0)
 	draw_rect(Rect2(p.position, Vector2(p.size.x, 6.0)), AMBER)
-	var title: String = {"choose": "CO-OP", "join": "JOIN A GAME", "lobby": "CO-OP LOBBY"}[screen]
+	var title: String = {"choose": "CO-OP", "join": "JOIN A GAME", "code": "JOIN AN ONLINE GAME", "lobby": "CO-OP LOBBY"}[screen]
 	text(p.position + Vector2(28.0, 66.0), title, 40, AMBER)
 	var x := p.position.x + 28.0
 	match screen:
 		"choose":
-			paragraph(Vector2(x, p.position.y + 110.0), "Fly together on the same Wi-Fi or phone hotspot, up to %d pilots. Each flies their own helicopter against the same enemy; the host's phone runs the battle." % NetSession.MAX_PLAYERS,
+			paragraph(Vector2(x, p.position.y + 110.0), "Fly together, up to %d pilots. Each flies their own helicopter against the same enemy; the host's phone runs the battle." % NetSession.MAX_PLAYERS,
 				p.size.x - 56.0, 22, DIM)
+			var w := minf(360.0, (p.size.x - 56.0 - 40.0) * 0.5)
+			var y0 := p.position.y + p.size.y * 0.36 - 18.0
+			text(Vector2(p.get_center().x - 20.0 - w, y0), "SAME WI-FI / HOTSPOT", 22, AMBER)
+			text(Vector2(p.get_center().x + 20.0, y0), "OVER THE INTERNET", 22, AMBER)
+		"code":
+			paragraph(Vector2(x, p.position.y + 128.0), "Type the 6-digit game code shown in the host's lobby. Works on mobile data or any Wi-Fi.",
+				p.size.x * 0.48, 22, DIM)
+			var pad := _pad_rect()
+			draw_rect(Rect2(pad.position.x, pad.position.y - 62.0, pad.size.x, 52.0), Color(0, 0, 0, 0.5))
+			text(Vector2(pad.position.x + 14.0, pad.position.y - 22.0), _spaced(code_text) if code_text != "" else "game code", 34, INK if code_text != "" else DIM)
 		"join":
 			text(Vector2(x, p.position.y + 128.0), "GAMES ON THIS NETWORK", 22, AMBER)
 			if NetSession.session().found.is_empty():
@@ -185,7 +240,15 @@ func _paint() -> void:
 			text(Vector2(pad.position.x + 14.0, pad.position.y - 24.0), ip_text if ip_text != "" else "host IP address", 30, INK if ip_text != "" else DIM)
 		"lobby":
 			var y := p.position.y + 130.0
-			if NetSession.session().is_host:
+			if NetSession.session().is_host and NetSession.session().online:
+				var c := NetSession.session().game_code()
+				if c == "":
+					text(Vector2(x, y), "Getting a game code...", 24, DIM)
+				else:
+					text(Vector2(x, y + 6.0), "GAME CODE:  " + _spaced(c), 40, AMBER)
+					y += 40.0
+					text(Vector2(x, y), "The others tap CO-OP > JOIN WITH CODE and type this code, on any network.", 20, DIM)
+			elif NetSession.session().is_host:
 				var ips := NetSession.session().local_ips()
 				text(Vector2(x, y), "YOUR ADDRESS: " + (", ".join(ips) if not ips.is_empty() else "no Wi-Fi network found"), 24, AMBER)
 				y += 34.0

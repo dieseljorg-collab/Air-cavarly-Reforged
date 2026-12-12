@@ -1,12 +1,13 @@
 class_name NetSession
 extends Node
 ## Co-op sessions (autoload "Net"). One player hosts; up to three more join over the same Wi-Fi
-## or phone hotspot (found automatically) or by typing the host's IP address. Everyone flies
-## their own helicopter in one world; the host's game runs the battle (see CoopWorld).
+## or phone hotspot (found automatically) or by typing the host's IP address, or from anywhere
+## over the internet with the host's 6-digit game code (through the relay server, RelayPeer).
+## Everyone flies their own helicopter in one world; the host's game runs the battle (CoopWorld).
 ##
-## This node is the only place that knows about the transport (Godot's ENet, through two RPCs
-## that carry plain Arrays, see NetProto). The game only calls send() and listens to `message`,
-## so a relay server for internet play, or another engine, replaces this file and nothing else.
+## This node is the only place that knows about the transport (Godot's ENet on Wi-Fi, RelayPeer
+## online, through two RPCs that carry plain Arrays, see NetProto). The game only calls send()
+## and listens to `message`, so another engine replaces this file and nothing else.
 ##
 ## Lobby: host() or join(), then the host calls start_game() and every player's game loads the
 ## valley. Someone joining a game already running goes straight in.
@@ -27,16 +28,21 @@ const TITLE_SCENE := "res://scenes/title.tscn"
 const SPAWNS := [Vector3(0, 0, 0), Vector3(-62, 0, 30), Vector3(62, 0, 30), Vector3(-31, 0, 2)]
 ## Seconds a join waits for the host before giving up.
 const JOIN_TIMEOUT := 8.0
+const ONLINE_JOIN_TIMEOUT := 15.0
+## The co-op relay server for internet games (relay/ in the repository, on Cloudflare Workers).
+## AA_RELAY_URL in the environment overrides it (tests use a local relay).
+const RELAY_URL := "wss://aerial-assault-relay.dieseljorg.workers.dev"
 
 var active := false              # hosting or joined
 var is_host := false
+var online := false              # through the relay server (else Wi-Fi / IP)
 var in_game := false             # the valley is loaded (host: the game has started)
 var players := {}                # peer id -> {name, aircraft, slot}
 var found := {}                  # host IP -> {name, players, in_game, seen}
 ## Why the last session ended, for the menu to show once.
 var notice := ""
 
-var _peer: ENetMultiplayerPeer
+var _peer: MultiplayerPeer
 var _beacon: PacketPeerUDP
 var _listen: PacketPeerUDP
 var _beacon_t := 0.0
@@ -66,31 +72,57 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
-	multiplayer.connection_failed.connect(func() -> void: _end("Could not reach the host"))
-	multiplayer.server_disconnected.connect(func() -> void: _end("The host has left"))
+	multiplayer.connection_failed.connect(func() -> void: _end(_why("Could not reach the host")))
+	multiplayer.server_disconnected.connect(func() -> void: _end(_why("The host has left")))
+
+
+## The relay's own words for a failure, if it gave any.
+func _why(fallback: String) -> String:
+	if _peer is RelayPeer and (_peer as RelayPeer).error_text != "":
+		return (_peer as RelayPeer).error_text
+	return fallback
+
+
+func relay_url() -> String:
+	var env := OS.get_environment("AA_RELAY_URL")
+	return env if env != "" else RELAY_URL
+
+
+## The 6-digit code others type to join this online game ("" until the relay gave one).
+func game_code() -> String:
+	return (_peer as RelayPeer).code if online and _peer is RelayPeer else ""
 
 
 # --- starting and ending -------------------------------------------------------------------
 ## Open a game others can join. Returns "" or what went wrong.
-func host(aircraft: String) -> String:
+## `internet`: through the relay server, others join with the game code (game_code()).
+func host(aircraft: String, internet := false) -> String:
 	leave()
-	_peer = ENetMultiplayerPeer.new()
-	var err := _peer.create_server(PORT, MAX_PLAYERS - 1)
-	if err != OK:
-		_peer = null
-		return "Could not open port %d (error %d)" % [PORT, err]
-	_peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+	if internet:
+		var rp := RelayPeer.new()
+		if rp.open_host(relay_url()) != OK:
+			return rp.error_text
+		_peer = rp
+	else:
+		var ep := ENetMultiplayerPeer.new()
+		var err := ep.create_server(PORT, MAX_PLAYERS - 1)
+		if err != OK:
+			return "Could not open port %d (error %d)" % [PORT, err]
+		ep.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+		_peer = ep
 	multiplayer.multiplayer_peer = _peer
 	(multiplayer as SceneMultiplayer).server_relay = false
 	active = true
+	online = internet
 	is_host = true
 	in_game = false
 	notice = ""
 	_aircraft = aircraft
 	players = {1: {"name": "PILOT 1", "aircraft": aircraft, "slot": 0}}
-	_beacon = PacketPeerUDP.new()
-	_beacon.set_broadcast_enabled(true)
-	_beacon.set_dest_address("255.255.255.255", DISCOVERY_PORT)
+	if not internet:
+		_beacon = PacketPeerUDP.new()
+		_beacon.set_broadcast_enabled(true)
+		_beacon.set_dest_address("255.255.255.255", DISCOVERY_PORT)
 	stop_discovery()
 	players_changed.emit()
 	return ""
@@ -100,21 +132,40 @@ func host(aircraft: String) -> String:
 ## comes later (players_changed, or session_ended).
 func join(ip: String, aircraft: String) -> String:
 	leave()
-	_peer = ENetMultiplayerPeer.new()
-	var err := _peer.create_client(ip.strip_edges(), PORT)
+	var ep := ENetMultiplayerPeer.new()
+	var err := ep.create_client(ip.strip_edges(), PORT)
 	if err != OK:
-		_peer = null
 		return "Could not connect to %s (error %d)" % [ip, err]
-	_peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+	ep.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+	_peer = ep
+	_joined(aircraft, false)
+	return ""
+
+
+## Join an internet game by the host's 6-digit code. Like join(), the result comes later.
+func join_code(game_code_: String, aircraft: String) -> String:
+	leave()
+	var c := game_code_.replace(" ", "").strip_edges()
+	if c.length() != 6 or not c.is_valid_int():
+		return "A game code has 6 digits"
+	var rp := RelayPeer.new()
+	if rp.open_join(relay_url(), c) != OK:
+		return rp.error_text
+	_peer = rp
+	_joined(aircraft, true)
+	return ""
+
+
+func _joined(aircraft: String, internet: bool) -> void:
 	multiplayer.multiplayer_peer = _peer
 	active = true
+	online = internet
 	is_host = false
 	in_game = false
 	notice = ""
 	_aircraft = aircraft
 	players = {}
-	_join_left = JOIN_TIMEOUT
-	return ""
+	_join_left = ONLINE_JOIN_TIMEOUT if internet else JOIN_TIMEOUT
 
 
 ## Leave the session (the host leaving ends it for everyone).
@@ -125,6 +176,7 @@ func leave() -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_beacon = null
 	active = false
+	online = false
 	is_host = false
 	in_game = false
 	players = {}
@@ -342,7 +394,11 @@ func _process(dt: float) -> void:
 	if active and not is_host and players.is_empty():
 		_join_left -= dt
 		if _join_left <= 0.0:
-			_end("No answer from that address: is the host's game open, on the same Wi-Fi?")
+			_end(_why("No answer from the host: check the code and the internet connection") if online
+				else "No answer from that address: is the host's game open, on the same Wi-Fi?")
+	# online host: the relay connection itself dropped (clients hear it as server_disconnected)
+	if active and is_host and online and _peer and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		_end(_why("Lost the connection to the co-op server"))
 	# host: say we are here, once a second
 	if is_host and _beacon:
 		_beacon_t -= dt
