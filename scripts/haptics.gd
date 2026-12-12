@@ -166,6 +166,8 @@ func _physics_process(dt: float) -> void:
 
 	# door gun: a buzz every few rounds while it is actually shooting
 	var g := heli.guns.current() if heli.guns and heli.guns.available() else null
+	if g == null and heli.guns and heli.guns.sight_trigger:
+		g = heli.sight_gun       # the nose gun fired from the gunner sight
 	if g and g.firing and g.spin > 0.98 and g.ammo > 0:
 		_gun_t -= dt
 		if _gun_t <= 0.0:

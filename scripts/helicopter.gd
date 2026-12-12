@@ -92,6 +92,15 @@ var missiles: HeliMissiles
 ## The gunner's sight camera (SIGHT button); null when the aircraft has none.
 var sight: GunnerSight
 var _was_sight := false
+## The gun the sight lays (the Mi-24A's nose gun), or null. sight_gun_fire is the sight's GUN
+## button; sight_gun_in_arc / sight_gun_on_target say whether the gun can reach the target point
+## and is pointing at it (within about half a degree).
+var sight_gun: DoorGunner
+var sight_gun_fire := false
+var sight_gun_in_arc := false
+var sight_gun_on_target := false
+## How fast the sight swings the gun, rad/s.
+const SIGHT_GUN_SLEW := deg_to_rad(120.0)
 ## The AI pilot keeps at least this far (m, over the ground) from the laser dot while you aim:
 ## further from a vehicle, a little less from a spot on the ground.
 const SIGHT_STANDOFF := 600.0
@@ -145,6 +154,9 @@ func _build() -> void:
 		sight.setup(self, def.sight_eye)
 		missiles.target_point = func() -> Vector3:
 			return sight.point if sight.active else Vector3.INF
+		if def.sight_gun != "" and guns and guns.guns.has(def.sight_gun):
+			sight_gun = guns.guns[def.sight_gun]
+			guns.sight_side = def.sight_gun
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	for a in def.doors_open_at_start:
@@ -187,6 +199,8 @@ func change_aircraft(new_def: AircraftDef) -> void:
 	if sight:
 		sight.free()
 		sight = null
+	sight_gun = null
+	sight_gun_fire = false
 	_was_sight = false
 	gear_target = 0.0
 	fm.gear_up = false
@@ -643,8 +657,10 @@ func _sight_pilot() -> void:
 			controls.show_message("SIGHT: the pilot can't hover (%s)" % why, 2.5)
 	_was_sight = on
 	if not on:
+		_release_sight_gun()
 		return
 	sight.update()
+	_lay_sight_gun(get_physics_process_delta_time())
 	if not hover.engaged:
 		return
 	hover.face_yaw = sight.yaw
@@ -655,6 +671,31 @@ func _sight_pilot() -> void:
 		if dist < want - 50.0 and dist > 1.0:
 			var spot := sight.point + away / dist * want
 			hover.target_pos = Vector3(spot.x, hover.target_pos.y, spot.z)
+
+
+## The sight lays the nose gun on the target point: the gunner holds the crosshair, the gun
+## follows it, aiming above for the drop over the range and ahead for the helicopter's own
+## motion. GUN (or J) fires it while the sight is up.
+func _lay_sight_gun(dt: float) -> void:
+	if sight_gun == null or guns == null:
+		return
+	var xf := sight.eye_transform()
+	var from := sight_gun.muzzle_point()
+	var dir := -xf.basis.z
+	if sight.point != Vector3.INF:
+		dir = Ballistics.aim_dir(from, sight.point, sight_gun.round_id, fm.vel, 3, sight_gun.muzzle_velocity)
+	sight_gun_in_arc = sight_gun.slew_to(dir, dt, SIGHT_GUN_SLEW)
+	sight_gun_on_target = sight_gun_in_arc and sight_gun.barrel_dir().dot(dir) > cos(deg_to_rad(0.5))
+	var key := Input.is_physical_key_pressed(KEY_J) and controls.crash_dialog.is_empty()
+	guns.sight_trigger = (sight_gun_fire or key) and not fm.crashed
+
+
+func _release_sight_gun() -> void:
+	sight_gun_fire = false
+	sight_gun_in_arc = false
+	sight_gun_on_target = false
+	if guns:
+		guns.sight_trigger = false
 
 
 func _process(dt: float) -> void:

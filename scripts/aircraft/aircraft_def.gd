@@ -117,6 +117,8 @@ var missile_muzzles: Array[Vector3] = []
 var missile_kind := ""
 ## The gunner's sight camera (SIGHT button), model frame; Vector3.INF = none.
 var sight_eye := Vector3.INF
+## The gun station the sight lays and fires (GUN button in the sight), "" = none.
+var sight_gun := ""
 
 # --- engine fire protection --------------------------------------------------------------------
 ## Fire bottles, one name per shot, used in order. The UH-60 has two (MAIN and RESERVE), either
@@ -528,6 +530,8 @@ func _mi24a() -> void:
 	cockpit_eye = Vector3(0.28, 2.45, -3.49)
 	# the gunner's ATGM guidance sight, behind the flat front pane of the nose glazing
 	sight_eye = Vector3(0.0, 2.03, -5.62)
+	# the sight also lays the nose gun on the target point (GUN button in the sight)
+	sight_gun = "L"
 	chase_distance = 21.0
 	chase_height = 6.0
 	chase_focus = 2.6

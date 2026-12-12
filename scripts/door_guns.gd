@@ -22,6 +22,10 @@ var trigger := false
 var bullets: Bullets
 ## HUD names per station ("L" -> "NOSE" on the Mi-24A, whose one gun uses the left station).
 var labels := {"L": "LEFT", "R": "RIGHT"}
+## The gun the gunner sight lays and fires (the Mi-24A's nose gun), "" = none; it fires while
+## sight_trigger is held, whatever station the player is on.
+var sight_side := ""
+var sight_trigger := false
 
 
 func _init(model: Node3D, def: AircraftDef = null) -> void:
@@ -96,7 +100,8 @@ func update(dt: float, heli_vel: Vector3) -> void:
 		var g: DoorGunner = guns[side]
 		if g.first_person != (side == station):
 			g.set_first_person(side == station)
-		g.update(dt, trigger and side == station, heli_vel, bullets)
+		var t: bool = (trigger and side == station) or (sight_trigger and side == sight_side)
+		g.update(dt, t, heli_vel, bullets)
 
 
 ## Swing a gun in along the cabin wall (its door is shut) or back out. Leaves the station.
