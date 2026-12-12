@@ -1142,8 +1142,32 @@ func request_drop(sq: Squad = null) -> void:
 		return
 	var runners: Array = []
 	var hurt: Array = []
-	for s in soldiers:
-		if not _pickable(s, sq):
+	_board(soldiers, sq, runners, hurt)
+	if runners.is_empty():
+		_say("NO TROOPS WITHIN %d M" % int(PICKUP_RANGE) if hurt.is_empty() else "NOBODY LEFT TO CARRY THE WOUNDED", 2.5, sq)
+		return
+	_board_wounded(runners, hurt, sq)
+
+
+## Some soldiers on the ground (a downed crew) run for squad `sq`'s landed aircraft on their own,
+## carrying their wounded, whatever is aboard. Returns how many are coming.
+func call_aboard(who: Array, sq: Squad = null) -> int:
+	if sq == null:
+		sq = local_squad()
+	if sq.def().seats.is_empty() or not sq.heli.is_landed():
+		return 0
+	var runners: Array = []
+	var hurt: Array = []
+	_board(who, sq, runners, hurt)
+	if runners.is_empty():
+		return 0
+	_board_wounded(runners, hurt, sq)
+	return runners.size()
+
+
+func _board(who: Array, sq: Squad, runners: Array, hurt: Array) -> void:
+	for s: SoldierBrain in who:
+		if not _pickable(s, sq) or s.state == SoldierBrain.State.BOARD:
 			continue
 		if s.state == SoldierBrain.State.WOUNDED:
 			hurt.append(s)
@@ -1152,9 +1176,10 @@ func request_drop(sq: Squad = null) -> void:
 			release_cover(s)
 			squad_of[s.id] = sq.id
 			runners.append(s)
-	if runners.is_empty():
-		_say("NO TROOPS WITHIN %d M" % int(PICKUP_RANGE) if hurt.is_empty() else "NOBODY LEFT TO CARRY THE WOUNDED", 2.5, sq)
-		return
+
+
+func _board_wounded(runners: Array, hurt: Array, sq: Squad) -> void:
+	var h := sq.heli
 	# each wounded soldier gets the nearest free buddy
 	var carried := 0
 	for w in hurt:
@@ -1677,6 +1702,49 @@ func spawn_attack(index: int, roles: Array, from: Vector3) -> int:
 		b._go(post, SoldierBrain.SPRINT)
 		n += 1
 	return n
+
+
+## Insurgents hunting for something at `target` (a downed crew): they come from `from` and run
+## for it, fighting whoever they meet. Not part of any position (site -2).
+func spawn_hunters(target: Vector3, roles: Array, from: Vector3, tag := "Hunter") -> Array[SoldierBrain]:
+	var out: Array[SoldierBrain] = []
+	for i in roles.size():
+		var a := _rng.randf() * TAU
+		var p := from + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(2.0, 14.0)
+		p = CombatMath.push_out(p, obstacles, 0.8)
+		p.y = ground_y(p)
+		if _too_close_to_base(p):
+			continue
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, p)
+		b.callsign = "%s %d" % [tag, i + 1]
+		b.set_role(roles[i])
+		b.slot = i
+		group_of[b.id] = "enemy"
+		var post := target + Vector3(_rng.randf_range(-12, 12), 0, _rng.randf_range(-12, 12))
+		post = CombatMath.push_out(post, obstacles, 0.8)
+		post.y = ground_y(post)
+		b.guard_post = post
+		b.state = SoldierBrain.State.GUARD
+		b.guard_facing = atan2(-(target - p).x, -(target - p).z)
+		b.facing = b.guard_facing
+		_site_of[b.id] = -2
+		_add(b)
+		b._go(post, SoldierBrain.SPRINT)
+		out.append(b)
+	return out
+
+
+## Soldiers who leave the fight for good (a rescued crew walking into the base): out of the
+## cabin, standing by the barracks, never picked up again.
+func retire(s: SoldierBrain, at: Vector3) -> void:
+	if s.wounded:
+		s.heal()
+	_put_down(s, at)
+	s.pos.y = ground_y(s.pos)
+	s.holds_post = true
+	s.garrison = true
+	s.guard_post = s.pos
+	s.state = SoldierBrain.State.GUARD
 
 
 ## Campaign: counterattackers at `index` still in the fight.

@@ -30,7 +30,7 @@ var marks: Array = []
 var _last_call := {}                # caller key -> time of its last call
 var _check := 0.0
 var _time := 0.0
-var _hud: RadioMarkHud
+var hud: RadioMarkHud
 
 
 func setup(b: Battlefield, h: Helicopter, c: TouchControls, ui_layer: CanvasLayer) -> void:
@@ -38,10 +38,10 @@ func setup(b: Battlefield, h: Helicopter, c: TouchControls, ui_layer: CanvasLaye
 	heli = h
 	controls = c
 	if ui_layer:
-		_hud = RadioMarkHud.new()
-		_hud.calls = self
-		ui_layer.add_child(_hud)
-		ui_layer.move_child(_hud, 0)        # under the buttons
+		hud = RadioMarkHud.new()
+		hud.calls = self
+		ui_layer.add_child(hud)
+		ui_layer.move_child(hud, 0)        # under the buttons
 
 
 func _physics_process(dt: float) -> void:

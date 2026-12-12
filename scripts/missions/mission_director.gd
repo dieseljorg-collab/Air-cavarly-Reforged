@@ -72,6 +72,18 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui_layer: CanvasLaye
 			_treated[g] = _treated.get(g, 0) + 1)
 	_beacon = _make_beacon()
 	add_child(_beacon)
+	if mission.has("csar"):
+		var cfg: Dictionary = mission["csar"]
+		var cs := CsarSite.new()
+		cs.name = "CSAR"
+		cs.callsign = cfg.get("callsign", "DUSTER 2-1")
+		cs.retire_on_pad = false
+		add_child(cs)
+		cs.setup(battle, heli, controls, cfg["at"], cfg.get("crew", 4), cfg.get("wounded", 2), cfg.get("hunters", 6),
+			cfg.get("from", 700.0), cfg.get("bleed", 600.0))
+		var rc := get_parent().get_node_or_null("RadioCalls") as RadioCalls
+		if rc and rc.hud:
+			rc.hud.sources.append(cs.hud_marks)
 	if controls:
 		controls.show_message(mission["name"].to_upper() + ": " + String(logic.active().get("text", "")), 6.0)
 

@@ -2,9 +2,11 @@ class_name RadioMarkHud
 extends Control
 ## Draws the targets the ground has called (RadioCalls.marks) over the 3D view: a red diamond on
 ## the target with what it is and how far, and a green ring on the caller. Off screen, an arrow
-## at the edge points the way.
+## at the edge points the way. Other things can add marks too (`sources`, e.g. a downed crew).
 
 var calls: RadioCalls
+## Callables returning [{at: Vector3, label: String (distance is added), colour: Color}].
+var sources: Array[Callable] = []
 var _font: Font
 
 
@@ -22,10 +24,16 @@ func _process(_dt: float) -> void:
 
 
 func _draw() -> void:
-	if calls == null or calls.marks.is_empty():
-		return
 	var cam := get_viewport().get_camera_3d()
-	if cam == null:
+	if cam == null or size.x < 200.0 or size.y < 200.0:
+		return
+	for src in sources:
+		if not src.is_valid():
+			continue
+		for e in src.call():
+			var p: Vector3 = e["at"] + Vector3(0, 1.5, 0)
+			_mark(cam, p, e["colour"], "%s  %s" % [e["label"], _dist(cam.global_position.distance_to(p))], true)
+	if calls == null:
 		return
 	for m in calls.marks:
 		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
@@ -33,6 +41,10 @@ func _draw() -> void:
 		var d := cam.global_position.distance_to(at)
 		_mark(cam, m["from"] + Vector3(0, 1.0, 0), Color(SmokeMarker.GREEN, 0.8), "", false)
 		_mark(cam, at, Color(SmokeMarker.RED, pulse), "%s  %d M" % [m["what"], int(d)], true)
+
+
+static func _dist(m: float) -> String:
+	return "%.1f KM" % (m / 1000.0) if m >= 1000.0 else "%d M" % int(m)
 
 
 func _mark(cam: Camera3D, p: Vector3, c: Color, label: String, diamond: bool) -> void:

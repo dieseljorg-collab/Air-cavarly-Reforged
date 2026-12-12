@@ -132,6 +132,12 @@ func _ready() -> void:
 		radio_calls.name = "RadioCalls"
 		add_child(radio_calls)
 		radio_calls.setup(battle, heli, controls, layer)
+		if not coop and not MissionDirector.active():
+			# now and then a friendly helicopter goes down and its crew need picking up
+			var csar := CsarDirector.new()
+			csar.name = "CSAR"
+			add_child(csar)
+			csar.setup(battle, heli, controls, radio_calls.hud)
 	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
 	if heli.missiles:
 		heli.missiles.ground_height = ground_height
