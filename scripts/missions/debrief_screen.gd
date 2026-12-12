@@ -72,7 +72,7 @@ func _paint() -> void:
 		["Mission time", clock(data["time"])],
 		["Friendly killed", str(data["friendly_kia"])],
 		["Squad wounded", str(data["squad_wia"])],
-		["Enemy killed or wounded", str(data["enemies_killed"])],
+		["Enemy down or captured", str(data["enemies_killed"])],
 		["Aircraft damage", "%d %%" % int(round(float(data["damage"]) * 100.0))],
 	]
 	for r in rows:

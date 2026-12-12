@@ -231,6 +231,13 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 				_play("Wounded", 0.3)
 			elif _clip == "Carried":
 				_play("Wounded", 0.3)
+	elif brain.state == SoldierBrain.State.SURRENDER:
+		# given up: kneeling, weapon on the ground, no marker
+		global_transform = Transform3D(Basis(Vector3.UP, brain.facing), brain.pos)
+		_play("Crouch", 0.3)
+		_flash.visible = false
+		if _marker:
+			_marker.visible = false
 	elif not brain.alive():
 		down = true
 		global_transform = Transform3D(Basis(Vector3.UP, brain.facing), brain.pos)
@@ -272,7 +279,7 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 		_play(clip)
 		_flash.visible = brain.firing and clip in ["Aim", "Crouch", "Walk", "CrouchWalk", "Idle"]
 	if _clip != "Carried":
-		_gun.visible = true
+		_gun.visible = brain.state != SoldierBrain.State.SURRENDER
 	if _round:
 		_round.visible = brain.mag > 0
 	_was_down = down

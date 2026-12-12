@@ -45,6 +45,9 @@ const ROLE_FIRE := {
 		"range": 0.75, "rocket": true, "tracer": 1},
 }
 
+## How fast a shoulder-fired burst opens up (times 1 - the side's recoil trait, per round).
+const SPRAY_CLIMB := 1.2
+
 var _state := {}                     # brain id -> {cd, left}
 var _rng := RandomNumberGenerator.new()
 
@@ -62,7 +65,7 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 	var max_range := range_airborne if airborne else range_landed
 	for b: SoldierBrain in shooters:
 		var mounted := b.is_vehicle_gunner()
-		if not b.alive() or not (b.on_ground() or mounted):
+		if not b.fighting() or not (b.on_ground() or mounted):
 			_state.erase(b.id)
 			continue
 		var st: Dictionary = _state.get(b.id, {"cd": _rng.randf_range(0.0, rest.y), "left": 0, "n": 0})
@@ -86,7 +89,8 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 			var bu: Vector2i = rf.get("burst", burst)
 			st["left"] = _rng.randi_range(bu.x, bu.y)
 			# each burst starts from a fresh guess of the range (so of the holdover)
-			st["range_guess"] = 1.0 + _rng.randfn(0.0, float(rf.get("range_error", range_error)) / maxf(b.skill, 0.3))
+			st["range_guess"] = 1.0 + _rng.randfn(0.0, float(rf.get("range_error", range_error)) / maxf(_skill(b, mounted), 0.3))
+			st["i"] = 0
 		st["left"] = int(st["left"]) - 1
 		st["n"] = int(st.get("n", 0)) + 1
 		var re: Vector2 = rf.get("rest", rest)
@@ -100,13 +104,25 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 		var aim := aim_point + vel * tf * lead
 		var guess := maxf(float(st.get("range_guess", 1.0)), 0.2)
 		var held := Ballistics.aim_dir(eye, eye + (aim - eye) * guess, rid, Vector3.ZERO, 1)
-		var sigma := deg_to_rad(float(rf.get("spread", spread_deg)) * (1.0 + 2.5 * b.suppression) / maxf(b.skill, 0.3))
+		var sigma := deg_to_rad(float(rf.get("spread", spread_deg)) * (1.0 + 2.5 * b.suppression) / maxf(_skill(b, mounted), 0.3))
+		# held on full auto from the shoulder, the muzzle climbs off the aircraft round by round
+		if not mounted and b.role != "machine_gunner":
+			sigma *= 1.0 + SPRAY_CLIMB * float(st.get("i", 0)) * (1.0 - float(b.team_trait("recoil")))
+		st["i"] = int(st.get("i", 0)) + 1
 		var dir := _scatter(held, sigma)
 		var every := int(rf.get("tracer", 2 if b.id % 2 == 0 else 0))
 		shots.append({"shooter": b, "from": eye, "dir": dir, "vel": dir * v0, "round": rid,
 			"damage": float(rf.get("damage", round_damage)), "rocket": rf.get("rocket", false),
 			"tracer": every > 0 and int(st["n"]) % every == 0})
 	return shots
+
+
+## The shooter's marksmanship with this weapon (a mounted gun: just their own).
+func _skill(b: SoldierBrain, mounted: bool) -> float:
+	if mounted:
+		return b.skill
+	var rs: Dictionary = b.team_trait("role_skill")
+	return b.skill * float(rs.get(b.role, 1.0))
 
 
 ## Turn `d` by a random angle with a normal spread of `sigma` radians.
