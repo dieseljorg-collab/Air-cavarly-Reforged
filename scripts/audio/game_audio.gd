@@ -28,6 +28,11 @@ const SAY_TO_RADIO := {
 	"LEFT BEHIND": "radio_left_behind",
 	"HOVER LOST": "radio_hover_lost",
 	"WOUNDED TREATED": "radio_wounded",
+	"CLEARED HOT": "radio_smoke_target",
+	"TARGET DOWN": "radio_target_down",
+	"CREW DOWN": "radio_mayday_crew",
+	"WE SEE YOU": "radio_csar_smoke",
+	"CREW ABOARD": "radio_csar_aboard",
 }
 
 var heli: Helicopter

@@ -126,6 +126,12 @@ func _ready() -> void:
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
+	if not battle.mirror:
+		# the squad (and campaign garrisons) radio targets and mark them with smoke
+		var radio_calls := RadioCalls.new()
+		radio_calls.name = "RadioCalls"
+		add_child(radio_calls)
+		radio_calls.setup(battle, heli, controls, layer)
 	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
 	if heli.missiles:
 		heli.missiles.ground_height = ground_height
