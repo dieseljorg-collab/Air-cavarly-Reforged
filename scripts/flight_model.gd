@@ -23,7 +23,11 @@ var rotor_diameter := 16.4
 var thrust_lag := 0.25               # seconds for rotor thrust to follow the collective (blade inertia)
 var max_ang_accel := Vector3(2.2, 1.6, 3.5)   # rad/s^2 the rotor can produce in pitch, yaw, roll
 var flapback := 0.010                # nose-up tendency per m/s of forward speed (rad/s)
-var torque_kick := 0.6               # rad/s of left yaw per unit of collective above the hover setting
+var torque_kick := 0.6               # rad/s of yaw per unit of collective above the hover setting
+## Which way the main rotor turns seen from above. American rotors turn anticlockwise: the
+## torque swings the nose right as the collective comes up (left pedal to hold it). Russian and
+## French rotors turn clockwise, so their nose swings left (right pedal).
+var rotor_clockwise := false
 var vrs_loss := 0.35                 # thrust lost at the heart of the vortex ring state
 var turbulence := 1.0                # 0 = still air
 var gust_response := 1.0             # how much this airframe is thrown about by gusts (light = more)
@@ -245,7 +249,11 @@ func step(dt: float) -> void:
 		# attitude mode: the stick sets a pitch and bank angle, and letting go levels the aircraft
 		var want_pitch := -cyclic.y * deg_to_rad(max_assist_pitch)
 		var want_bank := cyclic.x * deg_to_rad(max_assist_bank)
-		target = Vector3((want_pitch - pitch) * 2.2, -pedals * yaw_rate, -(want_bank - bank) * 2.2)
+		# how hard the attitude is chased: a slow airframe (low response) chased as hard as a quick
+		# one overshot the angle asked for by 15-20 % and rocked back past level on release, which
+		# felt wobbly rather than heavy; scaling the gain keeps them all equally well damped
+		var att_gain := minf(2.2, 0.65 * response)
+		target = Vector3((want_pitch - pitch) * att_gain, -pedals * yaw_rate, -(want_bank - bank) * att_gain)
 		target.x = clampf(target.x, -pitch_rate, pitch_rate)
 		target.z = clampf(target.z, -roll_rate, roll_rate)
 	else:
@@ -264,21 +272,26 @@ func step(dt: float) -> void:
 	# assist trims it out, in rate mode you hold a little forward stick at cruise
 	target.x += flapback * fwd_speed * authority * (0.15 if assist else 1.0)
 	# torque reaction: the tail rotor is trimmed for the hover; more collective than that swings
-	# the nose left (less swings it right) until the pedals, or assist's heading hold, catch it
+	# the nose against the rotor's turn (right for an anticlockwise rotor, left for a clockwise
+	# one) until the pedals, or assist's heading hold, catch it
 	_last_collective = collective
-	_torque_yaw = (_thrust_frac - 0.5) * torque_kick * rpm * minf(power * 2.0, 1.0)
+	_torque_yaw = (_thrust_frac - 0.5) * torque_kick * rpm * minf(power * 2.0, 1.0) * _torque_sign()
 	if on_ground:
 		# wheels on the ground: tyre friction holds the nose against the small torque change
 		# (flat pitch is far below the hover trim, which swung every parked or landed aircraft
 		# round to the right); only the pedals turn it here
 		_torque_yaw = 0.0
 	target.y += _torque_yaw * authority
-	# assist: hold the heading while the pedals are centred and the aircraft is slow
+	# assist: hold the heading while the pedals are centred and the aircraft is slow. The heading
+	# is caught once the yaw from the pedals has died away, not the moment they are let go:
+	# catching it mid-turn dragged the nose back past where it stopped (a heavy one 15-20 deg)
 	if assist and absf(pedals) < 0.05 and fwd_speed < 12.0 and not on_ground and not tail_rotor_lost and not tail_rotor_struck:
 		var hdg := atan2(basis.z.x, basis.z.z)
-		if _heading_hold == INF:
+		if _heading_hold == INF and absf(ang_vel.y) < 0.12:
 			_heading_hold = hdg
-		target.y += clampf(wrapf(_heading_hold - hdg, -PI, PI) * 4.0, -yaw_rate, yaw_rate) * authority * yaw_authority - _torque_yaw * authority * 0.8
+		if _heading_hold != INF:
+			target.y += clampf(wrapf(_heading_hold - hdg, -PI, PI) * 4.0, -yaw_rate, yaw_rate) * authority * yaw_authority
+		target.y -= _torque_yaw * authority * 0.8
 	else:
 		_heading_hold = INF
 	# gusts rock a light airframe more than a heavy one
@@ -292,12 +305,13 @@ func step(dt: float) -> void:
 	if vrs > 0.0:
 		var t2 := _gust_t * 9.0
 		target += Vector3(sin(t2 * 1.3), 0.3 * sin(t2 * 0.7), sin(t2 * 1.7 + 1.0)) * vrs * 0.5
-	# main rotor torque swings the nose right when the tail rotor is gone; less with the power
+	# main rotor torque swings the nose round (right on an anticlockwise rotor) when the tail
+	# rotor is gone; less with the power
 	# off (autorotation) and in fast forward flight, where the tail fin keeps it straight
 	if tail_rotor_lost or tail_rotor_struck:
 		var torque := collective * rpm * minf(power * 2.0, 1.0)
 		var fin := 0.0 if tail_off else 0.85 * smoothstep(15.0, 45.0, fwd_speed)
-		target.y -= torque_yaw_rate * torque * (1.0 - fin)
+		target.y += torque_yaw_rate * torque * (1.0 - fin) * _torque_sign()
 	if tail_off and not on_ground:
 		# the centre of gravity jumps forward: the nose goes down and the cyclic can't hold it
 		target.x -= tail_off_pitch
@@ -311,7 +325,9 @@ func step(dt: float) -> void:
 		target.z = 0.0
 		target.y *= 0.5
 	# the airframe has inertia: rates move toward the target no faster than the rotor can push
+	# (the tail rotor answers the pedals quicker than the disc tilts: yaw follows twice as fast)
 	var want := ang_vel.lerp(target, 1.0 - exp(-dt * response))
+	want.y = lerpf(ang_vel.y, target.y, 1.0 - exp(-dt * response * 2.0))
 	# (in contact with the ground the airframe physics moves it; only the rotor's own authority acts)
 	var step_max := max_ang_accel * dt * (authority if tumbling else maxf(authority, 0.2))
 	ang_vel += Vector3(clampf(want.x - ang_vel.x, -step_max.x, step_max.x),
@@ -407,6 +423,11 @@ func _crash(reason: String) -> void:
 
 func _impact(text: String, level: int, part: String, speed: float, crash: bool) -> void:
 	impacts.append({"text": text, "level": level, "part": part, "speed": speed, "crash": crash})
+
+
+## +1 where more torque turns the nose left (yaw left is +): a clockwise rotor; -1 anticlockwise.
+func _torque_sign() -> float:
+	return 1.0 if rotor_clockwise else -1.0
 
 
 func _rotate(dt: float) -> void:
@@ -621,14 +642,14 @@ func stabilator_deg() -> float:
 ## Take an aircraft's numbers (AircraftDef.flight): mass, rates, rotors, ground contacts.
 ## Everything an aircraft's flight dict can set (configure), rotor and contact geometry included.
 const CONFIG_KEYS := ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
-		"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "inertia",
+		"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia",
 		"top_speed_kt", "max_assist_pitch", "max_assist_bank", "max_ang_accel", "flapback",
 		"gust_response", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "CONTACTS", "GEAR_COUNT"]
 
 
 func configure(d: Dictionary) -> void:
 	for k in ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
-			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "inertia",
+			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia",
 			"top_speed_kt", "max_assist_pitch", "max_assist_bank", "max_ang_accel", "flapback",
 			"gust_response"]:
 		if d.has(k):
