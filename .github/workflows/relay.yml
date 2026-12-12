@@ -19,8 +19,19 @@ jobs:
           node-version: 22
       - run: npm ci
         working-directory: relay
-      - run: npx wrangler deploy
+      - name: Deploy
         working-directory: relay
+        run: |
+          set +e
+          npx wrangler deploy > deploy.log 2>&1
+          RC=$?
+          cat deploy.log
+          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "::notice title=Relay URL::${URL:-not found}"
+          if [ $RC -ne 0 ]; then
+            grep -E 'ERROR|error|register|subdomain' deploy.log | head -5 | tr -d '\r' | sed 's/^/::error::/'
+          fi
+          exit $RC
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
