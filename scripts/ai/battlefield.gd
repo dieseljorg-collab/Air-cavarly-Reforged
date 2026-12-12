@@ -1089,6 +1089,10 @@ func request_drop(sq: Squad = null) -> void:
 		sq.drop_pending = true
 		_say("DOORS OPEN: TROOPS OUT", 2.0, sq)
 		return
+	if sq.def().seats.is_empty():
+		# a gunship (AH-6, door-gun Gazelle) has no cabin: nobody can board it
+		_say("NO ROOM FOR TROOPS IN THE %s" % sq.def().display_name, 2.5, sq)
+		return
 	if not h.is_landed():
 		_say("LAND NEAR THE SQUAD TO PICK THEM UP", 2.0, sq)
 		return
@@ -1671,6 +1675,9 @@ func _take_seat(s: SoldierBrain, sq: Squad = null) -> void:
 	if sq == null:
 		sq = squad_for(s)
 	var n := sq.def().seats.size()
+	if n == 0:
+		_seat_of[s.id] = 0     # no seats (never boarded; kept safe)
+		return
 	if _seat_of.has(s.id) and _seat_of[s.id] < n and _seat_free(_seat_of[s.id], s, sq):
 		return
 	for i in n:
@@ -1790,7 +1797,8 @@ func _process(dt: float) -> void:
 			node.sync(dt, frame * Transform3D(Basis(Vector3.UP, s.facing), s.pos), true)
 		elif s.state == SoldierBrain.State.RIDING:
 			var sq := squad_for(s)
-			var seat: Vector3 = sq.def().seats[_seat_of[s.id] % sq.def().seats.size()]
+			var seats: Array[Vector3] = sq.def().seats
+			var seat := Vector3(0, 1.0, 0) if seats.is_empty() else seats[_seat_of[s.id] % seats.size()]
 			# face out of the nearer door
 			var b := Basis(Vector3.UP, PI * 0.5 if seat.x < 0 else -PI * 0.5)
 			node.sync(dt, sq.heli.global_transform * Transform3D(b, seat), true)
