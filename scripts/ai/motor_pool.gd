@@ -69,9 +69,11 @@ func setup(p_bf: Battlefield) -> void:
 		_add(VehicleBrain.new(vehicles.size(), SoldierBrain.FRIENDLY, t[0], at, 0.0))
 	for i in range(1, bf._site_pos.size()):
 		var st: Dictionary = bf.sites[i - 1]
+		if bf.captured.has(i):
+			continue      # campaign: a coalition position
 		if st.get("kind", "") == "village" or st.get("technical", false):
 			_spawn_technical(i)
-		var armour: String = st.get("armour", ARMOUR_AT.get(st.get("name", ""), ""))
+		var armour: String = "" if st.get("no_armour", false) else st.get("armour", ARMOUR_AT.get(st.get("name", ""), ""))
 		if armour != "":
 			_spawn_armour(i, armour)
 	_refresh_near()

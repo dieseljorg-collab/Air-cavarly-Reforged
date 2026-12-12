@@ -114,6 +114,14 @@ func _ready() -> void:
 	battle.sites = MapLayout.SITES.duplicate(true)
 	battle.world_obstacles = settlements.obstacles
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
+	# the dynamic campaign (single player, not in a mission): who holds which position, from the save
+	var campaign := CampaignDirector.on and not coop and not MissionDirector.active()
+	if campaign:
+		if CampaignDirector.state == null:
+			CampaignDirector.state = CampaignDirector.load_or_new()
+		CampaignDirector.configure_battle(battle)
+	else:
+		CampaignDirector.on = false
 	battle.mirror = coop and not NetSession.session().is_host   # co-op: the host's game runs the battle
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
@@ -185,6 +193,11 @@ func _ready() -> void:
 	director.replay = replay
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
+	if campaign:
+		var cd := CampaignDirector.new()
+		cd.name = "Campaign"
+		add_child(cd)
+		cd.setup(heli, battle, controls)
 
 	# co-op: the other players' aircraft, and the battle shared between everyone
 	if coop:

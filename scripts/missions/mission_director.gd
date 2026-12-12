@@ -160,7 +160,15 @@ func _open_pause() -> void:
 	var p := PauseMenu.new()
 	p.in_mission = logic != null and logic.result == MissionLogic.Result.RUNNING
 	p.can_replay = replay != null and replay.available()
+	p.campaign = CampaignDirector.active()
 	_panel.get_parent().add_child(p)
+	p.map.connect(func() -> void:
+		var m := CampaignMap.new()
+		m.in_game = true
+		m.aircraft_at = heli.global_position
+		_panel.get_parent().add_child(m)
+		m.open(CampaignDirector.state)
+		m.closed.connect(m.queue_free))
 	p.replay.connect(func() -> void:
 		if replay:
 			replay.start())
