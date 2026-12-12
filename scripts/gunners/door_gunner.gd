@@ -287,6 +287,55 @@ func rearm() -> void:
 	ammo = rounds_per_gun
 
 
+## Barrel direction (unit vector, the yaw node's parent frame turned by yaw_base) for the angles
+## y / p: what point_at solves for.
+func _barrel_dir(y: float, p: float) -> Vector3:
+	return Basis(Quaternion(Vector3.UP, y)) * (Basis(pitch_base) * (Basis(Quaternion(Vector3.RIGHT, p)) * Vector3.FORWARD))
+
+
+## The yaw and pitch that point the barrels along `dir` (world), ignoring the aim limits.
+func angles_for(dir: Vector3) -> Vector2:
+	var parent := yaw_node.get_parent_node_3d()
+	var pb := parent.global_basis.orthonormalized() if parent else Basis.IDENTITY
+	var d := (Basis(yaw_base).inverse() * (pb.inverse() * dir)).normalized()
+	var y := atan2(-d.x, -d.z)
+	var p := asin(clampf(d.y, -1.0, 1.0))
+	# pitch_base may lean the gun a little: a few corrections home in on the exact angles
+	for i in 4:
+		var f := _barrel_dir(y, p)
+		y += wrapf(atan2(-d.x, -d.z) - atan2(-f.x, -f.z), -PI, PI)
+		p += asin(clampf(d.y, -1.0, 1.0)) - asin(clampf(f.y, -1.0, 1.0))
+	return Vector2(wrapf(y, -PI, PI), p)
+
+
+## Swing the gun towards `dir` (world) at up to `rate` rad/s, inside its limits (the gunner
+## sight laying the gun for him). Returns true when `dir` is inside the gun's arc.
+func slew_to(dir: Vector3, dt: float, rate: float) -> bool:
+	if not _ready_done or stowed:
+		return false
+	var a := angles_for(dir)
+	var inside := a.x >= yaw_limits.x and a.x <= yaw_limits.y and a.y >= pitch_limits.x and a.y <= pitch_limits.y
+	yaw = move_toward(yaw, clampf(a.x, yaw_limits.x, yaw_limits.y), rate * dt)
+	pitch = move_toward(pitch, clampf(a.y, pitch_limits.x, pitch_limits.y), rate * dt)
+	return inside
+
+
+## Where the barrels point now (world).
+func barrel_dir() -> Vector3:
+	var parent := yaw_node.get_parent_node_3d()
+	var pb := parent.global_basis.orthonormalized() if parent else Basis.IDENTITY
+	return (pb * (Basis(yaw_base) * _barrel_dir(yaw, pitch))).normalized()
+
+
+## Where the rounds leave the gun (world), with the gun at its current angles.
+func muzzle_point() -> Vector3:
+	var parent := yaw_node.get_parent_node_3d()
+	var pt := parent.global_transform if parent else Transform3D.IDENTITY
+	var yt := Transform3D(Basis(yaw_base * Quaternion(Vector3.UP, yaw)), yaw_node.position)
+	var ptt := Transform3D(Basis(pitch_base * Quaternion(Vector3.RIGHT, pitch)), pitch_node.position)
+	return pt * (yt * (ptt * muzzle))
+
+
 ## Looking through the gunner's eyes (or not). In first person his body goes to
 ## BODY_HIDDEN_LAYER and only his forearms and hands are drawn.
 func set_first_person(on: bool) -> void:

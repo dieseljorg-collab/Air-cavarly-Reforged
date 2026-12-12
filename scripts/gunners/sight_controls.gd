@@ -4,13 +4,16 @@ extends Control
 ##   crosshair in the middle, range to the laser dot, zoom, missiles left, what the pilot does
 ##   FIRE (round, above the AIM stick): launch a missile; it flies to the laser dot
 ##   ZOOM (round, left of FIRE): 1x -> 3x -> 8x
+##   GUN (round, below ZOOM; only where the sight also lays a gun, the Mi-24A's nose gun): hold
+##     to fire it; the gun follows the crosshair by itself
 ##   AIM stick / swipes: turn the sight (handled by TouchControls and HeliCamera)
 ##
-## Desktop keys: K in and out of the sight, F fire, Z zoom, mouse drag aims.
+## Desktop keys: K in and out of the sight, F fire, Z zoom, J gun, mouse drag aims.
 
 var heli: Helicopter
 var controls: TouchControls
 var _fire_touch := -1
+var _gun_touch := -1
 var _font: Font
 var _flash := 0.0           # "MISSILE AWAY" blink
 
@@ -38,6 +41,15 @@ func _zoom_center() -> Vector2:
 func _zoom_radius() -> float:
 	return size.y * 0.065
 
+func _has_gun() -> bool:
+	return heli.sight_gun != null
+
+func _gun_center() -> Vector2:
+	return _zoom_center() + Vector2(-_zoom_radius() * 0.4, _zoom_radius() * 2.6)
+
+func _gun_radius() -> float:
+	return size.y * 0.075
+
 
 const AIM_STICK_RATE := 0.9         # rad/s at full AIM stick, widest zoom
 
@@ -55,6 +67,9 @@ func _process(dt: float) -> void:
 			heli.sight.aim(Vector2(px.x, -px.y))
 	else:
 		_fire_touch = -1
+		_gun_touch = -1
+	if heli and heli.sight_gun:
+		heli.sight_gun_fire = _gun_touch != -1 and _on()
 	queue_redraw()
 
 
@@ -81,11 +96,19 @@ func _input(event: InputEvent) -> void:
 			elif t.position.distance_to(_zoom_center()) < _zoom_radius() * 1.25:
 				_zoom()
 				get_viewport().set_input_as_handled()
+			elif _has_gun() and t.position.distance_to(_gun_center()) < _gun_radius() * 1.2:
+				_gun_touch = t.index
+				_gun_pressed()
+				get_viewport().set_input_as_handled()
 		elif t.index == _fire_touch:
 			_fire_touch = -1
 			get_viewport().set_input_as_handled()
+		elif t.index == _gun_touch:
+			_gun_touch = -1
+			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
-		if (event as InputEventScreenDrag).index == _fire_touch:
+		var di := (event as InputEventScreenDrag).index
+		if di == _fire_touch or di == _gun_touch:
 			get_viewport().set_input_as_handled()
 
 
@@ -95,6 +118,14 @@ func _fire() -> void:
 		controls.show_message(why, 1.5)
 	else:
 		_flash = 1.5
+
+
+func _gun_pressed() -> void:
+	var g := heli.sight_gun
+	if g.ammo <= 0:
+		controls.show_message("GUN EMPTY", 1.5)
+	elif not heli.sight_gun_in_arc:
+		controls.show_message("GUN CAN'T REACH: turn the nose to the target", 1.5)
 
 
 func _zoom() -> void:
@@ -138,6 +169,13 @@ func _draw() -> void:
 	_right(Vector2(lx, ty + 90.0), "MISSILES %d" % m.left, 20, Color(1, 0.85, 0.3) if m.left == 0 else g)
 	if m.in_flight() > 0:
 		_right(Vector2(lx, ty + 116.0), "IN FLIGHT %d" % m.in_flight(), 18, Color(1, 0.9, 0.5))
+	if _has_gun():
+		var ng := heli.sight_gun
+		var gt := "GUN %d" % ng.ammo
+		var col := _gun_color(ng)
+		if ng.ammo > 0:
+			gt += "  ON TARGET" if heli.sight_gun_on_target else ("  LAYING" if heli.sight_gun_in_arc else "  OUT OF ARC")
+		_right(Vector2(lx, ty + 142.0), gt, 18, col)
 	var pilot := "PILOT: HOVERING %d FT" % int(heli.hover.target_height * HeliFlightModel.FT) if heli.hover.engaged \
 		else ("PILOT: ON THE GROUND" if heli.fm.on_ground else "PILOT: NOT HOVERING")
 	_right(Vector2(lx, c.y + rad * 0.55), pilot, 16, Color(1, 1, 1, 0.85))
@@ -156,7 +194,8 @@ func _draw() -> void:
 	var fr := _fire_radius()
 	draw_circle(fc, fr, Color(0.85, 0.15, 0.1, 0.75 if _fire_touch != -1 else 0.45))
 	draw_arc(fc, fr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
-	_centered(fc + Vector2(0, 2), "FIRE" if m.left > 0 else "EMPTY", 20, Color.WHITE)
+	var fire_label := ("MISSILE" if _has_gun() else "FIRE") if m.left > 0 else "EMPTY"
+	_centered(fc + Vector2(0, 2), fire_label, 20, Color.WHITE)
 	_centered(fc + Vector2(0, 24), str(m.left), 16, Color(1, 0.85, 0.3) if m.left == 0 else Color.WHITE)
 	var zc := _zoom_center()
 	var zr := _zoom_radius()
@@ -164,6 +203,24 @@ func _draw() -> void:
 	draw_arc(zc, zr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
 	_centered(zc + Vector2(0, 0), "ZOOM", 16, Color.WHITE)
 	_centered(zc + Vector2(0, 20), GunnerSight.ZOOM_NAMES[s.zoom], 16, Color.WHITE)
+	if _has_gun():
+		var gc := _gun_center()
+		var gr := _gun_radius()
+		var ng := heli.sight_gun
+		var held := _gun_touch != -1 or heli.guns.sight_trigger
+		draw_circle(gc, gr, Color(0.8, 0.45, 0.1, 0.75 if held else 0.45))
+		draw_arc(gc, gr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+		_centered(gc + Vector2(0, 2), "GUN" if ng.ammo > 0 else "EMPTY", 20, Color.WHITE)
+		_centered(gc + Vector2(0, 22), str(ng.ammo), 16, Color(1, 0.85, 0.3) if ng.ammo == 0 else Color.WHITE)
+
+
+## The gun readout's colour: green on target, amber while it swings or can't reach, red empty.
+func _gun_color(g: DoorGunner) -> Color:
+	if g.ammo <= 0:
+		return Color(1.0, 0.45, 0.35)
+	if heli.sight_gun_on_target:
+		return Color(0.6, 1.0, 0.55, 0.95)
+	return Color(1, 0.85, 0.3)
 
 
 func _right(at: Vector2, t: String, fs: int, col: Color) -> void:

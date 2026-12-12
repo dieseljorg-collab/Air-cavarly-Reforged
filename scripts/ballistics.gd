@@ -159,13 +159,13 @@ static func flight_time(id: String, dist: float, launch_speed := -1.0) -> float:
 ## slows the fall a little too, so g t^2 / 2 alone over-holds at long range).
 ## `carrier_vel` is the shooter's own velocity (the round keeps it). Ignores target motion:
 ## add the lead to `to` before calling.
-static func aim_dir(from: Vector3, to: Vector3, id: String, carrier_vel := Vector3.ZERO, passes := 3) -> Vector3:
+static func aim_dir(from: Vector3, to: Vector3, id: String, carrier_vel := Vector3.ZERO, passes := 3, muzzle_velocity := -1.0) -> Vector3:
 	var d := to - from
 	var dist := d.length()
 	if dist < 0.01:
 		return Vector3.FORWARD
-	var v0 := velocity(id)
-	var t := flight_time(id, dist)
+	var v0 := muzzle_velocity if muzzle_velocity > 0.0 else velocity(id)
+	var t := flight_time(id, dist, v0)
 	var aim := to + Vector3.UP * (0.5 * GRAVITY * t * t) - carrier_vel * t
 	for i in passes:
 		var dir := (aim - from).normalized()

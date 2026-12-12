@@ -94,4 +94,20 @@ func _main() -> void:
 		t += 1
 	await _save("hit", 6)
 	print("target destroyed: ", target.destroyed)
+	if heli.sight_gun:
+		# the Hind's nose gun, laid by the sight: GUN held on a spot by the wreck
+		var spot := target.pos + Vector3(12.0, 0.0, 0.0)
+		spot.y = world.ground_height(spot)
+		heli.sight.look_at_point(spot)
+		heli.sight.zoom = 1
+		for i in 40:
+			await process_frame
+		print("gun in arc %s, on target %s" % [heli.sight_gun_in_arc, heli.sight_gun_on_target])
+		await _save("gun_laid", 2)
+		sc._gun_touch = 99
+		await _save("gun_firing", 50)
+		heli.set_sight(false)
+		await _save("gun_chase", 8)
+		sc._gun_touch = -1
+		print("gun rounds left %d" % heli.sight_gun.ammo)
 	quit()
