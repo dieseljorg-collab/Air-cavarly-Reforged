@@ -178,6 +178,7 @@ var _in_flight: Array = []
 ## Running count of the infantry fight for balance tests: "F shots", "E hits", "F down by E rpg"...
 ## (F = friendly, E = enemy; a key "<victim> down by <shooter team> <role>" per wound or death).
 var tally := {}
+var _nerve_said := -100.0            # when the squad last called out an insurgent breaking
 ## Site index -> true once the coalition flag is up there.
 var captured := {}
 var _flag_t := {}                    # site index -> seconds of flag raising done
@@ -558,6 +559,20 @@ func enemies_of(team: int) -> Array:
 	return out
 
 
+## Comrades of `b` within `radius`: x = down (dead, wounded, given up or run off), y = still
+## fighting. An insurgent weighs his nerve by it (SoldierBrain._breaks).
+func comrades_down(b: SoldierBrain, radius: float) -> Vector2i:
+	var out := Vector2i.ZERO
+	for s in soldiers:
+		if s == b or s.team != b.team or not s.on_ground() or s.pos.distance_to(b.pos) > radius:
+			continue
+		if s.fighting() and not s.fled:
+			out.y += 1
+		else:
+			out.x += 1
+	return out
+
+
 func report_contact(team: int, enemy: SoldierBrain) -> void:
 	_contacts[team][enemy.id] = [enemy.pos, _time]
 
@@ -616,7 +631,7 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 		expo = 1.0       # aiming at a whole armoured car: the round hits the armour, not the gunner
 	elif target.is_vehicle_gunner():
 		expo *= 0.5      # behind the gun shield / cab
-	var skill := shooter.skill * float(shooter.stat("skill"))
+	var skill := shooter.aim_skill()
 	var dmg: Array = shooter.stat("damage")
 	var blast := float(shooter.stat("blast"))
 	var sup := float(shooter.stat("suppress"))
@@ -627,6 +642,10 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var falloff := float(shooter.vehicle.stat("gun_falloff")) if shooter.is_vehicle_gunner() else float(shooter.stat("falloff"))
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, falloff)
 	p *= CombatMath.ballistic_factor(dist, rid, skill, 3.0 if target.moving else 0.0)
+	p *= shooter.burst_aim()
+	if shooter.blind:
+		p *= SoldierBrain.BLIND_HIT
+		_count(_tk(shooter.team) + " blind shots")
 	var hit := _rng.randf() < p
 	_count(_tk(shooter.team) + " shots")
 	shot.emit(eye, shooter.role, shooter.team)
@@ -650,11 +669,11 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 				_count("%s down by %s %s" % [_tk(target.team), _tk(shooter.team), shooter.role])
 		if not hit and not turret and target.is_vehicle_gunner() and motor_pool:
 			motor_pool.stray_round(target, stray, rid, from_pos)
-		target.suppression = minf(1.0, target.suppression + sup)
+		target.suppress(sup)
 		# rounds landing close keep the target's buddies' heads down too
 		for s in soldiers:
 			if s != target and s.team == target.team and s.alive() and s.on_ground() and s.pos.distance_to(target.pos) < 3.0:
-				s.suppression = minf(1.0, s.suppression + sup)
+				s.suppress(sup)
 	_in_flight.append([Ballistics.flight_time(rid, dist), arrive])
 	if (shooter.id + int(_time * 10.0)) % 2 == 0 or shooter.role == "sniper":
 		var to := target.pos + Vector3(0, CombatMath.CHEST_CROUCHED if target.crouched else CombatMath.CHEST_STANDING, 0)
@@ -861,7 +880,7 @@ func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 				s.on_shot_at(shooter, true, _rng.randf_range(45.0, 70.0))
 			return true
 		if flat < 3.0 and p.y < s.pos.y + top + 2.0 and not mirror:
-			s.suppression = minf(1.0, s.suppression + 0.08)
+			s.suppress(0.08)
 	return stop
 
 
@@ -1534,7 +1553,7 @@ func _enemies_left(site := -1) -> int:
 		return (sites[site - 1]["roles"] as Array).size()     # nobody has been there yet
 	var n := 0
 	for s in soldiers:
-		if s.team == SoldierBrain.ENEMY and s.alive() and _site_of.get(s.id, 0) == site:
+		if s.team == SoldierBrain.ENEMY and s.fighting() and not s.fled and _site_of.get(s.id, 0) == site:
 			n += 1
 	return n
 
@@ -1603,7 +1622,19 @@ func _physics_process(dt: float) -> void:
 		s.update(dt, self)
 		if not s.alive():
 			release_cover(s)
+		if s.news != "":
+			_nerve_news(s)
 
+
+## An insurgent broke: count it, and the squad calls it out (not too often).
+func _nerve_news(s: SoldierBrain) -> void:
+	var what := s.news
+	s.news = ""
+	_count("E " + ("surrendered" if what == "surrender" else "fled"))
+	if _time - _nerve_said < 8.0:
+		return
+	_nerve_said = _time
+	_say("Enemy surrendering, hold fire on him" if what == "surrender" else "They're breaking, enemy running", 3.0)
 
 func _update_boarding(sq: Squad) -> void:
 	if not sq.boarding:

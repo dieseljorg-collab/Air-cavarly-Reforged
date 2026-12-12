@@ -272,6 +272,7 @@ func flag_progress(site: String) -> float:
 	return 1.0
 
 
+## Insurgents out of the fight: killed, wounded or given up (the ones who ran do not count).
 func enemies_killed() -> int:
 	var n := 0
 	for s in battle.soldiers:

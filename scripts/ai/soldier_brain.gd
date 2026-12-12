@@ -6,6 +6,8 @@ extends RefCounted
 ## Friendly squad:  RIDING -> DISMOUNT -> REGROUP -> ADVANCE -> TAKE_COVER <-> ENGAGE
 ##                  and back aboard with BOARD.
 ## Enemies:         GUARD -> TAKE_COVER <-> ENGAGE (and back to GUARD when it is quiet).
+##                  Insurgents can lose their nerve: FLEE (run off, then hang about out of the
+##                  fight, `fled`) or SURRENDER (kneel, weapon dropped) when the squad is close.
 ##
 ## The brain talks to the battlefield through `world`, which must provide:
 ##   obstacles: Array[AABB], enemies_of(team), report_contact(team, brain), contacts(team),
@@ -18,8 +20,8 @@ extends RefCounted
 ## sniper (sees and hits far, slow single shots) and medic (patches up wounded buddies in the
 ## field so they can fight again: TREAT state).
 
-enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED, TREAT, MOUNT, IN_VEHICLE }
-const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded", "treating", "mounting up", "in vehicle"]
+enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED, TREAT, MOUNT, IN_VEHICLE, SURRENDER, FLEE }
+const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded", "treating", "mounting up", "in vehicle", "surrendered", "fleeing"]
 
 ## Weapon and behaviour per role. mag: rounds per magazine; burst: rounds per burst (min, max);
 ## gap: seconds between rounds in a burst; rest: seconds between bursts; reload: seconds;
@@ -63,12 +65,28 @@ const WOUND_CHANCE := 0.5        # a "killing" hit leaves the soldier wounded in
 ##   plate: damage let through a plate by a rifle round (heavier rounds get more through);
 ##   wound: chance a "killing" hit only wounds (body armour, trauma kit, fast first aid);
 ##   health: hit points.
+##   spray: burst length multiplier (insurgents hold the trigger down); recoil: hit chance kept
+##   for each further round of a burst (controlled pairs v full auto; machine guns on a bipod
+##   lose a quarter as much); blind: chance, when pinned, to hold the rifle over the wall and
+##   fire without looking (BLIND_HIT of the hit chance, but it still keeps heads down);
+##   view: times the role's spotting range (rifle optics and NVGs v iron sights);
+##   steady: how much of the suppression from bullets cracking past gets to them (blasts: all);
+##   nerve: how much fear (losses close by, suppression, being alone, the enemy on top of them)
+##   they take before they run or give up (5 or more = never); role_skill: the role's skill is
+##   multiplied by this (an insurgent "sniper" is a man with an SVD, not a trained sniper).
 const TEAM_TRAITS := {
 	FRIENDLY: {"skill": [1.15, 1.35], "think": 0.2, "aim": [0.15, 0.35], "peek": [1.4, 2.6], "duck": [0.9, 1.8],
-		"recover": 0.32, "pinned": 0.85, "armour": 0.55, "plate": 0.2, "wound": 0.7, "health": 100.0},
+		"recover": 0.32, "pinned": 0.85, "armour": 0.55, "plate": 0.2, "wound": 0.7, "health": 100.0,
+		"view": 1.1, "steady": 0.6, "spray": 1.0, "recoil": 0.92, "blind": 0.0, "nerve": [9.0, 9.0], "role_skill": {}},
 	ENEMY: {"skill": [0.45, 0.75], "think": 0.45, "aim": [0.45, 1.0], "peek": [2.5, 4.5], "duck": [1.2, 2.6],
-		"recover": 0.18, "pinned": 0.65, "armour": 0.0, "plate": 1.0, "wound": 0.4, "health": 100.0},
+		"recover": 0.18, "pinned": 0.65, "armour": 0.0, "plate": 1.0, "wound": 0.4, "health": 100.0,
+		"view": 1.0, "steady": 1.0, "spray": 1.6, "recoil": 0.75, "blind": 0.45, "nerve": [0.7, 1.7],
+		"role_skill": {"sniper": 0.6, "rpg": 0.7, "machine_gunner": 0.85}},
 }
+const BLIND_HIT := 0.08          # blind fire keeps this much of the hit chance
+const NERVE_RADIUS := 60.0       # comrades this close count when a fighter weighs his losses
+const SURRENDER_RANGE := 35.0    # the squad this close: more give up than run
+const FLEE_DISTANCE := Vector2(120.0, 180.0)   # metres a broken fighter runs before he stops
 const BLEED_OUT := 180.0         # seconds a wounded soldier lasts without evacuation
 
 var id := 0
@@ -88,6 +106,13 @@ var moving := false
 var firing := false              # true for a moment after each shot (muzzle flash)
 var suppression := 0.0           # 0..1, from rounds landing close
 var mag := MAG_SIZE
+var nerve := 9.0                 # see TEAM_TRAITS "nerve"
+## Ran from a fight: hangs about where he stopped, no longer counted as one of his position's
+## defenders (so the flag can go up), but still fights if found.
+var fled := false
+var blind := false               # this round is fired blind (over the wall, not looking)
+## What just happened to this fighter's nerve, for the battlefield to report: "", "flee", "surrender".
+var news := ""
 
 var target: SoldierBrain = null
 var wounded := false             # stays true while riding, until treated back at the pad
@@ -127,6 +152,9 @@ var _replan := 0.0
 var _think := 0.0
 var _no_target_time := 0.0
 var _burst_left := 0
+var _burst_n := 0                # rounds fired so far in this burst
+var _blind_left := 0             # rounds left in a blind burst
+var _last_target: SoldierBrain = null
 var _shot_cd := 0.0
 var _peek_time := 0.0            # >0: standing up to shoot; <0: ducked
 var _reload := 0.0
@@ -148,6 +176,7 @@ func _init(p_id: int, p_team: int, at: Vector3) -> void:
 	_think = _rng.randf() * 0.3        # spread the thinking across frames
 	skill = skill_roll(team, _rng)
 	health = max_health()
+	nerve = _trait_range("nerve")
 
 
 ## A soldier's own marksmanship (times the role's skill).
@@ -164,6 +193,25 @@ func team_trait(key: String) -> Variant:
 func _trait_range(key: String) -> float:
 	var r: Array = TEAM_TRAITS[team][key]
 	return _rng.randf_range(r[0], r[1])
+
+
+## Accuracy of an aimed shot: own marksmanship x the role's x how well this side trains the role.
+func aim_skill() -> float:
+	var rs: Dictionary = team_trait("role_skill")
+	return skill * float(stat("skill")) * float(rs.get(role, 1.0))
+
+
+## How much of the hit chance the next round of a burst keeps (recoil, holding the trigger down).
+func burst_aim() -> float:
+	var n := float(_burst_n)
+	if role == "machine_gunner" or is_vehicle_gunner():
+		n *= 0.25
+	return pow(float(team_trait("recoil")), n)
+
+
+## Fighting or on the run with a weapon: not down, not given up, not running away.
+func fighting() -> bool:
+	return alive() and state != State.FLEE
 
 
 func max_health() -> float:
@@ -221,12 +269,12 @@ func mag_size() -> int:
 func view_range() -> float:
 	if is_vehicle_gunner():
 		return float(vehicle.stat("gun_view"))     # up high on a mounted gun
-	return float(ROLES[role]["view"])
+	return float(ROLES[role]["view"]) * float(team_trait("view"))
 
 
-## Able to fight or move: not dead and not lying wounded.
+## Able to fight or move: not dead, not lying wounded and not given up.
 func alive() -> bool:
-	return state != State.DEAD and state != State.WOUNDED
+	return state != State.DEAD and state != State.WOUNDED and state != State.SURRENDER
 
 
 func is_dead() -> bool:
@@ -261,6 +309,11 @@ func update(dt: float, world) -> void:
 	if state == State.DEAD or state == State.RIDING:
 		moving = false
 		return
+	if state == State.SURRENDER:
+		moving = false
+		firing = false
+		crouched = true
+		return
 	_flash -= dt
 	firing = _flash > 0.0
 	suppression = maxf(0.0, suppression - dt * float(team_trait("recover")))
@@ -294,6 +347,15 @@ func update(dt: float, world) -> void:
 	match state:
 		State.ENGAGE:
 			_engage(dt, world)
+		State.FLEE:
+			crouched = false
+			if _has_goal:
+				_walk(dt, world)
+			else:
+				# far enough: lie low here, out of the fight
+				fled = true
+				guard_post = pos
+				_set_state(State.GUARD)
 		State.TREAT:
 			_treat(dt, world)
 		State.GUARD:
@@ -311,7 +373,10 @@ func update(dt: float, world) -> void:
 func on_shot_at(from: Vector3, hit: bool, damage: float, blast := false) -> void:
 	if state == State.DEAD:
 		return
-	suppression = minf(1.0, suppression + (0.35 if hit else 0.12))
+	if blast:
+		suppression = minf(1.0, suppression + (0.35 if hit else 0.12))
+	else:
+		suppress(0.35 if hit else 0.12)
 	if hit:
 		damage = armour_hit(damage, blast)
 		health -= damage
@@ -321,11 +386,16 @@ func on_shot_at(from: Vector3, hit: bool, damage: float, blast := false) -> void
 			else:
 				_wound()
 			return
-	if state == State.WOUNDED:
+	if state == State.WOUNDED or state == State.SURRENDER:
 		return
 	if state == State.GUARD or state == State.REGROUP or state == State.ADVANCE:
 		_threat_hint = from
 		_has_threat_hint = true
+
+
+## Bullets cracking close: adds to suppression, less for steady, trained troops.
+func suppress(amount: float) -> void:
+	suppression = minf(1.0, suppression + amount * float(team_trait("steady")))
 
 
 ## Wounded from the start (missions): down and bleeding, `seconds` to get them to the pad.
@@ -488,6 +558,13 @@ func _threat(world) -> Variant:
 
 func _decide(world) -> void:
 	var threat: Variant = _threat(world)
+	if state == State.FLEE:
+		# caught up with on the run: hands up
+		if threat != null and pos.distance_to(threat) < 12.0:
+			_surrender(world)
+		return
+	if threat != null and nerve < 5.0 and state in [State.GUARD, State.TAKE_COVER, State.ENGAGE] and _breaks(world, threat):
+		return
 	if role == "medic" and team == FRIENDLY and state in [State.REGROUP, State.ADVANCE, State.TAKE_COVER, State.ENGAGE]:
 		# a buddy down nearby comes first, unless we are pinned or someone is right on top of us
 		var close_enemy: bool = target != null and pos.distance_to(target.pos) < 25.0
@@ -577,6 +654,57 @@ func _decide(world) -> void:
 			_go(door, WALK if carrying else SPRINT)
 
 
+## Weigh the fight: comrades down close by, rounds cracking past, nobody left beside him, the
+## enemy right on top of him. Once some of his side are down and the fear passes his nerve he
+## gives up (the squad close) or runs. Nobody breaks before the first of his side goes down.
+func _breaks(world, threat: Vector3) -> bool:
+	var c: Vector2i = world.comrades_down(self, NERVE_RADIUS)     # x: down, y: still fighting
+	if c.x == 0 and not fled:
+		return false
+	var lost := float(c.x) / maxf(1.0, float(c.x + c.y))
+	var fear := lost * 0.9 + suppression * 0.35
+	if c.y == 0:
+		fear += 0.25          # on his own
+	var d := pos.distance_to(threat)
+	if d < SURRENDER_RANGE:
+		fear += 0.2
+	if health < max_health() * 0.6:
+		fear += 0.15
+	if fled:
+		fear += 0.2           # ran once already
+	if fear <= nerve:
+		return false
+	if d < SURRENDER_RANGE and _rng.randf() < 0.65:
+		_surrender(world)
+	else:
+		_flee(world, threat)
+	return true
+
+
+func _surrender(world) -> void:
+	world.release_cover(self)
+	has_cover = false
+	target = null
+	_set_state(State.SURRENDER)
+	moving = false
+	crouched = true
+	news = "surrender"
+
+
+func _flee(world, threat: Vector3) -> void:
+	world.release_cover(self)
+	has_cover = false
+	target = null
+	var away := pos - threat
+	away.y = 0.0
+	if away.length() < 0.1:
+		away = Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1))
+	away = away.normalized().rotated(Vector3.UP, _rng.randf_range(-0.6, 0.6))
+	_set_state(State.FLEE)
+	_go(pos + away * _rng.randf_range(FLEE_DISTANCE.x, FLEE_DISTANCE.y), SPRINT)
+	news = "flee"
+
+
 func _take_cover_from(threat: Vector3, world, max_travel: float, closer: bool) -> void:
 	world.release_cover(self)
 	var spot: Variant = world.find_cover(self, threat, max_travel, closer)
@@ -634,12 +762,21 @@ func _engage(dt: float, world) -> void:
 	if mag <= 0 and _reload <= 0.0:
 		_reload = float(stat("reload"))
 	# ducked (negative) or up shooting (positive)
+	if target:
+		_last_target = target
 	if _peek_time < 0.0:
 		crouched = true
 		_peek_time += dt
+		if _blind_left > 0:
+			_blind_fire(world)
 		if _peek_time >= 0.0:
 			if _reload > 0.0 or suppression > float(team_trait("pinned")):
 				_peek_time = -_rng.randf_range(0.5, 1.2)       # stay down
+				# insurgents pinned down: rifle over the wall, a burst without looking
+				if _reload <= 0.0 and mag > 0 and _rng.randf() < float(team_trait("blind")) \
+						and _last_target != null and _last_target.alive():
+					_blind_left = _rng.randi_range(4, 9)
+					_burst_n = 0
 			else:
 				_peek_time = _trait_range("peek")
 				_burst_left = 0
@@ -655,13 +792,31 @@ func _engage(dt: float, world) -> void:
 		return
 	if _burst_left <= 0:
 		var b: Array = stat("burst")
-		_burst_left = _rng.randi_range(b[0], b[1])
+		_burst_left = maxi(1, roundi(_rng.randi_range(b[0], b[1]) * float(team_trait("spray")))) if int(b[1]) > 1 else 1
+		_burst_n = 0
 	world.fire(self, target)
 	mag -= 1
 	_flash = 0.06
 	_burst_left -= 1
+	_burst_n += 1
 	var rest: Array = stat("rest")
 	_shot_cd = float(stat("gap")) if _burst_left > 0 else _rng.randf_range(rest[0], rest[1])
+
+
+## One round of a blind burst from behind cover (still crouched, not exposed).
+func _blind_fire(world) -> void:
+	if _shot_cd > 0.0 or mag <= 0 or _last_target == null or not _last_target.alive() or float(stat("blast")) > 0.0:
+		if mag <= 0 or _last_target == null or not _last_target.alive():
+			_blind_left = 0
+		return
+	blind = true
+	world.fire(self, _last_target)
+	blind = false
+	mag -= 1
+	_flash = 0.06
+	_blind_left -= 1
+	_burst_n += 1
+	_shot_cd = float(stat("gap"))
 
 
 ## On a vehicle's gun: no ducking, just traverse onto the target and fire long bursts.
@@ -676,10 +831,12 @@ func _vehicle_gun(dt: float, world) -> void:
 		return
 	if _burst_left <= 0:
 		_burst_left = _rng.randi_range(6, 12)
+		_burst_n = 0
 	world.fire(self, target)
 	mag -= 1
 	_flash = 0.06
 	_burst_left -= 1
+	_burst_n += 1
 	_shot_cd = 0.08 if _burst_left > 0 else _rng.randf_range(0.8, 1.6)
 
 
