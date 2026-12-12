@@ -34,7 +34,7 @@ static var start_at_menu := false
 ## Set with start_at_menu to open CO-OP straight away (back from a co-op game).
 static var open_coop := false
 
-var screen := "title"          # title, main, settings, credits, tilt, coop
+var screen := "title"          # title, main, settings, credits, tilt, coop, aircraft
 var backdrop: TitleBackdrop
 var setup: TouchControls
 var _logo: Texture2D
@@ -45,6 +45,7 @@ var _haptics := true
 var _phone_status := ""
 var _bar_rects := {}           # volume id -> Rect2 of its bar
 var coop: CoopMenu
+var picker: AircraftPicker
 
 
 func _ready() -> void:
@@ -70,6 +71,14 @@ func _ready() -> void:
 	coop.visible = false
 	coop.closed.connect(func() -> void: screen = "main")
 	add_child(coop)
+	picker = AircraftPicker.new()
+	picker.visible = false
+	picker.pressed.connect(func(id: String) -> void:
+		if id.begins_with("pick:"):
+			GameSettings.set_aircraft(id.substr(5))
+		picker.visible = false
+		screen = "main")
+	add_child(picker)
 	if open_coop or NetSession.session().active:
 		open_coop = false
 		screen = "coop"
@@ -86,8 +95,8 @@ func _process(dt: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if screen == "tilt" or screen == "coop":
-		return    # the tilt setup / co-op panel has the screen
+	if screen == "tilt" or screen == "coop" or screen == "aircraft":
+		return    # the tilt setup / co-op / helicopter panel has the screen
 	var t := event as InputEventScreenTouch
 	if screen == "settings" and t and t.pressed:
 		for id in _bar_rects:
@@ -109,6 +118,7 @@ func go_back() -> void:
 	match screen:
 		"tilt": setup.open_calibration(false)
 		"coop": coop.go_back()
+		"aircraft": picker.visible = false; screen = "main"
 		"settings", "credits": _close_settings(); screen = "main"
 		"main": screen = "title"
 		"title": get_tree().quit()
@@ -239,7 +249,8 @@ func _on_pressed(id: String) -> void:
 			screen = "coop"
 			coop.open()
 		"aircraft":
-			_next_aircraft()
+			screen = "aircraft"
+			picker.open()
 		"weather":
 			GameSettings.set_weather(WeatherDef.next(GameSettings.weather()))
 		"back":
@@ -274,7 +285,7 @@ func _paint() -> void:
 	if k < 1.0:
 		_gradient(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(shade, 0.0), Color(shade, 0.6 * (1.0 - k)), false)
 
-	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and _logo:
+	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and _logo:
 		draw_texture_rect(_logo, _logo_rect(), false)
 
 	match screen:
@@ -336,13 +347,3 @@ func _paint_credits() -> void:
 		text(Vector2(p.position.x + 28.0, y + 20.0), c[0], 19, AMBER)
 		y = paragraph(Vector2(p.position.x + 28.0, y + 46.0), c[1], w, 21) + 2.0
 
-
-## Cycle to the next helicopter whose model is in the game.
-func _next_aircraft() -> void:
-	var order: Array = AircraftDef.ORDER
-	var i := order.find(GameSettings.aircraft())
-	for step in range(1, order.size() + 1):
-		var id: String = order[(i + step) % order.size()]
-		if AircraftDef.by_id(id).available():
-			GameSettings.set_aircraft(id)
-			break

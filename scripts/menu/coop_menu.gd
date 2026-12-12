@@ -9,11 +9,20 @@ signal closed
 var screen := "choose"           # choose, join, lobby
 var ip_text := ""
 var _status := ""
+var picker: AircraftPicker
 
 
 func _ready() -> void:
 	super()
 	dim_background = 0.55
+	picker = AircraftPicker.new()
+	picker.visible = false
+	picker.pressed.connect(func(id: String) -> void:
+		if id.begins_with("pick:"):
+			GameSettings.set_aircraft(id.substr(5))
+			NetSession.session().set_aircraft(id.substr(5))
+		picker.visible = false)
+	add_child(picker)
 	NetSession.session().players_changed.connect(_on_players)
 	NetSession.session().session_ended.connect(func(reason: String) -> void:
 		_status = reason
@@ -35,6 +44,9 @@ func close() -> void:
 
 ## Android back: one step back.
 func go_back() -> void:
+	if picker.visible:
+		picker.visible = false
+		return
 	match screen:
 		"lobby":
 			NetSession.session().leave()
@@ -135,7 +147,7 @@ func _on_pressed(id: String) -> void:
 			else:
 				_status = "That is not an IP address (four numbers with dots, like 192.168.1.23)"
 		"aircraft":
-			_next_aircraft()
+			picker.open()
 		"start":
 			if NetSession.session().is_host:
 				NetSession.session().start_game()
@@ -149,16 +161,6 @@ func _join(ip: String) -> void:
 		ip_text = ip
 		_status = "Connecting to %s..." % ip
 
-
-func _next_aircraft() -> void:
-	var order: Array = AircraftDef.ORDER
-	var i := order.find(GameSettings.aircraft())
-	for step in range(1, order.size() + 1):
-		var id: String = order[(i + step) % order.size()]
-		if AircraftDef.by_id(id).available():
-			GameSettings.set_aircraft(id)
-			NetSession.session().set_aircraft(id)
-			break
 
 
 func _paint() -> void:

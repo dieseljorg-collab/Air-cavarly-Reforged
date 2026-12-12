@@ -73,6 +73,53 @@ func _run() -> void:
 	GameSettings.set_volume("combat", 1.0)
 	ui.go_back()
 	_check("back from settings to the menu", ui.screen == "main")
+
+	# helicopter list: every aircraft reachable by dragging the list on a phone-sized screen
+	var was := GameSettings.aircraft()
+	GameSettings.set_aircraft("uh60")
+	root.size = Vector2i(1600, 720)    # a 20:9 phone in landscape
+	await process_frame
+	ui._on_pressed("aircraft")
+	await process_frame
+	var pk := ui.picker
+	_check("HELICOPTER opens the list", ui.screen == "aircraft" and pk.visible)
+	var rows := pk.rows()
+	_check("the list has every aircraft (%d)" % rows.size(), rows.size() == AircraftDef.ORDER.size())
+	_check("the list scrolls when it is taller than the window (%.0f > %.0f)" % [pk.list_height, pk.list_rect.size.y],
+		pk.max_scroll() > 0.0)
+	_check("the list window is on screen", Rect2(Vector2.ZERO, pk.size).encloses(pk.list_rect))
+	var last_id := "pick:" + String(rows[-1]["id"])
+	var last := _button(pk, last_id)
+	_check("the last aircraft starts below the window", last.position.y >= pk.list_rect.end.y)
+	# a tap on a row hidden under the window edge does nothing
+	var at := Vector2(pk.list_rect.get_center().x, pk.list_rect.end.y + 4.0)
+	_touch(pk, at, true)
+	_touch(pk, at, false)
+	_check("no pick through the bottom edge", GameSettings.aircraft() == "uh60")
+	# drag up from the middle of the list
+	var from := pk.list_rect.get_center()
+	_touch(pk, from, true)
+	for i in 20:
+		var d := InputEventScreenDrag.new()
+		d.position = from - Vector2(0, (i + 1) * 30.0)
+		d.relative = Vector2(0, -30.0)
+		d.velocity = Vector2(0, -600.0)
+		pk._input(d)
+	_touch(pk, from - Vector2(0, 600.0), false)
+	_check("a drag is not a tap", GameSettings.aircraft() == "uh60" and pk.visible)
+	await process_frame
+	_check("dragged to the bottom (scroll %.0f of %.0f)" % [pk.scroll, pk.max_scroll()], is_equal_approx(pk.scroll, pk.max_scroll()))
+	last = _button(pk, last_id)
+	_check("the last aircraft is in the window now", pk.list_rect.encloses(last))
+	_touch(pk, last.get_center(), true)
+	_touch(pk, last.get_center(), false)
+	_check("tap picks %s" % rows[-1]["id"], GameSettings.aircraft() == rows[-1]["id"] and ui.screen == "main" and not pk.visible)
+	ui._on_pressed("aircraft")
+	await process_frame
+	_check("reopened, the chosen aircraft is in view", pk.list_rect.encloses(_button(pk, last_id)))
+	ui.go_back()
+	_check("back closes the list", ui.screen == "main" and not pk.visible)
+	GameSettings.set_aircraft(was)
 	ui.go_back()
 	_check("back from the menu to the title", ui.screen == "title")
 	ui.queue_free()
@@ -86,3 +133,17 @@ func _check(what: String, ok: bool) -> void:
 	print(("  ok    " if ok else "  FAIL  ") + what)
 	if not ok:
 		fails += 1
+
+
+func _button(c: MenuCanvas, id: String) -> Rect2:
+	for b in c.buttons:
+		if b[0] == id:
+			return b[2]
+	return Rect2()
+
+
+func _touch(c: MenuCanvas, at: Vector2, down: bool) -> void:
+	var t := InputEventScreenTouch.new()
+	t.pressed = down
+	t.position = at
+	c._input(t)
