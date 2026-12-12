@@ -31,7 +31,7 @@ const JOIN_TIMEOUT := 8.0
 const ONLINE_JOIN_TIMEOUT := 15.0
 ## The co-op relay server for internet games (relay/ in the repository, on Cloudflare Workers).
 ## AA_RELAY_URL in the environment overrides it (tests use a local relay).
-const RELAY_URL := "wss://aerial-assault-relay.REPLACE_ME.workers.dev"
+const RELAY_URL := "wss://aerial-assault-relay.dieseljorg.workers.dev"
 
 var active := false              # hosting or joined
 var is_host := false
