@@ -50,6 +50,25 @@ const VIEW_RANGE := 115.0
 const CONTACT_MEMORY := 20.0     # seconds a reported enemy position stays useful
 const MAG_SIZE := 30
 const WOUND_CHANCE := 0.5        # a "killing" hit leaves the soldier wounded instead, this often
+                                 # (the "wound" of TEAM_TRAITS overrides it)
+
+## How each side is trained and kitted. The squad are elite troops (Delta / Marine Raiders):
+## plate carriers and helmets, many hours on the range, quick drills, good use of cover and
+## tourniquets on every man. The insurgents have rifles and little else: no armour, little
+## training, slow to react, and they stand up and spray for too long.
+##   skill: own marksmanship range (times the role's skill); think: seconds between decisions;
+##   aim: seconds to get a shot off after popping up; peek: seconds up shooting (exposed);
+##   duck: seconds back down between peeks; recover: suppression shed per second;
+##   pinned: suppression that keeps them down; armour: chance a bullet hits plate or helmet;
+##   plate: damage let through a plate by a rifle round (heavier rounds get more through);
+##   wound: chance a "killing" hit only wounds (body armour, trauma kit, fast first aid);
+##   health: hit points.
+const TEAM_TRAITS := {
+	FRIENDLY: {"skill": [1.15, 1.35], "think": 0.2, "aim": [0.15, 0.35], "peek": [1.4, 2.6], "duck": [0.9, 1.8],
+		"recover": 0.32, "pinned": 0.85, "armour": 0.55, "plate": 0.2, "wound": 0.7, "health": 100.0},
+	ENEMY: {"skill": [0.45, 0.75], "think": 0.45, "aim": [0.45, 1.0], "peek": [2.5, 4.5], "duck": [1.2, 2.6],
+		"recover": 0.18, "pinned": 0.65, "armour": 0.0, "plate": 1.0, "wound": 0.4, "health": 100.0},
+}
 const BLEED_OUT := 180.0         # seconds a wounded soldier lasts without evacuation
 
 var id := 0
@@ -127,7 +146,45 @@ func _init(p_id: int, p_team: int, at: Vector3) -> void:
 	guard_post = at
 	_rng.seed = p_id * 7919 + 13
 	_think = _rng.randf() * 0.3        # spread the thinking across frames
-	skill = _rng.randf_range(1.0, 1.25) if team == FRIENDLY else _rng.randf_range(0.55, 0.9)
+	skill = skill_roll(team, _rng)
+	health = max_health()
+
+
+## A soldier's own marksmanship (times the role's skill).
+static func skill_roll(t: int, rng: RandomNumberGenerator) -> float:
+	var r: Array = TEAM_TRAITS[t]["skill"]
+	return rng.randf_range(r[0], r[1])
+
+
+## This soldier's side's training and kit (TEAM_TRAITS).
+func team_trait(key: String) -> Variant:
+	return TEAM_TRAITS[team][key]
+
+
+func _trait_range(key: String) -> float:
+	var r: Array = TEAM_TRAITS[team][key]
+	return _rng.randf_range(r[0], r[1])
+
+
+func max_health() -> float:
+	return float(TEAM_TRAITS[team]["health"])
+
+
+## What a bullet hit of `damage` actually does: with body armour, some hits land on the plate or
+## helmet and only bruise (a heavy round, `damage` over 60, gets more through; over 100 it is
+## not a rifle bullet and the plate does not matter). Blasts: armour stops some fragments.
+func armour_hit(damage: float, blast := false) -> float:
+	var a := float(team_trait("armour"))
+	if a <= 0.0 or damage > 100.0:
+		return damage
+	if blast:
+		return damage * (1.0 - 0.4 * a)
+	if _rng.randf() < a:
+		var let_through := float(team_trait("plate"))
+		if damage > 60.0:
+			let_through = minf(1.0, let_through * 2.5)
+		return damage * let_through
+	return damage
 
 
 func set_role(r: String) -> void:
@@ -145,7 +202,7 @@ func stat(key: String) -> Variant:
 ## the mounted gun's for a vehicle gunner.
 func round_id() -> String:
 	if is_vehicle_gunner():
-		return "127x99" if vehicle.kind == "gun_truck" else "127x108"
+		return String(vehicle.stat("gun_round"))
 	if team == FRIENDLY:
 		match role:
 			"sniper": return "762x51"
@@ -206,7 +263,7 @@ func update(dt: float, world) -> void:
 		return
 	_flash -= dt
 	firing = _flash > 0.0
-	suppression = maxf(0.0, suppression - dt * 0.22)
+	suppression = maxf(0.0, suppression - dt * float(team_trait("recover")))
 	_shot_cd -= dt
 	_bound_cd -= dt
 	if _reload > 0.0:
@@ -223,14 +280,14 @@ func update(dt: float, world) -> void:
 		if vehicle_seat == VehicleBrain.GUNNER:
 			_think -= dt
 			if _think <= 0.0:
-				_think = 0.3
+				_think = float(team_trait("think"))
 				_perceive(world)
 			_vehicle_gun(dt, world)
 		return
 
 	_think -= dt
 	if _think <= 0.0:
-		_think = 0.3
+		_think = float(team_trait("think"))
 		_perceive(world)
 		_decide(world)
 
@@ -249,15 +306,17 @@ func update(dt: float, world) -> void:
 			_walk(dt, world)
 
 
-## A round passed close or hit. `from` is where it came from.
-func on_shot_at(from: Vector3, hit: bool, damage: float) -> void:
+## A round passed close or hit. `from` is where it came from. `blast`: fragments, not a bullet
+## (body armour stops fewer of them).
+func on_shot_at(from: Vector3, hit: bool, damage: float, blast := false) -> void:
 	if state == State.DEAD:
 		return
 	suppression = minf(1.0, suppression + (0.35 if hit else 0.12))
 	if hit:
+		damage = armour_hit(damage, blast)
 		health -= damage
 		if health <= 0.0:
-			if state == State.WOUNDED or state == State.RIDING or damage > 200.0 or _rng.randf() > WOUND_CHANCE:
+			if state == State.WOUNDED or state == State.RIDING or damage > 200.0 or _rng.randf() > float(team_trait("wound")):
 				_die()
 			else:
 				_wound()
@@ -306,7 +365,7 @@ func _drop_carry() -> void:
 
 ## Treated at base: back to full health (while riding).
 func heal() -> void:
-	health = 100.0
+	health = max_health()
 	wounded = false
 	bleed = 0.0
 
@@ -579,18 +638,18 @@ func _engage(dt: float, world) -> void:
 		crouched = true
 		_peek_time += dt
 		if _peek_time >= 0.0:
-			if _reload > 0.0 or suppression > 0.75:
+			if _reload > 0.0 or suppression > float(team_trait("pinned")):
 				_peek_time = -_rng.randf_range(0.5, 1.2)       # stay down
 			else:
-				_peek_time = _rng.randf_range(2.0, 4.0)
+				_peek_time = _trait_range("peek")
 				_burst_left = 0
-				_shot_cd = _rng.randf_range(0.25, 0.6)            # time to aim
+				_shot_cd = _trait_range("aim")                    # time to aim
 		return
 	# no cover: fight crouched (the hard part of the soldier is not hidden, just smaller)
 	crouched = not has_cover
 	_peek_time -= dt
 	if _peek_time <= 0.0:
-		_peek_time = -_rng.randf_range(1.2, 2.6) * (1.0 + suppression)
+		_peek_time = -_trait_range("duck") * (1.0 + suppression)
 		return
 	if target == null or _reload > 0.0 or _shot_cd > 0.0:
 		return

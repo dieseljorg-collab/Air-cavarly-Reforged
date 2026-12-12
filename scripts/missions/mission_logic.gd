@@ -6,7 +6,8 @@ extends RefCounted
 ##   heli_position() -> Vector3, heli_landed() -> bool, heli_lost() -> bool, doors_open() -> bool,
 ##   fit_near(group, at: Vector2, radius) -> int   (fit members on the ground there)
 ##   group_status(group) -> {fit, wounded, dead, aboard, on_ground}   (on_ground: living, incl. wounded)
-##   enemies_left(site) -> int, enemies_killed() -> int, treated(group) -> int,
+##   enemies_left(site) -> int, flag_progress(site) -> float (0..1, 1 = the coalition flag is up),
+##   enemies_killed() -> int, treated(group) -> int,
 ##   aircraft_damage() -> float (0 = untouched, 1 = destroyed)
 
 enum Result { RUNNING, SUCCESS, FAILED }
@@ -94,9 +95,14 @@ func _check(o: Dictionary, dt: float, world) -> void:
 			var left: int = world.enemies_left(o["site"])
 			if not o.has("_start"):
 				o["_start"] = maxi(left, 1)
-			o["note"] = "%d enemies left" % left
-			o["progress"] = 1.0 - clampf(float(left) / float(o["_start"]), 0.0, 1.0)
-			done = left == 0
+			# taken only once a soldier has run the coalition flag up in the middle
+			var flag: float = world.flag_progress(o["site"])
+			if left > 0:
+				o["note"] = "%d enemies left" % left
+			else:
+				o["note"] = "clear: get the squad to the flagpole (%d%%)" % int(flag * 100.0) if flag < 1.0 else "flag raised"
+			o["progress"] = 0.8 * (1.0 - clampf(float(left) / float(o["_start"]), 0.0, 1.0)) + 0.2 * flag
+			done = left == 0 and flag >= 1.0
 		"evac":
 			var t: int = world.treated(o["group"])
 			var st2: Dictionary = world.group_status(o["group"])

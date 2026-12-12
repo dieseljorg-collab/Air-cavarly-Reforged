@@ -3,6 +3,11 @@ extends RefCounted
 ## Where everything on the map is: the base, villages, enemy positions, landing zones and the
 ## roads between them. Plain data (world x/z, -Z is north), so the same layout can drive a
 ## Unity scene later.
+##
+## The area of operations is Zarghun Province, a made-up mountain province 12 x 12 km: the FOB
+## sits in the middle of a farmed river basin (the old 6 km map, unchanged); round it mountain
+## ranges with valleys that the roads follow out to the towns and outposts beyond, and high
+## mountains along the edge of the map.
 
 ## The forward operating base around the helipad at the origin (the aid station).
 const FOB := Vector2(0, 0)
@@ -28,6 +33,15 @@ const VILLAGES := [
 	{"name": "Qalat", "center": Vector2(1150, -420), "radius": 75.0, "compounds": 7},
 	{"name": "Darra", "center": Vector2(-750, 950), "radius": 65.0, "compounds": 5},
 	{"name": "Kotal", "center": Vector2(-400, -1300), "radius": 85.0, "compounds": 8},
+	# beyond the basin
+	{"name": "Nawabad", "center": Vector2(3500, -3300), "radius": 115.0, "compounds": 12},
+	{"name": "Sarband", "center": Vector2(4300, 150), "radius": 70.0, "compounds": 6},
+	{"name": "Chinar", "center": Vector2(2600, 3000), "radius": 75.0, "compounds": 7},
+	{"name": "Tangi", "center": Vector2(-200, 3900), "radius": 60.0, "compounds": 5},
+	{"name": "Mirzakhel", "center": Vector2(-3600, 2400), "radius": 80.0, "compounds": 7},
+	{"name": "Shahkot", "center": Vector2(-4300, -900), "radius": 70.0, "compounds": 6},
+	{"name": "Dasht", "center": Vector2(900, -4300), "radius": 65.0, "compounds": 5},
+	{"name": "Sangar", "center": Vector2(-3300, -3900), "radius": 70.0, "compounds": 6},
 ]
 
 ## Enemy positions in the world besides the default objective. kind: "village" (fighters among
@@ -41,6 +55,29 @@ const SITES := [
 		"roles": ["machine_gunner", "rpg", "sniper", "rifleman"]},
 	{"name": "Darra", "center": Vector2(-750, 950), "kind": "village",
 		"roles": ["rifleman", "rifleman", "rpg", "machine_gunner"]},
+	# beyond the basin: their fighters only turn up once an aircraft comes near (Battlefield)
+	{"name": "Nawabad", "center": Vector2(3500, -3300), "kind": "village",
+		"roles": ["rifleman", "machine_gunner", "rifleman", "rpg", "sniper", "rifleman", "rpg", "machine_gunner"]},
+	{"name": "Sarband", "center": Vector2(4300, 150), "kind": "village",
+		"roles": ["rifleman", "rifleman", "machine_gunner", "rpg"]},
+	{"name": "Chinar", "center": Vector2(2600, 3000), "kind": "village",
+		"roles": ["rifleman", "machine_gunner", "rifleman", "rpg", "sniper"]},
+	{"name": "Tangi", "center": Vector2(-200, 3900), "kind": "village",
+		"roles": ["rifleman", "rifleman", "rpg"]},
+	{"name": "Mirzakhel", "center": Vector2(-3600, 2400), "kind": "village",
+		"roles": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman"]},
+	{"name": "Shahkot", "center": Vector2(-4300, -900), "kind": "village",
+		"roles": ["rifleman", "rifleman", "machine_gunner", "sniper"]},
+	{"name": "Dasht", "center": Vector2(900, -4300), "kind": "village",
+		"roles": ["rifleman", "rpg", "rifleman"]},
+	{"name": "Sangar", "center": Vector2(-3300, -3900), "kind": "village",
+		"roles": ["rifleman", "machine_gunner", "rpg", "rifleman"]},
+	{"name": "Hill 1730", "center": Vector2(5000, -1700), "kind": "outpost",
+		"roles": ["machine_gunner", "rpg", "sniper"]},
+	{"name": "Kandow Pass", "center": Vector2(-1700, -3400), "kind": "outpost",
+		"roles": ["machine_gunner", "rifleman", "rpg", "rifleman"]},
+	{"name": "Tor Ghar", "center": Vector2(-5000, -250), "kind": "outpost",
+		"roles": ["machine_gunner", "sniper", "rifleman"]},
 ]
 
 ## Cleared landing zones, a few hundred metres short of each enemy position.
@@ -50,6 +87,15 @@ const LANDING_ZONES := [
 	{"name": "LZ RAVEN", "center": Vector2(1120, -1000)},
 	{"name": "LZ EAGLE", "center": Vector2(-1000, 980)},
 	{"name": "LZ VIPER", "center": Vector2(90, -880)},
+	{"name": "LZ COBRA", "center": Vector2(3170, -3020)},
+	{"name": "LZ CONDOR", "center": Vector2(3950, 320)},
+	{"name": "LZ HERON", "center": Vector2(2280, 2760)},
+	{"name": "LZ OWL", "center": Vector2(-330, 3560)},
+	{"name": "LZ KITE", "center": Vector2(-3250, 2200)},
+	{"name": "LZ SWIFT", "center": Vector2(-3960, -1020)},
+	{"name": "LZ LARK", "center": Vector2(760, -3960)},
+	{"name": "LZ CROW", "center": Vector2(-2960, -3720)},
+	{"name": "LZ ROOK", "center": Vector2(4680, -1420)},
 ]
 
 ## Dirt roads, as control points (smoothed when built). The first starts at the truck park in the
@@ -61,8 +107,26 @@ const ROADS := [
 		Vector2(-650, 840), Vector2(-750, 950)],
 	[Vector2(-130, 0), Vector2(-260, -160), Vector2(-330, -480), Vector2(-300, -820), Vector2(-380, -1100),
 		Vector2(-400, -1300)],
-	[Vector2(1150, -420), Vector2(1450, -300), Vector2(1800, -120), Vector2(2200, 50)],
-	[Vector2(-750, 950), Vector2(-1200, 1100), Vector2(-1800, 1150), Vector2(-2300, 1300)],
+	[Vector2(1150, -420), Vector2(1450, -300), Vector2(1800, -120), Vector2(2200, 50), Vector2(2800, 120),
+		Vector2(3500, 200), Vector2(4300, 150), Vector2(5000, 320), Vector2(6100, 420)],
+	[Vector2(-750, 950), Vector2(-1200, 1100), Vector2(-1800, 1150), Vector2(-2300, 1300), Vector2(-2900, 1800),
+		Vector2(-3600, 2400), Vector2(-4400, 2900), Vector2(-5200, 3200), Vector2(-6100, 3350)],
+	# north-east up the valley from Hill 412 to Nawabad, then south to Sarband
+	[Vector2(1300, -1250), Vector2(1550, -1800), Vector2(2150, -2450), Vector2(2850, -2950), Vector2(3500, -3300),
+		Vector2(3950, -2500), Vector2(4250, -1400), Vector2(4400, -500), Vector2(4300, 150)],
+	# north from Kotal to Dasht and on over the edge of the map
+	[Vector2(-400, -1300), Vector2(-250, -2000), Vector2(250, -2900), Vector2(750, -3700), Vector2(900, -4300),
+		Vector2(1450, -5000), Vector2(1900, -6100)],
+	# north-west from Kotal over Kandow Pass to Sangar
+	[Vector2(-400, -1300), Vector2(-1000, -1900), Vector2(-1500, -2700), Vector2(-1700, -3400), Vector2(-2400, -3800),
+		Vector2(-3300, -3900), Vector2(-4300, -4500), Vector2(-5300, -5300)],
+	# west from the base road to Shahkot, then south over the river to Mirzakhel
+	[Vector2(-260, -160), Vector2(-900, -420), Vector2(-1800, -650), Vector2(-2800, -800), Vector2(-3600, -900),
+		Vector2(-4300, -900), Vector2(-4650, 0), Vector2(-4500, 1000), Vector2(-4100, 1800), Vector2(-3600, 2400)],
+	# south from Darra to Tangi, then east to Chinar and north over the river to Sarband
+	[Vector2(-750, 950), Vector2(-650, 1700), Vector2(-450, 2600), Vector2(-250, 3300), Vector2(-200, 3900),
+		Vector2(600, 3800), Vector2(1600, 3350), Vector2(2600, 3000), Vector2(3300, 2200), Vector2(3800, 1300),
+		Vector2(4100, 700), Vector2(4300, 150)],
 ]
 
 
@@ -82,6 +146,7 @@ static func apply(t: Terrain) -> void:
 	t.roads.clear()
 	for r in ROADS:
 		t.roads.append(smooth_path(r, 8.0))
+	t.valley_lines = t.roads.duplicate()
 
 
 ## Catmull-Rom through the control points, one point every `step` metres.

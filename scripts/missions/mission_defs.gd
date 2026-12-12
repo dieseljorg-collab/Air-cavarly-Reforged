@@ -86,6 +86,16 @@ static func all() -> Array:
 				{"type": "extract", "text": "Bring the squad home", "at": MapLayout.FOB},
 			],
 		},
+		{
+			"id": "long_reach", "name": "Long Reach", "kind": "Deep air assault",
+			"briefing": "Nawabad, the biggest town in the province, lies in a mountain valley almost 5 km north-east of the base. Follow the valley road past Hill 412, put the squad down at LZ COBRA south-west of the town and cover them while they clear it. Watch your fuel on the way home: it is a long flight.",
+			"squad": 8, "default_enemies": false, "sites": ["Nawabad"], "par_time": 1100.0,
+			"objectives": [
+				{"type": "insert", "text": "Insert the squad at LZ COBRA", "at": lz("LZ COBRA"), "radius": 90.0, "count": 6},
+				{"type": "clear", "text": "Clear Nawabad", "site": "Nawabad", "at": site("Nawabad")},
+				{"type": "extract", "text": "Bring the squad home", "at": MapLayout.FOB},
+			],
+		},
 	]
 
 

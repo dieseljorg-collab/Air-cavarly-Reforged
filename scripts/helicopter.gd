@@ -4,7 +4,8 @@ extends Node3D
 ## flight model, and maps controls, flight state and buttons onto the animations in the model.
 ##
 ## Desktop keys for testing: W/S collective, A/D pedals, arrow keys cyclic, E engine,
-## 1-4 doors, 5 all doors, L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset.
+## 1-4 doors, 5 all doors, L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset,
+## Y replay.
 
 const MODEL_PATH := "res://models/blackhawk.glb"
 
@@ -45,6 +46,8 @@ var remote := false
 var remote_guns := {}
 ## The rotor blades as the owner last reported them (broken stubs after a rotor strike).
 var remote_blades_broken := Vector2i.ZERO
+## Remote door guns fire their rounds into this (the replay's own tracers); null = no rounds.
+var remote_bullets: Bullets
 
 var fm := HeliFlightModel.new()
 ## Hover hold (AUTO HOVER in the menu): holds height, spot and heading until you move a control.
@@ -55,11 +58,15 @@ var damage: HeliDamageModel
 var _red_msg_left := 0.0
 var fx: DamageFx
 var controls: TouchControls
+## The ATGM sight picture is wanted (SIGHT button); AtgmSight reads it.
 var model: Node3D
 var lights_on := true
 var spawn := Vector3.ZERO
 
 var _door_target := {}       # anim name -> 0 or 1
+## Retractable gear (AircraftDef.retractable_gear): 0 down, 1 up; Gear_Retract follows it.
+var gear_target := 0.0
+const GEAR_SECONDS := 6.0
 var _rotor_phase := 0.0
 var _vis_collective := 0.0
 var _vis_cyclic := Vector2.ZERO
@@ -76,7 +83,24 @@ var _keys_collective := 0.0
 var _assist_before_hover := true
 var _was_gunner := false
 var _main_blade_count := 4
+var _cannon_trigger := false
 var rockets: HeliRockets
+## The pilot's fixed gun (the Gazelle's 20 mm cannon); fitted() is false on the others.
+var cannon: FixedGun
+## Guided missiles (the Gazelle's HOT).
+var missiles: HeliMissiles
+## The gunner's sight camera (SIGHT button); null when the aircraft has none.
+var sight: GunnerSight
+var _was_sight := false
+## The AI pilot keeps at least this far (m, over the ground) from the laser dot while you aim:
+## further from a vehicle, a little less from a spot on the ground.
+const SIGHT_STANDOFF := 600.0
+const SIGHT_STANDOFF_GROUND := 300.0
+
+
+## The pilot took another aircraft at the base (Hangar): `def` and everything built from it
+## (model, flight model, guns, rockets, damage zones) are new; the node stays the same.
+signal aircraft_changed
 
 
 func _ready() -> void:
@@ -84,6 +108,14 @@ func _ready() -> void:
 		def = AircraftDef.by_id(GameSettings.aircraft())
 	if not def.available():
 		def = AircraftDef.by_id(AircraftDef.DEFAULT)
+	_build()
+	fm.reset(spawn)
+	if not anim.channels.is_empty():
+		print("%s animations: " % def.display_name, ", ".join(PackedStringArray(anim.names())))
+
+
+## Everything that comes from `def`.
+func _build() -> void:
 	DOORS = def.doors
 	rotor_cycles_per_second = def.rotor_cycles_per_second
 	damage_definition = def.damage_path
@@ -95,16 +127,31 @@ func _ready() -> void:
 			h.visible = false
 	anim = HeliAnimator.new(model)
 	guns = DoorGuns.new(model, def)
-	rockets = HeliRockets.new()
-	rockets.name = "Rockets"
-	add_child(rockets)
+	if rockets == null:
+		rockets = HeliRockets.new()
+		rockets.name = "Rockets"
+		add_child(rockets)
 	rockets.setup(self, def)
+	cannon = FixedGun.new(model, def)
+	if missiles == null:
+		missiles = HeliMissiles.new()
+		missiles.name = "Missiles"
+		add_child(missiles)
+	missiles.setup(self, def)
+	if def.sight_eye != Vector3.INF and missiles.has_missiles():
+		sight = GunnerSight.new()
+		sight.name = "Sight"
+		add_child(sight)
+		sight.setup(self, def.sight_eye)
+		missiles.target_point = func() -> Vector3:
+			return sight.point if sight.active else Vector3.INF
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	for a in def.doors_open_at_start:
+		# a door with no button (the door-gun Gazelle's rear doors) stays locked open
 		if _door_target.has(a):
 			_door_target[a] = 1.0
-			anim.set_value(a, 1.0)
+		anim.set_value(a, 1.0)
 	_find_effects()
 	for n in def.main_blades + def.tail_blades:
 		var b := model.find_child(n, true, false) as Node3D
@@ -118,14 +165,66 @@ func _ready() -> void:
 	damage.set_extinguishers(def.fire_bottles, def.fire_auto_first, def.fire_bottle_success)
 	fx = DamageFx.new(damage)
 	model.add_child(fx)
-	fm.reset(spawn)
-	if not anim.channels.is_empty():
-		print("%s animations: " % def.display_name, ", ".join(PackedStringArray(anim.names())))
+	fx.attach(model, _main_rotor_nodes())
+	fx.mirror = remote
+	fx.world_parent = get_parent()
+	fx.velocity = func() -> Vector3: return fm.vel
+	fx.ground = func(p: Vector3) -> float: return float(fm.ground_height.call(p))
+
+
+## Swap to another aircraft where this one stands (landed at the base): the old model, guns
+## and damage go, the new one is built in its place, fully repaired, fuelled and armed, with
+## the engines left as they were (the ground crew had it warmed up). Listeners re-read
+## `def`, `guns`, `model` and `damage` on `aircraft_changed`.
+func change_aircraft(new_def: AircraftDef) -> void:
+	var at := fm.pos
+	var heading := rad_to_deg(-fm.basis.get_euler().y)
+	var engine := fm.engine_on
+	var rpm := fm.rpm
+	var bullets := guns.bullets if guns else null
+	set_sight(false)
+	hover.disengage()
+	if sight:
+		sight.free()
+		sight = null
+	_was_sight = false
+	gear_target = 0.0
+	fm.gear_up = false
+	model.free()
+	model = null
+	_door_target.clear()
+	_blades.clear()
+	_blur_mats.clear()
+	_blur_alpha.clear()
+	_blur_node = null
+	_nav_mats.clear()
+	_strobe_mats.clear()
+	_was_crashed = false
+	def = new_def
+	# back to the flight model's own defaults before the new aircraft's numbers go on
+	var fresh := HeliFlightModel.new()
+	for k in fm.CONFIG_KEYS:
+		fm.set(k, fresh.get(k))
+	_build()
+	guns.bullets = bullets
+	cannon.bullets = bullets
+	fm.reset(at, heading)
+	fm.engine_on = engine
+	fm.rpm = rpm
+	if controls:
+		controls.crash_dialog = {}
+		_configure_controls()
+	aircraft_changed.emit()
 
 
 func attach_controls(c: TouchControls) -> void:
 	controls = c
 	controls.action.connect(_on_action)
+	_configure_controls()
+
+
+## The buttons this aircraft has (doors, fire bottles, rockets).
+func _configure_controls() -> void:
 	if model.has_meta("placeholder"):
 		controls.show_message("%s not found: flying a placeholder" % def.model_path, 8.0)
 	controls.rockets_fitted = not def.rocket_muzzles.is_empty()
@@ -133,7 +232,20 @@ func attach_controls(c: TouchControls) -> void:
 		controls.hidden_buttons["fire_ext"] = true
 	else:
 		controls.hidden_buttons.erase("fire_ext")
+	if sight:
+		controls.hidden_buttons.erase("sight")
+	else:
+		controls.hidden_buttons["sight"] = true
+	if def.retractable_gear:
+		controls.hidden_buttons.erase("gear")
+	else:
+		controls.hidden_buttons["gear"] = true
 	controls.rockets_left = rockets.left
+	controls.weapon_buttons.clear()
+	if cannon.fitted():
+		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo, "offset": Vector2(0.0, -2.3)}
+	if missiles.has_missiles():
+		controls.weapon_buttons["missile"] = {"label": missiles.label(), "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
 	# door buttons this aircraft has no door for (the Mi-8 has no cockpit doors, only the Hip a rear one)
 	for b in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
 		if DOORS.has(b):
@@ -152,6 +264,23 @@ func _load_model() -> void:
 		model = _placeholder()
 	model.name = "Model"
 	add_child(model)
+
+
+## The main rotor (blades and the hub they hang from): the tail can break off, the rotor can't.
+func _main_rotor_nodes() -> Array[Node]:
+	var out: Array[Node] = []
+	for n in def.main_blades:
+		var b := model.find_child(n, true, false)
+		if b == null:
+			continue
+		out.append(b)
+		var p := b.get_parent()
+		if p and p != model and p.name.to_lower().contains("rotor") and not p.name.to_lower().contains("tail"):
+			out.append(p)
+	var blur := model.find_child("RotorBlur", true, false)
+	if blur:
+		out.append(blur)
+	return out
 
 
 ## A stand-in so the project runs before the real model is dropped into models/.
@@ -227,6 +356,14 @@ func _on_action(id: String) -> void:
 				_door_target[a] = 1.0 if any_closed else 0.0
 		"lights":
 			lights_on = not lights_on
+		"gear":
+			if not def.retractable_gear:
+				pass
+			elif gear_target < 0.5 and fm.on_ground:
+				controls.show_message("WEIGHT ON WHEELS: gear stays down", 1.5)
+			else:
+				gear_target = 0.0 if gear_target > 0.5 else 1.0
+				controls.show_message("GEAR UP" if gear_target > 0.5 else "GEAR DOWN", 1.5)
 		"hover":
 			if hover.engaged:
 				_hover_off("AUTO HOVER OFF")
@@ -247,14 +384,28 @@ func _on_action(id: String) -> void:
 		"crash_continue":
 			if controls:
 				controls.crash_dialog = {}
-		"view":
-			pass    # the camera listens for this one
+		"view", "replay", "crash_replay":
+			pass    # the camera / the replay listen for these
 		"fire_ext":
 			_fire_ext()
 		"rockets":
 			var why := rockets.fire_pair()
 			if why != "":
 				controls.show_message(why, 1.5)
+		"cannon":
+			if cannon.ammo <= 0:
+				controls.show_message("GUN EMPTY", 1.5)
+		"missile":
+			var why := missiles.fire()
+			if why != "":
+				controls.show_message(why, 1.5)
+			elif sight and sight.active:
+				controls.show_message("MISSILE AWAY: keep the crosshair on the target", 2.0)
+			else:
+				controls.show_message("%s AWAY: keep the cross on the target" % missiles.label(), 2.0)
+		"sight":
+			if sight and controls:
+				set_sight(not controls.sight_mode)
 		_:
 			if DOORS.has(id):
 				var a: String = DOORS[id]
@@ -313,6 +464,13 @@ func _reset() -> void:
 	damage.reset()
 	guns.rearm()
 	rockets.rearm()
+	cannon.rearm()
+	missiles.rearm()
+	gear_target = 0.0
+	if anim.has("Gear_Retract"):
+		anim.set_value("Gear_Retract", 0.0)
+	fm.gear_up = false
+	set_sight(false)
 	fm.engine_on = false
 	fm.rpm = 0.0
 	if controls:
@@ -324,7 +482,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_L: "lights", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -413,6 +571,7 @@ func _read_inputs(dt: float) -> void:
 	fm.collective = controls.collective
 	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
 	fm.cyclic = (controls.cyclic_input() + Vector2(kx, ky)).limit_length(1.0)
+	_sight_pilot()
 	# going to a door gun in a slow hover: the hover hold flies while you shoot
 	if controls.gunner_mode and not _was_gunner and not hover.engaged and hover.engage_problem(fm) == "":
 		_hover_on()
@@ -422,6 +581,13 @@ func _read_inputs(dt: float) -> void:
 			and (controls.rocket_trigger or Input.is_physical_key_pressed(KEY_X)):
 		rockets.fire_pair()
 	controls.rockets_left = rockets.left
+	# fixed gun: hold GUN (or F)
+	_cannon_trigger = cannon.fitted() and not controls.gunner_mode and not fm.crashed \
+			and (bool(controls.weapon_trigger.get("cannon", false)) or Input.is_physical_key_pressed(KEY_F))
+	if controls.weapon_buttons.has("cannon"):
+		controls.weapon_buttons["cannon"]["count"] = cannon.ammo
+	if controls.weapon_buttons.has("missile"):
+		controls.weapon_buttons["missile"]["count"] = missiles.left
 	if hover.engaged:
 		if hover.pilot_override(fm.cyclic, fm.pedals, controls.collective):
 			_hover_off("AUTO HOVER OFF: you have control")
@@ -431,6 +597,64 @@ func _read_inputs(dt: float) -> void:
 				controls.collective = fm.collective    # the lever is back-driven, as in the real one
 			else:
 				_hover_off("AUTO HOVER OFF")
+
+
+## Into or out of the gunner sight. In it the AI pilot flies (a steady hover).
+func set_sight(on: bool) -> void:
+	if sight == null or controls == null:
+		return
+	on = on and not fm.crashed
+	if on == controls.sight_mode:
+		return
+	controls.sight_mode = on
+	if on:
+		if guns and guns.station != "":
+			guns.set_station("")
+		controls.menu_open = false
+		sight.enter()
+		controls.show_message("SIGHT: swipe to aim, ZOOM, hold the crosshair on the target and FIRE", 3.0)
+	else:
+		sight.leave()
+		hover.face_yaw = INF
+		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
+		controls.show_message("PILOT", 1.5)
+
+
+## While you look through the sight the AI pilot hovers, turns the nose to where you look and
+## backs off if the laser dot is too close.
+func _sight_pilot() -> void:
+	if sight == null:
+		return
+	if controls.sight_mode and fm.crashed:
+		set_sight(false)
+	if sight.active and not controls.sight_mode:     # left from elsewhere (GUNNER button)
+		sight.leave()
+		hover.face_yaw = INF
+		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
+	var on := controls.sight_mode
+	controls.lit["sight"] = on
+	if on and not _was_sight and not hover.engaged:
+		var was_assist := fm.assist
+		var why := hover.engage_for_sight(fm)
+		if why == "":
+			_assist_before_hover = was_assist
+			controls.show_message("SIGHT: the pilot holds a hover at %d ft" % int(hover.target_height * HeliFlightModel.FT), 2.5)
+		elif why != "lift off first":
+			controls.show_message("SIGHT: the pilot can't hover (%s)" % why, 2.5)
+	_was_sight = on
+	if not on:
+		return
+	sight.update()
+	if not hover.engaged:
+		return
+	hover.face_yaw = sight.yaw
+	if sight.point != Vector3.INF:
+		var away := Vector3(fm.pos.x - sight.point.x, 0.0, fm.pos.z - sight.point.z)
+		var dist := away.length()
+		var want := SIGHT_STANDOFF if sight.on_vehicle else SIGHT_STANDOFF_GROUND
+		if dist < want - 50.0 and dist > 1.0:
+			var spot := sight.point + away / dist * want
+			hover.target_pos = Vector3(spot.x, hover.target_pos.y, spot.z)
 
 
 func _process(dt: float) -> void:
@@ -465,6 +689,11 @@ func _animate(dt: float) -> void:
 	for a in _door_target:
 		var v := anim.get_value(a)
 		anim.set_value(a, move_toward(v, _door_target[a], dt / door_open_seconds))
+	# landing gear: once any of it has left the down lock the aircraft lands on its belly
+	if def.retractable_gear and anim.has("Gear_Retract"):
+		var gv := move_toward(anim.get_value("Gear_Retract"), gear_target, dt / GEAR_SECONDS)
+		anim.set_value("Gear_Retract", gv)
+		fm.gear_up = gv > 0.02
 
 	# instruments, pilot and copilot
 	var gs := def.gauges
@@ -480,14 +709,17 @@ func _animate(dt: float) -> void:
 
 	anim.apply()
 	if def.gun_needs_door:
-		for side in ["L", "R"]:
-			var a := "CabinDoor_%s_Open" % side
+		for i in 2:
+			var side: String = ["L", "R"][i]
+			var a: String = def.cabin_doors[i] if i < def.cabin_doors.size() else ""
 			if anim.has(a):
 				guns.set_stowed(side, anim.get_value(a) < 0.9)
 	if remote:
 		_remote_guns(dt)
 	else:
 		guns.update(dt, fm.vel)
+		if cannon.fitted():
+			cannon.update(dt, _cannon_trigger, fm.vel)
 
 	# rotor blur fades in as the rotor comes up to speed
 	if _blur_node:
@@ -515,11 +747,14 @@ func _remote_guns(dt: float) -> void:
 		g.yaw = st[0]
 		g.pitch = st[1]
 		g.ammo = g.rounds_per_gun
-		g.update(dt, st[2], fm.vel, null)
+		g.update(dt, st[2], fm.vel, remote_bullets)
 
 
 ## The doors as bits for the network: bit i set = the door for DOOR_BITS[i] is open (or opening).
 const DOOR_BITS := ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]
+## Rides along in the door bits (co-op state, replay): the tail boom has broken off. Older games
+## ignore the bit, so co-op needs no new protocol version.
+const TAIL_OFF_BIT := 128
 
 
 func door_bits() -> int:
@@ -528,6 +763,8 @@ func door_bits() -> int:
 		var a: String = DOORS.get(DOOR_BITS[i], "")
 		if a != "" and _door_target.get(a, 0.0) > 0.5:
 			bits |= 1 << i
+	if damage and (damage.tail_separated or (fx and fx.forced_tail > 0)):
+		bits |= TAIL_OFF_BIT
 	return bits
 
 
@@ -536,6 +773,8 @@ func set_door_bits(bits: int) -> void:
 		var a: String = DOORS.get(DOOR_BITS[i], "")
 		if a != "":
 			_door_target[a] = 1.0 if bits & (1 << i) else 0.0
+	if fx and remote:
+		fx.forced_tail = 1 if bits & TAIL_OFF_BIT else 0
 
 
 ## Main / tail rotor blades shown as broken stubs (a remote aircraft after a rotor strike).
@@ -573,10 +812,12 @@ func _update_hud() -> void:
 		"door_cabin_r": _door_target.get(DOORS.get("door_cabin_r", ""), 0.0) > 0.5,
 		"door_rear": _door_target.get(DOORS.get("door_rear", ""), 0.0) > 0.5,
 		"lights": lights_on,
+		"gear": gear_target < 0.5,
 		"assist": fm.assist,
 		"tilt": controls.tilt_enabled,
 		"hover": hover.engaged,
 	}, true)
+	controls.labels["gear"] = "GEAR UP" if gear_target > 0.5 else "GEAR DOWN"
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
 	var fire := damage.any_fire() and not fm.crashed
 	var has_ext := not damage.bottle_names.is_empty()
@@ -605,11 +846,33 @@ func _update_hud() -> void:
 			"vs_fpm": fm.vertical_speed_fpm(), "hover": hover.engaged}
 	else:
 		controls.landing_aid = {}
+	_update_sights()
 	controls.hud_lines = PackedStringArray([
-		"ROTOR %3d%%   IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   %s" % [
+		"ROTOR %3d%%   IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   WIND %s   %s" % [
 			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),
-			int(fm.vertical_speed_fpm()), int(fm.heading_deg()), status],
+			int(fm.vertical_speed_fpm()), int(fm.heading_deg()), WeatherDef.report(fm.wind), status],
 	])
+
+
+## Gunsight pipper (where the cannon's rounds land now) and the HOT sight, on screen.
+func _update_sights() -> void:
+	controls.gunsight = Vector2.INF
+	controls.missile_sight = Vector2.INF
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or fm.crashed:
+		return
+	if cannon.fitted() and cannon.ammo > 0:
+		var p := cannon.impact_point(fm.vel, fm.ground_height)
+		if p == Vector3.INF:
+			var xf := cannon.muzzle_transform()
+			p = xf.origin - xf.basis.z * 1500.0      # no impact within range: the bore line
+		if not cam.is_position_behind(p):
+			controls.gunsight = cam.unproject_position(p)
+	if missiles.has_missiles() and (missiles.left > 0 or missiles.in_flight() > 0):
+		var s := missiles.sight()
+		var q: Vector3 = s[0] + (s[1] as Vector3) * 2000.0
+		if not cam.is_position_behind(q):
+			controls.missile_sight = cam.unproject_position(q)
 
 
 # --- troop drop (used by Battlefield) -------------------------------------------------------
@@ -617,15 +880,16 @@ func _update_hud() -> void:
 func set_cabin_doors(open: bool) -> void:
 	if remote:
 		cabin_doors_requested.emit(open)
-	for a in ["CabinDoor_L_Open", "CabinDoor_R_Open"]:
-		_door_target[a] = 1.0 if open else 0.0
+	for a in def.cabin_doors:
+		if _door_target.has(a):       # locked-open doors (door-gun Gazelle) stay open
+			_door_target[a] = 1.0 if open else 0.0
 
 
 ## How far both cabin doors are open, 0..1 (the less open of the two).
 func cabin_doors_open() -> float:
 	var v := 1.0
-	for a in ["CabinDoor_L_Open", "CabinDoor_R_Open"]:
-		v = minf(v, anim.get_value(a) if anim.channels.has(a) else float(_door_target[a]))
+	for a in def.cabin_doors:
+		v = minf(v, anim.get_value(a) if anim.channels.has(a) else float(_door_target.get(a, 0.0)))
 	return v
 
 
@@ -655,11 +919,22 @@ func take_round(from: Vector3, dir: Vector3, dmg: float, max_dist: float = INF, 
 		var hits := damage.trace(lf, ld)
 		if hits.is_empty() or float(hits[0][1]) > max_dist:
 			return {"hit": false, "point": Vector3.ZERO, "zones": []}
+		var at := global_transform * (lf + ld * float(hits[0][1]))
 		if dmg > 0.0:
 			remote_round.emit(lf, ld, dmg, round_id, speed)
-		return {"hit": true, "point": global_transform * (lf + ld * float(hits[0][1])), "zones": []}
+			_mark_hit(at, dir, round_id)
+		return {"hit": true, "point": at, "zones": []}
 	var r := damage.apply_round(inv * from, (inv.basis * dir).normalized(), dmg, max_dist, round_id, speed)
 	if r["hit"]:
 		r["point"] = global_transform * (r["point"] as Vector3)
 		hit_taken.emit(r["point"], r["zones"])
+		_mark_hit(r["point"], dir, round_id)
 	return r
+
+
+## The hole a round leaves (DamageFx / DamageMarks), sized by what it was.
+func _mark_hit(point: Vector3, dir: Vector3, round_id: String) -> void:
+	if fx == null:
+		return
+	var term := Ballistics.terminal(round_id)
+	fx.hit(point, dir, float(term["cal"]), String(term["kind"]) == "heat")

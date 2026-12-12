@@ -63,6 +63,7 @@ func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad:
 		# the round came from back along its path (another player's door gun)
 		var back := a - (to - a).normalized() * 150.0 if a.distance_squared_to(to) > 1e-6 else a
 		return battle.bullet_step(a, to, back)
+	remote_bullets.explode = battle.small_blast     # another Gazelle's 20 mm shells (host: the damage)
 	world.add_child(remote_bullets)
 
 	bullets.fired.connect(_on_local_round)
@@ -356,7 +357,7 @@ func _soldier_record(s: SoldierBrain) -> Dictionary:
 		# riders: the seat in their pilot's cabin, in that aircraft's frame (`seat` = its slot)
 		var sq := battle.squad_for(s)
 		var seats := sq.def().seats
-		var seat: Vector3 = seats[int(battle._seat_of[s.id]) % seats.size()]
+		var seat: Vector3 = Vector3(0, 1.0, 0) if seats.is_empty() else seats[int(battle._seat_of[s.id]) % seats.size()]
 		d["pos"] = seat
 		d["facing"] = PI * 0.5 if seat.x < 0 else -PI * 0.5
 		d["seat"] = sq.id

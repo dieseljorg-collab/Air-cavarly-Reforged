@@ -14,7 +14,7 @@ const VERSION := 3
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
 const REJECT := "reject"         # host -> client: [REJECT, reason]
 const PLAYERS := "players"       # host -> all: [PLAYERS, {peer id: {name, aircraft, slot}}]
-const START := "start"           # host -> all: [START]
+const START := "start"           # host -> all: [START, weather id, weather seed]
 const AIRCRAFT := "aircraft"     # client -> host: [AIRCRAFT, id] (changed in the lobby)
 # in the game (CoopWorld)
 const AC := "ac"                 # anyone: [AC, peer id, sender time, bytes] an aircraft's state
@@ -39,7 +39,7 @@ const E_TRACER := 4              # [E_TRACER, from, to, round index] an infantry
 const E_ROUND := 5               # [E_ROUND, from, launch vel, round index] an enemy round fired at an aircraft
 
 const ROLES := ["rifleman", "machine_gunner", "rpg", "sniper", "medic"]
-const KINDS := ["gun_truck", "technical"]
+const KINDS := ["gun_truck", "technical", "matv", "brdm2", "btr70"]   # only ever append
 
 # aircraft flag bits
 const F_ENGINE := 1

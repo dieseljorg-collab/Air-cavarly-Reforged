@@ -1,0 +1,108 @@
+name: Build APK
+
+# Builds the signed debug APK and publishes it on the repo's Releases page,
+# so it can be downloaded straight to the phone.
+# Runs on every push to main, and by hand from the Actions tab
+# ("Run workflow", any branch; builds from other branches are marked pre-release).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: 4.5.1
+  KEEP_RELEASES: 15
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check signing key secret
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Add the repository secret ANDROID_DEBUG_KEYSTORE_BASE64 (Settings > Secrets and variables > Actions) so the APK installs over your current build."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+
+      - name: Cache Godot and Android templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android-templates
+
+      - name: Download Godot and Android export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot
+          curl -sSL -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -oq /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          curl -sSL -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          unzip -oqj /tmp/templates.tpz 'templates/android_*' 'templates/version.txt' -d "$dest"
+          rm /tmp/godot.zip /tmp/templates.tpz
+
+      - name: Work out version
+        id: ver
+        run: |
+          n=${{ github.run_number }}
+          # Phone builds made by hand reached version code 160 (0.14.0); stay above them so a
+          # GitHub build always installs over whatever is on the phone.
+          echo "code=$((1000 + n))" >> "$GITHUB_OUTPUT"
+          echo "name=0.15.$n" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        env:
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+          VERSION_NAME: ${{ steps.ver.outputs.name }}
+        run: |
+          export GODOT=~/godot/godot
+          export ANDROID_SDK="$ANDROID_HOME"
+          export JAVA_SDK="$JAVA_HOME_17_X64"
+          export KEYSTORE="$RUNNER_TEMP/debug.keystore"
+          export OUT="$GITHUB_WORKSPACE/build/AerialAssault-${VERSION_NAME}.apk"
+          tools/ci/build_apk.sh
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.ver.outputs.name }}
+        run: |
+          apk="build/AerialAssault-${VERSION_NAME}.apk"
+          tag="build-${{ github.run_number }}"
+          subject=$(git log -1 --format=%s)
+          notes=$(printf 'Aerial Assault %s (version code %s)\n\nBranch: %s\nCommit: %s %s\n\nOn your phone: tap the .apk below to download, then open it to install over your current version.' \
+            "$VERSION_NAME" "${{ steps.ver.outputs.code }}" "${GITHUB_REF_NAME}" "${GITHUB_SHA::7}" "$subject")
+          extra="--latest"
+          if [ "${GITHUB_REF_NAME}" != "main" ]; then extra="--prerelease --latest=false"; fi
+          gh release create "$tag" "$apk" --target "$GITHUB_SHA" \
+            --title "Aerial Assault ${VERSION_NAME} (${GITHUB_REF_NAME})" --notes "$notes" $extra
+
+      - name: Remove old builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 200 --json tagName --jq '.[].tagName' \
+            | grep '^build-' | sort -t- -k2 -n -r | tail -n +$((KEEP_RELEASES + 1)) \
+            | while read -r t; do gh release delete "$t" --yes --cleanup-tag || true; done

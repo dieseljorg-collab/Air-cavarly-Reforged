@@ -19,6 +19,11 @@ const COLLECTIVE_OVERRIDE := 0.06
 var engaged := false
 var target_pos := Vector3.ZERO       # x, z: the spot held; y unused
 var target_height := 0.0             # m above the ground
+## A world heading (radians, 0 = facing -Z) to turn the nose to, or INF to hold the heading.
+## The gunner sight sets it so the pilot keeps the nose towards where the gunner looks.
+var face_yaw := INF
+## How fast (m/s) it flies back to the spot; the gunner sight raises it to reposition quicker.
+var drift_speed := MAX_DRIFT_SPEED
 var collective_out := 0.0            # what it set last, so a pilot change can be spotted
 var _vel_i := Vector2.ZERO           # integral of the velocity error (wind)
 var _vs_i := 0.0
@@ -48,6 +53,7 @@ func engage(fm: HeliFlightModel) -> String:
 	if why != "":
 		return why
 	engaged = true
+	drift_speed = MAX_DRIFT_SPEED
 	target_pos = fm.pos + Vector3(fm.vel.x, 0.0, fm.vel.z) * 1.5
 	target_height = maxf(_height(fm), MIN_HOLD_HEIGHT)
 	collective_out = fm.collective
@@ -56,8 +62,37 @@ func engage(fm: HeliFlightModel) -> String:
 	return ""
 
 
+## The AI pilot taking over for the gunner sight: like engage(), but it also brakes from cruise
+## speed (it holds the spot it can stop at) and keeps clear of the ground.
+const SIGHT_MAX_SPEED := 70.0
+const SIGHT_MIN_HEIGHT := 15.0
+func engage_for_sight(fm: HeliFlightModel) -> String:
+	if fm.crashed or not fm.engine_on or fm.rpm < 0.9:
+		return "rotor not at flight RPM"
+	if fm.on_ground or _height(fm) < MIN_HEIGHT:
+		return "lift off first"
+	if fm.tail_rotor_lost or fm.tail_rotor_struck:
+		return "no tail rotor"
+	var flat := Vector3(fm.vel.x, 0.0, fm.vel.z)
+	if flat.length() > SIGHT_MAX_SPEED:
+		return "too fast"
+	engaged = true
+	drift_speed = 10.0
+	# hold the spot where it can stop: braking at about half the attitude limit
+	var brake := HeliFlightModel.G * tan(deg_to_rad(fm.max_assist_pitch * 0.5))
+	var stop := flat.length() * flat.length() / (2.0 * maxf(brake, 0.5))
+	target_pos = fm.pos + flat.normalized() * stop if flat.length() > 0.5 else fm.pos
+	target_height = clampf(_height(fm), SIGHT_MIN_HEIGHT, MAX_HEIGHT)
+	collective_out = fm.collective
+	_vel_i = Vector2.ZERO
+	_vs_i = 0.0
+	return ""
+
+
 func disengage() -> void:
 	engaged = false
+	face_yaw = INF
+	drift_speed = MAX_DRIFT_SPEED
 
 
 ## True when the pilot's own inputs should take over: cyclic or pedals moved, or the collective
@@ -78,6 +113,11 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 		return
 	fm.assist = true
 	fm.pedals = 0.0
+	if face_yaw != INF:
+		var f := -fm.basis.z
+		var err := wrapf(face_yaw - atan2(-f.x, -f.z), -PI, PI)
+		if absf(err) > 0.08:
+			fm.pedals = clampf(-err * 1.5, -0.6, 0.6)     # + = nose right = heading down
 
 	# --- height: climb or sink gently to the held height, the collective does the work
 	var h := _height(fm)
@@ -93,7 +133,7 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 
 	# --- position: a gentle velocity toward the spot, the attitude follows the velocity error
 	var off := Vector2(target_pos.x - fm.pos.x, target_pos.z - fm.pos.z)
-	var want_v := (off * 0.35).limit_length(MAX_DRIFT_SPEED)
+	var want_v := (off * 0.35).limit_length(drift_speed)
 	var v := Vector2(fm.vel.x, fm.vel.z)
 	var err := want_v - v
 	_vel_i = (_vel_i + err * dt).limit_length(4.0)

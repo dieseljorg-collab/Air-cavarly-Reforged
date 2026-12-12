@@ -30,7 +30,7 @@ var gust_response := 1.0             # how much this airframe is thrown about by
 ## Top speed in level flight at full forward stick (assist), knots. The forward drag is set from
 ## it, and past it the retreating blade stalls: drag climbs steeply and the ride gets rough.
 var top_speed_kt := 140.0
-var wind := Vector3(3.0, 0.0, -1.5)  # steady wind, m/s (world)
+var wind := Vector3.ZERO             # steady wind, m/s (world); the game's Weather sets it
 
 # Inputs, written by whoever owns the model (touch controls, keyboard, AI).
 var collective := 0.0                # 0 = lever full down, 1 = full up
@@ -59,6 +59,7 @@ var tumbling := false
 var main_rotor_struck := false       # blades hit the ground: no lift, the rotor stops
 var tail_rotor_struck := false
 var gear_collapsed := false          # a crash landing flattened the gear: it sits on its belly
+var gear_up := false                 # retractable gear raised (or on its way): lands on its belly too
 ## Things that happened on contact since the last pop_impacts(): [{text, level (1 caution,
 ## 2 warning), part (gear, fuselage, main_rotor, tail_rotor), speed (m/s), crash (bool: a crash
 ## landing the player is told about)}].
@@ -71,6 +72,8 @@ var rotor_thrust_scale := 1.0        # main rotor lift (damaged blades lift less
 var rotor_brake := 0.0               # extra rotor RPM loss per second (seized transmission)
 var yaw_authority := 1.0             # tail rotor effectiveness, scales the pedals
 var tail_rotor_lost := false         # nothing opposes the main rotor torque: the nose swings right
+var tail_off := false                # the whole tail boom is gone: no fin either, and the nose drops
+var tail_off_pitch := 0.45           # rad/s of nose-down the lost tail weight asks for
 var torque_yaw_rate := 2.2           # rad/s of yaw at full power with the tail rotor gone
 var control_authority := 1.0         # pitch and roll response (wounded pilot, hydraulics)
 var control_noise := 0.0             # uncommanded shaking of the attitude, 0..1
@@ -79,6 +82,7 @@ var _thrust_frac := 0.0              # lagged collective actually acting on the 
 var _last_collective := 0.0
 var _torque_yaw := 0.0
 var _gust_t := 0.0
+var _last_wind := Vector3.ZERO
 var _heading_hold := INF
 var _blade_stall := 0.0              # 0..1, past the top speed: read by the attitude shake
 var _air_time := 0.0
@@ -143,6 +147,7 @@ func clear_damage() -> void:
 	rotor_brake = 0.0
 	yaw_authority = 1.0
 	tail_rotor_lost = false
+	tail_off = false
 	control_authority = 1.0
 	control_noise = 0.0
 
@@ -191,12 +196,13 @@ func step(dt: float) -> void:
 		authority = 0.0
 	# ground effect: up to +15 % within one rotor diameter of the ground
 	var ge := 0.15 * clampf(1.0 - height / rotor_diameter, 0.0, 1.0)
-	# translational lift: up to +12 % between about 10 and 25 kt
-	var etl := 0.12 * smoothstep(5.0, 13.0, Vector2(vel.x, vel.z).length())
+	# translational lift: up to +12 % between about 10 and 25 kt of airspeed (so a hover into
+	# a strong wind gets it too)
+	var air := vel - _wind_at(dt)
+	var etl := 0.12 * smoothstep(5.0, 13.0, Vector2(air.x, air.z).length())
 	thrust *= 1.0 + ge + etl
 	# vortex ring state: sinking into your own downwash with power on and little forward speed
 	# (over about 800 ft/min down, under about 15 kt) the rotor loses lift and shudders
-	var air := vel - _wind_at(dt)
 	var sink := -air.y
 	var horiz := Vector2(air.x, air.z).length()
 	var vrs := smoothstep(3.5, 7.0, sink) * (1.0 - smoothstep(5.0, 9.0, horiz)) * smoothstep(0.25, 0.4, _thrust_frac)
@@ -279,7 +285,7 @@ func step(dt: float) -> void:
 	if not on_ground and turbulence > 0.0:
 		var tg := _gust_t
 		var rock := Vector3(sin(tg * 1.9 + 0.5) + 0.5 * sin(tg * 4.3), 0.4 * sin(tg * 1.3 + 2.0), sin(tg * 2.3 + 1.5) + 0.5 * sin(tg * 5.1))
-		target += rock * 0.03 * turbulence * gust_response * gust_response
+		target += rock * 0.03 * minf(turbulence, 1.8) * gust_response * gust_response
 	if _blade_stall > 0.0:
 		var t3 := _t * 11.0
 		target += Vector3(0.6 + 0.4 * sin(t3 * 1.1), 0.0, sin(t3 * 1.9)) * _blade_stall * 0.35
@@ -290,7 +296,11 @@ func step(dt: float) -> void:
 	# off (autorotation) and in fast forward flight, where the tail fin keeps it straight
 	if tail_rotor_lost or tail_rotor_struck:
 		var torque := collective * rpm * minf(power * 2.0, 1.0)
-		target.y -= torque_yaw_rate * torque * (1.0 - 0.85 * smoothstep(15.0, 45.0, fwd_speed))
+		var fin := 0.0 if tail_off else 0.85 * smoothstep(15.0, 45.0, fwd_speed)
+		target.y -= torque_yaw_rate * torque * (1.0 - fin)
+	if tail_off and not on_ground:
+		# the centre of gravity jumps forward: the nose goes down and the cyclic can't hold it
+		target.x -= tail_off_pitch
 	if control_noise > 0.0:
 		_noise_t += dt
 		var t := _noise_t
@@ -329,7 +339,7 @@ func step(dt: float) -> void:
 		return
 	# sitting on the wheels
 	gh = ground_height.call(pos)
-	var rest := gh - (0.35 if gear_collapsed else 0.0)
+	var rest := gh - (0.35 if _on_belly() else 0.0)
 	if pos.y <= rest:
 		pos.y = rest
 		vel.y = maxf(vel.y, 0.0)
@@ -359,13 +369,24 @@ func step(dt: float) -> void:
 			_start_tumbling("")
 
 
-## Steady wind plus gusts that grow with height above the ground (turbulence 0 = still air).
+## Steady wind plus gusts (turbulence 0 = still air). Both grow with height: near the ground
+## the wind is slowed by friction (about half at the wheels, full from 60 m up), and the gusts
+## fade more, so a landing is steadier than flight at height.
 func _wind_at(dt: float) -> Vector3:
 	_gust_t += dt
 	var t := _gust_t
-	var h := clampf((pos.y - float(ground_height.call(pos))) / 60.0, 0.2, 1.0)
+	var h := clampf((pos.y - float(ground_height.call(pos))) / 60.0, 0.0, 1.0)
 	var gust := Vector3(sin(t * 0.37) + 0.5 * sin(t * 1.13 + 2.0), 0.35 * sin(t * 0.71 + 1.0), sin(t * 0.29 + 4.0) + 0.5 * sin(t * 0.97))
-	return (wind + gust * 1.6 * gust_response) * turbulence * h
+	# stronger winds gust harder (about a third of the wind speed in a storm)
+	var gust_size := 1.6 + 0.12 * Vector2(wind.x, wind.z).length()
+	_last_wind = wind * (0.5 + 0.5 * h) + gust * gust_size * gust_response * turbulence * (0.2 + 0.8 * h)
+	return _last_wind
+
+
+## The wind (with gusts) acting on the aircraft at the last step, m/s world: for the HUD and
+## the dust, which drift with it.
+func wind_now() -> Vector3:
+	return _last_wind
 
 
 func _ground_normal() -> Vector3:
@@ -398,14 +419,20 @@ func _rotate(dt: float) -> void:
 # --- airframe on the ground: contact points, rotor strikes ---------------------------------
 func _contact_point(i: int) -> Vector3:
 	var p: Vector3 = CONTACTS[i][0]
-	if gear_collapsed and i < GEAR_COUNT:
+	if _on_belly() and i < GEAR_COUNT:
 		p.y += 0.35
 	return p
+
+
+func _on_belly() -> bool:
+	return gear_collapsed or gear_up
 
 
 ## The first contact point from `first` on that is below the ground, or -1.
 func _first_contact(first: int) -> int:
 	for i in range(first, CONTACTS.size()):
+		if tail_off and CONTACTS[i][1] == "tail":
+			continue
 		var w := pos + basis * _contact_point(i)
 		if w.y < float(ground_height.call(w)):
 			return i
@@ -462,6 +489,8 @@ func _rigid_step(dt: float) -> void:
 		var force := Vector3.ZERO
 		var torque := Vector3.ZERO           # body frame
 		for i in CONTACTS.size():
+			if tail_off and CONTACTS[i][1] == "tail":
+				continue                     # broken off
 			var r := _contact_point(i)
 			var w := pos + basis * r
 			var gh: float = ground_height.call(w)
@@ -480,7 +509,7 @@ func _rigid_step(dt: float) -> void:
 			var fn := maxf(CONTACT_K * minf(depth, 0.6) - CONTACT_C * vn, 0.0)
 			var vt := vp - n * vn
 			var ft := Vector3.ZERO
-			var mu := CONTACT_MU * (0.6 if kind == "gear" and not gear_collapsed else 1.0)
+			var mu := CONTACT_MU * (0.6 if kind == "gear" and not _on_belly() else 1.0)
 			if vt.length() > 0.001:
 				ft = -vt.normalized() * minf(mu * fn, vt.length() * 40000.0)
 			var f := n * fn + ft
@@ -540,7 +569,7 @@ func _rotor_strikes() -> void:
 				ang_vel += Vector3(0.0, 1.8 * rpm, 0.0) + basis.inverse() * (basis * tip).normalized().cross(Vector3.UP) * 1.2 * rpm
 				_start_tumbling("main_rotor")
 				break
-	if not tail_rotor_struck:
+	if not tail_rotor_struck and not tail_off:
 		for k in 8:
 			var a := TAU * k / 8.0
 			var rim := TAIL_ROTOR_CENTER + Vector3(0.0, cos(a), sin(a)) * TAIL_ROTOR_RADIUS
@@ -560,8 +589,9 @@ func _normal_at(p: Vector3) -> Vector3:
 
 
 # --- readouts for the instruments and HUD ------------------------------------------------
+## Speed through the air (the wind counts), knots.
 func airspeed_kt() -> float:
-	return vel.length() * KT
+	return (vel - _last_wind).length() * KT
 
 func altitude_ft() -> float:
 	return pos.y * FT
@@ -589,6 +619,13 @@ func stabilator_deg() -> float:
 
 
 ## Take an aircraft's numbers (AircraftDef.flight): mass, rates, rotors, ground contacts.
+## Everything an aircraft's flight dict can set (configure), rotor and contact geometry included.
+const CONFIG_KEYS := ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
+		"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "inertia",
+		"top_speed_kt", "max_assist_pitch", "max_assist_bank", "max_ang_accel", "flapback",
+		"gust_response", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "CONTACTS", "GEAR_COUNT"]
+
+
 func configure(d: Dictionary) -> void:
 	for k in ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
 			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "inertia",

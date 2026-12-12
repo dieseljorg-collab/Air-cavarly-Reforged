@@ -14,6 +14,7 @@ const MAIN_ITEMS := [
 	["free", "FREE FLIGHT", false],
 	["coop", "CO-OP", false],
 	["aircraft", "HELICOPTER", false],
+	["weather", "WEATHER", false],
 	["tilt", "TILT SETUP", false],
 	["settings", "SETTINGS", false],
 	["credits", "CREDITS", false],
@@ -33,7 +34,7 @@ static var start_at_menu := false
 ## Set with start_at_menu to open CO-OP straight away (back from a co-op game).
 static var open_coop := false
 
-var screen := "title"          # title, main, settings, credits, tilt, coop
+var screen := "title"          # title, main, settings, credits, tilt, coop, aircraft
 var backdrop: TitleBackdrop
 var setup: TouchControls
 var _logo: Texture2D
@@ -41,8 +42,10 @@ var _t := 0.0
 var _anim := 0.0               # 0 title layout .. 1 menu layout
 var _loading := false
 var _haptics := true
+var _phone_status := ""
 var _bar_rects := {}           # volume id -> Rect2 of its bar
 var coop: CoopMenu
+var picker: AircraftPicker
 
 
 func _ready() -> void:
@@ -68,6 +71,14 @@ func _ready() -> void:
 	coop.visible = false
 	coop.closed.connect(func() -> void: screen = "main")
 	add_child(coop)
+	picker = AircraftPicker.new()
+	picker.visible = false
+	picker.pressed.connect(func(id: String) -> void:
+		if id.begins_with("pick:"):
+			GameSettings.set_aircraft(id.substr(5))
+		picker.visible = false
+		screen = "main")
+	add_child(picker)
 	if open_coop or NetSession.session().active:
 		open_coop = false
 		screen = "coop"
@@ -84,8 +95,8 @@ func _process(dt: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if screen == "tilt" or screen == "coop":
-		return    # the tilt setup / co-op panel has the screen
+	if screen == "tilt" or screen == "coop" or screen == "aircraft":
+		return    # the tilt setup / co-op / helicopter panel has the screen
 	var t := event as InputEventScreenTouch
 	if screen == "settings" and t and t.pressed:
 		for id in _bar_rects:
@@ -107,6 +118,7 @@ func go_back() -> void:
 	match screen:
 		"tilt": setup.open_calibration(false)
 		"coop": coop.go_back()
+		"aircraft": picker.visible = false; screen = "main"
 		"settings", "credits": _close_settings(); screen = "main"
 		"main": screen = "title"
 		"title": get_tree().quit()
@@ -158,6 +170,8 @@ func _layout() -> void:
 					label = "LOADING..."
 				elif it[0] == "aircraft":
 					label = AircraftDef.display_name_of(GameSettings.aircraft())
+				elif it[0] == "weather":
+					label = "WEATHER: " + WeatherDef.display_name(GameSettings.weather())
 				buttons.append([it[0], label,
 					Rect2(col.position.x, top + i * (h + gap), col.size.x, h), it[2]])
 		"settings":
@@ -196,6 +210,8 @@ func _layout_settings() -> void:
 	var vr := _settings_row(5)
 	buttons.append(["haptics", "ON" if _haptics else "OFF",
 		Rect2(vr.position.x + vr.size.x * 0.36, vr.position.y + (vr.size.y - bh) * 0.5, 160.0, bh), _haptics])
+	buttons.append(["haptics_test", "TEST",
+		Rect2(vr.position.x + vr.size.x * 0.36 + 176.0, vr.position.y + (vr.size.y - bh) * 0.5, 140.0, bh), false])
 	var br := _settings_row(6)
 	buttons.append(["back", "BACK", Rect2(br.end.x - 240.0, br.position.y + (br.size.y - 64.0) * 0.5, 240.0, 64.0), true])
 
@@ -225,6 +241,7 @@ func _on_pressed(id: String) -> void:
 		"settings":
 			GameSettings.ensure_loaded()
 			_haptics = GameSettings.haptics_enabled()
+			_phone_status = Haptics.phone_status()
 			screen = "settings"
 		"credits":
 			screen = "credits"
@@ -232,7 +249,10 @@ func _on_pressed(id: String) -> void:
 			screen = "coop"
 			coop.open()
 		"aircraft":
-			_next_aircraft()
+			screen = "aircraft"
+			picker.open()
+		"weather":
+			GameSettings.set_weather(WeatherDef.next(GameSettings.weather()))
 		"back":
 			_close_settings()
 			screen = "main"
@@ -240,6 +260,15 @@ func _on_pressed(id: String) -> void:
 			_haptics = not _haptics
 			GameSettings.set_haptics(_haptics)
 			setup.haptics_enabled = _haptics
+			if _haptics:
+				Haptics.buzz(250, 1.0)
+		"haptics_test":
+			Haptics.buzz(400, 1.0)
+			_phone_status = Haptics.phone_status()
+			if _phone_status == "" and OS.has_feature("android"):
+				# say which way it went, so a still phone can be reported precisely
+				_phone_status = "test sent as media vibration" if Haptics.route == "media" \
+					else "test sent the old way (Godot vibrate)"
 		_:
 			if id.begins_with("down_") or id.begins_with("up_"):
 				var vid := id.get_slice("_", 1)
@@ -260,7 +289,7 @@ func _paint() -> void:
 	if k < 1.0:
 		_gradient(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(shade, 0.0), Color(shade, 0.6 * (1.0 - k)), false)
 
-	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and _logo:
+	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and _logo:
 		draw_texture_rect(_logo, _logo_rect(), false)
 
 	match screen:
@@ -308,8 +337,10 @@ func _paint_settings() -> void:
 			DIM if lin <= 0.001 else INK)
 	var vr := _settings_row(5)
 	text(Vector2(vr.position.x, vr.get_center().y + 9.0), "VIBRATION", 26)
-	text(Vector2(vr.position.x + vr.size.x * 0.36 + 180.0, vr.get_center().y + 8.0),
-		"touchdowns, gunfire and hits", 21, DIM)
+	text(Vector2(vr.position.x + vr.size.x * 0.36 + 336.0, vr.get_center().y + 8.0), "landings, guns, hits", 21, DIM)
+	if _phone_status != "":    # why the phone may stay silent, under the switch, clear of BACK
+		var br := _settings_row(6)
+		text(Vector2(vr.position.x, br.position.y + 22.0), _phone_status.to_upper(), 21, AMBER)
 
 
 func _paint_credits() -> void:
@@ -320,13 +351,3 @@ func _paint_credits() -> void:
 		text(Vector2(p.position.x + 28.0, y + 20.0), c[0], 19, AMBER)
 		y = paragraph(Vector2(p.position.x + 28.0, y + 46.0), c[1], w, 21) + 2.0
 
-
-## Cycle to the next helicopter whose model is in the game.
-func _next_aircraft() -> void:
-	var order: Array = AircraftDef.ORDER
-	var i := order.find(GameSettings.aircraft())
-	for step in range(1, order.size() + 1):
-		var id: String = order[(i + step) % order.size()]
-		if AircraftDef.by_id(id).available():
-			GameSettings.set_aircraft(id)
-			break

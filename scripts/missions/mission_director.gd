@@ -45,6 +45,14 @@ static func configure_battle(b: Battlefield) -> void:
 	b.friendly_groups = m.get("friendly_groups", []).duplicate(true)
 
 
+## Set by the world: REPLAY on the pause menu and the debrief.
+var replay: ReplayDirector
+
+
+func _replaying() -> bool:
+	return replay != null and replay.playing
+
+
 func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui_layer: CanvasLayer) -> void:
 	heli = h
 	battle = b
@@ -133,21 +141,29 @@ func _show_debrief() -> void:
 	_debrief = DebriefScreen.new()
 	_debrief.mission = mission
 	_debrief.data = logic.debrief(self)
+	_debrief.can_replay = replay != null and replay.available()
 	_panel.get_parent().add_child(_debrief)
+	_debrief.replay.connect(func() -> void:
+		if replay:
+			replay.start())
 	_debrief.retry.connect(_retry)
 	_debrief.to_menu.connect(_to_menu)
 	get_tree().paused = true
 
 
 func _open_pause() -> void:
-	if _debrief or get_tree().paused:
+	if _debrief or get_tree().paused or _replaying():
 		return
 	if NetSession.session().active:
 		_open_coop_menu()
 		return
 	var p := PauseMenu.new()
 	p.in_mission = logic != null and logic.result == MissionLogic.Result.RUNNING
+	p.can_replay = replay != null and replay.available()
 	_panel.get_parent().add_child(p)
+	p.replay.connect(func() -> void:
+		if replay:
+			replay.start())
 	get_tree().paused = true
 	p.resume.connect(func() -> void:
 		get_tree().paused = false
@@ -193,7 +209,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 ## Android's back button / gesture pauses the game (the app no longer quits on back).
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not get_tree().paused:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not get_tree().paused and not _replaying():
 		if NetSession.session().active and _panel.get_parent().has_node("CoopPause"):
 			_panel.get_parent().get_node("CoopPause").queue_free()
 		else:
@@ -247,6 +263,13 @@ func enemies_left(site: String) -> int:
 		if battle.site_name(i) == site:
 			return battle._enemies_left(i)
 	return 0
+
+
+func flag_progress(site: String) -> float:
+	for i in battle.site_count():
+		if battle.site_name(i) == site:
+			return battle.flag_progress(i)
+	return 1.0
 
 
 func enemies_killed() -> int:

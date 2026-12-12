@@ -30,11 +30,17 @@ const ROUNDS := {
 	"127x108": {"velocity": 840.0, "k": 0.00052, "tracer": 1500.0, "colour": Color(0.45, 1.0, 0.35)},
 	# 12.7x99 M33 / M17 tracer (M2 on the gun trucks): 887 m/s, ~560 m/s at 1000 m
 	"127x99": {"velocity": 887.0, "k": 0.00046, "tracer": 1600.0, "colour": Color(1.0, 0.38, 0.15)},
+	# 14.5x114 B-32 / BZT (KPVT in the BRDM-2 / BTR-70 turret): ~990 m/s, ~790 m/s at 500 m
+	"145x114": {"velocity": 990.0, "k": 0.00045, "tracer": 2000.0, "colour": Color(0.45, 1.0, 0.35)},
 	# PG-7V (RPG-7): 115 m/s off the launcher, sustainer to ~295 m/s, self-destructs at ~920 m
 	"pg7v": {"velocity": 115.0, "k": 0.0006, "tracer": 920.0, "colour": Color(1.0, 0.7, 0.3),
 		"burn": 0.45, "thrust": 420.0, "life": 4.3},
 	# M136 AT4: 285 m/s, no sustainer
 	"at4": {"velocity": 285.0, "k": 0.0008, "tracer": 600.0, "colour": Color(1.0, 0.7, 0.3), "life": 3.0},
+	# 20x102 HEI (GIAT M621 on the Gazelle): ~1005 m/s, ~690 m/s at 1000 m. he/he_damage: the
+	# shell bursts where it strikes (fragment radius m, damage at the centre)
+	"20x102": {"velocity": 1005.0, "k": 0.00038, "tracer": 2000.0, "colour": Color(1.0, 0.38, 0.15),
+		"he": 3.0, "he_damage": 90.0},
 }
 
 ## What a round does when it strikes (armour and hit damage): cal = calibre (mm), pen = steel
@@ -44,7 +50,8 @@ const ROUNDS := {
 ## through whatever its speed, and it bursts: blast = radius (m) of the burst on the airframe).
 ## Figures are rounded published values for the ammunition the game's guns fire:
 ## 7.62x39 M43 (mild steel core) ~7 mm, 7.62x54R LPS ~10 mm, 7.62x51 M80 ~6 mm, 5.56 M855 ~7 mm,
-## 12.7x108 B-32 API ~25 mm (~20 mm at 500 m), 12.7x99 M33 ~18 mm, PG-7V ~260 mm, AT4 ~400 mm.
+## 12.7x108 B-32 API ~25 mm (~20 mm at 500 m), 12.7x99 M33 ~18 mm, 14.5x114 B-32 ~38 mm
+## (~32 mm at 500 m), PG-7V ~260 mm, AT4 ~400 mm.
 const TERMINAL := {
 	"762x51": {"cal": 7.62, "pen": 6.0, "kind": "ball"},
 	"556x45": {"cal": 5.56, "pen": 7.0, "kind": "ball"},
@@ -52,12 +59,14 @@ const TERMINAL := {
 	"762x54r": {"cal": 7.62, "pen": 10.0, "kind": "ap"},
 	"127x108": {"cal": 12.7, "pen": 25.0, "kind": "api"},
 	"127x99": {"cal": 12.7, "pen": 18.0, "kind": "ball"},
+	"145x114": {"cal": 14.5, "pen": 38.0, "kind": "api"},
 	"pg7v": {"cal": 85.0, "pen": 260.0, "kind": "heat", "blast": 3.0},
 	"at4": {"cal": 84.0, "pen": 400.0, "kind": "heat", "blast": 2.5},
+	"20x102": {"cal": 20.0, "pen": 15.0, "kind": "api"},
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102"]
 
 
 static func round_data(id: String) -> Dictionary:

@@ -30,15 +30,7 @@ var _cockpit_hidden: Array[Node3D] = []
 func setup(h: Helicopter, c: TouchControls) -> void:
 	target = h
 	controls = c
-	if h.def:
-		cockpit_eye = h.def.cockpit_eye
-		distance = h.def.chase_distance
-		height = h.def.chase_height
-		chase_focus = h.def.chase_focus
-		for n in h.def.cockpit_hide:
-			var node := h.model.find_child(n, true, false) as Node3D if h.model else null
-			if node:
-				_cockpit_hidden.append(node)
+	apply_aircraft()
 	controls.action.connect(func(id: String) -> void:
 		if id == "view":
 			cycle_view())
@@ -49,7 +41,25 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 	current = true
 
 
+## Where the cockpit eye and the chase camera sit for the target's aircraft (again after a swap).
+func apply_aircraft() -> void:
+	_cockpit_hidden.clear()
+	var h: Helicopter = target
+	if h.def:
+		cockpit_eye = h.def.cockpit_eye
+		distance = h.def.chase_distance
+		height = h.def.chase_height
+		chase_focus = h.def.chase_focus
+		for n in h.def.cockpit_hide:
+			var node := h.model.find_child(n, true, false) as Node3D if h.model else null
+			if node:
+				_cockpit_hidden.append(node)
+
+
 func cycle_view() -> void:
+	if controls.sight_mode:
+		target.set_sight(false)        # CAMERA in the sight: back to the pilot
+		return
 	if target.guns and target.guns.station != "" and gun_controls:
 		gun_controls.to_pilot()        # back to the pilot's seat in the view you had
 		return
@@ -83,6 +93,31 @@ func _place_flyby(t: Transform3D) -> void:
 	_flyby_spot.y = maxf(t.origin.y * 0.3, g) + 2.0
 
 
+var _sight_env: Environment
+
+## The sight camera cuts through the haze: the world's sky and light (weather included), with
+## a tenth of the fog (a dust storm still hides things) and a little more contrast.
+func _sight_environment() -> void:
+	var w := get_world_3d()
+	var src: Environment = w.environment if w else null
+	if src == null:
+		return
+	if _sight_env == null:
+		_sight_env = src.duplicate() as Environment
+	_sight_env.sky = src.sky
+	_sight_env.fog_enabled = src.fog_enabled
+	_sight_env.fog_light_color = src.fog_light_color
+	_sight_env.fog_density = src.fog_density * 0.1
+	_sight_env.fog_height = src.fog_height
+	_sight_env.fog_height_density = src.fog_height_density * 0.1
+	_sight_env.fog_aerial_perspective = 0.0
+	_sight_env.ambient_light_energy = src.ambient_light_energy
+	_sight_env.adjustment_enabled = true
+	_sight_env.adjustment_contrast = 1.15
+	_sight_env.adjustment_saturation = 1.1
+	environment = _sight_env
+
+
 func _heading_angle() -> float:
 	var f := -target.global_transform.basis.z
 	return atan2(-f.x, -f.z)
@@ -95,6 +130,17 @@ func _process(dt: float) -> void:
 	var at_gun := target.guns != null and target.guns.station != ""
 	for n in _cockpit_hidden:
 		n.visible = at_gun or mode != Mode.COCKPIT
+	if controls and controls.sight_mode and target.sight and target.sight.active:
+		# the gunner sight: swipes turn it, the view is its camera
+		target.sight.aim(d)
+		global_transform = target.sight.eye_transform()
+		fov = target.sight.fov()
+		near = 0.6
+		for n in _cockpit_hidden:
+			n.visible = true
+		_sight_environment()
+		return
+	environment = null
 	if at_gun:
 		# at a door gun: swipes aim the gun and the view looks down its barrels
 		target.guns.aim(d)

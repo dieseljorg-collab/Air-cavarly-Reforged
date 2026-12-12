@@ -28,7 +28,11 @@ func _pause_rect() -> Rect2:
 	# left of the CAMERA / GUNNER / MENU row (see TouchControls._buttons)
 	var h := clampf(size.y * 0.075, 40.0, 60.0)
 	var w := clampf(size.x * 0.085, 104.0, 150.0)
-	var n := 3 if director == null or director.controls == null or not director.controls.hidden_buttons.has("gunner") else 2
+	var n := TouchControls.TOP_BUTTONS.size()
+	if director != null and director.controls != null:
+		for b in TouchControls.TOP_BUTTONS:
+			if director.controls.hidden_buttons.has(b[0]):
+				n -= 1
 	var x := size.x - 8.0 - n * (w + 8.0) - h
 	return Rect2(x, 12.0, h, h)
 

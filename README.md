@@ -26,13 +26,14 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | Cyclic stick | Only appears (bottom right) when TILT is off or the phone has no motion sensor |
 | CAMERA (top right) | Cycle chase, cockpit and flyby views. At a door gun it takes you back to the pilot. |
 | GUNNER (top right) | Cycle pilot, left door gun, right door gun. At a gun you see through the gunner's eyes; there is no crosshair. The aircraft holds a level hover and its heading while you shoot. |
+| SIGHT (top right, Gazelle) | Look through the gunner's roof camera: a steady, zoomable view (ZOOM 1x / 3x / 8x) with a crosshair and a laser dot where it points, the range to it, and a box when it is on a vehicle (the view then follows that vehicle). FIRE launches a missile that flies to the laser dot and follows it if you move the crosshair. An AI pilot flies meanwhile: it stops, holds a hover at least 50 ft up, turns the nose to where you look and backs off to about 600 m from a vehicle you aim at. SIGHT again or CAMERA goes back to the pilot. |
 | AIM stick (at a gun) | Round stick bottom right: turns the gun. Swiping on the screen aims too. |
 | MENU (top right) | Open or close the helicopter functions panel on the right: |
 | &nbsp;&nbsp;ENGINE | Start or stop the engines. The rotors spool up over about 9 s; you can't lift off before. |
 | &nbsp;&nbsp;LIGHTS | Nav lights and the flashing anti-collision light |
 | &nbsp;&nbsp;COCKPIT L / R, CABIN L / R | Open or close each door |
 | &nbsp;&nbsp;ALL DOORS | Open all, or close all if they're all open |
-| &nbsp;&nbsp;DROP TROOPS / FAST ROPE / PICK UP | Landed with fit troops aboard: opens the cabin doors and the squad gets out. In a steady 2-25 m hover it reads FAST ROPE and they slide down two ropes. Otherwise it reads PICK UP: land anywhere within 400 m of the squad, during or after the fight, and everyone still standing runs back and boards, carrying the wounded. |
+| &nbsp;&nbsp;DROP TROOPS / FAST ROPE / PICK UP | Landed with fit troops aboard: opens the cabin doors and the squad gets out. In a steady 2-25 m hover it reads FAST ROPE and they slide down two ropes. Otherwise it reads PICK UP: land anywhere within 400 m of the squad, during or after the fight, and everyone still standing runs back and boards, carrying the wounded; with more wounded than hands, they go back for the rest. |
 | &nbsp;&nbsp;AUTO HOVER | Hover hold, like the UH-60M's flight control computer: holds the height above the ground, the spot and the heading. Engage it below about 15 kt and 490 ft; it stops any drift and comes back to where it would have stopped. Moving the cyclic, the pedals or the collective hands control back (the collective lever moves by itself while it flies, as in the real one). Switching to a door gun in a slow hover turns it on for you. |
 | &nbsp;&nbsp;ASSIST | On: the stick sets an attitude and letting go levels the aircraft. Off: real rate control. |
 | &nbsp;&nbsp;TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
@@ -43,7 +44,7 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | FIRE (at a gun) | Hold to fire. The barrels spin up for about 0.35 s first; 3000 rounds per gun, refilled by RESET. |
 
 On a computer: W/S collective, A/D pedals, arrow keys cyclic, E engine, 1-4 doors, 5 all doors,
-L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset, Q gun station, F (hold) fire, mouse drag aims, B drop.
+L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset, Q gun station, F (hold) fire, mouse drag aims, B drop, K gunner sight (F fire, Z zoom).
 
 ## Flight physics
 
@@ -92,6 +93,7 @@ If a lever, needle or ball turns the wrong way, flip its sign on the BlackHawk n
 - `scripts/auto_hover.gd`: AUTO HOVER, engine-free like the flight model.
 - `scripts/haptics.gd`: phone vibration.
 - `scripts/gun_controls.gd`: the FIRE button, the ammo count and the GUNNER station cycle.
+- `scripts/aircraft/gunner_sight.gd`, `scripts/gunners/sight_controls.gd`: the gunner sight camera (any aircraft with `sight_eye` set and missiles fitted), its crosshair, FIRE and ZOOM.
 
 ## Door gunner module
 
@@ -127,16 +129,33 @@ godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
 godot --headless --path . --script res://tests/gun_test.gd
 godot --headless --path . --script res://tests/damage_test.gd
+godot --headless --path . --script res://tests/damage_visuals_test.gd
 godot --headless --path . --script res://tests/ballistics_test.gd
 godot --headless --path . --script res://tests/terrain_test.gd
 godot --headless --path . --script res://tests/hover_test.gd
 godot --headless --path . --script res://tests/aids_test.gd
 godot --headless --path . --script res://tests/crash_test.gd
 godot --headless --path . --script res://tests/audio_test.gd
+godot --headless --path . --script res://tests/squad_test.gd
+godot --headless --path . --script res://tests/pickup_test.gd
+godot --headless --path . --script res://tests/fastrope_test.gd
+godot --headless --path . --script res://tests/vehicle_test.gd
+godot --headless --path . --script res://tests/mission_test.gd
 godot --headless --path . --script res://tests/menu_test.gd
 godot --headless --path . --script res://tests/net_proto_test.gd
+godot --headless --path . --script res://tests/replay_test.gd
 tools/coop_test.sh        # two games (host + client) over the network on this machine
 ```
+
+## Replay
+
+The game keeps the last minute of your flight. MENU > REPLAY (also on the crash message, the
+pause menu and the mission debrief) plays it back from outside: drag the time bar, BACK 10 S,
+PAUSE, slow motion (1/2, 1/4) and six cameras (AUTO cuts between chase, flyby, orbit and tower;
+or pick CHASE, ORBIT, FLYBY, TOWER, COCKPIT). Drag the picture to look around. Solo, the game
+waits while you watch; in co-op it goes on, so REPLAY is only offered on the ground or after a
+crash. Only your aircraft is recorded (with its guns, rockets, hits, smoke and fire); soldiers and
+vehicles show where they are now. Code: scripts/replay/.
 
 ## Co-op
 
@@ -231,7 +250,8 @@ of it. They get out when they arrive or as soon as they make contact; the gunner
 covering fire, and the trucks wait there for the next move. So: drop the squad at the FOB, and they drive
 themselves to Qalat. Enemy villages have a technical (a pickup with a machine gun in the bed) crewed by two
 of the garrison. When the squad attacks another enemy position within 1.3 km, it drives over as a
-reaction force. Vehicles take hits from the door guns and rifles (the trucks are armoured, the technicals
+reaction force. The truck gunners reach out about 280 m; a technical's gun only about 150 m, a little
+further than a machine gunner on foot, so it can't pick the squad off from beyond their sight. Vehicles take hits from the door guns and rifles (the trucks are armoured, the technicals
 are not) and from RPG blasts; a destroyed one becomes a wreck that blocks sight, and the people inside may
 be killed or wounded.
 

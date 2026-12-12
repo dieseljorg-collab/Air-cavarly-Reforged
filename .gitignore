@@ -7,3 +7,4 @@ export_credentials.cfg
 .DS_Store
 build/
 _preview.png
+__pycache__/

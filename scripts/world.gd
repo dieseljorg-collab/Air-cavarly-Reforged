@@ -1,39 +1,55 @@
 extends Node3D
-## The area of operations: a 6 km valley map with hills, a river, roads, forests, villages and
-## the forward operating base round the helipad (see scripts/world/ and MapLayout for where
-## things are). Builds the helicopter, camera, touch controls, the squad and the enemy.
+## The area of operations: a 12 x 12 km mountain province with a river, roads, forests, villages
+## and the forward operating base round the helipad (see scripts/world/ and MapLayout for where
+## things are), streamed in sections round the camera (MapStreamer). Builds the helicopter,
+## camera, touch controls, the squad and the enemy.
 
 var terrain: Terrain
 var settlements: Settlements
+var weather: Weather
+var streamer: MapStreamer
 
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
-	_environment()
+	var env := _environment()
 	terrain = Terrain.new()
 	MapLayout.apply(terrain)
-	terrain.build()
+	terrain.prepare()                    # sections are made as they are needed
 	CombatMath.ground = terrain          # hills block sight and fire for the infantry too
+	var coop := NetSession.session().active and NetSession.session().in_game
+	var start := Vector3.ZERO
+	if coop:
+		start = NetSession.session().spawn_point(NetSession.session().my_slot())
 	var t1 := Time.get_ticks_msec()
-	var view := TerrainView.new()
-	view.name = "Terrain"
-	add_child(view)
-	view.build(terrain)
-	var t2 := Time.get_ticks_msec()
 	settlements = Settlements.new()
 	settlements.name = "Settlements"
 	add_child(settlements)
 	settlements.build(terrain)
+	var t2 := Time.get_ticks_msec()
+	var view := TerrainView.new()
+	view.name = "Terrain"
+	add_child(view)
+	view.setup(terrain)
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
 	add_child(veg)
-	veg.build(terrain, MapLayout.clearings(), settlements.fields)
+	veg.setup(terrain, MapLayout.clearings(), settlements.fields)
+	streamer = MapStreamer.new()
+	streamer.name = "MapStreamer"
+	add_child(streamer)
+	streamer.setup(terrain, view, veg, start)
 	_helipad()
-	print("World built in %d ms (terrain %d, meshes %d, rest %d): %d trees, %d bushes, %d rocks, %d obstacles" % [
+	# wind, sky, fog, cloud and dust (co-op: the host's weather)
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(Weather.choose(), env, get_node("Sun") as DirectionalLight3D, terrain, ground_height)
+	print("World built in %d ms (setup %d, settlements %d, near map %d): %d of %d sections, %d trees, %d bushes, %d rocks, %d obstacles" % [
 		Time.get_ticks_msec() - t0, t1 - t0, t2 - t1, Time.get_ticks_msec() - t2,
+		terrain.ready_count(), terrain.sections * terrain.sections,
 		veg.tree_count, veg.bush_count, veg.rock_count, settlements.obstacles.size()])
 
-	var coop := NetSession.session().active and NetSession.session().in_game
 	var heli := Helicopter.new()
 	heli.name = "BlackHawk"
 	if coop:
@@ -46,6 +62,13 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var controls := TouchControls.new()
+	# the ATGM sight picture sits under the buttons (drawn first, takes no touches); always there,
+	# since the pilot can change to a missile-armed aircraft at the base (shows only with missiles)
+	var atgm := AtgmSight.new()
+	atgm.heli = heli
+	atgm.controls = controls
+	atgm.ground_height = ground_height
+	layer.add_child(atgm)
 	layer.add_child(controls)
 	heli.attach_controls(controls)
 	var haptics := Haptics.new()
@@ -58,6 +81,7 @@ func _ready() -> void:
 	bullets.ground_height = ground_height
 	add_child(bullets)
 	heli.guns.bullets = bullets
+	heli.cannon.bullets = bullets
 	var gun_controls := GunControls.new()
 	gun_controls.guns = heli.guns
 	gun_controls.controls = controls
@@ -71,10 +95,18 @@ func _ready() -> void:
 		var names := {"": "PILOT", "L": "LEFT DOOR GUN: swipe to aim, hold FIRE", "R": "RIGHT DOOR GUN: swipe to aim, hold FIRE"}
 		controls.show_message(names[s], 2.0))
 
+	var sight_controls := SightControls.new()  # idle unless the aircraft has a gunner sight
+	sight_controls.heli = heli
+	sight_controls.controls = controls
+	layer.add_child(sight_controls)     # on top: FIRE / ZOOM see touches before the flight controls
+	if heli.sight == null:
+		controls.hidden_buttons["sight"] = true
+
 	var cam := HeliCamera.new()
 	add_child(cam)
 	cam.gun_controls = gun_controls
 	cam.setup(heli, controls)
+	weather.attach(heli, cam, layer)
 
 	# the squad in the cabin and the enemy position they get dropped against
 	var battle := Battlefield.new()
@@ -86,6 +118,16 @@ func _ready() -> void:
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
+	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
+	if heli.missiles:
+		heli.missiles.ground_height = ground_height
+		heli.missiles.blast = battle.blast_at
+		heli.missiles.hit_test = battle.bullet_step
+	var wire_sight := func() -> void:
+		if heli.sight:
+			heli.sight.ground_height = ground_height
+			heli.sight.ray = battle.sight_ray
+	wire_sight.call()
 	if heli.rockets:
 		heli.rockets.ground_height = ground_height
 		heli.rockets.blast = battle.blast_at
@@ -97,12 +139,26 @@ func _ready() -> void:
 		air_defense.name = "AirDefense"
 		add_child(air_defense)
 		air_defense.setup(heli, battle)
+		air_defense.weather = weather
 
 	# the ground crew at the base: repair, fuel, ammunition and replacements for the squad
 	var fob := FobService.new()
 	fob.name = "FobService"
 	add_child(fob)
-	fob.setup(heli, battle, controls)
+	fob.setup(heli, battle, controls, layer)
+	if not coop:
+		# the hangar: take another aircraft at the base (co-op: everyone keeps the one they picked)
+		fob.swap_to = func(id: String) -> void:
+			gun_controls.to_pilot()
+			battle.unload_for_swap()
+			heli.change_aircraft(AircraftDef.by_id(id))
+			wire_sight.call()
+			gun_controls.guns = heli.guns
+			if heli.guns.available():
+				controls.hidden_buttons.erase("gunner")
+			else:
+				controls.hidden_buttons["gunner"] = true
+			cam.apply_aircraft()
 
 	# sound: listens to the aircraft and the battle, nothing calls into it
 	var audio := GameAudio.new()
@@ -118,9 +174,15 @@ func _ready() -> void:
 			battle.hit_passenger())     # one of the troops riding in the cabin (co-op: the host's game)
 	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
 
+	# replay: records the last minute of flight; REPLAY plays it back from outside
+	var replay := ReplayDirector.new()
+	add_child(replay)
+	replay.setup(self, heli, controls, layer)
+
 	# missions: objectives, the beacon, the debrief (free flight: just the pause button)
 	var director := MissionDirector.new()
 	director.name = "Mission"
+	director.replay = replay
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
 
@@ -132,13 +194,18 @@ func _ready() -> void:
 		net.setup(self, heli, battle, bullets, air_defense, audio, controls)
 
 
+## Load everything the current camera wants now (screenshots, tests, after jumping somewhere).
+func settle_map(at: Variant = null) -> void:
+	streamer.settle(at)
+
+
 ## What the helicopter (and its rounds) stand on: the ground, flat roofs, or the river's surface.
 func ground_height(p: Vector3) -> float:
 	var h := maxf(terrain.height(p.x, p.z), Terrain.WATER_LEVEL)
 	return maxf(h, settlements.roof_height(p.x, p.z))
 
 
-func _environment() -> void:
+func _environment() -> Environment:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var mat := ProceduralSkyMaterial.new()
@@ -198,6 +265,7 @@ func _environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
+	return env
 
 
 ## The main helipad at the origin (the aid station).

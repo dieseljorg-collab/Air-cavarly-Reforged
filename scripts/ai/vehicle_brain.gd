@@ -1,27 +1,66 @@
 class_name VehicleBrain
 extends RefCounted
-## One ground vehicle: a friendly gun truck or an enemy technical (a pickup with a machine gun in
-## the bed). Plain data and logic, no scene nodes, so it ports to Unity as a plain C# class.
-## The MotorPool decides who gets in and where it drives; a VehicleView draws it.
+## One ground vehicle: friendly M1151 Humvees and an M-ATV, enemy pickup technicals, BRDM-2 scout
+## cars and BTR-70 personnel carriers. Plain data and logic, no scene nodes, so it ports to Unity as
+## a plain C# class. The MotorPool decides who gets in and where it drives; a VehicleView draws it.
 ##
-## Seats: DRIVER, GUNNER (standing in the hatch or the bed, on the mounted gun), then passengers.
-## The gunner is a normal SoldierBrain in state IN_VEHICLE: it picks targets and fires through
-## the battlefield like any soldier, and enemies can shoot back at it.
+## Seats: DRIVER, GUNNER (standing in the hatch or the bed on the mounted gun, or inside the
+## turret of the BRDM / BTR), then passengers. The gunner is a normal SoldierBrain in state
+## IN_VEHICLE: it picks targets and fires through the battlefield like any soldier. An exposed
+## gunner can be shot; a gunner inside a turret ("enclosed") can't, the rounds hit the armour.
+##
+## Armour (take_round): each face has a steel thickness in mm (RHA equivalent). A round that
+## still has more penetration (Ballistics.pen_at, falls with range) than the plate's line-of-sight
+## thickness goes through and does full damage, scaled up with calibre; one that doesn't only
+## chips paint, tyres and glass. So rifles and 7.62 door guns bounce off a BTR, a .50 goes
+## through a Humvee's doors, and anything goes through a pickup.
 
 const DRIVER := 0
 const GUNNER := 1
 
 const KINDS := {
-	# armour: fraction of bullet damage that gets through. health: hit points.
-	# gun_view: how far the gunner spots targets; gun_falloff: hit chance drop-off with range.
-	"gun_truck": {"seats": 5, "health": 400.0, "armour": 0.05, "max_speed": 15.0, "accel": 3.0,
-		"length": 4.9, "width": 2.2, "height": 1.9, "gun_height": 1.55,
-		"gun_view": 280.0, "gun_falloff": 420.0},
-	"technical": {"seats": 4, "health": 160.0, "armour": 0.6, "max_speed": 17.0, "accel": 3.5,
-		"length": 5.2, "width": 1.9, "height": 1.8, "gun_height": 1.1,
+	# name: on the HUD. seats: driver, gunner, passengers. health: hit points.
+	# armour: mm of steel per face; blast: fraction of blast damage that gets through.
+	# length/width/height: hit box (m). gun_height: gunner's feet (open) or seat (enclosed) above
+	# the ground; gun_z: how far behind the middle the gun ring is (negative = ahead).
+	# gun_round: the mounted gun's cartridge; gun_view: how far the gunner spots targets;
+	# gun_falloff: hit chance drop-off with range. aa_fire: EnemyAntiAir.ROLE_FIRE entry.
+	# A buttoned-up BRDM / BTR crew sees the ground only through periscopes (short gun_view),
+	# but the KPVT reaches far once they have a target, and they see a helicopter fine.
+	# M1151 HMMWV: 4.93 x 2.31 x 1.99 m, armour kit stops 7.62 mm ball, .50 goes through.
+	"gun_truck": {"name": "HUMVEE", "seats": 5, "health": 400.0, "blast": 0.6,
+		"armour": {"front": 9.0, "side": 9.0, "rear": 7.0, "top": 5.0},
+		"max_speed": 15.0, "accel": 3.0, "length": 4.93, "width": 2.31, "height": 1.99,
+		"gun_height": 1.3, "gun_z": 0.25, "enclosed": false, "gun_round": "127x99",
+		"gun_view": 280.0, "gun_falloff": 420.0, "aa_fire": "dshk"},
+	# Oshkosh M-ATV: MRAP V-hull, 6.05 x 2.49 x 2.59 m; shrugs off rifles and most 12.7 mm.
+	"matv": {"name": "M-ATV", "seats": 5, "health": 700.0, "blast": 0.35,
+		"armour": {"front": 20.0, "side": 17.0, "rear": 14.0, "top": 8.0},
+		"max_speed": 14.0, "accel": 2.5, "length": 6.05, "width": 2.49, "height": 2.59,
+		"gun_height": 1.9, "gun_z": 0.3, "enclosed": false, "gun_round": "127x99",
+		"gun_view": 300.0, "gun_falloff": 440.0, "aa_fire": "dshk"},
+	# a Hilux with a DShK in the bed: sheet steel, 4.69 x 1.69 x 1.65 m
+	"technical": {"name": "TECHNICAL", "seats": 4, "health": 160.0, "blast": 1.0,
+		"armour": {"front": 1.0, "side": 1.0, "rear": 1.0, "top": 1.0},
+		"max_speed": 17.0, "accel": 3.5, "length": 4.69, "width": 1.69, "height": 1.65,
 		# an old gun on a bouncing pickup bed: shorter reach and wilder than the trucks' turrets
-		"gun_view": 150.0, "gun_falloff": 200.0},
+		"gun_height": 0.76, "gun_z": 1.42, "enclosed": false, "gun_round": "127x108",
+		"gun_view": 150.0, "gun_falloff": 200.0, "aa_fire": "dshk"},
+	# BRDM-2: nose 14 mm (sloped), sides / top 7 mm, turret 10 / 7 mm. 5.75 x 2.37 x 2.31 m
+	"brdm2": {"name": "BRDM-2", "seats": 4, "health": 450.0, "blast": 0.5,
+		"armour": {"front": 12.0, "side": 7.0, "rear": 7.0, "top": 7.0},
+		"max_speed": 16.0, "accel": 3.0, "length": 5.75, "width": 2.37, "height": 2.31,
+		"gun_height": 0.75, "gun_z": 0.15, "enclosed": true, "gun_round": "145x114",
+		"gun_view": 200.0, "gun_falloff": 550.0, "aa_fire": "kpvt"},
+	# BTR-70: front 9 mm, sides / top 7 mm, 3 crew + 7 troops, 7.535 x 2.80 x 2.32 m
+	"btr70": {"name": "BTR-70", "seats": 10, "health": 650.0, "blast": 0.45,
+		"armour": {"front": 10.0, "side": 7.0, "rear": 7.0, "top": 7.0},
+		"max_speed": 14.0, "accel": 2.2, "length": 7.535, "width": 2.8, "height": 2.32,
+		"gun_height": 0.75, "gun_z": -0.95, "enclosed": true, "gun_round": "145x114",
+		"gun_view": 200.0, "gun_falloff": 550.0, "aa_fire": "kpvt"},
 }
+## Rounds that don't get through still do this fraction (tyres, glass, optics, spall).
+const GLANCE := 0.03
 const TURN_RADIUS := 7.0         # metres at low speed
 const STOP_DISTANCE := 3.0
 const ROUTE_REACH := 7.0         # a route point this close counts as passed
@@ -37,6 +76,8 @@ var destroyed := false
 var seats: Array = []            # SoldierBrain or null per seat
 var home := Vector3.ZERO
 var speed_cap := INF             # set by whoever leads a convoy, to keep this one behind
+var last_hit_face := ""          # the face the last round struck (take_round)
+var last_hit_through := false    # whether it got through
 
 var _goal := Vector3.ZERO
 var _has_goal := false
@@ -112,7 +153,7 @@ func door_point(seat: int) -> Vector3:
 ## Where the occupant of `seat` is: the gunner up on the gun, the others inside.
 func seat_point(seat: int) -> Vector3:
 	if seat == GUNNER:
-		return pos + Vector3(0, float(stat("gun_height")), 0) - forward() * (0.3 if kind == "gun_truck" else 1.4)
+		return pos + Vector3(0, float(stat("gun_height")), 0) - forward() * float(stat("gun_z"))
 	return pos + Vector3(0, 0.6, 0)
 
 
@@ -149,11 +190,67 @@ func can_drive() -> bool:
 	return not destroyed and driver() != null and driver().state == SoldierBrain.State.IN_VEHICLE
 
 
-## Bullets and blasts. Returns true if this hit destroyed the vehicle.
-func take_damage(amount: float, is_blast: bool) -> bool:
+## The gunner sits inside a turret (BRDM-2, BTR-70) rather than standing in a hatch.
+func enclosed() -> bool:
+	return bool(stat("enclosed"))
+
+
+func display_name() -> String:
+	return String(stat("name"))
+
+
+## Which face a round travelling along `dir` (world) strikes, and how squarely: [face, cos].
+## The face is the one that shows the most area to the round (top, front, side or rear).
+func strike_face(dir: Vector3) -> Array:
+	var d := (Basis(Vector3.UP, heading).inverse() * dir).normalized()
+	var L := float(stat("length"))
+	var W := float(stat("width"))
+	var H := float(stat("height"))
+	var top := maxf(-d.y, 0.0) * L * W
+	var side := absf(d.x) * L * H
+	var end := absf(d.z) * W * H
+	if top >= side and top >= end:
+		return ["top", maxf(-d.y, 0.0)]
+	if side >= end:
+		return ["side", absf(d.x)]
+	# travelling toward +z (the back) means it came in through the front
+	return ["front" if d.z > 0.0 else "rear", absf(d.z)]
+
+
+## A bullet of `round_id` arriving at `speed` m/s along `dir`; `amount` is its damage to an
+## unarmoured target. Goes through the plate if it has the penetration for its line-of-sight
+## thickness. Returns true if this hit destroyed the vehicle.
+func take_round(round_id: String, speed: float, dir: Vector3, amount: float) -> bool:
 	if destroyed:
 		return false
-	health -= amount if is_blast else amount * float(stat("armour"))
+	var fc := strike_face(dir)
+	var plate := float((stat("armour") as Dictionary)[fc[0]]) / maxf(float(fc[1]), 0.3)
+	var t := Ballistics.terminal(round_id)
+	var pen := Ballistics.pen_at(round_id, speed)
+	last_hit_face = fc[0]
+	last_hit_through = pen >= plate
+	if last_hit_through:
+		# heavier bullets wreck more inside: 12.7 mm ~2x, 14.5 mm ~2.6x a 7.62 mm round
+		amount *= pow(float(t["cal"]) / 7.62, 1.5)
+	else:
+		amount *= GLANCE
+	return _lose(amount)
+
+
+## Blasts, and bullets of unknown kind (only an unarmoured vehicle takes those in full). Returns true if this hit
+## destroyed the vehicle. `direct`: a rocket or grenade that burst on the vehicle itself.
+func take_damage(amount: float, is_blast: bool, direct := false) -> bool:
+	if destroyed:
+		return false
+	if is_blast and not direct:
+		amount *= float(stat("blast"))
+	elif not is_blast:
+		amount *= GLANCE if float((stat("armour") as Dictionary)["side"]) > 2.0 else 1.0
+	return _lose(amount)
+
+
+func _lose(amount: float) -> bool:
+	health -= amount
 	if health <= 0.0:
 		health = 0.0
 		destroyed = true
