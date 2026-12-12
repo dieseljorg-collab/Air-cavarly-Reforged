@@ -47,7 +47,7 @@ var flight := {
 	# with plenty of control power, so it banks hard and answers the stick quickly.
 	"mass": 7500.0, "max_thrust_ratio": 2.0, "spool_up_time": 9.0, "spool_down_time": 16.0,
 	"pitch_rate": 1.05, "roll_rate": 1.75, "yaw_rate": 1.2, "response": 3.4,
-	"rotor_diameter": 16.4, "thrust_lag": 0.22, "torque_kick": 0.6,
+	"rotor_diameter": 16.4, "thrust_lag": 0.22, "torque_kick": 0.6, "rotor_clockwise": false,
 	"inertia": Vector3(52000.0, 50000.0, 8600.0),
 	"top_speed_kt": 150.0, "max_assist_pitch": 25.0, "max_assist_bank": 45.0,
 	"max_ang_accel": Vector3(2.4, 1.8, 4.0), "flapback": 0.008, "gust_response": 1.0,
@@ -215,11 +215,11 @@ func _uh1b() -> void:
 		# has little control power: soft, floaty answers to the stick, a lot of nose-up flapback
 		# at speed, and its low weight gets bounced about by gusts.
 		"mass": 3850.0, "max_thrust_ratio": 1.68, "spool_up_time": 11.0, "spool_down_time": 14.0,
-		"pitch_rate": 0.9, "roll_rate": 1.3, "yaw_rate": 1.15, "response": 2.4,
+		"pitch_rate": 0.9, "roll_rate": 1.3, "yaw_rate": 1.15, "response": 2.7,
 		"rotor_diameter": 13.4, "thrust_lag": 0.32, "torque_kick": 0.85,
 		"inertia": Vector3(20000.0, 19000.0, 3300.0),
-		"top_speed_kt": 110.0, "max_assist_pitch": 20.0, "max_assist_bank": 35.0,
-		"max_ang_accel": Vector3(1.7, 1.7, 2.6), "flapback": 0.014, "gust_response": 1.35,
+		"top_speed_kt": 114.0, "max_assist_pitch": 20.0, "max_assist_bank": 35.0,
+		"max_ang_accel": Vector3(1.7, 2.3, 2.6), "flapback": 0.014, "gust_response": 1.35,
 		"main_rotor_center": Vector3(0.0, 3.72, 0.0), "main_rotor_radius": 6.7,
 		"tail_rotor_center": Vector3(-0.4, 3.32, 7.93), "tail_rotor_radius": 1.3,
 		"gear_count": 4,
@@ -298,10 +298,10 @@ func _mi8() -> void:
 		# slow to stop one: low rates, a lazy response, a big rotor that takes its time to change
 		# thrust. Gusts hardly move it.
 		"mass": 11100.0, "max_thrust_ratio": 1.75, "spool_up_time": 14.0, "spool_down_time": 22.0,
-		"pitch_rate": 0.65, "roll_rate": 0.95, "yaw_rate": 0.75, "response": 1.8,
-		"rotor_diameter": 21.3, "thrust_lag": 0.45, "torque_kick": 0.5,
+		"pitch_rate": 0.65, "roll_rate": 0.95, "yaw_rate": 0.75, "response": 2.1,
+		"rotor_diameter": 21.3, "thrust_lag": 0.45, "torque_kick": 0.5, "rotor_clockwise": true,
 		"inertia": Vector3(100000.0, 95000.0, 16000.0),
-		"top_speed_kt": 135.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0,
+		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0,
 		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
 		"main_rotor_center": Vector3(0.0, 4.52, 0.0), "main_rotor_radius": 10.65,
 		"tail_rotor_center": Vector3(-0.45, 4.59, 12.88), "tail_rotor_radius": 1.95,
@@ -389,7 +389,7 @@ func _gazelle() -> void:
 		# kick), fast for its size (~140 kt) but easily pushed about by gusts.
 		"mass": 1900.0, "max_thrust_ratio": 1.75, "spool_up_time": 7.0, "spool_down_time": 10.0,
 		"pitch_rate": 1.25, "roll_rate": 2.1, "yaw_rate": 1.6, "response": 3.9,
-		"rotor_diameter": 10.5, "thrust_lag": 0.18, "torque_kick": 0.45,
+		"rotor_diameter": 10.5, "thrust_lag": 0.18, "torque_kick": 0.45, "rotor_clockwise": true,
 		"inertia": Vector3(6500.0, 6200.0, 1400.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0,
 		"max_ang_accel": Vector3(2.8, 2.2, 4.4), "flapback": 0.007, "gust_response": 1.6,
@@ -505,7 +505,7 @@ func _mi24a() -> void:
 		# speed, but heavy in roll and slow to stop; the tail rotor is short of authority.
 		"mass": 10500.0, "max_thrust_ratio": 1.65, "spool_up_time": 13.0, "spool_down_time": 20.0,
 		"pitch_rate": 0.8, "roll_rate": 1.15, "yaw_rate": 0.75, "response": 2.3,
-		"rotor_diameter": 17.3, "thrust_lag": 0.35, "torque_kick": 0.6,
+		"rotor_diameter": 17.3, "thrust_lag": 0.35, "torque_kick": 0.6, "rotor_clockwise": true,
 		"inertia": Vector3(90000.0, 85000.0, 14000.0),
 		"top_speed_kt": 165.0, "max_assist_pitch": 22.0, "max_assist_bank": 40.0,
 		"max_ang_accel": Vector3(1.6, 1.0, 2.2), "flapback": 0.007, "gust_response": 0.7,

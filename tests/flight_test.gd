@@ -101,7 +101,8 @@ func _physics_checks() -> int:
 		n.step(dt)
 	fails += _check("vortex ring at 1400 ft/min down and no airspeed (sink %d vs %d fpm with speed)" % [int(v.vertical_speed_fpm()), int(n.vertical_speed_fpm())],
 		seen and v.vel.y < n.vel.y and not n.in_vortex_ring)
-	# torque: pulling collective with assist off swings the nose left
+	# torque: pulling collective with assist off swings the nose right (anticlockwise rotor,
+	# like the UH-60); a clockwise rotor (Mi-8) swings it left
 	var q := _hover_at(200.0, 0.5)
 	q.turbulence = 0.0
 	q.assist = false
@@ -110,7 +111,17 @@ func _physics_checks() -> int:
 	for i in 60:
 		q.step(dt)
 	var dh := wrapf(q.heading_deg() - h0, -180.0, 180.0)
-	fails += _check("pulling collective yaws the nose left without pedals (%.1f deg)" % dh, dh < -1.0)
+	fails += _check("pulling collective yaws the nose right without pedals (%.1f deg)" % dh, dh > 1.0)
+	var qc := _hover_at(200.0, 0.5)
+	qc.rotor_clockwise = true
+	qc.turbulence = 0.0
+	qc.assist = false
+	var hc := qc.heading_deg()
+	qc.collective = 0.9
+	for i in 60:
+		qc.step(dt)
+	var dhc := wrapf(qc.heading_deg() - hc, -180.0, 180.0)
+	fails += _check("a clockwise rotor yaws the nose left instead (%.1f deg)" % dhc, dhc < -1.0)
 	# assist holds heading against that torque
 	var r := _hover_at(200.0, 0.5)
 	r.turbulence = 0.0
