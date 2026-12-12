@@ -67,9 +67,10 @@ jobs:
         id: ver
         run: |
           n=${{ github.run_number }}
-          # Phone builds made by hand reached version code 18 (0.11.0); stay above them.
-          echo "code=$((100 + n))" >> "$GITHUB_OUTPUT"
-          echo "name=0.12.$n" >> "$GITHUB_OUTPUT"
+          # Phone builds made by hand reached version code 160 (0.14.0); stay above them so a
+          # GitHub build always installs over whatever is on the phone.
+          echo "code=$((1000 + n))" >> "$GITHUB_OUTPUT"
+          echo "name=0.15.$n" >> "$GITHUB_OUTPUT"
 
       - name: Build APK
         env:
