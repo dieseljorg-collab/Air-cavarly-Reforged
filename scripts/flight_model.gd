@@ -619,6 +619,13 @@ func stabilator_deg() -> float:
 
 
 ## Take an aircraft's numbers (AircraftDef.flight): mass, rates, rotors, ground contacts.
+## Everything an aircraft's flight dict can set (configure), rotor and contact geometry included.
+const CONFIG_KEYS := ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
+		"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "inertia",
+		"top_speed_kt", "max_assist_pitch", "max_assist_bank", "max_ang_accel", "flapback",
+		"gust_response", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "CONTACTS", "GEAR_COUNT"]
+
+
 func configure(d: Dictionary) -> void:
 	for k in ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
 			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "inertia",

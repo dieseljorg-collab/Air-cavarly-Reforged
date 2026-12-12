@@ -98,11 +98,24 @@ const SIGHT_STANDOFF := 600.0
 const SIGHT_STANDOFF_GROUND := 300.0
 
 
+## The pilot took another aircraft at the base (Hangar): `def` and everything built from it
+## (model, flight model, guns, rockets, damage zones) are new; the node stays the same.
+signal aircraft_changed
+
+
 func _ready() -> void:
 	if def == null:
 		def = AircraftDef.by_id(GameSettings.aircraft())
 	if not def.available():
 		def = AircraftDef.by_id(AircraftDef.DEFAULT)
+	_build()
+	fm.reset(spawn)
+	if not anim.channels.is_empty():
+		print("%s animations: " % def.display_name, ", ".join(PackedStringArray(anim.names())))
+
+
+## Everything that comes from `def`.
+func _build() -> void:
 	DOORS = def.doors
 	rotor_cycles_per_second = def.rotor_cycles_per_second
 	damage_definition = def.damage_path
@@ -114,14 +127,16 @@ func _ready() -> void:
 			h.visible = false
 	anim = HeliAnimator.new(model)
 	guns = DoorGuns.new(model, def)
-	rockets = HeliRockets.new()
-	rockets.name = "Rockets"
-	add_child(rockets)
+	if rockets == null:
+		rockets = HeliRockets.new()
+		rockets.name = "Rockets"
+		add_child(rockets)
 	rockets.setup(self, def)
 	cannon = FixedGun.new(model, def)
-	missiles = HeliMissiles.new()
-	missiles.name = "Missiles"
-	add_child(missiles)
+	if missiles == null:
+		missiles = HeliMissiles.new()
+		missiles.name = "Missiles"
+		add_child(missiles)
 	missiles.setup(self, def)
 	if def.sight_eye != Vector3.INF and missiles.has_missiles():
 		sight = GunnerSight.new()
@@ -155,14 +170,61 @@ func _ready() -> void:
 	fx.world_parent = get_parent()
 	fx.velocity = func() -> Vector3: return fm.vel
 	fx.ground = func(p: Vector3) -> float: return float(fm.ground_height.call(p))
-	fm.reset(spawn)
-	if not anim.channels.is_empty():
-		print("%s animations: " % def.display_name, ", ".join(PackedStringArray(anim.names())))
+
+
+## Swap to another aircraft where this one stands (landed at the base): the old model, guns
+## and damage go, the new one is built in its place, fully repaired, fuelled and armed, with
+## the engines left as they were (the ground crew had it warmed up). Listeners re-read
+## `def`, `guns`, `model` and `damage` on `aircraft_changed`.
+func change_aircraft(new_def: AircraftDef) -> void:
+	var at := fm.pos
+	var heading := rad_to_deg(-fm.basis.get_euler().y)
+	var engine := fm.engine_on
+	var rpm := fm.rpm
+	var bullets := guns.bullets if guns else null
+	set_sight(false)
+	hover.disengage()
+	if sight:
+		sight.free()
+		sight = null
+	_was_sight = false
+	gear_target = 0.0
+	fm.gear_up = false
+	model.free()
+	model = null
+	_door_target.clear()
+	_blades.clear()
+	_blur_mats.clear()
+	_blur_alpha.clear()
+	_blur_node = null
+	_nav_mats.clear()
+	_strobe_mats.clear()
+	_was_crashed = false
+	def = new_def
+	# back to the flight model's own defaults before the new aircraft's numbers go on
+	var fresh := HeliFlightModel.new()
+	for k in fm.CONFIG_KEYS:
+		fm.set(k, fresh.get(k))
+	_build()
+	guns.bullets = bullets
+	cannon.bullets = bullets
+	fm.reset(at, heading)
+	fm.engine_on = engine
+	fm.rpm = rpm
+	if controls:
+		controls.crash_dialog = {}
+		_configure_controls()
+	aircraft_changed.emit()
 
 
 func attach_controls(c: TouchControls) -> void:
 	controls = c
 	controls.action.connect(_on_action)
+	_configure_controls()
+
+
+## The buttons this aircraft has (doors, fire bottles, rockets).
+func _configure_controls() -> void:
 	if model.has_meta("placeholder"):
 		controls.show_message("%s not found: flying a placeholder" % def.model_path, 8.0)
 	controls.rockets_fitted = not def.rocket_muzzles.is_empty()
@@ -170,6 +232,10 @@ func attach_controls(c: TouchControls) -> void:
 		controls.hidden_buttons["fire_ext"] = true
 	else:
 		controls.hidden_buttons.erase("fire_ext")
+	if sight:
+		controls.hidden_buttons.erase("sight")
+	else:
+		controls.hidden_buttons["sight"] = true
 	if def.retractable_gear:
 		controls.hidden_buttons.erase("gear")
 	else:

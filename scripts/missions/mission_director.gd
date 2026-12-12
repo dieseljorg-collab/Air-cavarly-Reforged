@@ -265,6 +265,13 @@ func enemies_left(site: String) -> int:
 	return 0
 
 
+func flag_progress(site: String) -> float:
+	for i in battle.site_count():
+		if battle.site_name(i) == site:
+			return battle.flag_progress(i)
+	return 1.0
+
+
 func enemies_killed() -> int:
 	var n := 0
 	for s in battle.soldiers:

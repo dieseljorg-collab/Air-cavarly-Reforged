@@ -63,6 +63,13 @@ func _main() -> void:
 				inside += 1
 	fails += _check("nobody ended up inside a wall or building (%d)" % inside, inside == 0)
 
+	if _alive(0) > 0 and _alive(1) == 0:
+		fails += _check("the position is not taken before the flag is up", not battle.site_taken(0))
+		for i in 12:
+			_run(5.0)
+			if battle.site_taken(0):
+				break
+		fails += _check("the squad raised the coalition flag (%d%%)" % int(battle.flag_progress(0) * 100.0), battle.site_taken(0))
 	if _alive(0) > 0:
 		battle.request_drop()     # empty cabin: calls them back
 		_run(120.0)

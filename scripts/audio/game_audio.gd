@@ -66,41 +66,17 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 	_make_buses()
 	_load_streams()
 
-	var d := heli.def if heli.def else AircraftDef.new()
-	_blade_hz_loop = d.blade_hz_in_loop if _streams.has(d.sounds["rotor"]) else BLADE_HZ_IN_LOOP
-	_blade_hz_real = d.blade_hz_real
-	_turbine_idle = d.turbine_pitch_idle if _streams.has(d.sounds["turbine"]) else 0.55
-	_rotor = _loop_player(_key("rotor", "rotor_loop"), "Aircraft", 30.0, d.rotor_sound_at)
-	_turbine = _loop_player(_key("turbine", "turbine_loop"), "Aircraft", 12.0, d.engine_sound_at)
-	_start = _3d("Aircraft", 12.0)
-	_start.stream = _streams[_key("start", "turbine_start")]
-	_start.position = d.engine_sound_at
-	heli.add_child(_start)
+	_aircraft_sounds()
 	_wind = AudioStreamPlayer.new()
 	_wind.stream = _looped("wind_loop")
 	_wind.bus = "Aircraft"
 	_wind.volume_db = -80.0
 	add_child(_wind)
 
-	if heli.guns and heli.guns.available():
-		for side: String in heli.guns.guns:
-			var g: DoorGunner = heli.guns.guns[side]
-			var loop := _3d("Weapons", 18.0)
-			loop.stream = _looped(_key("gun_loop", "minigun_loop"))
-			var spin := _3d("Weapons", 8.0)
-			g.pitch_node.add_child(loop)
-			g.pitch_node.add_child(spin)
-			_guns[side] = {"loop": loop, "spin": spin, "was_firing": false, "was_shooting": false}
-
-	# the pilot's fixed cannon (Gazelle) and its guided missiles
-	if heli.cannon and heli.cannon.fitted() and _streams.has(str(d.sounds.get("cannon_loop", ""))):
-		_cannon = _3d("Weapons", 22.0)
-		_cannon.stream = _looped(d.sounds["cannon_loop"])
-		_cannon.position = d.fixed_gun.get("muzzle", Vector3.ZERO)
-		heli.add_child(_cannon)
 	if heli.missiles:
 		heli.missiles.fired.connect(func(at: Vector3) -> void:
-			play_at(str(d.sounds.get("missile", "")), at, 0.0, _rng.randf_range(0.97, 1.03), false))
+			var key := str(heli.def.sounds.get("missile", "")) if heli.def else ""
+			play_at(key, at, 0.0, _rng.randf_range(0.97, 1.03), false))
 
 	for i in VOICES:
 		var p := _3d("Battle", 14.0)
@@ -125,11 +101,46 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 		battle.rocket.connect(_on_rocket)
 		battle.blast.connect(_on_blast)
 		battle.said.connect(_on_said)
+	heli.aircraft_changed.connect(_aircraft_sounds)
 	if heli.rockets:
 		heli.rockets.fired.connect(func(at: Vector3) -> void:
-			var keys: Array = d.sounds.get("rocket", [])
+			var keys: Array = heli.def.sounds.get("rocket", []) if heli.def else []
 			if not keys.is_empty():
 				play_at(keys[_rng.randi() % keys.size()], at, 0.0, _rng.randf_range(0.95, 1.05), false))
+
+
+## The engine, rotor and door-gun sounds of the aircraft flown now (again after a swap at the base).
+func _aircraft_sounds() -> void:
+	for p in [_rotor, _turbine, _start, _cannon]:
+		if is_instance_valid(p):
+			p.queue_free()
+	_guns.clear()      # their players hung on the old guns, gone with the old model
+	var d := heli.def if heli.def else AircraftDef.new()
+	_blade_hz_loop = d.blade_hz_in_loop if _streams.has(d.sounds["rotor"]) else BLADE_HZ_IN_LOOP
+	_blade_hz_real = d.blade_hz_real
+	_turbine_idle = d.turbine_pitch_idle if _streams.has(d.sounds["turbine"]) else 0.55
+	_rotor = _loop_player(_key("rotor", "rotor_loop"), "Aircraft", 30.0, d.rotor_sound_at)
+	_turbine = _loop_player(_key("turbine", "turbine_loop"), "Aircraft", 12.0, d.engine_sound_at)
+	_start = _3d("Aircraft", 12.0)
+	_start.stream = _streams[_key("start", "turbine_start")]
+	_start.position = d.engine_sound_at
+	heli.add_child(_start)
+	if heli.guns and heli.guns.available():
+		for side: String in heli.guns.guns:
+			var g: DoorGunner = heli.guns.guns[side]
+			var loop := _3d("Weapons", 18.0)
+			loop.stream = _looped(_key("gun_loop", "minigun_loop"))
+			var spin := _3d("Weapons", 8.0)
+			g.pitch_node.add_child(loop)
+			g.pitch_node.add_child(spin)
+			_guns[side] = {"loop": loop, "spin": spin, "was_firing": false, "was_shooting": false}
+	# the pilot's fixed cannon (Gazelle) burst loop
+	_cannon = null
+	if heli.cannon and heli.cannon.fitted() and _streams.has(str(d.sounds.get("cannon_loop", ""))):
+		_cannon = _3d("Weapons", 22.0)
+		_cannon.stream = _looped(d.sounds["cannon_loop"])
+		_cannon.position = d.fixed_gun.get("muzzle", Vector3.ZERO)
+		heli.add_child(_cannon)
 
 
 # --- setup helpers ---------------------------------------------------------------------------

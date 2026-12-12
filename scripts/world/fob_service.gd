@@ -8,6 +8,11 @@ extends Node
 ##     any of the squad standing around the base.
 ## Lifting off stops the work; whatever was done stays done. Works the same for every aircraft:
 ## it only talks to Helicopter (damage model, guns, rockets) and Battlefield.
+##
+## The hangar: landed here, MENU > SWAP AIRCRAFT lets the pilot leave this aircraft with the
+## crew and take another (a transport for an insertion, rockets for an attack). The one left
+## behind is repaired in the hangar for as long as its damage takes (Hangar.repair_seconds: a
+## heavy fuel leak about 2 minutes) and can't be taken out again until it is done.
 
 ## How close to the middle of the base you must land (covers the main pad and the two beside it).
 const RADIUS := 100.0
@@ -24,6 +29,12 @@ var heli: Helicopter
 var battle: Battlefield
 var controls: TouchControls
 var center := Vector3.ZERO
+## The aircraft parked here and how long each still needs in the hangar.
+var hangar := Hangar.new()
+## Takes the pilot into another aircraft: (aircraft id) -> void. Unset (co-op): no swapping.
+var swap_to: Callable
+var _panel: HangarPanel
+var _layer: CanvasLayer
 
 var active := false
 var _landed_t := 0.0
@@ -34,11 +45,87 @@ var _needed_repair := false
 var _needed_rearm := false
 
 
-func setup(h: Helicopter, b: Battlefield, c: TouchControls) -> void:
+func setup(h: Helicopter, b: Battlefield, c: TouchControls, layer: CanvasLayer = null) -> void:
 	heli = h
 	battle = b
 	controls = c
+	_layer = layer
 	center = Vector3(MapLayout.FOB.x, 0.0, MapLayout.FOB.y)
+	if controls:
+		controls.action.connect(func(id: String) -> void:
+			if id == "hangar":
+				open_hangar())
+
+
+## Whether the pilot can change aircraft now: landed and still at the base, nothing burning.
+func can_swap() -> bool:
+	return swap_to.is_valid() and heli.is_landed() and in_area() and not heli.fm.crashed \
+		and not heli.damage.any_fire()
+
+
+## The aircraft the pilot could take: [{id, name, role, ready, seconds, current}].
+func choices() -> Array:
+	var out := []
+	for id: String in AircraftDef.ORDER:
+		var d := AircraftDef.by_id(id)
+		if not d.available():
+			continue
+		out.append({"id": id, "name": d.display_name, "role": d.role_text(), "ready": hangar.is_ready(id),
+			"seconds": hangar.seconds_left(id), "current": heli.def and heli.def.id == id})
+	return out
+
+
+func open_hangar() -> void:
+	if not can_swap():
+		_say("LAND AT THE BASE TO CHANGE AIRCRAFT", 2.0)
+		return
+	if _panel or _layer == null:
+		return
+	_panel = HangarPanel.new()
+	_panel.fob = self
+	_layer.add_child(_panel)
+	_panel.pressed.connect(func(id: String) -> void:
+		if id == "close":
+			close_hangar()
+		elif id.begins_with("pick:"):
+			var why := swap(id.substr(5))
+			if why != "":
+				_say(why, 2.0)
+			else:
+				close_hangar())
+	if controls:
+		controls.menu_open = false
+	get_tree().paused = true
+
+
+func close_hangar() -> void:
+	if _panel:
+		_panel.queue_free()
+		_panel = null
+	get_tree().paused = false
+
+
+## Leave this aircraft with the crew and take `id`. Returns why not, or "" when done.
+func swap(id: String) -> String:
+	if not can_swap():
+		return "LAND AT THE BASE TO CHANGE AIRCRAFT"
+	if heli.def and heli.def.id == id:
+		return "ALREADY IN IT"
+	if not hangar.is_ready(id):
+		return "%s STILL IN REPAIR: %s" % [AircraftDef.display_name_of(id), MenuCanvas.clock(hangar.seconds_left(id))]
+	var old_id := heli.def.id
+	var work := Hangar.repair_seconds(heli.damage)
+	hangar.park(old_id, work)
+	hangar.park(id, 0.0)
+	swap_to.call(id)
+	# start over: the crew looks the new aircraft over and sends the squad aboard
+	active = false
+	_landed_t = SETTLE
+	if work > 0.0:
+		_say("%s TO THE HANGAR: %s REPAIR. NOW IN THE %s" % [AircraftDef.display_name_of(old_id), MenuCanvas.clock(work), heli.def.display_name], 4.0)
+	else:
+		_say("NOW IN THE %s" % heli.def.display_name, 3.0)
+	return ""
 
 
 func in_area() -> bool:
@@ -54,6 +141,12 @@ func _physics_process(dt: float) -> void:
 
 ## One step of the crew's work (public so tests can drive it).
 func step(dt: float) -> void:
+	hangar.update(dt)
+	if controls:
+		if can_swap():
+			controls.hidden_buttons.erase("hangar")
+		else:
+			controls.hidden_buttons["hangar"] = true
 	if not heli.is_landed() or not in_area():
 		if active:
 			active = false

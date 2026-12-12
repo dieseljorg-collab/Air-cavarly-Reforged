@@ -62,13 +62,13 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var controls := TouchControls.new()
-	# the ATGM sight picture sits under the buttons (drawn first, takes no touches)
-	if not heli.def.missile_muzzles.is_empty():
-		var atgm := AtgmSight.new()
-		atgm.heli = heli
-		atgm.controls = controls
-		atgm.ground_height = ground_height
-		layer.add_child(atgm)
+	# the ATGM sight picture sits under the buttons (drawn first, takes no touches); always there,
+	# since the pilot can change to a missile-armed aircraft at the base (shows only with missiles)
+	var atgm := AtgmSight.new()
+	atgm.heli = heli
+	atgm.controls = controls
+	atgm.ground_height = ground_height
+	layer.add_child(atgm)
 	layer.add_child(controls)
 	heli.attach_controls(controls)
 	var haptics := Haptics.new()
@@ -95,12 +95,11 @@ func _ready() -> void:
 		var names := {"": "PILOT", "L": "LEFT DOOR GUN: swipe to aim, hold FIRE", "R": "RIGHT DOOR GUN: swipe to aim, hold FIRE"}
 		controls.show_message(names[s], 2.0))
 
-	if heli.sight:
-		var sight_controls := SightControls.new()
-		sight_controls.heli = heli
-		sight_controls.controls = controls
-		layer.add_child(sight_controls)     # on top: FIRE / ZOOM see touches before the flight controls
-	else:
+	var sight_controls := SightControls.new()  # idle unless the aircraft has a gunner sight
+	sight_controls.heli = heli
+	sight_controls.controls = controls
+	layer.add_child(sight_controls)     # on top: FIRE / ZOOM see touches before the flight controls
+	if heli.sight == null:
 		controls.hidden_buttons["sight"] = true
 
 	var cam := HeliCamera.new()
@@ -124,9 +123,11 @@ func _ready() -> void:
 		heli.missiles.ground_height = ground_height
 		heli.missiles.blast = battle.blast_at
 		heli.missiles.hit_test = battle.bullet_step
-	if heli.sight:
-		heli.sight.ground_height = ground_height
-		heli.sight.ray = battle.sight_ray
+	var wire_sight := func() -> void:
+		if heli.sight:
+			heli.sight.ground_height = ground_height
+			heli.sight.ray = battle.sight_ray
+	wire_sight.call()
 	if heli.rockets:
 		heli.rockets.ground_height = ground_height
 		heli.rockets.blast = battle.blast_at
@@ -144,7 +145,20 @@ func _ready() -> void:
 	var fob := FobService.new()
 	fob.name = "FobService"
 	add_child(fob)
-	fob.setup(heli, battle, controls)
+	fob.setup(heli, battle, controls, layer)
+	if not coop:
+		# the hangar: take another aircraft at the base (co-op: everyone keeps the one they picked)
+		fob.swap_to = func(id: String) -> void:
+			gun_controls.to_pilot()
+			battle.unload_for_swap()
+			heli.change_aircraft(AircraftDef.by_id(id))
+			wire_sight.call()
+			gun_controls.guns = heli.guns
+			if heli.guns.available():
+				controls.hidden_buttons.erase("gunner")
+			else:
+				controls.hidden_buttons["gunner"] = true
+			cam.apply_aircraft()
 
 	# sound: listens to the aircraft and the battle, nothing calls into it
 	var audio := GameAudio.new()

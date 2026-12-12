@@ -44,6 +44,7 @@ const MENU_ITEMS := [
 	["door_rear", "REAR DOORS"],
 	["doors_all", "ALL DOORS"],
 	["drop", "DROP TROOPS"],
+	["hangar", "SWAP AIRCRAFT"],
 	["fire_ext", "FIRE EXT"],
 	["hover", "AUTO HOVER"],
 	["assist", "ASSIST"],
@@ -125,7 +126,7 @@ var lit := {}
 ## Button labels that change with state, id -> text (CAMERA: CHASE, GUNNER: LEFT...).
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
-var hidden_buttons := {}
+var hidden_buttons := {"hangar": true}     # SWAP AIRCRAFT shows only while landed at the base
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0

@@ -31,9 +31,17 @@ const ENEMY_ROLES := ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman
 ## aircraft or a friendly soldier comes this close (the 12 km map has too many for a phone).
 const SITE_WAKE := 3000.0
 const ACTIVE_RADIUS := 500.0         # obstacles this close to the aircraft or a friendly count for sight
+## Capturing a position: once its last defender is down, a friendly soldier has to stand at the
+## flagpole in the middle for FLAG_TIME seconds to run the coalition flag up. Only then is the
+## position taken (and a mission's "clear" objective done).
+const FLAG_TIME := 8.0
+const FLAG_RADIUS := 5.0
+const FLAG_POLE := 6.0               # metres
 
 ## A wounded soldier landed on the pad was treated: [SoldierBrain].
 signal wounded_treated(brains: Array)
+## The coalition flag went up over a position (site index).
+signal site_captured(site: int)
 
 ## Where the enemy position is, and how far the squad will walk to it from a drop.
 @export var enemy_position := Vector3(MapLayout.OBJECTIVE.x, 0, MapLayout.OBJECTIVE.y)
@@ -167,6 +175,22 @@ var _tracer_mesh: BoxMesh
 var _tracer_mats := {}               # colour -> material
 ## Rounds and rockets still on their way: [seconds left, Callable to run when they arrive].
 var _in_flight: Array = []
+## Running count of the infantry fight for balance tests: "F shots", "E hits", "F down by E rpg"...
+## (F = friendly, E = enemy; a key "<victim> down by <shooter team> <role>" per wound or death).
+var tally := {}
+## Site index -> true once the coalition flag is up there.
+var captured := {}
+var _flag_t := {}                    # site index -> seconds of flag raising done
+var _flag_pos: Array[Vector3] = []   # per site: the flagpole
+var _flag_cloth := {}                # site index -> the flag's Node3D (raised with _flag_t)
+
+
+func _count(key: String, n := 1) -> void:
+	tally[key] = int(tally.get(key, 0)) + n
+
+
+static func _tk(team: int) -> String:
+	return "F" if team == SoldierBrain.FRIENDLY else "E"
 
 
 func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: Node) -> void:
@@ -190,6 +214,7 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 			_build_village_nests(_site_pos[i + 1])
 	_cover = CombatMath.cover_spots(obstacles)
 	all_obstacles = obstacles.duplicate()
+	_build_flags()
 	if _cover_batch:
 		var cover_mesh := MeshInstance3D.new()
 		cover_mesh.name = "Cover"
@@ -603,6 +628,7 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, falloff)
 	p *= CombatMath.ballistic_factor(dist, rid, skill, 3.0 if target.moving else 0.0)
 	var hit := _rng.randf() < p
+	_count(_tk(shooter.team) + " shots")
 	shot.emit(eye, shooter.role, shooter.team)
 	# the shooter gives away where they are
 	report_contact(target.team, shooter)
@@ -616,7 +642,12 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 			if hit and motor_pool and target.vehicle:
 				motor_pool.turret_round(target, amount, rid, from_pos)
 		else:
+			var up := target.alive()
 			target.on_shot_at(from_pos, hit, amount)
+			if hit:
+				_count(_tk(shooter.team) + " hits")
+			if up and not target.alive():
+				_count("%s down by %s %s" % [_tk(target.team), _tk(shooter.team), shooter.role])
 		if not hit and not turret and target.is_vehicle_gunner() and motor_pool:
 			motor_pool.stray_round(target, stray, rid, from_pos)
 		target.suppression = minf(1.0, target.suppression + sup)
@@ -649,7 +680,8 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 	var dmg: Array = shooter.stat("damage")
 	var full := _rng.randf_range(dmg[0], dmg[1])
 	var from_pos := shooter.pos
-	_in_flight.append([Ballistics.flight_time(rid, dist), func() -> void: blast_at(impact, radius, full, from_pos)])
+	var who := _tk(shooter.team) + " rpg"
+	_in_flight.append([Ballistics.flight_time(rid, dist), func() -> void: blast_at(impact, radius, full, from_pos, who)])
 	_spawn_tracer(eye + Basis(Vector3.UP, shooter.facing) * Vector3(0.14, 0.0, -0.9), impact + Vector3(0, 0.5, 0), rid)
 
 
@@ -667,7 +699,7 @@ func _update_in_flight(dt: float) -> void:
 
 
 ## An explosion at `at`: damage falls off to nothing at `radius`; `from` is where it came from.
-func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
+func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "blast") -> void:
 	if mirror:
 		# the host does the damage; here only the fireball and the bang
 		blast.emit(at)
@@ -683,7 +715,10 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
 			s.suppression = minf(1.0, s.suppression + 0.6 * (1.0 - d / (radius * 1.8)))
 		if d < radius:
 			var k := 1.0 - d / radius
-			s.on_shot_at(from, k > 0.15, damage * k * k)
+			var up := s.alive()
+			s.on_shot_at(from, k > 0.15, damage * k * k, true)
+			if up and not s.alive():
+				_count("%s down by %s" % [_tk(s.team), who])
 	blast.emit(at)
 	_spawn_blast(at)
 
@@ -1153,6 +1188,39 @@ func replenish_squad(base: Vector3, radius: float, sq: Squad = null) -> Array:
 	return [fresh, runners]
 
 
+## The pilot is changing aircraft at the base: everyone riding gets out and waits beside it
+## (the ground crew sends them aboard the new one, as many as it seats).
+func unload_for_swap(sq: Squad = null) -> int:
+	if sq == null:
+		sq = local_squad()
+	var h := sq.heli
+	var n := 0
+	var healed := []
+	for s in soldiers:
+		if not _in_squad(s, sq) or (s.state != SoldierBrain.State.RIDING and s.state != SoldierBrain.State.BOARD):
+			continue
+		if s.wounded and s.state == SoldierBrain.State.RIDING:
+			s.heal()                 # carried straight to the aid station at the base
+			healed.append(s)
+		var side := -1.0 if n % 2 == 0 else 1.0
+		var at := h.global_transform * Vector3(side * (5.0 + (n / 2) * 0.2), 0, -3.0 + (n / 2) * 1.5)
+		at.y = ground_y(at)
+		at = CombatMath.push_out(at, obstacles, 0.8)
+		if s.state == SoldierBrain.State.BOARD:
+			s.abort_board()
+		_put_down(s, at)
+		n += 1
+	if not healed.is_empty():
+		wounded_treated.emit(healed)
+	sq.boarding = false
+	sq.rally = h.global_transform * Vector3(-8, 0, 0)
+	sq.rally.y = ground_y(sq.rally)
+	sq.order = "regroup"
+	sq.has_objective = false
+	sq.regroup_time = 0.0
+	return n
+
+
 ## A round came through the cabin of the squad's aircraft: it hits one of the riders. Co-op
 ## client: asks the host.
 func hit_passenger(sq: Squad = null) -> void:
@@ -1310,7 +1378,7 @@ func _set_rally(sq: Squad) -> void:
 	var h := sq.heli
 	_pick_site(h.global_position, sq)
 	var target_pos := _site_pos[sq.site]
-	sq.has_objective = h.global_position.distance_to(target_pos) < objective_max_walk and _enemies_left(sq.site) > 0
+	sq.has_objective = h.global_position.distance_to(target_pos) < objective_max_walk and site_open(sq.site)
 	# stop short of the position, on the side we come from
 	var from := h.global_position - target_pos
 	from.y = 0.0
@@ -1330,6 +1398,121 @@ func _set_rally(sq: Squad) -> void:
 	sq.order = "regroup"
 	sq.regroup_time = 0.0
 	sq.secured_said = false
+
+
+# --- capturing positions -----------------------------------------------------------------------
+## Positions that had defenders: the default one if it is manned, and every other site.
+func _garrisoned(i: int) -> bool:
+	return i > 0 or default_enemies
+
+
+## Still to be taken: defenders left, or nobody has raised the flag yet.
+func site_open(i: int) -> bool:
+	if mirror:
+		return _enemies_left(i) > 0
+	return _garrisoned(i) and not captured.has(i)
+
+
+## The coalition flag is up there (co-op client: the host decides; here, once it is cleared).
+func site_taken(i: int) -> bool:
+	if mirror:
+		return _enemies_left(i) == 0
+	return captured.has(i)
+
+
+## 0..1 of the flag run up.
+func flag_progress(i: int) -> float:
+	if site_taken(i):
+		return 1.0
+	return clampf(float(_flag_t.get(i, 0.0)) / FLAG_TIME, 0.0, 1.0)
+
+
+func flag_position(i: int) -> Vector3:
+	return _flag_pos[i] if i < _flag_pos.size() else _site_pos[i]
+
+
+## A bare pole in the middle of each position (clear of walls), the flag folded at its foot:
+## dark blue with a white diamond, the coalition flag.
+func _build_flags() -> void:
+	_flag_pos.clear()
+	var pole_mat := _mat(Color(0.62, 0.62, 0.6))
+	var cloth_mat := StandardMaterial3D.new()
+	cloth_mat.albedo_color = Color(0.12, 0.22, 0.55)
+	cloth_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var star_mat := StandardMaterial3D.new()
+	star_mat.albedo_color = Color(0.95, 0.95, 0.92)
+	star_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in _site_pos.size():
+		var p := CombatMath.push_out(_site_pos[i], obstacles, 1.2)
+		p = CombatMath.push_out(p, obstacles, 1.2)
+		p.y = ground_y(p)
+		_flag_pos.append(p)
+		if not _garrisoned(i):
+			continue
+		var pole := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.04
+		cm.bottom_radius = 0.06
+		cm.height = FLAG_POLE
+		cm.radial_segments = 6
+		cm.rings = 1
+		pole.mesh = cm
+		pole.material_override = pole_mat
+		pole.position = p + Vector3(0, FLAG_POLE * 0.5, 0)
+		pole.name = "Flagpole_%d" % i
+		add_child(pole)
+		var cloth := Node3D.new()
+		cloth.name = "Flag_%d" % i
+		var field := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.5, 0.9)
+		field.mesh = qm
+		field.material_override = cloth_mat
+		field.position = Vector3(0.8, -0.45, 0)
+		cloth.add_child(field)
+		var star := MeshInstance3D.new()
+		var sm := QuadMesh.new()
+		sm.size = Vector2(0.34, 0.34)
+		star.mesh = sm
+		star.material_override = star_mat
+		star.position = Vector3(0.8, -0.45, 0.01)
+		star.rotation.z = PI / 4.0
+		cloth.add_child(star)
+		cloth.position = p + Vector3(0, 1.0, 0)
+		cloth.visible = false
+		add_child(cloth)
+		_flag_cloth[i] = cloth
+
+
+## Friendlies at a cleared position's pole run the flag up; once it is up it stays up.
+func _update_flags(dt: float) -> void:
+	for i in _site_pos.size():
+		if not site_open(i) or _enemies_left(i) > 0:
+			continue
+		var fp := flag_position(i)
+		var someone := false
+		for s in soldiers:
+			if s.team == SoldierBrain.FRIENDLY and s.alive() and s.on_ground() \
+					and Vector2(s.pos.x - fp.x, s.pos.z - fp.z).length() < FLAG_RADIUS:
+				someone = true
+				break
+		if not someone:
+			continue
+		var was := float(_flag_t.get(i, 0.0))
+		_flag_t[i] = was + dt
+		if was <= 0.0:
+			_say("%s: RAISING THE FLAG" % _site_names[i].to_upper(), 3.0)
+		if _flag_t[i] >= FLAG_TIME:
+			captured[i] = true
+			_count("sites captured")
+			_say("%s CAPTURED: coalition flag is up. Land and press PICK UP for the squad" % _site_names[i].to_upper(), 5.0)
+			site_captured.emit(i)
+	for i in _flag_cloth:
+		var c: Node3D = _flag_cloth[i]
+		var k := flag_progress(i)
+		c.visible = k > 0.0
+		c.position = flag_position(i) + Vector3(0, lerpf(1.0, FLAG_POLE - 0.05, k), 0)
+		c.rotation.y = sin(_time * 1.7 + float(i)) * 0.25      # flutter
 
 
 ## Enemies still fighting at the site squad 0 is going for (or at `site`).
@@ -1359,7 +1542,7 @@ func _pick_site(from: Vector3, sq: Squad = null) -> void:
 	var best := -1
 	var best_d := INF
 	for i in _site_pos.size():
-		if _enemies_left(i) == 0:
+		if not site_open(i):
 			continue
 		var d := from.distance_to(_site_pos[i])
 		if d < best_d:
@@ -1402,6 +1585,7 @@ func _physics_process(dt: float) -> void:
 				if s.state == SoldierBrain.State.RIDING and _in_squad(s, sq):
 					s.on_shot_at(sq.heli.global_position, true, 999.0)
 	_update_in_flight(dt)
+	_update_flags(dt)
 	for sq: Squad in squads.values():
 		if not is_instance_valid(sq.heli):
 			continue
@@ -1549,12 +1733,20 @@ func _update_orders(sq: Squad, dt: float) -> void:
 				sq.objective = _site_pos[sq.site]
 				if lead.pos.distance_to(_site_pos[sq.site]) < 6.0:
 					_hold(_site_pos[sq.site], sq)
+			elif site_open(sq.site):
+				_hold(flag_position(sq.site), sq)       # to the flagpole
 			else:
 				_hold(lead.pos, sq)
 	if _enemies_left(sq.site) == 0 and not sq.secured_said and _alive_on_ground(sq) > 0:
-		sq.secured_said = true
-		_say("%s SECURE: land and press PICK UP to collect the squad" % _site_names[sq.site].to_upper(), 5.0, sq)
-		_hold(leader_of(sq).pos, sq)
+		var lead2 := leader_of(sq)
+		var fp := flag_position(sq.site)
+		if lead2 and site_open(sq.site) and lead2.on_ground() and lead2.pos.distance_to(fp) < objective_max_walk:
+			# last defender down: the squad goes to the pole in the middle and runs the flag up
+			sq.secured_said = true
+			_say("%s CLEAR: squad moving to raise the flag" % _site_names[sq.site].to_upper(), 4.0, sq)
+			_hold(fp, sq)
+		elif not site_open(sq.site):
+			sq.secured_said = true
 
 
 ## Send the squad on from `at` (where the trucks dropped them) to the nearest enemy position.
@@ -1570,7 +1762,7 @@ func move_squad_to(at: Vector3, sq: Squad = null) -> void:
 	sq.rally = CombatMath.push_out(at, obstacles, 1.0)
 	sq.rally.y = ground_y(sq.rally)
 	sq.order = "regroup"
-	sq.has_objective = _enemies_left(sq.site) > 0 and at.distance_to(target_pos) < objective_max_walk
+	sq.has_objective = site_open(sq.site) and at.distance_to(target_pos) < objective_max_walk
 	sq.regroup_time = 0.0
 	sq.secured_said = false
 
@@ -1580,7 +1772,7 @@ func _hold(at: Vector3, sq: Squad = null) -> void:
 		sq = local_squad()
 	sq.rally = at
 	sq.order = "regroup"
-	sq.has_objective = _enemies_left(sq.site) > 0 and at.distance_to(_site_pos[sq.site]) < objective_max_walk
+	sq.has_objective = site_open(sq.site) and at.distance_to(_site_pos[sq.site]) < objective_max_walk
 	sq.regroup_time = 0.0
 
 
@@ -1730,10 +1922,12 @@ func _update_label() -> void:
 	var near := _nearest_site_with_enemies(heli.global_position)
 	if near >= 0:
 		var sp := _site_pos[near]
-		lines.append("ENEMY  %s: %d left   (%d m %s)" % [_site_names[near].to_upper(), _enemies_left(near),
+		var left := _enemies_left(near)
+		var what := "%d left" % left if left > 0 else "clear, raise the flag %d%%" % int(100.0 * flag_progress(near))
+		lines.append("ENEMY  %s: %s   (%d m %s)" % [_site_names[near].to_upper(), what,
 			int(Vector2(sp.x - heli.global_position.x, sp.z - heli.global_position.z).length()), _compass(sp - heli.global_position)])
 	elif not mirror or not _mirror_left.is_empty():
-		lines.append("ENEMY  all positions cleared")
+		lines.append("ENEMY  all positions captured")
 	if heli.is_landed() and not boarding:
 		if fit_n > 0:
 			lines.append("Press DROP TROOPS (B) to put the squad down")
@@ -1878,7 +2072,7 @@ func _nearest_site_with_enemies(from: Vector3) -> int:
 	var best := -1
 	var best_d := INF
 	for i in _site_pos.size():
-		if _enemies_left(i) == 0:
+		if not site_open(i):
 			continue
 		var d := from.distance_to(_site_pos[i])
 		if d < best_d:
