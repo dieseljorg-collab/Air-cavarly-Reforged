@@ -16,6 +16,9 @@ const WOOD := Color(0.4, 0.3, 0.2)
 var terrain: Terrain
 var obstacles: Array[AABB] = []
 var fields: Array[Rect2] = []        # farmland plots (kept clear of trees)
+## Every house window, for the lamps lit in them at night: centre and which way it faces (+1 = +Z).
+var windows := PackedVector3Array()
+var window_facing := PackedFloat32Array()
 var _roofs := {}                     # Vector2i (32 m cell) -> Array of AABB
 var _rng := RandomNumberGenerator.new()
 
@@ -320,6 +323,10 @@ func _house(b: MeshBatch, at: Vector2, size: Vector3, col: Color = Color(0, 0, 0
 		var wx: float = at.x + s * hx * 0.55
 		b.box(Vector3(wx, gy + 1.3, at.y - hz - 0.01), Vector3(0.7, 0.6, 0.1), DARK)
 		b.box(Vector3(wx, gy + 1.3, at.y + hz + 0.01), Vector3(0.7, 0.6, 0.1), DARK)
+		for f in [-1.0, 1.0]:
+			# night lamps sit high, so they show over the compound walls
+			windows.append(Vector3(wx, top - 0.45, at.y + f * (hz + 0.08)))
+			window_facing.append(f)
 	if _rng.randf() < 0.3 and size.x > 6.0 and size.z > 5.0:
 		var room := Vector3(3.4, 2.6, 3.4)
 		var rp := Vector2(at.x + hx - 2.2, at.y - hz + 2.2)

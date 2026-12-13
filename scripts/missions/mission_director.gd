@@ -32,6 +32,13 @@ static func active() -> bool:
 	return selected != "" and not MissionDefs.find(selected).is_empty()
 
 
+## The time of day the selected mission is flown at ("" = the player's TIME setting).
+static func mission_time() -> String:
+	if not active():
+		return ""
+	return str(MissionDefs.find(selected).get("time", ""))
+
+
 ## Before Battlefield.setup(): the squad aboard, which enemy positions are manned, and the
 ## friendly teams waiting on the ground. Free flight leaves the battlefield as it is.
 static func configure_battle(b: Battlefield) -> void:

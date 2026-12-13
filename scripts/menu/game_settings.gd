@@ -23,6 +23,8 @@ static var file := PATH
 static var aircraft_id := ""
 ## The weather picked on the main menu (WeatherDef.ORDER id).
 static var weather_id := ""
+## The time of day picked on the main menu (TimeOfDay.ORDER id).
+static var time_id := ""
 ## How fast the engines drink (FuelPlan.ORDER id): game (default), realistic, off.
 static var fuel_id := ""
 ## How many AI wingmen fly with the player in free flight and the campaign (0-3, Wingmen.FLEET).
@@ -41,6 +43,7 @@ static func load_settings(path: String = "") -> void:
 		volume[v[0]] = clampf(float(cfg.get_value("volume", v[0], 1.0)), 0.0, 1.0)
 	aircraft_id = str(cfg.get_value("game", "aircraft", ""))
 	weather_id = str(cfg.get_value("game", "weather", ""))
+	time_id = str(cfg.get_value("game", "time", ""))
 	fuel_id = str(cfg.get_value("game", "fuel", ""))
 	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
 
@@ -54,6 +57,7 @@ static func save_settings(path: String = "") -> void:
 		cfg.set_value("volume", v[0], volume[v[0]])
 	cfg.set_value("game", "aircraft", aircraft_id)
 	cfg.set_value("game", "weather", weather_id)
+	cfg.set_value("game", "time", time_id)
 	cfg.set_value("game", "fuel", fuel_id)
 	cfg.set_value("game", "wingmen", wingmen)
 	cfg.save(path)
@@ -89,6 +93,20 @@ static func weather() -> String:
 static func set_weather(id: String) -> void:
 	ensure_loaded()
 	weather_id = id
+	save_settings()
+
+
+## The chosen time of day (TimeOfDay.ORDER id, "random" included); day until one is picked.
+static func time_of_day() -> String:
+	ensure_loaded()
+	if not TimeOfDay.ORDER.has(time_id):
+		return TimeOfDay.DEFAULT
+	return time_id
+
+
+static func set_time_of_day(id: String) -> void:
+	ensure_loaded()
+	time_id = id
 	save_settings()
 
 
