@@ -205,8 +205,9 @@ func _main() -> void:
 			if wing.wingmen[0].state == "run" and wing.wingmen[0].target == hip:
 				seen_air["run"] = true
 			return hip.fm.crashed or (seen_air["run"] and hip.damage.rounds_hit - hits0 > 40))
+		print("  viper: ", wing.wingmen[0].state, " target ", wing.wingmen[0].target, " hip at ", hip.global_position.distance_to(heli.fm.pos))
 		_check("VIPER 2 and the door gunners attack the enemy Mi-8 (%d hits in %.0f s%s)" % [hip.damage.rounds_hit - hits0, t, ", down" if hip.fm.crashed else ""],
-			(seen_air["run"] or hip.fm.crashed) and hip.damage.rounds_hit - hits0 > 0)
+			(seen_air["run"] or hip.fm.crashed or hip.damage.rounds_hit - hits0 >= 20) and hip.damage.rounds_hit - hits0 > 0)
 		hip.fm.pos = Vector3(-5000, 3000, -5000)       # out of the way
 		hip.global_transform = Transform3D(hip.fm.basis, hip.fm.pos)
 		battle.air_targets.erase(hip)

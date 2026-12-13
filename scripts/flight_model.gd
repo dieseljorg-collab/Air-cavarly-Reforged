@@ -117,8 +117,28 @@ const CONTACT_K := 300000.0          # N/m per point
 const CONTACT_C := 27000.0           # N s/m per point
 const CONTACT_MU := 0.55
 
-## Height of the terrain under a world position. Replace with a real terrain query.
+## Height of the terrain under a world position. Replace with a real terrain query. Water
+## counts as the surface here (ground effect, radar altitude, rotor strikes on the water).
 var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
+## Solid ground under the water (the river bed), for the wheels and the airframe. Unset: the
+## same as ground_height (no water).
+var bed_height: Callable
+## The water surface height; -INF for none. Below it (over the bed) the airframe floats a little,
+## drags heavily and sinks; water over the cabin floor floods it.
+var water_level := -INF
+## Things standing on the ground that the airframe and the rotors can hit: buildings, walls,
+## towers, trees. Called with (centre, radius), returns [[AABB, kind], ...]; kind "solid"
+## (masonry, hesco), "trunk" (a tree trunk) or "foliage" (a tree crown: soft to the airframe,
+## deadly to the blades).
+var obstacles: Callable
+## The hardest hit (m/s into the surface) since the last reset: how rough the crash was on the
+## people inside.
+var worst_impact := 0.0
+var ditched := false                 # came down in water deep enough to flood the cabin
+var _near: Array = []                # obstacles near the aircraft this step
+var _prev_pos := Vector3.ZERO
+var _prev_basis := Basis.IDENTITY
+var _hit_probe: Array = []           # [depth, normal, surface] of the last _first_contact() hit
 
 
 func reset(at: Vector3, heading_deg: float = 0.0) -> void:
@@ -139,6 +159,11 @@ func reset(at: Vector3, heading_deg: float = 0.0) -> void:
 	main_rotor_struck = false
 	tail_rotor_struck = false
 	gear_collapsed = false
+	worst_impact = 0.0
+	ditched = false
+	_near = []
+	_prev_pos = pos
+	_prev_basis = basis
 	impacts.clear()
 	_air_time = 0.0
 	clear_damage()
@@ -165,6 +190,16 @@ func pop_impacts() -> Array:
 
 func step(dt: float) -> void:
 	_t += dt
+	_prev_pos = pos
+	_prev_basis = basis
+	_near = []
+	if obstacles.is_valid():
+		# only what reaches up to the lowest the airframe or the blades can be (level: the wheels)
+		var reach := _reach() + vel.length() * dt + 1.0
+		var lowest := pos.y - 1.5 - reach * (1.0 - clampf(basis.y.y, 0.0, 1.0)) + minf(vel.y * dt, 0.0)
+		for o: Array in obstacles.call(pos, reach):
+			if (o[0] as AABB).end.y > lowest:
+				_near.append(o)
 	# --- rotor RPM -------------------------------------------------------------------------
 	var weight := mass * G
 	var gh: float = ground_height.call(pos)
@@ -340,21 +375,24 @@ func step(dt: float) -> void:
 		_rotate(dt)
 		pos += vel * dt
 	_rotor_strikes()
+	_check_flooded()
 
 	# --- ground contact --------------------------------------------------------------------
 	if tumbling:
 		_leave_tumbling(dt)
 		return
 	if not on_ground:
-		# touching down (or flying into a hill): the contact points take it from the first touch
-		# until it sits still on its wheels, so a tilted, fast or hard arrival tips, bounces and
-		# slides the way it would
+		# touching down (or flying into a hill, a wall or a tree): the contact points take it from
+		# the first touch until it sits still on its wheels, so a tilted, fast or hard arrival
+		# tips, bounces and slides the way it would
+		if _sweep_obstacles():
+			return
 		var hit := _first_contact(0)
 		if hit >= 0:
-			_start_tumbling(CONTACTS[hit][1])
+			_start_tumbling(CONTACTS[hit][1], _hit_probe)
 		return
 	# sitting on the wheels
-	gh = ground_height.call(pos)
+	gh = _solid_h(pos)
 	var rest := gh - (0.35 if _on_belly() else 0.0)
 	if pos.y <= rest:
 		pos.y = rest
@@ -363,8 +401,9 @@ func step(dt: float) -> void:
 		on_ground = false
 		return
 	# the airframe touching anywhere but the wheels (tail on a slope): the contact points take over
-	if _first_contact(GEAR_COUNT) >= 0:
-		_start_tumbling(CONTACTS[_first_contact(GEAR_COUNT)][1])
+	var touch := _first_contact(GEAR_COUNT)
+	if touch >= 0:
+		_start_tumbling(CONTACTS[touch][1], _hit_probe)
 		return
 
 	if on_ground:
@@ -407,8 +446,8 @@ func wind_now() -> Vector3:
 
 func _ground_normal() -> Vector3:
 	var d := 2.0
-	var hx: float = ground_height.call(pos + Vector3(d, 0, 0)) - ground_height.call(pos - Vector3(d, 0, 0))
-	var hz: float = ground_height.call(pos + Vector3(0, 0, d)) - ground_height.call(pos - Vector3(0, 0, d))
+	var hx: float = _solid_h(pos + Vector3(d, 0, 0)) - _solid_h(pos - Vector3(d, 0, 0))
+	var hz: float = _solid_h(pos + Vector3(0, 0, d)) - _solid_h(pos - Vector3(0, 0, d))
 	return Vector3(-hx, 2.0 * d, -hz).normalized()
 
 
@@ -421,8 +460,8 @@ func _crash(reason: String) -> void:
 	engine_on = false
 
 
-func _impact(text: String, level: int, part: String, speed: float, crash: bool) -> void:
-	impacts.append({"text": text, "level": level, "part": part, "speed": speed, "crash": crash})
+func _impact(text: String, level: int, part: String, speed: float, crash: bool, surface := "ground") -> void:
+	impacts.append({"text": text, "level": level, "part": part, "speed": speed, "crash": crash, "surface": surface})
 
 
 ## +1 where more torque turns the nose left (yaw left is +): a clockwise rotor; -1 anticlockwise.
@@ -449,39 +488,89 @@ func _on_belly() -> bool:
 	return gear_collapsed or gear_up
 
 
-## The first contact point from `first` on that is below the ground, or -1.
+## The first contact point from `first` on that is in the ground, the water or an obstacle, or
+## -1. What it touched is left in _hit_probe.
 func _first_contact(first: int) -> int:
 	for i in range(first, CONTACTS.size()):
 		if tail_off and CONTACTS[i][1] == "tail":
 			continue
-		var w := pos + basis * _contact_point(i)
-		if w.y < float(ground_height.call(w)):
+		var pr := _probe(pos + basis * _contact_point(i))
+		if pr[0] > 0.0:
+			_hit_probe = pr
 			return i
 	return -1
 
 
-func _start_tumbling(part: String) -> void:
+## `probe`: what was hit ([depth, normal, surface], see _probe); empty = the ground below.
+func _start_tumbling(part: String, probe: Array = []) -> void:
 	if tumbling:
 		return
 	tumbling = true
 	on_ground = true
 	_air_time = 0.0
 	if part != "":
-		_classify_hit(part, _hit_speed(part, minf(vel.y, 0.0), Vector2(vel.x, vel.z).length()))
+		var n: Vector3 = probe[1] if probe.size() == 3 else Vector3.UP
+		var surface: String = probe[2] if probe.size() == 3 else "ground"
+		var vn := minf(vel.dot(n), 0.0)
+		var hit := _hit_part(part, surface, n)
+		_classify_hit(hit, _hit_speed(hit, vn, (vel - n * vel.dot(n)).length()), surface)
+
+
+## How the airframe meets a surface: the wheels only soak up a hit from below; anything coming
+## at them sideways (a wall) hits the airframe. Water and tree crowns are their own kind.
+func _hit_part(part: String, surface: String, n: Vector3) -> String:
+	if surface == "water" or surface == "foliage":
+		return surface
+	if part == "gear" and n.y < 0.7:
+		return "fuselage"
+	return part
 
 
 ## How hard a hit is: the speed into the ground; the wheels and their struts soak up only that,
 ## while the airframe hitting first also digs in with the speed along the ground.
 func _hit_speed(part: String, vn: float, vt: float) -> float:
-	if part == "gear":
+	if part == "gear" or part == "water":
 		return maxf(-vn, 0.0)
+	if part == "foliage":
+		return sqrt(vn * vn + vt * vt)        # branches whip past whichever way it goes through
 	return sqrt(vn * vn + 0.25 * vt * vt) if vn < 0.0 else 0.0
 
 
 ## How bad a hit is. The gear (crashworthy, like the real one) takes up to about 11 m/s
 ## (2200 ft/min) without wrecking the aircraft; the bare airframe about 9 m/s.
-func _classify_hit(part: String, speed: float) -> void:
+func _classify_hit(part: String, speed: float, surface := "ground") -> void:
+	worst_impact = maxf(worst_impact, speed)
 	if _t - _last_impact_t < 0.4:
+		return
+	if part == "water":
+		# ditching: water is soft at a walk and like concrete fast; the river floods the cabin anyway
+		if speed > 14.0:
+			_last_impact_t = _t
+			_impact("CRASHED: hit the water at %d kt" % int(speed * KT), 2, "fuselage", speed, true, surface)
+			_crash("Hit the water at %d kt" % int(speed * KT))
+		elif speed > 5.0:
+			_last_impact_t = _t
+			_impact("HIT THE WATER", 1, "fuselage", speed, false, surface)
+		return
+	if part == "foliage":
+		# skimming the treetops: branches bend and break, but fast they tear the skin
+		if speed > 30.0:
+			_last_impact_t = _t
+			_impact("CRASHED: flew into the trees", 2, "fuselage", speed, true, surface)
+			_crash("Flew into the trees at %d kt" % int(speed * KT))
+		elif speed > 8.0:
+			_last_impact_t = _t
+			_impact("BRANCHES HIT THE AIRFRAME", 1, "fuselage", speed, false, surface)
+		return
+	if surface == "solid" or surface == "trunk":
+		var what := "a tree" if surface == "trunk" else "a building"
+		if speed > 9.0:
+			_last_impact_t = _t
+			_impact("CRASHED: hit %s at %d kt" % [what, int(speed * KT)], 2, "fuselage", speed, true, surface)
+			_crash("Flew into %s at %d kt" % [what, int(speed * KT)])
+		elif speed > 4.0:
+			_last_impact_t = _t
+			_impact("AIRFRAME HIT %s" % what.to_upper(), 2 if speed > 6.5 else 1, part, speed, speed > 6.5, surface)
 		return
 	if speed > (11.0 if part == "gear" else 9.0):
 		_last_impact_t = _t
@@ -514,19 +603,33 @@ func _rigid_step(dt: float) -> void:
 				continue                     # broken off
 			var r := _contact_point(i)
 			var w := pos + basis * r
-			var gh: float = ground_height.call(w)
-			var depth := gh - w.y
+			var pr := _probe(w)
+			var depth: float = pr[0]
 			if depth <= 0.0:
 				continue
 			any = true
-			var n := _normal_at(w)
+			var n: Vector3 = pr[1]
+			var surface: String = pr[2]
 			var vp := vel + basis * ang_vel.cross(r)
 			var vn := vp.dot(n)
-			# remember the hardest hit of each part this step
+			# remember the hardest hit of each part on each surface this step
 			var kind: String = CONTACTS[i][1]
-			var hs := _hit_speed(kind, vn, (vp - n * vn).length())
-			if hs > float(worst.get(kind, 0.0)):
-				worst[kind] = hs
+			var part := _hit_part(kind, surface, n)
+			var hs := _hit_speed(part, vn, (vp - n * vn).length())
+			var wkey := part + "/" + surface
+			if hs > float(worst.get(wkey, 0.0)):
+				worst[wkey] = hs
+			if surface == "water" or surface == "foliage":
+				# water: a little buoyancy (it sinks: the cabin floods) and heavy drag; a tree
+				# crown: springy branches that drag at the airframe and give way
+				var soft := Vector3.ZERO
+				if surface == "water":
+					soft = n * mass * G * 0.035 * minf(depth, 1.0) - vp * mass * 0.09
+				else:
+					soft = n * maxf(CONTACT_K * 0.04 * minf(depth, 1.5) - CONTACT_C * 0.08 * vn, 0.0) - vp * 900.0
+				force += soft
+				torque += r.cross(basis.inverse() * soft)
+				continue
 			var fn := maxf(CONTACT_K * minf(depth, 0.6) - CONTACT_C * vn, 0.0)
 			var vt := vp - n * vn
 			var ft := Vector3.ZERO
@@ -544,8 +647,9 @@ func _rigid_step(dt: float) -> void:
 		_rotate(h)
 		pos += vel * h
 	on_ground = any
-	for kind in worst:
-		_classify_hit(kind, worst[kind])
+	for wkey: String in worst:
+		var bits := wkey.split("/")
+		_classify_hit(bits[0], worst[wkey], bits[1])
 
 
 ## Back on the wheels and still, or flying again.
@@ -564,7 +668,7 @@ func _leave_tumbling(dt: float) -> void:
 	var wheels := 0
 	for i in 3:
 		var w := pos + basis * _contact_point(i)
-		if w.y < float(ground_height.call(w)) + 0.05:
+		if w.y < _solid_h(w) + 0.05:
 			wheels += 1
 	var n := _ground_normal()
 	if wheels == 3 and vel.length() < 0.6 and ang_vel.length() < 0.25 and basis.y.dot(n) > 0.95 and n.y > cos(deg_to_rad(16.0)):
@@ -582,10 +686,22 @@ func _rotor_strikes() -> void:
 			var a := TAU * k / 12.0
 			var tip := MAIN_ROTOR_CENTER + Vector3(cos(a), 0.0, sin(a)) * MAIN_ROTOR_RADIUS
 			var w := pos + basis * tip
+			var what := ""
 			if w.y < float(ground_height.call(w)):
+				what = "water" if w.y < water_level and _solid_h(w) < water_level else "ground"
+			else:
+				# the blade, not just its tip: a wall or a tree can be under the middle of the disc
+				for f in [1.0, 0.75, 0.5]:
+					var bw: Vector3 = pos + basis * (MAIN_ROTOR_CENTER + Vector3(cos(a), 0.0, sin(a)) * MAIN_ROTOR_RADIUS * f)
+					what = _obstacle_at(bw)
+					if what != "":
+						break
+			if what != "":
 				main_rotor_struck = true
-				_impact("MAIN ROTOR STRIKE", 2, "main_rotor", rpm, true)
-				_crash("Main rotor strike")
+				var txt := {"ground": "", "water": ": BLADES HIT THE WATER", "foliage": ": BLADES HIT A TREE",
+					"trunk": ": BLADES HIT A TREE", "solid": ": BLADES HIT A BUILDING"}
+				_impact("MAIN ROTOR STRIKE" + str(txt[what]), 2, "main_rotor", rpm, true, what)
+				_crash("Main rotor strike" + str(txt[what]).to_lower().replace(": blades", ", blades"))
 				# the blades dig in: a violent kick against the rotor's turn and away from the hit
 				ang_vel += Vector3(0.0, 1.8 * rpm, 0.0) + basis.inverse() * (basis * tip).normalized().cross(Vector3.UP) * 1.2 * rpm
 				_start_tumbling("main_rotor")
@@ -595,7 +711,7 @@ func _rotor_strikes() -> void:
 			var a := TAU * k / 8.0
 			var rim := TAIL_ROTOR_CENTER + Vector3(0.0, cos(a), sin(a)) * TAIL_ROTOR_RADIUS
 			var w := pos + basis * rim
-			if w.y < float(ground_height.call(w)):
+			if w.y < float(ground_height.call(w)) or _obstacle_at(w) != "":
 				tail_rotor_struck = true
 				tail_rotor_lost = true
 				_impact("TAIL ROTOR STRIKE", 2, "tail_rotor", rpm, true)
@@ -604,9 +720,144 @@ func _rotor_strikes() -> void:
 
 func _normal_at(p: Vector3) -> Vector3:
 	var d := 1.0
-	var hx: float = ground_height.call(p + Vector3(d, 0, 0)) - ground_height.call(p - Vector3(d, 0, 0))
-	var hz: float = ground_height.call(p + Vector3(0, 0, d)) - ground_height.call(p - Vector3(0, 0, d))
+	var hx: float = _solid_h(p + Vector3(d, 0, 0)) - _solid_h(p - Vector3(d, 0, 0))
+	var hz: float = _solid_h(p + Vector3(0, 0, d)) - _solid_h(p - Vector3(0, 0, d))
 	return Vector3(-hx, 2.0 * d, -hz).normalized()
+
+
+# --- obstacles and water --------------------------------------------------------------------
+## Solid ground (the river bed under water).
+func _solid_h(p: Vector3) -> float:
+	return float(bed_height.call(p)) if bed_height.is_valid() else float(ground_height.call(p))
+
+
+## How far the airframe can reach from its origin: the rotor tips, the tail, the nose.
+func _reach() -> float:
+	var r := MAIN_ROTOR_CENTER.length() + MAIN_ROTOR_RADIUS
+	r = maxf(r, TAIL_ROTOR_CENTER.length() + TAIL_ROTOR_RADIUS)
+	for c in CONTACTS:
+		r = maxf(r, (c[0] as Vector3).length())
+	return r
+
+
+## What the world point w is in: [depth (<= 0: clear), outward normal, surface ("ground",
+## "water", "solid", "trunk", "foliage", or "")]. Inside an obstacle the nearest face (not the
+## bottom) pushes it out; a solid one wins over a tree crown.
+func _probe(w: Vector3) -> Array:
+	var best: Array = []
+	for o: Array in _near:
+		var b: AABB = o[0]
+		if w.x <= b.position.x or w.x >= b.end.x or w.z <= b.position.z or w.z >= b.end.z \
+				or w.y <= b.position.y or w.y >= b.end.y:
+			continue
+		var d := b.end.y - w.y
+		var n := Vector3.UP
+		for f: Array in [[w.x - b.position.x, Vector3.LEFT], [b.end.x - w.x, Vector3.RIGHT],
+				[w.z - b.position.z, Vector3.FORWARD], [b.end.z - w.z, Vector3.BACK]]:
+			if f[0] < d:
+				d = f[0]
+				n = f[1]
+		var kind: String = o[1]
+		var soft_now: bool = best.size() == 3 and best[2] == "foliage"
+		if best.is_empty() or (soft_now and kind != "foliage") or ((kind == "foliage") == soft_now and d > float(best[0])):
+			best = [d, n, kind]
+	if not best.is_empty():
+		return best
+	var g := _solid_h(w)
+	if w.y < g:
+		return [g - w.y, _normal_at(w), "ground"]
+	if w.y < water_level:
+		return [water_level - w.y, Vector3.UP, "water"]
+	return [0.0, Vector3.UP, ""]
+
+
+## The kind of obstacle the point is inside, or "".
+func _obstacle_at(w: Vector3) -> String:
+	for o: Array in _near:
+		if (o[0] as AABB).has_point(w):
+			return o[1]
+	return ""
+
+
+## Fast flight into a thin wall can carry a contact point clean through it between two steps:
+## follow each point along its path, and stop the aircraft where the first one meets a solid
+## obstacle (the contact physics takes it from there). True if it hit something.
+func _sweep_obstacles() -> bool:
+	if _near.is_empty() or pos.distance_to(_prev_pos) < 0.3:
+		return false
+	var first_t := 2.0
+	var first_i := -1
+	var first_n := Vector3.UP
+	var first_kind := ""
+	for i in CONTACTS.size():
+		if tail_off and CONTACTS[i][1] == "tail":
+			continue
+		var r := _contact_point(i)
+		var a := _prev_pos + _prev_basis * r
+		var b := pos + basis * r
+		for o: Array in _near:
+			if o[1] == "foliage":
+				continue
+			var hit := _segment_entry(a, b, o[0])
+			if not hit.is_empty() and float(hit[0]) < first_t:
+				first_t = hit[0]
+				first_n = hit[1]
+				first_i = i
+				first_kind = o[1]
+	if first_i < 0:
+		return false
+	# back to where it touched, a hair outside
+	pos = _prev_pos.lerp(pos, maxf(first_t - 0.02, 0.0))
+	_hit_probe = [0.0, first_n, first_kind]
+	_start_tumbling(CONTACTS[first_i][1], _hit_probe)
+	return true
+
+
+## Where the segment a -> b first enters the box: [t 0..1, the face's outward normal], or [] if
+## it doesn't (or starts inside).
+static func _segment_entry(a: Vector3, b: Vector3, box: AABB) -> Array:
+	if box.has_point(a):
+		return []
+	var d := b - a
+	var t0 := 0.0
+	var t1 := 1.0
+	var n := Vector3.ZERO
+	for ax in 3:
+		var lo := box.position[ax]
+		var hi := box.end[ax]
+		if absf(d[ax]) < 1e-6:
+			if a[ax] < lo or a[ax] > hi:
+				return []
+			continue
+		var ta := (lo - a[ax]) / d[ax]
+		var tb := (hi - a[ax]) / d[ax]
+		var face := Vector3.ZERO
+		face[ax] = -1.0
+		if ta > tb:
+			var tmp := ta
+			ta = tb
+			tb = tmp
+			face[ax] = 1.0
+		if ta > t0:
+			t0 = ta
+			n = face
+		t1 = minf(t1, tb)
+		if t0 > t1:
+			return []
+	if n == Vector3.ZERO:
+		return []
+	return [t0, n]
+
+
+## Water over the cabin floor floods it, and the engines with it: the aircraft is lost.
+func _check_flooded() -> void:
+	if ditched or water_level == -INF:
+		return
+	var cabin := pos + basis * Vector3(0.0, 1.2, 0.0)
+	if cabin.y < water_level and _solid_h(cabin) < water_level:
+		ditched = true
+		_impact("DITCHED: the cabin is flooding", 2, "fuselage", 0.0, true, "water")
+		_crash("Ditched in the river")
 
 
 # --- readouts for the instruments and HUD ------------------------------------------------

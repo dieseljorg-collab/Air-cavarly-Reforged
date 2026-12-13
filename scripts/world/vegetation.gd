@@ -20,6 +20,8 @@ const STEP := 13.0                          # metres between candidate spots
 const KINDS := ["pine", "broad", "bush", "rock"]
 
 var terrain: Terrain
+## Where the loaded trees' trunks and crowns are, for the aircraft to hit (optional).
+var index: ObstacleIndex
 var tree_count := 0
 var bush_count := 0
 var rock_count := 0
@@ -75,6 +77,11 @@ func install(s: Vector2i, data: Dictionary) -> void:
 		mmi.visibility_range_end = FAR_TREE_RANGE
 		add_child(mmi)
 		nodes.append(mmi)
+	if index:
+		var trees: PackedFloat32Array = data.get("trees", PackedFloat32Array())
+		for i in range(0, trees.size(), 7):
+			for tb: Array in ObstacleIndex.tree_boxes(Vector3(trees[i], trees[i + 1], trees[i + 2]), trees[i + 3], trees[i + 4], trees[i + 5], trees[i + 6]):
+				index.add(tb[0], tb[1], s)
 	var c: Vector3i = data["counts"]
 	tree_count += c.x
 	bush_count += c.y
@@ -87,6 +94,8 @@ func unload(s: Vector2i) -> void:
 		return
 	for nd in _loaded[s][0]:
 		nd.queue_free()
+	if index:
+		index.remove_group(s)
 	var c: Vector3i = _loaded[s][1]
 	tree_count -= c.x
 	bush_count -= c.y
@@ -105,6 +114,7 @@ func section_buffers(store: Array, s: Vector2i) -> Dictionary:
 	rng.seed = 4242 + s.x * 7919 + s.y * 104729
 	var near := {"pine": {}, "broad": {}, "bush": {}, "rock": {}}
 	var far := PackedFloat32Array()
+	var trees := PackedFloat32Array()       # per tree: base x, y, z, crown radius, crown bottom, top, trunk radius
 	var counts := Vector3i.ZERO
 	# only the clearings and fields that reach into this section
 	var box := Rect2(x0, z0, w, w).grow(60.0)
@@ -172,7 +182,14 @@ func section_buffers(store: Array, s: Vector2i) -> Dictionary:
 						pine = not pine
 					var sc := rng.randf_range(0.75, 1.35)
 					var tint := Color(rng.randf_range(0.85, 1.1), rng.randf_range(0.88, 1.08), rng.randf_range(0.8, 1.0))
-					var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.15), sc)), Vector3(px, h - 0.3, pz))
+					var ys := sc * rng.randf_range(0.9, 1.15)
+					var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, ys, sc)), Vector3(px, h - 0.3, pz))
+					# what the aircraft can hit (see _pine_mesh / _broad_mesh): a pine's cones
+					# from 2 m to 10.6 m, 2.6 m round at the bottom; a broadleaf's blobs 2.4-8.4 m
+					if pine:
+						trees.append_array([px, h - 0.3, pz, 1.9 * sc, 2.2 * ys, 10.0 * ys, 0.3 * sc])
+					else:
+						trees.append_array([px, h - 0.3, pz, 2.5 * sc, 2.6 * ys, 8.0 * ys, 0.35 * sc])
 					_add(near["pine" if pine else "broad"], nk, xf, tint)
 					var fs := Vector3(sc * (2.3 if pine else 3.4), sc * (10.0 if pine else 8.0), sc * (2.3 if pine else 3.4))
 					var fcol := Color(0.17, 0.27, 0.14) if pine else Color(0.24, 0.33, 0.15)
@@ -193,7 +210,7 @@ func section_buffers(store: Array, s: Vector2i) -> Dictionary:
 	for kind in near:
 		for key in near[kind]:
 			near[kind][key] = PackedFloat32Array(near[kind][key])
-	return {"near": near, "far": far, "counts": counts}
+	return {"near": near, "far": far, "counts": counts, "trees": trees}
 
 
 func _add(group: Dictionary, key: Vector2i, xf: Transform3D, col: Color) -> void:

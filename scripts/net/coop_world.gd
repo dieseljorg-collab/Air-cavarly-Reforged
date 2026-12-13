@@ -64,6 +64,7 @@ func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad:
 		var back := a - (to - a).normalized() * 150.0 if a.distance_squared_to(to) > 1e-6 else a
 		return battle.bullet_step(a, to, back)
 	remote_bullets.explode = battle.small_blast     # another Gazelle's 20 mm shells (host: the damage)
+	remote_bullets.impact = battle.round_impact
 	world.add_child(remote_bullets)
 
 	bullets.fired.connect(_on_local_round)

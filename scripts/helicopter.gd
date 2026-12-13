@@ -201,6 +201,7 @@ func change_aircraft(new_def: AircraftDef) -> void:
 	var engine := fm.engine_on
 	var rpm := fm.rpm
 	var bullets := guns.bullets if guns else null
+	var crew := guns.crew if guns else null
 	set_sight(false)
 	hover.disengage()
 	if sight:
@@ -228,6 +229,7 @@ func change_aircraft(new_def: AircraftDef) -> void:
 		fm.set(k, fresh.get(k))
 	_build()
 	guns.bullets = bullets
+	guns.crew = crew
 	cannon.bullets = bullets
 	fm.reset(at, heading)
 	fm.engine_on = engine
@@ -416,6 +418,11 @@ func _on_action(id: String) -> void:
 			pass    # the camera / the replay listen for these
 		"fire_ext":
 			_fire_ext()
+		"crew":
+			if guns and guns.crew:
+				guns.crew.weapons_free = not guns.crew.weapons_free
+				controls.show_message("DOOR GUNNERS: WEAPONS FREE" if guns.crew.weapons_free
+						else "DOOR GUNNERS: HOLD FIRE", 2.0)
 		"rockets":
 			var why := rockets.fire_pair()
 			if why != "":
@@ -510,7 +517,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -545,6 +552,34 @@ func _physics_process(dt: float) -> void:
 	if fm.crashed and not _was_crashed:
 		_was_crashed = true
 		_show_crash("CRASHED", fm.crash_reason, false)
+		_post_crash_fire()
+	if fm.crashed:
+		# a burning wreck keeps burning (the damage model is no longer stepped)
+		for z: HeliDamageModel.Zone in damage.zones:
+			if z.on_fire:
+				z.fire_t += dt
+
+
+## A hard crash can split the fuel cells or lines onto the hot engines: the wreck burns. The
+## crashworthy fuel system of a modern aircraft makes it rarer; water puts it out.
+func _post_crash_fire() -> void:
+	if fm.ditched or damage.any_fire():
+		return
+	var chance := smoothstep(12.0, 28.0, fm.worst_impact) * 0.75
+	if fm.main_rotor_struck:
+		chance += 0.1
+	if damage.integrity() < 0.5:
+		chance += 0.15          # already shot about
+	if randf() < chance:
+		set_wreck_burning()
+
+
+## Set the wreck burning (an engine bay first), for the fire and smoke effects.
+func set_wreck_burning() -> void:
+	for z: HeliDamageModel.Zone in damage.zones:
+		if z.system == "engine":
+			z.on_fire = true
+			return
 
 
 ## The aircraft's mass with the fuel it has on board now (full tanks = def.flight["mass"]).
@@ -799,6 +834,9 @@ func _animate(dt: float) -> void:
 	if remote:
 		_remote_guns(dt)
 	else:
+		guns.heli_basis = fm.basis
+		guns.crew_allowed = not fm.crashed
+		guns.sight_busy = sight != null and sight.active
 		guns.update(dt, fm.vel)
 		if cannon.fitted():
 			cannon.update(dt, _cannon_trigger, fm.vel)
@@ -900,6 +938,13 @@ func _update_hud() -> void:
 		"hover": hover.engaged,
 	}, true)
 	controls.labels["gear"] = "GEAR UP" if gear_target > 0.5 else "GEAR DOWN"
+	var crew_free := guns != null and guns.crew != null and guns.crew.weapons_free
+	controls.labels["crew"] = "GUNNERS FREE" if crew_free else "GUNNERS HOLD"
+	controls.lit["crew"] = crew_free
+	if guns == null or guns.crew == null or not guns.available():
+		controls.hidden_buttons["crew"] = true
+	else:
+		controls.hidden_buttons.erase("crew")
 	controls.labels["fuel_load"] = "FUEL LOAD %d%%" % roundi(fuel_load * 100.0)
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
 	var fire := damage.any_fire() and not fm.crashed

@@ -26,6 +26,9 @@ var hit_test: Callable
 ## Optional: (at, radius, damage, from) -> void, for rounds that burst where they strike (the
 ## Gazelle's 20 mm HEI). The Battlefield's small_blast.
 var explode: Callable
+## Optional: (at) -> void, for every round that strikes the ground or a wall (the Battlefield's
+## round_impact: rounds smacking the dirt round a man keep his head down).
+var impact: Callable
 ## The cartridge and speed (m/s) of the round whose step hit_test is looking at, for whoever
 ## needs more than where it is (MotorPool's armour). Set just before each hit_test call.
 static var step_round := ""
@@ -161,6 +164,8 @@ func step(dt: float) -> void:
 					explode.call(hit_at, he[0], he[1], he[2])
 				elif impacts % 2 == 0:
 					_puff(hit_at)
+				if impact.is_valid():
+					impact.call(hit_at)
 			_remove(i)
 			continue
 		_pos[i] = np

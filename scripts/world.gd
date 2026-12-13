@@ -6,6 +6,8 @@ extends Node3D
 
 var terrain: Terrain
 var settlements: Settlements
+## What an aircraft can fly into: buildings, walls and the loaded trees.
+var obstacle_index := ObstacleIndex.new()
 var weather: Weather
 var streamer: MapStreamer
 
@@ -34,6 +36,9 @@ func _ready() -> void:
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
 	add_child(veg)
+	for box in settlements.obstacles:
+		obstacle_index.add(box, "solid")
+	veg.index = obstacle_index
 	veg.setup(terrain, MapLayout.clearings(), settlements.fields)
 	streamer = MapStreamer.new()
 	streamer.name = "MapStreamer"
@@ -59,6 +64,7 @@ func _ready() -> void:
 		heli.def = AircraftDef.by_id(str(NetSession.session().players.get(NetSession.session().my_id(), {}).get("aircraft", GameSettings.aircraft())))
 	add_child(heli)
 	heli.fm.ground_height = ground_height
+	wire_crash_world(heli.fm)
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -140,6 +146,9 @@ func _ready() -> void:
 			add_child(csar)
 			csar.setup(battle, heli, controls, radio_calls.hud)
 	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
+	bullets.impact = battle.round_impact      # rounds kicking up dirt round a man pin him
+	# the AI crew on the door guns the player isn't on (co-op: each player's own aircraft)
+	heli.guns.crew = CrewGunners.for_battle(battle)
 	if heli.missiles:
 		heli.missiles.ground_height = ground_height
 		heli.missiles.blast = battle.blast_at
@@ -259,6 +268,19 @@ func settle_map(at: Variant = null) -> void:
 func ground_height(p: Vector3) -> float:
 	var h := maxf(terrain.height(p.x, p.z), Terrain.WATER_LEVEL)
 	return maxf(h, settlements.roof_height(p.x, p.z))
+
+
+## Solid ground: the river bed under the water, and flat roofs.
+func solid_height(p: Vector3) -> float:
+	return maxf(terrain.height(p.x, p.z), settlements.roof_height(p.x, p.z))
+
+
+## What a flight model can crash into besides the terrain: the river (it can ditch), buildings,
+## walls and trees.
+func wire_crash_world(fm: HeliFlightModel) -> void:
+	fm.bed_height = solid_height
+	fm.water_level = Terrain.WATER_LEVEL
+	fm.obstacles = obstacle_index.near
 
 
 func _environment() -> Environment:
