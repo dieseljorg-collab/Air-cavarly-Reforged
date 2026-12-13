@@ -15,6 +15,9 @@ const MAX_LIFE := 8.0
 const MAX_PUFFS := 40
 
 ## Every round fired (co-op sends ours to the other players).
+## Night: tracers are drawn thicker (NightWorld sets it; they glow in the dark).
+static var night_glow := 1.0
+
 signal fired(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool, round_id: String, muzzle_velocity: float)
 
 ## Wind the rounds drift in, m/s world (the game's Weather sets it; the same for every gun).
@@ -56,7 +59,7 @@ var impacts := 0
 func _ready() -> void:
 	top_level = true
 	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.12, 0.12, 1.0)
+	_tracer_mesh.size = Vector3(0.12, 0.12, 1.0) * Vector3(night_glow, night_glow, 1.0)
 	_puff_mesh = SphereMesh.new()
 	_puff_mesh.radius = 1.0
 	_puff_mesh.height = 2.0

@@ -36,6 +36,9 @@ const TOP_BUTTONS := [
 const MENU_ITEMS := [
 	["engine", "ENGINE"],
 	["lights", "LIGHTS"],
+	["nvg", "NVG"],
+	["landing_light", "LANDING LT"],
+	["illum", "ILLUM FLARE"],
 	["gear", "GEAR DOWN"],
 	["door_cockpit_l", "COCKPIT L"],
 	["door_cockpit_r", "COCKPIT R"],
@@ -129,7 +132,8 @@ var lit := {}
 ## Button labels that change with state, id -> text (CAMERA: CHASE, GUNNER: LEFT...).
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
-var hidden_buttons := {"hangar": true}     # SWAP AIRCRAFT shows only while landed at the base
+## SWAP AIRCRAFT shows only while landed at the base; the night items only at dusk and night.
+var hidden_buttons := {"hangar": true, "nvg": true, "landing_light": true, "illum": true}
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0

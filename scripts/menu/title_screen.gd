@@ -16,6 +16,7 @@ const MAIN_ITEMS := [
 	["coop", "CO-OP", false],
 	["aircraft", "HELICOPTER", false],
 	["weather", "WEATHER", false],
+	["time", "TIME", false],
 	["tilt", "TILT SETUP", false],
 	["settings", "SETTINGS", false],
 	["credits", "CREDITS", false],
@@ -195,6 +196,8 @@ func _layout() -> void:
 					label = AircraftDef.display_name_of(GameSettings.aircraft())
 				elif it[0] == "weather":
 					label = "WEATHER: " + WeatherDef.display_name(GameSettings.weather())
+				elif it[0] == "time":
+					label = "TIME: " + TimeOfDay.display_name(GameSettings.time_of_day())
 				buttons.append([it[0], label,
 					Rect2(col.position.x, top + i * (h + gap), col.size.x, h), it[2]])
 		"settings":
@@ -287,6 +290,8 @@ func _on_pressed(id: String) -> void:
 			picker.open()
 		"weather":
 			GameSettings.set_weather(WeatherDef.next(GameSettings.weather()))
+		"time":
+			GameSettings.set_time_of_day(TimeOfDay.next(GameSettings.time_of_day()))
 		"back":
 			_close_settings()
 			screen = "main"

@@ -112,6 +112,10 @@ func _sight_environment() -> void:
 	_sight_env.fog_height_density = src.fog_height_density * 0.1
 	_sight_env.fog_aerial_perspective = 0.0
 	_sight_env.ambient_light_energy = src.ambient_light_energy
+	_sight_env.ambient_light_source = src.ambient_light_source
+	_sight_env.ambient_light_color = src.ambient_light_color
+	_sight_env.tonemap_exposure = src.tonemap_exposure     # night: the sight's low-light camera
+	_sight_env.glow_enabled = src.glow_enabled
 	_sight_env.adjustment_enabled = true
 	_sight_env.adjustment_contrast = 1.15
 	_sight_env.adjustment_saturation = 1.1
