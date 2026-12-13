@@ -44,10 +44,19 @@ func _input(event: InputEvent) -> void:
 		pause_pressed.emit()
 
 
+var _pause_box: StyleBoxFlat
+
+
 func _draw() -> void:
 	var pr := _pause_rect()
-	draw_rect(pr, Color(0, 0, 0, 0.35))
-	draw_rect(pr, Color(1, 1, 1, 0.5), false, 2.0)
+	# same look as the CAMERA / GUNNER / MENU buttons beside it
+	if _pause_box == null:
+		_pause_box = StyleBoxFlat.new()
+		_pause_box.bg_color = Color(0.08, 0.1, 0.09, 0.62)
+		_pause_box.border_color = Color(1, 1, 1, 0.45)
+		_pause_box.set_border_width_all(2)
+		_pause_box.set_corner_radius_all(8)
+	draw_style_box(_pause_box, pr)
 	var bw := pr.size.x * 0.14
 	draw_rect(Rect2(pr.position + Vector2(pr.size.x * 0.3, pr.size.y * 0.25), Vector2(bw, pr.size.y * 0.5)), Color(1, 1, 1, 0.85))
 	draw_rect(Rect2(pr.position + Vector2(pr.size.x * 0.7 - bw, pr.size.y * 0.25), Vector2(bw, pr.size.y * 0.5)), Color(1, 1, 1, 0.85))
