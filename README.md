@@ -144,8 +144,29 @@ godot --headless --path . --script res://tests/mission_test.gd
 godot --headless --path . --script res://tests/menu_test.gd
 godot --headless --path . --script res://tests/net_proto_test.gd
 godot --headless --path . --script res://tests/replay_test.gd
+godot --headless --path . --script res://tests/fuel_test.gd
 tools/coop_test.sh        # two games (host + client) over the network on this machine
 ```
+
+## Fuel
+
+Every aircraft carries its real fuel load (`fuel_kg` in data/damage/*.json) and burns its real
+cruise rate (`fuel_burn_kg_s`) scaled by the power pulled: a quarter at flight idle, 1.6x with the
+lever full up, nothing from a dead engine. Real tanks last two hours, so by default (SETTINGS >
+FUEL USE: GAME) the engines drink 6x faster: about 23 min for the Black Hawk, 26 for the Mi-8,
+21 for the Huey, 22 for the Hind, 18 for the Gazelle and 11 for the Little Bird at cruise.
+REALISTIC uses the real rate; OFF never runs dry (leaks still drain the tanks).
+
+- The gauge under the damage diagram shows what is left, how long it lasts at the burn of the
+  moment, a yellow tick at BINGO (fuel to fly home to the FOB with a reserve, worked out from
+  where you are) and a red one at FUEL LOW (10 %). Both come up on the caution panel with a
+  radio call.
+- Dry tanks: both engines flame out, the auto hover lets go; lower the collective and autorotate.
+- Burnt fuel comes off the weight. MENU > FUEL LOAD (100 / 75 / 50 %) tells the FOB crew how
+  full to fill the tanks (or drain them): lighter lifts more, flies less far.
+
+Code: scripts/fuel_plan.gd (engine-free maths), HeliDamageModel (tanks, burn, warnings),
+FobService (bingo, refuel), DamageHud (gauge).
 
 ## Replay
 

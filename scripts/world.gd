@@ -50,6 +50,7 @@ func _ready() -> void:
 		terrain.ready_count(), terrain.sections * terrain.sections,
 		veg.tree_count, veg.bush_count, veg.rock_count, settlements.obstacles.size()])
 
+	GameSettings.apply_fuel()             # how fast the engines drink (SETTINGS > FUEL USE)
 	var heli := Helicopter.new()
 	heli.name = "BlackHawk"
 	if coop:

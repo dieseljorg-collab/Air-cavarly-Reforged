@@ -323,6 +323,8 @@ RADIO_LINES = {
     "radio_engine_fire": "Engine fire!",
     "radio_going_down": "Mayday, mayday, we're going down!",
     "radio_copilot_controls": "I have the controls.",
+    "radio_bingo": "Bingo fuel. Turning for home.",
+    "radio_fuel_low": "Fuel low! We need to set down now.",
 }
 
 
@@ -367,6 +369,8 @@ def main():
         "rpg": rpg_launch,
         "hits": lambda: (metal_hit("hit_metal_0", 640), metal_hit("hit_metal_1", 910), metal_hit("hit_metal_2", 1270)),
         "crack": bullet_crack, "warnings": warnings, "radio": all_radio,
+        "radio_fuel": lambda: (radio("radio_bingo", RADIO_LINES["radio_bingo"], ("en-gb", 30, 180)),
+                               radio("radio_fuel_low", RADIO_LINES["radio_fuel_low"], ("en-us", 40, 175))),
         "fire_bottle": fire_bottle,
     }
     for k, fn in jobs.items():

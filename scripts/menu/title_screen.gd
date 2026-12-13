@@ -187,11 +187,11 @@ func _panel_rect() -> Rect2:
 	return Rect2((size.x - w) * 0.5, (size.y - h) * 0.5, w, h)
 
 
-## Settings rows: 0 title, 1-4 volumes, 5 vibration, 6 back.
+## Settings rows: 0 title, 1-4 volumes, 5 vibration, 6 fuel use, 7 back.
 func _settings_row(i: int) -> Rect2:
 	var p := _panel_rect()
 	var pad := 28.0
-	var rh := (p.size.y - pad * 2.0) / 7.0
+	var rh := (p.size.y - pad * 2.0) / 8.0
 	return Rect2(p.position.x + pad, p.position.y + pad + rh * i, p.size.x - pad * 2.0, rh)
 
 
@@ -212,7 +212,10 @@ func _layout_settings() -> void:
 		Rect2(vr.position.x + vr.size.x * 0.36, vr.position.y + (vr.size.y - bh) * 0.5, 160.0, bh), _haptics])
 	buttons.append(["haptics_test", "TEST",
 		Rect2(vr.position.x + vr.size.x * 0.36 + 176.0, vr.position.y + (vr.size.y - bh) * 0.5, 140.0, bh), false])
-	var br := _settings_row(6)
+	var fr := _settings_row(6)
+	buttons.append(["fuel", FuelPlan.NAMES[GameSettings.fuel()],
+		Rect2(fr.position.x + fr.size.x * 0.36, fr.position.y + (fr.size.y - bh) * 0.5, 220.0, bh), GameSettings.fuel() != "off"])
+	var br := _settings_row(7)
 	buttons.append(["back", "BACK", Rect2(br.end.x - 240.0, br.position.y + (br.size.y - 64.0) * 0.5, 240.0, 64.0), true])
 
 
@@ -262,6 +265,9 @@ func _on_pressed(id: String) -> void:
 			setup.haptics_enabled = _haptics
 			if _haptics:
 				Haptics.buzz(250, 1.0)
+		"fuel":
+			var i := FuelPlan.ORDER.find(GameSettings.fuel())
+			GameSettings.set_fuel(FuelPlan.ORDER[(i + 1) % FuelPlan.ORDER.size()])
 		"haptics_test":
 			Haptics.buzz(400, 1.0)
 			_phone_status = Haptics.phone_status()
@@ -338,8 +344,12 @@ func _paint_settings() -> void:
 	var vr := _settings_row(5)
 	text(Vector2(vr.position.x, vr.get_center().y + 9.0), "VIBRATION", 26)
 	text(Vector2(vr.position.x + vr.size.x * 0.36 + 336.0, vr.get_center().y + 8.0), "landings, guns, hits", 21, DIM)
+	var fr := _settings_row(6)
+	text(Vector2(fr.position.x, fr.get_center().y + 9.0), "FUEL USE", 26)
+	var fuel_hint := {"game": "tanks last 10-25 minutes", "realistic": "real burn rate, hours", "off": "tanks never run dry"}
+	text(Vector2(fr.position.x + fr.size.x * 0.36 + 236.0, fr.get_center().y + 8.0), fuel_hint[GameSettings.fuel()], 21, DIM)
 	if _phone_status != "":    # why the phone may stay silent, under the switch, clear of BACK
-		var br := _settings_row(6)
+		var br := _settings_row(7)
 		text(Vector2(vr.position.x, br.position.y + 22.0), _phone_status.to_upper(), 21, AMBER)
 
 
