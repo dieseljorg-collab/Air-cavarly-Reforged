@@ -149,6 +149,8 @@ func _world_tests() -> void:
 	MissionDirector.selected = ""
 	CampaignDirector.on = true
 	CampaignDirector.state = st
+	GameSettings.ensure_loaded()
+	GameSettings.wingmen = 0          # the campaign's own rules, without AI wingmen joining in
 	var world := await _load_world()
 	_freeze(world)
 	var battle: Battlefield = world.get_node("Battlefield")
