@@ -10,7 +10,8 @@ const MISSIONS_SCENE := "res://scenes/menu.tscn"
 const LOGO_PATH := "res://assets/ui/logo.png"
 
 const MAIN_ITEMS := [
-	["missions", "MISSIONS", true],
+	["campaign", "CAMPAIGN", true],
+	["missions", "MISSIONS", false],
 	["free", "FREE FLIGHT", false],
 	["coop", "CO-OP", false],
 	["aircraft", "HELICOPTER", false],
@@ -46,6 +47,7 @@ var _phone_status := ""
 var _bar_rects := {}           # volume id -> Rect2 of its bar
 var coop: CoopMenu
 var picker: AircraftPicker
+var campaign_map: CampaignMap
 
 
 func _ready() -> void:
@@ -79,6 +81,11 @@ func _ready() -> void:
 		picker.visible = false
 		screen = "main")
 	add_child(picker)
+	campaign_map = CampaignMap.new()
+	campaign_map.visible = false
+	campaign_map.closed.connect(func() -> void: screen = "main")
+	campaign_map.start_campaign.connect(_start_campaign)
+	add_child(campaign_map)
 	if open_coop or NetSession.session().active:
 		open_coop = false
 		screen = "coop"
@@ -95,7 +102,7 @@ func _process(dt: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if screen == "tilt" or screen == "coop" or screen == "aircraft":
+	if screen == "tilt" or screen == "coop" or screen == "aircraft" or screen == "campaign":
 		return    # the tilt setup / co-op / helicopter panel has the screen
 	var t := event as InputEventScreenTouch
 	if screen == "settings" and t and t.pressed:
@@ -119,9 +126,25 @@ func go_back() -> void:
 		"tilt": setup.open_calibration(false)
 		"coop": coop.go_back()
 		"aircraft": picker.visible = false; screen = "main"
+		"campaign": campaign_map.visible = false; screen = "main"
 		"settings", "credits": _close_settings(); screen = "main"
 		"main": screen = "title"
 		"title": get_tree().quit()
+
+
+## CONTINUE / START / NEW CAMPAIGN on the campaign map.
+func _start_campaign(fresh: bool) -> void:
+	if fresh:
+		CampaignState.erase_save()
+		CampaignDirector.state = CampaignState.fresh(MapLayout.SITES)
+		CampaignDirector.state.save()
+	MissionDirector.selected = ""
+	CampaignDirector.on = true
+	campaign_map.visible = false
+	_loading = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	get_tree().change_scene_to_file(GAME_SCENE)
 
 
 func _close_settings() -> void:
@@ -166,7 +189,7 @@ func _layout() -> void:
 			for i in MAIN_ITEMS.size():
 				var it: Array = MAIN_ITEMS[i]
 				var label: String = it[1]
-				if _loading and it[0] == "free":
+				if _loading and it[0] == ("campaign" if CampaignDirector.on else "free"):
 					label = "LOADING..."
 				elif it[0] == "aircraft":
 					label = AircraftDef.display_name_of(GameSettings.aircraft())
@@ -225,8 +248,13 @@ func _on_pressed(id: String) -> void:
 			screen = "main"
 		"missions":
 			get_tree().change_scene_to_file(MISSIONS_SCENE)
+		"campaign":
+			CampaignDirector.state = CampaignDirector.load_or_new()
+			screen = "campaign"
+			campaign_map.open(CampaignDirector.state)
 		"free":
 			MissionDirector.selected = ""
+			CampaignDirector.on = false
 			_loading = true
 			await get_tree().process_frame    # show LOADING before the valley is built
 			await get_tree().process_frame
@@ -289,7 +317,7 @@ func _paint() -> void:
 	if k < 1.0:
 		_gradient(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(shade, 0.0), Color(shade, 0.6 * (1.0 - k)), false)
 
-	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and _logo:
+	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and screen != "campaign" and _logo:
 		draw_texture_rect(_logo, _logo_rect(), false)
 
 	match screen:

@@ -8,18 +8,23 @@ signal retry
 signal abort
 signal to_menu
 signal replay
+signal map
 
 var in_mission := false
 ## Co-op: the game keeps running for everyone (nothing pauses); RESUME or LEAVE GAME only.
 var coop := false
 ## REPLAY is offered (there is a recording to watch).
 var can_replay := false
+## The dynamic campaign is on: MAP shows who holds what.
+var campaign := false
 
 
 func _layout() -> void:
 	var ids := [["resume", "RESUME", true], ["retry", "RESTART", false]]
 	if coop:
 		ids = [["resume", "RESUME", true], ["menu", "LEAVE GAME", false]]
+	if campaign and not coop:
+		ids.append(["map", "CAMPAIGN MAP", false])
 	if can_replay and not coop:
 		ids.append(["replay", "REPLAY", false])
 	if in_mission and not coop:
@@ -46,3 +51,4 @@ func _on_pressed(id: String) -> void:
 		"abort": abort.emit()
 		"menu": to_menu.emit()
 		"replay": replay.emit()
+		"map": map.emit()

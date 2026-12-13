@@ -132,6 +132,22 @@ func _check(o: Dictionary, dt: float, world) -> void:
 			done = on_pad and int(st3["on_ground"]) == 0 and int(st3["aboard"]) > 0
 			if int(st3["aboard"]) + int(st3["on_ground"]) == 0:
 				lost = "Nobody from the squad made it."
+		"pickup":
+			# a group on the ground (a downed crew) all aboard
+			var st4: Dictionary = world.group_status(o["group"])
+			o["note"] = "%d aboard, %d to pick up" % [st4["aboard"], st4["on_ground"]]
+			var tot := int(st4["aboard"]) + int(st4["on_ground"])
+			o["progress"] = float(st4["aboard"]) / maxf(1.0, float(tot))
+			done = int(st4["on_ground"]) == 0 and int(st4["aboard"]) > 0
+			if tot == 0:
+				lost = "Nobody from the crew made it."
+		"rescue":
+			# ... and flown to the pad
+			var st5: Dictionary = world.group_status(o["group"])
+			o["note"] = "land on the pad"
+			done = _on_pad(world) and int(st5["aboard"]) > 0 and int(st5["on_ground"]) == 0
+			if int(st5["aboard"]) + int(st5["on_ground"]) == 0 and not o.has("_home"):
+				lost = "Nobody from the crew made it."
 		"rtb":
 			done = _on_pad(world)
 			o["note"] = "land on the pad"
