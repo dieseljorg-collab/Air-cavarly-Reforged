@@ -164,6 +164,9 @@ var status_extra := ""
 var mirror := false
 ## Co-op host: the other players' aircraft. They count for which obstacles are active.
 var other_aircraft: Array = []
+## Enemy aircraft (Helicopter nodes, EnemyAirWing): coalition rounds, missiles and blasts hit them
+## through their hit zones.
+var air_targets: Array = []
 ## Co-op client: player slot -> that player's Helicopter, or null (for soldiers riding in it).
 var mirror_aircraft: Callable
 var _mirror_ropes := {}              # co-op client: slot -> [rope, rope]
@@ -739,6 +742,8 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "
 		return
 	if motor_pool:
 		motor_pool.blast(at, radius, damage)
+	if not air_targets.is_empty():
+		EnemyAirWing.blast_aircraft(at, radius, damage, air_targets)
 	for s in soldiers:
 		if s.is_dead() or not s.on_ground():
 			continue
@@ -880,6 +885,8 @@ func sight_ray(a: Vector3, b: Vector3) -> Array:
 func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 	if shooter == Vector3.INF:
 		shooter = heli.global_position
+	if not air_targets.is_empty() and _air_step(a, b, shooter):
+		return true
 	if motor_pool and motor_pool.bullet_step(a, b):
 		return true
 	var stop := false
@@ -907,6 +914,28 @@ func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 		if flat < 3.0 and p.y < s.pos.y + top + 2.0 and not mirror:
 			s.suppress(0.08)
 	return stop
+
+
+## A round's step passing through an enemy aircraft: its hit zones and armour decide what it does
+## (Bullets.step_round / step_speed say what the round is). Not the aircraft that fired it.
+func _air_step(a: Vector3, b: Vector3, shooter: Vector3) -> bool:
+	var seg := b - a
+	var len := seg.length()
+	if len < 1e-4:
+		return false
+	for h: Helicopter in air_targets:
+		if not is_instance_valid(h) or h.fm.crashed or not h.visible:
+			continue
+		var c := h.global_position
+		if c.distance_to(shooter) < 25.0 or EnemyRounds._seg_dist(a, b, c) > EnemyRounds.NEAR:
+			continue
+		var rid := Bullets.step_round if Bullets.step_round != "" else "762x51"
+		var res := h.take_round(a, seg / len, 0.0 if mirror else EnemyAirWing.air_damage(rid), len, rid, Bullets.step_speed)
+		if res["hit"]:
+			if h.fx:
+				h.fx.spark(res["point"])
+			return true
+	return false
 
 
 ## Squad 0's order ("guard" for the enemy).
