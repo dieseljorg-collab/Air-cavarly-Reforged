@@ -50,6 +50,28 @@ func setup(t: Terrain, clearings: Array, open_rects: Array[Rect2] = []) -> void:
 	_far_mesh = _far_mesh_make(mat)
 
 
+## Keep trees off a spot from now on (a crash site or a medevac pickup, so there is room to
+## land): loaded sections it touches are dropped and the streamer plants them again without it.
+func add_clearing(center: Vector2, radius: float) -> void:
+	_clearings = _clearings + [{"center": center, "radius": radius}]    # a new array: the worker may be reading the old one
+	var w := terrain.cell * Terrain.SECTION_CELLS
+	for s: Vector2i in _loaded.keys():
+		var r := Rect2(terrain.origin.x + s.x * w, terrain.origin.y + s.y * w, w, w).grow(radius + 10.0)
+		if r.has_point(center):
+			unload(s)
+
+
+## The world's Vegetation, from any node in it (null in tests without one).
+static func clear_spot(from: Node, at: Vector3, radius: float) -> void:
+	var v: Vegetation = null
+	var n := from
+	while n and v == null:
+		v = n.get_node_or_null("Vegetation") as Vegetation
+		n = n.get_parent()
+	if v:
+		v.add_clearing(Vector2(at.x, at.z), radius)
+
+
 func is_loaded(s: Vector2i) -> bool:
 	return _loaded.has(s)
 

@@ -33,6 +33,10 @@ const SAY_TO_RADIO := {
 	"CREW DOWN": "radio_mayday_crew",
 	"WE SEE YOU": "radio_csar_smoke",
 	"CREW ABOARD": "radio_csar_aboard",
+	"9-LINE MEDEVAC": "radio_medevac_request",
+	"GREEN SMOKE OUT": "radio_medevac_smoke",
+	"PATIENTS LOADED": "radio_medevac_loaded",
+	"AT THE AID STATION": "radio_medevac_delivered",
 }
 
 var heli: Helicopter

@@ -18,6 +18,7 @@ var heli: Helicopter
 var battle: Battlefield
 var controls: TouchControls
 
+var medevac_sites: Array[MedevacSite] = []   # mission Golden Hour
 var _treated := {}               # group -> number treated at the aid station
 var _worst_damage := 0.0
 var _end_t := -1.0
@@ -84,6 +85,18 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui_layer: CanvasLaye
 		var rc := get_parent().get_node_or_null("RadioCalls") as RadioCalls
 		if rc and rc.hud:
 			rc.hud.sources.append(cs.hud_marks)
+	for cfg: Dictionary in mission.get("medevac", []):
+		var ms := MedevacSite.new()
+		ms.name = "Medevac_" + String(cfg["group"])
+		ms.group = cfg["group"]
+		ms.callsign = cfg.get("callsign", "WARHORSE 2-3")
+		add_child(ms)
+		ms.setup(battle, heli, cfg.get("kind", "patrol"), cfg["at"], cfg.get("unit", 6), cfg.get("wounded", 2),
+			cfg.get("urgent", 1), cfg.get("hunters", 0), cfg.get("from", 600.0))
+		medevac_sites.append(ms)
+		var rc2 := get_parent().get_node_or_null("RadioCalls") as RadioCalls
+		if rc2 and rc2.hud:
+			rc2.hud.sources.append(ms.hud_marks)
 	if controls:
 		controls.show_message(mission["name"].to_upper() + ": " + String(logic.active().get("text", "")), 6.0)
 

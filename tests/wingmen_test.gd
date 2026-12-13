@@ -92,7 +92,7 @@ func _main() -> void:
 	if wing == null:
 		quit(1)
 		return
-	for n in [heli, battle, world.get_node("AirDefense"), world.get_node("FobService"), csar, world.get_node("RadioCalls"), wing, bullets]:
+	for n in [heli, battle, world.get_node("AirDefense"), world.get_node("FobService"), csar, world.get_node("RadioCalls"), wing, bullets, world.get_node("Medevac")]:
 		n.set_process(false)
 		n.set_physics_process(false)
 	var said: Array[String] = []
