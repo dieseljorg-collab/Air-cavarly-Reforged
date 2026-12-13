@@ -36,6 +36,11 @@ var impact: Callable
 ## needs more than where it is (MotorPool's armour). Set just before each hit_test call.
 static var step_round := ""
 static var step_speed := 0.0
+## True while hit_test looks at a step that is well clear of the ground (CLEAR_AGL up at its end,
+## so even on a steep slope the whole step passes high over every wall, man and vehicle): only
+## aircraft can be in its way. Most rounds spend most of their flight like that.
+static var step_clear := false
+const CLEAR_AGL := 40.0
 
 var _pos := PackedVector3Array()
 var _vel := PackedVector3Array()
@@ -147,10 +152,14 @@ func step(dt: float) -> void:
 			var f := (p.y - gh) / maxf(p.y - np.y, 0.0001)
 			hit_at = p.lerp(np, clampf(f, 0.0, 1.0))
 			hit_at.y = gh
+		var hit_any := false
 		if hit_test.is_valid():
 			step_round = _rid[i]
 			step_speed = v.length()
-		if hit_test.is_valid() and hit_test.call(p, hit_at):
+			step_clear = np.y - gh > CLEAR_AGL
+			hit_any = hit_test.call(p, hit_at)
+			step_clear = false
+		if hit_any:
 			hit = true      # a soldier or wall on the way (checked up to the ground impact)
 		elif not hit and space:
 			var q := PhysicsRayQueryParameters3D.create(p, np)

@@ -130,10 +130,17 @@ func _enemy_round(a: Vector3, b: Vector3, shooter: Helicopter) -> bool:
 	var len := seg.length()
 	if len < 1e-4:
 		return false
+	var mid := (a + b) * 0.5
+	var reach := len * 0.5 + EnemyRounds.NEAR
 	for h in friendly_aircraft.call():
-		if not is_instance_valid(h) or not (h as Node3D).visible or (h as Helicopter).fm.crashed:
+		if not is_instance_valid(h):
 			continue
-		if EnemyRounds._seg_dist(a, b, (h as Node3D).global_position) > EnemyRounds.NEAR:
+		var c: Vector3 = (h as Node3D).global_position
+		if c.distance_squared_to(mid) > reach * reach:
+			continue
+		if not (h as Node3D).visible or (h as Helicopter).fm.crashed:
+			continue
+		if EnemyRounds._seg_dist(a, b, c) > EnemyRounds.NEAR:
 			continue
 		var res: Dictionary = (h as Helicopter).take_round(a, seg / len, air_damage(Bullets.step_round), len, Bullets.step_round, Bullets.step_speed)
 		if res["hit"]:

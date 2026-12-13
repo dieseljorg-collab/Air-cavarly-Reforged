@@ -28,6 +28,7 @@ const MOUNT_REACH := 250.0           # trucks this close to the squad leader get
 const MAX_DRIVE := 2500.0            # enemy positions further than this are not driven to
 const MOUNT_TIMEOUT := 60.0
 const DISMOUNT_SHORT := 220.0        # stop this far short of the enemy position
+const VEHICLE_REACH := 6.0           # m: no vehicle reaches further than this from its pos (half a BTR-70 diagonal + height)
 const CONTACT_STOP := 260.0          # friendly contact this close to a truck: stop and get out
 const QRF_RANGE := 1300.0
 const QRF_SHORT := 90.0
@@ -158,7 +159,13 @@ func gunners_against(team: int) -> Array:
 ## One step of a door-gun round: hits a vehicle's box and meets its armour. True if it hit.
 ## The round's cartridge and speed come from Bullets.step_round / step_speed.
 func bullet_step(a: Vector3, b: Vector3) -> bool:
+	# cheap sphere test first: hundreds of rounds step every frame and most are nowhere near
+	var mid := (a + b) * 0.5
+	var reach := a.distance_to(b) * 0.5 + VEHICLE_REACH
+	var reach2 := reach * reach
 	for v in vehicles:
+		if v.pos.distance_squared_to(mid) > reach2:
+			continue
 		if _segment_hits_vehicle(v, a, b):
 			if not mirror:
 				var rid := Bullets.step_round if Bullets.step_round != "" else "762x51"

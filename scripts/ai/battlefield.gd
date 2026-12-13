@@ -847,6 +847,7 @@ func _update_active() -> void:
 	_wake_sites(centres)
 	centres.append_array(garrison_at)
 	var r2 := ACTIVE_RADIUS * ACTIVE_RADIUS
+	_box_grid_n = -1
 	obstacles.clear()
 	for box in all_obstacles:
 		var c := box.get_center()
@@ -892,12 +893,20 @@ func round_impact(at: Vector3) -> void:
 	if mirror:
 		return
 	var r2 := IMPACT_RADIUS * IMPACT_RADIUS
-	for s in soldiers:
-		if not s.alive() or not s.on_ground():
-			continue
-		var d2 := s.pos.distance_squared_to(at)
-		if d2 < r2:
-			s.suppress(IMPACT_SUPPRESS * (1.0 - sqrt(d2) / IMPACT_RADIUS))
+	_refresh_hit_grids()
+	var c0 := _hit_cell(at.x - IMPACT_RADIUS - 1.0, at.z - IMPACT_RADIUS - 1.0)
+	var c1 := _hit_cell(at.x + IMPACT_RADIUS + 1.0, at.z + IMPACT_RADIUS + 1.0)
+	for cx in range(c0.x, c1.x + 1):
+		for cz in range(c0.y, c1.y + 1):
+			var men = _man_grid.get(Vector2i(cx, cz))
+			if men == null:
+				continue
+			for s: SoldierBrain in men:
+				if not s.alive() or not s.on_ground():
+					continue
+				var d2 := s.pos.distance_squared_to(at)
+				if d2 < r2:
+					s.suppress(IMPACT_SUPPRESS * (1.0 - sqrt(d2) / IMPACT_RADIUS))
 
 
 func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
@@ -905,33 +914,122 @@ func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 		shooter = heli.global_position
 	if not air_targets.is_empty() and _air_step(a, b, shooter):
 		return true
+	if Bullets.step_clear:
+		return false        # high over everything on the ground
 	if motor_pool and motor_pool.bullet_step(a, b):
 		return true
+	_refresh_hit_grids()
+	# only the grid cells the step (plus the near-miss reach round a man) passes over
+	var lo := Vector2(minf(a.x, b.x), minf(a.z, b.z))
+	var hi := Vector2(maxf(a.x, b.x), maxf(a.z, b.z))
+	var c0 := _hit_cell(lo.x - MAN_REACH, lo.y - MAN_REACH)
+	var c1 := _hit_cell(hi.x + MAN_REACH, hi.y + MAN_REACH)
+	var brute := (c1.x - c0.x + 1) * (c1.y - c0.y + 1) > HIT_MAX_CELLS    # a very long step
 	var stop := false
-	for box in obstacles:
-		if CombatMath.segment_hits_box(a, b, box):
-			stop = true
-			break
+	if brute:
+		for box in obstacles:
+			if CombatMath.segment_hits_box(a, b, box):
+				stop = true
+				break
+	else:
+		var b0 := _hit_cell(lo.x, lo.y)
+		var b1 := _hit_cell(hi.x, hi.y)
+		for cx in range(b0.x, b1.x + 1):
+			for cz in range(b0.y, b1.y + 1):
+				var boxes = _box_grid.get(Vector2i(cx, cz))
+				if boxes == null:
+					continue
+				for box: AABB in boxes:
+					if CombatMath.segment_hits_box(a, b, box):
+						stop = true
+						break
+				if stop:
+					break
+			if stop:
+				break
 	var seg := b - a
 	var len2 := seg.length_squared()
 	if len2 < 1e-6:
 		return stop
-	for s in soldiers:
-		if not s.alive() or not s.on_ground():
-			continue
-		var top := CombatMath.EYE_CROUCHED + 0.15 if s.crouched else CombatMath.EYE_STANDING + 0.15
-		# closest point of the step to the soldier's centre line
-		var c := s.pos + Vector3(0, top * 0.5, 0)
-		var t := clampf((c - a).dot(seg) / len2, 0.0, 1.0)
-		var p := a + seg * t
-		var flat := Vector2(p.x - s.pos.x, p.z - s.pos.z).length()
-		if flat < 0.35 and p.y > s.pos.y and p.y < s.pos.y + top:
-			if not mirror:
-				s.on_shot_at(shooter, true, _rng.randf_range(45.0, 70.0))
-			return true
-		if flat < 3.0 and p.y < s.pos.y + top + 2.0 and not mirror:
-			s.suppress(0.08)
+	if brute:
+		for s in soldiers:
+			if _round_meets(s, a, seg, len2, shooter):
+				return true
+		return stop
+	for cx in range(c0.x, c1.x + 1):
+		for cz in range(c0.y, c1.y + 1):
+			var men = _man_grid.get(Vector2i(cx, cz))
+			if men == null:
+				continue
+			for s: SoldierBrain in men:
+				if _round_meets(s, a, seg, len2, shooter):
+					return true
 	return stop
+
+
+## One round's step (from a, along seg) and one soldier: true if it hits him; a near miss keeps
+## his head down.
+func _round_meets(s: SoldierBrain, a: Vector3, seg: Vector3, len2: float, shooter: Vector3) -> bool:
+	if not s.alive() or not s.on_ground():
+		return false
+	var top := CombatMath.EYE_CROUCHED + 0.15 if s.crouched else CombatMath.EYE_STANDING + 0.15
+	# closest point of the step to the soldier's centre line
+	var c := s.pos + Vector3(0, top * 0.5, 0)
+	var t := clampf((c - a).dot(seg) / len2, 0.0, 1.0)
+	var p := a + seg * t
+	var flat := Vector2(p.x - s.pos.x, p.z - s.pos.z).length()
+	if flat < 0.35 and p.y > s.pos.y and p.y < s.pos.y + top:
+		if not mirror:
+			s.on_shot_at(shooter, true, _rng.randf_range(45.0, 70.0))
+		return true
+	if flat < 3.0 and p.y < s.pos.y + top + 2.0 and not mirror:
+		s.suppress(0.08)
+	return false
+
+
+## Rounds in flight: hundreds of steps a frame (every AI door gun too), each looking only at the
+## walls and men in the grid cells it crosses instead of every one near the action.
+const HIT_CELL := 32.0
+const MAN_REACH := 4.0          # m: the near-miss reach (3 m) plus a frame or two of walking
+const HIT_MAX_CELLS := 36
+var _box_grid := {}             # Vector2i -> Array[AABB]: `obstacles`, by every cell they cover
+var _box_grid_of: Array[AABB] = []
+var _box_grid_n := -1
+var _man_grid := {}             # Vector2i -> Array[SoldierBrain]: alive, on the ground
+var _man_grid_frame := -1
+var _man_grid_n := -1
+
+
+func _hit_cell(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / HIT_CELL), floori(z / HIT_CELL))
+
+
+func _refresh_hit_grids() -> void:
+	if not is_same(_box_grid_of, obstacles) or _box_grid_n != obstacles.size():
+		_box_grid_of = obstacles
+		_box_grid_n = obstacles.size()
+		_box_grid.clear()
+		for box in obstacles:
+			var c0 := _hit_cell(box.position.x, box.position.z)
+			var c1 := _hit_cell(box.end.x, box.end.z)
+			for cx in range(c0.x, c1.x + 1):
+				for cz in range(c0.y, c1.y + 1):
+					var k := Vector2i(cx, cz)
+					if not _box_grid.has(k):
+						_box_grid[k] = []
+					(_box_grid[k] as Array).append(box)
+	var frame := Engine.get_physics_frames()
+	if frame != _man_grid_frame or _man_grid_n != soldiers.size():
+		_man_grid_frame = frame
+		_man_grid_n = soldiers.size()
+		_man_grid.clear()
+		for s in soldiers:
+			if not s.alive() or not s.on_ground():
+				continue
+			var k := _hit_cell(s.pos.x, s.pos.z)
+			if not _man_grid.has(k):
+				_man_grid[k] = []
+			(_man_grid[k] as Array).append(s)
 
 
 ## A round's step passing through an enemy aircraft: its hit zones and armour decide what it does
@@ -941,10 +1039,14 @@ func _air_step(a: Vector3, b: Vector3, shooter: Vector3) -> bool:
 	var len := seg.length()
 	if len < 1e-4:
 		return false
+	var mid := (a + b) * 0.5
+	var reach := len * 0.5 + EnemyRounds.NEAR
 	for h: Helicopter in air_targets:
-		if not is_instance_valid(h) or h.fm.crashed or not h.visible:
+		if not is_instance_valid(h):
 			continue
 		var c := h.global_position
+		if c.distance_squared_to(mid) > reach * reach or h.fm.crashed or not h.visible:
+			continue
 		if c.distance_to(shooter) < 25.0 or EnemyRounds._seg_dist(a, b, c) > EnemyRounds.NEAR:
 			continue
 		var rid := Bullets.step_round if Bullets.step_round != "" else "762x51"
