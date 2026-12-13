@@ -84,10 +84,50 @@ func _draw() -> void:
 		else:
 			var c := origin + Vector2(z.center.x, z.center.z) * scale
 			draw_line(c - Vector2(0, z.radius * scale), c + Vector2(0, z.radius * scale), col, 4.0)
-	var tag := "FUEL %d%%" % int(d.fuel / d.fuel_capacity * 100.0)
+	var fy := _draw_fuel(d, Rect2(panel.position.x, panel.end.y + 5.0, panel.size.x, 12.0))
+	var tag := ""
 	if not d.bottle_names.is_empty():
-		tag += "   EXT %d/%d" % [d.bottles_left, d.bottle_names.size()]
+		tag += "EXT %d/%d   " % [d.bottles_left, d.bottle_names.size()]
 	if d.flying != "":
 		var who := d.zone(d.flying)
-		tag += "   " + (who.name if who else "") + " FLYING"
-	draw_string(_font, Vector2(panel.position.x + 4, panel.end.y + 16), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+		tag += (who.name if who else "") + " FLYING"
+	draw_string_outline(_font, Vector2(panel.position.x + 4, fy + 17.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.8))
+	draw_string(_font, Vector2(panel.position.x + 4, fy + 17.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+
+
+## The fuel gauge under the diagram: a bar (amber tick = bingo, red tick = FUEL LOW), how much is
+## left and how long it lasts at the burn of the moment. Returns the y under the readout.
+func _draw_fuel(d: HeliDamageModel, bar: Rect2) -> float:
+	var frac := clampf(d.fuel / maxf(d.fuel_capacity, 1.0), 0.0, 1.0)
+	var low := d.fuel < d.fuel_capacity * HeliDamageModel.LOW_FUEL
+	var bingo := d.bingo > 0.0 and d.fuel < d.bingo
+	var col := Color(0.3, 0.85, 0.35, 0.9)
+	if d.fuel <= 0.0 or low:
+		col = Color(0.95, 0.15, 0.1, 0.95 if fmod(_t, 0.8) < 0.55 else 0.5)
+	elif bingo:
+		col = Color(0.95, 0.7, 0.15, 0.95)
+	draw_rect(bar, Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), col)
+	# what the crew fills to, when less than full tanks
+	if d.fuel_load < 0.99:
+		var lx := bar.position.x + bar.size.x * d.fuel_load
+		draw_line(Vector2(lx, bar.position.y - 3.0), Vector2(lx, bar.end.y + 3.0), Color(0.6, 0.8, 1.0, 0.9), 2.0)
+	var marks := [[HeliDamageModel.LOW_FUEL, Color(1, 0.25, 0.2)]]
+	if d.bingo > 0.0:
+		marks.append([d.bingo / maxf(d.fuel_capacity, 1.0), Color(1, 0.8, 0.2)])
+	for m in marks:
+		var x: float = bar.position.x + bar.size.x * clampf(m[0], 0.0, 1.0)
+		draw_line(Vector2(x, bar.position.y - 3.0), Vector2(x, bar.end.y + 3.0), m[1], 2.0)
+	draw_rect(bar, Color(1, 1, 1, 0.5), false, 1.0)
+	var text := "FUEL %d%%" % int(frac * 100.0)
+	if d.fuel <= 0.0:
+		text += "   EMPTY"
+	elif d.burn_now > 0.0 or d.fuel_leak > 0.0:
+		text += "   " + FuelPlan.clock(FuelPlan.endurance_s(d.fuel, d.burn_now + d.fuel_leak)) + " LEFT"
+	if bingo and not low and d.fuel > 0.0:
+		text += "   BINGO"
+	var y := bar.end.y + 18.0
+	draw_string_outline(_font, Vector2(bar.position.x + 2, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.85))
+	draw_string(_font, Vector2(bar.position.x + 2, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
+			col if (bingo or low) else Color.WHITE)
+	return y

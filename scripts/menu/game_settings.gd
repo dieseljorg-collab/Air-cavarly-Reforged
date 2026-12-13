@@ -25,6 +25,8 @@ static var aircraft_id := ""
 static var weather_id := ""
 ## How many AI wingmen fly with the player in free flight and the campaign (0-3, Wingmen.FLEET).
 static var wingmen := 2
+## How fast the engines drink (FuelPlan.ORDER id): game (default), realistic, off.
+static var fuel_id := ""
 static var _loaded := false
 
 
@@ -40,6 +42,7 @@ static func load_settings(path: String = "") -> void:
 	aircraft_id = str(cfg.get_value("game", "aircraft", ""))
 	weather_id = str(cfg.get_value("game", "weather", ""))
 	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
+	fuel_id = str(cfg.get_value("game", "fuel", ""))
 
 
 static func save_settings(path: String = "") -> void:
@@ -52,6 +55,7 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "aircraft", aircraft_id)
 	cfg.set_value("game", "weather", weather_id)
 	cfg.set_value("game", "wingmen", wingmen)
+	cfg.set_value("game", "fuel", fuel_id)
 	cfg.save(path)
 
 
@@ -86,6 +90,25 @@ static func set_weather(id: String) -> void:
 	ensure_loaded()
 	weather_id = id
 	save_settings()
+
+
+## The chosen fuel use (FuelPlan.ORDER id); GAME until one is picked.
+static func fuel() -> String:
+	ensure_loaded()
+	if not FuelPlan.ORDER.has(fuel_id):
+		return FuelPlan.DEFAULT
+	return fuel_id
+
+
+static func set_fuel(id: String) -> void:
+	ensure_loaded()
+	fuel_id = id
+	save_settings()
+
+
+## Put the chosen fuel use into FuelPlan (a game starting).
+static func apply_fuel() -> void:
+	FuelPlan.scale = FuelPlan.SCALES[fuel()]
 
 
 static func set_volume(id: String, v: float) -> void:

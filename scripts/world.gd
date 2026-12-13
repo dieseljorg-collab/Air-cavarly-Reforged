@@ -50,6 +50,7 @@ func _ready() -> void:
 		terrain.ready_count(), terrain.sections * terrain.sections,
 		veg.tree_count, veg.bush_count, veg.rock_count, settlements.obstacles.size()])
 
+	GameSettings.apply_fuel()             # how fast the engines drink (SETTINGS > FUEL USE)
 	var heli := Helicopter.new()
 	heli.name = "BlackHawk"
 	if coop:
@@ -185,6 +186,24 @@ func _ready() -> void:
 	audio.name = "GameAudio"
 	add_child(audio)
 	audio.setup(heli, battle)
+	# the enemy's Mi-8s at their capitals (single player for now)
+	if not coop:
+		var wing := EnemyAirWing.new()
+		wing.name = "EnemyAir"
+		add_child(wing)
+		wing.on_spawn = func(h: Helicopter) -> void:
+			audio.add_remote_aircraft(h)
+			var keys: Array = h.def.sounds.get("rocket", [])
+			h.rockets.fired.connect(func(at: Vector3) -> void:
+				if not keys.is_empty():
+					audio.play_at(keys[randi() % keys.size()], at, 0.0, randf_range(0.95, 1.05), false))
+		wing.setup(battle, heli, controls, ground_height)
+		var air_hud := EnemyAirHud.new()
+		air_hud.wing = wing
+		air_hud.camera = cam
+		air_hud.heli = heli
+		layer.add_child(air_hud)
+		layer.move_child(air_hud, 0)
 	var dmg_hud := DamageHud.new()
 	dmg_hud.heli = heli
 	layer.add_child(dmg_hud)
@@ -215,11 +234,11 @@ func _ready() -> void:
 	# missions or co-op); MENU > WINGMEN gives them their orders
 	GameSettings.ensure_loaded()
 	if not coop and not MissionDirector.active() and GameSettings.wingmen > 0:
-		var wing := Wingmen.new()
-		wing.name = "Wingmen"
-		add_child(wing)
-		wing.csar = get_node_or_null("CSAR")
-		wing.setup(battle, heli, controls, bullets, air_defense, audio, GameSettings.wingmen)
+		var wingmen_node := Wingmen.new()
+		wingmen_node.name = "Wingmen"
+		add_child(wingmen_node)
+		wingmen_node.csar = get_node_or_null("CSAR")
+		wingmen_node.setup(battle, heli, controls, bullets, air_defense, audio, GameSettings.wingmen)
 	else:
 		controls.hidden_buttons["wingmen"] = true
 

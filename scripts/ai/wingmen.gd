@@ -485,7 +485,8 @@ func _find_target(w: Wingman, around: Vector3, radius: float) -> Variant:
 			if d < bd and _can_see(me, v.pos + Vector3(0, 1.5, 0)):
 				bd = d
 				best = v
-	for a in _air_targets():
+	# hostile helicopters: only gunships with a fixed gun go for them (rockets burst on the ground)
+	for a in (_air_targets() if w.heli.cannon.fitted() else []):
 		var ap := (a as Node3D).global_position
 		if ap.distance_squared_to(around) > r2 * 1.5:
 			continue
@@ -532,12 +533,24 @@ func _target_point(t: Variant) -> Vector3:
 	return Vector3.INF
 
 
+## How fast the target moves (aircraft and vehicles; soldiers are slow enough to ignore).
+func _target_vel(t: Variant) -> Vector3:
+	if t is Node3D and is_instance_valid(t) and t.get("fm") != null:
+		return t.fm.vel
+	if t is VehicleBrain:
+		return (t as VehicleBrain).forward() * (t as VehicleBrain).speed
+	return Vector3.ZERO
+
+
 func _start_run(w: Wingman, t: Variant) -> void:
 	w.target = t
 	w.phase = "in"
 	w.pairs_this_run = 0
 	if w.state != "run":
-		_say(w, "engage", "%s: ENGAGING" % w.callsign, 2.0, 25.0)
+		if t is Node3D:
+			_say(w, "engage_air", "%s: ENGAGING ENEMY HELICOPTER" % w.callsign, 2.5, 25.0)
+		else:
+			_say(w, "engage", "%s: ENGAGING" % w.callsign, 2.0, 25.0)
 	_set_state(w, "run")
 
 
@@ -597,16 +610,21 @@ func _attack_run(w: Wingman, dt: float) -> void:
 	var dist := flat.length()
 	var gy := float(ground.call(tp))
 	var firing_gun := false
+	var air := w.target is Node3D
 	if w.phase == "in":
 		var sp := p.max_speed if dist > 1300.0 else minf(p.max_speed, 42.0)
 		var want := flat.normalized() * sp
 		# dive in at about 14 degrees (from up to 160 m) with the nose on the target from 1.1 km:
 		# steep enough that a small error in height doesn't throw the rounds long or short
-		var alt := gy + clampf(dist * 0.25, 30.0, 160.0)
+		var alt := gy + clampf(dist * 0.25, 30.0, 160.0) if not air else maxf(tp.y, gy + 30.0)
 		want.y = clampf((alt - p.pos.y) * 0.5, -p.sink, p.climb)
 		var h := w.heli
-		var rockets_now := h.rockets.has_rockets() and h.rockets.left > 0 and w.pairs_this_run < 3 and dist > ROCKET_RANGE.x
-		if dist < 1100.0:
+		var rockets_now := not air and h.rockets.has_rockets() and h.rockets.left > 0 and w.pairs_this_run < 3 and dist > ROCKET_RANGE.x
+		if air:
+			# a helicopter: lead it with the gun, at its own height
+			var tof := tp.distance_to(p.pos) / (h.cannon.velocity() * 0.8)
+			p.aim_at = tp + _target_vel(w.target) * tof + Vector3(0, 0.5 * WingmanPilot.G * tof * tof, 0)
+		elif dist < 1100.0:
 			# hold the nose above the target by what the rounds will drop on the way
 			var tof := rocket_time(dist, p.vel.length()) if rockets_now or not h.cannon.fitted() else dist / (h.cannon.velocity() * 0.8)
 			p.aim_at = tp + Vector3(0, 0.5 * WingmanPilot.G * tof * tof, 0)
@@ -758,7 +776,7 @@ func _door_guns(w: Wingman, dt: float) -> void:
 			var muzzle := h.global_position
 			var tp := _target_point(t) + (st["err"] as Vector3)
 			var tof := muzzle.distance_to(tp) / maxf(g.muzzle_velocity * 0.8, 1.0)
-			var dir := (tp - muzzle - w.pilot.vel * tof + Vector3(0, 0.5 * WingmanPilot.G * tof * tof, 0)).normalized()
+			var dir := (tp + _target_vel(t) * tof - muzzle - w.pilot.vel * tof + Vector3(0, 0.5 * WingmanPilot.G * tof * tof, 0)).normalized()
 			var a := g.angles_for(dir)
 			var inside := a.x >= g.yaw_limits.x and a.x <= g.yaw_limits.y and a.y >= g.pitch_limits.x and a.y <= g.pitch_limits.y
 			yaw = move_toward(g.yaw, clampf(a.x, g.yaw_limits.x, g.yaw_limits.y), 1.6 * dt)

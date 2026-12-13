@@ -80,6 +80,17 @@ const SITES := [
 		"roles": ["machine_gunner", "sniper", "rifleman"]},
 ]
 
+## The enemy's capitals: the big towns they govern from. Only these keep helicopters: each has a
+## heliport just outside the town with Mi-8s parked on it (EnemyAirWing). `site` is the Battlefield
+## site of the town (taking the town grounds them for good), `pads` the parking spots (x, z) and
+## `heading` which way they face (degrees, 0 = north).
+const CAPITALS := [
+	{"name": "Nawabad", "title": "provincial capital", "site": "Nawabad", "center": Vector2(3500, -3300),
+		"heliport": Vector2(3500, -3520), "pads": [Vector2(3470, -3520), Vector2(3530, -3520)], "heading": 0.0},
+	{"name": "Mirzakhel", "title": "district capital", "site": "Mirzakhel", "center": Vector2(-3600, 2400),
+		"heliport": Vector2(-3460, 2540), "pads": [Vector2(-3460, 2540)], "heading": 135.0},
+]
+
 ## Cleared landing zones, a few hundred metres short of each enemy position.
 const LANDING_ZONES := [
 	{"name": "LZ FALCON", "center": Vector2(880, -360)},
@@ -143,6 +154,8 @@ static func apply(t: Terrain) -> void:
 			t.zones.append({"center": s["center"], "inner": 35.0, "outer": 95.0})
 	for lz in LANDING_ZONES:
 		t.zones.append({"center": lz["center"], "inner": 28.0, "outer": 70.0})
+	for c in CAPITALS:
+		t.zones.append({"center": c["heliport"], "inner": 55.0, "outer": 120.0})
 	t.roads.clear()
 	for r in ROADS:
 		t.roads.append(smooth_path(r, 8.0))
@@ -188,4 +201,6 @@ static func clearings() -> Array:
 		out.append({"center": s["center"], "radius": 45.0})
 	for lz in LANDING_ZONES:
 		out.append({"center": lz["center"], "radius": 40.0})
+	for c in CAPITALS:
+		out.append({"center": c["heliport"], "radius": 75.0})
 	return out
