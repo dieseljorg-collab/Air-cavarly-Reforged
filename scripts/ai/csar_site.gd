@@ -47,6 +47,7 @@ func setup(b: Battlefield, h: Helicopter, c: TouchControls, p_at: Vector2, crew_
 	at = CombatMath.push_out(at, battle.all_obstacles, 6.0)
 	at.y = battle.ground_y(at)
 	position = at
+	Vegetation.clear_spot(battle, at, 55.0)     # room to land next to the wreck
 	_build_wreck()
 	battle._spawn_friendly_group({"name": group, "center": Vector2(at.x + 9.0, at.z + 4.0),
 		"roles": CREW_ROLES.slice(0, crew_n), "wounded": wounded, "bleed": bleed})

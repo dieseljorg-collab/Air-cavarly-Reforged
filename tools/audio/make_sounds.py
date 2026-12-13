@@ -330,6 +330,10 @@ RADIO_LINES = {
     "radio_csar_aboard": "Crew aboard. Get us out of here!",
     "radio_bingo": "Bingo fuel. Turning for home.",
     "radio_fuel_low": "Fuel low! We need to set down now.",
+    "radio_medevac_request": "Dustoff, dustoff! Nine line medevac request. Urgent surgical, we need pickup now!",
+    "radio_medevac_smoke": "Dustoff, we hear you. Green smoke out.",
+    "radio_medevac_loaded": "Patients loaded. Go, go!",
+    "radio_medevac_delivered": "Patients at the aid station. Good flying, dustoff.",
 }
 
 
@@ -377,6 +381,9 @@ def main():
         "radio_fuel": lambda: (radio("radio_bingo", RADIO_LINES["radio_bingo"], ("en-gb", 30, 180)),
                                radio("radio_fuel_low", RADIO_LINES["radio_fuel_low"], ("en-us", 40, 175))),
         "fire_bottle": fire_bottle,
+        "radio_medevac": lambda: [radio(n, RADIO_LINES[n], v) for n, v in (
+            ("radio_medevac_request", ("en-us", 40, 175)), ("radio_medevac_smoke", ("en-gb", 30, 180)),
+            ("radio_medevac_loaded", ("en-us+m3", 25, 170)), ("radio_medevac_delivered", ("en-gb", 30, 180)))],
     }
     for k, fn in jobs.items():
         if not only or k in only:

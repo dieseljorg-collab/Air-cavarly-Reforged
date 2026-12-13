@@ -200,8 +200,8 @@ func debrief(world) -> Dictionary:
 	var sq: Dictionary = world.group_status("squad")
 	var kia := int(sq["dead"])
 	var wia := int(sq["wounded"])
-	for g in def.get("friendly_groups", []):
-		var st: Dictionary = world.group_status(g["name"])
+	for g in def.get("friendly_groups", []) + def.get("medevac", []):
+		var st: Dictionary = world.group_status(g.get("name", g.get("group", "")))
 		kia += int(st["dead"])
 	var killed: int = world.enemies_killed()
 	var dmg: float = world.aircraft_damage()

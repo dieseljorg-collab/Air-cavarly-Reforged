@@ -155,6 +155,11 @@ func _ready() -> void:
 			csar.name = "CSAR"
 			add_child(csar)
 			csar.setup(battle, heli, controls, radio_calls.hud)
+			# units calling for a medevac: ambushed patrols, convoys hit by IEDs, garrisons
+			var medevac := MedevacDirector.new()
+			medevac.name = "Medevac"
+			add_child(medevac)
+			medevac.setup(battle, heli, radio_calls.hud, campaign)
 	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
 	bullets.impact = battle.round_impact      # rounds kicking up dirt round a man pin him
 	# the AI crew on the door guns the player isn't on (co-op: each player's own aircraft)

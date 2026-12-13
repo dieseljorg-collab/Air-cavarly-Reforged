@@ -94,7 +94,7 @@ func _main() -> void:
 		quit(1)
 		return
 	var enemy_air: EnemyAirWing = world.get_node_or_null("EnemyAir")
-	for n in [heli, battle, world.get_node("AirDefense"), world.get_node("FobService"), csar, world.get_node("RadioCalls"), wing, bullets, enemy_air]:
+	for n in [heli, battle, world.get_node("AirDefense"), world.get_node("FobService"), csar, world.get_node("RadioCalls"), wing, bullets, enemy_air, world.get_node_or_null("Medevac")]:
 		if n:
 			n.set_process(false)
 			n.set_physics_process(false)
