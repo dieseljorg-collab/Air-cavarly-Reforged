@@ -34,6 +34,7 @@ If the file is missing, the game flies a box placeholder so you can still try th
 | &nbsp;&nbsp;COCKPIT L / R, CABIN L / R | Open or close each door |
 | &nbsp;&nbsp;ALL DOORS | Open all, or close all if they're all open |
 | &nbsp;&nbsp;DROP TROOPS / FAST ROPE / PICK UP | Landed with fit troops aboard: opens the cabin doors and the squad gets out. In a steady 2-25 m hover it reads FAST ROPE and they slide down two ropes. Otherwise it reads PICK UP: land anywhere within 400 m of the squad, during or after the fight, and everyone still standing runs back and boards, carrying the wounded; with more wounded than hands, they go back for the rest. |
+| &nbsp;&nbsp;GUNNERS FREE / HOLD | The AI crew on the door guns you are not on (U on a keyboard). Weapons free (the default): they pick out enemies in their arc, the ones shooting at you first, and fire bursts. They miss far more than you do, but rounds cracking past and kicking up dirt pin the enemy, who then shoots back much less. They hold fire near your own troops, never shoot a man who gave up, keep hosing a spot a few seconds after the enemy ducks behind a wall, and leave the last 10 % of each belt for you. The ammo list shows AI on a gun they are manning. HOLD: they leave the guns alone. |
 | &nbsp;&nbsp;AUTO HOVER | Hover hold, like the UH-60M's flight control computer: holds the height above the ground, the spot and the heading. Engage it below about 15 kt and 490 ft; it stops any drift and comes back to where it would have stopped. Moving the cyclic, the pedals or the collective hands control back (the collective lever moves by itself while it flies, as in the real one). Switching to a door gun in a slow hover turns it on for you. |
 | &nbsp;&nbsp;ASSIST | On: the stick sets an attitude and letting go levels the aircraft. Off: real rate control. |
 | &nbsp;&nbsp;TILT | Tilt steering on or off. Turning it on takes how you hold the phone right then as centre, so tap it twice to re-centre. |
@@ -128,6 +129,7 @@ never swings into the view. `tools/gunner_screenshots.gd` takes the view at the 
 godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
 godot --headless --path . --script res://tests/gun_test.gd
+godot --headless --path . --script res://tests/crew_gunners_test.gd
 godot --headless --path . --script res://tests/damage_test.gd
 godot --headless --path . --script res://tests/damage_visuals_test.gd
 godot --headless --path . --script res://tests/ballistics_test.gd

@@ -44,6 +44,7 @@ const MENU_ITEMS := [
 	["door_rear", "REAR DOORS"],
 	["doors_all", "ALL DOORS"],
 	["drop", "DROP TROOPS"],
+	["crew", "GUNNERS FREE"],
 	["hangar", "SWAP AIRCRAFT"],
 	["fuel_load", "FUEL LOAD 100%"],
 	["fire_ext", "FIRE EXT"],

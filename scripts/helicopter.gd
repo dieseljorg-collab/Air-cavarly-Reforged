@@ -201,6 +201,7 @@ func change_aircraft(new_def: AircraftDef) -> void:
 	var engine := fm.engine_on
 	var rpm := fm.rpm
 	var bullets := guns.bullets if guns else null
+	var crew := guns.crew if guns else null
 	set_sight(false)
 	hover.disengage()
 	if sight:
@@ -228,6 +229,7 @@ func change_aircraft(new_def: AircraftDef) -> void:
 		fm.set(k, fresh.get(k))
 	_build()
 	guns.bullets = bullets
+	guns.crew = crew
 	cannon.bullets = bullets
 	fm.reset(at, heading)
 	fm.engine_on = engine
@@ -416,6 +418,11 @@ func _on_action(id: String) -> void:
 			pass    # the camera / the replay listen for these
 		"fire_ext":
 			_fire_ext()
+		"crew":
+			if guns and guns.crew:
+				guns.crew.weapons_free = not guns.crew.weapons_free
+				controls.show_message("DOOR GUNNERS: WEAPONS FREE" if guns.crew.weapons_free
+						else "DOOR GUNNERS: HOLD FIRE", 2.0)
 		"rockets":
 			var why := rockets.fire_pair()
 			if why != "":
@@ -510,7 +517,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -799,6 +806,9 @@ func _animate(dt: float) -> void:
 	if remote:
 		_remote_guns(dt)
 	else:
+		guns.heli_basis = fm.basis
+		guns.crew_allowed = not fm.crashed
+		guns.sight_busy = sight != null and sight.active
 		guns.update(dt, fm.vel)
 		if cannon.fitted():
 			cannon.update(dt, _cannon_trigger, fm.vel)
@@ -900,6 +910,13 @@ func _update_hud() -> void:
 		"hover": hover.engaged,
 	}, true)
 	controls.labels["gear"] = "GEAR UP" if gear_target > 0.5 else "GEAR DOWN"
+	var crew_free := guns != null and guns.crew != null and guns.crew.weapons_free
+	controls.labels["crew"] = "GUNNERS FREE" if crew_free else "GUNNERS HOLD"
+	controls.lit["crew"] = crew_free
+	if guns == null or guns.crew == null or not guns.available():
+		controls.hidden_buttons["crew"] = true
+	else:
+		controls.hidden_buttons.erase("crew")
 	controls.labels["fuel_load"] = "FUEL LOAD %d%%" % roundi(fuel_load * 100.0)
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
 	var fire := damage.any_fire() and not fm.crashed

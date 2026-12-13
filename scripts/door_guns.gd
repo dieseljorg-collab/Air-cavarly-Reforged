@@ -26,6 +26,14 @@ var labels := {"L": "LEFT", "R": "RIGHT"}
 ## sight_trigger is held, whatever station the player is on.
 var sight_side := ""
 var sight_trigger := false
+## The AI crew on the guns the player is not on (CrewGunners), or null for none.
+var crew: CrewGunners
+## The helicopter turns this off when the crew can't fight (crashed).
+var crew_allowed := true
+## The aircraft's attitude, for the crew (manoeuvring spoils their aim). Set by the helicopter.
+var heli_basis := Basis.IDENTITY
+## The player's gunner sight is up and laying sight_side: the crew keep off that gun.
+var sight_busy := false
 
 
 func _init(model: Node3D, def: AircraftDef = null) -> void:
@@ -84,6 +92,11 @@ func aim(delta_px: Vector2) -> void:
 		g.aim(delta_px)
 
 
+## Whether the AI crew is on this gun right now.
+func crew_on(side: String) -> bool:
+	return crew != null and crew_allowed and side != station and crew.manning(side)
+
+
 func rearm() -> void:
 	for g: DoorGunner in guns.values():
 		g.rearm()
@@ -96,11 +109,18 @@ func eye_transform() -> Transform3D:
 
 
 func update(dt: float, heli_vel: Vector3) -> void:
+	var ai := {}
+	if crew and crew_allowed:
+		var skip := [station]
+		if sight_busy or sight_trigger:
+			skip.append(sight_side)
+		ai = crew.update(dt, guns, skip, heli_basis, heli_vel)
 	for side in guns:
 		var g: DoorGunner = guns[side]
 		if g.first_person != (side == station):
 			g.set_first_person(side == station)
-		var t: bool = (trigger and side == station) or (sight_trigger and side == sight_side)
+		var t: bool = (trigger and side == station) or (sight_trigger and side == sight_side) \
+				or bool(ai.get(side, false))
 		g.update(dt, t, heli_vel, bullets)
 
 

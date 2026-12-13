@@ -882,6 +882,24 @@ func sight_ray(a: Vector3, b: Vector3) -> Array:
 	return out
 
 
+## A door-gun round striking the ground or a wall at `at`: everyone within IMPACT_RADIUS gets
+## his head pushed down, more the closer it lands (a burst walking round a position pins it
+## even when it hits nobody).
+const IMPACT_RADIUS := 8.0
+const IMPACT_SUPPRESS := 0.12
+
+func round_impact(at: Vector3) -> void:
+	if mirror:
+		return
+	var r2 := IMPACT_RADIUS * IMPACT_RADIUS
+	for s in soldiers:
+		if not s.alive() or not s.on_ground():
+			continue
+		var d2 := s.pos.distance_squared_to(at)
+		if d2 < r2:
+			s.suppress(IMPACT_SUPPRESS * (1.0 - sqrt(d2) / IMPACT_RADIUS))
+
+
 func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 	if shooter == Vector3.INF:
 		shooter = heli.global_position
