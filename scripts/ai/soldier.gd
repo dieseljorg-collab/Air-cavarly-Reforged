@@ -26,10 +26,13 @@ const LOOPED := ["Idle", "Aim", "Walk", "Run", "Crouch", "CrouchWalk", "Sit", "W
 
 ## Too small to see past this, so skip drawing it (saves draw calls with many soldiers out).
 const DRAW_RANGE := 650.0
+## Further than this from the camera a soldier is only moved four times a second (not drawn).
+const FAR_SYNC := DRAW_RANGE + 60.0
 ## Far soldiers update their animation less often: [distance, every n-th frame].
 const ANIM_LOD := [[90.0, 1], [220.0, 2], [400.0, 4]]
 
 var brain: SoldierBrain
+var _far_t := 0.0
 var variant := ""
 
 var _model: Node3D
@@ -200,6 +203,18 @@ func _play(clip: String, blend := 0.2) -> void:
 
 ## Called every frame by the battlefield. `seat` is the cabin seat transform while riding.
 func sync(dt: float, seat: Transform3D, riding: bool) -> void:
+	# out of sight (past DRAW_RANGE nothing of him is drawn): only follow the brain now and then
+	if not riding and is_inside_tree():
+		var cam := get_viewport().get_camera_3d()
+		if cam and cam.global_position.distance_squared_to(brain.pos) > FAR_SYNC * FAR_SYNC:
+			_far_t -= dt
+			if _far_t > 0.0:
+				return
+			_far_t = 0.25
+			global_transform = Transform3D(Basis(Vector3.UP, brain.facing), brain.pos)
+			_last_pos = Vector3.INF
+			_anim_dt = 0.0
+			return
 	var speed_scale := 1.0
 	var down := false
 	if riding:

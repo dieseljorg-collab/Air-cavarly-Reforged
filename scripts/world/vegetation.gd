@@ -64,7 +64,7 @@ func install(s: Vector2i, data: Dictionary) -> void:
 		var patches: Dictionary = data["near"][kind]
 		for key in patches:
 			var mmi := _multimesh(_meshes[kind], patches[key])
-			mmi.visibility_range_end = ranges[kind]
+			mmi.visibility_range_end = ranges[kind] * GraphicsQuality.veg_range()
 			mmi.visibility_range_end_margin = 30.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind != "bush" \
 					else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -74,7 +74,7 @@ func install(s: Vector2i, data: Dictionary) -> void:
 	if not far.is_empty():
 		var mmi := _multimesh(_far_mesh, far)
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_end = FAR_TREE_RANGE
+		mmi.visibility_range_end = FAR_TREE_RANGE * (0.5 + 0.5 * GraphicsQuality.veg_range())
 		add_child(mmi)
 		nodes.append(mmi)
 	if index:
