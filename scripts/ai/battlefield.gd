@@ -1396,6 +1396,121 @@ func _start_dismount(sq: Squad) -> void:
 	_set_rally(sq)
 
 
+## The aircraft crashed with the squad aboard. How hard it hit decides who lives: a crashworthy
+## cabin (stroking seats, a cage round the cabin) gets most people through a hit the gear could
+## nearly take, and almost nobody through a high-speed one. Once the wreck lies still, the fit
+## climb out and drag the wounded with them, and the squad gathers by the wreck to be picked up.
+func _crash_aboard(sq: Squad, dt: float) -> void:
+	var h := sq.heli
+	var fm := h.fm
+	if not sq.crash_rolled:
+		sq.crash_rolled = true
+		sq.crash_out = false
+		sq.crash_still = 0.0
+		var hit := crash_severity(fm.worst_impact if not h.remote else 12.0, fm.ditched, fm.main_rotor_struck)
+		var died := 0
+		var hurt := 0
+		for s in soldiers:
+			if s.state != SoldierBrain.State.RIDING or not _in_squad(s, sq):
+				continue
+			var roll := _rng.randf()
+			if roll < hit.x:
+				s.on_shot_at(h.global_position, true, 999.0)
+				died += 1
+			elif roll < hit.x + hit.y or s.wounded:
+				s.set_meta("crash_hurt", true)
+				hurt += 1
+		sq.crash_note = "Squad: %d killed, %d wounded in the crash" % [died, hurt] if died + hurt > 0 else ""
+	_show_crash_note(sq)
+	if sq.crash_out:
+		return
+	# wait for the wreck to stop moving (and the blades to stop) before anyone gets out
+	if fm.vel.length() < 0.7 and fm.ang_vel.length() < 0.3 and fm.rpm < 0.3:
+		sq.crash_still += dt
+	else:
+		sq.crash_still = 0.0
+	if sq.crash_still < 1.5:
+		return
+	sq.crash_out = true
+	var x := h.global_transform
+	var side_dir := x.basis.x
+	side_dir.y = 0.0
+	side_dir = side_dir.normalized() if side_dir.length() > 0.1 else Vector3.RIGHT
+	var centre := Vector3(x.origin.x, 0.0, x.origin.z)
+	var d := sq.def()
+	var k := 0
+	var out_n := 0
+	for s in soldiers:
+		if s.state != SoldierBrain.State.RIDING or not _in_squad(s, sq):
+			continue
+		var seats: Array[Vector3] = d.seats
+		var seat := Vector3(0, 1.0, 0) if seats.is_empty() else seats[_seat_of.get(s.id, 0) % seats.size()]
+		var side := -1.0 if seat.x < 0.0 else 1.0
+		var along := x.basis.z
+		along.y = 0.0
+		along = along.normalized() if along.length() > 0.1 else Vector3.BACK
+		var exit := _dry_spot(centre + side_dir * side * (d.cabin_half_width + 2.5 + 0.8 * (k % 3)) + along * (seat.z * 0.6))
+		var start := x * seat
+		s.pos = start
+		if s.has_meta("crash_hurt"):
+			s.remove_meta("crash_hurt")
+			s.pos = exit                     # pulled clear by the others
+			s.wound()
+		else:
+			var path: Array[Vector3] = [exit]
+			s.start_dismount(path, 0.3 + k * 0.5)
+			out_n += 1
+		k += 1
+	if k > 0:
+		_set_rally(sq)
+		sq.crash_note = "Squad is out of the wreck: %d fit, %d wounded" % [out_n, k - out_n]
+		_show_crash_note(sq)
+
+
+## Tell the pilot about the squad on the crash panel (plain messages are hidden under it).
+func _show_crash_note(sq: Squad) -> void:
+	if not sq.is_local() or controls == null or sq.crash_note == "" or controls.crash_dialog.is_empty():
+		return
+	if str(controls.crash_dialog.get("squad", "")) == sq.crash_note:
+		return
+	var dlg := controls.crash_dialog.duplicate()
+	dlg["squad"] = sq.crash_note
+	controls.crash_dialog = dlg
+
+
+## Chances for each person in the cabin, from how hard the crash was (m/s into the ground):
+## x = killed, y = wounded. Drowning in a flooded cabin and blades through the cabin add some.
+static func crash_severity(speed: float, ditched := false, rotor_strike := false) -> Vector2:
+	var die := smoothstep(11.0, 26.0, speed) * 0.95
+	var hurt := smoothstep(4.0, 14.0, speed) * 0.7
+	if ditched:
+		die += 0.1
+		hurt += 0.15
+	if rotor_strike:
+		hurt += 0.1
+	die = clampf(die, 0.0, 1.0)
+	return Vector2(die, clampf(hurt, 0.0, 1.0 - die))
+
+
+## A spot on dry ground near `p` (out of the river, clear of walls), for someone getting out.
+func _dry_spot(p: Vector3) -> Vector3:
+	var best := p
+	if ground_y(p) < Terrain.WATER_LEVEL:
+		var found := false
+		for r in [6.0, 12.0, 20.0, 30.0, 45.0, 60.0]:
+			for i in 12:
+				var q: Vector3 = p + Vector3(cos(TAU * i / 12.0), 0.0, sin(TAU * i / 12.0)) * r
+				if ground_y(q) >= Terrain.WATER_LEVEL:
+					best = q
+					found = true
+					break
+			if found:
+				break
+	best = CombatMath.push_out(best, obstacles, 0.8)
+	best.y = ground_y(best)
+	return best
+
+
 ## Rally beside the aircraft (on the ground below it), towards the objective if one is in reach.
 func _set_rally(sq: Squad) -> void:
 	var h := sq.heli
@@ -1604,9 +1719,12 @@ func _physics_process(dt: float) -> void:
 			sq.drop_pending = false
 			_start_dismount(sq)
 		if sq.heli.fm.crashed:
-			for s in soldiers:
-				if s.state == SoldierBrain.State.RIDING and _in_squad(s, sq):
-					s.on_shot_at(sq.heli.global_position, true, 999.0)
+			_crash_aboard(sq, dt)
+		elif sq.crash_rolled:
+			sq.crash_rolled = false          # a new aircraft (restart): ready for the next one
+			sq.crash_out = false
+			sq.crash_still = 0.0
+			sq.crash_note = ""
 	_update_in_flight(dt)
 	_update_flags(dt)
 	for sq: Squad in squads.values():

@@ -527,6 +527,34 @@ func _physics_process(dt: float) -> void:
 	if fm.crashed and not _was_crashed:
 		_was_crashed = true
 		_show_crash("CRASHED", fm.crash_reason, false)
+		_post_crash_fire()
+	if fm.crashed:
+		# a burning wreck keeps burning (the damage model is no longer stepped)
+		for z: HeliDamageModel.Zone in damage.zones:
+			if z.on_fire:
+				z.fire_t += dt
+
+
+## A hard crash can split the fuel cells or lines onto the hot engines: the wreck burns. The
+## crashworthy fuel system of a modern aircraft makes it rarer; water puts it out.
+func _post_crash_fire() -> void:
+	if fm.ditched or damage.any_fire():
+		return
+	var chance := smoothstep(12.0, 28.0, fm.worst_impact) * 0.75
+	if fm.main_rotor_struck:
+		chance += 0.1
+	if damage.integrity() < 0.5:
+		chance += 0.15          # already shot about
+	if randf() < chance:
+		set_wreck_burning()
+
+
+## Set the wreck burning (an engine bay first), for the fire and smoke effects.
+func set_wreck_burning() -> void:
+	for z: HeliDamageModel.Zone in damage.zones:
+		if z.system == "engine":
+			z.on_fire = true
+			return
 
 
 ## The message for a damage event, with what to do about an engine fire.

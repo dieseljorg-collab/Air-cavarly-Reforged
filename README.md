@@ -135,6 +135,8 @@ godot --headless --path . --script res://tests/terrain_test.gd
 godot --headless --path . --script res://tests/hover_test.gd
 godot --headless --path . --script res://tests/aids_test.gd
 godot --headless --path . --script res://tests/crash_test.gd
+godot --headless --path . --script res://tests/obstacle_crash_test.gd
+godot --headless --path . --script res://tests/crash_squad_test.gd
 godot --headless --path . --script res://tests/audio_test.gd
 godot --headless --path . --script res://tests/squad_test.gd
 godot --headless --path . --script res://tests/pickup_test.gd

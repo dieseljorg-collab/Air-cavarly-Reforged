@@ -703,8 +703,13 @@ func _draw_rest() -> void:
 		var tw1 := _font.get_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 		_text(Vector2(cr.get_center().x - tw1 * 0.5, cr.position.y + 84.0), body, 18)
 		var hint := "Press OK to restart" + (", or keep flying if it still can" if crash_dialog.get("continue", false) else "")
+		var hint_col := Color(1, 1, 1, 0.75)
+		if crash_dialog.has("squad"):
+			# what happened to the troops in the back takes the hint's place (the buttons say it)
+			hint = str(crash_dialog["squad"])
+			hint_col = Color(1, 0.8, 0.4)
 		var tw2 := _font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		_text(Vector2(cr.get_center().x - tw2 * 0.5, cr.position.y + 110.0), hint, 15, Color(1, 1, 1, 0.75))
+		_text(Vector2(cr.get_center().x - tw2 * 0.5, cr.position.y + 110.0), hint, 15, hint_col)
 	if calib_open:
 		_draw_calib_panel()
 	_draw_buttons()

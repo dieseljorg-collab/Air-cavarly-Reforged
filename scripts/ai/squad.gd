@@ -35,6 +35,12 @@ var rope_linger := 0.0
 var ropes: Array[MeshInstance3D] = []
 var boarding := false
 
+# a crash with the squad aboard
+var crash_rolled := false            # who was hurt has been decided
+var crash_out := false               # the survivors have climbed out of the wreck
+var crash_still := 0.0               # seconds the wreck has lain still
+var crash_note := ""                 # what the pilot is told about them on the crash panel
+
 
 func _init(p_id: int, p_heli: Helicopter, p_peer := 0) -> void:
 	id = p_id
