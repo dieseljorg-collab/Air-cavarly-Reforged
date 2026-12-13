@@ -956,9 +956,9 @@ func _update_hud() -> void:
 		"tilt": controls.tilt_enabled,
 		"hover": hover.engaged,
 	}, true)
-	controls.labels["gear"] = "GEAR UP" if gear_target > 0.5 else "GEAR DOWN"
+	controls.labels["gear"] = "GEAR: UP" if gear_target > 0.5 else "GEAR: DOWN"
 	var crew_free := guns != null and guns.crew != null and guns.crew.weapons_free
-	controls.labels["crew"] = "GUNNERS FREE" if crew_free else "GUNNERS HOLD"
+	controls.labels["crew"] = "GUNNERS: FREE" if crew_free else "GUNNERS: HOLD"
 	controls.lit["crew"] = crew_free
 	if guns == null or guns.crew == null or not guns.available():
 		controls.hidden_buttons["crew"] = true

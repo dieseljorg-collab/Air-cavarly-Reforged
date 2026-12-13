@@ -4,10 +4,11 @@ extends Control
 ## hold a stick while another taps a button.
 ##
 ## Top right: CAMERA (cycles views), GUNNER (pilot -> left gun -> right gun) and MENU, which
-## opens the helicopter functions panel down the right side (engine, doors, troop drop, lights,
-## assist, tilt, replay, reset, and FIRE EXT on aircraft with engine fire bottles). During an engine fire
-## MENU and FIRE EXT flash red (ENGINE on the Huey, which can only shut down). Drag anywhere else
-## to look around.
+## opens the helicopter functions panel down the right side, in tabs: FLIGHT (engine, hover,
+## assist, tilt, gear, fuel, FIRE EXT), DOORS, CREW (troops, gunners, wingmen, swap), LIGHTS and
+## GAME (replay, reset). On/off functions show a lamp; ones with a value show it under the name.
+## During an engine fire MENU, the FLIGHT tab and FIRE EXT flash red (ENGINE on the Huey, which
+## can only shut down), and MENU opens straight on that tab. Drag anywhere else to look around.
 ## Throttle slider (far left): collective. Put your thumb anywhere on it; it stays where you leave it.
 ## Pedal bar (bottom left): slide left or right to yaw; springs back to centre.
 ## Cyclic: tilt the phone (TILT on). Turning TILT on takes the way you are holding the phone
@@ -32,33 +33,46 @@ const TOP_BUTTONS := [
 	["sight", "SIGHT"],
 	["menu", "MENU"],
 ]
-## The helicopter functions in the side menu, top to bottom, two columns.
-const MENU_ITEMS := [
-	["engine", "ENGINE"],
+## The menu's tabs, left to right: id, label. A tab with nothing to show on this aircraft is left out.
+const MENU_TABS := [
+	["fly", "FLIGHT"],
+	["doors", "DOORS"],
+	["crew", "CREW"],
 	["lights", "LIGHTS"],
-	["nvg", "NVG"],
-	["landing_light", "LANDING LT"],
-	["illum", "ILLUM FLARE"],
-	["gear", "GEAR DOWN"],
-	["door_cockpit_l", "COCKPIT L"],
-	["door_cockpit_r", "COCKPIT R"],
-	["door_cabin_l", "CABIN L"],
-	["door_cabin_r", "CABIN R"],
-	["door_rear", "REAR DOORS"],
-	["doors_all", "ALL DOORS"],
-	["drop", "DROP TROOPS"],
-	["crew", "GUNNERS FREE"],
-	["wingmen", "WINGMEN"],
-	["hangar", "SWAP AIRCRAFT"],
-	["fuel_load", "FUEL LOAD 100%"],
-	["fire_ext", "FIRE EXT"],
-	["hover", "AUTO HOVER"],
-	["assist", "ASSIST"],
-	["tilt", "TILT"],
-	["tilt_setup", "TILT SETUP"],
-	["replay", "REPLAY"],
-	["reset", "RESET"],
+	["game", "GAME"],
 ]
+## The helicopter functions in the side menu: id, label, tab. Two columns per tab, in this order.
+const MENU_ITEMS := [
+	["engine", "ENGINE", "fly"],
+	["hover", "AUTO HOVER", "fly"],
+	["assist", "ASSIST", "fly"],
+	["tilt", "TILT", "fly"],
+	["gear", "GEAR: DOWN", "fly"],
+	["fuel_load", "FUEL LOAD 100%", "fly"],
+	["fire_ext", "FIRE EXT", "fly"],
+	["tilt_setup", "TILT SETUP", "fly"],
+	["door_cockpit_l", "COCKPIT L", "doors"],
+	["door_cockpit_r", "COCKPIT R", "doors"],
+	["door_cabin_l", "CABIN L", "doors"],
+	["door_cabin_r", "CABIN R", "doors"],
+	["door_rear", "REAR DOORS", "doors"],
+	["doors_all", "ALL DOORS", "doors"],
+	["drop", "DROP TROOPS", "crew"],
+	["crew", "GUNNERS: FREE", "crew"],
+	["wingmen", "WINGMEN", "crew"],
+	["hangar", "SWAP AIRCRAFT", "crew"],
+	["lights", "NAV LIGHTS", "lights"],
+	["landing_light", "LANDING LT", "lights"],
+	["nvg", "NVG", "lights"],
+	["illum", "ILLUM FLARE", "lights"],
+	["replay", "REPLAY", "game"],
+	["reset", "RESET", "game"],
+]
+## Menu items that switch something on and off: they show an ON/OFF lamp (from `lit`).
+## (GEAR and GUNNERS show their state as a value instead: "GEAR: DOWN", "GUNNERS: HOLD".)
+const TOGGLES := {"engine": true, "hover": true, "assist": true, "tilt": true,
+	"door_cockpit_l": true, "door_cockpit_r": true, "door_cabin_l": true, "door_cabin_r": true,
+	"door_rear": true, "lights": true, "landing_light": true, "nvg": true}
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
 const CAL_ITEMS := [
 	["cal_sens_down", "-"], ["cal_sens_up", "+"],
@@ -138,6 +152,8 @@ var hidden_buttons := {"hangar": true, "nvg": true, "landing_light": true, "illu
 var alert := {}
 var _blink := 0.0
 var menu_open := false
+## The menu tab showing (a MENU_TABS id). Opening the menu during an alert jumps to its tab.
+var menu_tab := "fly"
 ## Lines of HUD text shown along the bottom centre. Set by the helicopter.
 var hud_lines: PackedStringArray = []
 var message := ""
@@ -419,18 +435,7 @@ func _buttons() -> Array:
 		for i in row.size():
 			out.append([row[i][0], row[i][1], Rect2(bx + i * (bw + bgap), by, bw, h)])
 	if menu_open:
-		var items := []
-		for it in MENU_ITEMS:
-			if not hidden_buttons.has(it[0]):
-				items.append(it)
-		var mh := clampf(size.y * 0.066, 38.0, 54.0)
-		var mw := w * 1.1
-		var top := gap * 1.5 + h + 12.0
-		for i in items.size():
-			var col := i % 2
-			var row := i / 2
-			var rx := size.x - gap - (2 - col) * (mw + gap) + gap
-			out.append([items[i][0], labels.get(items[i][0], items[i][1]), Rect2(rx, top + row * (mh + 6.0), mw, mh)])
+		out.append_array(_menu_buttons())
 	return out
 
 ## The crash message, top centre, clear of the flight controls.
@@ -475,19 +480,92 @@ func _calib_buttons() -> Array:
 
 ## The open menu's area, so other controls can stay out of it.
 func menu_rect() -> Rect2:
-	var r := Rect2()
-	var first := true
-	for b in _buttons():
-		if _is_menu_item(b[0]):
-			r = (b[2] as Rect2) if first else r.merge(b[2])
-			first = false
-	return r.grow(8.0) if not first else Rect2()
+	if not menu_open:
+		return Rect2()
+	return _menu_panel()
 
 func _is_menu_item(id: String) -> bool:
 	for it in MENU_ITEMS:
 		if it[0] == id:
 			return true
 	return false
+
+## The tabs with something to show on this aircraft right now.
+func menu_tabs() -> Array:
+	var out := []
+	for t in MENU_TABS:
+		if not _tab_items(t[0]).is_empty():
+			out.append(t)
+	return out
+
+func _tab_items(tab: String) -> Array:
+	var out := []
+	for it in MENU_ITEMS:
+		if it[2] == tab and not hidden_buttons.has(it[0]):
+			out.append(it)
+	return out
+
+func _tab_of(id: String) -> String:
+	for it in MENU_ITEMS:
+		if it[0] == id:
+			return it[2]
+	return ""
+
+## Shows a tab (an empty or unknown one falls back to the first that has items).
+func set_menu_tab(tab: String) -> void:
+	menu_tab = tab
+	_fix_menu_tab()
+
+func _fix_menu_tab() -> void:
+	var tabs := menu_tabs()
+	if tabs.is_empty() or tabs.any(func(t): return t[0] == menu_tab):
+		return
+	menu_tab = tabs[0][0]
+
+## Opening the menu while something flashes for attention shows the tab that has it.
+func _open_menu() -> void:
+	menu_open = true
+	for id: String in alert:
+		if alert[id] and _is_menu_item(id) and not hidden_buttons.has(id):
+			menu_tab = _tab_of(id)
+			break
+	_fix_menu_tab()
+
+# Menu geometry: a panel down the right side under the top row, tabs across its top, then the
+# tab's functions in two columns of big buttons.
+func _menu_metrics() -> Dictionary:
+	var gap := 8.0
+	var pw := clampf(size.x * 0.26, 340.0, 460.0)
+	var tab_h := _button_h()
+	var item_h := clampf(size.y * 0.088, 48.0, 76.0)
+	var top := gap * 1.5 + _button_h() + 10.0
+	return {"gap": gap, "pad": 10.0, "w": pw, "x": size.x - gap - pw, "top": top, "tab_h": tab_h, "item_h": item_h}
+
+func _menu_panel() -> Rect2:
+	var m := _menu_metrics()
+	var rows := 1
+	for t in menu_tabs():
+		rows = maxi(rows, (_tab_items(t[0]).size() + 1) / 2)
+	var h: float = m.pad * 2.0 + m.tab_h + 12.0 + rows * (m.item_h + m.gap) - m.gap
+	return Rect2(m.x, m.top, m.w, h)
+
+func _menu_buttons() -> Array:
+	_fix_menu_tab()
+	var out := []
+	var m := _menu_metrics()
+	var p := _menu_panel()
+	var tabs := menu_tabs()
+	var inner: float = p.size.x - m.pad * 2.0
+	var tw: float = (inner - 4.0 * (tabs.size() - 1)) / maxf(tabs.size(), 1)
+	for i in tabs.size():
+		out.append(["tab_" + tabs[i][0], tabs[i][1], Rect2(p.position.x + m.pad + i * (tw + 4.0), p.position.y + m.pad, tw, m.tab_h)])
+	var items := _tab_items(menu_tab)
+	var iw: float = (inner - m.gap) * 0.5
+	var y0: float = p.position.y + m.pad + m.tab_h + 12.0
+	for i in items.size():
+		var r := Rect2(p.position.x + m.pad + (i % 2) * (iw + m.gap), y0 + (i / 2) * (m.item_h + m.gap), iw, m.item_h)
+		out.append([items[i][0], labels.get(items[i][0], items[i][1]), r])
+	return out
 
 # --- input -------------------------------------------------------------------------------
 func _input(event: InputEvent) -> void:
@@ -509,7 +587,12 @@ func _touch_down(index: int, p: Vector2) -> void:
 		if (b[2] as Rect2).grow(5.0).has_point(p):
 			_pressed_button[index] = b[0]
 			if b[0] == "menu":
-				menu_open = not menu_open
+				if menu_open:
+					menu_open = false
+				else:
+					_open_menu()
+			elif (b[0] as String).begins_with("tab_"):
+				menu_tab = (b[0] as String).substr(4)
 			elif b[0] == "tilt_setup":
 				open_calibration(true)
 			elif (b[0] as String).begins_with("cal_"):
@@ -697,8 +780,6 @@ func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) ->
 
 func _draw_rest() -> void:
 	# buttons: the top-right row and, when open, the functions menu behind a panel
-	if menu_open:
-		draw_rect(menu_rect(), Color(0, 0, 0, 0.35), true)
 	if not crash_dialog.is_empty() and not calib_open:
 		var cr := crash_rect()
 		draw_rect(cr, Color(0.12, 0.03, 0.02, 0.85), true)
@@ -731,24 +812,150 @@ func _draw_rest() -> void:
 
 
 func _draw_buttons() -> void:
+	if menu_open and not calib_open:
+		_draw_menu_panel()
 	for b in _buttons():
 		var id: String = b[0]
-		var on: bool = menu_open if id == "menu" else (_calib_lit(id) if id.begins_with("cal_") else lit.get(id, false))
-		var held := _pressed_button.values().has(id)
-		var bg := Color(0.95, 0.65, 0.15, 0.85) if on else Color(0.1, 0.12, 0.1, 0.6)
-		if alert.get(id, false):
-			on = false
-			bg = Color(0.85, 0.08, 0.05, 0.95 if _blink < 0.5 else 0.5)
-		if held:
-			bg = bg.lightened(0.25)
-		var rect: Rect2 = b[2]
-		draw_rect(rect, bg, true)
-		draw_rect(rect, Color(1, 1, 1, 0.5), false, 2.0)
-		var label: String = b[1]
-		var fs := 28 if label.length() == 1 else 15
-		var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		_text(rect.position + Vector2((rect.size.x - tw) * 0.5, rect.size.y * 0.5 + fs * 0.35), label, fs,
-			Color.BLACK if on else Color.WHITE)
+		if id.begins_with("tab_"):
+			_draw_menu_tab(id, b[1], b[2])
+		elif menu_open and _is_menu_item(id):
+			_draw_menu_item(id, b[1], b[2])
+		else:
+			_draw_plain_button(id, b[1], b[2])
+
+
+## A rounded box (StyleBoxFlat, made once per look and reused).
+var _boxes := {}
+func _box(rect: Rect2, bg: Color, border: Color, bw: int = 2, radius: int = 8) -> void:
+	var key := "%s|%s|%d|%d" % [bg.to_html(), border.to_html(), bw, radius]
+	var sb: StyleBoxFlat = _boxes.get(key)
+	if sb == null:
+		sb = StyleBoxFlat.new()
+		sb.bg_color = bg
+		sb.border_color = border
+		sb.set_border_width_all(bw)
+		sb.set_corner_radius_all(radius)
+		sb.anti_aliasing = true
+		if _boxes.size() > 64:
+			_boxes.clear()
+		_boxes[key] = sb
+	draw_style_box(sb, rect)
+
+
+func _ui() -> Font:
+	if _ui_font == null:
+		_ui_font = MenuCanvas.ui_font()
+	return _ui_font
+var _ui_font: Font
+
+
+func _centered(rect: Rect2, s: String, fs: int, col: Color, dy: float = 0.0, x_off: float = 0.0) -> void:
+	var f := _ui()
+	var tw := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var at := rect.position + Vector2((rect.size.x - tw) * 0.5 + x_off, rect.size.y * 0.5 + fs * 0.36 + dy)
+	draw_string(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+## Top row, crash message and tilt setup buttons.
+func _draw_plain_button(id: String, label: String, rect: Rect2) -> void:
+	var on: bool = menu_open if id == "menu" else (_calib_lit(id) if id.begins_with("cal_") else lit.get(id, false))
+	var held := _pressed_button.values().has(id)
+	var bg := Color(0.95, 0.65, 0.15, 0.9) if on else Color(0.08, 0.1, 0.09, 0.62)
+	if alert.get(id, false):
+		on = false
+		bg = Color(0.85, 0.08, 0.05, 0.95 if _blink < 0.5 else 0.5)
+	if held:
+		bg = bg.lightened(0.25)
+	_box(rect, bg, Color(1, 1, 1, 0.45))
+	var col := Color(0.05, 0.05, 0.05) if on else Color.WHITE
+	var fs := 30 if label.length() == 1 else 19
+	if id == "menu":
+		# a menu icon (three bars) or, while open, a cross to close it
+		label = "CLOSE" if menu_open else "MENU"
+		var tw := _ui().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var ic := rect.get_center() + Vector2(-(tw + 30.0) * 0.5 + 8.0, 0.0)
+		if menu_open:
+			draw_line(ic + Vector2(-7, -7), ic + Vector2(7, 7), col, 3.0, true)
+			draw_line(ic + Vector2(-7, 7), ic + Vector2(7, -7), col, 3.0, true)
+		else:
+			for k in 3:
+				draw_line(ic + Vector2(-8, -7 + k * 7), ic + Vector2(8, -7 + k * 7), col, 3.0, true)
+		_centered(rect, label, fs, col, 0.0, 15.0)
+		return
+	_centered(rect, label, fs, col)
+
+
+func _draw_menu_panel() -> void:
+	var p := _menu_panel()
+	_box(p, Color(0.04, 0.05, 0.05, 0.82), Color(1, 1, 1, 0.16), 2, 12)
+	var m := _menu_metrics()
+	var y: float = p.position.y + m.pad + m.tab_h + 6.0
+	draw_line(Vector2(p.position.x + m.pad, y), Vector2(p.end.x - m.pad, y), Color(1, 1, 1, 0.12), 1.0)
+
+
+func _draw_menu_tab(id: String, label: String, rect: Rect2) -> void:
+	var tab := id.substr(4)
+	var sel := tab == menu_tab
+	var warn := false
+	for it in _tab_items(tab):
+		if alert.get(it[0], false):
+			warn = true
+	var bg := Color(0.95, 0.65, 0.15, 0.95) if sel else Color(1, 1, 1, 0.06)
+	if warn and not sel:
+		bg = Color(0.85, 0.08, 0.05, 0.95 if _blink < 0.5 else 0.5)
+	_box(rect, bg, Color(0, 0, 0, 0), 0, 8)
+	_centered(rect, label, 17, Color(0.05, 0.05, 0.05) if sel else Color(1, 1, 1, 0.8))
+
+
+## A function button: toggles show an ON/OFF lamp; a label with a value ("WINGMEN: ESCORT",
+## "FUEL LOAD 100%") shows the name small above the value.
+func _draw_menu_item(id: String, label: String, rect: Rect2) -> void:
+	var toggle := TOGGLES.has(id)
+	var on: bool = toggle and bool(lit.get(id, false))
+	var held := _pressed_button.values().has(id)
+	var bg := Color(0.14, 0.17, 0.15, 0.95)
+	var border := Color(1, 1, 1, 0.14)
+	if on:
+		bg = Color(0.13, 0.24, 0.14, 0.95)
+		border = Color(0.45, 0.95, 0.45, 0.7)
+	if alert.get(id, false):
+		bg = Color(0.85, 0.08, 0.05, 0.95 if _blink < 0.5 else 0.55)
+		border = Color(1, 0.6, 0.5, 0.9)
+	if held:
+		bg = bg.lightened(0.2)
+	_box(rect, bg, border, 2, 10)
+	var x_off := 0.0
+	if toggle:
+		# the lamp, left, with ON / OFF under it
+		var lc := Vector2(rect.position.x + 22.0, rect.get_center().y - 6.0)
+		if on:
+			draw_circle(lc, 11.0, Color(0.4, 1.0, 0.45, 0.25))
+		draw_circle(lc, 6.5, Color(0.4, 1.0, 0.45) if on else Color(0.32, 0.34, 0.33))
+		var st := "ON" if on else "OFF"
+		var sw := _ui().get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_string(_ui(), Vector2(lc.x - sw * 0.5, lc.y + 22.0), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+			Color(0.6, 1, 0.6) if on else Color(1, 1, 1, 0.45))
+		x_off = 16.0
+	var parts := _split_label(label)
+	if parts[1] == "":
+		_centered(Rect2(rect.position, rect.size), parts[0], 19, Color.WHITE, 0.0, x_off)
+	else:
+		_centered(rect, parts[0], 13, Color(1, 1, 1, 0.6), -10.0, x_off)
+		_centered(rect, parts[1], 20, Color(1, 0.85, 0.4), 11.0, x_off)
+
+
+## "WINGMEN: ESCORT" -> [WINGMEN, ESCORT]; "FUEL LOAD 100%" -> [FUEL LOAD, 100%];
+## "FIRE EXT 2/2" -> [FIRE EXT, 2/2]; anything else stays one line.
+func _split_label(label: String) -> Array:
+	var i := label.find(": ")
+	if i > 0:
+		return [label.substr(0, i), label.substr(i + 2)]
+	var sp := label.rfind(" ")
+	if sp > 0:
+		var last := label.substr(sp + 1)
+		if last.length() > 0 and last[0] >= "0" and last[0] <= "9":
+			return [label.substr(0, sp), last]
+	return [label, ""]
 
 
 func _draw_rocket_button() -> void:
