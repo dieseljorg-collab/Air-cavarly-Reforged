@@ -18,10 +18,16 @@ extends RefCounted
 ##   resupply  landed within `radius` of `at` with the cabin doors open for `hold` seconds
 ##   extract   every living member of the squad aboard, landed on the pad
 ##   rtb       landed on the pad
+##   pickup    every living member of group `group` aboard
+##   rescue    ... and landed on the pad with them
+## Key `csar`: {at, callsign, crew, wounded, hunters, from, bleed}: a downed helicopter and its crew
+## (group "Crew") with insurgents hunting them (CsarSite).
 ## An objective with `optional: true` doesn't hold the mission up and can't fail it; it only
 ## counts in the debrief.
 
 const PAD_RADIUS := 25.0
+## Where REAPER 1-4 went down (mission Downed Bird).
+const CSAR_CRASH := Vector2(650, -1650)
 
 
 static func lz(name: String) -> Vector2:
@@ -94,6 +100,17 @@ static func all() -> Array:
 				{"type": "insert", "text": "Insert the squad at LZ COBRA", "at": lz("LZ COBRA"), "radius": 90.0, "count": 6},
 				{"type": "clear", "text": "Clear Nawabad", "site": "Nawabad", "at": site("Nawabad")},
 				{"type": "extract", "text": "Bring the squad home", "at": MapLayout.FOB},
+			],
+		},
+		{
+			"id": "downed_bird", "name": "Downed Bird", "kind": "Combat search and rescue",
+			"briefing": "REAPER 1-4, a Black Hawk on a supply run, went down in the open valley between Kotal and Hill 412. Its crew of four survived the crash, two of them hurt, and are holding by the wreck. Insurgents saw it come down and are on their way. Find the crash site (the crew will pop violet smoke when they see you), land close, press PICK UP, and fly them to the aid station on the pad. Hill 412 overlooks the valley: expect fire.",
+			"squad": 0, "default_enemies": false, "sites": ["Hill 412"], "par_time": 420.0,
+			"csar": {"at": CSAR_CRASH, "callsign": "REAPER 1-4", "crew": 4, "wounded": 2, "hunters": 7, "from": 850.0, "bleed": 420.0},
+			"friendly_groups": [],
+			"objectives": [
+				{"type": "pickup", "text": "Pick up the crew of REAPER 1-4", "group": "Crew", "at": CSAR_CRASH},
+				{"type": "rescue", "text": "Fly the crew to the aid station", "group": "Crew", "at": MapLayout.FOB},
 			],
 		},
 	]

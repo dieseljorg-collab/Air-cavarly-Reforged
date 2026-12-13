@@ -323,6 +323,11 @@ RADIO_LINES = {
     "radio_engine_fire": "Engine fire!",
     "radio_going_down": "Mayday, mayday, we're going down!",
     "radio_copilot_controls": "I have the controls.",
+    "radio_smoke_target": "From our green smoke, enemy marked with red smoke. Cleared hot!",
+    "radio_target_down": "Good hits! Target down!",
+    "radio_mayday_crew": "Mayday, mayday! Aircraft down, crew down. We need pickup!",
+    "radio_csar_smoke": "We see you! Popping smoke!",
+    "radio_csar_aboard": "Crew aboard. Get us out of here!",
     "radio_bingo": "Bingo fuel. Turning for home.",
     "radio_fuel_low": "Fuel low! We need to set down now.",
 }
