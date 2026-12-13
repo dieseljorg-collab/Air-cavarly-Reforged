@@ -211,6 +211,18 @@ func _ready() -> void:
 		add_child(cd)
 		cd.setup(heli, battle, controls)
 
+	# AI wingmen: friendly helicopters flying with us (free flight and the campaign, not in
+	# missions or co-op); MENU > WINGMEN gives them their orders
+	GameSettings.ensure_loaded()
+	if not coop and not MissionDirector.active() and GameSettings.wingmen > 0:
+		var wing := Wingmen.new()
+		wing.name = "Wingmen"
+		add_child(wing)
+		wing.csar = get_node_or_null("CSAR")
+		wing.setup(battle, heli, controls, bullets, air_defense, audio, GameSettings.wingmen)
+	else:
+		controls.hidden_buttons["wingmen"] = true
+
 	# co-op: the other players' aircraft, and the battle shared between everyone
 	if coop:
 		var net := CoopWorld.new()

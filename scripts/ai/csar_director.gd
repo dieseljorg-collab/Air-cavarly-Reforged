@@ -46,15 +46,16 @@ func _physics_process(dt: float) -> void:
 		start_event()
 
 
-## A crash now, at `at` (or a random spot).
-func start_event(at := Vector2.INF) -> CsarSite:
+## A crash now, at `at` (or a random spot). `callsign`: whose crew it is (an AI wingman shot
+## down); none = one of CALLSIGNS.
+func start_event(at := Vector2.INF, callsign := "") -> CsarSite:
 	if at == Vector2.INF:
 		at = pick_spot()
 	if site and is_instance_valid(site) and site.done:
 		site.queue_free()       # the old wreck goes (it is long out of sight by now)
 	site = CsarSite.new()
 	site.name = "CSAR_%d" % count
-	site.callsign = CALLSIGNS[count % CALLSIGNS.size()]
+	site.callsign = callsign if callsign != "" else CALLSIGNS[count % CALLSIGNS.size()]
 	site.group = "Crew %d" % count
 	count += 1
 	add_child(site)
