@@ -44,6 +44,10 @@ func setup(h: Helicopter) -> void:
 	heli.impact.connect(func(e: Dictionary) -> void:
 		_cooldown = 0.0
 		pulse(250 if e["crash"] else 120, 1.0 if e["crash"] else 0.7))
+	heli.damage_event.connect(func(e: Dictionary) -> void:
+		if e["type"] == "fuel_out":       # the engines going quiet: you feel it in the seat
+			_cooldown = 0.0
+			pulse(400, 1.0))
 	_was_on_ground = heli.fm.on_ground
 
 

@@ -28,6 +28,11 @@ const SAY_TO_RADIO := {
 	"LEFT BEHIND": "radio_left_behind",
 	"HOVER LOST": "radio_hover_lost",
 	"WOUNDED TREATED": "radio_wounded",
+	"CLEARED HOT": "radio_smoke_target",
+	"TARGET DOWN": "radio_target_down",
+	"CREW DOWN": "radio_mayday_crew",
+	"WE SEE YOU": "radio_csar_smoke",
+	"CREW ABOARD": "radio_csar_aboard",
 }
 
 var heli: Helicopter
@@ -439,6 +444,8 @@ func _on_damage_event(e: Dictionary) -> void:
 		"fire_bottle": play_ui("fire_bottle", -4.0)
 		"takeover": _say_radio("radio_copilot_controls", "takeover", 10.0)
 		"uncontrolled", "fuel_out": _say_radio("radio_going_down", "down", 30.0)
+		"bingo": _say_radio("radio_bingo", "bingo", 60.0)
+		"fuel_low": _say_radio("radio_fuel_low", "fuel_low", 60.0)
 		"destroyed":
 			if String(e["text"]).contains("ROTOR") or String(e["text"]).contains("SEIZED"):
 				_say_radio("radio_going_down", "down", 30.0)

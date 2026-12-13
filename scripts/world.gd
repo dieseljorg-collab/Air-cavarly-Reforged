@@ -50,6 +50,7 @@ func _ready() -> void:
 		terrain.ready_count(), terrain.sections * terrain.sections,
 		veg.tree_count, veg.bush_count, veg.rock_count, settlements.obstacles.size()])
 
+	GameSettings.apply_fuel()             # how fast the engines drink (SETTINGS > FUEL USE)
 	var heli := Helicopter.new()
 	heli.name = "BlackHawk"
 	if coop:
@@ -114,10 +115,30 @@ func _ready() -> void:
 	battle.sites = MapLayout.SITES.duplicate(true)
 	battle.world_obstacles = settlements.obstacles
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
+	# the dynamic campaign (single player, not in a mission): who holds which position, from the save
+	var campaign := CampaignDirector.on and not coop and not MissionDirector.active()
+	if campaign:
+		if CampaignDirector.state == null:
+			CampaignDirector.state = CampaignDirector.load_or_new()
+		CampaignDirector.configure_battle(battle)
+	else:
+		CampaignDirector.on = false
 	battle.mirror = coop and not NetSession.session().is_host   # co-op: the host's game runs the battle
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
+	if not battle.mirror:
+		# the squad (and campaign garrisons) radio targets and mark them with smoke
+		var radio_calls := RadioCalls.new()
+		radio_calls.name = "RadioCalls"
+		add_child(radio_calls)
+		radio_calls.setup(battle, heli, controls, layer)
+		if not coop and not MissionDirector.active():
+			# now and then a friendly helicopter goes down and its crew need picking up
+			var csar := CsarDirector.new()
+			csar.name = "CSAR"
+			add_child(csar)
+			csar.setup(battle, heli, controls, radio_calls.hud)
 	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
 	bullets.impact = battle.round_impact      # rounds kicking up dirt round a man pin him
 	# the AI crew on the door guns the player isn't on (co-op: each player's own aircraft)
@@ -168,6 +189,24 @@ func _ready() -> void:
 	audio.name = "GameAudio"
 	add_child(audio)
 	audio.setup(heli, battle)
+	# the enemy's Mi-8s at their capitals (single player for now)
+	if not coop:
+		var wing := EnemyAirWing.new()
+		wing.name = "EnemyAir"
+		add_child(wing)
+		wing.on_spawn = func(h: Helicopter) -> void:
+			audio.add_remote_aircraft(h)
+			var keys: Array = h.def.sounds.get("rocket", [])
+			h.rockets.fired.connect(func(at: Vector3) -> void:
+				if not keys.is_empty():
+					audio.play_at(keys[randi() % keys.size()], at, 0.0, randf_range(0.95, 1.05), false))
+		wing.setup(battle, heli, controls, ground_height)
+		var air_hud := EnemyAirHud.new()
+		air_hud.wing = wing
+		air_hud.camera = cam
+		air_hud.heli = heli
+		layer.add_child(air_hud)
+		layer.move_child(air_hud, 0)
 	var dmg_hud := DamageHud.new()
 	dmg_hud.heli = heli
 	layer.add_child(dmg_hud)
@@ -188,6 +227,11 @@ func _ready() -> void:
 	director.replay = replay
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
+	if campaign:
+		var cd := CampaignDirector.new()
+		cd.name = "Campaign"
+		add_child(cd)
+		cd.setup(heli, battle, controls)
 
 	# co-op: the other players' aircraft, and the battle shared between everyone
 	if coop:

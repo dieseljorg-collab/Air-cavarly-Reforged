@@ -130,6 +130,8 @@ var guard_facing := 0.0
 ## A friendly who stays at guard_post (a team waiting for pickup) instead of following the squad.
 ## Cleared once they board.
 var holds_post := false
+## Campaign: one of the coalition garrison of a captured position (never picked up).
+var garrison := false
 
 # dismounting: the path out of the helicopter, refreshed by the battlefield (world space)
 var exit_path: Array[Vector3] = []

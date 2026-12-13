@@ -23,6 +23,8 @@ static var file := PATH
 static var aircraft_id := ""
 ## The weather picked on the main menu (WeatherDef.ORDER id).
 static var weather_id := ""
+## How fast the engines drink (FuelPlan.ORDER id): game (default), realistic, off.
+static var fuel_id := ""
 static var _loaded := false
 
 
@@ -37,6 +39,7 @@ static func load_settings(path: String = "") -> void:
 		volume[v[0]] = clampf(float(cfg.get_value("volume", v[0], 1.0)), 0.0, 1.0)
 	aircraft_id = str(cfg.get_value("game", "aircraft", ""))
 	weather_id = str(cfg.get_value("game", "weather", ""))
+	fuel_id = str(cfg.get_value("game", "fuel", ""))
 
 
 static func save_settings(path: String = "") -> void:
@@ -48,6 +51,7 @@ static func save_settings(path: String = "") -> void:
 		cfg.set_value("volume", v[0], volume[v[0]])
 	cfg.set_value("game", "aircraft", aircraft_id)
 	cfg.set_value("game", "weather", weather_id)
+	cfg.set_value("game", "fuel", fuel_id)
 	cfg.save(path)
 
 
@@ -82,6 +86,25 @@ static func set_weather(id: String) -> void:
 	ensure_loaded()
 	weather_id = id
 	save_settings()
+
+
+## The chosen fuel use (FuelPlan.ORDER id); GAME until one is picked.
+static func fuel() -> String:
+	ensure_loaded()
+	if not FuelPlan.ORDER.has(fuel_id):
+		return FuelPlan.DEFAULT
+	return fuel_id
+
+
+static func set_fuel(id: String) -> void:
+	ensure_loaded()
+	fuel_id = id
+	save_settings()
+
+
+## Put the chosen fuel use into FuelPlan (a game starting).
+static func apply_fuel() -> void:
+	FuelPlan.scale = FuelPlan.SCALES[fuel()]
 
 
 static func set_volume(id: String, v: float) -> void:

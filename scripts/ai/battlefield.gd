@@ -42,6 +42,8 @@ const FLAG_POLE := 6.0               # metres
 signal wounded_treated(brains: Array)
 ## The coalition flag went up over a position (site index).
 signal site_captured(site: int)
+## Campaign: insurgents pulled the flag down at a captured position (`can_retake`).
+signal site_lost(site: int, survivors: int)
 
 ## Where the enemy position is, and how far the squad will walk to it from a drop.
 @export var enemy_position := Vector3(MapLayout.OBJECTIVE.x, 0, MapLayout.OBJECTIVE.y)
@@ -162,6 +164,9 @@ var status_extra := ""
 var mirror := false
 ## Co-op host: the other players' aircraft. They count for which obstacles are active.
 var other_aircraft: Array = []
+## Enemy aircraft (Helicopter nodes, EnemyAirWing): coalition rounds, missiles and blasts hit them
+## through their hit zones.
+var air_targets: Array = []
 ## Co-op client: player slot -> that player's Helicopter, or null (for soldiers riding in it).
 var mirror_aircraft: Callable
 var _mirror_ropes := {}              # co-op client: slot -> [rope, rope]
@@ -184,6 +189,14 @@ var captured := {}
 var _flag_t := {}                    # site index -> seconds of flag raising done
 var _flag_pos: Array[Vector3] = []   # per site: the flagpole
 var _flag_cloth := {}                # site index -> the flag's Node3D (raised with _flag_t)
+## Campaign: captured positions can be retaken. With nobody of ours left fighting within
+## HOLD_RADIUS of the pole and insurgents there, they pull the flag down (FLAG_TIME).
+var can_retake := false
+const HOLD_RADIUS := 45.0
+var _lowering := {}                  # site index -> true while the flag is coming down
+## Campaign: site index -> roles of the coalition garrison that holds a captured position;
+## spawned with the site (set `captured` for it before setup).
+var garrisons := {}
 
 
 func _count(key: String, n := 1) -> void:
@@ -471,6 +484,9 @@ func _spawn_enemies() -> void:
 ## Fighters at a village or outpost: spread among the walls, looking towards the base.
 func _spawn_site(index: int, st: Dictionary) -> void:
 	var c := _site_pos[index]
+	if captured.has(index):
+		spawn_garrison(index, garrisons.get(index, []))
+		return
 	var roles: Array = st["roles"]
 	var spread := 30.0 if st["kind"] == "village" else 12.0
 	for i in roles.size():
@@ -726,6 +742,8 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "
 		return
 	if motor_pool:
 		motor_pool.blast(at, radius, damage)
+	if not air_targets.is_empty():
+		EnemyAirWing.blast_aircraft(at, radius, damage, air_targets)
 	for s in soldiers:
 		if s.is_dead() or not s.on_ground():
 			continue
@@ -812,10 +830,22 @@ func _update_active() -> void:
 	for h: Node3D in other_aircraft:
 		if is_instance_valid(h):
 			centres.append(h.global_position if h.is_inside_tree() else h.position)
+	var garrison_at: Array[Vector3] = []
 	for s in soldiers:
 		if s.team == SoldierBrain.FRIENDLY and s.on_ground() and not s.is_dead():
-			centres.append(s.pos)
+			if s.garrison:
+				# a garrison doesn't wake its neighbours, but its walls count while it fights
+				var near := false
+				for p in garrison_at:
+					if p.distance_to(s.pos) < 120.0:
+						near = true
+						break
+				if not near:
+					garrison_at.append(s.pos)
+			else:
+				centres.append(s.pos)
 	_wake_sites(centres)
+	centres.append_array(garrison_at)
 	var r2 := ACTIVE_RADIUS * ACTIVE_RADIUS
 	obstacles.clear()
 	for box in all_obstacles:
@@ -873,6 +903,8 @@ func round_impact(at: Vector3) -> void:
 func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 	if shooter == Vector3.INF:
 		shooter = heli.global_position
+	if not air_targets.is_empty() and _air_step(a, b, shooter):
+		return true
 	if motor_pool and motor_pool.bullet_step(a, b):
 		return true
 	var stop := false
@@ -900,6 +932,28 @@ func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 		if flat < 3.0 and p.y < s.pos.y + top + 2.0 and not mirror:
 			s.suppress(0.08)
 	return stop
+
+
+## A round's step passing through an enemy aircraft: its hit zones and armour decide what it does
+## (Bullets.step_round / step_speed say what the round is). Not the aircraft that fired it.
+func _air_step(a: Vector3, b: Vector3, shooter: Vector3) -> bool:
+	var seg := b - a
+	var len := seg.length()
+	if len < 1e-4:
+		return false
+	for h: Helicopter in air_targets:
+		if not is_instance_valid(h) or h.fm.crashed or not h.visible:
+			continue
+		var c := h.global_position
+		if c.distance_to(shooter) < 25.0 or EnemyRounds._seg_dist(a, b, c) > EnemyRounds.NEAR:
+			continue
+		var rid := Bullets.step_round if Bullets.step_round != "" else "762x51"
+		var res := h.take_round(a, seg / len, 0.0 if mirror else EnemyAirWing.air_damage(rid), len, rid, Bullets.step_speed)
+		if res["hit"]:
+			if h.fx:
+				h.fx.spark(res["point"])
+			return true
+	return false
 
 
 ## Squad 0's order ("guard" for the enemy).
@@ -1087,7 +1141,7 @@ func in_pickup_range(sq: Squad = null) -> Array:
 
 ## On the ground near the aircraft and not already running to another pilot's aircraft.
 func _pickable(s: SoldierBrain, sq: Squad) -> bool:
-	if s.team != SoldierBrain.FRIENDLY or not s.on_ground() or s.is_dead():
+	if s.team != SoldierBrain.FRIENDLY or not s.on_ground() or s.is_dead() or s.garrison:
 		return false
 	if s.pos.distance_to(sq.heli.global_position) > PICKUP_RANGE:
 		return false
@@ -1135,8 +1189,32 @@ func request_drop(sq: Squad = null) -> void:
 		return
 	var runners: Array = []
 	var hurt: Array = []
-	for s in soldiers:
-		if not _pickable(s, sq):
+	_board(soldiers, sq, runners, hurt)
+	if runners.is_empty():
+		_say("NO TROOPS WITHIN %d M" % int(PICKUP_RANGE) if hurt.is_empty() else "NOBODY LEFT TO CARRY THE WOUNDED", 2.5, sq)
+		return
+	_board_wounded(runners, hurt, sq)
+
+
+## Some soldiers on the ground (a downed crew) run for squad `sq`'s landed aircraft on their own,
+## carrying their wounded, whatever is aboard. Returns how many are coming.
+func call_aboard(who: Array, sq: Squad = null) -> int:
+	if sq == null:
+		sq = local_squad()
+	if sq.def().seats.is_empty() or not sq.heli.is_landed():
+		return 0
+	var runners: Array = []
+	var hurt: Array = []
+	_board(who, sq, runners, hurt)
+	if runners.is_empty():
+		return 0
+	_board_wounded(runners, hurt, sq)
+	return runners.size()
+
+
+func _board(who: Array, sq: Squad, runners: Array, hurt: Array) -> void:
+	for s: SoldierBrain in who:
+		if not _pickable(s, sq) or s.state == SoldierBrain.State.BOARD:
 			continue
 		if s.state == SoldierBrain.State.WOUNDED:
 			hurt.append(s)
@@ -1145,9 +1223,10 @@ func request_drop(sq: Squad = null) -> void:
 			release_cover(s)
 			squad_of[s.id] = sq.id
 			runners.append(s)
-	if runners.is_empty():
-		_say("NO TROOPS WITHIN %d M" % int(PICKUP_RANGE) if hurt.is_empty() else "NOBODY LEFT TO CARRY THE WOUNDED", 2.5, sq)
-		return
+
+
+func _board_wounded(runners: Array, hurt: Array, sq: Squad) -> void:
+	var h := sq.heli
 	# each wounded soldier gets the nearest free buddy
 	var carried := 0
 	for w in hurt:
@@ -1464,6 +1543,8 @@ func site_taken(i: int) -> bool:
 ## 0..1 of the flag run up.
 func flag_progress(i: int) -> float:
 	if site_taken(i):
+		if _lowering.has(i):
+			return clampf(float(_flag_t.get(i, FLAG_TIME)) / FLAG_TIME, 0.0, 1.0)
 		return 1.0
 	return clampf(float(_flag_t.get(i, 0.0)) / FLAG_TIME, 0.0, 1.0)
 
@@ -1528,6 +1609,9 @@ func _build_flags() -> void:
 ## Friendlies at a cleared position's pole run the flag up; once it is up it stays up.
 func _update_flags(dt: float) -> void:
 	for i in _site_pos.size():
+		if can_retake and captured.has(i) and not mirror:
+			_update_hold(i, dt)
+			continue
 		if not site_open(i) or _enemies_left(i) > 0:
 			continue
 		var fp := flag_position(i)
@@ -1544,6 +1628,7 @@ func _update_flags(dt: float) -> void:
 		if was <= 0.0:
 			_say("%s: RAISING THE FLAG" % _site_names[i].to_upper(), 3.0)
 		if _flag_t[i] >= FLAG_TIME:
+			_flag_t[i] = FLAG_TIME
 			captured[i] = true
 			_count("sites captured")
 			_say("%s CAPTURED: coalition flag is up. Land and press PICK UP for the squad" % _site_names[i].to_upper(), 5.0)
@@ -1554,6 +1639,183 @@ func _update_flags(dt: float) -> void:
 		c.visible = k > 0.0
 		c.position = flag_position(i) + Vector3(0, lerpf(1.0, FLAG_POLE - 0.05, k), 0)
 		c.rotation.y = sin(_time * 1.7 + float(i)) * 0.25      # flutter
+
+
+## Campaign: a captured position under attack. Insurgents at the pole with none of ours left
+## fighting near it pull the flag down; ours coming back run it up again.
+func _update_hold(i: int, dt: float) -> void:
+	var fp := flag_position(i)
+	var ours := 0
+	var theirs := 0
+	for s in soldiers:
+		if not s.fighting() or not s.on_ground():
+			continue
+		if Vector2(s.pos.x - fp.x, s.pos.z - fp.z).length() > HOLD_RADIUS:
+			continue
+		if s.team == SoldierBrain.FRIENDLY:
+			ours += 1
+		elif not s.fled:
+			theirs += 1
+	var t := float(_flag_t.get(i, FLAG_TIME))
+	if theirs > 0 and ours == 0:
+		if not _lowering.has(i):
+			_lowering[i] = true
+			_say("%s: INSURGENTS AT THE FLAG" % _site_names[i].to_upper(), 3.0)
+		t -= dt
+		if t <= 0.0:
+			_flag_t[i] = 0.0
+			_lowering.erase(i)
+			captured.erase(i)
+			# whoever took it stays there as its new garrison
+			var survivors := 0
+			for s in soldiers:
+				if s.team == SoldierBrain.ENEMY and s.fighting() and not s.fled \
+						and Vector2(s.pos.x - fp.x, s.pos.z - fp.z).length() < 250.0:
+					_site_of[s.id] = i
+					s.remove_meta("attacker")
+					s.guard_post = s.pos
+					survivors += 1
+			_count("sites lost")
+			_say("%s LOST: insurgents pulled the coalition flag down" % _site_names[i].to_upper(), 5.0)
+			site_lost.emit(i, survivors)
+			return
+	elif ours > 0 and _lowering.has(i):
+		t += dt
+		if t >= FLAG_TIME:
+			t = FLAG_TIME
+			_lowering.erase(i)
+	_flag_t[i] = t
+
+
+## Campaign: the coalition garrison of position `index`, holding posts round the flag. `from`:
+## where they walk in from (INF: already in place).
+func spawn_garrison(index: int, roles: Array, from := Vector3.INF) -> void:
+	var c := flag_position(index)
+	var spread := 14.0
+	for i in roles.size():
+		var a := TAU * (float(i) + 0.5) / float(roles.size())
+		var p := c + Vector3(cos(a), 0, sin(a)) * spread * (0.6 + 0.4 * float(i % 2))
+		p = CombatMath.push_out(p, obstacles, 0.8)
+		p.y = ground_y(p)
+		var start := p
+		if from != Vector3.INF:
+			start = from + Vector3(cos(a), 0, sin(a)) * 3.0
+			start = CombatMath.push_out(start, obstacles, 0.8)
+			start.y = ground_y(start)
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, start)
+		b.callsign = "%s garrison %d" % [_site_names[index], i + 1]
+		b.set_role(roles[i])
+		b.slot = i
+		b.holds_post = true
+		b.garrison = true
+		b.guard_post = p
+		b.state = SoldierBrain.State.GUARD
+		b.guard_facing = atan2(-(p - c).x, -(p - c).z)     # facing outwards
+		b.facing = b.guard_facing
+		group_of[b.id] = "Garrison " + _site_names[index]
+		_site_of[b.id] = index
+		_add(b)
+		if from != Vector3.INF:
+			b._go(p, SoldierBrain.SPRINT)
+
+
+## Campaign: insurgents counterattacking position `index`, coming from `from` (a point a few
+## hundred metres out). They run for the flag and fight whoever is there.
+func spawn_attack(index: int, roles: Array, from: Vector3) -> int:
+	var c := flag_position(index)
+	var n := 0
+	for i in roles.size():
+		var a := _rng.randf() * TAU
+		var p := from + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(2.0, 14.0)
+		p = CombatMath.push_out(p, obstacles, 0.8)
+		p.y = ground_y(p)
+		if _too_close_to_base(p):
+			continue
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, p)
+		b.callsign = "%s attacker %d" % [_site_names[index], i + 1]
+		b.set_role(roles[i])
+		b.slot = i
+		group_of[b.id] = "enemy"
+		b.set_meta("attacker", true)
+		var post := c + Vector3(_rng.randf_range(-HOLD_RADIUS, HOLD_RADIUS), 0, _rng.randf_range(-HOLD_RADIUS, HOLD_RADIUS)) * 0.4
+		post = CombatMath.push_out(post, obstacles, 0.8)
+		post.y = ground_y(post)
+		b.guard_post = post
+		b.state = SoldierBrain.State.GUARD
+		b.guard_facing = atan2(-(c - p).x, -(c - p).z)
+		b.facing = b.guard_facing
+		_site_of[b.id] = index
+		_add(b)
+		b._go(post, SoldierBrain.SPRINT)
+		n += 1
+	return n
+
+
+## Insurgents hunting for something at `target` (a downed crew): they come from `from` and run
+## for it, fighting whoever they meet. Not part of any position (site -2).
+func spawn_hunters(target: Vector3, roles: Array, from: Vector3, tag := "Hunter") -> Array[SoldierBrain]:
+	var out: Array[SoldierBrain] = []
+	for i in roles.size():
+		var a := _rng.randf() * TAU
+		var p := from + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(2.0, 14.0)
+		p = CombatMath.push_out(p, obstacles, 0.8)
+		p.y = ground_y(p)
+		if _too_close_to_base(p):
+			continue
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, p)
+		b.callsign = "%s %d" % [tag, i + 1]
+		b.set_role(roles[i])
+		b.slot = i
+		group_of[b.id] = "enemy"
+		var post := target + Vector3(_rng.randf_range(-12, 12), 0, _rng.randf_range(-12, 12))
+		post = CombatMath.push_out(post, obstacles, 0.8)
+		post.y = ground_y(post)
+		b.guard_post = post
+		b.state = SoldierBrain.State.GUARD
+		b.guard_facing = atan2(-(target - p).x, -(target - p).z)
+		b.facing = b.guard_facing
+		_site_of[b.id] = -2
+		_add(b)
+		b._go(post, SoldierBrain.SPRINT)
+		out.append(b)
+	return out
+
+
+## Soldiers who leave the fight for good (a rescued crew walking into the base): out of the
+## cabin, standing by the barracks, never picked up again.
+func retire(s: SoldierBrain, at: Vector3) -> void:
+	if s.wounded:
+		s.heal()
+	_put_down(s, at)
+	s.pos.y = ground_y(s.pos)
+	s.holds_post = true
+	s.garrison = true
+	s.guard_post = s.pos
+	s.state = SoldierBrain.State.GUARD
+
+
+## Campaign: counterattackers at `index` still in the fight.
+func attackers_left(index: int) -> int:
+	var n := 0
+	for s in soldiers:
+		if s.team == SoldierBrain.ENEMY and s.has_meta("attacker") and s.fighting() and not s.fled \
+				and _site_of.get(s.id, -1) == index:
+			n += 1
+	return n
+
+
+## Campaign: the garrison of `index` still standing (wounded don't count).
+func garrison_left(index: int) -> int:
+	var n := 0
+	for s in soldiers:
+		if s.garrison and s.alive() and not s.wounded and _site_of.get(s.id, -1) == index:
+			n += 1
+	return n
+
+
+## Whether position `index` has been spawned (someone came within SITE_WAKE).
+func site_awake(index: int) -> bool:
+	return index == 0 or not ((index - 1) in sleeping)
 
 
 ## Enemies still fighting at the site squad 0 is going for (or at `site`).

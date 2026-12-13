@@ -56,6 +56,10 @@ var anim: HeliAnimator
 var guns: DoorGuns
 var damage: HeliDamageModel
 var _red_msg_left := 0.0
+## How full the ground crew fills the tanks (MENU > FUEL LOAD); kept across aircraft swaps.
+var fuel_load := 1.0
+## The flight model's mass with full tanks (def.flight["mass"]); the fuel burnt comes off it.
+var _full_mass := 0.0
 var fx: DamageFx
 var controls: TouchControls
 ## The ATGM sight picture is wanted (SIGHT button); AtgmSight reads it.
@@ -129,6 +133,7 @@ func _build() -> void:
 	rotor_cycles_per_second = def.rotor_cycles_per_second
 	damage_definition = def.damage_path
 	fm.configure(def.flight)
+	_full_mass = fm.mass
 	_load_model()
 	for n in def.hide_nodes:
 		var h := model.find_child(n, true, false) as Node3D
@@ -175,6 +180,8 @@ func _build() -> void:
 			_main_blade_count += 1
 	damage = HeliDamageModel.from_file(damage_definition)
 	damage.set_extinguishers(def.fire_bottles, def.fire_auto_first, def.fire_bottle_success)
+	damage.fuel_load = fuel_load
+	damage.fuel = damage.fuel_capacity * fuel_load
 	fx = DamageFx.new(damage)
 	model.add_child(fx)
 	fx.attach(model, _main_rotor_nodes())
@@ -362,7 +369,14 @@ func _on_action(id: String) -> void:
 	match id:
 		"engine":
 			fm.engine_on = not fm.engine_on
-			controls.show_message("ENGINES STARTING" if fm.engine_on else "ENGINES OFF", 2.0)
+			if fm.engine_on and damage.fuel <= 0.0:
+				controls.show_message("NO FUEL: THE ENGINES WON'T START", 2.0)
+			else:
+				controls.show_message("ENGINES STARTING" if fm.engine_on else "ENGINES OFF", 2.0)
+		"fuel_load":
+			set_fuel_load(FuelPlan.next_load(fuel_load))
+			controls.show_message("FUEL LOAD %d%%: %s" % [roundi(fuel_load * 100.0),
+				"THE FOB CREW FILLS TO IT" if fuel_load >= 0.99 else "LIGHTER, LIFTS MORE, FLIES LESS FAR"], 2.5)
 		"doors_all":
 			var any_closed := false
 			for a in _door_target:
@@ -520,12 +534,16 @@ func _physics_process(dt: float) -> void:
 		damage.update(dt, fm)
 		damage.override_controls(fm, dt)
 		for e: Dictionary in damage.pop_events():
+			if e["type"] == "fuel_out":
+				_flame_out()
 			# a red warning (ENGINE FIRE: what to do) stays up a moment over amber ones
 			if controls and (e["level"] >= 2 or (e["level"] == 1 and _red_msg_left <= 0.0)):
 				controls.show_message(_event_text(e), 3.0 if e["level"] >= 2 else 2.0)
 				if e["level"] >= 2:
 					_red_msg_left = 2.5
 			damage_event.emit(e)
+	# burnt fuel is weight gone: a long sortie ends lighter than it started
+	fm.mass = fuel_mass()
 	fm.step(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
 	for e: Dictionary in fm.pop_impacts():
@@ -536,9 +554,32 @@ func _physics_process(dt: float) -> void:
 		_show_crash("CRASHED", fm.crash_reason, false)
 
 
+## The aircraft's mass with the fuel it has on board now (full tanks = def.flight["mass"]).
+func fuel_mass() -> float:
+	if _full_mass <= 0.0 or damage == null:
+		return fm.mass
+	return _full_mass - maxf(0.0, damage.fuel_capacity - damage.fuel)
+
+
+## The fuel load the ground crew fills to next time (and what a restart starts with).
+func set_fuel_load(load: float) -> void:
+	fuel_load = clampf(load, 0.1, 1.0)
+	damage.fuel_load = fuel_load
+
+
+## Tanks dry: both engines quit. The pilot has to lower the lever and autorotate; the auto hover
+## lets go, as it would hold the lever up and bleed the rotor dry.
+func _flame_out() -> void:
+	fm.engine_on = false
+	if hover.engaged:
+		_hover_off("")
+
+
 ## The message for a damage event, with what to do about an engine fire.
 func _event_text(e: Dictionary) -> String:
 	var t: String = e["text"]
+	if e["type"] == "fuel_out":
+		return "FUEL EXHAUSTED: LOWER COLLECTIVE AND AUTOROTATE"
 	if e["type"] == "fire":
 		if def.fire_bottles.is_empty():
 			return t + ": ENGINE OFF AND AUTOROTATE"
@@ -876,6 +917,7 @@ func _update_hud() -> void:
 		controls.hidden_buttons["crew"] = true
 	else:
 		controls.hidden_buttons.erase("crew")
+	controls.labels["fuel_load"] = "FUEL LOAD %d%%" % roundi(fuel_load * 100.0)
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
 	var fire := damage.any_fire() and not fm.crashed
 	var has_ext := not damage.bottle_names.is_empty()

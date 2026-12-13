@@ -95,10 +95,19 @@ var aircraft := ""
 var zones: Array[Zone] = []
 var by_id := {}
 
+## Below this fraction of full tanks: FUEL LOW (red), land now.
+const LOW_FUEL := 0.1
 var fuel_capacity := 1100.0
 var fuel := 1100.0
-var fuel_burn := 0.13            # kg/s with the engines running
+var fuel_burn := 0.13            # kg/s with the engines pulling cruise power (real rate)
 var fuel_leak := 0.0             # kg/s through holes
+## What the engines burn right now, kg/s (FuelPlan: power drawn x game scale). Read by the HUD.
+var burn_now := 0.0
+## Fuel needed to get back to the base with a reserve (kg); the FOB service sets it, 0 = unknown.
+var bingo := 0.0
+## How full the ground crew fills the tanks (FuelPlan.LOADS): lighter lifts more, flies less far.
+var fuel_load := 1.0
+var _bingo_called := false
 
 var flying := ""                 # id of the crew zone at the controls, "" if nobody can fly
 var takeover_left := 0.0         # >0: the other pilot is taking the controls
@@ -192,8 +201,10 @@ func reset() -> void:
 	bottles_left = bottle_names.size()
 	rounds_hit = 0
 	rounds_stopped = 0
-	fuel = fuel_capacity
+	fuel = fuel_capacity * fuel_load
 	fuel_leak = 0.0
+	burn_now = 0.0
+	_bingo_called = false
 	oil_time = 0.0
 	seized = false
 	tail_separated = false
@@ -219,8 +230,12 @@ func repair_step(dt: float, fraction_per_s: float, fuel_per_s: float) -> bool:
 			z.hp = minf(z.max_hp, z.hp + z.max_hp * fraction_per_s * dt)
 			done = done and z.hp >= z.max_hp
 	fuel_leak = 0.0
-	fuel = minf(fuel_capacity, fuel + fuel_capacity * fuel_per_s * dt)
-	done = done and fuel >= fuel_capacity
+	# filled to the load asked for (or drained down to it: a lighter aircraft for a hot day)
+	var want := fuel_capacity * fuel_load
+	fuel = move_toward(fuel, want, fuel_capacity * fuel_per_s * dt)
+	done = done and absf(fuel - want) < 0.01
+	if fuel > bingo:
+		_bingo_called = false
 	var tx := _first("transmission")
 	if tx == null or tx.fraction() >= float(tx.p("oil_leak_below", 0.6)):
 		seized = false
@@ -480,11 +495,17 @@ func update(dt: float, fm: HeliFlightModel) -> void:
 	_update_fires(dt, fm.engine_on)
 	# fuel
 	var was := fuel
-	fuel = maxf(0.0, fuel - (fuel_leak + (fuel_burn if running else 0.0)) * dt)
+	burn_now = 0.0
+	if running:
+		burn_now = fuel_burn * FuelPlan.scale * FuelPlan.burn_factor(fm.collective, fm.rpm, fm.power_available)
+	fuel = maxf(0.0, fuel - (fuel_leak + burn_now) * dt)
 	if was > 0.0 and fuel <= 0.0:
 		_event("FUEL EXHAUSTED: ENGINES FLAMED OUT", 2, "fuel_out", null)
-	elif was >= fuel_capacity * 0.15 and fuel < fuel_capacity * 0.15:
-		_event("FUEL LOW", 1, "fuel_low", null)
+	elif was >= fuel_capacity * LOW_FUEL and fuel < fuel_capacity * LOW_FUEL:
+		_event("FUEL LOW: LAND NOW", 2, "fuel_low", null)
+	elif bingo > 0.0 and fuel < bingo and not _bingo_called and fuel >= fuel_capacity * LOW_FUEL:
+		_bingo_called = true
+		_event("BINGO FUEL: RETURN TO BASE", 1, "bingo", null)
 	# transmission running out of oil
 	var tx := _first("transmission")
 	if tx and not seized:
@@ -706,7 +727,7 @@ func _update_fires(dt: float, engines_on: bool) -> void:
 ## New things that happened since the last call: [{text, level (0 info, 1 caution, 2 warning),
 ## type, zone (id or "")}]. Types: fire, fire_bottle (text = which bottle), fire_out,
 ## fire_ext_failed, leak, passenger_hit, crew_killed, crew_wounded,
-## uncontrolled, takeover, destroyed, critical, damaged, fuel_low, fuel_out.
+## uncontrolled, takeover, destroyed, critical, damaged, bingo, fuel_low, fuel_out.
 func pop_events() -> Array:
 	var e := _events
 	_events = []
@@ -752,8 +773,10 @@ func warnings(fm: HeliFlightModel = null) -> Array:
 		out.append(["FUEL LEAK", 1])
 	if fuel <= 0.0:
 		out.append(["FUEL EXHAUSTED", 2])
-	elif fuel < fuel_capacity * 0.15:
+	elif fuel < fuel_capacity * LOW_FUEL:
 		out.append(["FUEL LOW", 2])
+	elif bingo > 0.0 and fuel < bingo:
+		out.append(["BINGO FUEL", 1])
 	if not bottle_names.is_empty() and bottles_left == 0 and any_fire():
 		out.append(["FIRE BOTTLES EMPTY", 2])
 	if flying == "":
