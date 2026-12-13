@@ -15,6 +15,9 @@ var streamer: MapStreamer
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	var env := _environment()
+	# SETTINGS > GRAPHICS: shadows, MSAA, 3D resolution, frame cap (before anything is drawn)
+	GameSettings.ensure_loaded()
+	GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), get_node("Sun") as DirectionalLight3D, env)
 	terrain = Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.prepare()                    # sections are made as they are needed
@@ -221,6 +224,9 @@ func _ready() -> void:
 		if e["type"] == "passenger_hit":
 			battle.hit_passenger())     # one of the troops riding in the cabin (co-op: the host's game)
 	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
+	if GameSettings.show_fps:
+		var fps := FpsCounter.new()
+		layer.add_child(fps)
 
 	# replay: records the last minute of flight; REPLAY plays it back from outside
 	var replay := ReplayDirector.new()

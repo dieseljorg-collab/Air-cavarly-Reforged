@@ -48,6 +48,8 @@ var remote_guns := {}
 var remote_blades_broken := Vector2i.ZERO
 ## Remote door guns fire their rounds into this (the replay's own tracers); null = no rounds.
 var remote_bullets: Bullets
+## Parked far out of sight (EnemyAirWing): neither simulated nor animated until it is needed.
+var dormant := false
 
 var fm := HeliFlightModel.new()
 ## Hover hold (AUTO HOVER in the menu): holds height, spot and heading until you move a control.
@@ -189,6 +191,7 @@ func _build() -> void:
 	fx.world_parent = get_parent()
 	fx.velocity = func() -> Vector3: return fm.vel
 	fx.ground = func(p: Vector3) -> float: return float(fm.ground_height.call(p))
+	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
 
 
 ## Swap to another aircraft where this one stands (landed at the base): the old model, guns
@@ -525,6 +528,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if dormant:
+		return
 	if remote:
 		global_transform = Transform3D(fm.basis, fm.pos)
 		return
@@ -775,6 +780,8 @@ func _release_sight_gun() -> void:
 
 
 func _process(dt: float) -> void:
+	if dormant or (remote and not is_visible_in_tree()):
+		return      # an AI or other player's aircraft that is not drawn (parked far away)
 	_animate(dt)
 	_update_hud()
 
@@ -812,17 +819,10 @@ func _animate(dt: float) -> void:
 		anim.set_value("Gear_Retract", gv)
 		fm.gear_up = gv > 0.02
 
-	# instruments, pilot and copilot
-	var gs := def.gauges
-	anim.set_value("Gauge_Airspeed", fm.airspeed_kt() / gs["airspeed_kt"])
-	anim.set_value("Gauge_Altimeter", maxf(fm.altitude_ft(), 0.0) / gs["altimeter_ft"])
-	anim.set_value("Gauge_RadarAlt", fm.radar_alt_ft() / 1500.0)
-	anim.set_value("Gauge_VerticalSpeed", 0.5 + fm.vertical_speed_fpm() / (2.0 * gs["vsi_fpm"]))
-	anim.set_value("Gauge_Heading", fm.heading_deg() / 360.0)
-	anim.set_value("Gauge_AttitudePitch", 0.5 - attitude_pitch_sign * fm.pitch_deg() / (2.0 * gs["pitch_deg"]))
-	anim.set_value("Gauge_AttitudeRoll", 0.5 + attitude_roll_sign * fm.bank_deg() / (2.0 * gs["roll_deg"]))
-	var t := Time.get_time_dict_from_system()
-	anim.set_value("Gauge_Clock", float(t.hour % 12) + t.minute / 60.0 + t.second / 3600.0)
+	# instruments, pilot and copilot (an AI aircraft's only when the camera is close enough to see
+	# them: channels that keep their value cost nothing in anim.apply())
+	if not remote or _camera_within(40.0):
+		_gauges()
 
 	anim.apply()
 	if def.gun_needs_door:
@@ -856,6 +856,25 @@ func _animate(dt: float) -> void:
 	for m in _strobe_mats:
 		m.emission_enabled = lights_on and _strobe_t < 0.12
 		m.emission_energy_multiplier = 8.0
+
+
+func _gauges() -> void:
+	var gs := def.gauges
+	anim.set_value("Gauge_Airspeed", fm.airspeed_kt() / gs["airspeed_kt"])
+	anim.set_value("Gauge_Altimeter", maxf(fm.altitude_ft(), 0.0) / gs["altimeter_ft"])
+	anim.set_value("Gauge_RadarAlt", fm.radar_alt_ft() / 1500.0)
+	anim.set_value("Gauge_VerticalSpeed", 0.5 + fm.vertical_speed_fpm() / (2.0 * gs["vsi_fpm"]))
+	anim.set_value("Gauge_Heading", fm.heading_deg() / 360.0)
+	anim.set_value("Gauge_AttitudePitch", 0.5 - attitude_pitch_sign * fm.pitch_deg() / (2.0 * gs["pitch_deg"]))
+	anim.set_value("Gauge_AttitudeRoll", 0.5 + attitude_roll_sign * fm.bank_deg() / (2.0 * gs["roll_deg"]))
+	var t := Time.get_time_dict_from_system()
+	anim.set_value("Gauge_Clock", float(t.hour % 12) + t.minute / 60.0 + t.second / 3600.0)
+
+
+## Whether the current camera is within `d` metres (no camera: yes, so tests see everything).
+func _camera_within(d: float) -> bool:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return cam == null or cam.global_position.distance_squared_to(global_position) < d * d
 
 
 ## Another player's door guns: aim and fire as they report; the rounds themselves come over the

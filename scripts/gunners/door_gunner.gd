@@ -23,6 +23,8 @@ const SCENES := {
 	"L": "res://scenes/gunners/door_gunner_left.tscn",
 	"R": "res://scenes/gunners/door_gunner_right.tscn",
 }
+## Beyond this distance from the camera the gunner's body is not re-posed (too small to see).
+const POSE_RANGE := 150.0
 const ROUNDS_PER_GUN := 3000
 const FIRE_RATE := 50.0             # rounds per second (3000 rpm)
 const SPIN_UP_TIME := 0.35          # seconds from rest to full barrel speed
@@ -398,7 +400,10 @@ func update(dt: float, trigger: bool, heli_vel: Vector3, bullets: Bullets) -> vo
 			var s := _rng.randf_range(0.6, 1.15)
 			flash.scale = Vector3(s, s * _rng.randf_range(0.8, 1.2), s)
 			flash.rotate_object_local(Vector3.BACK, _rng.randf() * TAU)
-	_pose(false)
+	# the gunner's arms and head (an IK per arm): not worth it where nobody can make him out
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or cam.global_position.distance_squared_to(pitch_node.global_position) < POSE_RANGE * POSE_RANGE:
+		_pose(false)
 
 
 ## The gunner's pose: chest and head turn with the gun, hands stay on the grips.

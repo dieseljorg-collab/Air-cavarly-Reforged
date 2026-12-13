@@ -202,8 +202,11 @@ func _physics_process(dt: float) -> void:
 		var was_alive := c.state != "dead"
 		c.think(self, dt)
 		c.pilot.step(c.heli.fm, dt)
-		# parked far away: not drawn
+		# parked far away: not drawn, and (once its rotor has stopped) not simulated either
 		c.heli.visible = c.state != "parked" or c.heli.global_position.distance_to(pp) < SHOW
+		var fm := c.heli.fm
+		c.heli.dormant = not c.heli.visible and fm.on_ground and not fm.engine_on and fm.rpm < 0.001 \
+				and fm.vel.length_squared() < 0.0025 and not fm.crashed and not c.heli.damage.any_fire()
 		if was_alive and c.state == "dead":
 			_shot_down(c)
 			crews.remove_at(i)

@@ -210,17 +210,17 @@ func _panel_rect() -> Rect2:
 	return Rect2((size.x - w) * 0.5, (size.y - h) * 0.5, w, h)
 
 
-## Settings rows: 0 title, 1-4 volumes, 5 vibration, 6 fuel use, 7 AI wingmen, 8 back.
+## Settings rows: 0 title, 1-4 volumes, 5 vibration, 6 fuel use, 7 AI wingmen, 8 graphics, 9 back.
 func _settings_row(i: int) -> Rect2:
 	var p := _panel_rect()
 	var pad := 28.0
-	var rh := (p.size.y - pad * 2.0) / 9.0
+	var rh := (p.size.y - pad * 2.0) / 10.0
 	return Rect2(p.position.x + pad, p.position.y + pad + rh * i, p.size.x - pad * 2.0, rh)
 
 
 func _layout_settings() -> void:
 	_bar_rects.clear()
-	var bh := clampf(size.y * 0.08, 48.0, 62.0)
+	var bh := minf(clampf(size.y * 0.08, 48.0, 62.0), _settings_row(1).size.y * 0.84)
 	for i in GameSettings.VOLUMES.size():
 		var id: String = GameSettings.VOLUMES[i][0]
 		var row := _settings_row(1 + i)
@@ -241,8 +241,14 @@ func _layout_settings() -> void:
 	var wr := _settings_row(7)
 	buttons.append(["wingmen", "NONE" if GameSettings.wingmen == 0 else str(GameSettings.wingmen),
 		Rect2(wr.position.x + wr.size.x * 0.36, wr.position.y + (wr.size.y - bh) * 0.5, 160.0, bh), GameSettings.wingmen > 0])
-	var br := _settings_row(8)
-	buttons.append(["back", "BACK", Rect2(br.end.x - 240.0, br.position.y + (br.size.y - 64.0) * 0.5, 240.0, 64.0), true])
+	var gr := _settings_row(8)
+	buttons.append(["graphics", GraphicsQuality.NAMES[GameSettings.graphics()],
+		Rect2(gr.position.x + gr.size.x * 0.36, gr.position.y + (gr.size.y - bh) * 0.5, 200.0, bh), true])
+	buttons.append(["fps", "FPS " + ("ON" if GameSettings.show_fps else "OFF"),
+		Rect2(gr.position.x + gr.size.x * 0.36 + 216.0, gr.position.y + (gr.size.y - bh) * 0.5, 150.0, bh), GameSettings.show_fps])
+	var br := _settings_row(9)
+	var back_h := minf(64.0, br.size.y * 0.9)
+	buttons.append(["back", "BACK", Rect2(br.end.x - 240.0, br.position.y + (br.size.y - back_h) * 0.5, 240.0, back_h), true])
 
 
 # --- actions ---------------------------------------------------------------------------------
@@ -301,6 +307,10 @@ func _on_pressed(id: String) -> void:
 			GameSettings.set_fuel(FuelPlan.ORDER[(i + 1) % FuelPlan.ORDER.size()])
 		"wingmen":
 			GameSettings.wingmen = (GameSettings.wingmen + 1) % 4
+		"graphics":
+			GameSettings.set_graphics(GraphicsQuality.next(GameSettings.graphics()))
+		"fps":
+			GameSettings.show_fps = not GameSettings.show_fps
 		"haptics_test":
 			Haptics.buzz(400, 1.0)
 			_phone_status = Haptics.phone_status()
@@ -384,8 +394,11 @@ func _paint_settings() -> void:
 	var wr := _settings_row(7)
 	text(Vector2(wr.position.x, wr.get_center().y + 9.0), "AI WINGMEN", 26)
 	text(Vector2(wr.position.x + wr.size.x * 0.36 + 176.0, wr.get_center().y + 8.0), "helicopters flying with you", 21, DIM)
+	var gr := _settings_row(8)
+	text(Vector2(gr.position.x, gr.get_center().y + 9.0), "GRAPHICS", 26)
+	text(Vector2(gr.position.x + gr.size.x * 0.36 + 382.0, gr.get_center().y + 8.0), GraphicsQuality.HINTS[GameSettings.graphics()], 21, DIM)
 	if _phone_status != "":    # why the phone may stay silent, under the switch, clear of BACK
-		var br := _settings_row(8)
+		var br := _settings_row(9)
 		text(Vector2(vr.position.x, br.position.y + 22.0), _phone_status.to_upper(), 21, AMBER)
 
 

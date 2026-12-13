@@ -27,6 +27,10 @@ static var weather_id := ""
 static var fuel_id := ""
 ## How many AI wingmen fly with the player in free flight and the campaign (0-3, Wingmen.FLEET).
 static var wingmen := 2
+## Graphics quality (GraphicsQuality.ORDER id); MEDIUM until one is picked.
+static var graphics_id := ""
+## A frames-per-second counter in the corner of the game screen.
+static var show_fps := false
 static var _loaded := false
 
 
@@ -43,6 +47,8 @@ static func load_settings(path: String = "") -> void:
 	weather_id = str(cfg.get_value("game", "weather", ""))
 	fuel_id = str(cfg.get_value("game", "fuel", ""))
 	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
+	graphics_id = str(cfg.get_value("game", "graphics", ""))
+	show_fps = bool(cfg.get_value("game", "show_fps", false))
 
 
 static func save_settings(path: String = "") -> void:
@@ -56,6 +62,8 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "weather", weather_id)
 	cfg.set_value("game", "fuel", fuel_id)
 	cfg.set_value("game", "wingmen", wingmen)
+	cfg.set_value("game", "graphics", graphics_id)
+	cfg.set_value("game", "show_fps", show_fps)
 	cfg.save(path)
 
 
@@ -103,6 +111,20 @@ static func fuel() -> String:
 static func set_fuel(id: String) -> void:
 	ensure_loaded()
 	fuel_id = id
+	save_settings()
+
+
+## The chosen graphics quality (GraphicsQuality.ORDER id).
+static func graphics() -> String:
+	ensure_loaded()
+	if not GraphicsQuality.ORDER.has(graphics_id):
+		return GraphicsQuality.DEFAULT
+	return graphics_id
+
+
+static func set_graphics(id: String) -> void:
+	ensure_loaded()
+	graphics_id = id
 	save_settings()
 
 

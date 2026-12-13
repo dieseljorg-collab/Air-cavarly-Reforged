@@ -116,6 +116,42 @@ leaves out, and a copy of just his forearms and hands is drawn instead, so you c
 his head or chest. The eye turns and tilts with the gun as if he leans over it, so the gun's body
 never swings into the view. `tools/gunner_screenshots.gd` takes the view at the corners of the aim range.
 
+## Performance on phones
+
+SETTINGS > GRAPHICS picks LOW, MEDIUM (the default) or HIGH (`scripts/graphics_quality.gd`), and
+FPS ON puts a frames-per-second counter at the top of the game screen.
+
+| | LOW | MEDIUM | HIGH |
+| --- | --- | --- | --- |
+| Sun shadows | off | one cascade to 140 m, only from parts 1.5 m and up | two cascades to 220 m, every part |
+| MSAA | off | off | 2x |
+| 3D resolution | 70 % | 85 % | 100 % |
+| Trees, bushes, small aircraft parts drawn to | 60 % | 85 % | 100 % |
+| Frame cap | 30 fps | 60 fps | 60 fps |
+
+What else keeps a big battle cheap, on every setting:
+
+- **Aircraft distance detail** (`AircraftLod`): each aircraft model is 45-100 meshes and up to 250
+  draw calls. Parts stop being drawn past a distance that grows with their size (25 cm parts at
+  60 m, 1.5 m parts at 380 m, 3.5 m parts at 1.1 km), so wingmen and enemy Mi-8s far off cost
+  little.
+- **Animation**: `HeliAnimator.apply()` only re-poses parts whose channel moved; AI aircraft skip
+  their instruments unless the camera is within 40 m; a door gunner's body (arm IK) is only posed
+  within 150 m of the camera; soldiers past their draw range (650 m) are only moved four times a
+  second; enemy Mi-8s parked far out of sight are neither simulated nor animated.
+- **Battle bookkeeping**: the flag check counts the enemies at every position in one pass.
+
+Measured in the cloud on the free-flight battle south of Qalat (Black Hawk hovering, 2 wingmen,
+3 enemy Mi-8s, 49 soldiers): draw calls 1,346 before, 1,140 on HIGH, 702 on MEDIUM, 581 on LOW;
+main-thread CPU per 60 Hz frame about 25 % lower. The biggest single cost left is the player's
+own aircraft close up (about 240 draw calls for the Black Hawk): joining its non-moving parts
+per material in Blender would cut that most.
+
+Tools: `tools/perf_probe.gd` (CPU per frame, draw calls, what each system costs),
+`tools/profile_server.gd` (the GDScript profiler without the editor: per-function times) and
+`tools/graphics_screenshots.gd` (the same views at each level). Run them as their headers say;
+the probe needs `--fixed-fps 60` for honest CPU numbers headless.
+
 ## Building for Android
 
 1. In Godot: **Editor > Manage Export Templates > Download**, then set the Android SDK path and a

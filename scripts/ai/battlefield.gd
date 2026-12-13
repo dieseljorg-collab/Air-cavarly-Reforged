@@ -1723,11 +1723,15 @@ func _build_flags() -> void:
 
 ## Friendlies at a cleared position's pole run the flag up; once it is up it stays up.
 func _update_flags(dt: float) -> void:
+	var left := PackedInt32Array()     # enemies left per site, counted once (one pass, not one per site)
 	for i in _site_pos.size():
 		if can_retake and captured.has(i) and not mirror:
 			_update_hold(i, dt)
+			left = PackedInt32Array()      # a lost position can take over another's survivors
 			continue
-		if not site_open(i) or _enemies_left(i) > 0:
+		if left.is_empty():
+			left = _enemies_left_all()
+		if not site_open(i) or left[i] > 0:
 			continue
 		var fp := flag_position(i)
 		var someone := false
@@ -1951,6 +1955,25 @@ func _enemies_left(site := -1) -> int:
 		if s.team == SoldierBrain.ENEMY and s.fighting() and not s.fled and _site_of.get(s.id, 0) == site:
 			n += 1
 	return n
+
+
+## _enemies_left() for every site at once, in one pass over the soldiers.
+func _enemies_left_all() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(_site_pos.size())
+	if mirror:
+		for i in out.size():
+			out[i] = int(_mirror_left[i]) if i < _mirror_left.size() else 0
+		return out
+	for s in soldiers:
+		if s.team == SoldierBrain.ENEMY and s.fighting() and not s.fled:
+			var site: int = _site_of.get(s.id, 0)
+			if site >= 0 and site < out.size():
+				out[site] += 1
+	for i in out.size():
+		if i > 0 and (i - 1) in sleeping:
+			out[i] = (sites[i - 1]["roles"] as Array).size()     # nobody has been there yet
+	return out
 
 
 ## Go for the nearest position (to `from`) that still has enemies; the default one if none do.

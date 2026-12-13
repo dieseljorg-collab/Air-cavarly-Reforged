@@ -28,6 +28,7 @@ class Channel:
 		return start + v * span
 	var wrap := false
 	var spin := false
+	var dirty := true      # moved since the last apply()
 
 class Entry:
 	var ch: Channel
@@ -46,6 +47,7 @@ class Part:
 	var has_rot := false
 	var has_pos := false
 	var entries: Array[Entry] = []
+	var posed := false
 
 var channels := {}      # name -> Channel
 var _parts := {}        # Node3D -> Part
@@ -228,16 +230,29 @@ func set_value(channel: String, v: float) -> void:
 	var ch: Channel = channels.get(channel)
 	if ch == null:
 		return
-	ch.value = v if (ch.wrap or ch.spin) else clampf(v, 0.0, 1.0)
+	var nv := v if (ch.wrap or ch.spin) else clampf(v, 0.0, 1.0)
+	if nv != ch.value:
+		ch.value = nv
+		ch.dirty = true
 
 func get_value(channel: String) -> float:
 	var ch: Channel = channels.get(channel)
 	return ch.value if ch else 0.0
 
 
-## Pose every animated part from the current channel values. Call once per frame.
+## Pose every animated part from the current channel values. Call once per frame. Only parts
+## moved by a channel whose value changed are posed again (most of a cockpit sits still).
 func apply() -> void:
 	for part: Part in _parts.values():
+		if part.posed:
+			var moved := false
+			for e in part.entries:
+				if e.ch.dirty:
+					moved = true
+					break
+			if not moved:
+				continue
+		part.posed = true
 		var q := part.base_rot
 		var p := part.base_pos
 		for e in part.entries:
@@ -261,3 +276,5 @@ func apply() -> void:
 			part.node.quaternion = q.normalized()
 		if part.has_pos:
 			part.node.position = p
+	for ch: Channel in channels.values():
+		ch.dirty = false
