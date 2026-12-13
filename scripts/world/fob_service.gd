@@ -25,6 +25,9 @@ const REFUEL_TIME := 20.0
 ## Ammunition boxes and rockets loaded after this long.
 const REARM_TIME := 6.0
 
+## The ground crew finished rearming (night: the illumination flares are reloaded too).
+signal rearmed
+
 var heli: Helicopter
 var battle: Battlefield
 var controls: TouchControls
@@ -180,6 +183,7 @@ func step(dt: float) -> void:
 		heli.cannon.rearm()
 		heli.missiles.rearm()
 		var bottles := heli.damage.refill_extinguishers()
+		rearmed.emit()
 		if _needed_rearm:
 			_say("FOB: REARMED" + (", FIRE BOTTLES REPLACED" if bottles else ""), 1.5)
 	if not _repaired:

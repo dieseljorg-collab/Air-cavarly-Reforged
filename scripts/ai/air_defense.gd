@@ -14,7 +14,10 @@ var logic := EnemyAntiAir.new()
 var rounds: EnemyRounds
 ## Low cloud hides aircraft inside it, and dust shortens how far the enemy can see.
 var weather: Weather
+## At night the enemy sees an unlit aircraft less far (lights and flares give it away).
+var night: NightWorld
 var _base_range := -1.0
+var _range_k := 1.0
 
 
 func _init() -> void:
@@ -44,10 +47,10 @@ func _aircraft() -> Array:
 func _physics_process(dt: float) -> void:
 	if heli == null or battle == null:
 		return
-	if weather:
-		if _base_range < 0.0:
-			_base_range = logic.range_airborne
-		logic.range_airborne = _base_range * weather.enemy_range()
+	if _base_range < 0.0:
+		_base_range = logic.range_airborne
+	_range_k = weather.enemy_range() if weather else 1.0
+	logic.range_airborne = _base_range * _range_k
 	var aircraft := _aircraft()
 	if aircraft.is_empty():
 		return
@@ -72,6 +75,8 @@ func _physics_process(dt: float) -> void:
 
 
 func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
+	if night:
+		logic.range_airborne = _base_range * _range_k * night.enemy_range(target)
 	var shots := logic.update(dt, shooters, target.aim_point(), target.fm.vel, not target.fm.on_ground, battle.obstacles)
 	for shot: Dictionary in shots:
 		var b: SoldierBrain = shot["shooter"]

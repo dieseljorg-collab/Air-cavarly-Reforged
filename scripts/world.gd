@@ -9,6 +9,7 @@ var settlements: Settlements
 ## What an aircraft can fly into: buildings, walls and the loaded trees.
 var obstacle_index := ObstacleIndex.new()
 var weather: Weather
+var night: NightWorld
 var streamer: MapStreamer
 
 
@@ -53,6 +54,11 @@ func _ready() -> void:
 	weather.name = "Weather"
 	add_child(weather)
 	weather.setup(Weather.choose(), env, get_node("Sun") as DirectionalLight3D, terrain, ground_height)
+	# day, dusk or night (co-op: the host's; a mission may fix its own) over the weather's sky
+	night = NightWorld.new()
+	night.name = "Night"
+	add_child(night)
+	night.setup(NightWorld.choose(), env, get_node("Sun") as DirectionalLight3D, weather, settlements)
 	print("World built in %d ms (setup %d, settlements %d, near map %d): %d of %d sections, %d trees, %d bushes, %d rocks, %d obstacles" % [
 		Time.get_ticks_msec() - t0, t1 - t0, t2 - t1, Time.get_ticks_msec() - t2,
 		terrain.ready_count(), terrain.sections * terrain.sections,
@@ -117,6 +123,7 @@ func _ready() -> void:
 	cam.gun_controls = gun_controls
 	cam.setup(heli, controls)
 	weather.attach(heli, cam, layer)
+	night.attach(heli, controls, self)
 
 	# the squad in the cabin and the enemy position they get dropped against
 	var battle := Battlefield.new()
@@ -173,12 +180,14 @@ func _ready() -> void:
 		add_child(air_defense)
 		air_defense.setup(heli, battle)
 		air_defense.weather = weather
+		air_defense.night = night
 
 	# the ground crew at the base: repair, fuel, ammunition and replacements for the squad
 	var fob := FobService.new()
 	fob.name = "FobService"
 	add_child(fob)
 	fob.setup(heli, battle, controls, layer)
+	fob.rearmed.connect(night.rearm)
 	if not coop:
 		# the hangar: take another aircraft at the base (co-op: everyone keeps the one they picked)
 		fob.swap_to = func(id: String) -> void:
@@ -249,11 +258,11 @@ func _ready() -> void:
 	# missions or co-op); MENU > WINGMEN gives them their orders
 	GameSettings.ensure_loaded()
 	if not coop and not MissionDirector.active() and GameSettings.wingmen > 0:
-		var wing := Wingmen.new()
-		wing.name = "Wingmen"
-		add_child(wing)
-		wing.csar = get_node_or_null("CSAR")
-		wing.setup(battle, heli, controls, bullets, air_defense, audio, GameSettings.wingmen)
+		var wingmen_node := Wingmen.new()
+		wingmen_node.name = "Wingmen"
+		add_child(wingmen_node)
+		wingmen_node.csar = get_node_or_null("CSAR")
+		wingmen_node.setup(battle, heli, controls, bullets, air_defense, audio, GameSettings.wingmen)
 	else:
 		controls.hidden_buttons["wingmen"] = true
 

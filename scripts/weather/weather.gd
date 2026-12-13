@@ -28,6 +28,8 @@ var wind := Vector3.ZERO
 var brownout := 0.0
 ## How much of the view the dust or cloud hides right now, 0..1 (what the overlay draws).
 var whiteout := 0.0
+## How bright the dust and cloud whiteout is (NightWorld dims it at dusk and night).
+var light_k := 1.0
 
 var heli: Helicopter
 var camera: Camera3D
@@ -379,13 +381,14 @@ func _update_overlay(dt: float) -> void:
 		var near := camera.global_position.distance_to(heli.global_position) < 6.0 if heli else true
 		var vis := lerpf(float(w["visibility"]), 32.0 if near else 60.0, smoothstep(0.0, 1.0, whiteout))
 		env.fog_density = WeatherDef.fog_density(vis)
-		env.fog_light_color = (w["fog"] as Color).lerp(tint, smoothstep(0.0, 0.6, whiteout))
+		var dim := Color(tint.r * light_k, tint.g * light_k, tint.b * light_k)
+		env.fog_light_color = (w["fog"] as Color).lerp(dim, smoothstep(0.0, 0.6, whiteout))
 		env.fog_sky_affect = lerpf(_base_sky_affect, 1.0, smoothstep(0.0, 0.5, whiteout))
 	# and a faint swirl of dust or mist over the view
 	_overlay.visible = whiteout > 0.01
 	if _overlay.visible:
 		_overlay_mat.set_shader_parameter("amount", whiteout * 0.3)
-		_overlay_mat.set_shader_parameter("tint", tint)
+		_overlay_mat.set_shader_parameter("tint", Color(tint.r * light_k, tint.g * light_k, tint.b * light_k))
 		var sw := Vector2(wind.x, wind.z) * 0.004
 		_overlay_mat.set_shader_parameter("drift", sw + Vector2(0.03, 0.01))
 

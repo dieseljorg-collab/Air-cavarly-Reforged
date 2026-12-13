@@ -35,7 +35,7 @@ var hits := 0
 func _ready() -> void:
 	top_level = true
 	_mesh = BoxMesh.new()
-	_mesh.size = Vector3(0.09, 0.09, 1.0)
+	_mesh.size = Vector3(0.09, 0.09, 1.0) * Vector3(Bullets.night_glow, Bullets.night_glow, 1.0)
 
 
 ## One round. `damage` 0 or `mirror` = only seen. `from_shooter` is where it came from (blasts).

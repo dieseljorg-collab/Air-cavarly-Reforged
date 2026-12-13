@@ -185,8 +185,19 @@ godot --headless --path . --script res://tests/menu_test.gd
 godot --headless --path . --script res://tests/net_proto_test.gd
 godot --headless --path . --script res://tests/replay_test.gd
 godot --headless --path . --script res://tests/fuel_test.gd
+godot --headless --path . --script res://tests/night_test.gd
 tools/coop_test.sh        # two games (host + client) over the network on this machine
 ```
+
+## Dusk and night
+
+MAIN MENU > TIME picks DAY, DUSK, NIGHT or RANDOM for free flight, missions and the campaign
+(co-op flies in the host's; the night raid Owl Moon is always at night). At dusk and night the
+helicopter MENU gains NVG (green image intensifier with grain; friendly IR strobes show only
+through it), LANDING LT (a spotlight under the nose) and ILLUM FLARE (four parachute flares a
+sortie, reloaded at the FOB). The enemy sees an unlit aircraft at under half the daytime range;
+nav lights, the landing light or a flare overhead give it away. Code: scripts/night/
+(TimeOfDay is engine-free; NightWorld draws it).
 
 ## Fuel
 
