@@ -23,10 +23,10 @@ static var file := PATH
 static var aircraft_id := ""
 ## The weather picked on the main menu (WeatherDef.ORDER id).
 static var weather_id := ""
-## How many AI wingmen fly with the player in free flight and the campaign (0-3, Wingmen.FLEET).
-static var wingmen := 2
 ## How fast the engines drink (FuelPlan.ORDER id): game (default), realistic, off.
 static var fuel_id := ""
+## How many AI wingmen fly with the player in free flight and the campaign (0-3, Wingmen.FLEET).
+static var wingmen := 2
 static var _loaded := false
 
 
@@ -41,8 +41,8 @@ static func load_settings(path: String = "") -> void:
 		volume[v[0]] = clampf(float(cfg.get_value("volume", v[0], 1.0)), 0.0, 1.0)
 	aircraft_id = str(cfg.get_value("game", "aircraft", ""))
 	weather_id = str(cfg.get_value("game", "weather", ""))
-	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
 	fuel_id = str(cfg.get_value("game", "fuel", ""))
+	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
 
 
 static func save_settings(path: String = "") -> void:
@@ -54,8 +54,8 @@ static func save_settings(path: String = "") -> void:
 		cfg.set_value("volume", v[0], volume[v[0]])
 	cfg.set_value("game", "aircraft", aircraft_id)
 	cfg.set_value("game", "weather", weather_id)
-	cfg.set_value("game", "wingmen", wingmen)
 	cfg.set_value("game", "fuel", fuel_id)
+	cfg.set_value("game", "wingmen", wingmen)
 	cfg.save(path)
 
 

@@ -296,11 +296,11 @@ func _on_pressed(id: String) -> void:
 			setup.haptics_enabled = _haptics
 			if _haptics:
 				Haptics.buzz(250, 1.0)
-		"wingmen":
-			GameSettings.wingmen = (GameSettings.wingmen + 1) % 4
 		"fuel":
 			var i := FuelPlan.ORDER.find(GameSettings.fuel())
 			GameSettings.set_fuel(FuelPlan.ORDER[(i + 1) % FuelPlan.ORDER.size()])
+		"wingmen":
+			GameSettings.wingmen = (GameSettings.wingmen + 1) % 4
 		"haptics_test":
 			Haptics.buzz(400, 1.0)
 			_phone_status = Haptics.phone_status()
