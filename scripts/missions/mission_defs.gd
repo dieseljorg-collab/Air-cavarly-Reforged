@@ -9,7 +9,8 @@ extends RefCounted
 ##   default_enemies (man the firing position 1.1 km north of the base), sites (names of the
 ##   MapLayout.SITES that have fighters; all of them if missing), friendly_groups (teams on the
 ##   ground waiting for pickup, see Battlefield.friendly_groups), par_time (seconds, for the
-##   time bonus), objectives.
+##   time bonus), objectives, time (optional TimeOfDay id the mission is always flown at, e.g.
+##   "night"; otherwise the player's TIME setting).
 ##
 ## Objective types (all take `text`; `at` is a Vector2 and `radius` metres around it):
 ##   insert    `count` fit squad members on the ground within `radius` of `at`
@@ -99,6 +100,16 @@ static func all() -> Array:
 			"objectives": [
 				{"type": "insert", "text": "Insert the squad at LZ COBRA", "at": lz("LZ COBRA"), "radius": 90.0, "count": 6},
 				{"type": "clear", "text": "Clear Nawabad", "site": "Nawabad", "at": site("Nawabad")},
+				{"type": "extract", "text": "Bring the squad home", "at": MapLayout.FOB},
+			],
+		},
+		{
+			"id": "owl_moon", "name": "Owl Moon", "kind": "Night raid", "time": "night",
+			"briefing": "Intelligence says the bomb maker behind the ambushes on the valley road sleeps in Tangi, 3.9 km south of the base. We go in at night. Fly with the goggles on (MENU > NVG) and your lights off: the insurgents can't see an unlit helicopter far in the dark, but a landing light or nav lights give you away. Put the squad down at LZ OWL, north of the village, cover them while they clear it, and bring them home. Fire an illumination flare over the village if the gunners need to see.",
+			"squad": 8, "default_enemies": false, "sites": ["Tangi"], "par_time": 900.0,
+			"objectives": [
+				{"type": "insert", "text": "Insert the squad at LZ OWL", "at": lz("LZ OWL"), "radius": 90.0, "count": 6},
+				{"type": "clear", "text": "Clear Tangi", "site": "Tangi", "at": site("Tangi")},
 				{"type": "extract", "text": "Bring the squad home", "at": MapLayout.FOB},
 			],
 		},
