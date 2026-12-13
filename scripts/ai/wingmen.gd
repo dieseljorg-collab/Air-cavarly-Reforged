@@ -76,8 +76,7 @@ class Wingman extends RefCounted:
 	var site := -1
 	var lz := Vector3.ZERO
 	var land_at := Vector3.ZERO
-	# door guns: side -> {target, t, burst, err}
-	var gunners := {}
+	var crew: CrewGunners             # its door gunners
 	var said := {}                    # message key -> time it was last said
 	var down := false
 	var shot_t := 0.0
@@ -485,7 +484,8 @@ func _find_target(w: Wingman, around: Vector3, radius: float) -> Variant:
 			if d < bd and _can_see(me, v.pos + Vector3(0, 1.5, 0)):
 				bd = d
 				best = v
-	for a in _air_targets():
+	# hostile helicopters: only gunships with a fixed gun go for them (rockets burst on the ground)
+	for a in (_air_targets() if w.heli.cannon.fitted() else []):
 		var ap := (a as Node3D).global_position
 		if ap.distance_squared_to(around) > r2 * 1.5:
 			continue
@@ -532,12 +532,24 @@ func _target_point(t: Variant) -> Vector3:
 	return Vector3.INF
 
 
+## How fast the target moves (aircraft and vehicles; soldiers are slow enough to ignore).
+func _target_vel(t: Variant) -> Vector3:
+	if t is Node3D and is_instance_valid(t) and t.get("fm") != null:
+		return t.fm.vel
+	if t is VehicleBrain:
+		return (t as VehicleBrain).forward() * (t as VehicleBrain).speed
+	return Vector3.ZERO
+
+
 func _start_run(w: Wingman, t: Variant) -> void:
 	w.target = t
 	w.phase = "in"
 	w.pairs_this_run = 0
 	if w.state != "run":
-		_say(w, "engage", "%s: ENGAGING" % w.callsign, 2.0, 25.0)
+		if t is Node3D:
+			_say(w, "engage_air", "%s: ENGAGING ENEMY HELICOPTER" % w.callsign, 2.5, 25.0)
+		else:
+			_say(w, "engage", "%s: ENGAGING" % w.callsign, 2.0, 25.0)
 	_set_state(w, "run")
 
 
@@ -597,16 +609,21 @@ func _attack_run(w: Wingman, dt: float) -> void:
 	var dist := flat.length()
 	var gy := float(ground.call(tp))
 	var firing_gun := false
+	var air := w.target is Node3D
 	if w.phase == "in":
 		var sp := p.max_speed if dist > 1300.0 else minf(p.max_speed, 42.0)
 		var want := flat.normalized() * sp
 		# dive in at about 14 degrees (from up to 160 m) with the nose on the target from 1.1 km:
 		# steep enough that a small error in height doesn't throw the rounds long or short
-		var alt := gy + clampf(dist * 0.25, 30.0, 160.0)
+		var alt := gy + clampf(dist * 0.25, 30.0, 160.0) if not air else maxf(tp.y, gy + 30.0)
 		want.y = clampf((alt - p.pos.y) * 0.5, -p.sink, p.climb)
 		var h := w.heli
-		var rockets_now := h.rockets.has_rockets() and h.rockets.left > 0 and w.pairs_this_run < 3 and dist > ROCKET_RANGE.x
-		if dist < 1100.0:
+		var rockets_now := not air and h.rockets.has_rockets() and h.rockets.left > 0 and w.pairs_this_run < 3 and dist > ROCKET_RANGE.x
+		if air:
+			# a helicopter: lead it with the gun, at its own height
+			var tof := tp.distance_to(p.pos) / (h.cannon.velocity() * 0.8)
+			p.aim_at = tp + _target_vel(w.target) * tof + Vector3(0, 0.5 * WingmanPilot.G * tof * tof, 0)
+		elif dist < 1100.0:
 			# hold the nose above the target by what the rounds will drop on the way
 			var tof := rocket_time(dist, p.vel.length()) if rockets_now or not h.cannon.fitted() else dist / (h.cannon.velocity() * 0.8)
 			p.aim_at = tp + Vector3(0, 0.5 * WingmanPilot.G * tof * tof, 0)
@@ -733,81 +750,34 @@ func _plan_assault(w: Wingman) -> void:
 
 
 # --- door gunners ------------------------------------------------------------------------------
+## The same AI crew as on the player's own guns (CrewGunners: worse shots than the player, hold
+## fire near friendlies, suppressive fire), one crew per wingman.
 func _door_guns(w: Wingman, dt: float) -> void:
 	var h := w.heli
 	if h.guns == null or h.guns.guns.is_empty():
 		return
-	var flying := not w.pilot.on_ground or w.state == "lz_in"
+	if w.crew == null:
+		w.crew = CrewGunners.for_battle(battle)
+		w.crew._rng.seed = 4242 + 97 * _spawned + w.index
+		w.crew.reserve = 0.0
+	var ready := w.pilot.rpm >= 0.9 and (not w.pilot.on_ground or w.state == "unload")
+	var ai := {}
+	if ready:
+		ai = w.crew.update(dt, h.guns.guns, [], w.pilot.basis(), w.pilot.vel)
+	var any := false
 	for side in h.guns.guns:
 		var g: DoorGunner = h.guns.guns[side]
-		var st: Dictionary = w.gunners.get(side, {"target": null, "t": 0.0, "burst": 0.0, "err": Vector3.ZERO})
-		w.gunners[side] = st
-		var fire := false
-		st["t"] = float(st["t"]) - dt
-		if not g.is_ready() or g.stowed or w.pilot.rpm < 0.9:
-			h.remote_guns[side] = [g.yaw, g.pitch, false]
-			continue
-		if float(st["t"]) <= 0.0:
-			st["t"] = 0.8
-			st["target"] = _gun_target(w, g)
-			st["err"] = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.6, 0.6), _rng.randf_range(-1, 1)) * 3.5
-		var yaw := g.yaw
-		var pitch := g.pitch
-		var t = st["target"]
-		if t != null and _target_alive(t):
-			var muzzle := h.global_position
-			var tp := _target_point(t) + (st["err"] as Vector3)
-			var tof := muzzle.distance_to(tp) / maxf(g.muzzle_velocity * 0.8, 1.0)
-			var dir := (tp - muzzle - w.pilot.vel * tof + Vector3(0, 0.5 * WingmanPilot.G * tof * tof, 0)).normalized()
-			var a := g.angles_for(dir)
-			var inside := a.x >= g.yaw_limits.x and a.x <= g.yaw_limits.y and a.y >= g.pitch_limits.x and a.y <= g.pitch_limits.y
-			yaw = move_toward(g.yaw, clampf(a.x, g.yaw_limits.x, g.yaw_limits.y), 1.6 * dt)
-			pitch = move_toward(g.pitch, clampf(a.y, g.pitch_limits.x, g.pitch_limits.y), 1.6 * dt)
-			var on := absf(yaw - a.x) < 0.04 and absf(pitch - a.y) < 0.04
-			# bursts: about 2 s on, 1 s off
-			st["burst"] = fposmod(float(st["burst"]) + dt, 3.0)
-			fire = inside and on and float(st["burst"]) < 2.0 and (flying or w.state == "unload")
-		else:
-			st["target"] = null
-			yaw = move_toward(g.yaw, 0.0, 0.8 * dt)
-			pitch = move_toward(g.pitch, 0.0, 0.8 * dt)
-		h.remote_guns[side] = [yaw, pitch, fire]
-		if fire:
-			w.shot_t -= dt
-			if w.shot_t <= 0.0:
-				w.shot_t = 0.15
-				battle.shot.emit(h.global_position, "machine_gunner", SoldierBrain.FRIENDLY)
-
-
-func _gun_target(w: Wingman, g: DoorGunner) -> Variant:
-	var me := w.heli.global_position
-	var best: Variant = null
-	var bd := INF
-	var cands: Array = []
-	for s in battle.soldiers:
-		if s.team == SoldierBrain.ENEMY and s.alive() and s.pos.distance_squared_to(me) < GUN_RANGE * GUN_RANGE:
-			if s.state == SoldierBrain.State.IN_VEHICLE and not s.is_vehicle_gunner():
-				continue
-			cands.append(s)
-	if battle.motor_pool:
-		for v: VehicleBrain in battle.motor_pool.vehicles:
-			if v.team == SoldierBrain.ENEMY and not v.destroyed and v.pos.distance_squared_to(me) < GUN_RANGE * GUN_RANGE:
-				cands.append(v)
-	for a in _air_targets():
-		if (a as Node3D).global_position.distance_to(me) < GUN_RANGE * 1.3:
-			cands.append(a)
-	for t in cands:
-		var tp := _target_point(t)
-		var a := g.angles_for((tp - me).normalized())
-		if a.x < g.yaw_limits.x or a.x > g.yaw_limits.y or a.y < g.pitch_limits.x or a.y > g.pitch_limits.y:
-			continue
-		var d := tp.distance_to(me)
-		if t is SoldierBrain and (t as SoldierBrain).firing:
-			d *= 0.6
-		if d < bd and _can_see(me, tp):
-			bd = d
-			best = t
-	return best
+		var fire := bool(ai.get(side, false))
+		if not ready:
+			g.yaw = move_toward(g.yaw, 0.0, 0.8 * dt)
+			g.pitch = move_toward(g.pitch, 0.0, 0.8 * dt)
+		h.remote_guns[side] = [g.yaw, g.pitch, fire]
+		any = any or fire
+	if any:
+		w.shot_t -= dt
+		if w.shot_t <= 0.0:
+			w.shot_t = 0.15
+			battle.shot.emit(h.global_position, "machine_gunner", SoldierBrain.FRIENDLY)
 
 
 # --- damage ------------------------------------------------------------------------------------

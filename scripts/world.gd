@@ -243,11 +243,11 @@ func _ready() -> void:
 	# missions or co-op); MENU > WINGMEN gives them their orders
 	GameSettings.ensure_loaded()
 	if not coop and not MissionDirector.active() and GameSettings.wingmen > 0:
-		var wing := Wingmen.new()
-		wing.name = "Wingmen"
-		add_child(wing)
-		wing.csar = get_node_or_null("CSAR")
-		wing.setup(battle, heli, controls, bullets, air_defense, audio, GameSettings.wingmen)
+		var wingmen_node := Wingmen.new()
+		wingmen_node.name = "Wingmen"
+		add_child(wingmen_node)
+		wingmen_node.csar = get_node_or_null("CSAR")
+		wingmen_node.setup(battle, heli, controls, bullets, air_defense, audio, GameSettings.wingmen)
 	else:
 		controls.hidden_buttons["wingmen"] = true
 

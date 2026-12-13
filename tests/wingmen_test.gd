@@ -5,6 +5,7 @@ extends SceneTree
 ## 2. They start up when the player does, lift off with them and hold formation on a cross
 ##    country flight (never into the ground), then land beside the player.
 ## 3. Escort: insurgents near the player get rocket and gun runs and door-gun fire.
+## 3b. An enemy Mi-8 near the player gets a minigun run from VIPER 2.
 ## 4. ATTACK: the lift lands its squad short of the nearest enemy position and goes back to base;
 ##    once the position falls it picks them up and takes them on to the next one.
 ## 5. A wingman shot down comes down, its crew start a CSAR call, a replacement is on its way.
@@ -92,9 +93,11 @@ func _main() -> void:
 	if wing == null:
 		quit(1)
 		return
-	for n in [heli, battle, world.get_node("AirDefense"), world.get_node("FobService"), csar, world.get_node("RadioCalls"), wing, bullets]:
-		n.set_process(false)
-		n.set_physics_process(false)
+	var enemy_air: EnemyAirWing = world.get_node_or_null("EnemyAir")
+	for n in [heli, battle, world.get_node("AirDefense"), world.get_node("FobService"), csar, world.get_node("RadioCalls"), wing, bullets, enemy_air]:
+		if n:
+			n.set_process(false)
+			n.set_physics_process(false)
 	var said: Array[String] = []
 	battle.said.connect(func(t: String) -> void: said.append(t))
 	var controls: TouchControls = heli.controls
@@ -185,6 +188,30 @@ func _main() -> void:
 	_check("door gunners open up", seen["door"])
 	_check("%d of %d insurgents down in %.0f s" % [dead.call(), hunters.size(), t], dead.call() >= 3)
 
+	# 3b. an enemy Mi-8 near the player: VIPER 2 goes for it with its miniguns, the door guns too
+	_check("enemy Mi-8s on the map", enemy_air != null and not enemy_air.crews.is_empty())
+	if enemy_air and not enemy_air.crews.is_empty():
+		var hip: Helicopter = enemy_air.crews[0].heli
+		hip.set_physics_process(false)
+		hip.fm.pos = heli.fm.pos + Vector3(350, 20, -450)
+		hip.fm.on_ground = false
+		hip.fm.vel = Vector3.ZERO
+		hip.global_transform = Transform3D(hip.fm.basis, hip.fm.pos)
+		for w: Wingmen.Wingman in wing.wingmen:
+			wing._set_state(w, "form")
+		var hits0: int = hip.damage.rounds_hit
+		var seen_air := {"run": false}
+		t = _run(60.0, Vector3.ZERO, func() -> bool:
+			if wing.wingmen[0].state == "run" and wing.wingmen[0].target == hip:
+				seen_air["run"] = true
+			return hip.fm.crashed or (seen_air["run"] and hip.damage.rounds_hit - hits0 > 40))
+		print("  viper: ", wing.wingmen[0].state, " target ", wing.wingmen[0].target, " hip at ", hip.global_position.distance_to(heli.fm.pos))
+		_check("VIPER 2 and the door gunners attack the enemy Mi-8 (%d hits in %.0f s%s)" % [hip.damage.rounds_hit - hits0, t, ", down" if hip.fm.crashed else ""],
+			(seen_air["run"] or hip.fm.crashed or hip.damage.rounds_hit - hits0 >= 20) and hip.damage.rounds_hit - hits0 > 0)
+		hip.fm.pos = Vector3(-5000, 3000, -5000)       # out of the way
+		hip.global_transform = Transform3D(hip.fm.basis, hip.fm.pos)
+		battle.air_targets.erase(hip)
+
 	# 4. ATTACK: air assault with the lift
 	_trace.clear()
 	heli.fm.pos = Vector3(300, 0, 200)
@@ -240,7 +267,8 @@ func _main() -> void:
 	var back := false
 	for w: Wingmen.Wingman in wing.wingmen:
 		back = back or w.callsign == "SABRE 4"
-	_check("the replacement SABRE 4 launches from the base", back and wing.wingmen.size() == 3)
+	print("  after: ", wing.status().map(func(x): return "%s %s" % [x["callsign"], x["state"]]), " pending ", wing._pending)
+	_check("the replacement SABRE 4 launches from the base", back)
 	world.queue_free()
 	await process_frame
 

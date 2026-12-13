@@ -298,7 +298,8 @@ static func for_battle(battle: Battlefield) -> CrewGunners:
 				pri += 50.0
 			if b.state == SoldierBrain.State.FLEE:
 				pri -= 120.0
-			out.append({"key": b.id, "pos": b.pos, "height": h, "priority": pri, "air": false})
+			# keys are all Strings: soldiers and aircraft side by side compare without a type error
+			out.append({"key": "s%d" % b.id, "pos": b.pos, "height": h, "priority": pri, "air": false})
 		if "air_targets" in battle:
 			for a in battle.get("air_targets"):
 				if is_instance_valid(a) and a is Helicopter and not (a as Helicopter).fm.crashed:
