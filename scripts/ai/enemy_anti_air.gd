@@ -82,6 +82,11 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 			continue      # busy with the fight on the ground (a mounted gun has one barrel)
 		if float(st["cd"]) > 0.0:
 			continue
+		if not mounted and b.suppression > float(b.team_trait("pinned")):
+			# pinned down (the door gunners hosing his position): head down, no aimed fire
+			st["left"] = 0
+			st["cd"] = 0.3
+			continue
 		if int(st["left"]) <= 0:
 			if not CombatMath.has_los(eye, aim_point, obstacles):
 				st["cd"] = 0.5

@@ -119,6 +119,9 @@ func _ready() -> void:
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
 	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
+	bullets.impact = battle.round_impact      # rounds kicking up dirt round a man pin him
+	# the AI crew on the door guns the player isn't on (co-op: each player's own aircraft)
+	heli.guns.crew = CrewGunners.for_battle(battle)
 	if heli.missiles:
 		heli.missiles.ground_height = ground_height
 		heli.missiles.blast = battle.blast_at
