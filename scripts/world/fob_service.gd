@@ -129,6 +129,16 @@ func swap(id: String) -> String:
 	return ""
 
 
+## Fuel (kg) it takes to fly back here from where the aircraft is, at cruise, with a reserve.
+func bingo_kg() -> float:
+	var d := heli.damage
+	var p := heli.global_position
+	var dist := maxf(0.0, Vector2(p.x - center.x, p.z - center.z).length() - RADIUS)
+	var top_kt: float = float(heli.def.flight.get("top_speed_kt", 140.0)) if heli.def else 140.0
+	var cruise := top_kt * FuelPlan.CRUISE_OF_TOP / HeliFlightModel.KT
+	return FuelPlan.bingo_kg(dist, cruise, d.fuel_burn * FuelPlan.scale, d.fuel_capacity)
+
+
 func in_area() -> bool:
 	var p := heli.global_position
 	return Vector2(p.x - center.x, p.z - center.z).length() <= RADIUS
@@ -143,6 +153,7 @@ func _physics_process(dt: float) -> void:
 ## One step of the crew's work (public so tests can drive it).
 func step(dt: float) -> void:
 	hangar.update(dt)
+	heli.damage.bingo = bingo_kg()
 	if controls:
 		if can_swap():
 			controls.hidden_buttons.erase("hangar")
@@ -188,7 +199,8 @@ func step(dt: float) -> void:
 func _begin() -> void:
 	active = true
 	_work_t = 0.0
-	_needed_repair = heli.damage.integrity() < 0.999 or heli.damage.fuel < heli.damage.fuel_capacity * 0.98
+	var d := heli.damage
+	_needed_repair = d.integrity() < 0.999 or absf(d.fuel - d.fuel_capacity * d.fuel_load) > d.fuel_capacity * 0.02
 	_needed_rearm = _ammo_low()
 	_repaired = false
 	_rearmed = false
