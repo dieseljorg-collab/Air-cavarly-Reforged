@@ -10,7 +10,8 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . \
 ##       --resolution 1600x720 --script res://tools/perf_probe.gd
 ## User args after "--": scenario names (pad, battle, nawabad), "nobreakdown", "draws" (no CPU
-## breakdown), "profile" (see profile_server.gd), "frames=N", "warm=N", "quality=low|medium|high".
+## breakdown), "profile" (see profile_server.gd), "frames=N", "warm=N", "quality=low|medium|high",
+## "battery=on" (30 Hz simulation; run with --fixed-fps 30 so a frame is one step).
 
 var FRAMES := 240
 var WARM := 300
@@ -37,6 +38,11 @@ func _initialize() -> void:
 			FRAMES = int(a.substr(7))
 		elif a.begins_with("warm="):
 			WARM = int(a.substr(5))
+		elif a.begins_with("battery="):
+			# battery=on: the 30 Hz simulation of SETTINGS > BATTERY SAVER (pair with --fixed-fps 30)
+			GameSettings.ensure_loaded()
+			GameSettings.battery_id = a.substr(8)
+			Engine.physics_ticks_per_second = BatterySaver.target_ticks(true)
 		elif a.begins_with("quality="):
 			GameSettings.ensure_loaded()
 			GameSettings.graphics_id = a.substr(8)

@@ -28,6 +28,6 @@ func _process(dt: float) -> void:
 	if _t < 1.0:
 		return
 	text = "%d FPS  (slowest %d ms)  %s" % [Engine.get_frames_per_second(), roundi(_worst * 1000.0),
-		GraphicsQuality.NAMES.get(GraphicsQuality.current, "")]
+		GraphicsQuality.NAMES.get(GraphicsQuality.current, "") + ("  SAVER" if BatterySaver.active() else "")]
 	_t = 0.0
 	_worst = 0.0

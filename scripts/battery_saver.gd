@@ -1,0 +1,113 @@
+class_name BatterySaver
+extends Node
+## Keeps the phone from burning battery on frames nobody needs. Runs as the autoload "Battery"
+## (process mode ALWAYS, so it also works while the game is paused) and sets the frame cap and
+## the simulation rate every frame from what is on screen:
+##
+##  - flying: the GRAPHICS preset's cap (LOW 30, MEDIUM/HIGH 60) or, with BATTERY SAVER on,
+##    30 frames and a 30 Hz simulation (the flight model, AI, bullets and guns step half as
+##    often; everything in the game is time-based, so it plays the same, a little less smooth).
+##    Tilt is read every frame either way.
+##  - title screen, menus, pause menu, debrief, campaign map: 30 frames (still UI, a 3D backdrop).
+##  - the game out of focus (notification shade pulled down, a call or dialog on top): 10 frames.
+##
+## SETTINGS > BATTERY SAVER is AUTO (the default: on while the phone's own battery saver is on),
+## ON or OFF. The phone's setting is read through Android's PowerManager every few seconds.
+
+const ORDER := ["auto", "on", "off"]
+const DEFAULT := "auto"
+const NAMES := {"auto": "AUTO", "on": "ON", "off": "OFF"}
+const HINTS := {"auto": "on with the phone's battery saver", "on": "30 fps, longer flights", "off": "full frame rate"}
+
+const SAVER_FPS := 30
+const SAVER_TICKS := 30
+const NORMAL_TICKS := 60
+const MENU_FPS := 30
+const UNFOCUSED_FPS := 10
+const PHONE_CHECK_EVERY := 5.0      # seconds between PowerManager reads
+
+## The game world while one is up (World sets it); null on the menus.
+static var game_scene: Node = null
+## The phone's own battery saver, as last read (false off Android).
+static var phone_saver := false
+
+var _focused := true
+var _phone_t := 0.0
+var _pm: Variant = null
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_read_phone()
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_focused = false
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			_focused = true
+			_read_phone()             # they may have switched it in the shade
+		NOTIFICATION_APPLICATION_RESUMED:
+			_focused = true
+			_read_phone()
+
+
+func _process(dt: float) -> void:
+	_phone_t += dt
+	if _phone_t >= PHONE_CHECK_EVERY:
+		_read_phone()
+	var in_game := is_instance_valid(game_scene) and game_scene.is_inside_tree()
+	var replay := in_game and _replay_playing()
+	var fps := target_fps(in_game, get_tree().paused and not replay, _focused)
+	if Engine.max_fps != fps:
+		Engine.max_fps = fps
+	var ticks := target_ticks(in_game)
+	if Engine.physics_ticks_per_second != ticks:
+		Engine.physics_ticks_per_second = ticks
+		# a 30 Hz step must still be allowed to catch up a slow frame
+		Engine.max_physics_steps_per_frame = 8
+
+
+## Whether the saver is in force now (SETTINGS > BATTERY SAVER, AUTO following the phone).
+static func active() -> bool:
+	match GameSettings.battery():
+		"on":
+			return true
+		"off":
+			return false
+	return phone_saver
+
+
+## The frame cap for what is on screen.
+static func target_fps(in_game: bool, paused: bool, focused: bool) -> int:
+	if not focused:
+		return UNFOCUSED_FPS
+	if not in_game or paused:
+		return MENU_FPS
+	var cap := int(GraphicsQuality.preset()["max_fps"])
+	return mini(cap, SAVER_FPS) if active() else cap
+
+
+## Simulation steps a second: 30 with the saver on while flying, 60 otherwise.
+static func target_ticks(in_game: bool) -> int:
+	return SAVER_TICKS if in_game and active() else NORMAL_TICKS
+
+
+func _replay_playing() -> bool:
+	var r := get_tree().get_first_node_in_group("replay_director")
+	return r != null and bool(r.get("playing"))
+
+
+func _read_phone() -> void:
+	_phone_t = 0.0
+	if not OS.has_feature("android") or not Engine.has_singleton("AndroidRuntime"):
+		return
+	if _pm == null:
+		var ctx: Variant = Engine.get_singleton("AndroidRuntime").getApplicationContext()
+		if ctx == null:
+			return
+		_pm = ctx.getSystemService("power")
+		if _pm == null:
+			return
+	phone_saver = _pm.isPowerSaveMode() == true
