@@ -31,6 +31,7 @@ var _wisp := {}           # zone id -> thin smoke for a damaged (not yet critica
 var _mist: CPUParticles3D
 var _sooted := {}         # zone id -> true once its fire has blackened the skin
 var _whole := true        # nothing marked since the last repair
+var _warm_cd := 30        # frames to the next DamageMarks.warm()
 ## Where the wreck goes when the tail comes off, how fast it was going, and the ground under it.
 var world_parent: Node
 var velocity: Callable = func() -> Vector3: return Vector3.ZERO
@@ -200,6 +201,11 @@ func _update_tail() -> void:
 
 func _process(_dt: float) -> void:
 	_update_tail()
+	_warm_cd -= 1
+	if marks and _warm_cd <= 0:
+		_warm_cd = 4
+		if marks.in_view_range():
+			marks.warm()        # one mesh every few frames, before rounds start landing
 	if not mirror and forced_smoke < 0 and not _whole and damage.rounds_hit == 0 and not damage.tail_separated:
 		# the damage model was reset (FOB repair finished, new flight)
 		repaired()

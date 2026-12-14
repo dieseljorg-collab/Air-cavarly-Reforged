@@ -19,8 +19,17 @@ const SKIP := ["Gunner", "Pilot", "Troop", "Crew", "Soldier", "Blur", "Flash", "
 var model: Node3D
 var marks: Array[Node3D] = []
 var _meshes: Array[MeshInstance3D] = []
-var _tri := {}                 # Mesh -> TriangleMesh
-var _surf_end := {}            # Mesh -> PackedInt32Array, last face index + 1 of each surface
+## Shared by every aircraft of a type (they share their meshes), so each mesh is read back from the
+## GPU and triangulated once a game, not once per aircraft: on a phone that read-back stalls the frame.
+static var _tri := {}          # Mesh -> TriangleMesh
+static var _surf_end := {}     # Mesh -> PackedInt32Array, last face index + 1 of each surface
+static var _quads := {}        # kind -> QuadMesh 1 m across (marks are scaled, so all share one)
+## Marks are only made on aircraft the camera is within this many metres of: a 9 cm hole on a
+## Mi-8 a few hundred metres off is less than a pixel, and tracing each round against the meshes
+## and adding a node for it is what made close fights with enemy helicopters stutter.
+const MARK_RANGE := 150.0
+## Meshes still to triangulate ahead of the first hit on them (warm()).
+var _cold: Array[MeshInstance3D] = []
 var _rng := RandomNumberGenerator.new()
 
 static var _mats := {}         # kind -> StandardMaterial3D
@@ -32,6 +41,23 @@ func setup(m: Node3D) -> void:
 	_rng.seed = 7
 	_meshes.clear()
 	_collect(model)
+	_cold = _meshes.duplicate()
+
+
+## Whether the camera is near enough for marks to show (no camera, as in tests: yes).
+func in_view_range() -> bool:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return cam == null or cam.global_position.distance_squared_to(model.global_position) < MARK_RANGE * MARK_RANGE
+
+
+## Triangulates one more mesh ahead of time while the aircraft is close to the camera, so the
+## first round to strike that mesh doesn't have to (DamageFx calls it every few frames).
+func warm() -> void:
+	while not _cold.is_empty():
+		var mi: MeshInstance3D = _cold.pop_back()
+		if is_instance_valid(mi) and mi.mesh != null and not _tri.has(mi.mesh):
+			_triangles(mi.mesh)
+			return
 
 
 func _collect(n: Node) -> void:
@@ -53,7 +79,7 @@ static func _skipped(n: String) -> bool:
 ## `cal`: calibre in mm; `heat`: a warhead that burst there. Returns the mark, or null if the
 ## ray found no skin near the point (a hit zone sticks out past the mesh there).
 func add_hit(point: Vector3, dir: Vector3, cal: float, heat := false) -> Node3D:
-	if dir.length_squared() < 1e-6:
+	if dir.length_squared() < 1e-6 or not in_view_range():
 		return null
 	dir = dir.normalized()
 	var hit := surface_hit(point - dir * 2.5, dir, 6.0)
@@ -87,6 +113,8 @@ func add_hit(point: Vector3, dir: Vector3, cal: float, heat := false) -> Node3D:
 
 ## Soot on the skin above a zone that has been burning (model frame centre).
 func add_scorch(above: Vector3, size: float) -> Node3D:
+	if not in_view_range():
+		return null
 	var hit := surface_hit(above + Vector3(0, 3.0, 0), Vector3.DOWN, 5.0)
 	if hit.is_empty():
 		return null
@@ -132,10 +160,18 @@ func _triangles(mesh: Mesh) -> TriangleMesh:
 		_tri[mesh] = mesh.generate_triangle_mesh()
 		var ends := PackedInt32Array()
 		var n := 0
+		var am := mesh as ArrayMesh
 		for s in mesh.get_surface_count():
-			var arr := mesh.surface_get_arrays(s)
-			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-			var count := idx.size() if idx.size() > 0 else (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var count := 0
+			if am:
+				# the lengths alone: no second read-back of the whole surface
+				count = am.surface_get_array_index_len(s)
+				if count <= 0:
+					count = am.surface_get_array_len(s)
+			else:
+				var arr := mesh.surface_get_arrays(s)
+				var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+				count = idx.size() if idx.size() > 0 else (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 			n += count / 3
 			ends.append(n)
 		_surf_end[mesh] = ends
@@ -160,9 +196,11 @@ func _place(hit: Dictionary, kind: String, size: float) -> Node3D:
 	var q := MeshInstance3D.new()
 	q.name = "Mark_" + kind
 	q.set_meta("damage_mark", kind)
-	var qm := QuadMesh.new()
-	qm.size = Vector2(size, size)
-	q.mesh = qm
+	if not _quads.has(kind):
+		var qm := QuadMesh.new()
+		qm.size = Vector2.ONE
+		_quads[kind] = qm
+	q.mesh = _quads[kind]
 	q.material_override = material(kind)
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.add_child(q, true)
@@ -171,7 +209,7 @@ func _place(hit: Dictionary, kind: String, size: float) -> Node3D:
 	var b := Basis.looking_at(-nrm, up).rotated(nrm, _rng.randf() * TAU)
 	var lift := 0.006 if kind == "crack" else 0.004 + 0.002 * (marks.size() % 3)
 	var at: Vector3 = (hit["point"] as Vector3) + nrm * lift
-	q.global_transform = Transform3D((model.global_basis * b).orthonormalized(), model.global_transform * at)
+	q.global_transform = Transform3D((model.global_basis * b).orthonormalized().scaled_local(Vector3(size, size, 1.0)), model.global_transform * at)
 	marks.append(q)
 	while marks.size() > MAX_MARKS:
 		var old: Node3D = marks.pop_front()
