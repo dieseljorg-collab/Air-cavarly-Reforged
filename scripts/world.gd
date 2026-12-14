@@ -19,6 +19,7 @@ func _ready() -> void:
 	# SETTINGS > GRAPHICS: shadows, MSAA, 3D resolution, frame cap (before anything is drawn)
 	GameSettings.ensure_loaded()
 	GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), get_node("Sun") as DirectionalLight3D, env)
+	BatterySaver.game_scene = self       # frame cap / sim rate while flying (SETTINGS > BATTERY SAVER)
 	terrain = Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.prepare()                    # sections are made as they are needed

@@ -111,7 +111,10 @@ func _physics_process(dt: float) -> void:
 		if r.pos.y <= g or r.t > MAX_LIFE:
 			var at: Vector3 = r.pos
 			if r.pos.y <= g:
-				at.y = g
+				# where along the step it met the ground (long steps at the 30 Hz battery-saver rate)
+				var above := prev.y - float(ground_height.call(prev))
+				at = prev.lerp(r.pos, clampf(above / maxf(above - (r.pos.y - g), 0.001), 0.0, 1.0))
+				at.y = ground_height.call(at)
 				if blast.is_valid():
 					blast.call(at, BLAST_RADIUS, BLAST_DAMAGE, prev)
 				exploded.emit(at)

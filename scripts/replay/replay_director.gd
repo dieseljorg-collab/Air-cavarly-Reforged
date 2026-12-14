@@ -111,6 +111,10 @@ func available() -> bool:
 	return why_not() == ""
 
 
+func _enter_tree() -> void:
+	add_to_group("replay_director")    # BatterySaver keeps the game frame rate while one plays
+
+
 # --- recording ---------------------------------------------------------------------------------
 func _physics_process(dt: float) -> void:
 	if playing or get_tree().paused or heli == null:

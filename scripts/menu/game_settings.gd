@@ -33,6 +33,8 @@ static var wingmen := 2
 static var graphics_id := ""
 ## A frames-per-second counter in the corner of the game screen.
 static var show_fps := false
+## SETTINGS > BATTERY SAVER (BatterySaver.ORDER id); AUTO until one is picked.
+static var battery_id := ""
 static var _loaded := false
 
 
@@ -52,6 +54,7 @@ static func load_settings(path: String = "") -> void:
 	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
 	graphics_id = str(cfg.get_value("game", "graphics", ""))
 	show_fps = bool(cfg.get_value("game", "show_fps", false))
+	battery_id = str(cfg.get_value("game", "battery", ""))
 
 
 static func save_settings(path: String = "") -> void:
@@ -68,6 +71,7 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "wingmen", wingmen)
 	cfg.set_value("game", "graphics", graphics_id)
 	cfg.set_value("game", "show_fps", show_fps)
+	cfg.set_value("game", "battery", battery_id)
 	cfg.save(path)
 
 
@@ -143,6 +147,20 @@ static func graphics() -> String:
 static func set_graphics(id: String) -> void:
 	ensure_loaded()
 	graphics_id = id
+	save_settings()
+
+
+## The chosen battery saver mode (BatterySaver.ORDER id): auto, on or off.
+static func battery() -> String:
+	ensure_loaded()
+	if not BatterySaver.ORDER.has(battery_id):
+		return BatterySaver.DEFAULT
+	return battery_id
+
+
+static func set_battery(id: String) -> void:
+	ensure_loaded()
+	battery_id = id
 	save_settings()
 
 

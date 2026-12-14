@@ -247,7 +247,11 @@ func step(dt: float) -> void:
 		var g: float = ground_height.call(np)
 		var hit := np.y <= g
 		if hit:
-			np.y = g
+			# where along the step it met the ground (a step is ~8 m at the 30 Hz battery-saver rate)
+			var above := prev.y - float(ground_height.call(prev))
+			var f := clampf(above / maxf(above - (np.y - g), 0.001), 0.0, 1.0)
+			np = prev.lerp(np, f)
+			np.y = ground_height.call(np)
 		if not hit and hit_test.is_valid() and m.t > 0.3 and hit_test.call(prev, np):
 			hit = true
 		if hit or m.t > max_life:
