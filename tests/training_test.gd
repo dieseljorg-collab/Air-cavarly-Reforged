@@ -46,6 +46,7 @@ func _initialize() -> void:
 func _main() -> void:
 	await process_frame
 	_controls_tests()
+	_assist_tests()
 	_logic_tests()
 	await _hover_lesson()
 	await _gunnery_lesson()
@@ -100,6 +101,49 @@ func _controls_tests() -> void:
 	_check("pedal centre softer (half bar = %.2f), full at the end" % half, half < 0.45 and half > 0.25 and is_equal_approx(c.pedals, 1.0))
 	c.free()
 	c2.free()
+
+
+## ASSIST: AGILE reaches each aircraft's own steeper angles; ASSIST OFF no longer rolls over
+## and spins into the ground after a tilt held a few seconds too long.
+func _assist_tests() -> void:
+	for id in ["ah6", "mi8"]:
+		var fm := HeliFlightModel.new()
+		fm.configure(AircraftDef.by_id(id).flight)
+		fm.turbulence = 0.0
+		fm.reset(Vector3(0, 300, 0))
+		fm.on_ground = false
+		fm.engine_on = true
+		fm.rpm = 1.0
+		fm.agile = true
+		fm.collective = 1.0 / fm.max_thrust_ratio
+		var nose := 0.0
+		for i in 180:
+			fm.cyclic = Vector2(0, 1)
+			fm.step(DT)
+			nose = maxf(nose, -rad_to_deg(asin((-fm.basis.z).y)))
+		var want: float = AircraftDef.by_id(id).flight["agile_pitch"]
+		_check("%s AGILE: nose %.0f deg down (its limit %.0f)" % [id, nose, want], absf(nose - want) < want * 0.15)
+	var lb := HeliFlightModel.new()
+	lb.configure(AircraftDef.by_id("ah6").flight)
+	lb.turbulence = 0.0
+	lb.reset(Vector3(0, 60, 0))
+	lb.on_ground = false
+	lb.engine_on = true
+	lb.rpm = 1.0
+	lb.assist = false
+	var lowest := 60.0
+	var spin := 0.0
+	for i in int(12.0 / DT):
+		var t := i * DT
+		lb.cyclic = Vector2(0.3 if t >= 1.0 and t < 4.0 else 0.0, 0.0)
+		lb.collective = clampf(1.0 / lb.max_thrust_ratio / maxf(lb.basis.y.y, 0.5) - lb.vel.y * 0.05, 0, 1)
+		lb.step(DT)
+		lowest = minf(lowest, lb.pos.y)
+		if t > 9.0:     # (the tail weathervanes it into the airflow on the way out: fine)
+			spin = maxf(spin, absf(rad_to_deg(lb.ang_vel.y)))
+	var bank := rad_to_deg(-asin(lb.basis.x.y))
+	_check("ASSIST OFF: 3 s of tilt, then it rights itself (lowest %.0f m, bank %.0f, still yawing %.0f deg/s after 9 s)" % [lowest, bank, spin],
+		lowest > 15.0 and absf(bank) < 10.0 and not lb.crashed and spin < 10.0)
 
 
 func _logic_tests() -> void:
