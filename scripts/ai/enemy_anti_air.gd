@@ -43,7 +43,18 @@ const ROLE_FIRE := {
 		"rest": Vector2(1.5, 3.0), "range": 1.8, "range_error": 0.1, "tracer": 3},
 	"rpg": {"round": "pg7v", "burst": Vector2i(1, 1), "spread": 1.2, "damage": 150.0, "rest": Vector2(9.0, 14.0),
 		"range": 0.75, "rocket": true, "tracer": 1},
+	# HeliHunters: marksmen with a scoped SVD picking off the pilot from far out, and RPG teams
+	# whose loader has the next rocket ready (rest is for gunner + loader; alone it takes longer)
+	"hunter_sniper": {"round": "762x54r", "burst": Vector2i(1, 1), "spread": 0.22, "damage": 45.0, "rest": Vector2(3.0, 5.0),
+		"range": 2.1, "range_error": 0.05},
+	"hunter_rpg": {"round": "pg7v", "burst": Vector2i(1, 1), "spread": 1.0, "damage": 150.0, "rest": Vector2(5.0, 7.0),
+		"range": 0.8, "rocket": true, "tracer": 1},
 }
+
+## A hunter's aim spread and range error, times this: moving fast (settle 0) .. hovering (settle 1).
+const SETTLE_AIM := Vector2(1.8, 0.45)
+## Without his loader an RPG hunter rests this much longer between rockets.
+const NO_LOADER_REST := 1.7
 
 ## How fast a shoulder-fired burst opens up (times 1 - the side's recoil trait, per round).
 const SPRAY_CLIMB := 1.2
@@ -60,7 +71,10 @@ func _init(seed_value: int = 99) -> void:
 ## aircraft's centre in world space, `vel` its velocity. Returns the rounds fired this step as
 ## {shooter, from (muzzle), dir (unit), vel (launch velocity), round, damage, rocket, tracer}:
 ## hand them to EnemyRounds.fire to fly them.
-func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airborne: bool, obstacles: Array[AABB]) -> Array:
+## `crew_point`: the pilot's seat in world space (snipers among the HeliHunters aim there; INF =
+## the centre). `settle`: HeliHunters.settle() for this aircraft (how long it has hung about).
+func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airborne: bool, obstacles: Array[AABB],
+		crew_point := Vector3.INF, settle := 0.0) -> Array:
 	var shots := []
 	var max_range := range_airborne if airborne else range_landed
 	for b: SoldierBrain in shooters:
@@ -71,11 +85,18 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 		var st: Dictionary = _state.get(b.id, {"cd": _rng.randf_range(0.0, rest.y), "left": 0, "n": 0})
 		_state[b.id] = st
 		st["cd"] = float(st["cd"]) - dt
-		var rf: Dictionary = ROLE_FIRE.get(String(b.vehicle.stat("aa_fire")), ROLE_FIRE["dshk"]) if mounted else ROLE_FIRE.get(b.role, {})
+		var hunter := not mounted and b.heli_hunter != "" and b.role in ["sniper", "rpg"]
+		var rf: Dictionary = ROLE_FIRE.get(String(b.vehicle.stat("aa_fire")), ROLE_FIRE["dshk"]) if mounted \
+			else ROLE_FIRE["hunter_" + b.role] if hunter else ROLE_FIRE.get(b.role, {})
+		var target_point := crew_point if hunter and b.role == "sniper" and crew_point != Vector3.INF else aim_point
+		# hunters: the longer the aircraft hangs about, the better they have its range and lead
+		var settled := lerpf(SETTLE_AIM.x, SETTLE_AIM.y, clampf(settle, 0.0, 1.0)) if hunter else 1.0
 		# a mounted gunner stands in the truck bed behind the gun
 		var eye := b.pos + Vector3(0, 1.3 if mounted else CombatMath.EYE_STANDING, 0)
-		var dist := eye.distance_to(aim_point)
-		if dist > max_range * float(rf.get("range", 1.0)):
+		var dist := eye.distance_to(target_point)
+		# hunters watch the landing zones: an aircraft on the ground is as much a target as one in the air
+		var reach := range_airborne if hunter else max_range
+		if dist > reach * float(rf.get("range", 1.0)):
 			st["left"] = 0
 			continue
 		if b.target != null and b.target.alive() and (mounted or b.target.pos.distance_to(b.pos) < ground_fight_range):
@@ -88,28 +109,30 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 			st["cd"] = 0.3
 			continue
 		if int(st["left"]) <= 0:
-			if not CombatMath.has_los(eye, aim_point, obstacles):
+			if not CombatMath.has_los(eye, target_point, obstacles):
 				st["cd"] = 0.5
 				continue
 			var bu: Vector2i = rf.get("burst", burst)
 			st["left"] = _rng.randi_range(bu.x, bu.y)
 			# each burst starts from a fresh guess of the range (so of the holdover)
-			st["range_guess"] = 1.0 + _rng.randfn(0.0, float(rf.get("range_error", range_error)) / maxf(_skill(b, mounted), 0.3))
+			st["range_guess"] = 1.0 + _rng.randfn(0.0, float(rf.get("range_error", range_error)) * settled / maxf(_skill(b, mounted), 0.3))
 			st["i"] = 0
 		st["left"] = int(st["left"]) - 1
 		st["n"] = int(st.get("n", 0)) + 1
 		var re: Vector2 = rf.get("rest", rest)
 		st["cd"] = float(rf.get("gap", burst_gap)) if int(st["left"]) > 0 else _rng.randf_range(re.x, re.y) * (1.0 + b.suppression)
+		if hunter and b.role == "rpg" and (b.buddy == null or not b.buddy.alive()):
+			st["cd"] = float(st["cd"]) * NO_LOADER_REST
 		var rid: String = rf.get("round", ROUND)
 		var v0 := Ballistics.velocity(rid)
 		# where it will be when the round gets there (most under-lead), and the holdover for the
 		# drop on the way, from the range they think it is at
 		var tf := Ballistics.flight_time(rid, dist)
-		var lead := _rng.randf_range(0.3, 1.0)
-		var aim := aim_point + vel * tf * lead
+		var lead := _rng.randf_range(0.3, 1.0) if not hunter else _rng.randf_range(lerpf(0.5, 0.9, settle), 1.0)
+		var aim := target_point + vel * tf * lead
 		var guess := maxf(float(st.get("range_guess", 1.0)), 0.2)
 		var held := Ballistics.aim_dir(eye, eye + (aim - eye) * guess, rid, Vector3.ZERO, 1)
-		var sigma := deg_to_rad(float(rf.get("spread", spread_deg)) * (1.0 + 2.5 * b.suppression) / maxf(_skill(b, mounted), 0.3))
+		var sigma := deg_to_rad(float(rf.get("spread", spread_deg)) * settled * (1.0 + 2.5 * b.suppression) / maxf(_skill(b, mounted), 0.3))
 		# held on full auto from the shoulder, the muzzle climbs off the aircraft round by round
 		if not mounted and b.role != "machine_gunner":
 			sigma *= 1.0 + SPRAY_CLIMB * float(st.get("i", 0)) * (1.0 - float(b.team_trait("recoil")))
@@ -118,13 +141,13 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 		var every := int(rf.get("tracer", 2 if b.id % 2 == 0 else 0))
 		shots.append({"shooter": b, "from": eye, "dir": dir, "vel": dir * v0, "round": rid,
 			"damage": float(rf.get("damage", round_damage)), "rocket": rf.get("rocket", false),
-			"tracer": every > 0 and int(st["n"]) % every == 0})
+			"tracer": every > 0 and int(st["n"]) % every == 0, "hunter": hunter})
 	return shots
 
 
 ## The shooter's marksmanship with this weapon (a mounted gun: just their own).
 func _skill(b: SoldierBrain, mounted: bool) -> float:
-	if mounted:
+	if mounted or b.heli_hunter != "":
 		return b.skill
 	var rs: Dictionary = b.team_trait("role_skill")
 	return b.skill * float(rs.get(b.role, 1.0))

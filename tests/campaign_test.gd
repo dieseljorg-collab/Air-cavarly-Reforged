@@ -151,6 +151,7 @@ func _world_tests() -> void:
 	CampaignDirector.state = st
 	GameSettings.ensure_loaded()
 	GameSettings.wingmen = 0          # the campaign's own rules, without AI wingmen joining in
+	Battlefield.hunters_default = false   # nor snipers and RPG teams (heli_hunters_test covers them)
 	var world := await _load_world()
 	_freeze(world)
 	var battle: Battlefield = world.get_node("Battlefield")

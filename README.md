@@ -186,6 +186,7 @@ godot --headless --path . --script res://tests/net_proto_test.gd
 godot --headless --path . --script res://tests/replay_test.gd
 godot --headless --path . --script res://tests/fuel_test.gd
 godot --headless --path . --script res://tests/night_test.gd
+godot --headless --path . --script res://tests/heli_hunters_test.gd
 tools/coop_test.sh        # two games (host + client) over the network on this machine
 ```
 
@@ -400,6 +401,26 @@ flashes red on each hit. Critical and burning zones trail smoke. RESET repairs a
 - `scripts/ai/enemy_anti_air.gd`: who shoots at the aircraft, when, and with what aim (plain logic).
   `scripts/ai/air_defense.gd` puts those rounds into the scene.
 - `scripts/damage/damage_hud.gd`, `scripts/damage/damage_fx.gd`: the caution panel and diagram, the smoke and sparks.
+
+### Snipers and RPG teams: keep moving
+
+Every insurgent position also has a **sniper** and an **RPG team** (gunner + loader) whose job is to bring
+helicopters down. They are not its defenders (taking the flag doesn't need them dead); when the position
+falls they slip out to the high ground 300-450 m away and keep watching the sky.
+
+- The sniper sits on the highest flat roof of a village (on the edge facing the base) or on a ridge 120-380 m
+  from an outpost, and stays there. He aims at **the pilot's seat**, from up to ~800 m, with an SVD.
+- The RPG team waits at the village edge or on a ridge. When a helicopter hovers or lands within 900 m they
+  **run to get 150-230 m from it** and fire. With the loader alive the next rocket comes about 40 % sooner.
+- Every aircraft "settles" while it flies slower than 12 m/s (full after 10 s; drains twice as fast at speed).
+  The hunters' aim tightens with it: hovering, about 3 in 4 sniper rounds pass within 1 m of the pilot;
+  moving, fewer than 1 in 10. Fast aircraft also leave the RPG teams behind.
+- The crew call it out with a bearing and range: `SNIPER E, 320 m - keep moving!`, `RPG launch ...`,
+  `RPG team moving on us from ...` (at most once per 45 s each).
+- `scripts/ai/heli_hunters.gd` (plain logic: settle, RPG team hunting, ridge finder), spawned by
+  `Battlefield._spawn_heli_hunters` (a site may set `"hunters": {"snipers": n, "rpg_teams": n}`), fired through
+  `EnemyAntiAir` (`hunter_sniper` / `hunter_rpg` in ROLE_FIRE). `Battlefield.hunters_default = false` turns them
+  off for tests. Screenshots: `tools/hunter_screenshots.gd`.
 
 ## Sound
 

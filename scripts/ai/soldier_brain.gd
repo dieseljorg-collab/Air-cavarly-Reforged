@@ -132,6 +132,13 @@ var guard_facing := 0.0
 var holds_post := false
 ## Campaign: one of the coalition garrison of a captured position (never picked up).
 var garrison := false
+## Insurgent marksman or RPG team that goes for aircraft (HeliHunters): "sniper", "rpg" or "".
+## Better shots than the rest (their own skill, not the role's insurgent penalty).
+var heli_hunter := ""
+## Up on a roof or a ridge firing position: stays there (no running for cover, no moving up).
+var perch := false
+## The RPG gunner's loader (and the other way round): with him alive the launcher is reloaded faster.
+var buddy: SoldierBrain = null
 
 # dismounting: the path out of the helicopter, refreshed by the battlefield (world space)
 var exit_path: Array[Vector3] = []
@@ -199,6 +206,8 @@ func _trait_range(key: String) -> float:
 
 ## Accuracy of an aimed shot: own marksmanship x the role's x how well this side trains the role.
 func aim_skill() -> float:
+	if heli_hunter != "":
+		return skill * float(stat("skill"))
 	var rs: Dictionary = team_trait("role_skill")
 	return skill * float(stat("skill")) * float(rs.get(role, 1.0))
 
@@ -581,6 +590,10 @@ func _decide(world) -> void:
 				return
 	match state:
 		State.REGROUP, State.ADVANCE, State.GUARD:
+			if threat != null and perch:
+				_set_state(State.ENGAGE)     # up on the roof or the ridge: fight from here
+				has_cover = false
+				return
 			if threat != null:
 				_take_cover_from(threat, world, 30.0, false)
 				return
@@ -621,7 +634,7 @@ func _decide(world) -> void:
 			if target == null:
 				_no_target_time += 0.3
 				# we know where they are but cannot see them from here: move up
-				if _no_target_time > 4.0 and _bound_cd <= 0.0 and world.movers_of(self) < maxi(1, world.team_size_of(self) / 2):
+				if not perch and _no_target_time > 4.0 and _bound_cd <= 0.0 and world.movers_of(self) < maxi(1, world.team_size_of(self) / 2):
 					_take_cover_from(threat, world, 35.0, true)
 			else:
 				_no_target_time = 0.0
@@ -925,6 +938,20 @@ func _dismount(dt: float, world) -> void:
 		facing = atan2(-to.x, -to.z)
 		moving = true
 	crouched = exit_path.size() > 1      # duck through the door, stand up outside
+
+
+## Off to `p` (an order from outside the brain, like an RPG team going after a helicopter).
+func move_to(p: Vector3, sprint := true) -> void:
+	perch = false
+	guard_post = p
+	if state == State.ENGAGE or state == State.TAKE_COVER:
+		_set_state(State.GUARD)
+	_go(p, SPRINT if sprint else WALK)
+
+
+## On the way somewhere (has a place to walk to).
+func walking() -> bool:
+	return _has_goal
 
 
 func _go(p: Vector3, speed: float) -> void:
