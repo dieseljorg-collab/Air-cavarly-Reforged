@@ -9,6 +9,10 @@ extends RefCounted
 ##   enemies_left(site) -> int, flag_progress(site) -> float (0..1, 1 = the coalition flag is up),
 ##   enemies_killed() -> int, treated(group) -> int,
 ##   aircraft_damage() -> float (0 = untouched, 1 = destroyed)
+## The training objectives (TrainingDefs) also ask, only while one of them is active:
+##   heli_engine_ready() -> bool, heli_agl() -> float (m above the ground),
+##   heli_velocity() -> Vector3 (m/s, world), heli_heading() -> float (degrees, 0 = north),
+##   auto_hover_on() -> bool, range_down() -> int (gunnery targets knocked down)
 
 enum Result { RUNNING, SUCCESS, FAILED }
 const STATE_NAMES := ["pending", "active", "done", "failed"]
@@ -21,6 +25,12 @@ var result := Result.RUNNING
 var fail_reason := ""
 var time := 0.0
 var _events: Array[String] = []  # radio messages for the HUD
+## Training: the fastest sink in the last few metres before the wheels touched (m/s), and
+## whether the aircraft was off the ground (a landing needs a lift-off first).
+var touchdown_sink := 0.0
+var _was_airborne := false
+var _sink_low := 0.0
+var _last_heading := INF
 
 
 func _init(mission: Dictionary) -> void:
@@ -42,6 +52,8 @@ func update(dt: float, world) -> void:
 	if world.heli_lost():
 		_fail("The aircraft was lost.")
 		return
+	if def.get("training", false):
+		_track_touchdown(world)
 	for o in objectives:
 		if o["state"] == ObjState.ACTIVE or (o.get("optional", false) and o["state"] == ObjState.PENDING):
 			_check(o, dt, world)
@@ -151,6 +163,68 @@ func _check(o: Dictionary, dt: float, world) -> void:
 		"rtb":
 			done = _on_pad(world)
 			o["note"] = "land on the pad"
+		"engine":
+			done = world.heli_engine_ready()
+			o["note"] = "" if done else "rotor coming up to speed..."
+		"climb":
+			var agl: float = world.heli_agl()
+			o["progress"] = clampf(agl / float(o["alt"]), 0.0, 1.0)
+			o["note"] = "%d m" % int(agl)
+			done = agl >= float(o["alt"]) and not world.heli_landed()
+		"hover":
+			var why := _hover_fault(o, world)
+			if why == "":
+				o["held"] = float(o["held"]) + dt
+				o["note"] = "steady... %d / %d s" % [int(o["held"]), int(o["hold"])]
+			else:
+				o["held"] = maxf(0.0, float(o["held"]) - dt * 2.0)
+				o["note"] = why
+			o["progress"] = clampf(float(o["held"]) / float(o["hold"]), 0.0, 1.0)
+			done = o["held"] >= float(o["hold"])
+		"turn":
+			var hd: float = world.heli_heading()
+			var ok := _hover_fault({"min": 1.0, "max": o.get("max", 12.0), "speed": o.get("speed", 3.0)}, world)
+			if ok == "" and _last_heading != INF:
+				o["held"] = float(o["held"]) + absf(wrapf(hd - _last_heading, -180.0, 180.0))
+			_last_heading = hd
+			o["note"] = ok if ok != "" else "%d / %d\u00b0" % [int(o["held"]), int(o["degrees"])]
+			o["progress"] = clampf(float(o["held"]) / float(o["degrees"]), 0.0, 1.0)
+			done = o["held"] >= float(o["degrees"])
+		"speed":
+			var v: Vector3 = world.heli_velocity()
+			var kt := Vector2(v.x, v.z).length() * 1.943844
+			if kt >= float(o["kt"]) and not world.heli_landed():
+				o["held"] = float(o["held"]) + dt
+			else:
+				o["held"] = 0.0
+			o["note"] = "%d kt" % int(kt)
+			o["progress"] = clampf(maxf(kt / float(o["kt"]) * 0.5, float(o["held"]) / float(o["hold"])), 0.0, 1.0)
+			done = o["held"] >= float(o["hold"])
+		"fly_to":
+			var p2: Vector3 = world.heli_position()
+			done = Vector2(p2.x, p2.z).distance_to(o["at"]) <= float(o["radius"])
+		"land":
+			var p3: Vector3 = world.heli_position()
+			var inside := Vector2(p3.x, p3.z).distance_to(o["at"]) <= float(o["radius"])
+			if world.heli_landed() and not o.get("_seen_air", false):
+				o["note"] = "lift off first" if not inside else "lift off, then land again"
+			elif world.heli_landed() and inside:
+				if touchdown_sink <= float(o["sink"]):
+					done = true
+				elif not o.get("optional", false):
+					o["note"] = "hard landing (%.1f m/s): lift off and try again" % touchdown_sink
+				o["_seen_air"] = false
+			elif world.heli_landed():
+				o["note"] = "outside the landing zone: lift off and try again"
+				o["_seen_air"] = false
+			else:
+				o["_seen_air"] = true
+				o["note"] = "sinking %.1f m/s" % maxf(0.0, -world.heli_velocity().y) if world.heli_agl() < 15.0 else ""
+		"range":
+			var down: int = world.range_down()
+			o["progress"] = clampf(float(down) / float(o["count"]), 0.0, 1.0)
+			o["note"] = "%d / %d down" % [down, int(o["count"])]
+			done = down >= int(o["count"])
 	if done:
 		o["state"] = ObjState.DONE
 		o["progress"] = 1.0
@@ -160,6 +234,44 @@ func _check(o: Dictionary, dt: float, world) -> void:
 		o["state"] = ObjState.FAILED
 		if not optional:
 			_fail(lost)
+
+
+## Why the aircraft isn't in a good hover for `o` right now ("" = it is).
+func _hover_fault(o: Dictionary, world) -> String:
+	if world.auto_hover_on():
+		return "turn AUTO HOVER off: fly it yourself"
+	if world.heli_landed():
+		return "lift off"
+	var agl: float = world.heli_agl()
+	var v: Vector3 = world.heli_velocity()
+	if agl < float(o.get("min", 1.0)):
+		return "a little higher"
+	if agl > float(o.get("max", 10.0)):
+		return "too high: come down to %d m" % int(o.get("max", 10.0))
+	if Vector2(v.x, v.z).length() > float(o.get("speed", 2.0)):
+		return "drifting: tilt against it, gently"
+	if o.has("at") and o.has("radius"):
+		var p: Vector3 = world.heli_position()
+		if Vector2(p.x, p.z).distance_to(o["at"]) > float(o["radius"]):
+			return "move back over the pad"
+	return ""
+
+
+## How hard the last touchdown was: the fastest sink while within 3 m of the ground (reset each
+## time the aircraft climbs away).
+func _track_touchdown(world) -> void:
+	var landed: bool = world.heli_landed()
+	var agl: float = world.heli_agl()
+	if landed:
+		if _was_airborne:
+			touchdown_sink = _sink_low
+		_was_airborne = false
+		return
+	if agl > 3.0:
+		_sink_low = 0.0
+	elif agl > 0.05 or not _was_airborne:
+		_sink_low = maxf(_sink_low, -world.heli_velocity().y)
+	_was_airborne = _was_airborne or agl > 0.3
 
 
 func _on_pad(world) -> bool:

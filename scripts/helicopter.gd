@@ -246,6 +246,10 @@ func change_aircraft(new_def: AircraftDef) -> void:
 func attach_controls(c: TouchControls) -> void:
 	controls = c
 	controls.action.connect(_on_action)
+	# the ASSIST mode picked last time (ON / AGILE / OFF), saved with the tilt settings
+	fm.assist = controls.assist_mode != "off"
+	fm.agile = controls.assist_mode == "agile"
+	_assist_before_hover = fm.assist
 	_configure_controls()
 
 
@@ -405,8 +409,19 @@ func _on_action(id: String) -> void:
 		"assist":
 			if hover.engaged:
 				_hover_off("")
-			fm.assist = not fm.assist
-			controls.show_message("AUTO-LEVEL " + ("ON" if fm.assist else "OFF"), 1.5)
+			# ON (steady, gentle angles) -> AGILE (steeper angles, quicker) -> OFF (rate mode) -> ON
+			if fm.assist and not fm.agile:
+				fm.agile = true
+				controls.show_message("ASSIST AGILE: steeper nose-down and bank, still levels itself", 2.5)
+			elif fm.assist:
+				fm.assist = false
+				fm.agile = false
+				controls.show_message("ASSIST OFF: the stick sets the turn rate; it drifts back level slowly", 2.5)
+			else:
+				fm.assist = true
+				controls.show_message("ASSIST ON: steady, levels itself when you centre", 2.0)
+			controls.assist_mode = "off" if not fm.assist else ("agile" if fm.agile else "on")
+			controls.save_settings()
 		"reset":
 			_reset()
 		"tilt":
@@ -958,6 +973,7 @@ func _update_hud() -> void:
 		"hover": hover.engaged,
 	}, true)
 	controls.labels["gear"] = "GEAR: UP" if gear_target > 0.5 else "GEAR: DOWN"
+	controls.labels["assist"] = "ASSIST: " + ("OFF" if not fm.assist else ("AGILE" if fm.agile else "ON"))
 	var crew_free := guns != null and guns.crew != null and guns.crew.weapons_free
 	controls.labels["crew"] = "GUNNERS: FREE" if crew_free else "GUNNERS: HOLD"
 	controls.lit["crew"] = crew_free
