@@ -49,6 +49,19 @@ var engine_on := false
 var assist := true                   # attitude mode with auto-level (off = rate mode)
 var max_assist_pitch := 25.0         # degrees of nose-down at full forward stick in assist
 var max_assist_bank := 40.0
+## ASSIST: AGILE - still attitude mode with auto-level and heading hold, but the stick reaches
+## much steeper angles (nose well down for a gun run, steep banks) and the aircraft gets there
+## quicker. max_assist_pitch still sets the drag (top speed), so cruise is unchanged.
+## The AGILE angles are each aircraft's own (AircraftDef: agile_pitch / agile_bank), roughly what
+## crews fly it at in hard manoeuvring: the Mi-8 is held to about 45 deg of bank, a Little Bird
+## goes past 70; 0 = work them out from the assist angles.
+var agile := false
+var agile_pitch := 0.0
+var agile_bank := 0.0
+## ASSIST OFF (rate mode) stability augmentation: with the stick centred the aircraft rolls and
+## pitches gently back toward level (rad/s per rad off level), so a tilt held a moment too long
+## doesn't keep rolling it over, and the heading is held in the hover like in assist.
+const RATE_SAS := 0.3
 
 # State.
 var pos := Vector3.ZERO
@@ -307,18 +320,21 @@ func step(dt: float) -> void:
 	var target: Vector3
 	if assist:
 		# attitude mode: the stick sets a pitch and bank angle, and letting go levels the aircraft
-		var want_pitch := -cyclic.y * deg_to_rad(max_assist_pitch)
-		var want_bank := cyclic.x * deg_to_rad(max_assist_bank)
+		var want_pitch := -cyclic.y * deg_to_rad(assist_pitch_limit())
+		var want_bank := cyclic.x * deg_to_rad(assist_bank_limit())
 		# how hard the attitude is chased: a slow airframe (low response) chased as hard as a quick
 		# one overshot the angle asked for by 15-20 % and rocked back past level on release, which
 		# felt wobbly rather than heavy; scaling the gain keeps them all equally well damped
-		var att_gain := minf(2.2, 0.65 * response)
+		var att_gain := minf(2.2, 0.65 * response) * (1.15 if agile else 1.0)
 		target = Vector3((want_pitch - pitch) * att_gain, -pedals * yaw_rate, -(want_bank - bank) * att_gain)
 		target.x = clampf(target.x, -pitch_rate, pitch_rate)
 		target.z = clampf(target.z, -roll_rate, roll_rate)
 	else:
 		# rate mode: the stick sets how fast the aircraft pitches and rolls, like the real thing
 		target = Vector3(-cyclic.y * pitch_rate, -pedals * yaw_rate, -cyclic.x * roll_rate)
+		# a light hand on it (SAS): drifts back toward level, faster the further it is off
+		target.x -= pitch * RATE_SAS
+		target.z += bank * RATE_SAS
 	target.x *= control_authority
 	target.z *= control_authority
 	if pedals_jammed:
@@ -354,14 +370,20 @@ func step(dt: float) -> void:
 	# assist: hold the heading while the pedals are centred and the aircraft is slow. The heading
 	# is caught once the yaw from the pedals has died away, not the moment they are let go:
 	# catching it mid-turn dragged the nose back past where it stopped (a heavy one 15-20 deg)
-	if assist and absf(pedals) < 0.05 and fwd_speed < 12.0 and not on_ground and not tail_rotor_lost \
-			and not tail_rotor_struck and not pedals_jammed:
+	# (ASSIST OFF too: the yaw damper keeps a small turn or a collective change from winding up
+	# into a spin in the hover)
+	if absf(pedals) < 0.05 and fwd_speed < 12.0 and not on_ground and not tail_rotor_lost and not tail_rotor_struck \
+			and not pedals_jammed:
 		var hdg := atan2(basis.z.x, basis.z.z)
 		if _heading_hold == INF and absf(ang_vel.y) < 0.12:
 			_heading_hold = hdg
+		# ASSIST OFF: only a yaw damper - the torque still swings the nose a few degrees before it
+		# catches it, and the pedals are yours
+		var hold_gain := 4.0 if assist else 1.0
 		if _heading_hold != INF:
-			target.y += clampf(wrapf(_heading_hold - hdg, -PI, PI) * 4.0, -yaw_rate, yaw_rate) * authority * yaw_authority
-		target.y -= _torque_yaw * authority * 0.8
+			target.y += clampf(wrapf(_heading_hold - hdg, -PI, PI) * hold_gain, -yaw_rate, yaw_rate) * authority * yaw_authority
+		if assist:
+			target.y -= _torque_yaw * authority * 0.8
 	else:
 		_heading_hold = INF
 	# gusts rock a light airframe more than a heavy one
@@ -930,14 +952,14 @@ func stabilator_deg() -> float:
 ## Everything an aircraft's flight dict can set (configure), rotor and contact geometry included.
 const CONFIG_KEYS := ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
 		"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia",
-		"top_speed_kt", "max_assist_pitch", "max_assist_bank", "max_ang_accel", "flapback",
+		"top_speed_kt", "max_assist_pitch", "max_assist_bank", "agile_pitch", "agile_bank", "max_ang_accel", "flapback",
 		"gust_response", "autorotation_lift", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "CONTACTS", "GEAR_COUNT"]
 
 
 func configure(d: Dictionary) -> void:
 	for k in ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
 			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia",
-			"top_speed_kt", "max_assist_pitch", "max_assist_bank", "max_ang_accel", "flapback",
+			"top_speed_kt", "max_assist_pitch", "max_assist_bank", "agile_pitch", "agile_bank", "max_ang_accel", "flapback",
 			"gust_response", "autorotation_lift"]:
 		if d.has(k):
 			set(k, d[k])
@@ -948,6 +970,20 @@ func configure(d: Dictionary) -> void:
 	if d.has("contacts") and not (d["contacts"] as Array).is_empty():
 		CONTACTS = d["contacts"]
 		GEAR_COUNT = d.get("gear_count", 3)
+
+
+## Pitch (degrees, nose down) full forward stick asks for in assist: steeper in AGILE.
+func assist_pitch_limit() -> float:
+	if not agile:
+		return max_assist_pitch
+	return agile_pitch if agile_pitch > 0.0 else minf(max_assist_pitch * 1.5, 40.0)
+
+
+## Bank (degrees) full sideways stick asks for in assist: steeper in AGILE.
+func assist_bank_limit() -> float:
+	if not agile:
+		return max_assist_bank
+	return agile_bank if agile_bank > 0.0 else minf(max_assist_bank + 15.0, 60.0)
 
 
 ## Forward drag coefficient that makes full forward stick in assist settle at top_speed_kt:

@@ -58,6 +58,8 @@ static func choose() -> Dictionary:
 	var s := NetSession.session()
 	var coop := forced_id != "" and s != null and s.active
 	var id := forced_id if coop else GameSettings.weather()
+	if not coop and MissionDirector.mission_weather() != "":
+		id = MissionDirector.mission_weather()    # training lessons: always clear
 	var seed := forced_seed if coop else randi() % 1000000
 	last_id = id
 	last_seed = seed

@@ -1,7 +1,7 @@
 class_name TitleScreen
 extends MenuCanvas
 ## The game's first screen, over the TitleBackdrop: the logo and TAP TO START, then the main
-## menu (missions, free flight, tilt setup, settings, credits). Android's back button steps
+## menu (missions, training, free flight, tilt setup, settings, credits). Android's back button steps
 ## back one screen; on the title it closes the app.
 
 const SCENE := "res://scenes/title.tscn"
@@ -12,6 +12,7 @@ const LOGO_PATH := "res://assets/ui/logo.png"
 const MAIN_ITEMS := [
 	["campaign", "CAMPAIGN", true],
 	["missions", "MISSIONS", false],
+	["training", "TRAINING", false],
 	["free", "FREE FLIGHT", false],
 	["coop", "CO-OP", false],
 	["aircraft", "HELICOPTER", false],
@@ -265,7 +266,8 @@ func _on_pressed(id: String) -> void:
 	match id:
 		"start":
 			screen = "main"
-		"missions":
+		"missions", "training":
+			MissionMenu.training = id == "training"
 			get_tree().change_scene_to_file(MISSIONS_SCENE)
 		"campaign":
 			CampaignDirector.state = CampaignDirector.load_or_new()

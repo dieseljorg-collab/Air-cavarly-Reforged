@@ -158,8 +158,8 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	var a_fwd := accel.dot(fwd)
 	var a_right := accel.dot(right)
 	# in attitude mode full stick is max_assist_pitch / bank; tilting by angle a gives g*tan(a)
-	var pitch_cmd := atan(a_fwd / HeliFlightModel.G) / deg_to_rad(fm.max_assist_pitch)
-	var bank_cmd := atan(a_right / HeliFlightModel.G) / deg_to_rad(fm.max_assist_bank)
+	var pitch_cmd := atan(a_fwd / HeliFlightModel.G) / deg_to_rad(fm.assist_pitch_limit())
+	var bank_cmd := atan(a_right / HeliFlightModel.G) / deg_to_rad(fm.assist_bank_limit())
 	fm.cyclic = Vector2(clampf(bank_cmd, -0.5, 0.5), clampf(pitch_cmd, -0.5, 0.5))
 
 
