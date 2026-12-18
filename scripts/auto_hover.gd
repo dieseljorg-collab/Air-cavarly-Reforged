@@ -44,6 +44,17 @@ func engage_problem(fm: HeliFlightModel) -> String:
 		return "slow below %d kt first" % int(MAX_ENGAGE_SPEED * HeliFlightModel.KT)
 	if fm.tail_rotor_lost or fm.tail_rotor_struck:
 		return "no tail rotor"
+	return _failure(fm)
+
+
+## A system failure the hover hold can't fly with, or "".
+static func _failure(fm: HeliFlightModel) -> String:
+	if fm.power_available <= 0.0:
+		return "no engine power"
+	if fm.control_lag < 1.0:
+		return "no hydraulics"
+	if fm.pedals_jammed:
+		return "tail rotor control jammed"
 	return ""
 
 
@@ -73,6 +84,8 @@ func engage_for_sight(fm: HeliFlightModel) -> String:
 		return "lift off first"
 	if fm.tail_rotor_lost or fm.tail_rotor_struck:
 		return "no tail rotor"
+	if _failure(fm) != "":
+		return _failure(fm)
 	var flat := Vector3(fm.vel.x, 0.0, fm.vel.z)
 	if flat.length() > SIGHT_MAX_SPEED:
 		return "too fast"
@@ -108,7 +121,8 @@ func pilot_override(cyclic: Vector2, pedals: float, collective: float) -> bool:
 func step(fm: HeliFlightModel, dt: float) -> void:
 	if not engaged:
 		return
-	if fm.crashed or fm.on_ground or not fm.engine_on or fm.rpm < 0.8 or fm.tail_rotor_lost or fm.tail_rotor_struck or fm.tumbling:
+	if fm.crashed or fm.on_ground or not fm.engine_on or fm.rpm < 0.8 or fm.tail_rotor_lost or fm.tail_rotor_struck \
+			or fm.tumbling or _failure(fm) != "":
 		engaged = false
 		return
 	fm.assist = true

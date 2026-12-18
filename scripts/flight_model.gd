@@ -29,6 +29,11 @@ var torque_kick := 0.6               # rad/s of yaw per unit of collective above
 ## French rotors turn clockwise, so their nose swings left (right pedal).
 var rotor_clockwise := false
 var vrs_loss := 0.35                 # thrust lost at the heart of the vortex ring state
+## Autorotation: lift a freewheeling rotor makes from air coming up through the disc, as a
+## fraction of the weight per m/s of up-flow (with forward speed; 60 % of it straight down).
+## With the lever down a UH-60 settles at about 1,500 ft/min at 70 kt; the flare turns forward
+## speed into up-flow, which slows the descent and spins the rotor up for the cushion.
+var autorotation_lift := 0.06
 var turbulence := 1.0                # 0 = still air
 var gust_response := 1.0             # how much this airframe is thrown about by gusts (light = more)
 ## Top speed in level flight at full forward stick (assist), knots. The forward drag is set from
@@ -94,6 +99,15 @@ var tail_off_pitch := 0.45           # rad/s of nose-down the lost tail weight a
 var torque_yaw_rate := 2.2           # rad/s of yaw at full power with the tail rotor gone
 var control_authority := 1.0         # pitch and roll response (wounded pilot, hydraulics)
 var control_noise := 0.0             # uncommanded shaking of the attitude, 0..1
+## Hydraulics lost (boost off): how quickly the attitude follows the stick, as a share of the
+## normal response (heavy controls lag), and the attitude hold of assist goes with it.
+var control_lag := 1.0
+## Tail rotor pitch control jammed (cable or servo shot through): the pedals do nothing and the
+## blades stay at the pitch they had, so the yaw now changes with the power: less collective
+## swings the nose one way, more the other. Forward speed and the fin straighten it.
+var pedals_jammed := false
+## The pedal position the tail rotor blades are stuck at (read by the flight model while jammed).
+var jammed_pedals := 0.0
 var _noise_t := 0.0
 var _thrust_frac := 0.0              # lagged collective actually acting on the rotor
 var _last_collective := 0.0
@@ -192,6 +206,9 @@ func clear_damage() -> void:
 	tail_off = false
 	control_authority = 1.0
 	control_noise = 0.0
+	control_lag = 1.0
+	pedals_jammed = false
+	jammed_pedals = 0.0
 
 
 ## What happened on contact since the last call (see `impacts`).
@@ -233,7 +250,8 @@ func step(dt: float) -> void:
 		# disc in a descent keeps it turning (autorotation: lever down, let it sink, flare)
 		rpm -= dt * (1.0 / spool_down_time + collective * 0.12)
 		if not on_ground:
-			rpm += dt * maxf(-vb0.y, 0.0) * 0.009
+			# (a light rotor has less inertia: it slows faster, and speeds up faster too)
+			rpm += dt * maxf(-vb0.y, 0.0) * 0.0098 * 16.0 / spool_down_time
 	rpm = clampf(rpm - rotor_brake * dt, 0.0, 1.05)
 	if main_rotor_struck:
 		rpm = move_toward(rpm, 0.0, dt * 1.2)    # what's left of the blades stops quickly
@@ -253,6 +271,13 @@ func step(dt: float) -> void:
 	var air := vel - _wind_at(dt)
 	var etl := 0.12 * smoothstep(5.0, 13.0, Vector2(air.x, air.z).length())
 	thrust *= 1.0 + ge + etl
+	# autorotation: with no power driving it the rotor freewheels, and air coming up through
+	# the disc in a descent (or a flare) both keeps it turning and makes it lift, lever down too
+	var freewheel := 1.0 - minf(power * 2.0, 1.0)
+	if freewheel > 0.0 and not main_rotor_struck and not crashed:
+		var up_flow := maxf(-(basis.inverse() * air).y, 0.0)
+		var glide := lerpf(0.6, 1.0, smoothstep(5.0, 30.0, Vector2(air.x, air.z).length()))
+		thrust += weight * autorotation_lift * up_flow * glide * rpm * rotor_thrust_scale * freewheel
 	# vortex ring state: sinking into your own downwash with power on and little forward speed
 	# (over about 800 ft/min down, under about 15 kt) the rotor loses lift and shudders
 	var sink := -air.y
@@ -312,6 +337,10 @@ func step(dt: float) -> void:
 		target.z += bank * RATE_SAS
 	target.x *= control_authority
 	target.z *= control_authority
+	if pedals_jammed:
+		# the pedals do nothing: the blades stay where they were when the control went. In fast
+		# flight the fin and the airflow straighten the nose, so a jammed pedal matters less there
+		target.y = -jammed_pedals * yaw_rate * (1.0 - 0.7 * smoothstep(15.0, 45.0, maxf(-vb.z, 0.0)))
 	target.y *= 0.0 if tail_rotor_struck else yaw_authority
 	# coordinated turn and weathervaning once moving
 	var fwd_speed := maxf(-vb.z, 0.0)
@@ -326,7 +355,12 @@ func step(dt: float) -> void:
 	# the nose against the rotor's turn (right for an anticlockwise rotor, left for a clockwise
 	# one) until the pedals, or assist's heading hold, catch it
 	_last_collective = collective
-	_torque_yaw = (_thrust_frac - 0.5) * torque_kick * rpm * minf(power * 2.0, 1.0) * _torque_sign()
+	# With the engines gone the main rotor stops pulling the nose round, but the tail rotor is
+	# still pushing what it was trimmed for the hover: the nose kicks the way the blades turn
+	# (left on a UH-60) until the pedals catch it
+	var drive := minf(power * 2.0, 1.0)
+	var trim := 0.5 if not (tail_rotor_lost or tail_rotor_struck) else 0.5 * drive
+	_torque_yaw = (_thrust_frac * drive - trim) * torque_kick * rpm * _torque_sign()
 	if on_ground:
 		# wheels on the ground: tyre friction holds the nose against the small torque change
 		# (flat pitch is far below the hover trim, which swung every parked or landed aircraft
@@ -338,7 +372,8 @@ func step(dt: float) -> void:
 	# catching it mid-turn dragged the nose back past where it stopped (a heavy one 15-20 deg)
 	# (ASSIST OFF too: the yaw damper keeps a small turn or a collective change from winding up
 	# into a spin in the hover)
-	if absf(pedals) < 0.05 and fwd_speed < 12.0 and not on_ground and not tail_rotor_lost and not tail_rotor_struck:
+	if absf(pedals) < 0.05 and fwd_speed < 12.0 and not on_ground and not tail_rotor_lost and not tail_rotor_struck \
+			and not pedals_jammed:
 		var hdg := atan2(basis.z.x, basis.z.z)
 		if _heading_hold == INF and absf(ang_vel.y) < 0.12:
 			_heading_hold = hdg
@@ -383,8 +418,9 @@ func step(dt: float) -> void:
 		target.y *= 0.5
 	# the airframe has inertia: rates move toward the target no faster than the rotor can push
 	# (the tail rotor answers the pedals quicker than the disc tilts: yaw follows twice as fast)
-	var want := ang_vel.lerp(target, 1.0 - exp(-dt * response))
-	want.y = lerpf(ang_vel.y, target.y, 1.0 - exp(-dt * response * 2.0))
+	var resp := response * control_lag
+	var want := ang_vel.lerp(target, 1.0 - exp(-dt * resp))
+	want.y = lerpf(ang_vel.y, target.y, 1.0 - exp(-dt * resp * 2.0))
 	# (in contact with the ground the airframe physics moves it; only the rotor's own authority acts)
 	var step_max := max_ang_accel * dt * (authority if tumbling else maxf(authority, 0.2))
 	ang_vel += Vector3(clampf(want.x - ang_vel.x, -step_max.x, step_max.x),
@@ -917,14 +953,14 @@ func stabilator_deg() -> float:
 const CONFIG_KEYS := ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
 		"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia",
 		"top_speed_kt", "max_assist_pitch", "max_assist_bank", "agile_pitch", "agile_bank", "max_ang_accel", "flapback",
-		"gust_response", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "CONTACTS", "GEAR_COUNT"]
+		"gust_response", "autorotation_lift", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "CONTACTS", "GEAR_COUNT"]
 
 
 func configure(d: Dictionary) -> void:
 	for k in ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
 			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia",
 			"top_speed_kt", "max_assist_pitch", "max_assist_bank", "agile_pitch", "agile_bank", "max_ang_accel", "flapback",
-			"gust_response"]:
+			"gust_response", "autorotation_lift"]:
 		if d.has(k):
 			set(k, d[k])
 	MAIN_ROTOR_CENTER = d.get("main_rotor_center", MAIN_ROTOR_CENTER)

@@ -292,6 +292,13 @@ def warnings():
     write("hit_alarm", norm(tone(sr, [1500, 1520], 0.08), 0.4), sr)
 
 
+def low_rotor_horn():
+    """Low rotor RPM: a steady two-tone horn that loops while the rotor is slow in the air."""
+    sr = 22050
+    x = tone(sr, [600, 610], 0.5)
+    write("low_rotor_horn", norm(x, 0.4), sr)
+
+
 def fire_bottle():
     """Engine fire bottle: the squib's pop, then the halon rushing out and dying away (~1.4 s)."""
     sr = 22050
@@ -334,6 +341,10 @@ RADIO_LINES = {
     "radio_medevac_smoke": "Dustoff, we hear you. Green smoke out.",
     "radio_medevac_loaded": "Patients loaded. Go, go!",
     "radio_medevac_delivered": "Patients at the aid station. Good flying, dustoff.",
+    "radio_engine_out": "Engine failure! Lower the collective!",
+    "radio_tail_rotor": "We've lost the tail rotor!",
+    "radio_hydraulics": "Hydraulics failure! Controls are heavy!",
+    "radio_tail_jam": "Pedals are jammed! Fly it with the collective!",
 }
 
 
@@ -381,6 +392,10 @@ def main():
         "radio_fuel": lambda: (radio("radio_bingo", RADIO_LINES["radio_bingo"], ("en-gb", 30, 180)),
                                radio("radio_fuel_low", RADIO_LINES["radio_fuel_low"], ("en-us", 40, 175))),
         "fire_bottle": fire_bottle,
+        "low_rotor": low_rotor_horn,
+        "radio_failures": lambda: [radio(n, RADIO_LINES[n], v) for n, v in (
+            ("radio_engine_out", ("en-us", 40, 175)), ("radio_tail_rotor", ("en-gb", 30, 180)),
+            ("radio_hydraulics", ("en-us+m3", 25, 170)), ("radio_tail_jam", ("en-us", 40, 175)))],
         "radio_medevac": lambda: [radio(n, RADIO_LINES[n], v) for n, v in (
             ("radio_medevac_request", ("en-us", 40, 175)), ("radio_medevac_smoke", ("en-gb", 30, 180)),
             ("radio_medevac_loaded", ("en-us+m3", 25, 170)), ("radio_medevac_delivered", ("en-gb", 30, 180)))],
