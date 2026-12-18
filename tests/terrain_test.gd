@@ -88,7 +88,7 @@ func _main() -> void:
 	for step in 6:
 		_run(25.0)
 		for s in battle.soldiers:
-			if s.on_ground() and s.state != SoldierBrain.State.WOUNDED and not s.is_dead() and absf(s.pos.y - t.height(s.pos.x, s.pos.z)) > 0.05:
+			if s.on_ground() and not s.perch and s.state != SoldierBrain.State.WOUNDED and not s.is_dead() and absf(s.pos.y - t.height(s.pos.x, s.pos.z)) > 0.05:
 				on_ground = false
 			if s.team == SoldierBrain.FRIENDLY and s.state == SoldierBrain.State.ENGAGE:
 				engaged = true

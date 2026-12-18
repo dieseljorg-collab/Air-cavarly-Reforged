@@ -49,6 +49,24 @@ func roof_height(x: float, z: float) -> float:
 	return best
 
 
+## Flat roofs (their boxes) with any part within `r` metres of (x, z) on the ground plan:
+## where enemy snipers climb up to watch the sky over a village.
+func roofs_near(c: Vector3, r: float) -> Array:
+	var out: Array = []
+	var seen := {}
+	for cz in range(int(floor((c.z - r) / 32.0)), int(floor((c.z + r) / 32.0)) + 1):
+		for cx in range(int(floor((c.x - r) / 32.0)), int(floor((c.x + r) / 32.0)) + 1):
+			for box: AABB in _roofs.get(Vector2i(cx, cz), []):
+				if seen.has(box):
+					continue
+				seen[box] = true
+				var nx := clampf(c.x, box.position.x, box.end.x)
+				var nz := clampf(c.z, box.position.z, box.end.z)
+				if Vector2(nx - c.x, nz - c.z).length() <= r:
+					out.append(box)
+	return out
+
+
 # --- helpers ------------------------------------------------------------------------------
 func _ground(x: float, z: float, sx: float, sz: float) -> float:
 	var h := terrain.height(x, z)

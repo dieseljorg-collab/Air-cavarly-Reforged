@@ -131,6 +131,7 @@ func _ready() -> void:
 	battle.name = "Battlefield"
 	battle.sites = MapLayout.SITES.duplicate(true)
 	battle.world_obstacles = settlements.obstacles
+	battle.roofs = settlements.roofs_near      # where enemy snipers climb up in the villages
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
 	# the dynamic campaign (single player, not in a mission): who holds which position, from the save
 	var campaign := CampaignDirector.on and not coop and not MissionDirector.active()

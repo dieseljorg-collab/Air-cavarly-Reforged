@@ -1085,6 +1085,16 @@ func aim_point() -> Vector3:
 	return global_transform * def.aim_point
 
 
+## Where the pilot at the controls sits, in world space (what enemy snipers aim at). The aim
+## point when nobody is flying or the aircraft has no crew zones.
+func crew_point() -> Vector3:
+	if damage:
+		var z := damage.zone(damage.flying if damage.flying != "" else "pilot")
+		if z:
+			return global_transform * z.center
+	return aim_point()
+
+
 ## One round coming from `from` along `dir` (world space): works out which zones it passes
 ## through and damages them. Returns {hit, point (world), zones}.
 ## `max_dist`: how far the round gets (one step of its flight); 0 damage = only find the point.
