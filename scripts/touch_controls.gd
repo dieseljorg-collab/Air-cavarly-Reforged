@@ -45,7 +45,7 @@ const MENU_TABS := [
 const MENU_ITEMS := [
 	["engine", "ENGINE", "fly"],
 	["hover", "AUTO HOVER", "fly"],
-	["assist", "ASSIST", "fly"],
+	["assist", "ASSIST: ON", "fly"],
 	["tilt", "TILT", "fly"],
 	["gear", "GEAR: DOWN", "fly"],
 	["fuel_load", "FUEL LOAD 100%", "fly"],
@@ -69,8 +69,9 @@ const MENU_ITEMS := [
 	["reset", "RESET", "game"],
 ]
 ## Menu items that switch something on and off: they show an ON/OFF lamp (from `lit`).
-## (GEAR and GUNNERS show their state as a value instead: "GEAR: DOWN", "GUNNERS: HOLD".)
-const TOGGLES := {"engine": true, "hover": true, "assist": true, "tilt": true,
+## (GEAR, GUNNERS and ASSIST show their state as a value instead: "GEAR: DOWN", "GUNNERS: HOLD",
+## "ASSIST: AGILE".)
+const TOGGLES := {"engine": true, "hover": true, "tilt": true,
 	"door_cockpit_l": true, "door_cockpit_r": true, "door_cabin_l": true, "door_cabin_r": true,
 	"door_rear": true, "lights": true, "landing_light": true, "nvg": true}
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
@@ -118,6 +119,8 @@ var gyro_available := false
 var _g_est := Vector3.ZERO
 var _g_prev := Vector3.ZERO
 var _gyro_err := [0.002, 0.0]    # running error for gyro sign +1 / -1 (Godot flips some axes on Android)
+## The helicopter's ASSIST mode, "on" / "agile" / "off": kept here so it is saved with the rest.
+var assist_mode := "on"
 ## Phone vibration on touchdowns, gunfire, hits (read by Haptics).
 var haptics_enabled := true
 var calib_open := false
@@ -198,6 +201,8 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	tilt_curve = clampi(int(cfg.get_value("tilt", "curve", tilt_curve)), 0, CURVES.size() - 1)
 	tilt_smoothing = clampi(int(cfg.get_value("tilt", "smoothing", tilt_smoothing)), 0, SMOOTHING.size() - 1)
 	haptics_enabled = cfg.get_value("feel", "haptics", haptics_enabled)
+	var am := str(cfg.get_value("flight", "assist", assist_mode))
+	assist_mode = am if am in ["on", "agile", "off"] else "on"
 
 
 func save_settings(path: String = SETTINGS_PATH) -> void:
@@ -210,6 +215,7 @@ func save_settings(path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("tilt", "curve", tilt_curve)
 	cfg.set_value("tilt", "smoothing", tilt_smoothing)
 	cfg.set_value("feel", "haptics", haptics_enabled)
+	cfg.set_value("flight", "assist", assist_mode)
 	cfg.save(path)
 
 
