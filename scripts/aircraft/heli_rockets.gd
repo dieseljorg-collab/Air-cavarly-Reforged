@@ -94,15 +94,49 @@ func fire_pair() -> String:
 	return ""
 
 
+## Where a pair fired now would come down (world), for the HUD's rocket pipper: the rockets are
+## flown here exactly as `_physics_process` flies them (rail speed plus the aircraft's velocity,
+## motor boost along the nose, gravity), from the middle of the pods. Returns {"point", "time"};
+## "point" is Vector3.INF when they don't reach the ground within the motor's MAX_LIFE.
+## `step` is coarser than the physics tick to keep it cheap; the landing point is interpolated.
+func impact_point(carrier_vel: Vector3, step := 1.0 / 30.0) -> Dictionary:
+	if not has_rockets() or heli == null:
+		return {"point": Vector3.INF, "time": 0.0}
+	var xf := heli.global_transform
+	var mid := Vector3.ZERO
+	for m in def.rocket_muzzles:
+		mid += m
+	var p: Vector3 = xf * (mid / def.rocket_muzzles.size())
+	var fwd := -xf.basis.z.normalized()
+	var v := carrier_vel + fwd * LAUNCH_SPEED
+	var t := 0.0
+	while t < MAX_LIFE:
+		t += step
+		# the motor burns for the part of this step that lies before BURN_TIME
+		var burn := clampf(BURN_TIME - (t - step), 0.0, step)
+		v += fwd * BOOST_ACCEL * burn + Vector3.DOWN * GRAVITY * step
+		var np := p + v * step
+		var g: float = ground_height.call(np)
+		if np.y <= g:
+			var above := p.y - float(ground_height.call(p))
+			var f := clampf(above / maxf(above - (np.y - g), 0.001), 0.0, 1.0)
+			var at := p.lerp(np, f)
+			at.y = ground_height.call(at)
+			return {"point": at, "time": t - step * (1.0 - f)}
+		p = np
+	return {"point": Vector3.INF, "time": MAX_LIFE}
+
+
 func _physics_process(dt: float) -> void:
 	_cooldown = maxf(_cooldown - dt, 0.0)
 	var i := 0
 	while i < _rockets.size():
 		var r := _rockets[i]
 		r.t += dt
-		if r.t < BURN_TIME:
-			r.vel += r.dir * BOOST_ACCEL * dt
-		else:
+		# boost for the part of this step before burn-out, so 30 Hz and 60 Hz fly the same
+		var burn := clampf(BURN_TIME - (r.t - dt), 0.0, dt)
+		r.vel += r.dir * BOOST_ACCEL * burn
+		if burn < dt:
 			r.flame.visible = false
 		r.vel += Vector3.DOWN * GRAVITY * dt
 		var prev: Vector3 = r.pos
