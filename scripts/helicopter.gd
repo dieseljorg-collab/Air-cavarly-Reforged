@@ -969,6 +969,7 @@ func _update_hud() -> void:
 		"gear": gear_target < 0.5,
 		"assist": fm.assist,
 		"tilt": controls.tilt_enabled,
+		"fine_aim": controls.fine_aim_enabled,
 		"hover": hover.engaged,
 	}, true)
 	controls.labels["gear"] = "GEAR: UP" if gear_target > 0.5 else "GEAR: DOWN"
@@ -980,6 +981,11 @@ func _update_hud() -> void:
 		controls.hidden_buttons["crew"] = true
 	else:
 		controls.hidden_buttons.erase("crew")
+	# FINE AIM only matters with a weapon the pilot aims with the nose
+	if rockets.has_rockets() or cannon.fitted():
+		controls.hidden_buttons.erase("fine_aim")
+	else:
+		controls.hidden_buttons["fine_aim"] = true
 	controls.labels["fuel_load"] = "FUEL LOAD %d%%" % roundi(fuel_load * 100.0)
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
 	var fire := damage.any_fire() and not fm.crashed
@@ -1020,17 +1026,29 @@ func _update_hud() -> void:
 ## Gunsight pipper (where the cannon's rounds land now) and the HOT sight, on screen.
 func _update_sights() -> void:
 	controls.gunsight = Vector2.INF
+	controls.rocket_sight = Vector2.INF
 	controls.missile_sight = Vector2.INF
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or fm.crashed:
 		return
 	if cannon.fitted() and cannon.ammo > 0:
 		var p := cannon.impact_point(fm.vel, fm.ground_height)
-		if p == Vector3.INF:
+		var far := p == Vector3.INF
+		if far:
 			var xf := cannon.muzzle_transform()
 			p = xf.origin - xf.basis.z * 1500.0      # no impact within range: the bore line
 		if not cam.is_position_behind(p):
 			controls.gunsight = cam.unproject_position(p)
+			controls.gunsight_range = -1.0 if far else global_position.distance_to(p)
+	if rockets.has_rockets() and rockets.left > 0 and not controls.gunner_mode and not fm.on_ground:
+		var hit := rockets.impact_point(fm.vel)
+		var q: Vector3 = hit["point"]
+		var far := q == Vector3.INF
+		if far:
+			q = global_position - global_transform.basis.z * 2500.0    # too high to come down: the nose line
+		if not cam.is_position_behind(q):
+			controls.rocket_sight = cam.unproject_position(q)
+			controls.rocket_range = -1.0 if far else global_position.distance_to(q)
 	if missiles.has_missiles() and (missiles.left > 0 or missiles.in_flight() > 0):
 		var s := missiles.sight()
 		var q: Vector3 = s[0] + (s[1] as Vector3) * 2000.0

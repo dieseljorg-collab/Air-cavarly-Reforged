@@ -51,6 +51,7 @@ const MENU_ITEMS := [
 	["fuel_load", "FUEL LOAD 100%", "fly"],
 	["fire_ext", "FIRE EXT", "fly"],
 	["tilt_setup", "TILT SETUP", "fly"],
+	["fine_aim", "FINE AIM", "fly"],
 	["door_cockpit_l", "COCKPIT L", "doors"],
 	["door_cockpit_r", "COCKPIT R", "doors"],
 	["door_cabin_l", "CABIN L", "doors"],
@@ -71,7 +72,7 @@ const MENU_ITEMS := [
 ## Menu items that switch something on and off: they show an ON/OFF lamp (from `lit`).
 ## (GEAR, GUNNERS and ASSIST show their state as a value instead: "GEAR: DOWN", "GUNNERS: HOLD",
 ## "ASSIST: AGILE".)
-const TOGGLES := {"engine": true, "hover": true, "tilt": true,
+const TOGGLES := {"engine": true, "hover": true, "tilt": true, "fine_aim": true,
 	"door_cockpit_l": true, "door_cockpit_r": true, "door_cabin_l": true, "door_cabin_r": true,
 	"door_rear": true, "lights": true, "landing_light": true, "nvg": true}
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
@@ -155,6 +156,20 @@ var _weapon_touch := {}      # id -> touch index
 ## pixels; Vector2.INF = not shown.
 var gunsight := Vector2.INF
 var missile_sight := Vector2.INF
+## Rocket pipper: where a pair fired now would burst, in screen pixels (Vector2.INF = not shown).
+var rocket_sight := Vector2.INF
+## Slant range to those impact points in metres, -1 = they don't come down (aiming too high).
+var gunsight_range := -1.0
+var rocket_range := -1.0
+## Fine aim: while a pilot weapon's fire button is held, the nose holds where it was and further
+## tilt moves it only FINE_AIM_GAIN as much, so small corrections walk the pipper onto a target.
+## On release it blends back to normal tilt over FINE_AIM_BLEND seconds. MENU > FINE AIM.
+const FINE_AIM_GAIN := 0.4
+const FINE_AIM_BLEND := 0.35
+var fine_aim_enabled := true
+var fine_aim_active := false
+var _fine_hold := Vector2.ZERO
+var _fine_blend := 0.0
 
 ## Which buttons show as lit: id -> bool. Set by the helicopter.
 var lit := {}
@@ -198,6 +213,7 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	tilt_pitch_sign = 1.0 if cfg.get_value("tilt", "pitch_sign", 1.0) >= 0.0 else -1.0
 	tilt_roll_sign = 1.0 if cfg.get_value("tilt", "roll_sign", 1.0) >= 0.0 else -1.0
 	gyro_enabled = cfg.get_value("tilt", "gyro", gyro_enabled)
+	fine_aim_enabled = cfg.get_value("tilt", "fine_aim", fine_aim_enabled)
 	tilt_curve = clampi(int(cfg.get_value("tilt", "curve", tilt_curve)), 0, CURVES.size() - 1)
 	tilt_smoothing = clampi(int(cfg.get_value("tilt", "smoothing", tilt_smoothing)), 0, SMOOTHING.size() - 1)
 	haptics_enabled = cfg.get_value("feel", "haptics", haptics_enabled)
@@ -212,6 +228,7 @@ func save_settings(path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("tilt", "pitch_sign", tilt_pitch_sign)
 	cfg.set_value("tilt", "roll_sign", tilt_roll_sign)
 	cfg.set_value("tilt", "gyro", gyro_enabled)
+	cfg.set_value("tilt", "fine_aim", fine_aim_enabled)
 	cfg.set_value("tilt", "curve", tilt_curve)
 	cfg.set_value("tilt", "smoothing", tilt_smoothing)
 	cfg.set_value("feel", "haptics", haptics_enabled)
@@ -309,7 +326,34 @@ func response(mag: float, curve: float = -1.0) -> float:
 func cyclic_input() -> Vector2:
 	if gunner_mode:
 		return Vector2.ZERO
-	return (cyclic + tilt).limit_length(1.0)
+	return (cyclic + aim_tilt()).limit_length(1.0)
+
+
+## The tilt as it steers: during fine aim, the held tilt plus a fraction of any change since.
+func aim_tilt() -> Vector2:
+	if _fine_blend <= 0.0:
+		return tilt
+	return tilt.lerp(_fine_hold + (tilt - _fine_hold) * FINE_AIM_GAIN, _fine_blend)
+
+
+## True while a finger holds ROCKETS or one of the pilot's other weapon buttons.
+func fire_held() -> bool:
+	if rocket_trigger:
+		return true
+	for wid: String in weapon_trigger:
+		if weapon_trigger[wid]:
+			return true
+	return false
+
+
+func _update_fine_aim(delta: float) -> void:
+	var want := fine_aim_enabled and tilt_enabled and not gunner_mode and fire_held()
+	if want and not fine_aim_active:
+		_fine_hold = aim_tilt()     # hold the nose where it is now (no jump if still blending out)
+		_fine_blend = 1.0
+	fine_aim_active = want
+	if not want:
+		_fine_blend = maxf(_fine_blend - delta / FINE_AIM_BLEND, 0.0)
 
 
 ## The round thumbstick bottom right: the gun aim stick at a door gun, or the cyclic stick
@@ -382,6 +426,7 @@ func show_message(text: String, seconds: float = 3.0) -> void:
 func _process(delta: float) -> void:
 	_blink = fmod(_blink + delta, 0.8)
 	_update_tilt(delta)
+	_update_fine_aim(delta)
 	# a Control under a CanvasLayer has no parent Control to size it, so fill the screen here
 	var vs := get_viewport_rect().size
 	if size != vs:
@@ -632,6 +677,10 @@ func _touch_down(index: int, p: Vector2) -> void:
 				menu_tab = (b[0] as String).substr(4)
 			elif b[0] == "tilt_setup":
 				open_calibration(true)
+			elif b[0] == "fine_aim":
+				fine_aim_enabled = not fine_aim_enabled
+				save_settings()
+				show_message("FINE AIM ON: holding FIRE steadies the nose" if fine_aim_enabled else "FINE AIM OFF", 2.0)
 			elif (b[0] as String).begins_with("cal_"):
 				_calib_action(b[0])
 			else:
@@ -794,9 +843,14 @@ func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) ->
 		draw_rect(box, ring, false, 2.0)
 		draw_line(rc - Vector2(half, 0), rc + Vector2(half, 0), Color(ring, 0.2), 1.0)
 		draw_line(rc - Vector2(0, half), rc + Vector2(0, half), Color(ring, 0.2), 1.0)
-		var tp := rc + Vector2(tilt.x, -tilt.y) * half
+		var at := aim_tilt()
+		var tp := rc + Vector2(at.x, -at.y) * half
 		draw_rect(Rect2(tp - Vector2(9, 9), Vector2(18, 18)), knob, true)
-		_text(box.position + Vector2(0, box.size.y + 22), "TILT", 16)
+		if fine_aim_active:
+			draw_rect(Rect2(tp - Vector2(15, 15), Vector2(30, 30)), Color(0.55, 1.0, 0.45, 0.9), false, 2.0)
+			_text(box.position + Vector2(0, box.size.y + 22), "FINE AIM", 16, Color(0.55, 1.0, 0.45))
+		else:
+			_text(box.position + Vector2(0, box.size.y + 22), "TILT", 16)
 
 	if rocket_button_shown():
 		_draw_rocket_button()
@@ -1042,9 +1096,33 @@ func _draw_sights() -> void:
 		var m := missile_sight
 		for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 			draw_line(m + d * 10.0, m + d * 26.0, g, 2.0)
+	if rocket_sight != Vector2.INF:
+		# rockets: a broken ring with a centre cross, the slant range under it
+		var c := rocket_sight
+		var rc := Color(g, 0.45) if rocket_range < 0.0 else g
+		for pass_i in 2:     # a dark edge first, so it reads against sky, sand and the aircraft
+			var col := Color(0, 0, 0, 0.45) if pass_i == 0 else rc
+			var w := 5.0 if pass_i == 0 else 2.5
+			for i in 4:
+				var a := TAU * i / 4.0 + PI / 4.0
+				draw_arc(c, 24.0, a - 0.5, a + 0.5, 10, col, w)
+			draw_line(c + Vector2(-7, 0), c + Vector2(7, 0), col, w - 0.5)
+			draw_line(c + Vector2(0, -7), c + Vector2(0, 7), col, w - 0.5)
+		_sight_range(c + Vector2(0, 42.0), rocket_range, rc)
 	if gunsight != Vector2.INF:
-		draw_arc(gunsight, 16.0, 0, TAU, 32, g, 2.0)
-		draw_circle(gunsight, 2.5, g)
+		var gc := Color(g, 0.45) if gunsight_range < 0.0 else g
+		draw_arc(gunsight, 16.0, 0, TAU, 32, Color(0, 0, 0, 0.45), 4.5)
+		draw_arc(gunsight, 16.0, 0, TAU, 32, gc, 2.0)
+		draw_circle(gunsight, 2.5, gc)
+		if rocket_sight == Vector2.INF or rocket_sight.distance_to(gunsight) > 60.0:
+			_sight_range(gunsight + Vector2(0, 34.0), gunsight_range, gc)
+
+
+## "850 M" centred under a pipper; "HIGH" when the rounds won't come down in range.
+func _sight_range(at: Vector2, metres: float, col: Color) -> void:
+	var t := "HIGH" if metres < 0.0 else "%d M" % (roundi(metres / 10.0) * 10)
+	var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	_text(at - Vector2(w * 0.5, 0.0), t, 14, col)
 
 
 func _draw_message() -> void:

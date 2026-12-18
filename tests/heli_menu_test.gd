@@ -29,7 +29,7 @@ func _init() -> void:
 				if c._is_menu_item(id):
 					items += 1
 					seen[id] = true
-			fails += _check("tab %s shows its functions at %s" % [t[0], sz], items > 0 and items <= 8)
+			fails += _check("tab %s shows its functions at %s" % [t[0], sz], items > 0 and items <= 10)
 		var all := true
 		for it in TouchControls.MENU_ITEMS:
 			if not c.hidden_buttons.has(it[0]) and not seen.has(it[0]):
