@@ -213,8 +213,8 @@ func _ready() -> void:
 	audio.name = "GameAudio"
 	add_child(audio)
 	audio.setup(heli, battle)
-	# the enemy's Mi-8s at their capitals (single player for now)
-	if not coop:
+	# the enemy's Mi-8s at their capitals (single player for now; never in training)
+	if not coop and not MissionDirector.training():
 		var wing := EnemyAirWing.new()
 		wing.name = "EnemyAir"
 		add_child(wing)

@@ -70,11 +70,14 @@ func _draw() -> void:
 	var x := size.x - w - 12.0
 	var y := pr.end.y + 62.0     # under the door-gun ammo counters
 	var lines := 1
+	var tip_lines := PackedStringArray()
 	for o in logic.objectives:
 		lines += 1
 		if o["state"] == MissionLogic.ObjState.ACTIVE:
 			lines += 1
-	var h := 34.0 + lines * 26.0
+			if o.has("tip"):
+				tip_lines = _wrap(o["tip"], w - 66.0, 15)
+	var h := 34.0 + lines * 26.0 + tip_lines.size() * 19.0
 	draw_rect(Rect2(x, y, w, h), Color(0, 0, 0, 0.42))
 	draw_rect(Rect2(x, y, 4, h), MenuCanvas.AMBER)
 	_text(Vector2(x + 14, y + 26), director.mission["name"].to_upper(), 19, MenuCanvas.AMBER)
@@ -112,6 +115,26 @@ func _draw() -> void:
 			draw_rect(Rect2(x + 52, y + 21, pw, 3), Color(1, 1, 1, 0.15))
 			draw_rect(Rect2(x + 52, y + 21, pw * float(o["progress"]), 3), MenuCanvas.AMBER)
 			y += 26.0
+			# training: the instructor's tip for this step
+			for line in tip_lines:
+				_text(Vector2(x + 52, y + 12), line, 15, Color(1, 1, 1, 0.8))
+				y += 19.0
+
+
+## Break `s` into lines no wider than `width` pixels at font size `fs`.
+func _wrap(s: String, width: float, fs: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	var line := ""
+	for word in s.split(" "):
+		var t := word if line == "" else line + " " + word
+		if line != "" and _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+			out.append(line)
+			line = word
+		else:
+			line = t
+	if line != "":
+		out.append(line)
+	return out
 
 
 func _dist(m: float) -> String:

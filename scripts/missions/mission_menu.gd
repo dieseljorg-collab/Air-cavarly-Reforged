@@ -1,9 +1,13 @@
 class_name MissionMenu
 extends MenuCanvas
 ## The first screen: pick a mission (or free flight), read the briefing, START. Starting loads
-## the game world with MissionDirector.selected set.
+## the game world with MissionDirector.selected set. With `training` set (TRAINING on the main
+## menu) it lists the training lessons instead.
 
 const GAME_SCENE := "res://scenes/main.tscn"
+
+## Show the TRAINING lessons instead of the missions. Static: set before the scene change.
+static var training := false
 
 var _missions: Array
 var _pick := 0
@@ -13,9 +17,12 @@ var _loading := false
 func _ready() -> void:
 	super()
 	dim_background = 0.0
-	_missions = MissionDefs.all()
-	_missions.append({"id": "", "name": "Free flight", "kind": "Sandbox",
-		"briefing": "The whole valley with no mission: the squad rides in the cabin, every enemy position is manned, and the training position 150 m north of the pad is there to practise drops and door-gun runs on."})
+	if training:
+		_missions = TrainingDefs.all()
+	else:
+		_missions = MissionDefs.all()
+		_missions.append({"id": "", "name": "Free flight", "kind": "Sandbox",
+			"briefing": "The whole valley with no mission: the squad rides in the cabin, every enemy position is manned, and the training position 150 m north of the pad is there to practise drops and door-gun runs on."})
 	for i in _missions.size():
 		if _missions[i]["id"] == MissionDirector.selected:
 			_pick = i
@@ -75,7 +82,7 @@ func _paint() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.35))
 
 	text(Vector2(size.x * 0.05, size.y * 0.1), "AERIAL ASSAULT", 44, AMBER)
-	text(Vector2(size.x * 0.05, size.y * 0.1 + 34), "Select a mission", 22, DIM)
+	text(Vector2(size.x * 0.05, size.y * 0.1 + 34), "Select a lesson" if training else "Select a mission", 22, DIM)
 
 	for i in _missions.size():
 		var r: Rect2 = buttons[i][2]
@@ -99,6 +106,8 @@ func _paint() -> void:
 		y += 18
 		text(Vector2(bx, y), "OBJECTIVES", 18, DIM)
 		y += 30
+		var room := (by - 10 + size.y * 0.62 - 12) - y
+		var step := minf(30.0, room / maxf(1.0, m2["objectives"].size()))
 		for o in m2["objectives"]:
-			text(Vector2(bx, y), ("+  " if o.get("optional", false) else "-  ") + o["text"], 21, DIM if o.get("optional", false) else INK)
-			y += 30
+			text(Vector2(bx, y), ("+  " if o.get("optional", false) else "-  ") + o["text"], 21 if step >= 26.0 else 18, DIM if o.get("optional", false) else INK)
+			y += step

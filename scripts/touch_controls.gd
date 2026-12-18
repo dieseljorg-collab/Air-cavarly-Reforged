@@ -18,8 +18,8 @@ extends Control
 ## Rocket pods (Huey, Mi-8): a round red ROCKETS fire button just left of the tilt indicator,
 ## under the right thumb, flying only (not at a door gun, hidden while the menu is open). Hold
 ## it to ripple pairs, tap for one pair.
-## TILT SETUP in the menu opens a panel for sensitivity, dead zone, inverting, gyro steering and
-## vibration; the choices are saved on the phone. Close to the ground a hover box shows the drift
+## TILT SETUP in the menu opens a panel for sensitivity, dead zone, response curve, smoothing,
+## inverting, gyro steering and vibration; the choices are saved on the phone. Close to the ground a hover box shows the drift
 ## and the radar altitude.
 
 signal action(id: String)
@@ -77,11 +77,21 @@ const TOGGLES := {"engine": true, "hover": true, "assist": true, "tilt": true,
 const CAL_ITEMS := [
 	["cal_sens_down", "-"], ["cal_sens_up", "+"],
 	["cal_dead_down", "-"], ["cal_dead_up", "+"],
+	["cal_curve_down", "-"], ["cal_curve_up", "+"],
+	["cal_smooth_down", "-"], ["cal_smooth_up", "+"],
 	["cal_inv_pitch", "INVERT PITCH"], ["cal_inv_roll", "INVERT ROLL"],
 	["cal_gyro", "GYRO STEERING"], ["cal_haptics", "VIBRATION"],
 	["cal_centre", "CENTRE NOW"], ["cal_done", "DONE"],
 ]
 const SETTINGS_PATH := "user://controls.cfg"
+## Tilt RESPONSE choices: how soft the stick is round the centre (share of the squared term).
+## 0 = straight line; the old fixed curve was 0.65 (SOFT), still the default.
+const CURVES := [[0.0, "LINEAR"], [0.35, "MEDIUM"], [0.65, "SOFT"], [0.85, "EXTRA SOFT"]]
+## Tilt SMOOTHING choices: how fast the stick follows the phone (1/s, without / with the gyro).
+## Less smoothing = quicker but shakier; more = steadier but a little lag.
+const SMOOTHING := [[22.0, 50.0, "LOW"], [12.0, 30.0, "MEDIUM"], [6.0, 14.0, "HIGH"]]
+## The pedal bar is soft round the centre too, for holding a heading in the hover.
+const PEDAL_CURVE := 0.5
 
 # Outputs, read every frame by the helicopter and the camera.
 var collective := 0.0
@@ -95,6 +105,8 @@ var tilt_max_deg := 25.0          # phone tilt for full cyclic
 var tilt_deadzone_deg := 2.5
 var tilt_pitch_sign := 1.0        # flip if tilting the top of the phone away pitches the nose up
 var tilt_roll_sign := 1.0         # flip if tilting right rolls left
+var tilt_curve := 2               # index into CURVES
+var tilt_smoothing := 1           # index into SMOOTHING
 var tilt := Vector2.ZERO          # current tilt input, same axes as cyclic
 var tilt_available := false       # a motion sensor has reported
 var _tilt_ref := Vector3.ZERO
@@ -183,6 +195,8 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	tilt_pitch_sign = 1.0 if cfg.get_value("tilt", "pitch_sign", 1.0) >= 0.0 else -1.0
 	tilt_roll_sign = 1.0 if cfg.get_value("tilt", "roll_sign", 1.0) >= 0.0 else -1.0
 	gyro_enabled = cfg.get_value("tilt", "gyro", gyro_enabled)
+	tilt_curve = clampi(int(cfg.get_value("tilt", "curve", tilt_curve)), 0, CURVES.size() - 1)
+	tilt_smoothing = clampi(int(cfg.get_value("tilt", "smoothing", tilt_smoothing)), 0, SMOOTHING.size() - 1)
 	haptics_enabled = cfg.get_value("feel", "haptics", haptics_enabled)
 
 
@@ -193,6 +207,8 @@ func save_settings(path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("tilt", "pitch_sign", tilt_pitch_sign)
 	cfg.set_value("tilt", "roll_sign", tilt_roll_sign)
 	cfg.set_value("tilt", "gyro", gyro_enabled)
+	cfg.set_value("tilt", "curve", tilt_curve)
+	cfg.set_value("tilt", "smoothing", tilt_smoothing)
 	cfg.set_value("feel", "haptics", haptics_enabled)
 	cfg.save(path)
 
@@ -231,7 +247,8 @@ func _update_tilt(delta: float) -> void:
 	var roll := asin(clampf(g[_roll_axis], -1.0, 1.0)) - asin(clampf(_tilt_ref[_roll_axis], -1.0, 1.0))
 	var want := Vector2(_shape(roll) * tilt_roll_sign, _shape(pitch) * tilt_pitch_sign)
 	# with the gyro the reading is already clean, so less smoothing (less lag)
-	tilt = tilt.lerp(want, 1.0 - exp(-delta * (30.0 if gyro_available and gyro_enabled else 12.0)))
+	var sm: Array = SMOOTHING[tilt_smoothing]
+	tilt = tilt.lerp(want, 1.0 - exp(-delta * float(sm[1] if gyro_available and gyro_enabled else sm[0])))
 
 
 ## Which way gravity ran along the screen's up axis when centred: -1 when the top of the
@@ -271,8 +288,14 @@ func _with_gyro(g: Vector3, w: Vector3, dt: float) -> Vector3:
 func _shape(angle: float) -> float:
 	var d := rad_to_deg(angle)
 	var mag := clampf(maxf(absf(d) - tilt_deadzone_deg, 0.0) / (tilt_max_deg - tilt_deadzone_deg), 0.0, 1.0)
-	# gentle near the centre for fine hover work, full deflection at the end
-	return signf(d) * (0.35 * mag + 0.65 * mag * mag)
+	return signf(d) * response(mag)
+
+
+## The RESPONSE curve, 0..1 in and out: gentle near the centre for fine hover work, full
+## deflection at the end.
+func response(mag: float, curve: float = -1.0) -> float:
+	var e: float = CURVES[tilt_curve][0] if curve < 0.0 else curve
+	return (1.0 - e) * mag + e * mag * mag
 
 
 ## Cyclic: the phone's tilt, or the fallback stick. Nothing while at a door gun (the
@@ -316,6 +339,10 @@ func _calib_action(id: String) -> void:
 		"cal_sens_up": tilt_max_deg = clampf(tilt_max_deg - 3.0, 10.0, 45.0)
 		"cal_dead_down": tilt_deadzone_deg = clampf(tilt_deadzone_deg - 0.5, 0.0, 8.0)
 		"cal_dead_up": tilt_deadzone_deg = clampf(tilt_deadzone_deg + 0.5, 0.0, 8.0)
+		"cal_curve_down": tilt_curve = maxi(tilt_curve - 1, 0)
+		"cal_curve_up": tilt_curve = mini(tilt_curve + 1, CURVES.size() - 1)
+		"cal_smooth_down": tilt_smoothing = maxi(tilt_smoothing - 1, 0)
+		"cal_smooth_up": tilt_smoothing = mini(tilt_smoothing + 1, SMOOTHING.size() - 1)
 		"cal_inv_pitch": tilt_pitch_sign = -tilt_pitch_sign
 		"cal_inv_roll": tilt_roll_sign = -tilt_roll_sign
 		"cal_gyro": gyro_enabled = not gyro_enabled
@@ -451,27 +478,31 @@ func calib_rect() -> Rect2:
 	return Rect2((size.x - w) * 0.5, (size.y - h) * 0.5, w, h)
 
 
-## Rows inside the panel: 0 title, 1 sensitivity, 2 dead zone, 3 invert, 4 gyro/vibration, 5 centre/done.
+## Rows inside the panel: 0 title, 1 sensitivity, 2 dead zone, 3 response, 4 smoothing,
+## 5 invert, 6 gyro/vibration, 7 centre/done.
+const CALIB_ROWS := 8
+const CALIB_VALUE_ROWS := 4      # rows 1-4 have - / + buttons
+
 func _calib_row(i: int) -> Rect2:
 	var p := calib_rect()
 	var pad := 18.0
-	var rh := (p.size.y - pad * 2.0) / 6.0
+	var rh := (p.size.y - pad * 2.0) / CALIB_ROWS
 	return Rect2(p.position.x + pad, p.position.y + pad + rh * i, p.size.x * 0.62 - pad, rh)
 
 
 func _calib_buttons() -> Array:
 	var out := []
-	var bh := clampf(size.y * 0.075, 40.0, 58.0)
+	var bh := minf(clampf(size.y * 0.075, 40.0, 58.0), _calib_row(1).size.y * 0.86)
 	for i in CAL_ITEMS.size():
 		var id: String = CAL_ITEMS[i][0]
 		var r: Rect2
-		if i < 4:
+		if i < CALIB_VALUE_ROWS * 2:
 			var row := _calib_row(1 + i / 2)
 			var bw := bh * 1.3
 			var x := row.end.x - bw if i % 2 == 1 else row.end.x - bw * 2.0 - row.size.x * 0.32
 			r = Rect2(x, row.position.y + (row.size.y - bh) * 0.5, bw, bh)
 		else:
-			var row := _calib_row(3 + (i - 4) / 2)
+			var row := _calib_row(1 + CALIB_VALUE_ROWS + (i - CALIB_VALUE_ROWS * 2) / 2)
 			var bw := (row.size.x - 10.0) * 0.5
 			r = Rect2(row.position.x + (i % 2) * (bw + 10.0), row.position.y + (row.size.y - bh) * 0.5, bw, bh)
 		out.append([id, CAL_ITEMS[i][1], r])
@@ -638,7 +669,8 @@ func _touch_move(index: int, p: Vector2) -> void:
 		var sr := _slider_rect()
 		collective = clampf((sr.end.y - p.y) / sr.size.y, 0.0, 1.0)
 	elif index == _pedal_touch:
-		pedals = clampf((p.x - _pedal_center().x) / _pedal_half(), -1.0, 1.0)
+		var pm := clampf((p.x - _pedal_center().x) / _pedal_half(), -1.0, 1.0)
+		pedals = signf(pm) * response(absf(pm), PEDAL_CURVE)
 	elif index == _right_touch:
 		var v := (p - _right_center()) / r
 		if v.length() > 1.0:
@@ -646,7 +678,8 @@ func _touch_move(index: int, p: Vector2) -> void:
 		if gunner_mode:
 			aim_stick = Vector2(v.x, -v.y)
 		else:
-			cyclic = Vector2(v.x, -v.y)
+			# the fallback cyclic stick gets the same RESPONSE curve as the tilt
+			cyclic = Vector2(signf(v.x) * response(absf(v.x)), -signf(v.y) * response(absf(v.y)))
 	elif _look_touches.has(index):
 		look_delta += p - (_look_touches[index] as Vector2)
 		_look_touches[index] = p
@@ -1058,11 +1091,13 @@ func _draw_calib_panel() -> void:
 	var rows := [
 		["SENSITIVITY", "full stick at %d\u00b0" % int(tilt_max_deg)],
 		["DEAD ZONE", "%.1f\u00b0" % tilt_deadzone_deg],
+		["RESPONSE", CURVES[tilt_curve][1]],
+		["SMOOTHING", SMOOTHING[tilt_smoothing][2]],
 	]
-	for i in 2:
+	for i in rows.size():
 		var r := _calib_row(1 + i)
 		_text(r.position + Vector2(0, r.size.y * 0.5 + 6), rows[i][0], 18)
-		var bh := clampf(size.y * 0.075, 40.0, 58.0)
+		var bh := minf(clampf(size.y * 0.075, 40.0, 58.0), _calib_row(1).size.y * 0.86)
 		var vx := r.end.x - bh * 1.3 - r.size.x * 0.32 + 6.0
 		_text(Vector2(vx, r.position.y + r.size.y * 0.5 + 6), rows[i][1], 17)
 	# live preview on the right: where the stick is right now
@@ -1074,6 +1109,12 @@ func _draw_calib_panel() -> void:
 	draw_line(Vector2(pc.x, pr.position.y), Vector2(pc.x, pr.end.y), Color(1, 1, 1, 0.2), 1.0)
 	var dz := pr.size.x * 0.5 * clampf(tilt_deadzone_deg / tilt_max_deg, 0.0, 1.0)
 	draw_rect(Rect2(pc - Vector2(dz, dz), Vector2(dz, dz) * 2.0), Color(1, 1, 1, 0.25), false, 1.0)
+	# the RESPONSE curve, phone tilt (across) against stick (up), from the centre outwards
+	var curve := PackedVector2Array()
+	for k in 21:
+		var x := float(k) / 20.0
+		curve.append(pc + Vector2(x, -response(x)) * pr.size.x * 0.5)
+	draw_polyline(curve, Color(0.95, 0.65, 0.15, 0.45), 2.0)
 	var tp := pc + Vector2(tilt.x, -tilt.y) * pr.size.x * 0.5
 	draw_rect(Rect2(tp - Vector2(10, 10), Vector2(20, 20)), Color(0.95, 0.65, 0.15), true)
 	var state := "no motion sensor" if not tilt_available else ("tilt off" if not tilt_enabled else ("gyro + gravity" if gyro_available and gyro_enabled else "gravity sensor"))

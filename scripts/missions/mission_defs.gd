@@ -148,8 +148,9 @@ static func all() -> Array:
 	]
 
 
+## Missions and TRAINING lessons (TrainingDefs) alike.
 static func find(id: String) -> Dictionary:
-	for m in all():
+	for m in all() + TrainingDefs.all():
 		if m["id"] == id:
 			return m
 	return {}

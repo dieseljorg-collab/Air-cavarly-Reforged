@@ -25,12 +25,26 @@ var _end_t := -1.0
 var _beacon: Node3D
 var _beacon_at := Vector2(INF, INF)
 var _panel: ObjectivePanel
+## Training: the gunnery range's target boards (lesson Gunnery only).
+var range_targets: TrainingRange
 var _debrief: DebriefScreen
 
 
 ## True when a mission (not free flight) is selected.
 static func active() -> bool:
 	return selected != "" and not MissionDefs.find(selected).is_empty()
+
+
+## True when the selected mission is a TRAINING lesson (no enemy aircraft, fixed weather).
+static func training() -> bool:
+	return active() and MissionDefs.find(selected).get("training", false)
+
+
+## The weather preset the selected mission is always flown in ("" = the player's WEATHER setting).
+static func mission_weather() -> String:
+	if not active():
+		return ""
+	return str(MissionDefs.find(selected).get("weather", ""))
 
 
 ## The time of day the selected mission is flown at ("" = the player's TIME setting).
@@ -92,6 +106,13 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui_layer: CanvasLaye
 		var rc := get_parent().get_node_or_null("RadioCalls") as RadioCalls
 		if rc and rc.hud:
 			rc.hud.sources.append(cs.hud_marks)
+	if mission.has("range"):
+		var rg: Dictionary = mission["range"]
+		range_targets = TrainingRange.new()
+		range_targets.name = "TrainingRange"
+		add_child(range_targets)
+		range_targets.build(rg["at"], rg.get("targets", 8), battle.ground_y)
+		battle.range_targets = range_targets
 	for cfg: Dictionary in mission.get("medevac", []):
 		var ms := MedevacSite.new()
 		ms.name = "Medevac_" + String(cfg["group"])
@@ -116,6 +137,7 @@ func _physics_process(dt: float) -> void:
 	for e in logic.pop_events():
 		if controls:
 			controls.show_message(e, 4.0)
+
 	if logic.result != MissionLogic.Result.RUNNING and _end_t < 0.0:
 		_end_t = END_DELAY
 	if _end_t >= 0.0:
@@ -136,6 +158,7 @@ func _process(dt: float) -> void:
 			_beacon.global_position = Vector3(at.x, battle.ground_y(Vector3(at.x, 0, at.y)), at.y)
 		# fade it out as the aircraft gets close, so it doesn't hide the LZ
 		var d := Vector2(heli.global_position.x, heli.global_position.z).distance_to(at)
+		_beacon.visible = d > 70.0    # right over it, it only blocks the view
 		var a := clampf((d - 60.0) / 300.0, 0.15, 0.5)
 		(_beacon.get_child(0) as MeshInstance3D).transparency = 1.0 - a
 		_beacon.rotate_y(dt * 0.5)
@@ -271,6 +294,32 @@ func heli_lost() -> bool:
 
 func doors_open() -> bool:
 	return heli.cabin_doors_open() > 0.85
+
+
+func heli_engine_ready() -> bool:
+	return heli.fm.engine_on and heli.fm.rpm >= 0.95
+
+
+func heli_agl() -> float:
+	return heli.fm.radar_alt_ft() / HeliFlightModel.FT
+
+
+func heli_velocity() -> Vector3:
+	return heli.fm.vel
+
+
+## Compass heading of the nose, degrees (0 north, 90 east).
+func heli_heading() -> float:
+	var f := -heli.global_transform.basis.z
+	return fposmod(rad_to_deg(atan2(f.x, -f.z)), 360.0)
+
+
+func auto_hover_on() -> bool:
+	return heli.hover.engaged
+
+
+func range_down() -> int:
+	return range_targets.down_count() if range_targets else 0
 
 
 func fit_near(group: String, at: Vector2, radius: float) -> int:
