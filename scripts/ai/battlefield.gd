@@ -67,6 +67,8 @@ var default_enemies := true
 var friendly_groups: Array = []
 ## Brain id -> the group it belongs to: "squad", "enemy", or a friendly_groups name.
 var group_of := {}
+## Training: the gunnery range's boards (TrainingRange), hit before anything else on the ground.
+var range_targets: TrainingRange
 
 ## Cabin seats in the model's frame: two rows facing out to the doors (floor at y 0.63).
 const SEATS := [
@@ -742,6 +744,8 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "
 		return
 	if motor_pool:
 		motor_pool.blast(at, radius, damage)
+	if range_targets:
+		range_targets.blast(at, radius)
 	if not air_targets.is_empty():
 		EnemyAirWing.blast_aircraft(at, radius, damage, air_targets)
 	for s in soldiers:
@@ -916,6 +920,8 @@ func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 		return true
 	if Bullets.step_clear:
 		return false        # high over everything on the ground
+	if range_targets and range_targets.bullet_step(a, b):
+		return true
 	if motor_pool and motor_pool.bullet_step(a, b):
 		return true
 	_refresh_hit_grids()
