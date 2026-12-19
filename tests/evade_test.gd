@@ -253,6 +253,8 @@ func _main() -> void:
 	var hit := Battlefield.crash_severity(30.0)
 	_check("a 30 m/s impact kills the crew %.0f%% of the time" % (hit.x * 100.0), hit.x > 0.9)
 	_crash(spot + Vector2(0, -80), 9.0)
+	heli.fm.crashed = true
+	evade._rolled = true
 	evade.pilot_alive = false
 	controls.crash_dialog = {"title": "CRASHED", "text": "test"}
 	_run(1.5)
