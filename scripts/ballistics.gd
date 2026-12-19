@@ -45,6 +45,10 @@ const ROUNDS := {
 	# lot (~520 m/s at 1500 m); bursts on impact
 	"30x113": {"velocity": 805.0, "k": 0.0007, "tracer": 1800.0, "colour": Color(1.0, 0.38, 0.15),
 		"he": 4.0, "he_damage": 120.0},
+	# 23x115 OFZ / BZ (NR-23 on the Mi-2URN): ~690 m/s, a short barrel and a stubby shell, so it
+	# slows and drops quickly (~420 m/s at 1000 m); bursts on impact
+	"23x115": {"velocity": 690.0, "k": 0.00068, "tracer": 1500.0, "colour": Color(0.45, 1.0, 0.35),
+		"he": 2.5, "he_damage": 80.0},
 }
 
 ## What a round does when it strikes (armour and hit damage): cal = calibre (mm), pen = steel
@@ -68,12 +72,13 @@ const TERMINAL := {
 	"at4": {"cal": 84.0, "pen": 400.0, "kind": "heat", "blast": 2.5},
 	"20x102": {"cal": 20.0, "pen": 15.0, "kind": "api"},
 	"30x113": {"cal": 30.0, "pen": 50.0, "kind": "api"},
+	"23x115": {"cal": 23.0, "pen": 18.0, "kind": "api"},
 	# an anti-tank missile's warhead (HOT, Falanga, Hellfire) striking an aircraft
 	"atgm": {"cal": 130.0, "pen": 700.0, "kind": "heat", "blast": 6.0},
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115"]
 
 
 static func round_data(id: String) -> Dictionary:

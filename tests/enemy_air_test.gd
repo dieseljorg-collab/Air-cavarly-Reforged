@@ -32,6 +32,7 @@ func _main() -> void:
 	battle.setup(player, null, null, world)
 	wing = EnemyAirWing.new()
 	wing.troop_lifts = false       # the Hueys have their own test (enemy_lift_test)
+	wing.gunships = false          # and the Mi-2s (enemy_gunship_test)
 	world.add_child(wing)
 	wing.setup(battle, player, null, func(_p: Vector3) -> float: return 0.0)
 	player_bullets = Bullets.new()

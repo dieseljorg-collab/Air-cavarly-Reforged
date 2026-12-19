@@ -110,6 +110,7 @@ func _build(kind: String) -> void:
 	battle.setup(player, null, null, world)
 	battle.sleeping.erase(QALAT - 1)
 	wing = EnemyAirWing.new()
+	wing.gunships = false          # the Mi-2s have their own test (enemy_gunship_test)
 	world.add_child(wing)
 	wing.setup(battle, player, null, func(_p: Vector3) -> float: return 0.0)
 

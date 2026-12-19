@@ -181,6 +181,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 		"mh6":
 			d._little_bird()
 			d._mh6()
+		"mi2":
+			d._mi2()
 	return d
 
 
@@ -981,3 +983,84 @@ func _mh6() -> void:
 	door_half = 0.85
 	cabin_half_width = 1.02
 	rope_anchors = [Vector3(-1.28, 0.75, -0.12), Vector3(1.28, 0.75, -0.12)]
+
+
+## Mi-2URN Hoplite: an ENEMY aircraft only (not in ORDER, so not in the player's picker). A small
+## twin-turbine utility helicopter armed as a light gunship: the NR-23 23 mm cannon fixed on the
+## left of the cabin, fired by the pilot with the nose, and two Mars-2 (UB-16-57) pods of 16 S-5
+## rockets on the outriggers. Numbers from the published Mi-2 data (rotor 14.5 m, 3 blades at
+## 246 rpm, 2 x GTD-350 of 400 shp, about 3.4 t loaded, 210 km/h). Model: res://models/mi2.glb from
+## helijah's Sketchfab Mi-2 (tools/mi2/mi2_import.py adds the weapons and crew); positions measured
+## on it. Without the glb the enemy wing leaves the Mi-2s out (available() is false).
+func _mi2() -> void:
+	id = "mi2"
+	display_name = "MI-2 HOPLITE"
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	fire_auto_first = true
+	model_path = "res://models/mi2.glb"
+	damage_path = "res://data/damage/mi2.json"
+	rotor_cycles_per_second = 246.0 / 60.0          # clip = 1 turn; 246 rpm
+	main_blades = ["Mi2_MainRotor"]
+	tail_blades = ["Mi2_TailRotor"]
+	doors = {}
+	cabin_doors = []
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Mi-2: light but short of power (two 400 shp turbines for 3.4 t), a big slow rotor for its
+		# size: gentle rates, slower than the Western scouts (~110 kt), easily pushed by gusts.
+		"mass": 3400.0, "max_thrust_ratio": 1.5, "spool_up_time": 10.0, "spool_down_time": 14.0,
+		"pitch_rate": 0.9, "roll_rate": 1.4, "yaw_rate": 1.1, "response": 3.0,
+		"rotor_diameter": 14.5, "thrust_lag": 0.3, "torque_kick": 0.5, "rotor_clockwise": true,
+		"inertia": Vector3(15000.0, 14000.0, 3200.0),
+		"top_speed_kt": 113.0, "max_assist_pitch": 22.0, "max_assist_bank": 40.0, "agile_pitch": 30.0, "agile_bank": 55.0,
+		"max_ang_accel": Vector3(2.0, 1.6, 3.2), "flapback": 0.008, "gust_response": 1.3,
+		"main_rotor_center": Vector3(0.0, 3.22, 0.0), "main_rotor_radius": 7.2,
+		"tail_rotor_center": Vector3(0.46, 2.87, 8.46), "tail_rotor_radius": 1.32,
+		"gear_count": 4,
+		"contacts": [
+			# twin nose wheels, mains on the outriggers
+			[Vector3(-0.15, 0.0, -1.8), "gear"], [Vector3(0.15, 0.0, -1.8), "gear"],
+			[Vector3(-1.53, 0.0, 0.68), "gear"], [Vector3(1.53, 0.0, 0.68), "gear"],
+			[Vector3(0.0, 0.7, -2.8), "fuselage"],
+			[Vector3(-0.75, 0.45, -1.5), "fuselage"], [Vector3(0.75, 0.45, -1.5), "fuselage"],
+			[Vector3(-0.75, 0.45, 1.0), "fuselage"], [Vector3(0.75, 0.45, 1.0), "fuselage"],
+			[Vector3(-0.7, 1.9, -1.6), "fuselage"], [Vector3(0.7, 1.9, -1.6), "fuselage"],
+			[Vector3(-0.6, 2.4, 0.3), "fuselage"], [Vector3(0.6, 2.4, 0.3), "fuselage"],
+			[Vector3(0.0, 3.3, 0.0), "fuselage"],
+			[Vector3(0.0, 0.96, 6.97), "tail"], [Vector3(0.0, 3.1, 8.5), "tail"],
+			[Vector3(0.0, 1.6, 4.5), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(-0.4, 1.38, -2.1)
+	chase_distance = 15.0
+	chase_height = 4.5
+	chase_focus = 1.8
+	cockpit_hide = ["Mi2_Pilot"]
+	aim_point = Vector3(0, 1.3, -0.3)
+	cabin_floor = 0.7
+	seats = []                       # the gunship carries no troops
+	hide_nodes = []
+	gauges = {"airspeed_kt": 160.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
+	door_gun = "none"
+	gun = {}
+	# NR-23 on the left of the cabin floor: ~850 rds/min, 100 rounds, harmonised a little low
+	fixed_gun = {"fire_rate": 14.0, "rounds": 100, "round": "23x115", "velocity": 690.0, "spread": 0.004,
+		"muzzle": Vector3(-0.95, 0.40, -1.95), "muzzle_node": "Mi2_Cannon_Muzzle", "flash_node": "Mi2_Cannon_Flash",
+		"depression_deg": 1.5}
+	# two Mars-2 pods of 16 S-5 on the outriggers
+	rocket_muzzles = [Vector3(-1.62, 1.02, -0.55), Vector3(1.62, 1.02, -0.55)]
+	rockets_per_pod = 16
+	rocket_kind = "s5"
+	sounds = {
+		"rotor": "mi8_rotor_loop", "turbine": "gazelle_turbine_loop", "start": "mi8_turbine_start",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"cannon_loop": "m621_burst_loop",
+		"rocket": ["s5_rocket_0", "s5_rocket_1"], "door_open": "", "door_close": "",
+	}
+	blade_hz_in_loop = 15.0          # the Mi-8 loop, pitched for 3 blades x 246 rpm
+	blade_hz_real = 12.3
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 3.2, 0)
+	engine_sound_at = Vector3(0, 2.5, -0.85)

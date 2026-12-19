@@ -98,6 +98,8 @@ var _assist_before_hover := true
 var _was_gunner := false
 var _main_blade_count := 4
 var _cannon_trigger := false
+## The fixed gun's trigger when no player flies it (an enemy Mi-2's pilot).
+var ai_cannon_trigger := false
 var rockets: HeliRockets
 ## The pilot's fixed gun (the Gazelle's 20 mm cannon); fitted() is false on the others.
 var cannon: FixedGun
@@ -731,6 +733,8 @@ func _show_crash(title: String, text: String, can_continue: bool) -> void:
 
 func _read_inputs(dt: float) -> void:
 	if controls == null:
+		# an AI crew (EnemyGunship) holds the fixed gun's trigger through ai_cannon_trigger
+		_cannon_trigger = ai_cannon_trigger and cannon != null and cannon.fitted() and not fm.crashed
 		return
 	# keyboard on top of touch, for testing on a computer
 	var kc := 0.0

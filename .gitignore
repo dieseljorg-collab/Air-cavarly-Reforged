@@ -8,3 +8,7 @@ export_credentials.cfg
 build/
 _preview.png
 __pycache__/
+# licensed models: only their encrypted copies in assets/licensed/ are committed (tools/licensed_models.sh)
+/models/mi2.glb
+/models/mi2.glb.import
+/models/mi2_*
