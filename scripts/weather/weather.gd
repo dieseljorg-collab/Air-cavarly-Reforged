@@ -170,7 +170,7 @@ func _sky_and_light() -> void:
 	if mat:
 		mat.sky_top_color = w["sky_top"]
 		mat.sky_horizon_color = w["sky_horizon"]
-		mat.ground_horizon_color = fog_col.lerp(mat.ground_horizon_color, 0.5)
+		mat.ground_horizon_color = fog_col.lerp(w["sky_horizon"], 0.5)
 		if w["id"] == "low_cloud":
 			mat.sky_cover_modulate = Color(0.86, 0.88, 0.9, 1.0)   # grey overcast overhead
 			mat.sun_curve = 0.4

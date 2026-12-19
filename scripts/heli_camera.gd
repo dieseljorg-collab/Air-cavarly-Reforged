@@ -36,7 +36,7 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 			cycle_view())
 	_smooth_yaw = _heading_angle()
 	_label()
-	far = 7000.0
+	far = 9000.0
 	cull_mask &= ~FIRST_PERSON_HIDDEN
 	current = true
 

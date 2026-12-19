@@ -52,6 +52,8 @@ func _main() -> void:
 		["kandow_pass", Vector3(-1200, t.height(-1200, -2300) + 140, -2300), Vector3(-1700, t.height(-1700, -3400), -3400)],
 		["chinar_south", Vector3(2000, 300, 3800), Vector3(2600, 40, 3000)],
 		["edge_mountains", Vector3(-3600, 420, 1800), Vector3(-5800, 300, 4200)],
+		["ground_qalat", Vector3(1000, t.height(1000, -200) + 1.7, -200), Vector3(1150, t.height(1150, -420) + 3.0, -420)],
+		["ground_river", Vector3(600, t.height(600, 520) + 1.7, 520), Vector3(1100, t.height(1100, 760) + 2.0, 760)],
 	]
 	for v in views:
 		if only.is_empty() or v[0] in only:

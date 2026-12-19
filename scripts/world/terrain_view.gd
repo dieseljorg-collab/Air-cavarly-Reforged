@@ -17,6 +17,9 @@ var terrain: Terrain
 var _mat: StandardMaterial3D
 var _road_mat: StandardMaterial3D
 var _dry := FastNoiseLite.new()
+var _patch := FastNoiseLite.new()
+## Villages for the irrigated land round them: (x, z, built-up radius).
+var _villages: Array[Vector3] = []
 ## section index -> PackedInt32Array of road samples that start in it (road << 16 | sample)
 var _road_items: Array = []
 ## section index -> PackedInt32Array of zone indices near it (packed-earth colouring)
@@ -32,6 +35,12 @@ func setup(t: Terrain) -> void:
 	_dry.seed = 77
 	_dry.frequency = 1.0 / 350.0
 	_dry.fractal_octaves = 3
+	_patch.seed = 91
+	_patch.frequency = 1.0 / 60.0
+	_patch.fractal_octaves = 2
+	_villages.clear()
+	for v in MapLayout.VILLAGES:
+		_villages.append(Vector3(v["center"].x, v["center"].y, float(v["radius"])))
 	var count := t.sections * t.sections
 	_road_items.clear()
 	_built_near.clear()
@@ -200,18 +209,47 @@ func chunk_arrays(store: Array, s: Vector2i, lod: int) -> Dictionary:
 	return out
 
 
-## The colour of the ground at one point.
+## The colour of the ground at one point. Afghan-style: dry ochre hills and stony steppe;
+## a green, field-patched belt along the river and round the villages (irrigated); scree and
+## banded rock on the steep slopes, grey rock high up, snow on the peaks.
 func _color(x: float, z: float, h: float, up: float, zl: PackedInt32Array) -> Color:
-	var grass := Color(0.29, 0.38, 0.17)
-	var grass_dry := Color(0.50, 0.46, 0.28)
+	var grass := Color(0.30, 0.40, 0.17)
+	var lush := Color(0.22, 0.36, 0.12)
+	var grass_dry := Color(0.55, 0.49, 0.30)
+	var steppe := Color(0.63, 0.55, 0.38)
 	var dirt := Color(0.50, 0.42, 0.30)
-	var rock := Color(0.44, 0.41, 0.37)
-	var high_rock := Color(0.56, 0.54, 0.52)
+	var scree := Color(0.58, 0.52, 0.43)
+	var rock := Color(0.45, 0.41, 0.36)
+	var rock_red := Color(0.52, 0.40, 0.31)
+	var high_rock := Color(0.55, 0.54, 0.53)
 	var snow := Color(0.92, 0.93, 0.96)
-	var sand := Color(0.56, 0.51, 0.40)
+	var sand := Color(0.60, 0.55, 0.43)
 	var mud := Color(0.32, 0.29, 0.22)
 	var d := _dry.get_noise_2d(x, z) * 0.5 + 0.5
-	var c := grass.lerp(grass_dry, clampf(d * 1.3 - 0.15 + h / 400.0, 0.0, 1.0))
+	var fine := _patch.get_noise_2d(x, z)
+	# how much water the ground gets: the river's floodplain, the villages' irrigated fields,
+	# the valley floors
+	var wet := 0.0
+	if terrain.has_river:
+		wet = 1.0 - smoothstep(70.0, 420.0, absf(z - Terrain.river_z(x)))
+	var near_village := 0.0
+	for v: Vector3 in _villages:
+		var dv := Vector2(x - v.x, z - v.y).length()
+		near_village = maxf(near_village, 1.0 - smoothstep(v.z + 30.0, v.z + 300.0 + 80.0 * d, dv))
+	wet = maxf(wet, near_village * 0.95)
+	wet *= smoothstep(0.86, 0.95, up)                       # not on the slopes
+	var floor_green := (1.0 - smoothstep(20.0, 110.0, h)) * 0.5   # valley floors: greener grass
+	# dry land: steppe low down, browner grass on the hills, patchy
+	var c := grass.lerp(grass_dry, clampf(d * 1.2 - 0.05 + h / 380.0 - floor_green, 0.0, 1.0))
+	c = c.lerp(steppe, clampf((d - 0.45) * 1.6 + fine * 0.25 - floor_green, 0.0, 0.7))
+	# irrigated fields: a patchwork of greens, ripe wheat and ploughed earth
+	if wet > 0.05:
+		var fx := floori((x + z * 0.35) / 46.0)
+		var fz := floori((z - x * 0.35) / 30.0)
+		var hsh := absi((fx * 73856093) ^ (fz * 19349663)) % 7
+		var field: Color = [lush, grass, lush.lerp(grass, 0.5), Color(0.62, 0.55, 0.26), Color(0.45, 0.36, 0.24),
+			Color(0.33, 0.44, 0.16), lush][hsh]
+		c = c.lerp(field, smoothstep(0.05, 0.6, wet))
 	# packed earth in the base, villages and landing zones
 	for k in zl:
 		var zn: Dictionary = terrain.zones[k]
@@ -219,16 +257,19 @@ func _color(x: float, z: float, h: float, up: float, zl: PackedInt32Array) -> Co
 		var dist := Vector2(x, z).distance_to(zn["center"])
 		if dist < inner + 30.0:
 			c = c.lerp(dirt, (1.0 - smoothstep(inner * 0.6, inner + 30.0, dist)) * 0.75)
-	# river banks: sand, mud at the water line
+	# river banks: sand and gravel, mud at the water line
 	if h < Terrain.WATER_LEVEL + 3.5:
 		c = c.lerp(sand, 1.0 - smoothstep(Terrain.WATER_LEVEL + 1.0, Terrain.WATER_LEVEL + 3.5, h))
 	if h < Terrain.WATER_LEVEL + 0.5:
 		c = mud
-	# bare rock on steep ground and high up, snow on the peaks
-	c = c.lerp(rock, 1.0 - smoothstep(0.72, 0.86, up))
-	c = c.lerp(high_rock, smoothstep(220.0, 340.0, h) * 0.8)
-	if h > 380.0:
-		c = c.lerp(snow, smoothstep(380.0, 430.0, h + d * 30.0) * smoothstep(0.6, 0.8, up))
+	# scree under the steep slopes, banded rock on them, grey rock high up, snow on the peaks
+	c = c.lerp(scree, (1.0 - smoothstep(0.8, 0.9, up)) * 0.6)
+	var band := 0.5 + 0.5 * sin(h * 0.11 + fine * 2.5)
+	var cliff := rock.lerp(rock_red, band * 0.7 * (1.0 - smoothstep(200.0, 330.0, h)))
+	c = c.lerp(cliff, 1.0 - smoothstep(0.70, 0.84, up))
+	c = c.lerp(high_rock, smoothstep(230.0, 350.0, h) * 0.75)
+	if h > 370.0:
+		c = c.lerp(snow, smoothstep(370.0, 430.0, h + d * 40.0) * smoothstep(0.55, 0.78, up))
 	return c
 
 

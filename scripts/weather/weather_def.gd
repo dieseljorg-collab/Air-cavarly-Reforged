@@ -29,7 +29,7 @@ const PREVAILING_FROM := 315.0
 const PRESETS := {
 	"clear": {
 		"name": "CLEAR", "wind": 3.0, "wind_spread": 60.0, "turbulence": 0.7, "dust": 0.55,
-		"haze": 0.0, "visibility": 9000.0, "cloud_base": 0.0, "cloud_depth": 0.0, "cloud_cover": 0.0,
+		"haze": 0.0, "visibility": 14000.0, "cloud_base": 0.0, "cloud_depth": 0.0, "cloud_cover": 0.0,
 		"enemy_range": 1.0, "sun": 1.15,
 		"sky_top": Color(0.25, 0.45, 0.78), "sky_horizon": Color(0.70, 0.76, 0.82),
 		"fog": Color(0.68, 0.74, 0.82),
