@@ -48,7 +48,8 @@ func _aircraft(def: AircraftDef) -> void:
 	world.add_child(h)
 	await process_frame
 	var fx := h.fx
-	_check("%s: marks and tail cut set up" % def.id, fx.marks != null and fx.tail != null)
+	var has_boom := h.damage.zone("tail_boom") != null      # the Chinook has no tail boom
+	_check("%s: marks and tail cut set up" % def.id, fx.marks != null and (fx.tail != null or not has_boom))
 	# rifle rounds into the cabin side from the left, doors shut (an open door lets them through)
 	h.set_door_bits(0)
 	for a in h.def.doors.values():
@@ -82,6 +83,10 @@ func _aircraft(def: AircraftDef) -> void:
 			if fx.marks.count("crack") > 0:
 				break
 		_check("%s: windscreen hit cracked the glass (%d cracks)" % [def.id, fx.marks.count("crack")], fx.marks.count("crack") >= 1)
+	if not has_boom:
+		world.queue_free()
+		await process_frame
+		return
 	# an RPG on the tail boom: it breaks off and falls away
 	var boom := h.damage.zone("tail_boom")
 	var at := h.global_transform * (boom.center + Vector3(0, 0, boom.size.z * 0.25))

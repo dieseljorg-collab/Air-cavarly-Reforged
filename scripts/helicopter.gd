@@ -1145,15 +1145,20 @@ func _update_sights() -> void:
 func set_cabin_doors(open: bool) -> void:
 	if remote:
 		cabin_doors_requested.emit(open)
-	for a in def.cabin_doors:
+	for a in _troop_doors():
 		if _door_target.has(a):       # locked-open doors (door-gun Gazelle) stay open
 			_door_target[a] = 1.0 if open else 0.0
+
+
+## The doors the squad uses: the cabin doors, or the ramp of a rear-loader.
+func _troop_doors() -> Array[String]:
+	return def.troop_doors if not def.troop_doors.is_empty() else def.cabin_doors
 
 
 ## How far both cabin doors are open, 0..1 (the less open of the two).
 func cabin_doors_open() -> float:
 	var v := 1.0
-	for a in def.cabin_doors:
+	for a in _troop_doors():
 		v = minf(v, anim.get_value(a) if anim.channels.has(a) else float(_door_target.get(a, 0.0)))
 	return v
 
