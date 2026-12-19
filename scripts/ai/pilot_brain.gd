@@ -34,6 +34,12 @@ var dark := false
 ## Tree trunks and walls round him (set by the director from the map's obstacle index).
 var blocks: Array[AABB] = []
 var spare := SPARE_MAGS * MAG_SIZE
+## Tuning a subclass (MarineBrain) changes: seconds between aimed shots, how far and how wide
+## either side of the view the weapon picks its target, and a walking/running speed multiplier.
+var fire_gap := FIRE_GAP
+var aim_range := AIM_RANGE
+var aim_cone := AIM_CONE
+var speed_mul := 1.0
 var noise := 0.0
 var shots := 0
 var _gap := 0.0
@@ -56,6 +62,10 @@ func move_dir() -> Vector3:
 
 
 func update(dt: float, world) -> void:
+	if state == State.DISMOUNT or state == State.BOARD:
+		# getting out of / into an aircraft: the soldier's own drill walks him (MarineBrain)
+		super(dt, world)
+		return
 	if state == State.DEAD or state == State.RIDING or state == State.IN_VEHICLE:
 		moving = false
 		firing = false
@@ -82,7 +92,7 @@ func update(dt: float, world) -> void:
 	if _reload > 0.0:
 		_reload -= dt
 		if _reload <= 0.0:
-			var take := mini(MAG_SIZE, spare)
+			var take := mini(mag_size(), spare)
 			spare -= take
 			mag = take
 	crouched = hiding
@@ -93,6 +103,7 @@ func update(dt: float, world) -> void:
 		speed = RUN_SPEED
 	if health < max_health() * 0.5:
 		speed *= LIMP
+	speed *= speed_mul
 	speed *= 1.0 - 0.35 * suppression
 	_step(dt, world, speed * move.limit_length(1.0).length())
 	_gap -= dt
@@ -150,10 +161,10 @@ func _aim_target(world) -> SoldierBrain:
 		var to: Vector3 = e.pos - pos
 		to.y = 0.0
 		var d := to.length()
-		if d > AIM_RANGE or d < 0.5:
+		if d > aim_range or d < 0.5:
 			continue
 		var off := fwd.angle_to(to / d)
-		if off > AIM_CONE:
+		if off > aim_cone:
 			continue
 		if CombatMath.exposure(_eye(), e.pos, e.crouched, world.obstacles) <= 0.0:
 			continue
@@ -171,7 +182,7 @@ func _shoot(world) -> void:
 		if spare > 0:
 			_reload = float(stat("reload"))
 		return
-	_gap = FIRE_GAP
+	_gap = fire_gap
 	mag -= 1
 	shots += 1
 	_flash = 0.08

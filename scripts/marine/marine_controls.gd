@@ -1,0 +1,381 @@
+class_name MarineControls
+extends Control
+## Touch controls for the Marine (MarineDirector), drawn over the view while the flight
+## controls hide:
+##   MOVE stick (round, bottom left, on foot only): walk the way you look; RUN makes it a run
+##   FIRE (round, red, right): your weapon at the enemy nearest the middle of the view; aboard,
+##     out of the open door, or the door gun when you are on it
+##   RUN, CROUCH, AIM (down the sights; the marksman's scope) and the class special
+##     (GRENADE / 40MM / ROCKET / HEAL) round FIRE
+##   Top right: RADIO (opens the radio list), VIEW, and aboard DOOR GUN and GET OUT (landed);
+##     on foot BOARD when you stand by a landed transport's door
+## Drag anywhere else to look around (or to swing the door gun).
+## Top left: your class, the transport, the objective, the squad, health.
+##
+## Desktop keys: WASD walk, Shift run, C crouch, Q aim, F fire, G special, R radio, V view, E door gun.
+
+var director: MarineDirector
+var radio_open := false
+var _stick_touch := -1
+var _stick := Vector2.ZERO
+var _fire_touch := -1
+var _running := false
+var _crouch := false
+var _font: Font
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_font = MenuCanvas.ui_font()
+
+
+func fire_held() -> bool:
+	return _fire_touch != -1 or Input.is_physical_key_pressed(KEY_F)
+
+
+func _stick_center() -> Vector2:
+	return Vector2(size.x * 0.13, size.y * 0.72)
+
+func _stick_radius() -> float:
+	return size.y * 0.15
+
+func _fire_center() -> Vector2:
+	return Vector2(size.x * 0.88, size.y * 0.70)
+
+func _fire_radius() -> float:
+	return size.y * 0.105
+
+func _small_radius() -> float:
+	return size.y * 0.072
+
+
+## The round buttons round FIRE: id -> centre (only the ones that apply now).
+func _small_buttons() -> Dictionary:
+	var f := _fire_center()
+	var r := _fire_radius()
+	var s := _small_radius()
+	var out := {}
+	var m := _m()
+	if m == null:
+		return out
+	if not director.aboard():
+		out["run"] = f + Vector2(-r - s - size.x * 0.02, r * 0.55)
+		out["crouch"] = f + Vector2(-r - s - size.x * 0.02, -r * 0.75)
+	if m.special != "" and director.on_gun == "":
+		out["special"] = f + Vector2(0, -r - s - size.y * 0.05)
+	if director.on_gun == "":
+		# AIM: down the sights (the marksman's scope), left of the RUN / CROUCH column
+		out["aim"] = f + Vector2(-r - s * 3.0 - size.x * 0.045, -r * 0.1)
+	return out
+
+
+func _button_h() -> float:
+	return clampf(size.y * 0.075, 40.0, 60.0)
+
+
+## Top-right row (right to left, clear of the pause button): [id, label, lit].
+func _top_items() -> Array:
+	var out := [["radio", "RADIO", radio_open]]
+	var fp := director.cam == null or director.cam.first_person
+	out.append(["view", "VIEW: 1ST" if fp else "VIEW: 3RD", false])
+	if director.aboard():
+		if director.can_take_gun():
+			out.append(["gun", "LEAVE GUN" if director.on_gun != "" else "DOOR GUN", director.on_gun != ""])
+		if director.heli.is_landed():
+			out.append(["out", "GET OUT", false])
+	elif director.heli.is_landed() and director.marine.alive() and director._door_distance() < 14.0 \
+			and director.marine.state != SoldierBrain.State.WOUNDED:
+		out.append(["board", "BOARD", false])
+	return out
+
+
+func _top_rects() -> Array:
+	var h := _button_h()
+	var w := clampf(size.x * 0.095, 112.0, 160.0)
+	var gap := 8.0
+	var x := size.x - 8.0 - h - 16.0     # the pause button sits at the far right
+	var out := []
+	for it: Array in _top_items():
+		x -= w
+		out.append([it[0], it[1], it[2], Rect2(x, 12.0, w, h)])
+		x -= gap
+	return out
+
+
+## The radio list: a column of big buttons in the middle, under the top row.
+func _radio_rects() -> Array:
+	var items := director.radio_items()
+	var w := clampf(size.x * 0.3, 300.0, 440.0)
+	var h := clampf(size.y * 0.075, 42.0, 58.0)
+	var gap := 6.0
+	var x := size.x * 0.5 - w * 0.25           # middle of the screen, clear of the round buttons
+	var y := 12.0 + _button_h() + 14.0
+	var max_h := size.y * 0.92 - y
+	h = minf(h, (max_h - gap * (items.size() - 1)) / maxf(items.size(), 1.0))
+	var out := []
+	for i in items.size():
+		out.append([items[i][0], items[i][1], Rect2(x, y + i * (h + gap), w, h)])
+	return out
+
+
+func _process(_dt: float) -> void:
+	var vs := get_viewport_rect().size
+	if size != vs:
+		position = Vector2.ZERO
+		size = vs
+	var m := _m()
+	if m:
+		var keys := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+			float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
+		m.move = Vector2.ZERO if director.aboard() else (_stick + keys).limit_length(1.0)
+		m.running = _running or Input.is_physical_key_pressed(KEY_SHIFT)
+		m.hiding = _crouch
+		m.trigger = fire_held() and director.on_gun == ""
+	queue_redraw()
+
+
+func _m() -> MarineBrain:
+	if director == null or director.marine == null or director.result != "":
+		return null
+	return director.marine
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k == null or not k.pressed or k.echo or _m() == null:
+		return
+	match k.physical_keycode:
+		KEY_C:
+			_press("crouch")
+		KEY_Q:
+			_press("aim")
+		KEY_G:
+			_press("special")
+		KEY_R:
+			_press("radio")
+		KEY_V:
+			_press("view")
+		KEY_E:
+			_press("gun")
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+			if radio_open:
+				var items := director.radio_items()
+				var i: int = k.physical_keycode - KEY_1
+				if i < items.size():
+					_press("r:" + String(items[i][0]))
+
+
+func _press(id: String) -> void:
+	var m := _m()
+	if m == null:
+		return
+	if id.begins_with("r:"):
+		radio_open = false
+		director.radio(id.substr(2))
+		return
+	match id:
+		"run":
+			_running = not _running
+			if _running:
+				_crouch = false
+		"crouch":
+			_crouch = not _crouch
+			if _crouch:
+				_running = false
+		"aim":
+			m.aiming = not m.aiming
+			if m.aiming:
+				_running = false
+		"special":
+			var msg := m.use_special(director.battle, director.aim_point() if m.special in ["frag", "launcher", "rocket"] else Vector3.ZERO)
+			if msg != "":
+				director._say(msg, 2.0)
+		"radio":
+			radio_open = not radio_open
+		"view":
+			if director.cam:
+				director.cam.toggle_view()
+		"gun":
+			if director.on_gun != "":
+				director.leave_gun()
+			else:
+				director.take_gun()
+		"out":
+			director.get_out()
+		"board":
+			if director._door_distance() < MarineDirector.BOARD_REACH * 2.0:
+				director.board_marine()
+			else:
+				director._say("WALK UP TO THE DOOR", 1.5)
+
+
+func _input(event: InputEvent) -> void:
+	if _m() == null:
+		return
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed:
+			for b: Array in _top_rects():
+				if (b[3] as Rect2).grow(5.0).has_point(t.position):
+					get_viewport().set_input_as_handled()
+					_press(b[0])
+					return
+			if radio_open:
+				for b: Array in _radio_rects():
+					if (b[2] as Rect2).grow(3.0).has_point(t.position):
+						get_viewport().set_input_as_handled()
+						_press("r:" + String(b[0]))
+						return
+			if _fire_touch == -1 and t.position.distance_to(_fire_center()) < _fire_radius() * 1.15:
+				_fire_touch = t.index
+				get_viewport().set_input_as_handled()
+				return
+			var smalls := _small_buttons()
+			for id: String in smalls:
+				if t.position.distance_to(smalls[id]) < _small_radius() * 1.2:
+					_press(id)
+					get_viewport().set_input_as_handled()
+					return
+			if not director.aboard() and _stick_touch == -1 and t.position.distance_to(_stick_center()) < _stick_radius() * 1.5:
+				_stick_touch = t.index
+				_move_stick(t.position)
+				get_viewport().set_input_as_handled()
+				return
+		else:
+			if t.index == _fire_touch:
+				_fire_touch = -1
+				get_viewport().set_input_as_handled()
+			elif t.index == _stick_touch:
+				_stick_touch = -1
+				_stick = Vector2.ZERO
+				get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		var d := event as InputEventScreenDrag
+		if d.index == _stick_touch:
+			_move_stick(d.position)
+			get_viewport().set_input_as_handled()
+		elif d.index == _fire_touch:
+			get_viewport().set_input_as_handled()
+
+
+func _move_stick(p: Vector2) -> void:
+	var v := (p - _stick_center()) / _stick_radius()
+	if v.length() > 1.0:
+		v = v.normalized()
+	_stick = Vector2(v.x, -v.y)
+
+
+# --- drawing -------------------------------------------------------------------------------------
+func _draw() -> void:
+	var m := _m()
+	if m == null:
+		return
+	var aboard := director.aboard()
+	var ring := Color(1, 1, 1, 0.35)
+	var fill := Color(0, 0, 0, 0.25)
+	if not aboard:
+		var sc := _stick_center()
+		var sr := _stick_radius()
+		draw_circle(sc, sr, fill)
+		draw_arc(sc, sr, 0, TAU, 48, ring, 2.0)
+		draw_circle(sc + Vector2(_stick.x, -_stick.y) * sr, sr * 0.38, Color(1, 1, 1, 0.6))
+		_centered(sc + Vector2(0, sr + 24.0), "MOVE", 16, Color(1, 1, 1, 0.7))
+	# fire
+	var fc := _fire_center()
+	var fr := _fire_radius()
+	var held := _fire_touch != -1
+	draw_circle(fc, fr, Color(0.85, 0.15, 0.1, 0.75 if held else 0.45))
+	draw_arc(fc, fr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+	var ammo := m.ammo_text()
+	var label := "FIRE"
+	if director.on_gun != "":
+		var g: DoorGunner = director.heli.guns.guns.get(director.on_gun)
+		ammo = "GUN %d" % (g.ammo if g else 0)
+	elif aboard and not m.door_open:
+		label = "DOOR SHUT"
+	elif m.mag <= 0 and m.spare <= 0:
+		label = "EMPTY"
+	_centered(fc + Vector2(0, 2), label, 20, Color.WHITE)
+	_centered(fc + Vector2(0, 24), ammo, 14, Color(1, 1, 1, 0.85))
+	# round toggles
+	var smalls := _small_buttons()
+	for id: String in smalls:
+		var c: Vector2 = smalls[id]
+		var on: bool = (id == "run" and _running) or (id == "crouch" and _crouch) or (id == "aim" and m.aiming)
+		var bg := Color(0.95, 0.65, 0.15, 0.85) if on else Color(0.08, 0.1, 0.09, 0.62)
+		var txt: String = {"run": "RUN", "crouch": "CROUCH", "aim": "SCOPE" if m.class_id == "marksman" else "AIM"}.get(id, "")
+		if id == "special":
+			txt = MarineClass.special_label(m.class_id, m.special_left)
+			if m.heal_left > 0.0:
+				txt = "%.0f S" % m.heal_left
+			if m.special_left <= 0 and m.special not in ["zoom"]:
+				bg.a = 0.3
+		draw_circle(c, _small_radius(), bg)
+		draw_arc(c, _small_radius(), 0, TAU, 32, Color(1, 1, 1, 0.55), 2.0)
+		_centered(c + Vector2(0, 6), txt, 14 if txt.length() > 7 else 15, Color.WHITE)
+	# top row
+	for b: Array in _top_rects():
+		var r: Rect2 = b[3]
+		draw_rect(r, Color(0.95, 0.65, 0.15, 0.85) if b[2] else Color(0.08, 0.1, 0.09, 0.62))
+		draw_rect(r, Color(1, 1, 1, 0.4), false, 2.0)
+		_centered(Vector2(r.get_center().x, r.get_center().y + 6.0), b[1], 16, Color.WHITE)
+	if radio_open:
+		for b: Array in _radio_rects():
+			var r: Rect2 = b[2]
+			draw_rect(r, Color(0.06, 0.12, 0.08, 0.85))
+			draw_rect(r, Color(0.55, 1.0, 0.6, 0.55), false, 2.0)
+			_text(Vector2(r.position.x + 14.0, r.get_center().y + 6.0), b[1], 17, Color(0.85, 1.0, 0.85))
+	# status, top left (under the radio messages' line)
+	var x := 18.0
+	var y := 34.0
+	var cdef := MarineClass.get_class_def(m.class_id)
+	_text(Vector2(x, y), "MARINE: %s%s" % [cdef["name"], "  (IN THE DOOR)" if aboard else ""], 21, Color(1, 0.85, 0.3))
+	y += 26.0
+	_text(Vector2(x, y), director.transport_line(), 16, Color(0.6, 1.0, 0.65))
+	y += 22.0
+	_text(Vector2(x, y), director.objective_line(), 16, Color(1.0, 0.7, 0.45))
+	y += 22.0
+	_text(Vector2(x, y), director.squad_line(), 16, Color(0.85, 0.9, 0.85))
+	y += 22.0
+	var hp := m.health / m.max_health()
+	var htxt := "HEALTH %d%%" % int(round(maxf(hp, 0.0) * 100.0))
+	if m.state == SoldierBrain.State.WOUNDED:
+		htxt = "DOWN, BLEEDING: %d S" % int(m.bleed)
+	_text(Vector2(x, y), htxt, 16, Color.WHITE if hp > 0.5 and m.state != SoldierBrain.State.WOUNDED else Color(1, 0.45, 0.35))
+	# aim brackets on the enemy the weapon will go for, else a dot
+	var cam := get_viewport().get_camera_3d()
+	if director.on_gun != "":
+		draw_arc(size * 0.5, 9.0, 0, TAU, 20, Color(1, 1, 1, 0.6), 1.5)
+	elif cam and m.target and is_instance_valid(cam):
+		var at := m.target.pos + Vector3(0, 1.1, 0)
+		if not cam.is_position_behind(at):
+			var sp := cam.unproject_position(at)
+			var k := 16.0
+			var col := Color(1, 0.3, 0.25, 0.9)
+			for sx in [-1.0, 1.0]:
+				for sy in [-1.0, 1.0]:
+					var corner := sp + Vector2(sx, sy) * k
+					draw_line(corner, corner - Vector2(sx * 7.0, 0), col, 2.0)
+					draw_line(corner, corner - Vector2(0, sy * 7.0), col, 2.0)
+	else:
+		draw_circle(size * 0.5, 2.5, Color(1, 1, 1, 0.6))
+	if m.aiming and m.class_id != "marksman" and director.on_gun == "":
+		# the red dot
+		draw_circle(size * 0.5, 3.0, Color(1, 0.15, 0.1, 0.95))
+		draw_arc(size * 0.5, 7.0, 0, TAU, 24, Color(1, 0.2, 0.1, 0.5), 1.0)
+	if m.aiming and m.class_id == "marksman" and director.on_gun == "":
+		var c := size * 0.5
+		var rr := size.y * 0.46
+		draw_arc(c, rr + size.length() * 0.5, 0, TAU, 72, Color(0, 0, 0, 0.85), size.length())
+		draw_line(c - Vector2(rr, 0), c + Vector2(rr, 0), Color(0, 0, 0, 0.7), 1.5)
+		draw_line(c - Vector2(0, rr), c + Vector2(0, rr), Color(0, 0, 0, 0.7), 1.5)
+
+
+func _centered(at: Vector2, s: String, fs: int, col: Color) -> void:
+	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_text(at - Vector2(w * 0.5, 0), s, fs, col)
+
+
+func _text(at: Vector2, s: String, fs: int, col: Color = Color.WHITE) -> void:
+	draw_string_outline(_font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.8))
+	draw_string(_font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
