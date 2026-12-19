@@ -485,6 +485,7 @@ void fragment() {
 ## Lamps in some of the village windows: one multimesh (one draw call) for the whole map.
 func _build_windows(st: Settlements) -> void:
 	var picks: Array[Transform3D] = []
+	var lamp_of := {}                # window index -> lamp instance
 	for i in st.windows.size():
 		var p := st.windows[i]
 		# the same windows lit every night
@@ -492,6 +493,7 @@ func _build_windows(st: Settlements) -> void:
 		if float(hsh % 1000) / 1000.0 >= WINDOW_SHARE:
 			continue
 		var basis := Basis.IDENTITY if st.window_facing[i] > 0.0 else Basis(Vector3.UP, PI)
+		lamp_of[i] = picks.size()
 		picks.append(Transform3D(basis, p))
 	if picks.is_empty():
 		return
@@ -509,6 +511,12 @@ func _build_windows(st: Settlements) -> void:
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+	if st.destructibles:
+		# a house that falls in: its lamps go out
+		st.destructibles.windows_gone.connect(func(w0: int, w1: int) -> void:
+			for w in range(w0, w1):
+				if lamp_of.has(w):
+					mm.set_instance_transform(lamp_of[w], Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -1000, 0))))
 
 
 ## The base at night: edge lights round the three pads, lamps on the guard towers, and one

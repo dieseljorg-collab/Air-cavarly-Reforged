@@ -22,6 +22,10 @@ const BLAST_DAMAGE := 160.0
 var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
 ## (at, radius, damage, from) -> void
 var blast: Callable
+## (from, to) -> Vector3: where a rocket's step first meets a wall or building (Vector3.INF for
+## none), so rockets burst on walls instead of flying through them. One for every pod in the
+## game (the world sets it: Destructibles.segment_hit).
+static var hit_world: Callable
 
 var heli: Node3D
 var def: AircraftDef
@@ -116,6 +120,9 @@ func impact_point(carrier_vel: Vector3, step := 1.0 / 30.0) -> Dictionary:
 		var burn := clampf(BURN_TIME - (t - step), 0.0, step)
 		v += fwd * BOOST_ACCEL * burn + Vector3.DOWN * GRAVITY * step
 		var np := p + v * step
+		var wall := _wall_hit(p, np)
+		if wall != Vector3.INF:
+			return {"point": wall, "time": t - step * (1.0 - p.distance_to(wall) / maxf(p.distance_to(np), 0.001))}
 		var g: float = ground_height.call(np)
 		if np.y <= g:
 			var above := p.y - float(ground_height.call(p))
@@ -142,6 +149,15 @@ func _physics_process(dt: float) -> void:
 		var prev: Vector3 = r.pos
 		r.pos += r.vel * dt
 		var g: float = ground_height.call(r.pos)
+		var wall := _wall_hit(prev, r.pos)
+		if wall != Vector3.INF:
+			# burst on the wall or building it flew into
+			if blast.is_valid():
+				blast.call(wall, BLAST_RADIUS, BLAST_DAMAGE, prev)
+			exploded.emit(wall)
+			r.node.queue_free()
+			_rockets.remove_at(i)
+			continue
 		if r.pos.y <= g or r.t > MAX_LIFE:
 			var at: Vector3 = r.pos
 			if r.pos.y <= g:
@@ -166,3 +182,13 @@ func _physics_process(dt: float) -> void:
 			x = x.normalized()
 			n.global_basis = Basis(x, y, x.cross(y))
 		i += 1
+
+
+## Where the step a -> b meets a wall or building, or Vector3.INF. Steps high over the ground
+## skip the look-up (nothing stands 40 m tall).
+func _wall_hit(a: Vector3, b: Vector3) -> Vector3:
+	if not hit_world.is_valid():
+		return Vector3.INF
+	if minf(a.y, b.y) - float(ground_height.call(b)) > 40.0:
+		return Vector3.INF
+	return hit_world.call(a, b)

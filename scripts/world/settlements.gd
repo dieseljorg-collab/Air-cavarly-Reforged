@@ -7,6 +7,9 @@ extends Node3D
 ## Every wall, house and wreck is also an axis-aligned box in `obstacles`, which the infantry
 ## AI uses for line of sight, cover and walking round things, and the door-gun rounds stop on.
 ## `roof_height()` lets the helicopter land on flat roofs instead of sinking through them.
+##
+## Walls, houses, sandbags and crates in the villages and outposts can be knocked down: each is
+## registered with `destructibles` (Destructibles) along with the vertices it was drawn with.
 
 const ADOBE := [Color(0.66, 0.56, 0.42), Color(0.62, 0.52, 0.39), Color(0.70, 0.61, 0.47), Color(0.58, 0.50, 0.40)]
 const HESCO := Color(0.62, 0.56, 0.42)
@@ -21,11 +24,20 @@ var windows := PackedVector3Array()
 var window_facing := PackedFloat32Array()
 var _roofs := {}                     # Vector2i (32 m cell) -> Array of AABB
 var _rng := RandomNumberGenerator.new()
+## What heavy weapons can knock down (and what rockets burst on).
+var destructibles: Destructibles
+var _place := -1                     # the Destructibles place the batch being built goes to
 
 
 func build(t: Terrain) -> void:
 	terrain = t
 	_rng.seed = 2026
+	destructibles = Destructibles.new()
+	destructibles.name = "Destructibles"
+	destructibles.settlements = self
+	destructibles.obstacle_list = obstacles
+	add_child(destructibles)
+	_place = destructibles.begin_place()
 	_build_fob()
 	for v in MapLayout.VILLAGES:
 		_build_village(v)
@@ -35,6 +47,20 @@ func build(t: Terrain) -> void:
 	for lz in MapLayout.LANDING_ZONES:
 		_build_lz(lz)
 	_build_fields()
+	destructibles.register_rest(obstacles)      # the base and wrecks: never fall, stop rockets
+
+
+## A roof that fell in (Destructibles): nothing to land on there any more.
+func remove_roof(box: AABB) -> void:
+	for cz in range(int(floor(box.position.z / 32.0)), int(floor(box.end.z / 32.0)) + 1):
+		for cx in range(int(floor(box.position.x / 32.0)), int(floor(box.end.x / 32.0)) + 1):
+			var key := Vector2i(cx, cz)
+			if _roofs.has(key):
+				(_roofs[key] as Array).erase(box)
+
+
+func add_roof(box: AABB) -> void:
+	_add_roof(box)
 
 
 ## Highest flat roof under (x, z), or -INF.
@@ -104,6 +130,8 @@ func _finish(b: MeshBatch, node_name: String) -> void:
 	mi.visibility_range_end = 4500.0       # the map is 12 km across: far villages are not drawn
 	mi.visibility_range_end_margin = 200.0
 	add_child(mi)
+	destructibles.finish_place(_place, mi, b)
+	_place = destructibles.begin_place()
 
 
 ## A wall from a to b (axis-aligned), with an opening of `gap` metres centred at `gap_at`
@@ -124,7 +152,15 @@ func _wall(b: MeshBatch, a: Vector2, c: Vector2, height: float, thick: float, co
 func _wall_piece(b: MeshBatch, a: Vector2, c: Vector2, height: float, thick: float, col: Color) -> void:
 	var mid := (a + c) * 0.5
 	var size := Vector3(absf(c.x - a.x) + thick, height, absf(c.y - a.y) + thick)
-	_solid(b, mid.x, mid.y, size, col, false, col.lightened(0.08))
+	_breakable(b, "wall", mid, size, col, col.lightened(0.08))
+
+
+## A plain box that can be knocked down (`kind`: Destructibles.KINDS).
+func _breakable(b: MeshBatch, kind: String, at: Vector2, size: Vector3, col: Color, top_col := Color(0, 0, 0, 0)) -> AABB:
+	var v0 := b.verts.size()
+	var box := _solid(b, at.x, at.y, size, col, false, top_col)
+	destructibles.register(kind, _place, v0, b.verts.size(), box, col, box.end.y - size.y)
+	return box
 
 
 # --- the base -----------------------------------------------------------------------------
@@ -264,7 +300,7 @@ func _build_village(v: Dictionary) -> void:
 			4:
 				var along := _rng.randf() < 0.5
 				var size := Vector3(_rng.randf_range(4.0, 8.0), 1.1, 0.6) if along else Vector3(0.6, 1.1, _rng.randf_range(4.0, 8.0))
-				_solid(b, p.x, p.y, size, ADOBE[i % 4].darkened(0.1))
+				_breakable(b, "wall", p, size, ADOBE[i % 4].darkened(0.1))
 	var wg := terrain.height(c.x + 6.0, c.y + 6.0)
 	b.cylinder(Vector3(c.x + 6.0, wg - 0.2, c.y + 6.0), 0.9, 1.0, 8, Color(0.5, 0.48, 0.44))
 	_finish(b, "Village_" + v["name"])
@@ -312,7 +348,7 @@ func _compound(b: MeshBatch, rect: Rect2, village_c: Vector2) -> void:
 	# odds and ends in the yard: a woodpile or a cart (cover)
 	if _rng.randf() < 0.6:
 		var p := rect.get_center() + Vector2(_rng.randf_range(-2.0, 2.0), _rng.randf_range(-2.0, 2.0))
-		_solid(b, p.x, p.y, Vector3(2.2, 1.1, 1.2), WOOD)
+		_breakable(b, "crate", p, Vector3(2.2, 1.1, 1.2), WOOD)
 
 
 ## A flat-roofed mud-brick house with a parapet, a door, windows, roof beams and sometimes
@@ -320,7 +356,11 @@ func _compound(b: MeshBatch, rect: Rect2, village_c: Vector2) -> void:
 func _house(b: MeshBatch, at: Vector2, size: Vector3, col: Color = Color(0, 0, 0, 0)) -> void:
 	if col.a == 0.0:
 		col = ADOBE[_rng.randi() % ADOBE.size()]
+	var v0 := b.verts.size()
+	var w0 := windows.size()
+	var roofs: Array[AABB] = []
 	var box := _solid(b, at.x, at.y, size, col, true, col.darkened(0.08))
+	roofs.append(box)
 	var top := box.end.y
 	# parapet
 	var hx := size.x * 0.5
@@ -352,15 +392,19 @@ func _house(b: MeshBatch, at: Vector2, size: Vector3, col: Color = Color(0, 0, 0
 		b.box(Vector3(rp.x, top + 1.2, rp.y + 1.71), Vector3(0.6, 0.6, 0.1), DARK)
 		var rb := AABB(Vector3(rp.x - 1.7, top, rp.y - 1.7), room)
 		_add_roof(rb)
+		roofs.append(rb)
+	destructibles.register("house", _place, v0, b.verts.size(), box, col, box.end.y - size.y, roofs, w0, windows.size())
 
 
 func _stall(b: MeshBatch, at: Vector2) -> void:
+	var v0 := b.verts.size()
 	var g := terrain.height(at.x, at.y)
 	var cloth: Color = [Color(0.6, 0.25, 0.2), Color(0.25, 0.35, 0.55), Color(0.7, 0.6, 0.35)][_rng.randi() % 3]
 	for c in [Vector2(-1.4, -1.0), Vector2(1.4, -1.0), Vector2(1.4, 1.0), Vector2(-1.4, 1.0)]:
 		b.box(Vector3(at.x + c.x, g - 0.2, at.y + c.y), Vector3(0.12, 2.4, 0.12), WOOD)
 	b.box(Vector3(at.x, g + 2.15, at.y), Vector3(3.2, 0.06, 2.4), cloth)
-	_solid(b, at.x, at.y, Vector3(2.6, 0.9, 1.2), WOOD.lightened(0.1))
+	var box := _solid(b, at.x, at.y, Vector3(2.6, 0.9, 1.2), WOOD.lightened(0.1))
+	destructibles.register("crate", _place, v0, b.verts.size(), box, WOOD.lightened(0.1), g)
 
 
 ## A burnt-out car: cover for the infantry.
@@ -454,11 +498,13 @@ func _build_outpost(c: Vector2) -> void:
 		var p: Vector2 = c + Vector2(cos(a), sin(a)) * 16.0
 		var along := absf(cos(a)) < 0.5
 		var size := Vector3(6.0, 1.1, 0.9) if along else Vector3(0.9, 1.1, 6.0)
-		_solid(b, p.x, p.y, size, sand.darkened(_rng.randf_range(0.0, 0.1)))
+		_breakable(b, "sandbag", p, size, sand.darkened(_rng.randf_range(0.0, 0.1)))
+	var v0 := b.verts.size()
 	var bunker := _solid(b, c.x - 4.0, c.y + 3.0, Vector3(6.0, 2.2, 5.0), Color(0.45, 0.42, 0.36), true)
 	b.box(Vector3(c.x - 4.0, bunker.end.y, c.y + 3.0), Vector3(6.6, 0.6, 5.6), sand)
-	_solid(b, c.x + 6.0, c.y - 5.0, Vector3(1.4, 1.2, 1.4), WOOD)
-	_solid(b, c.x + 3.0, c.y + 7.0, Vector3(2.4, 1.2, 1.2), WOOD)
+	destructibles.register("bunker", _place, v0, b.verts.size(), bunker, Color(0.45, 0.42, 0.36), bunker.end.y - 2.2, [bunker])
+	_breakable(b, "crate", Vector2(c.x + 6.0, c.y - 5.0), Vector3(1.4, 1.2, 1.4), WOOD)
+	_breakable(b, "crate", Vector2(c.x + 3.0, c.y + 7.0), Vector3(2.4, 1.2, 1.2), WOOD)
 	_finish(b, "Outpost")
 
 

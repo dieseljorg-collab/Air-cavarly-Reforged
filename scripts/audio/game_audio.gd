@@ -116,6 +116,7 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 		battle.shot.connect(_on_shot)
 		battle.rocket.connect(_on_rocket)
 		battle.blast.connect(_on_blast)
+		battle.collapsed.connect(_on_collapse)
 		battle.said.connect(_on_said)
 	heli.aircraft_changed.connect(_aircraft_sounds)
 	if heli.rockets:
@@ -428,6 +429,12 @@ func _on_rocket(at: Vector3, team: int) -> void:
 
 func _on_blast(at: Vector3) -> void:
 	play_at("explosion_%d" % _rng.randi_range(0, 1), at, 4.0, _rng.randf_range(0.9, 1.1))
+
+
+## A wall or building coming down: the blast sound slowed down to a long rumble.
+func _on_collapse(at: Vector3, big: bool) -> void:
+	if _ready_for("collapse", 0.25):
+		play_at("explosion_%d" % _rng.randi_range(0, 1), at, 1.0 if big else -3.0, _rng.randf_range(0.42, 0.5) if big else _rng.randf_range(0.55, 0.65))
 
 
 func _on_hit_taken(point: Vector3, _zones: Array) -> void:
