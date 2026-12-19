@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "mi8", "gazelle", "gazelle_dg", "mi24a", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "mi8", "gazelle", "gazelle_dg", "mi24a", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -148,6 +148,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 	match aircraft_id:
 		"uh1b":
 			d._uh1b()
+		"uh1y":
+			d._uh1y()
 		"mi8":
 			d._mi8()
 		"gazelle":
@@ -273,6 +275,88 @@ func _uh1b() -> void:
 	turbine_pitch_idle = 0.45
 	rotor_sound_at = Vector3(0, 3.7, 0)
 	engine_sound_at = Vector3(0, 2.3, 1.6)
+
+
+## UH-1Y Venom (USMC): the modern Huey. Two T700s, a four-blade hingeless composite rotor,
+## glass cockpit, GAU-17/A miniguns in the doors, a 7-tube rocket pod on each side, 8 troops.
+## Model: tools/uh1y (built from the person's three-view), positions measured off it.
+func _uh1y() -> void:
+	id = "uh1y"
+	display_name = "UH-1Y VENOM"
+	fire_bottles = ["MAIN", "RESERVE"]
+	model_path = "res://models/uh1y.glb"
+	damage_path = "res://data/damage/uh1y.json"
+	rotor_cycles_per_second = 330.0 / 60.0          # clip = 1 turn; ~330 rpm
+	main_blades = ["UH1Y_MainRotor"]
+	tail_blades = ["UH1Y_TailRotor"]
+	doors = {
+		"door_cockpit_l": "PilotDoor_L_Open",
+		"door_cockpit_r": "PilotDoor_R_Open",
+		"door_cabin_l": "CabinDoor_L_Open",
+		"door_cabin_r": "CabinDoor_R_Open",
+	}
+	doors_open_at_start = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
+	gun_needs_door = true
+	flight = flight.duplicate(true)
+	flight.merge({
+		# UH-1Y: lighter than a Black Hawk with the same engines, so plenty of power (hot-day
+		# margins were the point of the upgrade). The stiff four-blade hingeless rotor answers the
+		# stick quickly and crisply, much more than the old two-blade Hueys; cruise ~150 kt.
+		"mass": 6800.0, "max_thrust_ratio": 1.85, "spool_up_time": 9.0, "spool_down_time": 15.0,
+		"pitch_rate": 1.05, "roll_rate": 1.8, "yaw_rate": 1.25, "response": 3.4,
+		"rotor_diameter": 14.88, "thrust_lag": 0.2, "torque_kick": 0.6,
+		"inertia": Vector3(40000.0, 38000.0, 7000.0),
+		"top_speed_kt": 158.0, "max_assist_pitch": 25.0, "max_assist_bank": 45.0, "agile_pitch": 35.0, "agile_bank": 60.0,
+		"max_ang_accel": Vector3(2.5, 1.9, 4.2), "flapback": 0.007, "gust_response": 1.05,
+		"main_rotor_center": Vector3(0.0, 3.97, 0.0), "main_rotor_radius": 7.44,
+		"tail_rotor_center": Vector3(-0.58, 2.98, 8.8), "tail_rotor_radius": 1.485,
+		"gear_count": 4,
+		"contacts": [
+			[Vector3(-1.29, 0.0, -2.69), "gear"], [Vector3(1.29, 0.0, -2.69), "gear"],
+			[Vector3(-1.29, 0.0, 1.02), "gear"], [Vector3(1.29, 0.0, 1.02), "gear"],
+			[Vector3(0.0, 1.1, -4.6), "fuselage"],
+			[Vector3(-1.1, 0.55, -3.4), "fuselage"], [Vector3(1.1, 0.55, -3.4), "fuselage"],
+			[Vector3(-1.1, 0.45, 0.4), "fuselage"], [Vector3(1.1, 0.45, 0.4), "fuselage"],
+			[Vector3(-1.1, 2.2, -2.8), "fuselage"], [Vector3(1.1, 2.2, -2.8), "fuselage"],
+			[Vector3(-0.9, 2.4, 0.8), "fuselage"], [Vector3(0.9, 2.4, 0.8), "fuselage"],
+			[Vector3(0.0, 3.6, 0.0), "fuselage"],
+			[Vector3(0.0, 1.0, 9.14), "tail"], [Vector3(0.0, 3.17, 8.92), "tail"],
+			[Vector3(-1.52, 1.49, 7.93), "tail"], [Vector3(1.52, 1.49, 7.93), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.50, 1.96, -2.70)
+	chase_distance = 17.0
+	chase_height = 5.0
+	chase_focus = 2.1
+	cockpit_hide = ["UH1Y_Pilot_R"]
+	aim_point = Vector3(0, 1.4, -1.2)
+	cabin_floor = 0.70
+	seats = [
+		Vector3(-0.60, 0.70, -0.59), Vector3(-0.20, 0.70, -0.59),
+		Vector3(0.20, 0.70, -0.59), Vector3(0.60, 0.70, -0.59),
+		Vector3(-0.75, 0.64, 0.36), Vector3(-0.25, 0.64, 0.36),
+		Vector3(0.25, 0.64, 0.36), Vector3(0.75, 0.64, 0.36),
+	]
+	door_z = -0.33
+	door_half = 0.8
+	cabin_half_width = 1.10
+	rope_anchors = [Vector3(-1.25, 1.98, -0.33), Vector3(1.25, 1.98, -0.33)]
+	hide_nodes = []
+	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
+	door_gun = "m134"          # GAU-17/A on the crew's pintle mounts (GunnerMount_L/R)
+	rocket_muzzles = [Vector3(-1.56, 0.63, 0.21), Vector3(1.56, 0.63, 0.21)]
+	rockets_per_pod = 7
+	rocket_kind = "hydra70"
+	sounds = {
+		"rotor": "uh1y_rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
+		"gun_loop": "minigun_loop", "gun_spinup": "minigun_spinup", "gun_spindown": "minigun_spindown",
+		"rocket": ["ffar_rocket_0", "ffar_rocket_1"], "door_open": "bh_door_open", "door_close": "bh_door_close",
+	}
+	blade_hz_in_loop = 22.0
+	blade_hz_real = 22.0
+	turbine_pitch_idle = 0.55
+	rotor_sound_at = Vector3(0, 3.9, 0)
+	engine_sound_at = Vector3(0, 2.7, 1.3)
 
 
 func _mi8() -> void:
