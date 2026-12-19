@@ -69,10 +69,20 @@ func _main() -> void:
 
 	controls.action.emit("crash_bail")
 	var p := evade.pilot
-	evade.cam.yaw = p.facing + 2.6         # looking back at the wreck over his shoulder
-	evade.cam.pitch = -0.12
-	await _phys(2.5)
-	await _shot("2_on_foot")
+	# first person: walk a few steps off and look back at the wreck
+	evade.cam.yaw = p.facing
+	evade.ui._stick = Vector2(0, 1)
+	await _phys(3.0)
+	evade.ui._stick = Vector2.ZERO
+	var tw := heli.global_position - p.pos
+	evade.cam.yaw = atan2(-tw.x, -tw.z) + 0.25
+	evade.cam.pitch = -0.08
+	await _phys(1.5)
+	await _shot("2_first_person")
+	evade.cam.toggle_view()
+	await _phys(1.0)
+	await _shot("2b_over_shoulder")
+	evade.cam.toggle_view()
 
 	# walk away from the wreck a little, then hide while the search party comes past
 	evade.cam.yaw = p.facing
@@ -87,7 +97,7 @@ func _main() -> void:
 		h.state = SoldierBrain.State.GUARD
 		h._go(p.pos + Vector3(-60.0 + 9.0 * i, 0, 35.0), SoldierBrain.WALK)
 	evade.cam.yaw = atan2(-(evade.hunters[0].pos - p.pos).x, -(evade.hunters[0].pos - p.pos).z) - 0.25
-	evade.cam.pitch = -0.05
+	evade.cam.pitch = 0.0
 	await _phys(3.0)
 	await _shot("3_hiding")
 

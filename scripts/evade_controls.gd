@@ -7,6 +7,7 @@ extends Control
 ##   RUN and HIDE (round, beside FIRE): toggles. HIDE crouches: slow, but hard to spot
 ##   SMOKE: violet smoke to mark the pickup for the rescue
 ##   GIVE UP (top right): back to the base in a new aircraft
+##   VIEW (left of GIVE UP): first person (default) or over the shoulder
 ## Drag anywhere else to look around (the flight controls pass those drags to the camera).
 ## Top left: the rescue, how hidden you are, health and ammunition.
 ##
@@ -58,6 +59,11 @@ func _give_up_rect() -> Rect2:
 	return Rect2(size.x - w - 12.0, 12.0, w, h)
 
 
+func _view_rect() -> Rect2:
+	var g := _give_up_rect()
+	return Rect2(g.position.x - g.size.x * 0.75 - 10.0, g.position.y, g.size.x * 0.75, g.size.y)
+
+
 func _process(_dt: float) -> void:
 	var vs := get_viewport_rect().size
 	if size != vs:
@@ -89,6 +95,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_toggle("hide")
 		KEY_X:
 			_toggle("smoke")
+		KEY_V:
+			if director and director.cam:
+				director.cam.toggle_view()
 
 
 func _toggle(id: String) -> void:
@@ -115,6 +124,11 @@ func _input(event: InputEvent) -> void:
 			if _give_up_rect().grow(6.0).has_point(t.position):
 				get_viewport().set_input_as_handled()
 				director.controls.action.emit("crash_ok")
+				return
+			if _view_rect().grow(6.0).has_point(t.position):
+				get_viewport().set_input_as_handled()
+				if director.cam:
+					director.cam.toggle_view()
 				return
 			if _fire_touch == -1 and t.position.distance_to(_fire_center()) < _fire_radius() * 1.15:
 				_fire_touch = t.index
@@ -195,6 +209,11 @@ func _draw() -> void:
 	draw_rect(gr, Color(0.08, 0.1, 0.09, 0.62))
 	draw_rect(gr, Color(1, 1, 1, 0.4), false, 2.0)
 	_centered(Vector2(gr.get_center().x, gr.get_center().y + 6.0), "GIVE UP", 17, Color.WHITE)
+	var vr := _view_rect()
+	draw_rect(vr, Color(0.08, 0.1, 0.09, 0.62))
+	draw_rect(vr, Color(1, 1, 1, 0.4), false, 2.0)
+	var fp := director.cam == null or director.cam.first_person
+	_centered(Vector2(vr.get_center().x, vr.get_center().y + 6.0), "VIEW: 1ST" if fp else "VIEW: 3RD", 15, Color.WHITE)
 	# status, top left
 	var x := 18.0
 	var y := 34.0

@@ -14,6 +14,7 @@ extends Node3D
 ##     a minute and a half or so. Close in, it asks for smoke: SMOKE marks the pickup spot. It won't land
 ##     with the enemy right by the pickup point: it holds off for a while ("LZ HOT"), then comes
 ##     in anyway. Reach the open door and you're aboard; it flies you home.
+## The view is first person (EvadeCamera); VIEW switches to over the shoulder.
 ##   - the squad that got out of the wreck follows him, and boards the rescue too if close.
 ## The end: RESCUED, CAPTURED (down and the enemy reach him) or KILLED IN ACTION, on the crash
 ## panel; OK starts a new aircraft at the base. Not in co-op or training.
@@ -199,14 +200,14 @@ func bail_out() -> void:
 	_second_t = _rng.randf_range(SECOND_WAVE.x, SECOND_WAVE.y)
 	launch_t = _rng.randf_range(LAUNCH_AFTER.x, LAUNCH_AFTER.y)
 	rescue_state = "wait"
-	# the view: over his shoulder; the flight HUD goes
+	# the view: through his eyes (VIEW: over his shoulder); the flight HUD goes
 	cam = EvadeCamera.new()
 	cam.name = "EvadeCamera"
 	cam.controls = controls
 	cam.ground = ground
 	cam.obstacle_index = obstacle_index
 	add_child(cam)
-	cam.follow(pilot)
+	cam.follow(pilot, battle.nodes.get(pilot.id))
 	heli_cam.set_process(false)
 	cam.current = true
 	ui = EvadeControls.new()
@@ -257,6 +258,7 @@ func _update_pilot(_dt: float) -> void:
 	if pilot.state == SoldierBrain.State.IN_VEHICLE:
 		return
 	pilot.view_yaw = cam.yaw if cam else pilot.facing
+	pilot.view_pitch = cam.pitch if cam else 0.0
 	pilot.dark = night != null and night.is_dark()
 	pilot.in_vegetation = _in_cover(pilot.pos)
 	# tree trunks and walls stop him (the battle's own boxes are only the ones near the fight)

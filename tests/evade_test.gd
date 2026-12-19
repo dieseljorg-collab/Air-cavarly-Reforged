@@ -104,7 +104,26 @@ func _main() -> void:
 	_check("pilot a few metres from the wreck (%.1f m)" % p.pos.distance_to(heli.global_position),
 		Vector2(p.pos.x - heli.global_position.x, p.pos.z - heli.global_position.z).length() < 8.0)
 	_check("flight controls hidden, crash panel gone", controls.on_foot and controls.crash_dialog.is_empty() and controls._buttons().is_empty())
-	_check("camera over the pilot's shoulder", evade.cam != null and evade.cam.current)
+	_check("camera current, first person by default", evade.cam != null and evade.cam.current and evade.cam.first_person)
+	evade.cam._place(0.0)
+	var eye_h := evade.cam.global_position.y - p.pos.y
+	_check("eye at standing height (%.2f m)" % eye_h, eye_h > 1.45 and eye_h < 1.75)
+	var body: Node3D = battle.nodes[p.id]
+	var hidden_ok := true
+	for g: GeometryInstance3D in body.find_children("*", "GeometryInstance3D", true, false):
+		if g.layers & evade.cam.cull_mask:
+			hidden_ok = false
+	_check("his own body is hidden from the first-person camera", hidden_ok)
+	_check("carbine held in view", evade.cam._gun != null and evade.cam._gun.visible)
+	evade.cam.toggle_view()
+	evade.cam._place(0.0)
+	var back_d := Vector2(evade.cam.global_position.x - p.pos.x, evade.cam.global_position.z - p.pos.z).length()
+	var shown := false
+	for g: GeometryInstance3D in body.find_children("*", "GeometryInstance3D", true, false):
+		if g.layers & evade.cam.cull_mask:
+			shown = true
+	_check("VIEW: over the shoulder (%.1f m back), body drawn again" % back_d, not evade.cam.first_person and back_d > 1.5 and shown and not evade.cam._gun.visible)
+	evade.cam.toggle_view()
 	_check("a search party of %d is coming" % evade.hunters.size(), evade.hunters.size() >= 4 and battle.soldiers.size() > n_before)
 	_check("pilot is nobody's squad (PICK UP leaves him alone)", battle.squad_of.get(p.id) == -99)
 
@@ -131,6 +150,8 @@ func _main() -> void:
 	p.hiding = true
 	evade.night = null
 	_run(0.5)
+	var crouch_h := evade.cam.global_position.y - p.pos.y
+	_check("crouched: eye lower (%.2f m)" % crouch_h, crouch_h < 1.2)
 	p.in_vegetation = false
 	var c_hide := p.conceal()
 	p.hiding = false

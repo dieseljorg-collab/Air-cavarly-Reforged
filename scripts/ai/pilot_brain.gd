@@ -24,6 +24,7 @@ const DOWN_BLEED := 240.0          # s he lasts once badly hit, without the resc
 
 var move := Vector2.ZERO
 var view_yaw := 0.0
+var view_pitch := 0.0
 var running := false
 var hiding := false
 var trigger := false
@@ -182,7 +183,7 @@ func _shoot(world) -> void:
 		# nothing to aim at: a shot down the view, for the noise and the tracer
 		var eye := _eye()
 		world.shot.emit(eye, role, team)
-		var fwd := Vector3(-sin(view_yaw), 0.0, -cos(view_yaw))
+		var fwd := Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch) * Vector3.FORWARD
 		world._spawn_tracer(eye + fwd * 0.8, eye + fwd * 120.0, round_id())
 	# everyone out there within earshot now knows roughly where he is
 	world.report_contact(ENEMY, self)
