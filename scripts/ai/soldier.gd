@@ -298,6 +298,8 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 	if _round:
 		_round.visible = brain.mag > 0
 	_was_down = down
+	if _marker and brain is PilotBrain:
+		_marker.visible = false          # the player on foot: no marker over his own head
 	_animate(dt * speed_scale)
 
 

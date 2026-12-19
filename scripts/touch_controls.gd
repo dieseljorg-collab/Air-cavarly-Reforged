@@ -133,6 +133,9 @@ var landing_aid := {}
 ## After a crash (set by the helicopter, empty to hide): title, text, continue (the aircraft can
 ## still fly, so KEEP FLYING is offered next to OK).
 var crash_dialog := {}
+## Bailed out after a crash (EvadeDirector): EvadeControls take over; only the radio messages are
+## drawn here, and every touch that reaches us looks around.
+var on_foot := false
 
 ## At a door gun (set by GunControls): the right stick aims the gun, and tilt stops flying.
 var gunner_mode := false
@@ -487,6 +490,8 @@ func _button_h() -> float:
 func _buttons() -> Array:
 	if calib_open:
 		return _calib_buttons()
+	if on_foot:
+		return []
 	var out := []
 	var gap := 8.0
 	var h := _button_h()
@@ -503,6 +508,8 @@ func _buttons() -> Array:
 		var cr := crash_rect()
 		var by := cr.end.y - h - 14.0
 		var row := [["crash_ok", "OK, RESTART"]]
+		if crash_dialog.get("bail", false):
+			row.push_front(["crash_bail", "BAIL OUT"])
 		if crash_dialog.get("continue", false):
 			row.append(["crash_continue", "KEEP FLYING"])
 		if not hidden_buttons.has("replay"):
@@ -665,6 +672,9 @@ func _input(event: InputEvent) -> void:
 func _touch_down(index: int, p: Vector2) -> void:
 	if setup_only and not calib_open:
 		return
+	if on_foot:
+		_look_touches[index] = p
+		return
 	for b in _buttons():
 		if (b[2] as Rect2).grow(5.0).has_point(p):
 			_pressed_button[index] = b[0]
@@ -780,6 +790,9 @@ func _draw() -> void:
 			_draw_buttons()
 			_draw_message()
 		return
+	if on_foot:
+		_draw_message()
+		return
 	var r := _stick_radius()
 	var ring := Color(1, 1, 1, 0.35)
 	var fill := Color(0, 0, 0, 0.25)
@@ -884,6 +897,8 @@ func _draw_rest() -> void:
 		var tw1 := _font.get_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 		_text(Vector2(cr.get_center().x - tw1 * 0.5, cr.position.y + 84.0), body, 18)
 		var hint := "Press OK to restart" + (", or keep flying if it still can" if crash_dialog.get("continue", false) else "")
+		if crash_dialog.get("bail", false):
+			hint = "BAIL OUT and evade on foot until the rescue comes, or OK to restart"
 		var hint_col := Color(1, 1, 1, 0.75)
 		if crash_dialog.has("squad"):
 			# what happened to the troops in the back takes the hint's place (the buttons say it)
