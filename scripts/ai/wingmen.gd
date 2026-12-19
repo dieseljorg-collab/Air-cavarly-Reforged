@@ -21,8 +21,16 @@ extends Node
 
 const ORDERS := ["escort", "attack", "rtb"]
 const ORDER_TEXT := {"escort": "ESCORT", "attack": "ATTACK", "rtb": "RTB"}
-## Who comes along for 1, 2, 3 wingmen: [aircraft id, role, callsign].
+## Who comes along for 1, 2, 3 wingmen by default: [aircraft id, role, callsign]. The player
+## can choose each one's aircraft and role (SETTINGS > AI WINGMEN > AIRCRAFT, GameSettings.
+## wingman_fleet); fleet() is what actually flies.
 const FLEET := [["ah6", "gunship", "VIPER 2"], ["uh60", "lift", "HAWK 3"], ["uh1b", "gunship", "SABRE 4"]]
+## Gunship callsigns by wingman slot (a lift ship is always HAWK).
+const GUNSHIP_NAMES := ["VIPER", "COBRA", "SABRE"]
+## A lift wingman carries at most this many of its own troops (a Chinook seats 28: a phone
+## would struggle with that many more soldiers on the map).
+const LIFT_SQUAD_MAX := 16
+const ROLE_TEXT := {"gunship": "GUNSHIP: rocket and gun runs", "lift": "LIFT: air assaults with its own squad"}
 ## Formation slots in the player's frame (x right, y up, z back), metres.
 const SLOTS := [Vector3(40, 6, 35), Vector3(-45, 4, 40), Vector3(85, 10, 75)]
 ## Parking spots at the base (the co-op pads beside the main one).
@@ -96,7 +104,7 @@ func setup(b: Battlefield, h: Helicopter, c: TouchControls, p_bullets: Bullets, 
 	audio = au
 	ground = heli.fm.ground_height
 	_rng.randomize()
-	for i in mini(count, FLEET.size()):
+	for i in mini(count, fleet().size()):
 		_spawn(i, false)
 	if controls:
 		controls.action.connect(_on_action)
@@ -158,8 +166,46 @@ func _update_label() -> void:
 
 
 # --- making them -------------------------------------------------------------------------------
+## The roles `def` can fly as a wingman: "gunship" needs rockets or a fixed gun, "lift" seats.
+static func roles_for(def: AircraftDef) -> Array:
+	var out := []
+	if not def.rocket_muzzles.is_empty() or not def.fixed_gun.is_empty():
+		out.append("gunship")
+	if not def.seats.is_empty():
+		out.append("lift")
+	return out
+
+
+static func callsign_for(i: int, role: String) -> String:
+	return "%s %d" % ["HAWK" if role == "lift" else GUNSHIP_NAMES[i % GUNSHIP_NAMES.size()], i + 2]
+
+
+## The wingmen as chosen in the settings: [aircraft id, role, callsign] per slot. A choice
+## whose model is missing or that can't fly that role falls back to the default for the slot.
+static func fleet() -> Array:
+	var out := []
+	var chosen := GameSettings.wingman_fleet()
+	for i in FLEET.size():
+		var id: String = FLEET[i][0]
+		var role: String = FLEET[i][1]
+		if i < chosen.size():
+			var parts := String(chosen[i]).split(":")
+			if parts.size() == 2 and AircraftDef.ORDER.has(parts[0]):
+				var d := AircraftDef.by_id(parts[0])
+				if d.available() and roles_for(d).has(parts[1]):
+					id = parts[0]
+					role = parts[1]
+		out.append([id, role, callsign_for(i, role)])
+	return out
+
+
+## Set before setup() to fly these instead of the settings' fleet ([id, role, callsign] each);
+## MARINE mode's escort gunship.
+var fleet_override: Array = []
+
+
 func _spawn(i: int, announce: bool) -> Wingman:
-	var f: Array = FLEET[i]
+	var f: Array = fleet_override[i] if i < fleet_override.size() else fleet()[i]
 	var def := AircraftDef.by_id(f[0])
 	if not def.available():
 		def = AircraftDef.by_id(AircraftDef.DEFAULT)
@@ -200,7 +246,7 @@ func _spawn(i: int, announce: bool) -> Wingman:
 	if audio:
 		audio.add_remote_aircraft(h)
 	if w.role == "lift" and not def.seats.is_empty():
-		w.squad = battle.add_squad(10 + _spawned, h, -1)
+		w.squad = battle.add_squad(10 + _spawned, h, -1, mini(def.seats.size(), LIFT_SQUAD_MAX))
 	var tag := Label3D.new()
 	tag.name = "Callsign"
 	tag.text = w.callsign

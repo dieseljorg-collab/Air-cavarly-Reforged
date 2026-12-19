@@ -292,6 +292,8 @@ func _ready() -> void:
 		# MARINE: one escort gunship, which the radio can call onto targets
 		marine_wing = Wingmen.new()
 		marine_wing.name = "Wingmen"
+		var gs := "ah6" if AircraftDef.by_id("ah6").available() else "uh1b"
+		marine_wing.fleet_override = [[gs, "gunship", "VIPER 2"]]
 		add_child(marine_wing)
 		marine_wing.setup(battle, heli, controls, bullets, air_defense, audio, 1)
 		controls.hidden_buttons["wingmen"] = true

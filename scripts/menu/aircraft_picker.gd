@@ -7,7 +7,7 @@ extends MenuCanvas
 
 var title := "CHOOSE HELICOPTER"
 var footer := ""
-## What the rows are, for the "6 AIRCRAFT - DRAG TO SCROLL" hint.
+## What the rows are, for the "N AIRCRAFT - DRAG TO SCROLL" hint.
 var count_word := "AIRCRAFT"
 
 
