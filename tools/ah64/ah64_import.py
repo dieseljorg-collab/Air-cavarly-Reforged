@@ -72,6 +72,28 @@ def _is_gun(ob_name, mn, mx):
 
 GROUPS = (("rotor", _is_rotor), ("tail", _is_tail_rotor), ("gun", _is_gun))
 
+# The eight AGM-114 on the M299 launchers, in the order AircraftDef._ah64's missile_muzzles fires
+# them (game frame x starboard, z up): upper pair inboard, upper outboard, lower inboard, lower outboard.
+# Each becomes its own node AH64_Hellfire_<n> (n from 1) so the game can hide a missile once fired.
+HELLFIRES = ((-1.51, 0.88), (1.56, 0.88), (-1.85, 0.88), (1.90, 0.88),
+             (-1.54, 0.55), (1.59, 0.55), (-1.81, 0.55), (1.87, 0.55))
+HELLFIRE_MATS = ("mat_4-Missile_1.jpg", "mat_3-Alpha_2.jpg")     # missile skin + seeker/fin decals
+
+
+def _hellfire(mats, mn, mx):
+    """'hf<n>' when a loose part is a piece of a Hellfire, else ''. Parts are told by material and
+    by sitting inside the launcher box; the rails and launcher body (main body skin) stay on the wing."""
+    if not any(m in HELLFIRE_MATS for m in mats):
+        return ""
+    a = to_game(mn)
+    b = to_game(mx)
+    c = [(a[i] + b[i]) / 2 for i in range(3)]
+    if not (1.2 < abs(c[0]) < 2.2 and 0.3 < c[2] < 1.15 and -1.1 < c[1] < 1.1):
+        return ""
+    d = [math.hypot(c[0] - x, c[2] - z) for x, z in HELLFIRES]
+    i = min(range(len(d)), key=lambda k: d[k])
+    return "hf%d" % (i + 1) if d[i] < 0.2 else ""
+
 
 def _split(ob):
     """Split one imported mesh (world coords, import frame) into {group: mesh object}."""
@@ -88,8 +110,12 @@ def _split(ob):
         comp[v.index] = cid
         mn = list(v.co)
         mx = list(v.co)
+        mats = set()
         while st:
             a = st.pop()
+            for f in a.link_faces:
+                if f.material_index < len(ob.data.materials) and ob.data.materials[f.material_index]:
+                    mats.add(ob.data.materials[f.material_index].name)
             for i in range(3):
                 mn[i] = min(mn[i], a.co[i])
                 mx[i] = max(mx[i], a.co[i])
@@ -98,12 +124,12 @@ def _split(ob):
                 if comp[b.index] < 0:
                     comp[b.index] = cid
                     st.append(b)
-        boxes.append((mn, mx))
+        boxes.append((mn, mx, mats))
     label = []
-    for mn, mx in boxes:
-        g = "body"
+    for mn, mx, mats in boxes:
+        g = _hellfire(mats, mn, mx) or "body"
         for name, test in GROUPS:
-            if test(ob.name, mn, mx):
+            if g == "body" and test(ob.name, mn, mx):
                 g = name
                 break
         label.append(g)
@@ -132,11 +158,13 @@ def import_model(path):
     new = [o for o in bpy.data.objects if o not in before]
     bpy.context.view_layer.update()
     groups = {"body": [], "rotor": [], "tail": [], "gun": []}
+    groups.update({"hf%d" % (i + 1): [] for i in range(len(HELLFIRES))})
     for o in new:
         if o.type != 'MESH':
             continue
         o.data.transform(o.matrix_world)       # bake the import's node transforms (Y-up -> Z-up)
         for g, piece in _split(o).items():
+            groups.setdefault(g, [])
             groups[g].append(piece)
     for o in new:
         bpy.data.objects.remove(o, do_unlink=True)
@@ -147,8 +175,9 @@ def import_model(path):
             sol.thickness = 0.035
             sol.offset = 0.0
             L.apply_mods(o)
-    return {g: L.join({"body": "AH64_Body", "rotor": "AH64_MainRotor", "tail": "AH64_TailRotor",
-                       "gun": "DoorGun_Gun_L"}[g], obs) for g, obs in groups.items()}
+    names = {"body": "AH64_Body", "rotor": "AH64_MainRotor", "tail": "AH64_TailRotor", "gun": "DoorGun_Gun_L"}
+    names.update({"hf%d" % (i + 1): "AH64_Hellfire_%d" % (i + 1) for i in range(len(HELLFIRES))})
+    return {g: L.join(names[g], obs) for g, obs in groups.items() if obs}
 
 
 def see_through_glass():
@@ -192,6 +221,12 @@ def build_all(path):
     root = L.empty("AH64", (0, 0, 0), col=COL, size=1.0)
     body = parts["body"]
     body.parent = root
+    hellfires = []
+    for i in range(len(HELLFIRES)):
+        hf = parts.get("hf%d" % (i + 1))
+        if hf is not None:
+            hf.parent = root
+            hellfires.append(len(hf.data.vertices))
     # main rotor: hub height from the rotor's own hub (the middle of its z range near the axis)
     rotor = parts["rotor"]
     zs = [v.co.z for v in rotor.data.vertices if math.hypot(v.co.x, v.co.y) < 0.8]
@@ -229,6 +264,6 @@ def build_all(path):
         o.parent = root
     B.build_clips()
     info = {"K": K, "hub_z": hub_z, "tail_hub": tuple(th), "gun_pivot": tuple(gp), "muzzle_from_pivot": tuple(muzzle - gp),
-            "body_tris": sum(len(p.vertices) - 2 for p in body.data.polygons)}
+            "body_tris": sum(len(p.vertices) - 2 for p in body.data.polygons), "hellfire_verts": hellfires}
     print("AH64 import:", info)
     return info

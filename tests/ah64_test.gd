@@ -68,6 +68,23 @@ func _run() -> void:
 
 	_check("2 M261 x 19 Hydra 70", d.rocket_muzzles.size() == 2 and d.rockets_per_pod == 19 and d.rocket_kind == "hydra70")
 	_check("8 Hellfires", h.missiles.has_missiles() and h.missiles.left == 8)
+	var rails: Array[Node3D] = []
+	for n in d.missile_nodes:
+		var rn := h.model.find_child(n, true, false) as Node3D
+		if rn:
+			rails.append(rn)
+	_check("8 Hellfires on the rails as model nodes", rails.size() == 8 and rails.all(func(r: Node3D) -> bool: return r.visible))
+	if rails.size() == 8:
+		# each node sits at its muzzle (left/right, upper/lower pair) so the right one disappears
+		var ok := true
+		for i in 8:
+			var mi := rails[i] as MeshInstance3D
+			var c := mi.get_aabb().get_center() if mi else Vector3.INF
+			var mz: Vector3 = d.missile_muzzles[i]
+			if absf(c.x - mz.x) > 0.15 or absf(c.y - mz.y) > 0.15:
+				ok = false
+				print("rail %d at %s, muzzle %s" % [i, c, mz])
+		_check("each rail node sits at its muzzle", ok)
 	_check("Hellfire numbers (425 m/s, 8 km)", h.missiles.cruise_speed == 425.0 and h.missiles.max_range == 8000.0)
 	_check("TADS sight made", h.sight != null)
 	if h.sight:
@@ -84,6 +101,8 @@ func _run() -> void:
 		h.missiles.blast = func(at: Vector3, _r: float, _d: float, _f: Vector3) -> void: hits.append(at)
 		h.missiles.ground_height = func(_p: Vector3) -> float: return 0.0
 		h.missiles.fire()
+		_check("fired Hellfire left its rail, the other 7 stay",
+			rails.size() == 8 and not rails[0].visible and rails.slice(1).all(func(r: Node3D) -> bool: return r.visible))
 		var t := 0.0
 		while hits.is_empty() and t < 25.0:
 			h.missiles.step(1.0 / 60.0)
@@ -93,6 +112,8 @@ func _run() -> void:
 		_check("Hellfire lands on the dot", not hits.is_empty() and (hits[0] as Vector3).distance_to(gp) < 6.0)
 		_check("Hellfire is fast: 3 km in under 10 s", t < 10.0)
 		s.leave()
+		h.missiles.rearm()
+		_check("rearm puts the Hellfire back on the rail", rails.size() == 8 and rails.all(func(r: Node3D) -> bool: return r.visible))
 
 	var dm := HeliDamageModel.from_file(d.damage_path)
 	_check("damage zones load", dm.zones.size() > 10)
