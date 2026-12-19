@@ -125,6 +125,9 @@ var fixed_gun := {}
 ## Guided missile tubes (HeliMissiles), model frame, fired in this order. Empty = none.
 var missile_muzzles: Array[Vector3] = []
 var missile_kind := ""
+## Model nodes of the missiles on the rails, one per missile_muzzles entry (same order). A missile's
+## node is hidden when it is fired and shown again on rearm. Empty: the model shows no missiles.
+var missile_nodes: Array[String] = []
 ## The gunner's sight camera (SIGHT button), model frame; Vector3.INF = none.
 var sight_eye := Vector3.INF
 ## The gun station the sight lays and fires (GUN button in the sight), "" = none.
@@ -751,6 +754,9 @@ func _ah64() -> void:
 	missile_muzzles = [Vector3(-1.51, 0.88, -0.97), Vector3(1.56, 0.88, -0.97), Vector3(-1.85, 0.88, -0.97), Vector3(1.90, 0.88, -0.97),
 		Vector3(-1.54, 0.55, -0.97), Vector3(1.59, 0.55, -0.97), Vector3(-1.81, 0.55, -0.97), Vector3(1.87, 0.55, -0.97)]
 	missile_kind = "hellfire"
+	missile_nodes = []
+	for i in missile_muzzles.size():
+		missile_nodes.append("AH64_Hellfire_%d" % (i + 1))
 	sounds = {
 		"rotor": "uh1y_rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
 		"gun_loop": "m621_burst_loop", "gun_spinup": "", "gun_spindown": "",

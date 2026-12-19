@@ -79,6 +79,8 @@ var _cooldown := 0.0
 var _next := 0
 var _missiles: Array[Dictionary] = []
 var _mesh: CapsuleMesh
+## The model's missiles on the rails (def.missile_nodes), null where the model has none.
+var _rail_nodes: Array[Node3D] = []
 var _flame_mat: StandardMaterial3D
 
 
@@ -113,12 +115,19 @@ func setup(h: Node3D, d: AircraftDef) -> void:
 	_flame_mat.emission_enabled = true
 	_flame_mat.emission = Color(1.0, 0.7, 0.35)
 	_flame_mat.emission_energy_multiplier = 10.0
+	_rail_nodes.clear()
+	var model: Node3D = h.get("model") if h else null
+	for n in (d.missile_nodes if d else []):
+		_rail_nodes.append(model.find_child(n, true, false) as Node3D if model else null)
 	rearm()
 
 
 func rearm() -> void:
 	left = def.missile_muzzles.size() if def else 0
 	_next = 0
+	for n in _rail_nodes:
+		if n:
+			n.visible = true
 
 
 ## The weapon button's name.
@@ -159,8 +168,12 @@ func fire() -> String:
 	_cooldown = reload
 	left -= 1
 	var xf := heli.global_transform
-	var m: Vector3 = def.missile_muzzles[_next % def.missile_muzzles.size()]
+	var slot := _next % def.missile_muzzles.size()
+	var m: Vector3 = def.missile_muzzles[slot]
 	_next += 1
+	# the missile leaves its rail: hide the one on the model
+	if slot < _rail_nodes.size() and _rail_nodes[slot]:
+		_rail_nodes[slot].visible = false
 	var p := xf * m
 	var vel: Vector3 = heli.get("fm").vel if heli.get("fm") else Vector3.ZERO
 	var fwd := (-xf.basis.z).normalized()
