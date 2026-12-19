@@ -128,6 +128,15 @@ func _main() -> void:
 	_check("MARK TARGET marks it", md.mark_target() and md.mark != Vector3.INF)
 	var who := wing.strike(m.pos + Vector3(200, 0, 0), 60.0)
 	_check("the gunship answers a strike", who != "")
+	# squad orders, hit feedback
+	var sq := battle.local_squad()
+	md.radio("hold")
+	_check("SQUAD: HOLD stops them", md.squad_holding and not sq.has_objective)
+	md.radio("follow")
+	_check("ASSAULT from HOLD", not md.squad_holding and not md.squad_follow)
+	var foe: SoldierBrain = battle.enemies_of(SoldierBrain.FRIENDLY)[0]
+	m.landed_hit(foe, false)
+	_check("a hit shows the hit marker", m.hit_flash > 0.0)
 	var left := m.special_left
 	var fl := battle._in_flight.size()
 	m.use_special(battle, m.pos + Vector3(0, 0, -80))
