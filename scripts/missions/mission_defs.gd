@@ -24,8 +24,9 @@ extends RefCounted
 ## Key `csar`: {at, callsign, crew, wounded, hunters, from, bleed}: a downed helicopter and its crew
 ## (group "Crew") with insurgents hunting them (CsarSite).
 ## Key `medevac`: [{kind ("patrol"/"convoy"), at, group, callsign, unit, wounded, urgent, hunters,
-## from}]: units that radio a 9-line for their wounded (MedevacSite); `evac` objectives on the
-## group count the ones delivered to the aid station.
+## from, hot}]: units that radio a 9-line for their wounded (MedevacSite); `evac` objectives on the
+## group count the ones delivered to the aid station. Kind "hot" is troops in contact; `hot` is its
+## HotLz settings {roles, range, sniper, rpg_team, bearing, seed}.
 ## An objective with `optional: true` doesn't hold the mission up and can't fail it; it only
 ## counts in the debrief.
 
@@ -35,6 +36,8 @@ const CSAR_CRASH := Vector2(650, -1650)
 ## Mission Golden Hour: the convoy hit on the Shahkot road, the patrol in contact west of Kotal.
 const MEDEVAC_CONVOY := Vector2(-1800, -650)
 const MEDEVAC_PATROL := Vector2(-1250, -1500)
+## Mission Danger Close: SABRE 1-5 pinned down in the open east of the base.
+const HOT_LZ := Vector2(1280, 515)
 
 
 static func lz(name: String) -> Vector2:
@@ -143,6 +146,21 @@ static func all() -> Array:
 				{"type": "evac", "text": "Fly the convoy's wounded to the aid station", "group": "Convoy", "count": 2, "at": MEDEVAC_CONVOY},
 				{"type": "evac", "text": "Fly GATOR 1-6's wounded to the aid station", "group": "Patrol", "count": 2, "at": MEDEVAC_PATROL},
 				{"type": "evac", "text": "Bonus: save all three from the convoy", "group": "Convoy", "count": 3, "at": MapLayout.FOB, "optional": true},
+			],
+		},
+		{
+			"id": "danger_close", "name": "Danger Close", "kind": "Medevac",
+			"briefing": "Hot LZ. Patrol SABRE 1-5 is pinned down in the open 1.4 km east of the base with three wounded, two of them urgent. The enemy line is dug in about 250 m north-east of them, a sniper has the LZ from the high ground and an RPG team is out there waiting for a helicopter to sit down. Shoot the enemy line up first or come in fast from the south-west. Your door gunners will keep their heads down while the wounded are loaded, but every second on the ground counts: the enemy push in, more come up, and the sniper and the RPG team zero in on you.",
+			"squad": 0, "default_enemies": false, "sites": [], "par_time": 420.0,
+			"medevac": [
+				{"kind": "hot", "at": HOT_LZ, "group": "Sabre", "callsign": "SABRE 1-5", "unit": 6, "wounded": 3, "urgent": 2,
+					"hot": {"roles": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "machine_gunner"], "range": 250.0,
+						"bearing": deg_to_rad(50.0), "sniper": true, "rpg_team": true, "seed": 515}},
+			],
+			"friendly_groups": [],
+			"objectives": [
+				{"type": "evac", "text": "Fly SABRE 1-5's wounded to the aid station", "group": "Sabre", "count": 2, "at": HOT_LZ},
+				{"type": "evac", "text": "Bonus: save all three", "group": "Sabre", "count": 3, "at": MapLayout.FOB, "optional": true},
 			],
 		},
 	]

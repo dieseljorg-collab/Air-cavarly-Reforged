@@ -296,6 +296,11 @@ static func for_battle(battle: Battlefield) -> CrewGunners:
 				"machine_gunner": pri = maxf(pri, 90.0)
 			if b.firing:
 				pri += 50.0
+			# a sniper after the pilot, and the enemy shooting up a hot LZ we are sitting on
+			if b.heli_hunter == "sniper":
+				pri = maxf(pri, 120.0)
+			if b.has_meta("lz_threat"):
+				pri += HotLz.CREW_PRIORITY
 			if b.state == SoldierBrain.State.FLEE:
 				pri -= 120.0
 			# keys are all Strings: soldiers and aircraft side by side compare without a type error

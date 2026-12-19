@@ -13,6 +13,8 @@ extends Node3D
 ##   "patrol"   a patrol ambushed in the open, maybe still in contact (insurgents closing in)
 ##   "convoy"   a truck hit by a roadside bomb on one of the roads: the wreck, its crew, hurt
 ##   "garrison" (campaign) wounded of a garrison holding a captured position, already on the map
+##   "hot"      troops in contact: the enemy line, a sniper and an RPG team are round the LZ and
+##              shoot at the aircraft while it sits there (HotLz, set `hot_cfg` before setup)
 ## Used by MedevacDirector (random calls in free flight and the campaign) and by the mission
 ## "Golden Hour" (MissionDefs key `medevac`).
 
@@ -45,6 +47,9 @@ var lost := 0
 ## Missions leave the treated aboard for a moment (the objectives count them through
 ## Battlefield.wounded_treated either way).
 var retire_on_pad := true
+## Kind "hot": the enemy round the LZ (HotLz) and its settings (see HotLz.setup).
+var hot: HotLz
+var hot_cfg := {}
 
 var _rng := RandomNumberGenerator.new()
 var _smoke_t := 0.0
@@ -79,6 +84,9 @@ func setup(b: Battlefield, h: Helicopter, p_kind: String, p_at: Vector2, unit :=
 		roles.append(ESCORT_ROLES[i % ESCORT_ROLES.size()])
 	battle._spawn_friendly_group({"name": group, "center": Vector2(at.x + 7.0, at.z + 5.0),
 		"roles": roles, "wounded": wounded, "bleed": 600.0})
+	if kind == "hot":
+		hot = HotLz.new()
+		hot.setup(battle, self, hot_cfg)
 	var hurt: Array[SoldierBrain] = []
 	var fit: Array[SoldierBrain] = []
 	for s in battle.soldiers:
@@ -139,8 +147,11 @@ func nine_line() -> String:
 	for s in casualties:
 		if urgent.has(s.id):
 			u += 1
-	var what := {"patrol": "PATROL AMBUSHED", "convoy": "IED STRIKE ON CONVOY", "garrison": "GARRISON TAKING CASUALTIES"}
+	var what := {"patrol": "PATROL AMBUSHED", "convoy": "IED STRIKE ON CONVOY", "garrison": "GARRISON TAKING CASUALTIES",
+		"hot": "TROOPS IN CONTACT"}
 	var security := "ENEMY IN THE AREA, HOT LZ" if not hunters.is_empty() or kind == "garrison" else "NO ENEMY SEEN"
+	if hot:
+		security = "ENEMY %s, %d M, LZ HOT, ARMED ESCORT REQUIRED" % [RadioCalls._compass_word(hot.sector), int(at.distance_to(hot.enemy_at))]
 	return "DUSTOFF, %s: 9-LINE MEDEVAC. %s %s. %d URGENT, %d PRIORITY. %s. MARKING GREEN SMOKE" % [
 		callsign, what.get(kind, "CASUALTIES"), _where(), u, casualties.size() - u, security]
 
@@ -187,6 +198,8 @@ func step(dt: float) -> void:
 			on_ground += 1
 	_carry_bodies()
 	_tend_bearers()
+	if hot:
+		hot.step(dt, heli, on_ground)
 	if on_ground + aboard == 0:
 		_finish()
 		return
@@ -317,8 +330,12 @@ func _lose(s: SoldierBrain) -> void:
 
 func _finish() -> void:
 	done = true
+	if hot:
+		hot.release()
 	if saved > 0:
 		battle._count("medevac saved", saved)
+		if hot:
+			battle._count("hot lz dust-offs")
 		_say("DUSTOFF: %d PATIENTS AT THE AID STATION%s. GOOD FLYING" % [saved, "" if lost == 0 else ", %d LOST" % lost], 6.0)
 	else:
 		_say("%s: ALL OUR WOUNDED ARE GONE. NOBODY MADE IT" % callsign, 6.0)
@@ -387,7 +404,8 @@ func hud_marks() -> Array:
 			if urgent.has(s.id) and s.wounded and not s.is_dead() and s.state != SoldierBrain.State.RIDING and not _counted.has(s.id):
 				u += 1
 		var what := "%d URGENT" % u if u > 0 else "%d PRIORITY" % w[0]
-		return [{"at": at, "label": "MEDEVAC %s %s" % [what, t], "colour": SmokeMarker.GREEN}]
+		var mark := {"at": at, "label": "%s %s %s" % ["HOT LZ" if hot else "MEDEVAC", what, t], "colour": SmokeMarker.GREEN}
+		return [mark] + (hot.hud_marks() if hot else [])
 	if w[1] > 0:
 		return [{"at": Vector3(MapLayout.FOB.x, 0, MapLayout.FOB.y), "label": "AID STATION %s" % t, "colour": SmokeMarker.GREEN}]
 	return []
