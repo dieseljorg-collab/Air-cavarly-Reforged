@@ -329,46 +329,116 @@ def mats():
     }
 
 
-# --- fuselage: one loft from the nose bulkhead to the end of the boom -----------------------------
-# side view (px, top row, bottom row), top-view half widths (m); the widest line sits low on the
-# forward fuselage (the canopy narrows above it, section K-K) and mid-height on the boom.
+# --- fuselage: one hard-edged loft from the nose bulkhead to the end of the boom ------------------------
+# The Apache is built of flat panels: every section is a polygon (flat belly, a bottom chamfer, sides
+# flaring slightly out up to the sill or shoulder, then the canopy / deck sides leaning in to a flat
+# top, with a small top chamfer). Side view gives the rows (px), the top and front views the half
+# widths (m): wb at the belly, ws at the sill, wt across the top; cb / ct are the chamfers.
 _CORE = [
-    # px, top row, bottom row, half width, widest at (share of the height), n top, n bottom
-    (102, 733, 787, 0.36, 0.45, 2.6, 3.0),
-    (112, 727, 790, 0.45, 0.45, 2.6, 3.5),
-    (128, 737, 793, 0.50, 0.45, 2.8, 4.0),
-    (160, 747, 797, 0.53, 0.50, 3.0, 4.0),
-    (180, 722, 799, 0.55, 0.38, 2.4, 4.0),
-    (200, 701, 801, 0.56, 0.30, 2.2, 4.0),
-    (230, 686, 804, 0.57, 0.27, 2.2, 4.0),
-    (270, 673, 808, 0.58, 0.25, 2.2, 4.0),
-    (300, 668, 812, 0.59, 0.25, 2.3, 4.0),
-    (340, 667, 817, 0.60, 0.27, 2.6, 4.0),
-    (358, 654, 818, 0.61, 0.30, 3.2, 4.0),
-    (400, 655, 822, 0.63, 0.32, 3.6, 4.0),
-    (480, 661, 828, 0.63, 0.35, 3.6, 4.0),
-    (530, 676, 830, 0.62, 0.35, 3.6, 4.0),
-    (600, 698, 833, 0.59, 0.36, 3.6, 4.0),
-    (636, 706, 835, 0.57, 0.40, 3.6, 4.0),
-    (668, 749, 837, 0.54, 0.45, 3.2, 4.0),
-    (700, 751, 838, 0.52, 0.48, 3.0, 3.6),
-    (800, 765, 842, 0.44, 0.50, 3.0, 3.4),
-    (900, 777, 845, 0.34, 0.50, 3.0, 3.2),
-    (1000, 789, 847, 0.26, 0.50, 3.0, 3.0),
-    (1068, 795, 848, 0.21, 0.50, 3.0, 3.0),
+    # px, top row, bottom row, sill row, wb, ws, wt, cb, ct
+    (102, 733, 787, 762, 0.26, 0.36, 0.20, 0.08, 0.06),
+    (112, 727, 790, 757, 0.33, 0.45, 0.24, 0.08, 0.06),
+    (128, 736, 793, 758, 0.40, 0.50, 0.30, 0.09, 0.06),
+    (158, 747, 797, 750, 0.45, 0.53, 0.46, 0.10, 0.04),
+    (180, 722, 799, 748, 0.47, 0.55, 0.30, 0.10, 0.02),
+    (200, 701, 801, 747, 0.49, 0.56, 0.27, 0.10, 0.02),
+    (230, 686, 804, 746, 0.51, 0.57, 0.27, 0.10, 0.02),
+    (270, 673, 808, 744, 0.52, 0.58, 0.28, 0.10, 0.02),
+    (300, 668, 812, 743, 0.53, 0.59, 0.29, 0.10, 0.02),
+    (340, 667, 817, 742, 0.54, 0.60, 0.30, 0.10, 0.02),
+    (358, 654, 818, 742, 0.55, 0.61, 0.42, 0.10, 0.08),
+    (400, 655, 822, 742, 0.56, 0.63, 0.48, 0.10, 0.10),
+    (480, 661, 828, 742, 0.56, 0.63, 0.48, 0.10, 0.10),
+    (530, 676, 830, 745, 0.55, 0.62, 0.45, 0.10, 0.10),
+    (600, 698, 833, 748, 0.52, 0.59, 0.40, 0.10, 0.10),
+    (636, 706, 835, 752, 0.50, 0.57, 0.38, 0.10, 0.10),
+    (668, 749, 837, 778, 0.45, 0.53, 0.36, 0.09, 0.08),
+    (700, 751, 838, 788, 0.43, 0.51, 0.34, 0.09, 0.08),
+    (800, 765, 842, 800, 0.36, 0.43, 0.28, 0.08, 0.07),
+    (900, 777, 845, 810, 0.27, 0.34, 0.22, 0.07, 0.06),
+    (1000, 789, 847, 818, 0.20, 0.26, 0.17, 0.05, 0.05),
+    (1068, 795, 848, 822, 0.16, 0.21, 0.14, 0.04, 0.04),
 ]
 
 
+class PolyLoft:
+    """Hard-edged sections along drawing x. Each station: (x, yb, ys, yt, wb, ws, wt, cb, ct)."""
+
+    def __init__(self, stations):
+        self.st = stations
+        xs = [r[0] for r in stations]
+        self.x0, self.x1 = xs[0], xs[-1]
+        self.f = [L.pchip(xs, [r[k] for r in stations]) for k in range(1, 9)]
+
+    def sec(self, x):
+        return [f(x) for f in self.f]
+
+    def half(self, x):
+        """Starboard outline from the belly centre to the top centre: [(y, s)]."""
+        yb, ys, yt, wb, ws, wt, cb, ct = self.sec(x)
+        cb = min(cb, 0.45 * (ys - yb), 0.45 * wb)
+        ct = min(ct, 0.45 * max(yt - ys, 0.0), 0.45 * wt)
+        k = (ws - wb) / max(ys - yb, 1e-6)
+        pts = [(yb, 0.0), (yb, wb - cb), (yb + cb, wb + k * cb), (ys, ws)]
+        if yt - ys > 0.02:
+            kt = (wt - ws) / (yt - ys)
+            pts += [(yt - ct, wt - kt * ct), (yt, wt - ct * 1.2)]
+        else:
+            pts += [(yt, ws - 0.02)]
+        pts.append((yt, 0.0))
+        return pts
+
+    def ring(self, x, n_side=None):
+        h = self.half(x)
+        while len(h) < 7:                   # same point count everywhere (doubled corner)
+            h.insert(-1, h[-2])
+        right = h
+        left = [(y, -s) for (y, s) in reversed(h[1:-1])]
+        return right + left
+
+    def half_width(self, x, y):
+        h = self.half(x)
+        for (y0, s0), (y1, s1) in zip(h, h[1:]):
+            if y0 <= y <= y1 and y1 > y0:
+                return s0 + (s1 - s0) * (y - y0) / (y1 - y0)
+        return 0.0
+
+
 def core_stations():
-    st = []
-    for px, top, bot, w, k, nt, nb in _CORE:
-        yt, yb = sy(top), sy(bot)
-        st.append((sx(px), yb, yb + k * (yt - yb), yt, w, nt, nb))
-    return st
+    return [(sx(px), sy(bot), sy(sill), sy(top), wb, ws, wt, cb, ct)
+            for px, top, bot, sill, wb, ws, wt, cb, ct in _CORE]
 
 
 CORE = core_stations()
-core_loft = L.Loft(CORE)
+core_loft = PolyLoft(CORE)
+
+
+def poly_loft_mesh(name, loft, xs, mat, s_offset=0.0, sharp_deg=28.0):
+    verts, faces, rings = [], [], []
+    for x in xs:
+        r = loft.ring(x)
+        rings.append(len(verts))
+        for (y, s) in r:
+            verts.append(D(x, y, s + s_offset))
+    m = len(loft.ring(xs[0]))
+    for k in range(len(xs) - 1):
+        a, b = rings[k], rings[k + 1]
+        for i in range(m):
+            j = (i + 1) % m
+            faces.append((a + i, a + j, b + j, b + i))
+    faces.append(tuple(rings[0] + i for i in range(m))[::-1])
+    faces.append(tuple(rings[-1] + i for i in range(m)))
+    ob = _mesh(name, verts, faces, mat)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(ob.data)
+    bm.free()
+    L.fix_normals(ob)
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    ob.data.set_sharp_from_angle(angle=math.radians(sharp_deg))
+    return ob
 
 
 def _loft_xs(stations, step):
@@ -397,18 +467,18 @@ _FAB = [
 
 
 def fab_stations():
-    return [(sx(px), sy(b), sy(b) + 0.5 * (sy(t) - sy(b)), sy(t), w, 4.0, 4.0) for px, t, b, w in _FAB]
+    # a slab-sided box: flat top, vertical outer wall, a big chamfer along the outer bottom edge
+    return [(sx(px), sy(b), sy(t) - 0.02, sy(t), w, w, w * 0.92, min(0.12, w * 0.4), min(0.04, w * 0.2))
+            for px, t, b, w in _FAB]
 
 
 def build_fuselage(m):
     L.clear(["AH64_Core", "AH64_FAB"])
-    core = L.loft_mesh("AH64_Core", core_loft, _loft_xs(CORE, 0.10), 36, mat=m["skin"])
+    core = poly_loft_mesh("AH64_Core", core_loft, _loft_xs(CORE, 0.08), m["skin"])
     out = [core]
-    fst = fab_stations()
+    fl = PolyLoft(fab_stations())
     for side in (1, -1):
-        f = L.loft_mesh("AH64_FAB_" + ("R" if side > 0 else "L"), L.Loft(fst), _loft_xs(fst, 0.10), 24,
-                        s_offset=side * FAB_S, mat=m["skin"])
-        out.append(f)
+        out.append(poly_loft_mesh("AH64_FAB_" + ("R" if side > 0 else "L"), fl, _loft_xs(fl.st, 0.08), m["skin"], s_offset=side * FAB_S))
     return out
 
 
@@ -424,7 +494,10 @@ def build_canopy(m):
     poly = [L.px_side(px, py) for px, py in CANOPY_PX]
     cut = L.prism("TMP_can", [D(x, y, -1.0) for x, y in poly], D(0, 0, -1.0), D(0, 0, 1.0), col=COL)
     glass = _surface_piece("AH64_Glass", solid, cut, m["glass"], sink=0.0)
-    bpy.data.objects.remove(cut, do_unlink=True)
+    # open the skin under the glass (no z-fighting, and the crew show through)
+    L.boolean(solid, cut, 'DIFFERENCE')
+    if bpy.data.objects.get("TMP_can"):
+        bpy.data.objects.remove(bpy.data.objects["TMP_can"], do_unlink=True)
     # frames: the outline on both sides and over the top, and the arches across
     parts = []
     for side in (1, -1):
@@ -435,12 +508,14 @@ def build_canopy(m):
         parts.append(tube("AH64_CanopyFrame_Side%d" % side, pts, 0.022, 6, m["frame"], cap=False))
     for px in FRAME_X_PX:
         x = sx(px)
-        yb, yc, yt, W, nt, nb = core_loft.sec(x)
-        ring = core_loft.ring(x, 24)
+        ring = core_loft.ring(x)
         sill = sy(745)
-        pts = [D(x, y + 0.004, s * 1.012) for (y, s) in ring if y >= sill - 0.02]
-        # ring goes bottom->starboard->top->port; keep it ordered over the top
-        pts.sort(key=lambda v: -v.x)
+        pts = []
+        for (y, s) in ring:                 # bottom -> starboard -> top -> port: keep the ordered run over the top
+            if y >= sill - 0.02:
+                q = D(x, y + 0.006, s + math.copysign(0.012, s) if abs(s) > 1e-6 else 0.0)
+                if not pts or (q - pts[-1]).length > 1e-4:
+                    pts.append(q)
         if len(pts) > 2:
             parts.append(tube("AH64_CanopyFrame_Arch%d" % px, pts, 0.03, 6, m["frame"], cap=True))
     return [glass, L.join("AH64_CanopyFrame", parts)]
@@ -702,31 +777,43 @@ def build_rotors(m):
     return [base, mast, swash, tbase]
 
 
-# --- M230 30 mm chain gun under the nose: turret, barrel, ammunition chute --------------------------------
-GUN_PIVOT = (2.10, 1.02)
+# --- M230 30 mm chain gun under the nose -----------------------------------------------------------------
+# Hierarchy the game's DoorGunner reads (as the Mi-24's nose gun): DoorGun_Mount_L > DoorGun_Yaw_L
+# (turns about Z) > DoorGun_Pitch_L (tilts about X) > gun meshes and DoorGun_Flash_L, barrel along +Y.
+# The turret hangs from the chin between the forward avionics bays; it slews +-110 deg, +11/-60 deg.
+GUN_PIVOT = (2.10, 0.84)          # the barrel's axis under the turret
 GUN_LEN = 1.68
 
 
 def build_gun(m):
-    L.clear(["AH64_Gun", "GunTurret", "GunMuzzle"])
+    L.clear(["AH64_Gun", "DoorGun_"])
     gx, gy = GUN_PIVOT
-    turret = L.empty("GunTurret", D(gx, gy), col=COL, size=0.25)
+    base = D(gx, gy)
+    mount = L.empty("DoorGun_Mount_L", base, col=COL, size=0.15)
+    yaw = L.empty("DoorGun_Yaw_L", (0, 0, 0), mount, col=COL, size=0.12)
+    pitch = L.empty("DoorGun_Pitch_L", (0, 0, 0), yaw, col=COL, size=0.10)
+    for k, v in (("yaw_min_deg", -110.0), ("yaw_max_deg", 110.0), ("pitch_min_deg", -60.0), ("pitch_max_deg", 11.0)):
+        yaw[k] = v
+    o = Vector((0, 0, 0))
+    # the turret's fixed part on the airframe
+    fixed = L.join("AH64_Gun_Turret", [
+        cyl("AH64_Gun_Ring", base + Vector((0, 0, 0.30)), base + Vector((0, 0, 0.16)), 0.22, 0.20, segs=24, mat=m["skin_dark"]),
+        cyl("AH64_Gun_Post", base + Vector((0, 0, 0.18)), base + Vector((0, 0, 0.04)), 0.09, segs=14, mat=m["steel"]),
+    ])
     parts = [
-        cyl("AH64_Gun_Mount", D(gx, gy + 0.12), D(gx, gy - 0.08), 0.20, 0.18, segs=20, mat=m["skin_dark"]),
-        box("AH64_Gun_Yoke", D(gx, gy - 0.12), (0.34, 0.40, 0.14), m["skin_dark"], bevel=0.03),
-        box("AH64_Gun_Receiver", D(gx - 0.05, gy - 0.20), (0.20, 0.75, 0.18), m["steel"], bevel=0.02),
-        cyl("AH64_Gun_Barrel", D(gx - 0.40, gy - 0.20), D(gx - GUN_LEN + 0.30, gy - 0.20), 0.045, segs=12, mat=m["steel"]),
-        cyl("AH64_Gun_Shroud", D(gx - 0.40, gy - 0.20), D(gx - 0.90, gy - 0.20), 0.075, segs=14, mat=m["steel"]),
-        cyl("AH64_Gun_Brake", D(gx - GUN_LEN + 0.30, gy - 0.20), D(gx - GUN_LEN + 0.20, gy - 0.20), 0.055, segs=12, mat=m["steel"]),
+        box("DoorGun_Yoke", o + Vector((0, 0.0, 0.07)), (0.34, 0.36, 0.10), m["skin_dark"], bevel=0.03),
+        box("DoorGun_Receiver", o + Vector((0, -0.05, 0.0)), (0.20, 0.75, 0.18), m["steel"], bevel=0.02),
+        cyl("DoorGun_Shroud", o + Vector((0, 0.30, 0.0)), o + Vector((0, 0.80, 0.0)), 0.075, segs=14, mat=m["steel"]),
+        cyl("DoorGun_Barrel", o + Vector((0, 0.30, 0.0)), o + Vector((0, GUN_LEN - 0.30, 0.0)), 0.045, segs=12, mat=m["steel"]),
+        cyl("DoorGun_Brake", o + Vector((0, GUN_LEN - 0.30, 0.0)), o + Vector((0, GUN_LEN - 0.20, 0.0)), 0.055, segs=12, mat=m["steel"]),
+        box("DoorGun_Feed", o + Vector((0.12, -0.20, 0.02)), (0.10, 0.25, 0.10), m["skin_dark"]),
     ]
-    gun = L.join("AH64_Gun", parts)
-    gun.parent = turret
-    gun.matrix_parent_inverse = turret.matrix_world.inverted()
-    mz = L.empty("GunMuzzle", D(gx - GUN_LEN + 0.18, gy - 0.20), col=COL, size=0.1)
-    mz.parent = turret
-    mz.matrix_parent_inverse = turret.matrix_world.inverted()
-    chute = tube("AH64_Gun_Chute", [D(gx + 0.10, gy - 0.10, 0.12), D(gx + 0.45, gy + 0.05, 0.25), D(gx + 0.80, 0.98, 0.30)], 0.06, 8, m["skin_dark"])
-    return [turret, chute]
+    gun = L.join("DoorGun_Gun_L", parts)
+    gun.parent = pitch
+    flash = cyl("DoorGun_Flash_L", o + Vector((0, GUN_LEN - 0.20, 0)), o + Vector((0, GUN_LEN + 0.25, 0)), 0.10, 0.01, segs=10, mat=m["flash"])
+    flash.parent = pitch
+    chute = tube("AH64_Gun_Chute", [D(gx + 0.10, gy + 0.25, 0.15), D(gx + 0.45, gy + 0.30, 0.28), D(gx + 0.85, 0.98, 0.32)], 0.06, 8, m["skin_dark"])
+    return [mount, fixed, chute]
 
 
 # --- cockpits: CPG in front, pilot behind and higher; seats, consoles, crew ---------------------------
@@ -770,7 +857,7 @@ def _crew(name, seat, m, floor):
 
 
 def build_cockpit(m):
-    L.clear(["AH64_Cockpit", "AH64_CPG", "AH64_Pilot"])
+    L.clear(["AH64_Cockpit", "AH64_CPG", "AH64_Pilot", "DoorGunner_L"])
     parts = []
     for tag, seat, floor, x_panel in (("CPG", CPG_SEAT, 1.30, 1.70), ("Pilot", PILOT_SEAT, 1.52, 2.95)):
         x, y, s = seat
@@ -785,7 +872,7 @@ def build_cockpit(m):
     cpg_opt = fbox("AH64_Cockpit_ORT", 1.92, 2.00, 0, (0.30, 0.32, 0.24), m["panel"], bevel=0.03)   # CPG's sight unit
     parts.append(cpg_opt)
     cp = L.join("AH64_Cockpit", parts)
-    cpg = _crew("AH64_CPG", CPG_SEAT, m, 1.30)
+    cpg = _crew("DoorGunner_L", CPG_SEAT, m, 1.30)     # the CPG works the gun (hidden in his own view)
     pil = _crew("AH64_Pilot", PILOT_SEAT, m, 1.52)
     return [cp, cpg, pil]
 
@@ -881,7 +968,7 @@ VIEWS = {
 }
 
 
-def preview(path, view, engine="BLENDER_WORKBENCH", res=(1600, 900), hide=("REF_", "AH64_Flash")):
+def preview(path, view, engine="BLENDER_WORKBENCH", res=(1600, 900), hide=("REF_", "DoorGun_Flash")):
     sc = bpy.context.scene
     cam = bpy.data.objects.get("PreviewCam")
     if cam is None:
