@@ -89,6 +89,11 @@ func _main() -> void:
 	await _save("parked")
 	await _look(pad + Vector3(-11, 2.2, -5), pad + Vector3(-0.8, 0.9, -0.8))
 	await _save("parked_gun_side")
+	# the Mi-8s beside it carry UPK-23 gun pods on the outer pylons
+	var p8: Vector2 = (naw["pads"] as Array)[0]
+	var m8 := Vector3(p8.x, t.height(p8.x, p8.y), p8.y)
+	await _look(m8 + Vector3(-9, 2.2, -9), m8 + Vector3(-2.6, 1.2, -0.6))
+	await _save("mi8_gun_pods")
 	# 2: a Black Hawk hovering 1.8 km south: the Mi-2 scrambles and makes a cannon run
 	var hold_at := Vector3(3500, 0, -1700)
 	hold = hold_at + Vector3(0, t.height(hold_at.x, hold_at.z) + 80.0, 0)

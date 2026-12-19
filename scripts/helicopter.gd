@@ -147,6 +147,7 @@ func _build() -> void:
 	fm.configure(def.flight)
 	_full_mass = fm.mass
 	_load_model()
+	_fit_attachments()
 	for n in def.hide_nodes:
 		var h := model.find_child(n, true, false) as Node3D
 		if h:
@@ -304,6 +305,62 @@ func _load_model() -> void:
 		model = _placeholder()
 	model.name = "Model"
 	add_child(model)
+
+
+## Make room for and hang the def's extra parts (the Mi-8's UPK-23 gun pods), before the guns
+## look for their muzzle nodes.
+func _fit_attachments() -> void:
+	for node_name in def.mesh_trim:
+		var mi := model.find_child(node_name, true, false) as MeshInstance3D
+		if mi and mi.mesh:
+			mi.mesh = _trimmed(mi.mesh, _model_xf(mi), float(def.mesh_trim[node_name].get("min_abs_x", INF)))
+	for a: Dictionary in def.attachments:
+		if not ResourceLoader.exists(str(a["scene"])):
+			continue
+		var part := (load(str(a["scene"])) as PackedScene).instantiate() as Node3D
+		var prefix := str(a["name"])
+		part.name = prefix
+		for n in part.find_children("UPK_*", "", true, false):
+			n.name = (n.name as String).replace("UPK_", prefix + "_")
+		model.add_child(part)
+		part.position = a["pos"]
+
+
+## A node's transform relative to the model root.
+func _model_xf(n: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var p: Node = n
+	while p != null and p != model:
+		if p is Node3D:
+			xf = (p as Node3D).transform * xf
+		p = p.get_parent()
+	return xf
+
+
+## `mesh` without the triangles whose middle (in the model frame, through `xf`) lies more than
+## `max_x` from the centreline.
+static func _trimmed(mesh: Mesh, xf: Transform3D, max_x: float) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for si in mesh.get_surface_count():
+		var st := SurfaceTool.new()
+		st.create_from(mesh, si)
+		st.index()
+		var arr := st.commit_to_arrays()
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var keep := PackedInt32Array()
+		for k in range(0, idx.size(), 3):
+			var c := (verts[idx[k]] + verts[idx[k + 1]] + verts[idx[k + 2]]) / 3.0
+			if absf((xf * c).x) <= max_x:
+				keep.append(idx[k])
+				keep.append(idx[k + 1])
+				keep.append(idx[k + 2])
+		if keep.is_empty():
+			continue
+		arr[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(si))
+	return out
 
 
 ## The main rotor (blades and the hub they hang from): the tail can break off, the rotor can't.
