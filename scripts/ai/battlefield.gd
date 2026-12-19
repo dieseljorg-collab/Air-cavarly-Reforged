@@ -23,6 +23,11 @@ const ENEMY_COUNT := 6
 const SQUAD_NAMES := ["Lead", "Alpha 2", "Alpha 3", "Alpha 4", "Bravo 1", "Bravo 2", "Bravo 3", "Bravo 4"]
 ## Co-op: the other pilots' squads are "Charlie 1".."Charlie 8" (slot 1), Delta (2), Echo (3).
 const COOP_CALLSIGNS := ["Charlie", "Delta", "Echo"]
+## Fire teams of four for the troops past the first eight (a Chinook seats many more; extra
+## troops come from the FOB, see request_troops). Charlie/Delta/Echo are taken by co-op squads.
+const EXTRA_TEAMS := ["Fox", "Golf", "Hotel", "India", "Kilo", "Lima", "Mike"]
+## How many fresh troops one request at the FOB sends (a fire team).
+const TROOP_REQUEST := 4
 ## The squad's weapons by seat: two machine gunners, an RPG gunner, a marksman and a medic.
 const SQUAD_ROLES := ["rifleman", "machine_gunner", "rifleman", "medic", "rifleman", "rpg", "sniper", "machine_gunner"]
 ## The defenders of the default position.
@@ -388,11 +393,11 @@ func _mat(c: Color) -> StandardMaterial3D:
 func _spawn_squad(sq: Squad, count := -1) -> void:
 	if count < 0:
 		count = squad_size
-	count = mini(count, mini(SQUAD_ROLES.size(), sq.def().seats.size()))
+	count = mini(count, sq.def().seats.size())
 	for i in count:
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, Vector3.ZERO)
-		b.callsign = SQUAD_NAMES[i] if sq.id == 0 else "%s %d" % [COOP_CALLSIGNS[(sq.id - 1) % COOP_CALLSIGNS.size()], i + 1]
-		b.set_role(SQUAD_ROLES[i])
+		b.callsign = squad_callsign(sq.id, i)
+		b.set_role(squad_role(i))
 		b.slot = i
 		b.is_leader = i == 0
 		b.set_riding()
@@ -400,6 +405,23 @@ func _spawn_squad(sq: Squad, count := -1) -> void:
 		group_of[b.id] = sq.group
 		squad_of[b.id] = sq.id
 		_add(b)
+
+
+## The callsign of the squad member in formation place `i` of squad `sq_id`: the first eight
+## are Lead, Alpha 2-4, Bravo 1-4, then fire teams Fox 1-4, Golf 1-4... (co-op squads: Charlie N).
+static func squad_callsign(sq_id: int, i: int) -> String:
+	if sq_id != 0:
+		return "%s %d" % [COOP_CALLSIGNS[(sq_id - 1) % COOP_CALLSIGNS.size()], i + 1]
+	if i < SQUAD_NAMES.size():
+		return SQUAD_NAMES[i]
+	var k := i - SQUAD_NAMES.size()
+	return "%s %d" % [EXTRA_TEAMS[(k / 4) % EXTRA_TEAMS.size()], k % 4 + 1]
+
+
+## The weapon of formation place `i`: every fire team of four past the first eight is armed
+## like the first two (rifleman, MG, rifleman, medic / rifleman, RPG, marksman, MG).
+static func squad_role(i: int) -> String:
+	return SQUAD_ROLES[i % SQUAD_ROLES.size()]
 
 
 # --- squads ------------------------------------------------------------------------------
@@ -1623,6 +1645,49 @@ func replenish_squad(base: Vector3, radius: float, sq: Squad = null) -> Array:
 		h.set_cabin_doors(true)
 		sq.boarding = true
 	return [fresh, runners]
+
+
+## Seats in the squad's aircraft with nobody in them or walking to them.
+func free_seats(sq: Squad = null) -> int:
+	if sq == null:
+		sq = local_squad()
+	return maxi(0, sq.def().seats.size() - aboard(sq) - _count_state(SoldierBrain.State.BOARD, sq))
+
+
+## Landed at the base, the pilot asks for more troops: up to `count` fresh soldiers (a fire team)
+## walk out of the barracks and take empty seats, so a big aircraft (the Chinook) can carry far
+## more than the squad it started with. They join the squad (next formation places, callsigns
+## Fox 1-4, Golf 1-4...). Returns how many were sent. Co-op client: asks the host, returns -1.
+func request_troops(count := TROOP_REQUEST, sq: Squad = null) -> int:
+	if mirror:
+		order_requested.emit("troops")
+		return -1
+	if sq == null:
+		sq = local_squad()
+	var h := sq.heli
+	if h == null or not h.is_landed():
+		return 0
+	var n := mini(count, free_seats(sq))
+	if n <= 0:
+		return 0
+	var next := 0                    # the next formation place in the squad
+	for s in soldiers:
+		if group_of.get(s.id, "") == sq.group:
+			next = maxi(next, s.slot + 1)
+	for k in n:
+		var at := barracks + Vector3((k % 4 - 1.5) * 1.6, 0, 3.2 + (k / 4) * 1.6)
+		at.y = ground_y(at)
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, at)
+		b.slot = next + k
+		b.callsign = squad_callsign(sq.id, b.slot)
+		b.set_role(squad_role(b.slot))
+		group_of[b.id] = sq.group
+		squad_of[b.id] = sq.id
+		_add(b)
+		b.start_board()
+	h.set_cabin_doors(true)
+	sq.boarding = true
+	return n
 
 
 ## The pilot is changing aircraft at the base: everyone riding gets out and waits beside it
