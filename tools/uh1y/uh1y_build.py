@@ -215,7 +215,7 @@ ENGINE_DECK = [
 ]
 deck_loft = L.Loft(ENGINE_DECK)
 INTAKE = dict(x=3.42, y=2.88, s=0.72, r=0.21, tall=1.28)     # front view: two round intakes beside the doghouse
-EXHAUST = [(6.70, 2.88, 0.50), (7.25, 2.92, 0.80), (7.72, 2.96, 1.00)]
+EXHAUST = [(6.95, 2.90, 0.58), (7.35, 2.93, 0.82), (7.72, 2.97, 0.98)]
 
 
 def build_deck(m):
@@ -950,7 +950,7 @@ def _text(name, body, size, at, side, mat, up=0.0):
     L.link(ob, COL)
     # text lies in its local XY: x along the fuselage (reads nose-to-tail on the right side,
     # tail-to-nose on the left), y up
-    xa = L.D_dir(1, 0).normalized() * (1 if side > 0 else -1)
+    xa = L.D_dir(1, 0).normalized() * (-1 if side > 0 else 1)
     ya = L.D_dir(0, 1).normalized()
     za = xa.cross(ya)
     mw = Matrix((xa, ya, za)).transposed().to_4x4()
@@ -973,8 +973,8 @@ def build_markings(m):
     L.clear(["UH1Y_Mark"])
     parts = []
     for side in (1, -1):
-        for x, y, txt, size in ((9.6, 2.05, "MARINES", 0.30), (5.85, 1.95, "168791", 0.16), (1.55, 1.18, "UH-1Y", 0.10)):
-            hw = hull_loft.half_width(x, y) + 0.004
+        for x, y, txt, size in ((9.6, 2.02, "MARINES", 0.26), (5.85, 1.95, "168791", 0.16), (1.55, 1.18, "UH-1Y", 0.10)):
+            hw = hull_loft.half_width(x, y) + (0.035 if x > 7 else 0.006)
             parts.append(_text("UH1Y_Mark_%s%d" % (txt, side), txt, size, D(x, y, side * hw), side, m["stencil"]))
     return [L.join("UH1Y_Mark", parts)]
 
