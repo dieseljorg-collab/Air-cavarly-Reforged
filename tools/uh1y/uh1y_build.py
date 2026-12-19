@@ -46,6 +46,8 @@ def fbox(name, x, y, s, size, mat, bevel=0.0, tilt=0.0):
 
 def _ref_empty(name, path, center, x_axis, y_axis, width_m):
     if not os.path.exists(path):
+        path = os.path.splitext(path)[0] + ".jpg"
+    if not os.path.exists(path):
         return None
     img = bpy.data.images.get(os.path.basename(path)) or bpy.data.images.load(path)
     ob = bpy.data.objects.get(name)
