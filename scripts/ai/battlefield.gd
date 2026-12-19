@@ -199,6 +199,15 @@ var _lowering := {}                  # site index -> true while the flag is comi
 ## Campaign: site index -> roles of the coalition garrison that holds a captured position;
 ## spawned with the site (set `captured` for it before setup).
 var garrisons := {}
+## Snipers and RPG teams that go for the helicopters (HeliHunters): spawned with each insurgent
+## position, not counted as its defenders (site -3). Off for tests that want plain sites
+## (`hunters_default` = false before the world is built).
+static var hunters_default := true
+var heli_hunters := hunters_default
+var hunters := HeliHunters.new()
+## (centre: Vector3, radius) -> Array of roof AABBs (Settlements.roofs_near); empty = no roofs.
+var roofs: Callable
+var _hunter_rng := RandomNumberGenerator.new()
 
 
 func _count(key: String, n := 1) -> void:
@@ -490,6 +499,8 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 		spawn_garrison(index, garrisons.get(index, []))
 		return
 	var roles: Array = st["roles"]
+	if heli_hunters:
+		_spawn_heli_hunters(index, st)
 	var spread := 30.0 if st["kind"] == "village" else 12.0
 	for i in roles.size():
 		var a := _rng.randf() * TAU
@@ -511,6 +522,97 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 		b.facing = b.guard_facing
 		_site_of[b.id] = index
 		_add(b)
+
+
+## Snipers and RPG teams of position `index` (HeliHunters). A site can set "hunters":
+## {"snipers": n, "rpg_teams": n}; default one of each.
+func _spawn_heli_hunters(index: int, st: Dictionary) -> void:
+	var c := _site_pos[index]
+	_hunter_rng.seed = 7919 * index + 13
+	hunters.safe_center = safe_center
+	hunters.safe_radius = safe_radius
+	var cfg: Dictionary = st.get("hunters", {"snipers": 1, "rpg_teams": 1})
+	var village: bool = st.get("kind", "") == "village"
+	var taken: Array = []
+	var roof_list: Array = roofs.call(c, 70.0) if village and roofs.is_valid() else []
+	roof_list.sort_custom(func(a: AABB, b: AABB) -> bool: return a.end.y > b.end.y)
+	for k in int(cfg.get("snipers", 1)):
+		var spot := Vector3.INF
+		var facing := 0.0
+		if not roof_list.is_empty():
+			# the highest roof: at the edge that looks out towards the base (where helicopters come from)
+			var box: AABB = roof_list.pop_front()
+			var ctr := box.get_center()
+			var out := Vector3(safe_center.x - ctr.x, 0, safe_center.z - ctr.z).normalized()
+			spot = Vector3(clampf(ctr.x + out.x * box.size.x, box.position.x + 0.6, box.end.x - 0.6), box.end.y + 0.05,
+				clampf(ctr.z + out.z * box.size.z, box.position.z + 0.6, box.end.z - 0.6))
+			facing = atan2(-out.x, -out.z)
+		else:
+			spot = HeliHunters.ridge_spot(c, 120.0, 380.0, taken, _hunter_rng)
+			if spot != Vector3.INF:
+				facing = atan2(-(c.x - spot.x), -(c.z - spot.z))
+		if spot == Vector3.INF or _too_close_to_base(spot):
+			continue
+		taken.append(spot)
+		var b := _new_hunter(index, "sniper", "%s sniper" % st["name"], spot, facing)
+		b.perch = true
+		hunters.add_team("sniper", [b])
+	for k in int(cfg.get("rpg_teams", 1)):
+		var spot := Vector3.INF
+		if not village:
+			spot = HeliHunters.ridge_spot(c, 100.0, 320.0, taken, _hunter_rng)
+		if spot == Vector3.INF:
+			var a := _hunter_rng.randf() * TAU
+			spot = c + Vector3(cos(a), 0, sin(a)) * _hunter_rng.randf_range(45.0, 70.0)
+			spot = CombatMath.push_out(spot, obstacles, 0.8)
+			spot.y = ground_y(spot)
+		if _too_close_to_base(spot):
+			continue
+		taken.append(spot)
+		var facing := atan2(-(c.x - spot.x), -(c.z - spot.z)) + PI      # looking out, away from the position
+		var gunner := _new_hunter(index, "rpg", "%s RPG team" % st["name"], spot, facing)
+		var side := Vector3(cos(facing), 0, -sin(facing))
+		var lp := CombatMath.push_out(spot + side * 3.0, obstacles, 0.8)
+		lp.y = ground_y(lp)
+		var loader := _new_hunter(index, "rifleman", "%s RPG loader" % st["name"], lp, facing)
+		loader.heli_hunter = "rpg"
+		gunner.buddy = loader
+		loader.buddy = gunner
+		hunters.add_team("rpg", [gunner, loader])
+
+
+func _new_hunter(index: int, role: String, callsign: String, at: Vector3, facing: float) -> SoldierBrain:
+	var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, at)
+	b.callsign = callsign
+	b.set_role(role)
+	b.heli_hunter = role
+	b.skill = _hunter_rng.randf_range(0.85, 1.05)    # the best shots they have
+	b.state = SoldierBrain.State.GUARD
+	b.guard_post = at
+	b.guard_facing = facing
+	b.facing = facing
+	b.holds_post = true
+	group_of[b.id] = "enemy"
+	_site_of[b.id] = -3
+	b.set_meta("hunter_home", index)
+	_add(b)
+	return b
+
+
+## The position fell: its snipers and RPG teams slip out to the high ground 300-450 m away (on
+## the far side from the base) and go on watching the sky from there.
+func _hunters_withdraw(index: int) -> void:
+	var c := _site_pos[index]
+	var away := Vector3(c.x - safe_center.x, 0, c.z - safe_center.z).normalized()
+	for s in soldiers:
+		if s.heli_hunter == "" or int(s.get_meta("hunter_home", -1)) != index or not s.fighting():
+			continue
+		var p := c + away.rotated(Vector3.UP, _hunter_rng.randf_range(-0.9, 0.9)) * _hunter_rng.randf_range(300.0, 450.0)
+		p = CombatMath.push_out(p, obstacles, 0.8)
+		p.y = ground_y(p)
+		if not _too_close_to_base(p):
+			s.target = null
+			s.move_to(p, true)
 
 
 ## Spawn the fighters of sleeping sites that someone has come near.
@@ -1860,6 +1962,7 @@ func _update_flags(dt: float) -> void:
 			captured[i] = true
 			_count("sites captured")
 			_say("%s CAPTURED: coalition flag is up. Land and press PICK UP for the squad" % _site_names[i].to_upper(), 5.0)
+			_hunters_withdraw(i)
 			site_captured.emit(i)
 	for i in _flag_cloth:
 		var c: Node3D = _flag_cloth[i]
@@ -2122,6 +2225,7 @@ func _physics_process(dt: float) -> void:
 	if _active_t <= 0.0:
 		_active_t = 1.0
 		_update_active()
+		hunters.prune()
 	if mirror:
 		return
 	for sq: Squad in squads.values():
@@ -2648,6 +2752,14 @@ func _nearest_site_with_enemies(from: Vector3) -> int:
 			best_d = d
 			best = i
 	return best
+
+
+## A warning for the pilot of `h` (theirs only, in co-op).
+func warn_aircraft(h: Helicopter, text: String) -> void:
+	for sq: Squad in squads.values():
+		if sq.heli == h:
+			_say(text, 4.0, sq)
+			return
 
 
 func _compass(d: Vector3) -> String:

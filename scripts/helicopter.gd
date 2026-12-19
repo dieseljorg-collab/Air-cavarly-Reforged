@@ -58,6 +58,9 @@ var anim: HeliAnimator
 var guns: DoorGuns
 var damage: HeliDamageModel
 var _red_msg_left := 0.0
+## Autorotation coach: the phase last called out ("", "glide", "flare", "cushion").
+var _auto_phase := ""
+var _had_power := true
 ## How full the ground crew fills the tanks (MENU > FUEL LOAD); kept across aircraft swaps.
 var fuel_load := 1.0
 ## The flight model's mass with full tanks (def.flight["mass"]); the fuel burnt comes off it.
@@ -509,6 +512,8 @@ func restore_blades() -> void:
 func _reset() -> void:
 	hover.disengage()
 	_was_crashed = false
+	_auto_phase = ""
+	_had_power = true
 	for b in _blades:
 		b.scale = Vector3.ONE
 	if controls:
@@ -553,9 +558,18 @@ func _physics_process(dt: float) -> void:
 	if not fm.crashed:
 		damage.update(dt, fm)
 		damage.override_controls(fm, dt)
-		for e: Dictionary in damage.pop_events():
+		var events := damage.pop_events()
+		# the engines still turning but giving nothing (both shot out, flamed out, gearbox
+		# seized): say so once, and let go of the hover hold before it bleeds the rotor dry
+		var powered := fm.engine_on and fm.power_available > 0.0
+		if _had_power and not powered and fm.engine_on and not fm.on_ground:
+			events.append({"text": "ENGINE POWER LOST", "level": 2, "type": "power_lost", "zone": ""})
+		_had_power = powered or not fm.engine_on
+		for e: Dictionary in events:
 			if e["type"] == "fuel_out":
 				_flame_out()
+			if e["type"] in ["power_lost", "hyd_fail", "tr_jam"] and hover.engaged:
+				_hover_off("")
 			# a red warning (ENGINE FIRE: what to do) stays up a moment over amber ones
 			if controls and (e["level"] >= 2 or (e["level"] == 1 and _red_msg_left <= 0.0)):
 				controls.show_message(_event_text(e), 3.0 if e["level"] >= 2 else 2.0)
@@ -623,11 +637,35 @@ func _flame_out() -> void:
 		_hover_off("")
 
 
-## The message for a damage event, with what to do about an engine fire.
+## The message for a damage event, with what to do about it (engine fire, engine out,
+## tail rotor, hydraulics).
 func _event_text(e: Dictionary) -> String:
 	var t: String = e["text"]
+	var z := damage.zone(String(e.get("zone", "")))
+	var sys := z.system if z else ""
+	var fast := fm.airspeed_kt() > 40.0
 	if e["type"] == "fuel_out":
 		return "FUEL EXHAUSTED: LOWER COLLECTIVE AND AUTOROTATE"
+	if e["type"] == "power_lost":
+		return "NO ENGINE POWER: LOWER COLLECTIVE AND AUTOROTATE"
+	if sys == "engine" and e["type"] in ["engine_out", "destroyed"]:
+		if fm.power_available > 0.0:
+			return t + ": SINGLE ENGINE, EASE THE COLLECTIVE"
+		return t + ": LOWER COLLECTIVE AND AUTOROTATE"
+	if sys == "transmission" and e["type"] == "destroyed":
+		return t + ": AUTOROTATE NOW"
+	if (sys == "tail_rotor" or sys == "tail_boom") and e["type"] == "destroyed":
+		if fast:
+			return t + ": KEEP YOUR SPEED, RUN-ON LANDING"
+		return t + ": ENGINE OFF AND AUTOROTATE"
+	if e["type"] == "tail_off":
+		return t + ": ENGINE OFF AND AUTOROTATE"
+	if e["type"] == "tr_jam":
+		return t + ": STEER THE NOSE WITH COLLECTIVE, RUN-ON LANDING"
+	if e["type"] == "hyd_fail":
+		return "HYDRAULICS FAILED: CONTROLS HEAVY, LAND AS SOON AS YOU CAN"
+	if e["type"] == "tr_oil":
+		return t + ": LAND BEFORE THE TAIL ROTOR QUITS"
 	if e["type"] == "fire":
 		if def.fire_bottles.is_empty():
 			return t + ": ENGINE OFF AND AUTOROTATE"
@@ -1005,6 +1043,14 @@ func _update_hud() -> void:
 		status = "AUTO HOVER %d FT" % int(hover.target_height * HeliFlightModel.FT)
 	if fm.in_vortex_ring:
 		status = "VORTEX RING: lower collective, push forward"
+	var coach := autorotation_cue()
+	if coach != "":
+		status = coach
+	elif damage.pedals_jammed and not fm.on_ground:
+		status = "PEDALS JAMMED: less collective swings the nose %s, more %s" % (
+				["right", "left"] if fm.rotor_clockwise else ["left", "right"])
+	elif damage.hydraulics_failed() and not fm.on_ground:
+		status = "BOOST OFF: small, slow inputs"
 	# hover box close to the ground (and whenever the hover hold is on)
 	var alt := fm.radar_alt_ft()
 	if not fm.crashed and not fm.tumbling and fm.rpm > 0.5 and ((not fm.on_ground and alt < 50.0) or hover.engaged):
@@ -1021,6 +1067,44 @@ func _update_hud() -> void:
 			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),
 			int(fm.vertical_speed_fpm()), int(fm.heading_deg()), WeatherDef.report(fm.wind), status],
 	])
+
+
+## The autorotation coach: with no engine power in the air, what to do now (lever down and
+## hold the glide, flare near the ground, level and cushion with the lever), on the status
+## line, and called out once as each phase starts. "" when not autorotating.
+func autorotation_cue() -> String:
+	var gliding := not fm.on_ground and not fm.crashed and not fm.tumbling and fm.rpm > 0.05 \
+			and (not fm.engine_on or fm.power_available <= 0.0)
+	if not gliding:
+		_auto_phase = ""
+		return ""
+	var h := fm.radar_alt_ft()
+	var kt := fm.airspeed_kt()
+	var phase := "glide"
+	if h < 25.0:
+		phase = "cushion"
+	elif h < 80.0 and (kt > 15.0 or fm.vertical_speed_fpm() < -600.0):
+		phase = "flare"
+	# phases only move on toward the ground (no flicker back while the flare balloons)
+	var order := ["", "glide", "flare", "cushion"]
+	if order.find(phase) < order.find(_auto_phase):
+		phase = _auto_phase
+	if phase != _auto_phase:
+		_auto_phase = phase
+		if controls and phase != "glide":
+			controls.show_message("FLARE: NOSE UP" if phase == "flare" else "LEVEL AND CUSHION: PULL COLLECTIVE", 2.0)
+	match phase:
+		"glide":
+			if fm.collective > 0.3:
+				return "AUTOROTATE: COLLECTIVE DOWN!"
+			if fm.rpm < 0.9:
+				return "AUTOROTATE: ROTOR LOW, keep the lever down"
+			if fm.rpm > 1.03:
+				return "AUTOROTATE: ROTOR HIGH, raise the lever a little"
+			return "AUTOROTATE: hold 60-70 KT, flare at 80 ft"
+		"flare":
+			return "FLARE: nose up to slow down"
+	return "CUSHION: level, pull collective"
 
 
 ## Gunsight pipper (where the cannon's rounds land now) and the HOT sight, on screen.
@@ -1083,6 +1167,16 @@ func is_landed() -> bool:
 ## Where enemies aim: the middle of the cabin, in world space.
 func aim_point() -> Vector3:
 	return global_transform * def.aim_point
+
+
+## Where the pilot at the controls sits, in world space (what enemy snipers aim at). The aim
+## point when nobody is flying or the aircraft has no crew zones.
+func crew_point() -> Vector3:
+	if damage:
+		var z := damage.zone(damage.flying if damage.flying != "" else "pilot")
+		if z:
+			return global_transform * z.center
+	return aim_point()
 
 
 ## One round coming from `from` along `dir` (world space): works out which zones it passes

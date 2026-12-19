@@ -10,15 +10,26 @@ extends RefCounted
 ##   structure     airframe skin: soaks hits; only when it is shot to pieces does it matter
 ##   crew          pilot or copilot: wounded shakes the controls, killed hands over or, with
 ##                 nobody left, lets the aircraft fly itself into the ground
-##   engine        each gives its share of power; damaged gives less, may catch fire. A fire
+##   engine        each gives its share of power; damaged gives less (and surges), may catch
+##                 fire or flame out (params.flameout_chance per hit once critical). A fire
 ##                 eats its engine and spreads heat into the transmission and the airframe
 ##                 for as long as fuel reaches it, even once the engine has quit. Fire
 ##                 bottles (see `set_extinguishers`) put it out; cutting the engine's fuel
 ##                 (ENGINE off, or the bottle's T-handle) lets it burn out on its own.
 ##   transmission  oil leaks below a threshold, then it runs dry and seizes: no power, rotor stops
 ##   main_rotor    lift falls with damage and the airframe shakes; destroyed means no lift
-##   tail_rotor    pedal authority falls; destroyed lets the main rotor torque spin the aircraft
-##   tail_boom     takes the tail rotor drive shaft with it when destroyed
+##   tail_rotor    pedal authority falls; destroyed lets the main rotor torque spin the aircraft.
+##                 Shot below params.gearbox_leak_below its gearbox loses oil and the drive
+##                 fails after gearbox_run_dry_s. A hit may jam the pitch control (jam_chance):
+##                 the pedals stop working and the yaw follows the collective instead.
+##   tail_boom     takes the tail rotor drive shaft with it when destroyed; the pedal cables run
+##                 through it (jam_chance)
+##   hydraulics    one hydraulic system (pump, lines, servos). Shot below params.leak_below it
+##                 leaks and loses pressure after leak_s; destroyed loses it at once. While any
+##                 system has pressure the controls work as normal. With all of them gone the
+##                 controls are heavy (`boost_off` at the top of the JSON): slow, weaker, the
+##                 stick and lever lag the hands. An aircraft with no hydraulic zones has
+##                 plain mechanical controls (Little Bird) and can't lose them.
 ##   fuel          hits may leak (self-sealing cells often close up); empty tanks stop the engines
 ##   cabin         rounds through the cabin may hit passengers (reported as an event)
 ##
@@ -73,6 +84,9 @@ class Zone:
 	var fire_t := 0.0             # seconds this fire has been burning
 	var starved_t := 0.0          # seconds it has been burning with no fuel reaching it
 	var shut_down := false        # engine: fuel shut off (fire handle pulled); gives no power
+	var flamed_out := false       # engine: quit after a hit; gives no power until repaired
+	var leak_t := 0.0             # hydraulics / tail gearbox: seconds it has been losing fluid
+	var depressurised := false    # hydraulics: no pressure left
 
 	func fraction() -> float:
 		return clampf(hp / max_hp, 0.0, 1.0)
@@ -133,6 +147,17 @@ var bottle_success := 0.8
 var rounds_hit := 0
 var rounds_stopped := 0
 
+## Heavy controls with every hydraulic system gone (JSON "boost_off"): share of the normal
+## attitude authority, of the normal response (lag), of the pedals, and how fast (per second)
+## the cyclic and the collective can be moved against the stick forces.
+var boost_off := {"authority": 0.45, "lag": 0.45, "pedals": 0.6, "stick_rate": 1.0, "lever_rate": 0.4}
+## Tail rotor pitch control jammed: the pedals are stuck at `jammed_pedals`.
+var pedals_jammed := false
+var jammed_pedals := 0.0
+var _jam_pending := false
+var _surge_t := 0.0
+var _boost_hands := {}           # cyclic and lever as the heavy controls let them move
+
 var _events: Array = []          # [{text, level, type, zone}]
 var _frozen := {}                # control positions held while the controls change hands
 var _rng := RandomNumberGenerator.new()
@@ -157,6 +182,9 @@ static func from_file(path: String, seed_value: int = 0) -> HeliDamageModel:
 func load_definition(def: Dictionary) -> void:
 	aircraft = String(def.get("aircraft", ""))
 	fuel_capacity = float(def.get("fuel_kg", 1000.0))
+	var bo: Dictionary = def.get("boost_off", {})
+	for k in bo:
+		boost_off[k] = float(bo[k])
 	fuel_burn = float(def.get("fuel_burn_kg_s", 0.1))
 	zones.clear()
 	by_id.clear()
@@ -198,6 +226,13 @@ func reset() -> void:
 		z.hp = z.max_hp
 		_fire_out(z)
 		z.shut_down = false
+		z.flamed_out = false
+		z.leak_t = 0.0
+		z.depressurised = false
+	pedals_jammed = false
+	jammed_pedals = 0.0
+	_jam_pending = false
+	_boost_hands.clear()
 	bottles_left = bottle_names.size()
 	rounds_hit = 0
 	rounds_stopped = 0
@@ -226,6 +261,7 @@ func repair_step(dt: float, fraction_per_s: float, fuel_per_s: float) -> bool:
 	for z in zones:
 		_fire_out(z)
 		z.shut_down = false
+		z.flamed_out = false            # relit on the ground
 		if z.hp < z.max_hp:
 			z.hp = minf(z.max_hp, z.hp + z.max_hp * fraction_per_s * dt)
 			done = done and z.hp >= z.max_hp
@@ -240,6 +276,14 @@ func repair_step(dt: float, fraction_per_s: float, fuel_per_s: float) -> bool:
 	if tx == null or tx.fraction() >= float(tx.p("oil_leak_below", 0.6)):
 		seized = false
 		oil_time = 0.0
+	# hydraulic lines and tail gearbox patched and topped up once their zone is fixed
+	for z in zones:
+		if (z.system == "hydraulics" and z.fraction() >= float(z.p("leak_below", 0.75))) \
+				or (z.system == "tail_rotor" and z.fraction() >= float(z.p("gearbox_leak_below", 0.5))):
+			z.leak_t = 0.0
+			z.depressurised = false
+		if pedals_jammed and z.system in ["tail_rotor", "tail_boom"] and z.hp >= z.max_hp:
+			pedals_jammed = false
 	if flying == "" or zone(flying) == null or zone(flying).hp <= 0.0:
 		for role in ["pilot", "copilot"]:
 			var c := _crew(role)
@@ -413,6 +457,27 @@ func damage_zone(z: Zone, amount: float, from_fire: bool = false, cal := 0.0) ->
 				z.fire_t = 0.0
 				z.starved_t = 0.0
 				_event(z.name + " FIRE", 2, "fire", z)
+			elif not from_fire and not z.flamed_out and not z.shut_down and after == Status.CRITICAL \
+					and _rng.randf() < float(z.p("flameout_chance", 0.1)):
+				# compressor stall or fuel control shot: the engine quits
+				z.flamed_out = true
+				_event(z.name + " FLAMEOUT", 2, "engine_out", z)
+		"hydraulics":
+			if not from_fire and z.hp > 0.0 and z.fraction() < float(z.p("leak_below", 0.75)) \
+					and z.leak_t <= 0.0 and not z.depressurised:
+				z.leak_t = 0.001
+				_event(z.name + " LEAK", 1, "hyd_leak", z)
+			if after == Status.DESTROYED and not z.depressurised:
+				_depressurise(z)
+			return
+		"tail_rotor", "tail_boom":
+			if not from_fire and not pedals_jammed and not _jam_pending and z.hp > 0.0 \
+					and _rng.randf() < float(z.p("jam_chance", 0.0)):
+				_jam_pending = true
+			if z.system == "tail_rotor" and not from_fire and z.hp > 0.0 and z.leak_t <= 0.0 \
+					and z.fraction() < float(z.p("gearbox_leak_below", 0.5)):
+				z.leak_t = 0.001
+				_event("TAIL GEARBOX OIL LEAK", 1, "tr_oil", z)
 		"fuel":
 			if after == Status.DESTROYED and before != after:
 				fuel_leak += float(z.p("leak_kg_s_destroyed", 4.0))   # cells torn open
@@ -446,6 +511,26 @@ func damage_zone(z: Zone, amount: float, from_fire: bool = false, cal := 0.0) ->
 			_event(z.name + " CRITICAL", 1, "critical", z)
 		elif after == Status.DAMAGED and z.system != "structure":
 			_event(z.name + " DAMAGED", 1, "damaged", z)
+
+
+func _depressurise(z: Zone) -> void:
+	z.depressurised = true
+	z.leak_t = 0.0
+	if hydraulics_failed():
+		_event("HYDRAULICS FAILED: CONTROLS HEAVY", 2, "hyd_fail", z)
+	else:
+		_event(z.name + " PRESSURE LOST", 1, "hyd_press", z)
+
+
+## The aircraft has hydraulic systems and none of them has pressure: boost off, heavy controls.
+func hydraulics_failed() -> bool:
+	var any := false
+	for z in zones:
+		if z.system == "hydraulics" and z.part_of == "":
+			any = true
+			if not z.depressurised:
+				return false
+	return any
 
 
 func _maybe_tear_tail(z: Zone, cal: float, amount: float) -> void:
@@ -517,6 +602,24 @@ func update(dt: float, fm: HeliFlightModel) -> void:
 				seized = true
 				tx.hp = 0.0
 				_event("TRANSMISSION SEIZED", 2, "destroyed", tx)
+	# hydraulic fluid running out of the holes, tail gearbox oil
+	for z in zones:
+		if z.leak_t <= 0.0 or z.depressurised:
+			continue
+		z.leak_t += dt
+		if z.system == "hydraulics" and z.leak_t >= float(z.p("leak_s", 45.0)):
+			_depressurise(z)
+		elif z.system == "tail_rotor" and z.hp > 0.0 \
+				and z.leak_t >= float(z.p("gearbox_run_dry_s", 90.0)) * (1.0 if fm.rpm > 0.5 else 4.0):
+			z.leak_t = 0.0
+			z.hp = 0.0
+			_event("TAIL ROTOR DRIVE FAILED", 2, "destroyed", z)
+	if _jam_pending:
+		_jam_pending = false
+		pedals_jammed = true
+		jammed_pedals = clampf(fm.pedals, -1.0, 1.0)
+		_event("TAIL ROTOR CONTROL JAMMED", 2, "tr_jam", null)
+	_surge_t += dt
 	if takeover_left > 0.0:
 		takeover_left -= dt
 		if takeover_left <= 0.0:
@@ -537,8 +640,12 @@ func _apply(fm: HeliFlightModel) -> void:
 		var share := float(z.p("power_share", 0.5))
 		match z.status():
 			Status.DESTROYED: share = 0.0
-			Status.CRITICAL: share *= float(z.p("damaged_power", 0.7))
-		if z.shut_down:
+			Status.CRITICAL:
+				# a shot-up engine surges: the power hunts up and down
+				var ph := float(z.id.hash() % 100) * 0.1
+				var surge := 0.5 + 0.5 * sin(_surge_t * 1.7 + ph) * sin(_surge_t * 0.63 + ph * 2.0)
+				share *= float(z.p("damaged_power", 0.7)) * lerpf(1.0, 0.75, surge)
+		if z.shut_down or z.flamed_out:
 			share = 0.0
 		if z.on_fire:
 			share *= 0.8
@@ -585,6 +692,14 @@ func _apply(fm: HeliFlightModel) -> void:
 					noise += 0.6
 				elif z.hp <= 0.0:
 					fm.yaw_authority *= 0.8
+	# boost off: every hydraulic system gone, the controls are heavy and the servos judder
+	if hydraulics_failed():
+		fm.control_authority *= float(boost_off["authority"])
+		fm.control_lag = float(boost_off["lag"])
+		fm.yaw_authority *= float(boost_off["pedals"])
+		noise += 0.12
+	fm.pedals_jammed = pedals_jammed
+	fm.jammed_pedals = jammed_pedals
 	# the pilot flying
 	var pilot := zone(flying)
 	if pilot:
@@ -623,6 +738,23 @@ func override_controls(fm: HeliFlightModel, dt: float) -> void:
 		fm.pedals = _frozen["pedals"]
 	else:
 		_frozen.clear()
+	_heavy_controls(fm, dt)
+
+
+## Boost off: the stick and the lever only move as fast as the pilot can shove them against the
+## blade forces, so they trail the hands (and the tilt of the phone).
+func _heavy_controls(fm: HeliFlightModel, dt: float) -> void:
+	if not hydraulics_failed():
+		_boost_hands.clear()
+		return
+	if _boost_hands.is_empty():
+		_boost_hands = {"cyclic": fm.cyclic, "collective": fm.collective}
+	var c: Vector2 = (_boost_hands["cyclic"] as Vector2).move_toward(fm.cyclic, float(boost_off["stick_rate"]) * dt)
+	var l := move_toward(float(_boost_hands["collective"]), fm.collective, float(boost_off["lever_rate"]) * dt)
+	_boost_hands["cyclic"] = c
+	_boost_hands["collective"] = l
+	fm.cyclic = c
+	fm.collective = l
 
 
 func can_fly() -> bool:
@@ -727,7 +859,9 @@ func _update_fires(dt: float, engines_on: bool) -> void:
 ## New things that happened since the last call: [{text, level (0 info, 1 caution, 2 warning),
 ## type, zone (id or "")}]. Types: fire, fire_bottle (text = which bottle), fire_out,
 ## fire_ext_failed, leak, passenger_hit, crew_killed, crew_wounded,
-## uncontrolled, takeover, destroyed, critical, damaged, bingo, fuel_low, fuel_out.
+## uncontrolled, takeover, destroyed, critical, damaged, bingo, fuel_low, fuel_out,
+## engine_out (flameout), hyd_leak, hyd_press (one system gone), hyd_fail (all gone: boost off),
+## tr_oil (tail gearbox leaking), tr_jam (tail rotor pitch control jammed).
 func pop_events() -> Array:
 	var e := _events
 	_events = []
@@ -749,6 +883,7 @@ func warnings(fm: HeliFlightModel = null) -> Array:
 			"engine":
 				if z.on_fire: out.append([z.name + " FIRE", 2])
 				if z.shut_down and s != Status.DESTROYED: out.append([z.name + " SHUT DOWN", 1])
+				elif z.flamed_out and s != Status.DESTROYED: out.append([z.name + " OUT", 2])
 				elif s == Status.DESTROYED: out.append([z.name + " OUT", 2])
 				elif s == Status.CRITICAL: out.append([z.name + " LOW POWER", 1])
 			"transmission":
@@ -760,7 +895,14 @@ func warnings(fm: HeliFlightModel = null) -> Array:
 				elif s >= Status.DAMAGED: out.append(["ROTOR DAMAGE", 1 if s == Status.DAMAGED else 2])
 			"tail_rotor":
 				if s == Status.DESTROYED: out.append(["TAIL ROTOR FAILURE", 2])
+				elif z.leak_t > 0.0:
+					out.append(["TAIL GBX OIL  %ds" % int(maxf(0.0, float(z.p("gearbox_run_dry_s", 90.0)) - z.leak_t)), 2])
 				elif s >= Status.DAMAGED: out.append(["TAIL ROTOR DAMAGE", 1])
+			"hydraulics":
+				if z.depressurised:
+					if not hydraulics_failed(): out.append([z.name + " PRESS", 1])
+				elif z.leak_t > 0.0:
+					out.append([z.name + " LEAK  %ds" % int(maxf(0.0, float(z.p("leak_s", 45.0)) - z.leak_t)), 1])
 			"tail_boom":
 				if s == Status.DESTROYED: out.append(["TAIL ROTOR DRIVE", 2])
 				elif s == Status.CRITICAL: out.append(["TAIL BOOM", 1])
@@ -779,6 +921,10 @@ func warnings(fm: HeliFlightModel = null) -> Array:
 		out.append(["BINGO FUEL", 1])
 	if not bottle_names.is_empty() and bottles_left == 0 and any_fire():
 		out.append(["FIRE BOTTLES EMPTY", 2])
+	if hydraulics_failed():
+		out.append(["HYDRAULICS: BOOST OFF", 2])
+	if pedals_jammed:
+		out.append(["TAIL ROTOR CONTROL", 2])
 	if flying == "":
 		out.append(["NO PILOT", 2])
 	if fm and not fm.on_ground and fm.rpm < 0.9 and fm.rpm > 0.0:
