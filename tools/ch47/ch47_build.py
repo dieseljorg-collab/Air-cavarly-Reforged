@@ -426,9 +426,31 @@ AFT_PYLON = [
     (13.10, 3.25, 4.30, 5.64, 0.60, 6.0, 6.0),
     (14.40, 3.25, 4.30, 5.65, 0.60, 6.0, 6.0),
     (14.85, 3.25, 4.30, 5.58, 0.60, 6.0, 6.0),
-    (15.15, 3.25, 4.30, 5.50, 0.57, 6.0, 6.0),
-    (15.32, 3.25, 4.30, 5.38, 0.44, 6.0, 6.0),
+    (15.15, 3.20, 4.30, 5.50, 0.58, 6.0, 6.0),
+    (15.30, 3.08, 4.25, 5.40, 0.52, 5.0, 5.0),
+    (15.40, 3.02, 4.20, 5.22, 0.26, 3.0, 3.0),
 ]
+
+# Aft fuselage shoulders: on the real aircraft the aft pylon flares out at its foot into the
+# rounded rear of the fuselage, so from behind the pylon, the cargo door and the ramp read as
+# one tall body (GA side view: the pylon's trailing edge runs straight down to the rear tip at
+# WL ~117 in, x 15.39). Without this the hull's rear end stuck out behind the narrow pylon as
+# a thin flat oval ledge.
+# (x, top of the flare, share of the hull's width at its foot); the foot sits on the hull at
+# y 3.20, so its width comes from the hull itself and the two meet without a step. A concave
+# flank (n 0.85) climbs from the fuselage side to the pylon wall; its crown stays inside the
+# pylon except behind it, where it closes down as the tail cone over the cargo door.
+AFT_SHOULDER_RUN = [(12.90, 4.10, 0.60), (13.50, 4.75, 0.97), (14.10, 5.00, 0.99), (14.60, 5.00, 0.99),
+                    (15.00, 4.80, 0.99), (15.20, 4.30, 0.99), (15.32, 3.80, 0.99)]
+
+
+def aft_shoulder_stations():
+    st = []
+    for x, yt, k in AFT_SHOULDER_RUN:
+        w = hull_loft.half_width(x, 3.20) * k - 0.01
+        st.append((x, 3.15, 3.20, yt, w, 0.85, 2.0))
+    st.append((15.43, 3.06, 3.10, 3.45, 0.22, 1.2, 2.0))
+    return st
 
 
 def _loft_xs(stations, step):
@@ -440,11 +462,13 @@ def _loft_xs(stations, step):
 
 
 def build_pylons(m):
-    L.clear(["CH47_FwdPylon", "CH47_Tunnel", "CH47_AftPylon"])
+    L.clear(["CH47_FwdPylon", "CH47_Tunnel", "CH47_AftPylon", "CH47_AftShoulder"])
     fp = L.loft_mesh("CH47_FwdPylon", L.Loft(FWD_PYLON), _loft_xs(FWD_PYLON, 0.12), 24, mat=m["skin"])
     tu = L.loft_mesh("CH47_Tunnel", L.Loft(TUNNEL), _loft_xs(TUNNEL, 0.5), 16, mat=m["skin"])
     ap = L.loft_mesh("CH47_AftPylon", L.Loft(AFT_PYLON), _loft_xs(AFT_PYLON, 0.12), 24, mat=m["skin"])
-    return [fp, tu, ap]
+    sst = aft_shoulder_stations()
+    sh = L.loft_mesh("CH47_AftShoulder", L.Loft(sst), _loft_xs(sst, 0.08), 40, mat=m["skin"])
+    return [fp, tu, ap, sh]
 
 
 # --- engines: two T55 nacelles on the aft pylon -------------------------------------------------------
@@ -486,7 +510,9 @@ def build_engines(m):
         parts.append(_revolve("CH47_Engine_Lip" + sfx, [(11.12, 0.30), (11.30, 0.28)], ENG_Y, s, 32, m["skin_dark"]))
         parts.append(_revolve("CH47_Engine_Dome" + sfx, [(10.88, 0.0), (10.92, 0.10), (11.00, 0.18), (11.12, 0.23), (11.30, 0.25)], ENG_Y, s, 24, m["metal"]))
         parts.append(_revolve("CH47_Engine_Exhaust" + sfx, EXHAUST, ENG_Y, s, 24, m["exhaust"]))
-        parts.append(_revolve("CH47_Engine_ExhIn" + sfx, [(13.15, 0.24), (12.85, 0.20)], ENG_Y, s, 24, m["dark"], cap_back=True))
+        # open pipe: straight dark inner wall and the turbine's centre cone, not a dome
+        parts.append(_revolve("CH47_Engine_ExhIn" + sfx, [(13.15, 0.245), (12.70, 0.245)], ENG_Y, s, 24, m["dark"], cap_back=True))
+        parts.append(_revolve("CH47_Engine_ExhCone" + sfx, [(12.72, 0.15), (12.90, 0.10), (13.02, 0.0)], ENG_Y, s, 16, m["exhaust"]))
         # mounting fairing under the nacelle and the strut to the pylon
         prof = [(11.2, 3.30), (11.35, 3.08), (12.0, 2.97), (12.8, 3.02), (13.15, 3.20), (13.10, 3.45), (11.3, 3.45)]
         inner, outer = side * (ENG_S - 0.17), side * (ENG_S + 0.17)
@@ -1057,6 +1083,8 @@ VIEWS = {
     "nose_left": ((-6.0, 10.5, 3.0), (0, 5.0, 2.3), 0),
     "cockpit": ("D", (3.2, 2.70, 0.0), (0.8, 2.05, 0.0), -16),
     "cabin_in": ("D", (2.8, 2.60, 0.0), (12.0, 1.8, 0.0), -16),
+    "rear": ((0.0, -24.0, 6.0), (0, -8.0, 4.0), 0),
+    "rear_close": ((0.0, -15.0, 5.5), (0, -9.0, 4.2), 0),
     "ramp_in": ("D", (17.5, 2.6, 0.0), (8.0, 1.7, 0.0), -24),
 }
 
