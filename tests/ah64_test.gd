@@ -50,6 +50,8 @@ func _run() -> void:
 		_check("tail rotor on the port side, at the fin (%s)" % tp, tp.x < -0.4 and tp.z > 8.5)
 		var mp := inv * hub.global_position
 		_check("main rotor hub over the origin (%s)" % mp, absf(mp.x) < 0.05 and absf(mp.z) < 0.05 and mp.y > 3.0)
+		var mc := inv * (main.global_transform * (main as MeshInstance3D).get_aabb().get_center())
+		_check("rotor blades sit on the hub, not above it (%s)" % mc, mc.distance_to(mp) < 0.3)
 
 	_check("one gun station (L) labelled GUN", h.guns.available() and h.guns.guns.has("L") and h.guns.labels.get("L") == "GUN")
 	var g: DoorGunner = h.guns.guns.get("L")
