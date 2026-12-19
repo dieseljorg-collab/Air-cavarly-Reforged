@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b4cgylmsb8qb1"
-path="res://.godot/imported/ah64_mat_5-Main_Body_1_6.jpg-3ecbb21928f807b9b2ed921d6c6f7c6a.ctex"
+uid="uid://5f0gwvbkpg1q"
+path="res://.godot/imported/ah64_mat_5-Main_Body_1_4.jpg-6b7cf2d583f036ba77efceb997415f97.ctex"
 metadata={
 "vram_texture": false
 }
@@ -13,8 +13,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://models/ah64_mat_5-Main_Body_1_6.jpg"
-dest_files=["res://.godot/imported/ah64_mat_5-Main_Body_1_6.jpg-3ecbb21928f807b9b2ed921d6c6f7c6a.ctex"]
+source_file="res://models/ah64_mat_5-Main_Body_1_4.jpg"
+dest_files=["res://.godot/imported/ah64_mat_5-Main_Body_1_4.jpg-6b7cf2d583f036ba77efceb997415f97.ctex"]
 
 [params]
 
