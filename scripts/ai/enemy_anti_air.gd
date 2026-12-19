@@ -95,7 +95,8 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 		var eye := b.pos + Vector3(0, 1.3 if mounted else CombatMath.EYE_STANDING, 0)
 		var dist := eye.distance_to(target_point)
 		# hunters watch the landing zones: an aircraft on the ground is as much a target as one in the air
-		var reach := range_airborne if hunter else max_range
+		# so do the men holding the line round a hot LZ (HotLz)
+		var reach := range_airborne if hunter or b.has_meta("lz_threat") else max_range
 		if dist > reach * float(rf.get("range", 1.0)):
 			st["left"] = 0
 			continue

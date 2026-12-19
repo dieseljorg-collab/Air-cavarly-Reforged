@@ -118,6 +118,7 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui_layer: CanvasLaye
 		ms.name = "Medevac_" + String(cfg["group"])
 		ms.group = cfg["group"]
 		ms.callsign = cfg.get("callsign", "WARHORSE 2-3")
+		ms.hot_cfg = cfg.get("hot", {})
 		add_child(ms)
 		ms.setup(battle, heli, cfg.get("kind", "patrol"), cfg["at"], cfg.get("unit", 6), cfg.get("wounded", 2),
 			cfg.get("urgent", 1), cfg.get("hunters", 0), cfg.get("from", 600.0))

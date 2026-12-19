@@ -12,6 +12,7 @@ const RANGE := Vector2(1200.0, 3500.0)   # metres from the base
 const CLEAR_OF_SITES := 420.0
 const GARRISON_WAIT := 8.0               # s a garrison's wounded lie before they call
 const GARRISON_SCAN := 2.0
+const HOT_CHANCE := 0.3                  # share of random calls that are troops in contact (HotLz)
 const CALLSIGNS := ["WARHORSE 2-3", "GATOR 1-6", "IRONHORSE 3-1", "BULLDOG 2-2", "SABRE 1-5", "TALON 4-1"]
 
 var battle: Battlefield
@@ -82,10 +83,12 @@ func step(dt: float) -> void:
 		start_event()
 
 
-## A random call now: `kind` "patrol" or "convoy" (or "" for either) at `at` (or a fitting spot).
-func start_event(kind := "", at := Vector2.INF) -> MedevacSite:
+## A random call now: `kind` "patrol", "convoy" or "hot" (or "" for any) at `at` (or a fitting spot).
+## `hot`: HotLz settings for a hot call, over the random ones.
+func start_event(kind := "", at := Vector2.INF, hot := {}) -> MedevacSite:
 	if kind == "":
-		kind = "convoy" if rng.randf() < 0.45 else "patrol"
+		var r := rng.randf()
+		kind = "hot" if r < HOT_CHANCE else "convoy" if r < HOT_CHANCE + 0.35 else "patrol"
 	if at == Vector2.INF:
 		at = pick_road_spot() if kind == "convoy" else pick_spot()
 	if site and is_instance_valid(site) and site.done:
@@ -97,7 +100,12 @@ func start_event(kind := "", at := Vector2.INF) -> MedevacSite:
 	count += 1
 	add_child(site)
 	site.set_physics_process(false)     # stepped from here
-	if kind == "convoy":
+	if kind == "hot":
+		site.hot_cfg = {"roles": HotLz.CONTACT_ROLES.slice(0, rng.randi_range(3, 5)), "sniper": rng.randf() < 0.7,
+			"rpg_team": rng.randf() < 0.7}
+		site.hot_cfg.merge(hot, true)
+		site.setup(battle, heli, "hot", at, 6, rng.randi_range(2, 3), rng.randi_range(1, 2))
+	elif kind == "convoy":
 		var hurt := rng.randi_range(2, 3)
 		site.setup(battle, heli, "convoy", at, 4, hurt, rng.randi_range(1, 2), 0 if rng.randf() < 0.5 else rng.randi_range(3, 4), 650.0)
 	else:
