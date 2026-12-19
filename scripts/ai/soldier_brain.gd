@@ -103,6 +103,9 @@ var health := 100.0
 var state := State.GUARD
 var crouched := false
 var moving := false
+## How hard this soldier is to spot, 0..1: cuts the range others see him at (a downed pilot
+## lying low in the bushes, see PilotBrain). Nobody else uses it yet.
+var concealment := 0.0
 var firing := false              # true for a moment after each shot (muzzle flash)
 var suppression := 0.0           # 0..1, from rounds landing close
 var mag := MAG_SIZE
@@ -519,7 +522,7 @@ func _eye() -> Vector3:
 
 
 func can_see(other: SoldierBrain, obstacles: Array[AABB]) -> bool:
-	if pos.distance_to(other.pos) > view_range():
+	if pos.distance_to(other.pos) > view_range() * (1.0 - other.concealment):
 		return false
 	return CombatMath.exposure(_eye(), other.pos, other.crouched, obstacles) > 0.0
 

@@ -1674,7 +1674,8 @@ func _crash_aboard(sq: Squad, dt: float) -> void:
 
 ## Tell the pilot about the squad on the crash panel (plain messages are hidden under it).
 func _show_crash_note(sq: Squad) -> void:
-	if not sq.is_local() or controls == null or sq.crash_note == "" or controls.crash_dialog.is_empty():
+	if not sq.is_local() or controls == null or sq.crash_note == "" or controls.crash_dialog.is_empty() \
+			or controls.crash_dialog.get("evade", false):
 		return
 	if str(controls.crash_dialog.get("squad", "")) == sq.crash_note:
 		return

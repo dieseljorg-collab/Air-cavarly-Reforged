@@ -272,6 +272,15 @@ func _ready() -> void:
 	else:
 		controls.hidden_buttons["wingmen"] = true
 
+	# shot down and alive: bail out and evade on foot until a rescue comes (not co-op or training)
+	if not coop and not MissionDirector.training():
+		var evade := EvadeDirector.new()
+		evade.name = "Evade"
+		add_child(evade)
+		evade.obstacle_index = obstacle_index
+		var rc := get_node_or_null("RadioCalls") as RadioCalls
+		evade.setup(heli, battle, controls, layer, cam, night, audio, rc.hud if rc else null)
+
 	# co-op: the other players' aircraft, and the battle shared between everyone
 	if coop:
 		var net := CoopWorld.new()
