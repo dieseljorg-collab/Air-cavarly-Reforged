@@ -86,9 +86,11 @@ const SITES := [
 ## `heading` which way they face (degrees, 0 = north).
 const CAPITALS := [
 	{"name": "Nawabad", "title": "provincial capital", "site": "Nawabad", "center": Vector2(3500, -3300),
-		"heliport": Vector2(3500, -3520), "pads": [Vector2(3470, -3520), Vector2(3530, -3520)], "heading": 0.0},
+		"heliport": Vector2(3500, -3520), "pads": [Vector2(3470, -3520), Vector2(3530, -3520)], "heading": 0.0,
+		"lift_pad": Vector2(3500, -3560)},
 	{"name": "Mirzakhel", "title": "district capital", "site": "Mirzakhel", "center": Vector2(-3600, 2400),
-		"heliport": Vector2(-3460, 2540), "pads": [Vector2(-3460, 2540)], "heading": 135.0},
+		"heliport": Vector2(-3460, 2540), "pads": [Vector2(-3460, 2540)], "heading": 135.0,
+		"lift_pad": Vector2(-3490, 2515)},
 ]
 
 ## Cleared landing zones, a few hundred metres short of each enemy position.

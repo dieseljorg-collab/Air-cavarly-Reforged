@@ -178,6 +178,7 @@ func _ready() -> void:
 		heli.missiles.ground_height = ground_height
 		heli.missiles.blast = battle.blast_at
 		heli.missiles.hit_test = battle.bullet_step
+		heli.missiles.air_hit = battle.missile_air_step
 	var wire_sight := func() -> void:
 		if heli.sight:
 			heli.sight.ground_height = ground_height
@@ -233,6 +234,11 @@ func _ready() -> void:
 			h.rockets.fired.connect(func(at: Vector3) -> void:
 				if not keys.is_empty():
 					audio.play_at(keys[randi() % keys.size()], at, 0.0, randf_range(0.95, 1.05), false))
+		# enemy Hueys fly fighters in to take captured positions back (free flight and the
+		# campaign; a mission's positions stay taken)
+		wing.troop_lifts = not MissionDirector.active()
+		if wing.troop_lifts:
+			battle.can_retake = true
 		wing.setup(battle, heli, controls, ground_height)
 		var air_hud := EnemyAirHud.new()
 		air_hud.wing = wing

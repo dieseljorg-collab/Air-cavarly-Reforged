@@ -10,11 +10,19 @@ extends Node3D
 ## Each Mi-8 is a real Helicopter (EnemyHeli + AiPilot), so the player's rounds, rockets and
 ## missiles damage it zone by zone through Battlefield.air_targets, and it crashes like any other.
 ## Single player (free flight, missions, campaign); not in co-op yet.
+##
+## Each capital also keeps a UH-1B troop carrier on its own pad (EnemyTroopLift). Some minutes
+## after the coalition raises its flag over a position, the nearest one flies eight fighters to
+## a landing zone by it; they run for the flag and pull it down if nobody of ours holds it
+## (Battlefield.can_retake, which world.gd turns on in free flight; the campaign has it anyway).
 
 const SCRAMBLE := 3600.0             # coalition this close to a capital sounds the alarm
 const SHOW := 6500.0                 # parked aircraft further than this from the player are hidden
 const RESPAWN := 540.0               # seconds before a replacement arrives
 const WRECK_CLEAR := 2500.0          # an old wreck is removed once the player is this far away
+const LIFT_DELAY := 180.0            # seconds after a capture before fighters are flown in
+const LIFT_AGAIN := 300.0            # and at least this long between lifts to the same position
+const LIFT_LZ_NEAR := 450.0          # a cleared LZ this close to a position is where they land
 
 var battle: Battlefield
 var player: Helicopter
@@ -31,6 +39,11 @@ var _warned := {}                    # capital name -> told the player
 var _respawn := []                   # [capital, pad index, seconds left]
 var _seed := 70
 var _pads_built := false
+## Troop lifts to retake captured positions (off in missions: set before setup).
+var troop_lifts := true
+var _clock := 0.0
+var _captured_at := {}               # site index -> _clock when its flag went up
+var _last_lift := {}                 # site index -> _clock when a lift was last sent there
 
 
 func setup(b: Battlefield, h: Helicopter, c: TouchControls, ground: Callable) -> void:
@@ -46,6 +59,8 @@ func setup(b: Battlefield, h: Helicopter, c: TouchControls, ground: Callable) ->
 		_build_heliport(cap)
 		for i in (cap["pads"] as Array).size():
 			_spawn(cap, i)
+		if troop_lifts and cap.has("lift_pad") and AircraftDef.by_id("uh1b").available():
+			_spawn(cap, -1)
 
 
 func _default_friendlies() -> Array:
@@ -77,21 +92,23 @@ func capital_point(cap: Dictionary) -> Vector3:
 	return Vector3(c.x, CombatMath.ground_y(c.x, c.y), c.y)
 
 
+## Pad `i` at a capital's heliport; -1 is the troop carrier's.
 func _pad_point(cap: Dictionary, i: int) -> Vector3:
-	var p: Vector2 = (cap["pads"] as Array)[i]
+	var p: Vector2 = cap["lift_pad"] if i < 0 else (cap["pads"] as Array)[i]
 	return Vector3(p.x, float(ground_height.call(Vector3(p.x, 0, p.y))), p.y)
 
 
 func _spawn(cap: Dictionary, pad: int) -> EnemyHeli:
-	var crew := EnemyHeli.new(_seed)
+	var lift := pad < 0
+	var crew: EnemyHeli = EnemyTroopLift.new(_seed) if lift else EnemyHeli.new(_seed)
 	_seed += 1
 	crew.capital = cap
 	crew.home = _pad_point(cap, pad)
 	crew.home_yaw = deg_to_rad(-float(cap["heading"]))
-	crew.name = "%s %d" % [cap["name"], pad + 1]
+	crew.name = "%s %s" % [cap["name"], "lift" if lift else str(pad + 1)]
 	var h := Helicopter.new()
-	h.name = "EnemyMi8_%s_%d" % [cap["name"], pad + 1]
-	h.def = AircraftDef.by_id("mi8")
+	h.name = ("EnemyHuey_%s" % cap["name"]) if lift else "EnemyMi8_%s_%d" % [cap["name"], pad + 1]
+	h.def = AircraftDef.by_id("uh1b" if lift else "mi8")
 	h.spawn = crew.home
 	crew.heli = h
 	add_child(h)
@@ -112,7 +129,7 @@ func _spawn(cap: Dictionary, pad: int) -> EnemyHeli:
 	crew.bullets = bullets
 	h.rockets.ground_height = ground_height
 	h.rockets.blast = func(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
-		battle.blast_at(at, radius, damage, from, "Mi-8 rockets")
+		battle.blast_at(at, radius, damage, from, "%s rockets" % crew.short_name())
 		blast_aircraft(at, radius, damage, friendly_aircraft.call())
 	h.rockets.fired.connect(func(at: Vector3) -> void:
 		battle.rocket.emit(at, SoldierBrain.ENEMY))
@@ -184,6 +201,8 @@ func _physics_process(dt: float) -> void:
 	if battle == null or player == null:
 		return
 	var pp := player.global_position
+	_clock += dt
+	_schedule_lifts()
 	# the alarm at each capital: coalition aircraft or troops near it
 	for cap in MapLayout.CAPITALS:
 		if not _capital_in_play(cap):
@@ -254,13 +273,14 @@ func _pad_free(cap: Dictionary, pad: int) -> bool:
 
 func _shot_down(c: EnemyHeli) -> void:
 	battle.air_targets.erase(c.heli)
-	battle._count("E Mi-8 shot down")
+	var kind := c.short_name()
+	battle._count("E %s shot down" % ("Mi-8" if kind == "MI-8" else "Huey"))
 	wrecks.append([c.heli, Time.get_ticks_msec() / 1000.0])
-	_say("ENEMY MI-8 DOWN" if c.heli.global_position.distance_to(player.global_position) < 3000.0 else "ENEMY MI-8 DOWN NEAR %s" % String(c.capital["name"]).to_upper())
+	_say(("ENEMY %s DOWN" % kind) if c.heli.global_position.distance_to(player.global_position) < 3000.0 else "ENEMY %s DOWN NEAR %s" % [kind, String(c.capital["name"]).to_upper()])
 	var pads: Array = c.capital["pads"]
-	var pad := 0
+	var pad := -1 if c is EnemyTroopLift else 0
 	for k in pads.size():
-		if c.home.distance_to(_pad_point(c.capital, k)) < 5.0:
+		if pad >= 0 and c.home.distance_to(_pad_point(c.capital, k)) < 5.0:
 			pad = k
 	_respawn.append([c.capital, pad, RESPAWN])
 
@@ -268,6 +288,88 @@ func _shot_down(c: EnemyHeli) -> void:
 func _say(text: String) -> void:
 	if controls:
 		controls.show_message(text, 4.0)
+
+
+## Troop lifts: a position whose coalition flag has been up LIFT_DELAY gets fighters flown in
+## by the nearest ready carrier (one at a time per position, LIFT_AGAIN apart).
+func _schedule_lifts() -> void:
+	if not troop_lifts:
+		return
+	for i in battle.captured:
+		if not _captured_at.has(i):
+			_captured_at[i] = _clock
+	for i in _captured_at.keys():
+		if not battle.captured.has(i):
+			_captured_at.erase(i)
+	var busy := {}
+	for c in crews:
+		if c is EnemyTroopLift and (c as EnemyTroopLift).site >= 0 and c.alive():
+			busy[(c as EnemyTroopLift).site] = true
+	for i in _captured_at:
+		if busy.has(i) or _clock - float(_captured_at[i]) < LIFT_DELAY or not battle.site_awake(i):
+			continue
+		if _last_lift.has(i) and _clock - float(_last_lift[i]) < LIFT_AGAIN:
+			continue
+		var best: EnemyTroopLift = null
+		var bd := INF
+		for c in crews:
+			if c is EnemyTroopLift and (c as EnemyTroopLift).can_go() and not captured(c.capital):
+				var d := c.home.distance_to(flag_point(i))
+				if d < bd:
+					bd = d
+					best = c
+		if best == null:
+			return
+		best.send(i, lz_for(i))
+		_last_lift[i] = _clock
+		busy[i] = true
+		_say("ENEMY HUEY TAKING OFF FROM %s WITH TROOPS FOR %s" % [String(best.capital["name"]).to_upper(), battle.site_name(i).to_upper()])
+
+
+## Still worth flying the fighters in: the coalition flag is still up there.
+func lift_still_wanted(c: EnemyTroopLift) -> bool:
+	return c.site >= 0 and battle.captured.has(c.site)
+
+
+func flag_point(i: int) -> Vector3:
+	return battle.flag_position(i)
+
+
+## Where a carrier sets down for position `i`: its cleared LZ when one is close (they are a few
+## hundred metres short of each position), else the cleared ground at the position's edge, on
+## the side away from the FOB.
+func lz_for(i: int) -> Vector3:
+	var c := flag_point(i)
+	var best := Vector2.INF
+	var bd := LIFT_LZ_NEAR
+	for z in MapLayout.LANDING_ZONES:
+		var p: Vector2 = z["center"]
+		var d := Vector2(c.x, c.z).distance_to(p)
+		if d < bd and p.distance_to(MapLayout.FOB) > MapLayout.SAFE_RADIUS + 60.0:
+			bd = d
+			best = p
+	var out: Vector3
+	if best != Vector2.INF:
+		out = Vector3(best.x, 0.0, best.y)
+	elif i == 0:
+		var f := MapLayout.approach_field()
+		out = Vector3(f.x, 0.0, f.y)
+	else:
+		var away := Vector2(c.x, c.z) - MapLayout.FOB
+		away = away.normalized() if away.length() > 1.0 else Vector2(0, -1)
+		out = c + Vector3(away.x, 0.0, away.y) * 30.0
+		out = CombatMath.push_out(out, battle.obstacles, 10.0)
+	out.y = float(ground_height.call(out))
+	return out
+
+
+## The carrier on the ground at its LZ: its fighters jump out and go for the flag. How many.
+func drop_troops(c: EnemyTroopLift) -> int:
+	var n := battle.spawn_attack(c.site, CampaignState.attacker_roles(c.troops), c.heli.global_position)
+	battle._count("E troops landed")
+	if n > 0:
+		_say("ENEMY TROOPS LANDED NEAR %s" % battle.site_name(c.site).to_upper())
+	return n
 
 
 ## Coalition aircraft in the air or troops on the ground within `r` of `p`.
@@ -291,7 +393,7 @@ func alarm(cap: Dictionary) -> bool:
 ## aircraft on the ground; all within DETECT of it and LEASH of its capital. null if none.
 func pick_target(crew: EnemyHeli) -> Variant:
 	var me := crew.heli.global_position
-	var home := capital_point(crew.capital)
+	var home := crew.leash_center(self)
 	var best: Variant = null
 	var best_score := INF
 	for h in friendly_aircraft.call():
@@ -334,7 +436,7 @@ func still_valid(crew: EnemyHeli, t: Variant) -> bool:
 		if not s.alive() or not s.on_ground():
 			return false
 	var p := target_point(t)
-	var home := capital_point(crew.capital)
+	var home := crew.leash_center(self)
 	return _flat2(p - home) < EnemyHeli.LEASH * EnemyHeli.LEASH * 1.1 and crew.heli.global_position.distance_to(p) < EnemyHeli.DETECT * 1.3
 
 
@@ -401,7 +503,10 @@ func _build_heliport(cap: Dictionary) -> void:
 	drum.albedo_color = Color(0.25, 0.32, 0.22)
 	var cloth := StandardMaterial3D.new()
 	cloth.albedo_color = Color(0.95, 0.45, 0.1)
-	for i in (cap["pads"] as Array).size():
+	var pad_ids: Array = range((cap["pads"] as Array).size())
+	if troop_lifts and cap.has("lift_pad"):
+		pad_ids.append(-1)
+	for i in pad_ids:
 		var p := _pad_point(cap, i)
 		var disc := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
