@@ -49,7 +49,13 @@ func _aircraft(def: AircraftDef) -> void:
 	await process_frame
 	var fx := h.fx
 	_check("%s: marks and tail cut set up" % def.id, fx.marks != null and fx.tail != null)
-	# rifle rounds into the cabin side from the left
+	# rifle rounds into the cabin side from the left, doors shut (an open door lets them through)
+	h.set_door_bits(0)
+	for a in h.def.doors.values():
+		if h.anim.has(a):
+			h.anim.set_value(a, 0.0)
+	await process_frame
+	await process_frame
 	var marked := 0
 	for i in 8:
 		var from := h.global_transform * Vector3(-60.0, 1.4 + 0.1 * i, -1.0 + 0.3 * i)

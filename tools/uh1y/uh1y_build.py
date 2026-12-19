@@ -570,7 +570,13 @@ def build_glazing_and_doors(m):
         out += [hp, hg]
         # sliding cabin door: rides 3 cm outside the skin on its rails
         cd_poly = rounded(CABIN_DOOR, 0.04)
-        cd = _surface_piece("UH1Y_CabinDoor_" + sfx, solid, _side_prism("TMP_cd", cd_poly, side), m["skin"], shell=0.025, interior=m["interior"])
+        # the door rides outside the skin, so it is cut 4 cm bigger all round than its opening
+        # and laps over the edges (no slot into the cabin round it)
+        x0, y0 = CABIN_DOOR[0]
+        x1, y1 = CABIN_DOOR[2]
+        lap = 0.04
+        big = rounded([(x0 - lap, y0 - lap), (x0 - lap, y1 + lap), (x1 + lap, y1 + lap), (x1 + lap, y0 - lap)], 0.06)
+        cd = _surface_piece("UH1Y_CabinDoor_" + sfx, solid, _side_prism("TMP_cd", big, side), m["skin"], shell=0.025, interior=m["interior"])
         L.boolean(hull, _side_prism("TMP_cd2", cd_poly, side), 'DIFFERENCE')
         cg = []
         for k, wp in enumerate(CABIN_WINS):
@@ -855,11 +861,8 @@ def build_cabin(m):
     gx, gy, gs = GUN_MOUNT
     for side in (1, -1):
         sfx = "R" if side > 0 else "L"
-        post = tube("UH1Y_GunPost_" + sfx, [D(gx, CABIN_FLOOR, side * gs), D(gx, gy - 0.12, side * gs)], 0.035, 10, m["steel"])
-        arm = tube("UH1Y_GunPostArm_" + sfx, [D(gx, gy - 0.12, side * gs), D(gx, gy - 0.12, side * (gs + 0.10)), D(gx, gy - 0.03, side * (gs + 0.10))], 0.03, 8, m["steel"])
-        out.append(L.join("UH1Y_GunPost_" + sfx, [post, arm]))
-        e = L.empty("GunnerMount_" + sfx, D(gx, gy, side * (gs + 0.10)), col=COL, size=0.15)
-        e.rotation_euler = (0, 0, -side * math.pi / 2)     # looking outboard
+        # the module brings its own pintle mount; no rotation: it knows which way is out
+        e = L.empty("GunnerMount_" + sfx, D(gx, gy, side * gs), col=COL, size=0.15)
         out.append(e)
     return out
 
@@ -1051,6 +1054,7 @@ VIEWS = {
     "pilot_view": (None, None, -18),
     "cockpit": ("D", (2.75, 2.15, 0.0), (1.0, 1.55, 0.0), -16),
     "cabin_in": ("D", (5.25, 2.15, 0.0), (2.5, 1.3, 0.0), -14),
+    "door_top": ("D", (4.0, 2.9, -2.6), (4.4, 2.2, -1.1), -30),
     "cabin_side": ("D", (3.6, 2.0, -0.6), (3.0, 1.6, 1.4), -14),
     "cabin_left": ((-5.0, 1.0, 2.0), (0, 0.4, 1.5), 0),
 }
