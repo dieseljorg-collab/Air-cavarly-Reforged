@@ -50,6 +50,7 @@ var _phone_status := ""
 var _bar_rects := {}           # volume id -> Rect2 of its bar
 var coop: CoopMenu
 var picker: AircraftPicker
+var wing_picker: WingmanPicker
 var campaign_map: CampaignMap
 
 
@@ -84,6 +85,12 @@ func _ready() -> void:
 		picker.visible = false
 		screen = "main")
 	add_child(picker)
+	wing_picker = WingmanPicker.new()
+	wing_picker.visible = false
+	wing_picker.pressed.connect(func(id: String) -> void:
+		if id == "close":
+			_wing_back())
+	add_child(wing_picker)
 	campaign_map = CampaignMap.new()
 	campaign_map.visible = false
 	campaign_map.closed.connect(func() -> void: screen = "main")
@@ -105,7 +112,7 @@ func _process(dt: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if screen == "tilt" or screen == "coop" or screen == "aircraft" or screen == "campaign":
+	if screen == "tilt" or screen == "coop" or screen == "aircraft" or screen == "campaign" or screen == "wingmen":
 		return    # the tilt setup / co-op / helicopter panel has the screen
 	var t := event as InputEventScreenTouch
 	if screen == "settings" and t and t.pressed:
@@ -129,10 +136,18 @@ func go_back() -> void:
 		"tilt": setup.open_calibration(false)
 		"coop": coop.go_back()
 		"aircraft": picker.visible = false; screen = "main"
+		"wingmen": _wing_back()
 		"campaign": campaign_map.visible = false; screen = "main"
 		"settings", "credits": _close_settings(); screen = "main"
 		"main": screen = "title"
 		"title": get_tree().quit()
+
+
+## BACK on the wingmen panel: from a wingman's aircraft list to the wingmen, then to SETTINGS.
+func _wing_back() -> void:
+	if wing_picker.back():
+		wing_picker.visible = false
+		screen = "settings"
 
 
 ## CONTINUE / START / NEW CAMPAIGN on the campaign map.
@@ -247,6 +262,8 @@ func _layout_settings() -> void:
 	var wr := _settings_row(7)
 	buttons.append(["wingmen", "NONE" if GameSettings.wingmen == 0 else str(GameSettings.wingmen),
 		Rect2(wr.position.x + wr.size.x * 0.36, wr.position.y + (wr.size.y - bh) * 0.5, 160.0, bh), GameSettings.wingmen > 0])
+	buttons.append(["wing_aircraft", "AIRCRAFT",
+		Rect2(wr.position.x + wr.size.x * 0.36 + 176.0, wr.position.y + (wr.size.y - bh) * 0.5, 200.0, bh), false])
 	var gr := _settings_row(8)
 	buttons.append(["graphics", GraphicsQuality.NAMES[GameSettings.graphics()],
 		Rect2(gr.position.x + gr.size.x * 0.36, gr.position.y + (gr.size.y - bh) * 0.5, 200.0, bh), true])
@@ -319,6 +336,9 @@ func _on_pressed(id: String) -> void:
 			GameSettings.set_fuel(FuelPlan.ORDER[(i + 1) % FuelPlan.ORDER.size()])
 		"wingmen":
 			GameSettings.wingmen = (GameSettings.wingmen + 1) % 4
+		"wing_aircraft":
+			screen = "wingmen"
+			wing_picker.open()
 		"graphics":
 			GameSettings.set_graphics(GraphicsQuality.next(GameSettings.graphics()))
 		"fps":
@@ -353,7 +373,7 @@ func _paint() -> void:
 	if k < 1.0:
 		_gradient(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(shade, 0.0), Color(shade, 0.6 * (1.0 - k)), false)
 
-	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and screen != "campaign" and _logo:
+	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and screen != "campaign" and screen != "wingmen" and _logo:
 		draw_texture_rect(_logo, _logo_rect(), false)
 
 	match screen:
@@ -408,7 +428,7 @@ func _paint_settings() -> void:
 	text(Vector2(fr.position.x + fr.size.x * 0.36 + 236.0, fr.get_center().y + 8.0), fuel_hint[GameSettings.fuel()], 21, DIM)
 	var wr := _settings_row(7)
 	text(Vector2(wr.position.x, wr.get_center().y + 9.0), "AI WINGMEN", 26)
-	text(Vector2(wr.position.x + wr.size.x * 0.36 + 176.0, wr.get_center().y + 8.0), "helicopters flying with you", 21, DIM)
+	text(Vector2(wr.position.x + wr.size.x * 0.36 + 392.0, wr.get_center().y + 8.0), "pick their helicopters", 21, DIM)
 	var gr := _settings_row(8)
 	text(Vector2(gr.position.x, gr.get_center().y + 9.0), "GRAPHICS", 26)
 	text(Vector2(gr.position.x + gr.size.x * 0.36 + 382.0, gr.get_center().y + 8.0), GraphicsQuality.HINTS[GameSettings.graphics()], 21, DIM)

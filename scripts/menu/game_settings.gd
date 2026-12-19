@@ -29,6 +29,8 @@ static var time_id := ""
 static var fuel_id := ""
 ## How many AI wingmen fly with the player in free flight and the campaign (0-3, Wingmen.FLEET).
 static var wingmen := 2
+## Each wingman's aircraft and role, "id:role" per slot (Wingmen.fleet); empty: the defaults.
+static var wingman_ids: PackedStringArray = []
 ## Graphics quality (GraphicsQuality.ORDER id); MEDIUM until one is picked.
 static var graphics_id := ""
 ## A frames-per-second counter in the corner of the game screen.
@@ -52,6 +54,7 @@ static func load_settings(path: String = "") -> void:
 	time_id = str(cfg.get_value("game", "time", ""))
 	fuel_id = str(cfg.get_value("game", "fuel", ""))
 	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
+	wingman_ids = PackedStringArray(cfg.get_value("game", "wingman_fleet", PackedStringArray()))
 	graphics_id = str(cfg.get_value("game", "graphics", ""))
 	show_fps = bool(cfg.get_value("game", "show_fps", false))
 	battery_id = str(cfg.get_value("game", "battery", ""))
@@ -69,6 +72,7 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "time", time_id)
 	cfg.set_value("game", "fuel", fuel_id)
 	cfg.set_value("game", "wingmen", wingmen)
+	cfg.set_value("game", "wingman_fleet", wingman_ids)
 	cfg.set_value("game", "graphics", graphics_id)
 	cfg.set_value("game", "show_fps", show_fps)
 	cfg.set_value("game", "battery", battery_id)
@@ -86,6 +90,25 @@ static func aircraft() -> String:
 	if aircraft_id == "" or not AircraftDef.ORDER.has(aircraft_id):
 		return AircraftDef.DEFAULT
 	return aircraft_id
+
+
+## Each wingman's "id:role" (see Wingmen.fleet, which checks them).
+static func wingman_fleet() -> PackedStringArray:
+	ensure_loaded()
+	return wingman_ids
+
+
+## Wingman `slot` flies `id` as `role` ("gunship" / "lift").
+static func set_wingman(slot: int, id: String, role: String) -> void:
+	ensure_loaded()
+	var cur := Wingmen.fleet()
+	var out := PackedStringArray()
+	for i in cur.size():
+		out.append("%s:%s" % [cur[i][0], cur[i][1]])
+	if slot >= 0 and slot < out.size():
+		out[slot] = "%s:%s" % [id, role]
+	wingman_ids = out
+	save_settings()
 
 
 static func set_aircraft(id: String) -> void:

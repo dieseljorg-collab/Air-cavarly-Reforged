@@ -7,6 +7,8 @@ extends MenuCanvas
 
 var title := "CHOOSE HELICOPTER"
 var footer := ""
+## What the rows are, for the "N AIRCRAFT - DRAG TO SCROLL" hint.
+var count_word := "AIRCRAFT"
 
 
 ## Rows to show: [{id, name, role, status, status_color, enabled, current}].
@@ -74,7 +76,7 @@ func _paint() -> void:
 	text(Vector2(p.position.x + 22.0, p.position.y + _header_h() * 0.5 + fs * 0.4), title, fs, AMBER)
 	var n := rows().size()
 	if max_scroll() > 0.5:
-		var hint := "%d AIRCRAFT  -  DRAG TO SCROLL" % n
+		var hint := "%d %s  -  DRAG TO SCROLL" % [n, count_word]
 		var w := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 		text(Vector2(p.end.x - 22.0 - w, p.position.y + _header_h() * 0.5 + 7.0), hint, 18, DIM)
 	if footer != "":

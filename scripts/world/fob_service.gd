@@ -13,6 +13,9 @@ extends Node
 ## crew and take another (a transport for an insertion, rockets for an attack). The one left
 ## behind is repaired in the hangar for as long as its damage takes (Hangar.repair_seconds: a
 ## heavy fuel leak about 2 minutes) and can't be taken out again until it is done.
+##
+## More troops: landed here, MENU > CREW > REQUEST TROOPS sends a fresh fire team of four from
+## the barracks to empty seats, as often as there are seats (a Chinook takes 28).
 
 ## How close to the middle of the base you must land (covers the main pad and the two beside it).
 const RADIUS := 100.0
@@ -57,13 +60,40 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, layer: CanvasLayer =
 	if controls:
 		controls.action.connect(func(id: String) -> void:
 			if id == "hangar":
-				open_hangar())
+				open_hangar()
+			elif id == "troops":
+				request_troops())
 
 
 ## Whether the pilot can change aircraft now: landed and still at the base, nothing burning.
 func can_swap() -> bool:
 	return swap_to.is_valid() and heli.is_landed() and in_area() and not heli.fm.crashed \
 		and not heli.damage.any_fire()
+
+
+## Whether the pilot can ask for more troops now: landed at the base in an aircraft with seats.
+func can_request_troops() -> bool:
+	return battle != null and heli.def != null and not heli.def.seats.is_empty() and heli.is_landed() \
+		and in_area() and not heli.fm.crashed
+
+
+## MENU > REQUEST TROOPS: a fire team walks out of the barracks to the empty seats. Returns how
+## many were sent (-1: asked the co-op host).
+func request_troops() -> int:
+	if not can_request_troops():
+		_say("LAND AT THE BASE TO PICK UP TROOPS", 2.0)
+		return 0
+	var n := battle.request_troops()
+	if n >= 0:
+		_say(troops_message(n, battle.free_seats(), heli.def.seats.size()), 3.0)
+	return n
+
+
+## What the pilot is told after asking for `sent` troops, with `free` of `seats` seats left.
+static func troops_message(sent: int, free: int, seats: int) -> String:
+	if sent <= 0:
+		return "FOB: NO EMPTY SEATS" if free <= 0 else "FOB: NO TROOPS SENT"
+	return "FOB: %d TROOP%s ON THE WAY, %d OF %d SEATS FILLED" % [sent, "" if sent == 1 else "S", seats - free, seats]
 
 
 ## The aircraft the pilot could take: [{id, name, role, ready, seconds, current}].
@@ -162,6 +192,13 @@ func step(dt: float) -> void:
 			controls.hidden_buttons.erase("hangar")
 		else:
 			controls.hidden_buttons["hangar"] = true
+		if can_request_troops():
+			controls.hidden_buttons.erase("troops")
+			var seats := heli.def.seats.size()
+			controls.labels["troops"] = "REQUEST TROOPS" if battle.mirror \
+				else "REQUEST TROOPS %d/%d" % [seats - battle.free_seats(), seats]
+		else:
+			controls.hidden_buttons["troops"] = true
 	if not heli.is_landed() or not in_area():
 		if active:
 			active = false

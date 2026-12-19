@@ -429,14 +429,28 @@ func _ch47() -> void:
 	cockpit_hide = ["CH47_Pilot_R"]
 	aim_point = Vector3(0, 2.0, -1.0)
 	cabin_floor = 0.95
-	# the squad sits on the red troop seats along both walls, aft half, facing in; out over the ramp
+	# the squad sits on the red troop seats along both walls (14 a side, the model's seat pans),
+	# facing in; out over the ramp. The first 8 are the aft ones nearest the ramp, the rest fill
+	# forward. The squad starts with 8: more come from the FOB (MENU > REQUEST TROOPS).
 	seats = [
 		Vector3(-1.00, 0.98, 0.38), Vector3(1.00, 0.98, 0.38),
 		Vector3(-1.00, 0.96, 0.90), Vector3(1.00, 0.96, 0.90),
-		Vector3(-1.00, 0.94, 1.41), Vector3(1.00, 0.94, 1.41),
-		Vector3(-1.00, 0.92, 1.93), Vector3(1.00, 0.92, 1.93),
+		Vector3(-1.00, 0.94, 1.42), Vector3(1.00, 0.94, 1.42),
+		Vector3(-1.00, 0.93, 1.94), Vector3(1.00, 0.93, 1.94),
+		Vector3(-1.00, 0.91, 2.46), Vector3(1.00, 0.91, 2.46),
+		Vector3(-1.00, 0.89, 2.98), Vector3(1.00, 0.89, 2.98),
+		Vector3(-1.00, 1.00, -0.14), Vector3(1.00, 1.00, -0.14),
+		Vector3(-1.00, 1.02, -0.66), Vector3(1.00, 1.02, -0.66),
+		Vector3(-1.00, 1.03, -1.18), Vector3(1.00, 1.03, -1.18),
+		Vector3(-1.00, 1.05, -1.70), Vector3(1.00, 1.05, -1.70),
+		Vector3(-1.00, 1.07, -2.22), Vector3(1.00, 1.07, -2.22),
+		Vector3(-1.00, 1.09, -2.74), Vector3(1.00, 1.09, -2.74),
+		Vector3(-1.00, 1.11, -3.26), Vector3(1.00, 1.11, -3.26),
+		Vector3(-1.00, 1.12, -3.78), Vector3(1.00, 1.12, -3.78),
 	]
-	seat_yaws = [-PI * 0.5, PI * 0.5, -PI * 0.5, PI * 0.5, -PI * 0.5, PI * 0.5, -PI * 0.5, PI * 0.5]
+	seat_yaws = []
+	for i in seats.size():
+		seat_yaws.append(-PI * 0.5 if i % 2 == 0 else PI * 0.5)
 	door_z = 2.0
 	door_half = 2.5
 	cabin_half_width = 1.20

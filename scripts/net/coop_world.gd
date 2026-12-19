@@ -433,6 +433,11 @@ func _on_message(from: int, m: Array) -> void:
 			var sq := battle.squad_of_peer(from) if NetSession.session().is_host else null
 			if sq and m.size() >= 2 and str(m[1]) == "drop":
 				battle.request_drop(sq)
+			elif sq and m.size() >= 2 and str(m[1]) == "troops":
+				# more troops from the FOB's barracks (the client checked it is landed there)
+				var n := battle.request_troops(Battlefield.TROOP_REQUEST, sq)
+				NetSession.session().send(from, [NetProto.SAY, FobService.troops_message(n, battle.free_seats(sq),
+					sq.def().seats.size()), 3.0])
 		NetProto.REPLENISH:
 			var sq := battle.squad_of_peer(from) if NetSession.session().is_host else null
 			if sq and m.size() >= 3 and m[1] is Vector3:
