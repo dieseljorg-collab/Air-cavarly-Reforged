@@ -32,6 +32,7 @@ func _process(dt: float) -> void:
 		return
 	if aircraft != null:
 		aircraft = null
+	_hide_neighbours(false)
 	_place(dt)
 	fov = _zoom_fov
 	if _gun:
@@ -39,17 +40,24 @@ func _process(dt: float) -> void:
 		_aim_gun(dt)
 
 
-## In the door: the eye sits by the door sill, the view in the aircraft's frame.
+## How far round from straight out of the door he can turn his head (radians): sitting in the
+## doorway he looks out, along the side and down, not back into the cabin.
+const DOOR_LOOK := 1.75
+
+## In the door: the eye sits in the doorway, the view in the aircraft's frame.
 func _seat_view(dt: float, h: Helicopter) -> void:
 	var d := controls.take_look_delta() if controls else Vector2.ZERO
+	var out := -PI * 0.5 * director.door_side
 	rel_yaw -= d.x * SENS * (_zoom_fov / 70.0)
-	rel_pitch = clampf(rel_pitch - d.y * SENS * (_zoom_fov / 70.0), -1.3, 0.9)
+	rel_yaw = out + clampf(wrapf(rel_yaw - out, -PI, PI), -DOOR_LOOK, DOOR_LOOK)
+	rel_pitch = clampf(rel_pitch - d.y * SENS * (_zoom_fov / 70.0), -1.3, 0.75)
 	var x := h.global_transform
 	global_position = x * director.door_eye()
 	global_basis = x.basis * Basis(Vector3.UP, rel_yaw) * Basis(Vector3.RIGHT, rel_pitch)
 	fov = _zoom_fov
 	near = 0.05
 	_hide_body(true)
+	_hide_neighbours(true)
 	if _gun:
 		_gun.visible = not _scoped()
 		_gun.position = GUN_AT
@@ -68,6 +76,7 @@ func _gun_view(_dt: float, h: Helicopter) -> void:
 	fov = 70.0
 	near = 0.05
 	_hide_body(true)
+	_hide_neighbours(true)
 	if _gun:
 		_gun.visible = false
 	yaw = _world_yaw()
@@ -91,6 +100,7 @@ func _chase_view(dt: float, h: Helicopter) -> void:
 	fov = 62.0
 	near = 0.1
 	_hide_body(false)
+	_hide_neighbours(false)
 	if _gun:
 		_gun.visible = false
 
@@ -110,6 +120,45 @@ func _aim_gun(dt: float) -> void:
 func _scoped() -> bool:
 	var m := director.marine if director else null
 	return m != null and m.aiming and m.class_id == "marksman" and _aim_k > 0.9
+
+
+## Squad mates sitting right by his eye in the cabin would fill the view from the inside:
+## hidden from this camera while they are that close (they still cast shadows).
+const NEIGHBOUR_REACH := 1.15
+var _hidden_mates := {}           # Soldier node -> true
+
+func _hide_neighbours(on: bool) -> void:
+	var want := {}
+	if on and director and director.battle:
+		var eye := global_position
+		for s: SoldierBrain in director.battle.soldiers:
+			if s == brain or s.state != SoldierBrain.State.RIDING:
+				continue
+			var n: Node3D = director.battle.nodes.get(s.id)
+			if n and n.is_inside_tree() and n.global_position.distance_to(eye - Vector3(0, 0.5, 0)) < NEIGHBOUR_REACH + 0.5:
+				want[n] = true
+		# the aircraft's own door gunner at our door (the Mi-8's DShK sits right in it)
+		if director.heli:
+			for g: DoorGunner in director.heli.find_children("*", "DoorGunner", true, false):
+				if g.body and not g.first_person and g.global_position.distance_to(eye) < NEIGHBOUR_REACH + 0.9:
+					want[g.body] = g
+	for n: Node3D in _hidden_mates.keys():
+		if not want.has(n) and is_instance_valid(n):
+			var g = _hidden_mates[n]
+			if g is DoorGunner and is_instance_valid(g) and g.first_person:
+				continue     # its own first person view keeps it hidden
+			_set_layers(n, 1)
+	for n: Node3D in want:
+		if not _hidden_mates.has(n):
+			_set_layers(n, DoorGunner.BODY_HIDDEN_LAYER)
+	_hidden_mates = want
+
+
+func _set_layers(n: Node3D, layer: int) -> void:
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).layers = layer
+	for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):
+		g.layers = layer
 
 
 ## Which way the camera looks, as a yaw in the world (0 = -Z).

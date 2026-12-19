@@ -42,6 +42,9 @@ func _ready() -> void:
 	view.name = "Terrain"
 	add_child(view)
 	view.setup(terrain)
+	var horizon := Horizon.new()           # the mountains beyond the map's edge
+	horizon.build(terrain)
+	add_child(horizon)
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
 	add_child(veg)
@@ -56,6 +59,9 @@ func _ready() -> void:
 	HeliRockets.hit_world = settlements.destructibles.segment_hit   # rockets burst on walls
 	veg.index = obstacle_index
 	veg.setup(terrain, MapLayout.clearings(), settlements.fields)
+	var grass := GrassField.new()          # tufts round the camera, close up
+	add_child(grass)
+	grass.setup(terrain, view, veg)
 	streamer = MapStreamer.new()
 	streamer.name = "MapStreamer"
 	add_child(streamer)
@@ -361,8 +367,9 @@ func _environment() -> Environment:
 	mat.sky_top_color = Color(0.25, 0.45, 0.78)
 	mat.sky_horizon_color = Color(0.70, 0.76, 0.82)
 	mat.sky_curve = 0.12
-	mat.ground_horizon_color = Color(0.62, 0.66, 0.68)
-	mat.ground_bottom_color = Color(0.3, 0.32, 0.28)
+	# below the horizon (past the far plane) the sky fades into the haze, no grey band
+	mat.ground_horizon_color = Color(0.70, 0.76, 0.82)
+	mat.ground_bottom_color = Color(0.66, 0.71, 0.76)
 	mat.sun_angle_max = 25.0
 	mat.sun_curve = 0.1
 	# drifting fair-weather cumulus painted on the sky dome

@@ -830,6 +830,8 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 			target.on_shot_at(from_pos, hit, amount)
 			if hit:
 				_count(_tk(shooter.team) + " hits")
+				if shooter.has_method("landed_hit"):
+					shooter.landed_hit(target, up and not target.alive())
 			if up and not target.alive():
 				_count("%s down by %s %s" % [_tk(target.team), _tk(shooter.team), shooter.role])
 		if not hit and not turret and target.is_vehicle_gunner() and motor_pool:

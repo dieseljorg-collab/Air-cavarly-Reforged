@@ -38,7 +38,7 @@ var _body: Node3D          # the pilot's Soldier node, hidden from this camera i
 func _ready() -> void:
 	fov = 70.0
 	near = 0.05
-	far = 7000.0
+	far = 9000.0
 	cull_mask &= ~DoorGunner.BODY_HIDDEN_LAYER
 	_build_gun()
 

@@ -76,6 +76,7 @@ var door_side := 1.0                        # +1 right door, -1 left
 var mark := Vector3.INF
 var mark_t := -1e9
 var squad_follow := false
+var squad_holding := false
 var smokes_left := SMOKES
 var after_pickup := "ask"                   # "ask" | "next" | "rtb"
 var captured := 0
@@ -209,6 +210,8 @@ func step(dt: float) -> void:
 		return
 	if aboard():
 		_place_marine_in_cabin()
+		if heli.cabin_doors_open() < 0.5 and not heli.def.cabin_doors.is_empty():
+			heli.set_cabin_doors(true)        # he sits in the doorway: it stays open
 		marine.door_open = heli.cabin_doors_open() > 0.6 or not heli.def.gun_needs_door and _door_always_open()
 		marine.aboard_moving = heli.fm.vel.length() > 3.0
 		if on_gun != "":
@@ -235,10 +238,17 @@ func on_ground_marine() -> bool:
 	return marine != null and marine.on_ground() and marine.alive()
 
 
-## Where his eye is in the cabin door, in the aircraft's frame.
+## Where his eye is, in the aircraft's frame: sitting in the doorway on the sill, legs out,
+## clear of the seats and the men inside (the troop door's middle, just in from the sill).
+# per aircraft nudge of the cabin eye: x = further in from the sill, y = up, z = aft.
+# The Mi-8's door is a deep tunnel with the rocket pylon just aft of it. The Huey sits between its door gun (fwd) and door post (aft).
+const EYE_TWEAK := {"mi8": Vector3(0.45, 0.0, 0.25), "uh1b": Vector3(0.0, 0.0, 0.12)}
+
+
 func door_eye() -> Vector3:
 	var d := heli.def
-	return Vector3(door_side * maxf(d.cabin_half_width - 0.3, 0.3), d.cabin_floor + 0.95, d.door_z)
+	var t: Vector3 = EYE_TWEAK.get(d.id, Vector3.ZERO)
+	return Vector3(door_side * maxf(d.cabin_half_width - 0.12 - t.x, 0.3), d.cabin_floor + 0.88 + t.y, d.door_z + t.z)
 
 
 func _place_marine_in_cabin() -> void:
@@ -540,7 +550,7 @@ func _at_base(_dt: float) -> void:
 		if aboard():
 			marine.resupply()
 			marine.heal()
-	if heli.cabin_doors_open() < 0.5 and state_t > 4.0:
+	if heli.cabin_doors_open() < 0.5:
 		heli.set_cabin_doors(true)            # doors open on the pad: look out, walk out
 	if not aboard() or battle.local_squad().boarding:
 		return
@@ -571,7 +581,8 @@ func launch() -> void:
 	_pick_lz(sp, from)
 	after_pickup = "ask"
 	_lz_moved = false
-	heli.set_cabin_doors(false)
+	squad_holding = false
+	heli.set_cabin_doors(true)               # doors stay open: he sits in one
 	var d := Vector2(lz.x - from.x, lz.z - from.z).length()
 	_say("%s: LIFTING FOR %s, LZ %.1f KM. %s" % [CALLSIGN, battle.site_name(objective).to_upper(), d / 1000.0,
 		"FAST-ROPE INSERTION" if insert_mode == "rope" else "WE'LL PUT DOWN"], 4.0)
@@ -666,7 +677,6 @@ func _pickup_wait(dt: float) -> void:
 		_said.erase("ask")
 		_said.erase("carry")
 		_ask_t = 0.0
-		heli.set_cabin_doors(false)
 		_say("%s: %d ABOARD, LIFTING" % [CALLSIGN, battle.aboard()], 2.5)
 		if after_pickup == "rtb" or battle.fit_aboard() < 3:
 			after_pickup = "ask"
@@ -839,7 +849,9 @@ func radio_items() -> Array:
 		out.append(["gun_run", "DOOR GUN RUN ON MY AIM"])
 	if _gunship_up():
 		out.append(["gunship", "GUNSHIP STRIKE ON MY AIM"])
-	out.append(["follow", "SQUAD: ASSAULT" if squad_follow else "SQUAD: FOLLOW ME"])
+	out.append(["follow", "SQUAD: ASSAULT" if squad_follow or squad_holding else "SQUAD: FOLLOW ME"])
+	if not squad_holding:
+		out.append(["hold", "SQUAD: HOLD"])
 	out.append(["insert", "NEXT INSERT: %s" % ("FAST-ROPE" if insert_mode == "rope" else "LAND")])
 	if state == "pickup_wait" or after_pickup != "ask":
 		out.append(["after", "AFTER PICKUP: %s" % ("RTB" if after_pickup == "rtb" else "NEXT OBJECTIVE")])
@@ -887,7 +899,12 @@ func radio(id: String) -> void:
 			gun_run()
 		"gunship":
 			gunship_strike()
+		"hold":
+			squad_hold()
 		"follow":
+			if squad_holding:
+				squad_follow = true     # from HOLD the button reads ASSAULT
+			squad_holding = false
 			squad_follow = not squad_follow
 			if squad_follow:
 				_follow_t = 0.0
@@ -938,21 +955,27 @@ func mark_target(quiet := false) -> bool:
 		if not quiet:
 			_say("AIM AT THE GROUND TO MARK A TARGET", 2.0)
 		return false
-	mark = at
-	mark_t = time
 	if smokes_left > 0 and not aboard():
 		smokes_left -= 1
 		SmokeMarker.pop(self, at, SmokeMarker.RED, 50.0)
-	var n := 0
-	for e: SoldierBrain in battle.enemies_of(SoldierBrain.FRIENDLY):
-		if e.alive() and e.pos.distance_to(at) < 45.0:
-			battle.report_contact(SoldierBrain.FRIENDLY, e)
-			n += 1
+	var n := _mark_at(at)
 	var from := marine.pos
 	var d := Vector3(at.x - from.x, 0, at.z - from.z)
 	if not quiet:
 		_say("TARGET MARKED: %s, %d M %s" % ["%d ENEMY" % n if n > 0 else "ENEMY POSITION", int(d.length()), RadioCalls._compass_word(d)], 3.0)
 	return true
+
+
+## The mark goes on `at`; the squad learns who is round it. Returns how many enemy.
+func _mark_at(at: Vector3) -> int:
+	mark = at
+	mark_t = time
+	var n := 0
+	for e: SoldierBrain in battle.enemies_of(SoldierBrain.FRIENDLY):
+		if e.alive() and e.pos.distance_to(at) < 45.0:
+			battle.report_contact(SoldierBrain.FRIENDLY, e)
+			n += 1
+	return n
 
 
 ## DOOR GUN RUN: the transport circles the mark, door gunners on it.
@@ -1003,8 +1026,18 @@ func request_pickup() -> void:
 	var d := Vector2(lz.x - pilot.pos.x, lz.z - pilot.pos.z).length()
 	var eta := int(d / maxf(pilot.max_speed * 0.8, 1.0)) + 10
 	_say("%s: COPY PICKUP, I SEE YOUR SMOKE. %d SECONDS" % [CALLSIGN, eta], 3.5)
-	heli.set_cabin_doors(false) if pilot.on_ground else null
 	_set_state("pickup_in")
+
+
+## SQUAD: HOLD (radio): they stop where the leader stands and fight from there.
+func squad_hold() -> void:
+	squad_follow = false
+	var lead := battle.leader_of(battle.local_squad())
+	var at := lead.pos if lead else marine.pos
+	battle.move_squad_to(at)
+	battle.local_squad().has_objective = false
+	squad_holding = true
+	_say("SQUAD: HOLDING HERE", 2.0)
 
 
 ## From the door: land (or rope) him by the squad.
@@ -1104,7 +1137,7 @@ func squad_line() -> String:
 		else:
 			up += 1
 	return "SQUAD %d FIT%s%s%s" % [up, ", %d HURT" % hurt if hurt else "", ", %d KIA" % dead if dead else "",
-		"  (FOLLOWING YOU)" if squad_follow else ""]
+		"  (FOLLOWING YOU)" if squad_follow else ("  (HOLDING)" if squad_holding else "")]
 
 
 ## Marks for RadioMarkHud: the transport, the LZ, the objective, the mark.

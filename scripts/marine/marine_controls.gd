@@ -10,9 +10,12 @@ extends Control
 ##   Top right: RADIO (opens the radio list), VIEW, and aboard DOOR GUN and GET OUT (landed);
 ##     on foot BOARD when you stand by a landed transport's door
 ## Drag anywhere else to look around (or to swing the door gun).
-## Top left: your class, the transport, the objective, the squad, health.
+## Top left: your class, the transport, the objective, the squad, health, kills.
+## Top middle: a compass strip with the objective, RAVEN 1-1, the LZ and the mark on it.
+## A hit marker when your rounds hit, ENEMY DOWN when one falls.
 ##
-## Desktop keys: WASD walk, Shift run, C crouch, Q aim, F fire, G special, R radio, V view, E door gun.
+## Desktop keys: WASD walk, Shift run, C crouch, Q aim, F fire, G special, R radio,
+## V view, E door gun.
 
 var director: MarineDirector
 var radio_open := false
@@ -192,6 +195,7 @@ func _press(id: String) -> void:
 				director._say(msg, 2.0)
 		"radio":
 			radio_open = not radio_open
+
 		"view":
 			if director.cam:
 				director.cam.toggle_view()
@@ -313,12 +317,8 @@ func _draw() -> void:
 		draw_circle(c, _small_radius(), bg)
 		draw_arc(c, _small_radius(), 0, TAU, 32, Color(1, 1, 1, 0.55), 2.0)
 		_centered(c + Vector2(0, 6), txt, 14 if txt.length() > 7 else 15, Color.WHITE)
-	# top row
-	for b: Array in _top_rects():
-		var r: Rect2 = b[3]
-		draw_rect(r, Color(0.95, 0.65, 0.15, 0.85) if b[2] else Color(0.08, 0.1, 0.09, 0.62))
-		draw_rect(r, Color(1, 1, 1, 0.4), false, 2.0)
-		_centered(Vector2(r.get_center().x, r.get_center().y + 6.0), b[1], 16, Color.WHITE)
+	_draw_top_row()
+	_draw_compass()
 	if radio_open:
 		for b: Array in _radio_rects():
 			var r: Rect2 = b[2]
@@ -342,6 +342,8 @@ func _draw() -> void:
 	if m.state == SoldierBrain.State.WOUNDED:
 		htxt = "DOWN, BLEEDING: %d S" % int(m.bleed)
 	_text(Vector2(x, y), htxt, 16, Color.WHITE if hp > 0.5 and m.state != SoldierBrain.State.WOUNDED else Color(1, 0.45, 0.35))
+	y += 22.0
+	_text(Vector2(x, y), "KILLS %d" % director._kills(), 16, Color(0.85, 0.9, 0.85))
 	# aim brackets on the enemy the weapon will go for, else a dot
 	var cam := get_viewport().get_camera_3d()
 	if director.on_gun != "":
@@ -369,6 +371,73 @@ func _draw() -> void:
 		draw_arc(c, rr + size.length() * 0.5, 0, TAU, 72, Color(0, 0, 0, 0.85), size.length())
 		draw_line(c - Vector2(rr, 0), c + Vector2(rr, 0), Color(0, 0, 0, 0.7), 1.5)
 		draw_line(c - Vector2(0, rr), c + Vector2(0, rr), Color(0, 0, 0, 0.7), 1.5)
+
+
+	# hit marker and ENEMY DOWN
+	if m.hit_flash > 0.0 or m.kill_flash > 1.3:
+		var c := size * 0.5
+		var hc := Color(1, 0.25, 0.2, 0.95) if m.kill_flash > 1.3 else Color(1, 1, 1, 0.9)
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				var dv := Vector2(sx, sy).normalized()
+				draw_line(c + dv * 7.0, c + dv * 15.0, hc, 2.5)
+	if m.kill_flash > 0.0:
+		var a := clampf(m.kill_flash / 0.5, 0.0, 1.0)
+		_centered(Vector2(size.x * 0.5, size.y * 0.5 + 58.0), "ENEMY DOWN", 24, Color(1, 0.35, 0.25, a))
+
+
+func _draw_top_row() -> void:
+	for b: Array in _top_rects():
+		var r: Rect2 = b[3]
+		draw_rect(r, Color(0.95, 0.65, 0.15, 0.85) if b[2] else Color(0.08, 0.1, 0.09, 0.62))
+		draw_rect(r, Color(1, 1, 1, 0.4), false, 2.0)
+		_centered(Vector2(r.get_center().x, r.get_center().y + 6.0), b[1], 16, Color.WHITE)
+
+
+## The compass strip, top middle: 120 degrees either side of where you look, with the
+## objective (orange), RAVEN 1-1 (green), the LZ (yellow) and the mark (red) on it.
+func _draw_compass() -> void:
+	var rects := _top_rects()
+	var right := size.x * 0.56
+	if not rects.is_empty():
+		right = (rects[rects.size() - 1][3] as Rect2).position.x - 16.0
+	var left := size.x * 0.22
+	if right - left < 200.0:
+		return
+	var w := minf(right - left, size.x * 0.3)
+	var cx := (left + right) * 0.5
+	var y := 12.0
+	var h := 30.0
+	var yaw := director.cam._world_yaw() if director.cam else director.marine.view_yaw
+	var head := fposmod(-rad_to_deg(yaw), 360.0)       # 0 = north (-Z), clockwise
+	var half := 60.0
+	var px := w / (half * 2.0)
+	draw_rect(Rect2(cx - w * 0.5, y, w, h), Color(0, 0, 0, 0.35))
+	var names := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
+	var d0 := int(floorf((head - half) / 15.0)) * 15
+	var d := d0
+	while d <= head + half:
+		var x := cx + (float(d) - head) * px
+		var dn := posmod(d, 360)
+		if names.has(dn):
+			_centered(Vector2(x, y + 22.0), names[dn], 16 if dn % 90 == 0 else 13, Color(1, 0.85, 0.3) if dn == 0 else Color.WHITE)
+		else:
+			draw_line(Vector2(x, y + 4.0), Vector2(x, y + (12.0 if dn % 45 == 0 else 8.0)), Color(1, 1, 1, 0.6), 1.5)
+		d += 15
+	draw_line(Vector2(cx, y + h), Vector2(cx, y + h + 7.0), Color(1, 0.85, 0.3), 2.0)
+	_centered(Vector2(cx, y + h + 22.0), "%03d" % (int(round(head)) % 360), 13, Color(1, 1, 1, 0.8))
+	# what's out there
+	for mk: Dictionary in director.hud_marks():
+		var at: Vector3 = mk["at"]
+		var v := Vector3(at.x - director.marine.pos.x, 0.0, at.z - director.marine.pos.z)
+		if v.length() < 3.0:
+			continue
+		var b := fposmod(rad_to_deg(atan2(v.x, -v.z)), 360.0)
+		var off := wrapf(b - head, -180.0, 180.0)
+		var col: Color = mk["colour"]
+		var x := cx + clampf(off, -half, half) * px
+		var tri := PackedVector2Array([Vector2(x, y + h - 2.0), Vector2(x - 6.0, y + h - 12.0), Vector2(x + 6.0, y + h - 12.0)])
+		draw_colored_polygon(tri, col if absf(off) <= half else Color(col, 0.4))
 
 
 func _centered(at: Vector2, s: String, fs: int, col: Color) -> void:

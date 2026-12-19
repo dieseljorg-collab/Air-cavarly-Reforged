@@ -187,7 +187,7 @@ func start() -> bool:
 	_make_ghost()
 	camera = Camera3D.new()
 	camera.name = "ReplayCamera"
-	camera.far = 7000.0
+	camera.far = 9000.0
 	camera.cull_mask &= ~HeliCamera.FIRST_PERSON_HIDDEN
 	add_child(camera)
 	_prev_cam = get_viewport().get_camera_3d()

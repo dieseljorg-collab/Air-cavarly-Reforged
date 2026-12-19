@@ -27,6 +27,9 @@ var aiming := false
 var kills := 0
 ## Enemies he has shot at lately (brain -> seconds left to count them if they fall).
 var shot_at := {}
+## Seconds left to show the hit marker / "ENEMY DOWN" (MarineControls).
+var hit_flash := 0.0
+var kill_flash := 0.0
 
 
 func _init(p_id: int, at: Vector3, p_class := "rifleman") -> void:
@@ -145,10 +148,20 @@ func _shoot(world) -> void:
 
 
 ## An enemy he was shooting at went down within a few seconds: his.
+## Battlefield: one of his rounds hit `t` (`killed`: it put him down).
+func landed_hit(t: SoldierBrain, killed: bool) -> void:
+	hit_flash = 0.25
+	if killed and not shot_at.has(t):
+		shot_at[t] = 0.5      # counted next frame like the rest
+
+
 func _count_kills(dt: float) -> void:
+	hit_flash = maxf(0.0, hit_flash - dt)
+	kill_flash = maxf(0.0, kill_flash - dt)
 	for t: SoldierBrain in shot_at.keys():
 		if not t.alive():
 			kills += 1
+			kill_flash = 1.6
 			shot_at.erase(t)
 			continue
 		shot_at[t] = float(shot_at[t]) - dt
