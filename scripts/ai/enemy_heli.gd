@@ -106,6 +106,15 @@ func think(wing: EnemyAirWing, dt: float) -> void:
 			set_state("dead")
 			_guns_off()
 		return
+	if fm.tail_off and not fm.on_ground:
+		# the tail boom is gone (a missile, a burst of cannon): no crew flies that. It spins
+		# against the rotor torque, the nose drops and it goes in.
+		if state != "going_down":
+			set_state("going_down")
+			_guns_off()
+		pilot.idle()
+		fm.ang_vel.y = move_toward(fm.ang_vel.y, 2.4, 1.6 * dt)
+		return
 	_gun_cd = maxf(_gun_cd - dt, 0.0)
 	match state:
 		"parked":
@@ -362,7 +371,7 @@ func _door_guns(wing: EnemyAirWing, dt: float) -> void:
 	if tgt == null:
 		_guns_off()
 		return
-	var g_round := "127x108"
+	var g_round := String(heli.def.gun.get("round", "127x108"))
 	var best := ""
 	var best_dir := Vector3.ZERO
 	for side in guns.guns:
@@ -415,6 +424,16 @@ func _door_guns(wing: EnemyAirWing, dt: float) -> void:
 func _guns_off() -> void:
 	if heli and heli.guns:
 		heli.guns.sight_trigger = false
+
+
+## Where its fights are tied to: it never chases a target more than LEASH from here.
+func leash_center(wing: EnemyAirWing) -> Vector3:
+	return wing.capital_point(capital)
+
+
+## The kind of aircraft, for messages ("MI-8", "HUEY").
+func short_name() -> String:
+	return "HUEY" if heli.def.id.begins_with("uh1") else "MI-8"
 
 
 func _facing(p: Vector3) -> float:

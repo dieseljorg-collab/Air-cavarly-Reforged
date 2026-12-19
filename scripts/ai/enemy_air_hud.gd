@@ -41,5 +41,6 @@ func _draw() -> void:
 			var corner: Vector2 = s + c * r
 			draw_line(corner, corner - Vector2(c.x, 0) * k, col, 2.0)
 			draw_line(corner, corner - Vector2(0, c.y) * k, col, 2.0)
-		var txt := "MI-8  %.1f km" % (d / 1000.0) if d >= 1000.0 else "MI-8  %d m" % int(d)
+		var kind := h.def.display_name.split(" ")[0]
+		var txt := ("%s  %.1f km" % [kind, d / 1000.0]) if d >= 1000.0 else "%s  %d m" % [kind, int(d)]
 		draw_string(_font, s + Vector2(-r, r + 18.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)

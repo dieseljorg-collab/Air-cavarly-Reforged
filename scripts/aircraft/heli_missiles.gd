@@ -37,6 +37,9 @@ var ground_height: Callable = func(_p: Vector3) -> float: return 0.0
 var blast: Callable
 ## (from, to) -> bool: true stops the missile there (it hit something)
 var hit_test: Callable
+## (from, to, damage) -> bool: true when the step strikes an enemy aircraft (its warhead goes off
+## on the hit zones there: Battlefield.missile_air_step). Checked before `hit_test`.
+var air_hit: Callable
 ## () -> Vector3: the gunner sight's laser dot, or Vector3.INF when the sight is not in use.
 var target_point: Callable
 
@@ -256,6 +259,8 @@ func step(dt: float) -> void:
 			var f := clampf(above / maxf(above - (np.y - g), 0.001), 0.0, 1.0)
 			np = prev.lerp(np, f)
 			np.y = ground_height.call(np)
+		if not hit and air_hit.is_valid() and m.t > 0.3 and air_hit.call(prev, np, blast_damage):
+			hit = true
 		if not hit and hit_test.is_valid() and m.t > 0.3 and hit_test.call(prev, np):
 			hit = true
 		if hit or m.t > max_life:

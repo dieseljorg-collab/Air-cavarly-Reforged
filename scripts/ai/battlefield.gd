@@ -858,6 +858,12 @@ func _update_in_flight(dt: float) -> void:
 
 
 ## An explosion at `at`: damage falls off to nothing at `radius`; `from` is where it came from.
+## A missile warhead on an aircraft is worth this many times its blast damage (direct hit, jet).
+const MISSILE_ON_AIR := 1.6
+## and goes off when it passes this close to an aircraft's middle without striking it (m).
+const MISSILE_FUZE := 4.0
+
+
 func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "blast") -> void:
 	if mirror:
 		# the host does the damage; here only the fireball and the bang
@@ -1267,6 +1273,42 @@ func _air_step(a: Vector3, b: Vector3, shooter: Vector3) -> bool:
 		if res["hit"]:
 			if h.fx:
 				h.fx.spark(res["point"])
+			return true
+	return false
+
+
+## A missile's step from a to b striking an enemy aircraft: the warhead goes off on its hit zones
+## (HEAT: burst plus jet through whatever is behind), enough to bring down any helicopter it hits
+## squarely. Rifle-calibre `_air_step` rules would let a missile bounce off a Mi-8 skin.
+func missile_air_step(a: Vector3, b: Vector3, damage: float) -> bool:
+	if air_targets.is_empty():
+		return false
+	var seg := b - a
+	var len := seg.length()
+	if len < 1e-4:
+		return false
+	var mid := (a + b) * 0.5
+	var reach := len * 0.5 + EnemyRounds.NEAR + 4.0
+	for h: Helicopter in air_targets:
+		if not is_instance_valid(h) or h.fm.crashed or not h.visible:
+			continue
+		var c := h.global_position
+		if c.distance_squared_to(mid) > reach * reach:
+			continue
+		if EnemyRounds._seg_dist(a, b, c) > EnemyRounds.NEAR + 4.0:
+			continue
+		var dmg := 0.0 if mirror else damage * MISSILE_ON_AIR
+		var res := h.take_round(a, seg / len, dmg, len + 1.0, "atgm", 0.0)
+		if res["hit"]:
+			return true
+		# a near miss: the fuze's graze/proximity function sets it off beside the aircraft and the
+		# blast and fragments go into it (aimed at its middle from the closest point of the pass)
+		var hp := h.aim_point()
+		var t := clampf((hp - a).dot(seg) / (len * len), 0.0, 1.0)
+		var close := a + seg * t
+		if close.distance_to(hp) < MISSILE_FUZE and t < 1.0:
+			var to := (hp - close).normalized() if close.distance_to(hp) > 0.05 else seg / len
+			h.take_round(close - to * 0.3, to, dmg * 0.6, MISSILE_FUZE + 3.0, "atgm", 0.0)
 			return true
 	return false
 

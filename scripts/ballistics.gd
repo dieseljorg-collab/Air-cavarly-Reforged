@@ -68,10 +68,12 @@ const TERMINAL := {
 	"at4": {"cal": 84.0, "pen": 400.0, "kind": "heat", "blast": 2.5},
 	"20x102": {"cal": 20.0, "pen": 15.0, "kind": "api"},
 	"30x113": {"cal": 30.0, "pen": 50.0, "kind": "api"},
+	# an anti-tank missile's warhead (HOT, Falanga, Hellfire) striking an aircraft
+	"atgm": {"cal": 130.0, "pen": 700.0, "kind": "heat", "blast": 6.0},
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm"]
 
 
 static func round_data(id: String) -> Dictionary:
