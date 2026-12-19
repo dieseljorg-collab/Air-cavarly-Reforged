@@ -272,7 +272,7 @@ func repair_step(dt: float, fraction_per_s: float, fuel_per_s: float) -> bool:
 	done = done and absf(fuel - want) < 0.01
 	if fuel > bingo:
 		_bingo_called = false
-	var tx := _first("transmission")
+	var tx := _worst("transmission")
 	if tx == null or tx.fraction() >= float(tx.p("oil_leak_below", 0.6)):
 		seized = false
 		oil_time = 0.0
@@ -591,8 +591,8 @@ func update(dt: float, fm: HeliFlightModel) -> void:
 	elif bingo > 0.0 and fuel < bingo and not _bingo_called and fuel >= fuel_capacity * LOW_FUEL:
 		_bingo_called = true
 		_event("BINGO FUEL: RETURN TO BASE", 1, "bingo", null)
-	# transmission running out of oil
-	var tx := _first("transmission")
+	# transmission running out of oil (the worse one, with two gearboxes like the Chinook's)
+	var tx := _worst("transmission")
 	if tx and not seized:
 		if tx.hp <= 0.0:
 			seized = true
@@ -709,6 +709,15 @@ func _apply(fm: HeliFlightModel) -> void:
 			fm.control_authority *= lerpf(1.0, 0.6, hurt)
 			noise += 0.35 * hurt
 	fm.control_noise = minf(noise, 1.2)
+
+
+## The most shot-up zone of a system (the first one when they are all alike).
+func _worst(system: String) -> Zone:
+	var out: Zone = null
+	for z in zones:
+		if z.system == system and z.part_of == "" and (out == null or z.fraction() < out.fraction()):
+			out = z
+	return out
 
 
 func _first(system: String) -> Zone:

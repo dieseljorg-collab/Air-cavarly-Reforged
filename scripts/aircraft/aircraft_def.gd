@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "mi8", "gazelle", "gazelle_dg", "mi24a", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "mi8", "gazelle", "gazelle_dg", "mi24a", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -36,6 +36,9 @@ var doors := {
 }
 ## The two cabin (troop) door clips, left then right: the squad gets in and out through these.
 var cabin_doors: Array[String] = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
+## The clips the squad waits for to get in and out, when not the two cabin doors (the Chinook's
+## ramp). Empty: cabin_doors.
+var troop_doors: Array[String] = []
 ## Door clips that start open when the aircraft spawns (a Huey flies with its cabin doors back).
 var doors_open_at_start: Array[String] = []
 ## A door gun can only shoot while the cabin door on its side is open this far.
@@ -93,6 +96,10 @@ var door_z := 0.0
 var door_half := 0.5          # troops step out within this distance of door_z
 var cabin_half_width := 0.85  # the door sill, from the centreline
 var rope_anchors: Array[Vector3] = [Vector3(-1.45, 1.95, 0.0), Vector3(1.45, 1.95, 0.0)]
+## Rear-loading aircraft (Chinook): the ramp's hinge on the cabin floor and where its lip rests
+## on the ground, on the centreline. ZERO: troops use the side doors.
+var ramp_hinge := Vector3.ZERO
+var ramp_exit := Vector3.ZERO
 ## Model nodes hidden in the game (the AI squad rides in the seats instead of these statues).
 var hide_nodes: Array[String] = []
 ## Full-scale value of each gauge clip (the clip's frame 61). VSI, pitch and roll are centred
@@ -153,6 +160,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._uh1b()
 		"uh1y":
 			d._uh1y()
+		"ch47":
+			d._ch47()
 		"mi8":
 			d._mi8()
 		"gazelle":
@@ -362,6 +371,92 @@ func _uh1y() -> void:
 	turbine_pitch_idle = 0.55
 	rotor_sound_at = Vector3(0, 3.9, 0)
 	engine_sound_at = Vector3(0, 2.7, 1.3)
+
+
+func _ch47() -> void:
+	id = "ch47"
+	display_name = "CH-47D CHINOOK"
+	fire_bottles = ["MAIN", "RESERVE"]
+	model_path = "res://models/ch47.glb"
+	damage_path = "res://data/damage/ch47.json"
+	rotor_cycles_per_second = 225.0 / 60.0          # clip = 1 turn of both rotors; 225 rpm
+	main_blades = ["BladeF_1", "BladeF_2", "BladeF_3", "BladeA_1", "BladeA_2", "BladeA_3"]
+	tail_blades = []
+	doors = {
+		"door_cabin_l": "CabinDoor_L_Open",     # port gun / escape window
+		"door_cabin_r": "CabinDoor_R_Open",     # starboard crew door (upper half up, lower half steps)
+		"door_rear": "Ramp_Open",               # loading ramp and the cargo door above it
+	}
+	cabin_doors = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
+	troop_doors = ["Ramp_Open"]
+	doors_open_at_start = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
+	gun_needs_door = true
+	flight = flight.duplicate(true)
+	flight.merge({
+		# CH-47D: a heavy lifter with lots of power (two T55s), tandem rotors so no torque to
+		# kick the nose round; long and heavy in pitch, slow to roll. Cruise ~130 kt, Vne ~170.
+		"mass": 15000.0, "max_thrust_ratio": 1.7, "spool_up_time": 15.0, "spool_down_time": 22.0,
+		"pitch_rate": 0.7, "roll_rate": 1.2, "yaw_rate": 0.8, "response": 2.4,
+		"rotor_diameter": 18.29, "thrust_lag": 0.35, "torque_kick": 0.0,
+		"inertia": Vector3(170000.0, 180000.0, 30000.0),
+		"top_speed_kt": 165.0, "max_assist_pitch": 20.0, "max_assist_bank": 30.0, "agile_pitch": 25.0, "agile_bank": 45.0,
+		"max_ang_accel": Vector3(1.1, 0.9, 1.7), "flapback": 0.008, "gust_response": 0.6,
+		# forward and aft rotor hubs (60 ft discs); no tail rotor
+		"main_rotor_center": Vector3(0.0, 4.58, -5.77), "main_rotor_radius": 9.14,
+		"main_rotor_center_2": Vector3(0.0, 5.56, 6.13), "tandem": true,
+		"tail_rotor_center": Vector3(0.0, 5.56, 6.13), "tail_rotor_radius": 0.0,
+		"gear_count": 4,
+		"contacts": [
+			[Vector3(-1.56, 0.0, -1.94), "gear"], [Vector3(1.56, 0.0, -1.94), "gear"],
+			[Vector3(-1.60, 0.01, 4.90), "gear"], [Vector3(1.60, 0.01, 4.90), "gear"],
+			[Vector3(0.0, 2.0, -7.5), "fuselage"], [Vector3(0.0, 1.16, -6.55), "fuselage"],
+			[Vector3(0.0, 0.75, -0.56), "fuselage"], [Vector3(0.0, 0.62, 3.94), "fuselage"],
+			[Vector3(-1.9, 1.28, 0.46), "fuselage"], [Vector3(1.9, 1.28, 0.46), "fuselage"],
+			[Vector3(-1.9, 1.40, -3.04), "fuselage"], [Vector3(1.9, 1.40, -3.04), "fuselage"],
+			[Vector3(-1.3, 2.4, -5.8), "fuselage"], [Vector3(1.3, 2.4, -5.8), "fuselage"],
+			[Vector3(0.0, 3.43, -5.47), "fuselage"], [Vector3(0.0, 3.35, 0.53), "fuselage"],
+			[Vector3(0.0, 4.40, -5.03), "fuselage"], [Vector3(0.0, 5.26, 6.60), "fuselage"],
+			[Vector3(-1.6, 3.37, 4.54), "fuselage"], [Vector3(1.6, 3.37, 4.54), "fuselage"],
+			[Vector3(0.0, 2.67, 7.96), "tail"], [Vector3(-1.2, 2.4, 6.9), "tail"], [Vector3(1.2, 2.4, 6.9), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.55, 2.67, -6.06)
+	chase_distance = 30.0
+	chase_height = 8.0
+	chase_focus = 3.0
+	cockpit_hide = ["CH47_Pilot_R"]
+	aim_point = Vector3(0, 2.0, -1.0)
+	cabin_floor = 0.95
+	# the squad sits on the red troop seats along both walls, aft half, facing in; out over the ramp
+	seats = [
+		Vector3(-1.00, 0.98, 0.38), Vector3(1.00, 0.98, 0.38),
+		Vector3(-1.00, 0.96, 0.90), Vector3(1.00, 0.96, 0.90),
+		Vector3(-1.00, 0.94, 1.41), Vector3(1.00, 0.94, 1.41),
+		Vector3(-1.00, 0.92, 1.93), Vector3(1.00, 0.92, 1.93),
+	]
+	seat_yaws = [-PI * 0.5, PI * 0.5, -PI * 0.5, PI * 0.5, -PI * 0.5, PI * 0.5, -PI * 0.5, PI * 0.5]
+	door_z = 2.0
+	door_half = 2.5
+	cabin_half_width = 1.20
+	ramp_hinge = Vector3(0.0, 0.88, 4.60)
+	ramp_exit = Vector3(0.0, 0.04, 6.76)
+	rope_anchors = [Vector3(-0.5, 1.1, 6.2), Vector3(0.5, 1.1, 6.2)]
+	hide_nodes = []
+	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
+	door_gun = "m134"          # miniguns at the crew door and the port window (GunnerMount_L/R)
+	rocket_muzzles = []
+	rockets_per_pod = 0
+	sounds = {
+		"rotor": "ch47_rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
+		"gun_loop": "minigun_loop", "gun_spinup": "minigun_spinup", "gun_spindown": "minigun_spindown",
+		"rocket": ["ffar_rocket_0", "ffar_rocket_1"], "door_open": "bh_door_open", "door_close": "bh_door_close",
+	}
+	# two three-blade rotors at 225 rpm: 2 x 11.25 blade passes a second
+	blade_hz_in_loop = 22.5
+	blade_hz_real = 22.5
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 4.8, 0)
+	engine_sound_at = Vector3(0, 3.4, 4.5)
 
 
 func _mi8() -> void:

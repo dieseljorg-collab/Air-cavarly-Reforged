@@ -648,7 +648,7 @@ WIN_R = 0.21
 CREW_DOOR = [(2.45, 1.02), (2.45, 2.95), (3.27, 2.95), (3.27, 1.02)]      # starboard, split at y 1.95
 CREW_DOOR_SPLIT = 1.95
 CREW_DOOR_WIN = (2.86, 2.48, 0.22)
-GUN_WINDOW = [(2.52, 2.16), (2.52, 2.82), (3.20, 2.82), (3.20, 2.16)]     # port escape window
+GUN_WINDOW = [(2.45, 2.05), (2.45, 2.90), (3.30, 2.90), (3.30, 2.05)]     # port escape window
 RAMP_HINGE = (12.15, 1.12)
 RAMP_POLY = [(12.15, 0.60), (12.15, 1.12), (14.20, 2.14), (15.80, 2.14), (15.80, 0.60)]
 CARGO_DOOR_POLY = [(14.20, 2.14), (15.80, 2.14), (15.80, 3.05), (14.90, 3.05)]
@@ -731,10 +731,10 @@ def build_glazing_and_doors(m):
     pr = rounded(GUN_WINDOW, 0.04)
     gw = _surface_piece("CH47_GunWindow", solid, _side_prism("TMP_gw", pr, -1, (0.6, 1.7)), m["skin"], shell=0.03, interior=m["interior"])
     L.boolean(hull, _side_prism("TMP_gw2", pr, -1, (0.6, 1.7)), 'DIFFERENCE')
-    pw = _circle((2.86, 2.49), 0.20)
+    pw = _circle((2.875, 2.50), 0.22)
     L.boolean(gw, _side_prism("TMP_gwc", pw, -1, (0.3, 1.9)), 'DIFFERENCE')
     g2 = _surface_piece("CH47_Glass_GunWindow", solid, _side_prism("TMP_gwc2", pw, -1, (0.6, 1.7)), m["glass"], sink=0.015)
-    L.set_origin(gw, D(2.86, 2.82, -hull_loft.half_width(2.86, 2.82)))
+    L.set_origin(gw, D(2.875, 2.90, -hull_loft.half_width(2.875, 2.90)))
     L.parent_keep(g2, gw)
     out.append(gw)
     # loading ramp and the cargo door above it
@@ -928,7 +928,7 @@ def build_cockpit(m):
 CABIN_FLOOR = 1.15
 CABIN_X = (2.30, 12.15)
 TROOP_X = [3.75 + 0.52 * i for i in range(14)]       # seat centres along each wall
-GUN_MOUNTS = {"R": (2.86, 2.20, 1.18), "L": (2.86, 2.30, -1.20)}
+GUN_MOUNTS = {"R": (2.86, 2.20, 1.18), "L": (2.875, 2.30, -1.26)}
 
 
 def build_cabin(m):

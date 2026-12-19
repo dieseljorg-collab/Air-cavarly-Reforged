@@ -126,6 +126,9 @@ var MAIN_ROTOR_CENTER := Vector3(0.0, 3.45, 0.0)
 var MAIN_ROTOR_RADIUS := 8.18
 var TAIL_ROTOR_CENTER := Vector3(0.4, 3.5, 10.0)
 var TAIL_ROTOR_RADIUS := 1.68
+## Tandem rotors (Chinook): a second main rotor disc (same radius) and no tail rotor to strike.
+var MAIN_ROTOR_CENTER_2 := Vector3.ZERO
+var TANDEM := false
 ## Where the airframe touches the ground, in the model frame: [point, kind]. Wheels (or skid
 ## ends) first: the first GEAR_COUNT entries are the landing gear.
 var GEAR_COUNT := 3
@@ -739,10 +742,13 @@ func _leave_tumbling(dt: float) -> void:
 func _rotor_strikes() -> void:
 	if rpm < 0.15:
 		return
+	var discs: Array[Vector3] = [MAIN_ROTOR_CENTER]
+	if TANDEM:
+		discs.append(MAIN_ROTOR_CENTER_2)
 	if not main_rotor_struck:
-		for k in 12:
+		for k in 12 * discs.size():
 			var a := TAU * k / 12.0
-			var tip := MAIN_ROTOR_CENTER + Vector3(cos(a), 0.0, sin(a)) * MAIN_ROTOR_RADIUS
+			var tip: Vector3 = discs[k / 12] + Vector3(cos(a), 0.0, sin(a)) * MAIN_ROTOR_RADIUS
 			var w := pos + basis * tip
 			var what := ""
 			if w.y < float(ground_height.call(w)):
@@ -750,7 +756,7 @@ func _rotor_strikes() -> void:
 			else:
 				# the blade, not just its tip: a wall or a tree can be under the middle of the disc
 				for f in [1.0, 0.75, 0.5]:
-					var bw: Vector3 = pos + basis * (MAIN_ROTOR_CENTER + Vector3(cos(a), 0.0, sin(a)) * MAIN_ROTOR_RADIUS * f)
+					var bw: Vector3 = pos + basis * (discs[k / 12] + Vector3(cos(a), 0.0, sin(a)) * MAIN_ROTOR_RADIUS * f)
 					what = _obstacle_at(bw)
 					if what != "":
 						break
@@ -764,7 +770,7 @@ func _rotor_strikes() -> void:
 				ang_vel += Vector3(0.0, 1.8 * rpm, 0.0) + basis.inverse() * (basis * tip).normalized().cross(Vector3.UP) * 1.2 * rpm
 				_start_tumbling("main_rotor")
 				break
-	if not tail_rotor_struck and not tail_off:
+	if not tail_rotor_struck and not tail_off and not TANDEM:
 		for k in 8:
 			var a := TAU * k / 8.0
 			var rim := TAIL_ROTOR_CENTER + Vector3(0.0, cos(a), sin(a)) * TAIL_ROTOR_RADIUS
@@ -793,6 +799,8 @@ func _solid_h(p: Vector3) -> float:
 func _reach() -> float:
 	var r := MAIN_ROTOR_CENTER.length() + MAIN_ROTOR_RADIUS
 	r = maxf(r, TAIL_ROTOR_CENTER.length() + TAIL_ROTOR_RADIUS)
+	if TANDEM:
+		r = maxf(r, MAIN_ROTOR_CENTER_2.length() + MAIN_ROTOR_RADIUS)
 	for c in CONTACTS:
 		r = maxf(r, (c[0] as Vector3).length())
 	return r
@@ -953,7 +961,7 @@ func stabilator_deg() -> float:
 const CONFIG_KEYS := ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
 		"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia",
 		"top_speed_kt", "max_assist_pitch", "max_assist_bank", "agile_pitch", "agile_bank", "max_ang_accel", "flapback",
-		"gust_response", "autorotation_lift", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "CONTACTS", "GEAR_COUNT"]
+		"gust_response", "autorotation_lift", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "MAIN_ROTOR_CENTER_2", "TANDEM", "CONTACTS", "GEAR_COUNT"]
 
 
 func configure(d: Dictionary) -> void:
@@ -967,6 +975,8 @@ func configure(d: Dictionary) -> void:
 	MAIN_ROTOR_RADIUS = d.get("main_rotor_radius", MAIN_ROTOR_RADIUS)
 	TAIL_ROTOR_CENTER = d.get("tail_rotor_center", TAIL_ROTOR_CENTER)
 	TAIL_ROTOR_RADIUS = d.get("tail_rotor_radius", TAIL_ROTOR_RADIUS)
+	MAIN_ROTOR_CENTER_2 = d.get("main_rotor_center_2", Vector3.ZERO)
+	TANDEM = d.get("tandem", false)
 	if d.has("contacts") and not (d["contacts"] as Array).is_empty():
 		CONTACTS = d["contacts"]
 		GEAR_COUNT = d.get("gear_count", 3)
