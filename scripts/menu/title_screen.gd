@@ -11,6 +11,7 @@ const LOGO_PATH := "res://assets/ui/logo.png"
 
 const MAIN_ITEMS := [
 	["campaign", "CAMPAIGN", true],
+	["marine", "MARINE", false],
 	["missions", "MISSIONS", false],
 	["training", "TRAINING", false],
 	["free", "FREE FLIGHT", false],
@@ -52,6 +53,7 @@ var coop: CoopMenu
 var picker: AircraftPicker
 var wing_picker: WingmanPicker
 var campaign_map: CampaignMap
+var marine_menu: MarineMenu
 
 
 func _ready() -> void:
@@ -96,6 +98,10 @@ func _ready() -> void:
 	campaign_map.closed.connect(func() -> void: screen = "main")
 	campaign_map.start_campaign.connect(_start_campaign)
 	add_child(campaign_map)
+	marine_menu = MarineMenu.new()
+	marine_menu.visible = false
+	marine_menu.pressed.connect(_on_marine_menu)
+	add_child(marine_menu)
 	if open_coop or NetSession.session().active:
 		open_coop = false
 		screen = "coop"
@@ -112,7 +118,7 @@ func _process(dt: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if screen == "tilt" or screen == "coop" or screen == "aircraft" or screen == "campaign" or screen == "wingmen":
+	if screen == "tilt" or screen == "coop" or screen == "aircraft" or screen == "campaign" or screen == "wingmen" or screen == "marine":
 		return    # the tilt setup / co-op / helicopter panel has the screen
 	var t := event as InputEventScreenTouch
 	if screen == "settings" and t and t.pressed:
@@ -138,6 +144,7 @@ func go_back() -> void:
 		"aircraft": picker.visible = false; screen = "main"
 		"wingmen": _wing_back()
 		"campaign": campaign_map.visible = false; screen = "main"
+		"marine": marine_menu.visible = false; screen = "main"
 		"settings", "credits": _close_settings(); screen = "main"
 		"main": screen = "title"
 		"title": get_tree().quit()
@@ -157,12 +164,37 @@ func _start_campaign(fresh: bool) -> void:
 		CampaignDirector.state = CampaignState.fresh(MapLayout.SITES)
 		CampaignDirector.state.save()
 	MissionDirector.selected = ""
+	MarineDirector.on = false
 	CampaignDirector.on = true
 	campaign_map.visible = false
 	_loading = true
 	await get_tree().process_frame
 	await get_tree().process_frame
 	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+## The MARINE screen's buttons.
+func _on_marine_menu(id: String) -> void:
+	if id.begins_with("pick:"):
+		MarineDirector.class_id = id.substr(5)
+	match id:
+		"transport":
+			MarineDirector.transport_id = MarineMenu.next_transport(MarineDirector.transport_id)
+		"insert":
+			MarineDirector.insert_mode = "land" if MarineDirector.insert_mode == "rope" else "rope"
+		"close":
+			marine_menu.visible = false
+			screen = "main"
+		"start":
+			MissionDirector.selected = ""
+			CampaignDirector.on = false
+			MarineDirector.on = true
+			marine_menu.visible = false
+			screen = "main"
+			_loading = true
+			await get_tree().process_frame
+			await get_tree().process_frame
+			get_tree().change_scene_to_file(GAME_SCENE)
 
 
 func _close_settings() -> void:
@@ -207,7 +239,7 @@ func _layout() -> void:
 			for i in MAIN_ITEMS.size():
 				var it: Array = MAIN_ITEMS[i]
 				var label: String = it[1]
-				if _loading and it[0] == ("campaign" if CampaignDirector.on else "free"):
+				if _loading and it[0] == ("marine" if MarineDirector.on else ("campaign" if CampaignDirector.on else "free")):
 					label = "LOADING..."
 				elif it[0] == "aircraft":
 					label = AircraftDef.display_name_of(GameSettings.aircraft())
@@ -284,7 +316,11 @@ func _on_pressed(id: String) -> void:
 	match id:
 		"start":
 			screen = "main"
+		"marine":
+			screen = "marine"
+			marine_menu.open()
 		"missions", "training":
+			MarineDirector.on = false
 			MissionMenu.training = id == "training"
 			get_tree().change_scene_to_file(MISSIONS_SCENE)
 		"campaign":
@@ -294,6 +330,7 @@ func _on_pressed(id: String) -> void:
 		"free":
 			MissionDirector.selected = ""
 			CampaignDirector.on = false
+			MarineDirector.on = false
 			_loading = true
 			await get_tree().process_frame    # show LOADING before the valley is built
 			await get_tree().process_frame
@@ -313,6 +350,7 @@ func _on_pressed(id: String) -> void:
 		"credits":
 			screen = "credits"
 		"coop":
+			MarineDirector.on = false
 			screen = "coop"
 			coop.open()
 		"aircraft":
@@ -373,7 +411,7 @@ func _paint() -> void:
 	if k < 1.0:
 		_gradient(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(shade, 0.0), Color(shade, 0.6 * (1.0 - k)), false)
 
-	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and screen != "campaign" and screen != "wingmen" and _logo:
+	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and screen != "campaign" and screen != "wingmen" and screen != "marine" and _logo:
 		draw_texture_rect(_logo, _logo_rect(), false)
 
 	match screen:

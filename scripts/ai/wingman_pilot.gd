@@ -35,6 +35,9 @@ var cyclic := Vector2.ZERO
 var pedals := 0.0
 ## Point the nose at this (world) instead of along the flight path; INF = off.
 var aim_at := Vector3.INF
+## The heading to settle on for the last few metres of a landing or a hover (a door towards the
+## objective, say); ZERO = keep the heading it came in on.
+var land_face := Vector3.ZERO
 
 var _acc := Vector3.ZERO         # smoothed acceleration, for the lean
 var _yaw_speed := 0.0
@@ -157,7 +160,7 @@ func land(dt: float, at: Vector3, ground: Callable, cruise_agl := 40.0) -> bool:
 		want_h = d * 0.8
 		var h := pos.y - gy
 		vy = -clampf(h * 0.4 + 0.6, 0.6, 4.0)
-	var face := d if dist > 12.0 else Vector3.ZERO
+	var face := d if dist > 12.0 else land_face
 	_move(dt, Vector3(want_h.x, vy, want_h.z), ground)
 	_turn(dt, face)
 	var floor_y := float(ground.call(pos))
@@ -170,6 +173,44 @@ func land(dt: float, at: Vector3, ground: Callable, cruise_agl := 40.0) -> bool:
 		pos.y = floor_y
 		vel.y = 0.0
 	return false
+
+
+## Fly to `at` and hold a steady hover `hover_agl` metres over the ground there (fast-roping),
+## nose to `land_face` once close. Comes in like a landing: a glide down, slowing to a walk, then
+## holds the spot against drift. Returns true while it hangs steady over the spot.
+func hover_at(dt: float, at: Vector3, ground: Callable, hover_agl := 12.0, cruise_agl := 40.0) -> bool:
+	spool(dt, true)
+	if crashed:
+		return false
+	if not ready_to_fly():
+		_sit(dt, ground)
+		return false
+	if on_ground:
+		_move(dt, Vector3(0.0, climb * 0.6, 0.0), ground)
+		if agl(ground) > 4.0:
+			on_ground = false
+		return false
+	var d := Vector3(at.x - pos.x, 0.0, at.z - pos.z)
+	var dist := d.length()
+	var gy := maxf(float(ground.call(at)), float(ground.call(pos)))
+	var want_h := Vector3.ZERO
+	var tgt := gy + hover_agl
+	if dist > 3.0:
+		var sp := minf(max_speed, sqrt(2.0 * accel * 0.7 * dist))
+		want_h = d / dist * sp
+		tgt = gy + clampf(hover_agl + dist / 6.0, hover_agl, cruise_agl)
+	else:
+		want_h = d * 0.9                     # small corrections: hold the spot
+	var vy := clampf((tgt - pos.y) * 0.6, -sink * 0.6, climb)
+	var face := d if dist > 15.0 else land_face
+	_move(dt, Vector3(want_h.x, vy, want_h.z), ground)
+	_turn(dt, face)
+	var floor_y := float(ground.call(pos))
+	if pos.y < floor_y + 2.0:
+		pos.y = floor_y + 2.0
+		vel.y = maxf(vel.y, 0.0)
+	var drift := Vector2(vel.x, vel.z).length()
+	return dist < 3.0 and drift < 1.5 and absf(vel.y) < 1.0 and absf(pos.y - tgt) < 2.0
 
 
 ## Sitting on the ground (engines as they are).

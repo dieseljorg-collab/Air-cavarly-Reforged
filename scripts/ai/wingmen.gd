@@ -55,6 +55,11 @@ var ground: Callable
 var order := "escort"
 ## Escorts go for enemies this close to the player (tests turn it off).
 var engage_radius := ENGAGE_NEAR_PLAYER
+## A strike called in on the radio (MarineDirector): gunships work over the ground round this
+## point until strike_left runs out. INF = none.
+var strike_point := Vector3.INF
+var strike_left := 0.0
+const STRIKE_RADIUS := 180.0
 var wingmen: Array = []               # Wingman
 var _spawned := 0
 var _pending: Array = []              # [seconds left, fleet index] replacements on the way
@@ -136,6 +141,25 @@ func set_order(o: String) -> void:
 			_set_state(w, "decide")
 
 
+## Call the gunships onto `at` for `seconds` (a radio call from the ground). Returns the
+## callsigns that answer ("" when no gunship is up or able).
+func strike(at: Vector3, seconds := 90.0) -> String:
+	var who := PackedStringArray()
+	for w: Wingman in wingmen:
+		if w.down or w.role != "gunship" or _needs_base(w):
+			continue
+		who.append(w.callsign)
+	if who.is_empty():
+		return ""
+	strike_point = at
+	strike_left = seconds
+	for w: Wingman in wingmen:
+		if not w.down and w.role == "gunship" and w.state in ["form", "decide", "attack_site", "run", "land_near", "strike"]:
+			w.target = null
+			_set_state(w, "decide")
+	return ", ".join(who)
+
+
 func _update_label() -> void:
 	if controls:
 		controls.labels["wingmen"] = "WINGMEN: %s" % ORDER_TEXT[order]
@@ -175,8 +199,13 @@ static func fleet() -> Array:
 	return out
 
 
+## Set before setup() to fly these instead of the settings' fleet ([id, role, callsign] each);
+## MARINE mode's escort gunship.
+var fleet_override: Array = []
+
+
 func _spawn(i: int, announce: bool) -> Wingman:
-	var f: Array = fleet()[i]
+	var f: Array = fleet_override[i] if i < fleet_override.size() else fleet()[i]
 	var def := AircraftDef.by_id(f[0])
 	if not def.available():
 		def = AircraftDef.by_id(AircraftDef.DEFAULT)
@@ -246,6 +275,10 @@ func _physics_process(dt: float) -> void:
 
 ## One step of every wingman (tests call this directly).
 func step(dt: float) -> void:
+	if strike_point != Vector3.INF:
+		strike_left -= dt
+		if strike_left <= 0.0:
+			strike_point = Vector3.INF
 	for w: Wingman in wingmen.duplicate():
 		if not is_instance_valid(w.heli):
 			wingmen.erase(w)
@@ -315,14 +348,16 @@ func _think(w: Wingman, dt: float) -> void:
 	match w.state:
 		"parked":
 			p.park(dt, ground, heli.fm.engine_on and order != "rtb" or (order == "attack" and _player_flying()))
-			if p.ready_to_fly() and (_player_flying() or (order == "attack" and _attack_work(w))):
+			if strike_point != Vector3.INF and w.role == "gunship":
+				p.spool(dt, true)
+			if p.ready_to_fly() and (_player_flying() or (order == "attack" and _attack_work(w)) or (strike_point != Vector3.INF and w.role == "gunship")):
 				_say(w, "airborne", "%s: AIRBORNE" % w.callsign, 2.0, 60.0)
 				_set_state(w, "decide")
 		"decide":
 			_decide(w)
 		"form":
 			_fly_formation(w, dt)
-			if order == "attack" and w.state_t > 2.0:
+			if (order == "attack" or (strike_point != Vector3.INF and w.role == "gunship")) and w.state_t > 2.0:
 				_set_state(w, "decide")
 			elif not _player_flying() and heli.fm.on_ground and not heli.fm.crashed:
 				w.land_at = _landing_spot(w)
@@ -343,6 +378,8 @@ func _think(w: Wingman, dt: float) -> void:
 			_attack_run(w, dt)
 		"attack_site":
 			_attack_site(w, dt)
+		"strike":
+			_strike(w, dt)
 		"lz_in":
 			if p.land(dt, w.lz, ground):
 				_apply(w)
@@ -401,6 +438,9 @@ func _decide(w: Wingman) -> void:
 		return
 	if _needs_base(w):
 		_set_state(w, "to_base" if not _at_home(w) else "rearm")
+		return
+	if strike_point != Vector3.INF and w.role == "gunship" and p.ready_to_fly():
+		_set_state(w, "strike")
 		return
 	if order == "attack":
 		if w.role == "lift" and w.squad:
@@ -625,9 +665,43 @@ func _attack_site(w: Wingman, dt: float) -> void:
 	p.steer(dt, want, ground)
 
 
+## On a radio strike: go for what is round the strike point, circling it meanwhile.
+func _strike(w: Wingman, dt: float) -> void:
+	var p := w.pilot
+	if strike_point == Vector3.INF:
+		_say(w, "strike_done", "%s: OFF TARGET, BACK ON ESCORT" % w.callsign, 3.0, 30.0)
+		_set_state(w, "decide")
+		return
+	if _needs_base(w):
+		_say(w, "winchester", "%s: WINCHESTER, RTB TO REARM" % w.callsign, 3.0, 60.0)
+		_set_state(w, "to_base")
+		return
+	var c := strike_point
+	w.scan_t -= dt
+	if w.scan_t <= 0.0:
+		w.scan_t = 0.8
+		var t = _find_target(w, c, STRIKE_RADIUS)
+		if t != null:
+			_start_run(w, t)
+			return
+	var off := Vector3(p.pos.x - c.x, 0, p.pos.z - c.z)
+	if off.length() < 1.0:
+		off = Vector3(1, 0, 0)
+	var r := off.normalized()
+	var tangent := Vector3(-r.z, 0, r.x)
+	var want := tangent * minf(p.max_speed, 45.0) + r * (600.0 - off.length()) * 0.3
+	if off.length() > 1500.0:
+		want = -r * p.max_speed
+	var tgt_y := float(ground.call(p.pos)) + 70.0
+	want.y = (tgt_y - p.pos.y) * 0.4
+	p.steer(dt, want, ground)
+
+
 func _attack_run(w: Wingman, dt: float) -> void:
 	var p := w.pilot
 	var leash := heli.global_position if order != "attack" else (battle.site_position(w.site) if w.site >= 0 else heli.global_position)
+	if strike_point != Vector3.INF:
+		leash = strike_point
 	if not _target_alive(w.target) or _target_point(w.target).distance_to(leash) > ENGAGE_LEASH:
 		w.target = null
 		# look for the next one close by before going back
@@ -636,7 +710,10 @@ func _attack_run(w: Wingman, dt: float) -> void:
 			w.target = t
 		else:
 			_cannon(w, dt, false)
-			_set_state(w, "attack_site" if order == "attack" and w.site >= 0 else "decide")
+			if strike_point != Vector3.INF:
+				_set_state(w, "strike")
+			else:
+				_set_state(w, "attack_site" if order == "attack" and w.site >= 0 else "decide")
 			return
 	if _needs_base(w):
 		_cannon(w, dt, false)
