@@ -58,6 +58,11 @@ var sites: Array = []
 var sleeping: Array[int] = []
 ## Walls and buildings of the world (villages, the base) that block sight and movement.
 var world_obstacles: Array[AABB] = []
+## What heavy weapons knock down (Settlements.destructibles; set before setup()). The cover this
+## battlefield builds itself is registered there too. Null: nothing falls (tests).
+var destructibles: Destructibles
+## A wall bay or building came down at `at` (sound). `big`: a whole building.
+signal collapsed(at: Vector3, big: bool)
 ## How many of the squad ride in the cabin at the start (missions change it).
 var squad_size := SQUAD_SIZE
 ## Whether the default enemy position (`enemy_position`) is manned.
@@ -153,6 +158,7 @@ var _site_of := {}                   # enemy brain id -> site index
 var _active_t := 0.0
 var _blasts: Array = []              # [node, t]
 var _cover_batch: MeshBatch
+var _breakables: Array = []          # [kind, v0, v1, box, colour, floor] of our cover, for Destructibles
 var _label: Label
 var motor_pool: MotorPool             # ground vehicles: friendly gun trucks, enemy technicals
 ## Where replacements for the squad come from at the base (outside the operations building).
@@ -231,11 +237,19 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 	_cover = CombatMath.cover_spots(obstacles)
 	all_obstacles = obstacles.duplicate()
 	_build_flags()
+	var place := destructibles.begin_place() if destructibles else -1
+	if destructibles:
+		for r: Array in _breakables:
+			destructibles.register(r[0], place, r[1], r[2], r[3], r[4], r[5])
+		destructibles.obstacles_changed.connect(_on_obstacles_changed)
+		destructibles.fell.connect(_on_structure_fell)
 	if _cover_batch:
 		var cover_mesh := MeshInstance3D.new()
 		cover_mesh.name = "Cover"
 		cover_mesh.mesh = _cover_batch.commit(MeshBatch.vertex_color_material())
 		add_child(cover_mesh)
+		if destructibles:
+			destructibles.finish_place(place, cover_mesh, _cover_batch)
 	if not mirror:
 		_spawn_squad(local_squad())
 		if default_enemies:
@@ -346,8 +360,14 @@ func _obstacle(foot: Vector3, size: Vector3, mat: Material) -> void:
 	# all the cover is one mesh (one draw call)
 	if _cover_batch == null:
 		_cover_batch = MeshBatch.new()
-	_cover_batch.box(Vector3(foot.x, g, foot.z), s, (mat as StandardMaterial3D).albedo_color)
-	obstacles.append(AABB(Vector3(foot.x - size.x * 0.5, g, foot.z - size.z * 0.5), s))
+	var col := (mat as StandardMaterial3D).albedo_color
+	var v0 := _cover_batch.verts.size()
+	_cover_batch.box(Vector3(foot.x, g, foot.z), s, col)
+	var box := AABB(Vector3(foot.x - size.x * 0.5, g, foot.z - size.z * 0.5), s)
+	obstacles.append(box)
+	# huts fall in, sandbags and stone walls breach, crates smash (Destructibles)
+	var kind := "house" if size.y >= 2.5 else ("crate" if maxf(size.x, size.z) < 3.0 else ("sandbag" if col.r > 0.5 else "wall"))
+	_breakables.append([kind, v0, _cover_batch.verts.size(), box, col, ground_y(foot)])
 
 
 func _mat(c: Color) -> StandardMaterial3D:
@@ -748,6 +768,10 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "
 		range_targets.blast(at, radius)
 	if not air_targets.is_empty():
 		EnemyAirWing.blast_aircraft(at, radius, damage, air_targets)
+	if destructibles:
+		# walls and buildings first: a wall this blast knocks down shelters nobody from it.
+		# An RPG's shaped charge punches holes more than it knocks walls down.
+		destructibles.blast(at, radius, damage, RPG_ON_WALLS if who.ends_with("rpg") else 1.0)
 	for s in soldiers:
 		if s.is_dead() or not s.on_ground():
 			continue
@@ -756,6 +780,8 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "
 			s.suppression = minf(1.0, s.suppression + 0.6 * (1.0 - d / (radius * 1.8)))
 		if d < radius:
 			var k := 1.0 - d / radius
+			if d > 1.0 and _sheltered(at, s):
+				k *= SHELTER       # a wall or building between him and the burst takes most of it
 			var up := s.alive()
 			s.on_shot_at(from, k > 0.15, damage * k * k, true)
 			if up and not s.alive():
@@ -771,6 +797,8 @@ func small_blast(at: Vector3, radius: float, damage: float, from: Vector3) -> vo
 	if not mirror:
 		if motor_pool:
 			motor_pool.blast(at, radius, damage * 0.5)
+		if destructibles:
+			destructibles.blast(at, radius * 1.4, damage * 0.6)
 		for s in soldiers:
 			if s.is_dead() or not s.on_ground():
 				continue
@@ -867,6 +895,73 @@ func _update_active() -> void:
 ## `shooter`: where the round was fired from (another player's aircraft in co-op); INF = ours.
 ## On a co-op client (`mirror`) rounds stop on soldiers and walls but hurt nobody: the host's copy
 ## of each round does that.
+## Structures knocked down (Destructibles): their old boxes leave sight, fire and movement,
+## what is left (wall stubs, a rubble mound) takes their place.
+const RPG_ON_WALLS := 0.6            # an RPG's share of a rocket's effect on walls
+const SHELTER := 0.35                # share of a blast that reaches a man behind a wall
+const CRUSH := [90.0, 160.0]         # a building falling in on a man
+const DEBRIS := 45.0                 # a wall bay falling on someone right beside it (less further off)
+const DEBRIS_REACH := 3.5
+
+func _on_obstacles_changed(removed: Array, added: Array) -> void:
+	for b: AABB in removed:
+		all_obstacles.erase(b)
+		obstacles.erase(b)
+	var low: Array[AABB] = []
+	for b: AABB in added:
+		all_obstacles.append(b)
+		obstacles.append(b)          # dropped again by _update_active if far from the action
+		if b.size.y < 1.6:
+			low.append(b)
+	_box_grid_n = -1                 # rebuild the hit grid
+	# a rubble mound is cover to fight from
+	for p in CombatMath.cover_spots(low):
+		if CombatMath.push_out(p, obstacles, 0.45) == p:
+			_cover.append(p)
+
+
+## A bay of wall or a whole building came down: whoever was in it or right beside it is hurt
+## (a building falling in on a man mostly kills him), and everyone close keeps his head down.
+func _on_structure_fell(f: AABB, _kind: String, big: bool) -> void:
+	var c := f.get_center()
+	collapsed.emit(Vector3(c.x, f.position.y, c.z), big)
+	if mirror:
+		return
+	var reach := DEBRIS_REACH * (1.5 if big else 1.0)
+	for s in soldiers:
+		if s.is_dead() or not s.on_ground():
+			continue
+		var p := Vector2(s.pos.x, s.pos.z)
+		var r := Rect2(f.position.x, f.position.z, f.size.x, f.size.z)
+		var d := Vector2(maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0), maxf(maxf(r.position.y - p.y, p.y - r.end.y), 0.0)).length()
+		if d > reach + 4.0 or s.pos.y > f.end.y + 1.0 or s.pos.y < f.position.y - 3.0:
+			continue
+		s.suppression = minf(1.0, s.suppression + 0.5)
+		var dmg := 0.0
+		if big and d < 0.5:
+			dmg = _rng.randf_range(CRUSH[0], CRUSH[1])
+		elif d < reach:
+			dmg = DEBRIS * (1.0 - d / reach) * (1.6 if big else 1.0)
+		if dmg > 0.0:
+			var up := s.alive()
+			s.on_shot_at(Vector3(c.x, s.pos.y, c.z), true, dmg, true)
+			if up and not s.alive():
+				_count("%s down by collapse" % _tk(s.team))
+
+
+## Is there a wall or building between a burst at `at` and the man `s` (his chest)?
+func _sheltered(at: Vector3, s: SoldierBrain) -> bool:
+	var b := s.pos + Vector3(0, (CombatMath.EYE_CROUCHED if s.crouched else CombatMath.EYE_STANDING) * 0.7, 0)
+	var a := at + Vector3(0, 0.3, 0)
+	a += (b - a).normalized() * 0.4      # off the face it burst on, so only a wall in between counts
+	if destructibles:
+		return destructibles.segment_hit(a, b) != Vector3.INF     # every structure, near the action or not
+	for box in all_obstacles:
+		if CombatMath.segment_hits_box(a, b, box):
+			return true
+	return false
+
+
 ## The gunner sight's laser from a to b: [the first point it touches on a wall, building or
 ## vehicle (Vector3.INF if none), 1 for a wall or building / 2 for a vehicle, the vehicle or null].
 ## Checks every building on the map (not just the ones near the action); hurts nobody.
@@ -932,10 +1027,12 @@ func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 	var c1 := _hit_cell(hi.x + MAN_REACH, hi.y + MAN_REACH)
 	var brute := (c1.x - c0.x + 1) * (c1.y - c0.y + 1) > HIT_MAX_CELLS    # a very long step
 	var stop := false
+	var wall := AABB()
 	if brute:
 		for box in obstacles:
 			if CombatMath.segment_hits_box(a, b, box):
 				stop = true
+				wall = box
 				break
 	else:
 		var b0 := _hit_cell(lo.x, lo.y)
@@ -948,11 +1045,14 @@ func bullet_step(a: Vector3, b: Vector3, shooter := Vector3.INF) -> bool:
 				for box: AABB in boxes:
 					if CombatMath.segment_hits_box(a, b, box):
 						stop = true
+						wall = box
 						break
 				if stop:
 					break
 			if stop:
 				break
+	if stop and destructibles and not mirror and Bullets.step_round != "":
+		destructibles.round_hit(wall, a, b, Bullets.step_round)   # .50 cal and up chew mud brick
 	var seg := b - a
 	var len2 := seg.length_squared()
 	if len2 < 1e-6:

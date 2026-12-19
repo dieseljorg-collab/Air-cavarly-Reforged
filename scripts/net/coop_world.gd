@@ -41,6 +41,7 @@ var _fire_tracer := PackedByteArray()
 var _rockets_out := false
 var _events: Array = []              # host: unreliable events for the clients
 var _events_rel: Array = []          # host: reliable ones
+var _buildings := {}                 # host: structure ids hit since the last events went out
 var _sent_sig := {}                  # host: soldier id -> what we last sent
 var _blast_origin := 0               # host: whose rocket made the blast being applied
 var _hud_t := 0.0
@@ -94,6 +95,10 @@ func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad:
 			_events_rel.append([NetProto.E_BLAST, at, _blast_origin]))
 		battle.announced.connect(func(text: String) -> void:
 			_events_rel.append([NetProto.E_SAID, text]))
+		if battle.destructibles:
+			# walls and buildings hit: their hit points go out with the next events
+			battle.destructibles.state_changed.connect(func(sid: int) -> void:
+				_buildings[sid] = true)
 		# each pilot hears about their own squad only
 		battle.squad_said.connect(func(peer: int, text: String, seconds: float) -> void:
 			NetSession.session().send(peer, [NetProto.SAY, text, seconds]))
@@ -369,6 +374,10 @@ func _soldier_record(s: SoldierBrain) -> Dictionary:
 
 
 func _flush_events() -> void:
+	if not _buildings.is_empty():
+		for sid: int in _buildings:
+			_events_rel.append([NetProto.E_BUILDING, sid, battle.destructibles.structure(sid).hp])
+		_buildings.clear()
 	if not _events.is_empty():
 		NetSession.session().send(0, [NetProto.EVENTS, _events], false)
 		_events = []
@@ -478,6 +487,9 @@ func _apply_events(list: Array) -> void:
 					battle.blast_at(e[1], 0.0, 0.0, e[1])
 			NetProto.E_SAID:
 				battle.mirror_said(str(e[1]))
+			NetProto.E_BUILDING:
+				if battle.destructibles and e.size() > 2 and e[2] is PackedFloat32Array:
+					battle.destructibles.apply_hp(int(e[1]), e[2])
 
 
 ## Client: the host's enemy tracer rounds fly here too, only to be seen (the host does the damage).

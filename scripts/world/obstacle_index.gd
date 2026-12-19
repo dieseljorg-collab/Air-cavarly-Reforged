@@ -40,6 +40,20 @@ func remove_group(group: Variant) -> void:
 	_groups.erase(group)
 
 
+## Take one box out again (a wall knocked down: Destructibles).
+func remove_box(box: AABB) -> void:
+	for cz in range(int(floor(box.position.z / CELL)), int(floor(box.end.z / CELL)) + 1):
+		for cx in range(int(floor(box.position.x / CELL)), int(floor(box.end.x / CELL)) + 1):
+			var key := Vector2i(cx, cz)
+			if not _cells.has(key):
+				continue
+			var cell: Array = _cells[key]
+			for i in cell.size():
+				if cell[i][0] == box:
+					cell.remove_at(i)
+					break
+
+
 ## [[AABB, kind], ...] for every box within `radius` of `center` (horizontally, by cell, then by box).
 func near(center: Vector3, radius: float) -> Array:
 	var out := []

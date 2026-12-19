@@ -43,6 +43,13 @@ func _ready() -> void:
 	add_child(veg)
 	for box in settlements.obstacles:
 		obstacle_index.add(box, "solid")
+	# walls and buildings knocked down: the aircraft no longer hits them, but their rubble
+	settlements.destructibles.obstacles_changed.connect(func(removed: Array, added: Array) -> void:
+		for b: AABB in removed:
+			obstacle_index.remove_box(b)
+		for b: AABB in added:
+			obstacle_index.add(b, "solid"))
+	HeliRockets.hit_world = settlements.destructibles.segment_hit   # rockets burst on walls
 	veg.index = obstacle_index
 	veg.setup(terrain, MapLayout.clearings(), settlements.fields)
 	streamer = MapStreamer.new()
@@ -131,6 +138,7 @@ func _ready() -> void:
 	battle.name = "Battlefield"
 	battle.sites = MapLayout.SITES.duplicate(true)
 	battle.world_obstacles = settlements.obstacles
+	battle.destructibles = settlements.destructibles
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
 	# the dynamic campaign (single player, not in a mission): who holds which position, from the save
 	var campaign := CampaignDirector.on and not coop and not MissionDirector.active()
