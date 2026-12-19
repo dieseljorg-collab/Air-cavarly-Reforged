@@ -34,6 +34,9 @@ var max_stick := 0.85
 ## How it chases the commanded velocity (1/s): higher flies tighter, lower is gentler.
 var vel_gain := 0.7
 var aim_pitch := 0.0                 # degrees, nose up +, in "aim"
+## "aim": the height (world y) to hold instead of the one it started the pass at (a gun run on a
+## helicopter follows its height); INF = hold the entry height.
+var aim_hold_y := INF
 
 var _vel_i := Vector2.ZERO
 var _vs_i := 0.0
@@ -170,6 +173,8 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	elif mode == "aim":
 		if _aim_alt == INF:
 			_aim_alt = fm.pos.y
+		if aim_hold_y != INF:
+			_aim_alt = aim_hold_y
 		var floor_y := gh + height
 		for i in range(1, 5):
 			floor_y = maxf(floor_y, float(fm.ground_height.call(fm.pos + Vector3(fm.vel.x, 0.0, fm.vel.z) * (i * 1.0))) + height)

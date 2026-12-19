@@ -47,6 +47,10 @@ var target: Variant = null          # Helicopter or SoldierBrain
 var bullets: Bullets
 var name := ""
 var kills := 0
+## Patrol pattern (a gunship ranges wider and faster than a Mi-8).
+var patrol_radius := PATROL_RADIUS
+var patrol_speed := PATROL_SPEED
+var patrol_height := PATROL_HEIGHT
 
 var _t := 0.0                        # seconds in this state
 var _quiet := 0.0
@@ -105,6 +109,7 @@ func think(wing: EnemyAirWing, dt: float) -> void:
 		if state != "dead":
 			set_state("dead")
 			_guns_off()
+		heli.ai_cannon_trigger = false
 		return
 	if fm.tail_off and not fm.on_ground:
 		# the tail boom is gone (a missile, a burst of cannon): no crew flies that. It spins
@@ -112,10 +117,12 @@ func think(wing: EnemyAirWing, dt: float) -> void:
 		if state != "going_down":
 			set_state("going_down")
 			_guns_off()
+		heli.ai_cannon_trigger = false
 		pilot.idle()
 		fm.ang_vel.y = move_toward(fm.ang_vel.y, 2.4, 1.6 * dt)
 		return
 	_gun_cd = maxf(_gun_cd - dt, 0.0)
+	heli.ai_cannon_trigger = false       # the fixed gun fires only while a gun run holds it
 	match state:
 		"parked":
 			pilot.idle()
@@ -143,7 +150,7 @@ func think(wing: EnemyAirWing, dt: float) -> void:
 			if not wing.still_valid(self, target):
 				_after_attack(wing)
 			else:
-				_gun_orbit(wing, dt)
+				_guns_attack(wing, dt)
 				if _t > 25.0 and _rockets_for(target):
 					_engage(wing)          # switch to a rocket pass now and then
 		"run_in":
@@ -215,7 +222,7 @@ func _should_go_home() -> bool:
 		return true
 	if heli.fm.power_available < 0.75 or heli.fm.tail_rotor_lost:
 		return true
-	var ammo := 0
+	var ammo := heli.cannon.ammo if heli.cannon and heli.cannon.fitted() else 0
 	for side in heli.guns.guns:
 		ammo += (heli.guns.guns[side] as DoorGunner).ammo
 	return ammo == 0 and heli.rockets.left == 0
@@ -234,13 +241,15 @@ func _repair() -> void:
 	heli.restore_blades()
 	heli.rockets.rearm()
 	heli.guns.rearm()
+	if heli.cannon:
+		heli.cannon.rearm()
 
 
 func _patrol_leg(wing: EnemyAirWing) -> void:
 	var c := wing.capital_point(capital)
 	var a := _rng.randf() * TAU
-	var p := c + Vector3(cos(a), 0.0, sin(a)) * PATROL_RADIUS * _rng.randf_range(0.6, 1.0)
-	pilot.fly_to(p, PATROL_SPEED, PATROL_HEIGHT)
+	var p := c + Vector3(cos(a), 0.0, sin(a)) * patrol_radius * _rng.randf_range(0.6, 1.0)
+	pilot.fly_to(p, patrol_speed, patrol_height)
 
 
 func _rockets_for(t: Variant) -> bool:
@@ -267,6 +276,11 @@ func _after_attack(wing: EnemyAirWing) -> void:
 	else:
 		_patrol_leg(wing)
 		set_state("patrol")
+
+
+## The "guns" state, one step: a Mi-8 circles with its door gun (EnemyGunship makes cannon runs).
+func _guns_attack(wing: EnemyAirWing, dt: float) -> void:
+	_gun_orbit(wing, dt)
 
 
 ## Circle the target at gun range, the door gun towards it doing the work.
@@ -431,9 +445,11 @@ func leash_center(wing: EnemyAirWing) -> Vector3:
 	return wing.capital_point(capital)
 
 
-## The kind of aircraft, for messages ("MI-8", "HUEY").
+## The kind of aircraft, for messages ("MI-8", "MI-2", "HUEY").
 func short_name() -> String:
-	return "HUEY" if heli.def.id.begins_with("uh1") else "MI-8"
+	if heli.def.id.begins_with("uh1"):
+		return "HUEY"
+	return "MI-2" if heli.def.id == "mi2" else "MI-8"
 
 
 func _facing(p: Vector3) -> float:

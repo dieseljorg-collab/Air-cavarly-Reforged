@@ -40,6 +40,10 @@ jobs:
           fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/debug.keystore"
 
+      - name: Decrypt licensed models
+        # models whose licence forbids publishing the files sit encrypted in assets/licensed/
+        run: tools/licensed_models.sh decrypt "$RUNNER_TEMP/debug.keystore"
+
       - name: Cache Godot and Android templates
         id: godot-cache
         uses: actions/cache@v4

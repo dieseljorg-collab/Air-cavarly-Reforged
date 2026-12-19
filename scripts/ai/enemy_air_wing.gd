@@ -15,6 +15,9 @@ extends Node3D
 ## after the coalition raises its flag over a position, the nearest one flies eight fighters to
 ## a landing zone by it; they run for the flag and pull it down if nobody of ours holds it
 ## (Battlefield.can_retake, which world.gd turns on in free flight; the campaign has it anyway).
+##
+## And a Mi-2URN gunship on a pad of its own (EnemyGunship): it scrambles with the Mi-8s, hunts
+## further out, makes cannon runs on coalition helicopters and rocket and cannon passes on troops.
 
 const SCRAMBLE := 3600.0             # coalition this close to a capital sounds the alarm
 const SHOW := 6500.0                 # parked aircraft further than this from the player are hidden
@@ -23,6 +26,8 @@ const WRECK_CLEAR := 2500.0          # an old wreck is removed once the player i
 const LIFT_DELAY := 180.0            # seconds after a capture before fighters are flown in
 const LIFT_AGAIN := 300.0            # and at least this long between lifts to the same position
 const LIFT_LZ_NEAR := 450.0          # a cleared LZ this close to a position is where they land
+const LIFT_PAD := -1                 # pad index of the troop carrier
+const GUNSHIP_PAD := -2              # and of the Mi-2 gunship
 
 var battle: Battlefield
 var player: Helicopter
@@ -41,6 +46,8 @@ var _seed := 70
 var _pads_built := false
 ## Troop lifts to retake captured positions (off in missions: set before setup).
 var troop_lifts := true
+## Mi-2 gunships at the capitals (only when its model is in the project; set before setup).
+var gunships := true
 var _clock := 0.0
 var _captured_at := {}               # site index -> _clock when its flag went up
 var _last_lift := {}                 # site index -> _clock when a lift was last sent there
@@ -61,6 +68,8 @@ func setup(b: Battlefield, h: Helicopter, c: TouchControls, ground: Callable) ->
 			_spawn(cap, i)
 		if troop_lifts and cap.has("lift_pad") and AircraftDef.by_id("uh1b").available():
 			_spawn(cap, -1)
+		if _gunships_on() and cap.has("gunship_pad"):
+			_spawn(cap, GUNSHIP_PAD)
 
 
 func _default_friendlies() -> Array:
@@ -92,23 +101,45 @@ func capital_point(cap: Dictionary) -> Vector3:
 	return Vector3(c.x, CombatMath.ground_y(c.x, c.y), c.y)
 
 
-## Pad `i` at a capital's heliport; -1 is the troop carrier's.
+func _gunships_on() -> bool:
+	return gunships and AircraftDef.by_id("mi2").available()
+
+
+## Pad `i` at a capital's heliport; LIFT_PAD is the troop carrier's, GUNSHIP_PAD the Mi-2's.
 func _pad_point(cap: Dictionary, i: int) -> Vector3:
-	var p: Vector2 = cap["lift_pad"] if i < 0 else (cap["pads"] as Array)[i]
+	var p: Vector2
+	if i == GUNSHIP_PAD:
+		p = cap["gunship_pad"]
+	elif i < 0:
+		p = cap["lift_pad"]
+	else:
+		p = (cap["pads"] as Array)[i]
 	return Vector3(p.x, float(ground_height.call(Vector3(p.x, 0, p.y))), p.y)
 
 
 func _spawn(cap: Dictionary, pad: int) -> EnemyHeli:
-	var lift := pad < 0
-	var crew: EnemyHeli = EnemyTroopLift.new(_seed) if lift else EnemyHeli.new(_seed)
+	var lift := pad == LIFT_PAD
+	var gunship := pad == GUNSHIP_PAD
+	var crew: EnemyHeli
+	if lift:
+		crew = EnemyTroopLift.new(_seed)
+	elif gunship:
+		crew = EnemyGunship.new(_seed)
+	else:
+		crew = EnemyHeli.new(_seed)
 	_seed += 1
 	crew.capital = cap
 	crew.home = _pad_point(cap, pad)
 	crew.home_yaw = deg_to_rad(-float(cap["heading"]))
-	crew.name = "%s %s" % [cap["name"], "lift" if lift else str(pad + 1)]
+	crew.name = "%s %s" % [cap["name"], "lift" if lift else "gunship" if gunship else str(pad + 1)]
 	var h := Helicopter.new()
-	h.name = ("EnemyHuey_%s" % cap["name"]) if lift else "EnemyMi8_%s_%d" % [cap["name"], pad + 1]
-	h.def = AircraftDef.by_id("uh1b" if lift else "mi8")
+	if lift:
+		h.name = "EnemyHuey_%s" % cap["name"]
+	elif gunship:
+		h.name = "EnemyMi2_%s" % cap["name"]
+	else:
+		h.name = "EnemyMi8_%s_%d" % [cap["name"], pad + 1]
+	h.def = AircraftDef.by_id("uh1b" if lift else "mi2" if gunship else "mi8")
 	h.spawn = crew.home
 	crew.heli = h
 	add_child(h)
@@ -212,13 +243,16 @@ func _physics_process(dt: float) -> void:
 		_alarm[cap["name"]] = on
 		if on and not was:
 			var n := 0
+			var kinds := PackedStringArray()
 			for c in crews:
-				if c.capital == cap and c.alive():
+				if c.capital == cap and c.alive() and not c is EnemyTroopLift:
 					c.scramble(n * 18.0 + randf_range(0.0, 4.0))
 					n += 1
+					if not kinds.has(c.short_name()):
+						kinds.append(c.short_name())
 			if n > 0 and not _warned.get(cap["name"], false):
 				_warned[cap["name"]] = true
-				_say("ENEMY MI-8 STARTING UP AT %s HELIPORT" % String(cap["name"]).to_upper())
+				_say("ENEMY %s STARTING UP AT %s HELIPORT" % [" AND ".join(kinds), String(cap["name"]).to_upper()])
 	var i := 0
 	while i < crews.size():
 		var c := crews[i]
@@ -274,11 +308,11 @@ func _pad_free(cap: Dictionary, pad: int) -> bool:
 func _shot_down(c: EnemyHeli) -> void:
 	battle.air_targets.erase(c.heli)
 	var kind := c.short_name()
-	battle._count("E %s shot down" % ("Mi-8" if kind == "MI-8" else "Huey"))
+	battle._count("E %s shot down" % {"MI-8": "Mi-8", "MI-2": "Mi-2"}.get(kind, "Huey"))
 	wrecks.append([c.heli, Time.get_ticks_msec() / 1000.0])
 	_say(("ENEMY %s DOWN" % kind) if c.heli.global_position.distance_to(player.global_position) < 3000.0 else "ENEMY %s DOWN NEAR %s" % [kind, String(c.capital["name"]).to_upper()])
 	var pads: Array = c.capital["pads"]
-	var pad := -1 if c is EnemyTroopLift else 0
+	var pad := LIFT_PAD if c is EnemyTroopLift else GUNSHIP_PAD if c is EnemyGunship else 0
 	for k in pads.size():
 		if pad >= 0 and c.home.distance_to(_pad_point(c.capital, k)) < 5.0:
 			pad = k
@@ -505,7 +539,9 @@ func _build_heliport(cap: Dictionary) -> void:
 	cloth.albedo_color = Color(0.95, 0.45, 0.1)
 	var pad_ids: Array = range((cap["pads"] as Array).size())
 	if troop_lifts and cap.has("lift_pad"):
-		pad_ids.append(-1)
+		pad_ids.append(LIFT_PAD)
+	if _gunships_on() and cap.has("gunship_pad"):
+		pad_ids.append(GUNSHIP_PAD)
 	for i in pad_ids:
 		var p := _pad_point(cap, i)
 		var disc := MeshInstance3D.new()
