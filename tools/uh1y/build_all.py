@@ -51,7 +51,7 @@ if __name__ == "__main__" and "--preview" in sys.argv:
     for v in views:
         if v.startswith("draw_"):
             kind = v[5:]
-            B.drawing_view(os.path.join(out, v + ".png"), B.SIDE_CROP if kind == "side" else B.TOP_CROP, kind)
+            B.drawing_view(os.path.join(out, v + ".png"), {"side": B.SIDE_CROP, "top": B.TOP_CROP, "front": B.FRONT_CROP}[kind], kind)
         else:
             B.preview(os.path.join(out, v + ".png"), v)
     if "--blend" in sys.argv:

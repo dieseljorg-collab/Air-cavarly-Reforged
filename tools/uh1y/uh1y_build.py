@@ -135,26 +135,26 @@ def mats():
 # from column scans of the side view, widths from the top and front views. x 0.9-1.5 is the
 # windscreen, which on the drawing rises in a straight line from the nose top to the roof.
 HULL = [
-    (0.00, 1.17, 1.20, 1.23, 0.06, 2.2, 2.2),
-    (0.04, 1.08, 1.20, 1.30, 0.28, 2.3, 2.2),
-    (0.10, 1.01, 1.22, 1.38, 0.42, 2.4, 2.3),
-    (0.20, 0.95, 1.24, 1.46, 0.55, 2.5, 2.4),
-    (0.35, 0.90, 1.27, 1.55, 0.67, 2.6, 2.5),
-    (0.55, 0.86, 1.30, 1.64, 0.78, 2.8, 2.6),
-    (0.75, 0.82, 1.33, 1.71, 0.86, 3.0, 2.7),
-    (0.92, 0.79, 1.36, 1.77, 0.92, 3.0, 2.8),
-    (1.10, 0.77, 1.40, 2.04, 0.97, 3.0, 2.9),
-    (1.30, 0.75, 1.45, 2.31, 1.01, 3.2, 3.0),
-    (1.50, 0.72, 1.50, 2.56, 1.04, 3.5, 3.1),
-    (1.70, 0.70, 1.53, 2.60, 1.06, 4.0, 3.2),
-    (2.00, 0.68, 1.55, 2.58, 1.08, 4.5, 3.3),
-    (2.40, 0.67, 1.56, 2.50, 1.10, 5.0, 3.4),
-    (3.00, 0.66, 1.56, 2.49, 1.11, 5.0, 3.4),
-    (5.00, 0.68, 1.56, 2.49, 1.11, 5.0, 3.4),
-    (5.40, 0.73, 1.58, 2.48, 1.11, 5.0, 3.4),
-    (6.00, 0.85, 1.62, 2.42, 1.11, 4.6, 3.2),
-    (6.40, 0.95, 1.66, 2.37, 1.08, 4.2, 3.0),
-    (6.80, 1.06, 1.72, 2.32, 0.92, 3.6, 2.8),
+    (0.00, 1.17, 1.20, 1.23, 0.08, 2.4, 2.4),
+    (0.04, 1.07, 1.20, 1.31, 0.32, 2.6, 2.6),
+    (0.10, 0.99, 1.22, 1.39, 0.47, 2.8, 2.9),
+    (0.20, 0.93, 1.24, 1.47, 0.60, 3.0, 3.2),
+    (0.35, 0.88, 1.27, 1.56, 0.73, 3.2, 3.4),
+    (0.55, 0.84, 1.30, 1.65, 0.83, 3.4, 3.5),
+    (0.75, 0.81, 1.33, 1.72, 0.90, 3.6, 3.6),
+    (0.92, 0.79, 1.36, 1.77, 0.95, 3.8, 3.6),
+    (1.10, 0.77, 1.40, 2.04, 0.99, 4.0, 3.6),
+    (1.30, 0.75, 1.45, 2.31, 1.03, 4.5, 3.6),
+    (1.50, 0.72, 1.50, 2.56, 1.06, 5.0, 3.6),
+    (1.70, 0.70, 1.53, 2.60, 1.08, 5.5, 3.6),
+    (2.00, 0.68, 1.55, 2.58, 1.10, 6.0, 3.6),
+    (2.40, 0.67, 1.56, 2.50, 1.11, 6.5, 3.6),
+    (3.00, 0.66, 1.56, 2.49, 1.12, 6.5, 3.6),
+    (5.00, 0.68, 1.56, 2.49, 1.12, 6.5, 3.6),
+    (5.40, 0.73, 1.58, 2.48, 1.12, 6.5, 3.5),
+    (6.00, 0.85, 1.62, 2.42, 1.11, 5.5, 3.3),
+    (6.40, 0.95, 1.66, 2.37, 1.08, 4.6, 3.1),
+    (6.80, 1.06, 1.72, 2.32, 0.92, 3.8, 2.9),
     (7.20, 1.18, 1.78, 2.29, 0.66, 3.0, 2.6),
     (7.60, 1.26, 1.82, 2.28, 0.46, 2.6, 2.4),
     (8.00, 1.31, 1.84, 2.29, 0.36, 2.4, 2.3),
@@ -192,11 +192,11 @@ DOGHOUSE = [
     (2.40, 2.30, 2.50, 2.66, 0.50, 2.8, 2.0),
     (2.80, 2.30, 2.55, 2.80, 0.55, 3.0, 2.0),
     (3.20, 2.30, 2.60, 2.92, 0.55, 3.0, 2.0),
-    (3.50, 2.30, 2.70, 3.12, 0.50, 3.2, 2.0),
-    (3.80, 2.30, 2.85, 3.50, 0.45, 3.6, 2.0),
-    (4.05, 2.30, 2.95, 3.80, 0.43, 4.0, 2.0),
-    (4.30, 2.30, 3.00, 3.92, 0.42, 4.5, 2.0),
-    (5.00, 2.30, 3.00, 3.92, 0.42, 4.5, 2.0),
+    (3.50, 2.30, 2.70, 3.12, 0.48, 5.0, 2.0),
+    (3.80, 2.30, 2.85, 3.50, 0.44, 6.0, 2.0),
+    (4.05, 2.30, 2.95, 3.80, 0.42, 6.0, 2.0),
+    (4.30, 2.30, 3.00, 3.92, 0.42, 6.0, 2.0),
+    (5.00, 2.30, 3.00, 3.92, 0.42, 6.0, 2.0),
     (5.30, 2.30, 3.00, 3.84, 0.43, 4.0, 2.0),
     (5.60, 2.30, 2.95, 3.60, 0.42, 3.4, 2.0),
     (5.85, 2.30, 2.90, 3.36, 0.30, 2.6, 2.0),
@@ -214,7 +214,7 @@ ENGINE_DECK = [
     (7.45, 2.22, 2.74, 2.95, 0.44, 2.6, 2.4),
 ]
 deck_loft = L.Loft(ENGINE_DECK)
-INTAKE = dict(x=3.42, y=2.80, s=0.72, r=0.25)     # front view: two round intakes beside the doghouse
+INTAKE = dict(x=3.42, y=2.88, s=0.72, r=0.21, tall=1.28)     # front view: two round intakes beside the doghouse
 EXHAUST = [(6.70, 2.88, 0.50), (7.25, 2.92, 0.80), (7.72, 2.96, 1.00)]
 
 
@@ -228,24 +228,27 @@ def build_deck(m):
     I = INTAKE
     for side in (1, -1):
         sfx = "R" if side > 0 else "L"
-        c0 = D(I["x"], I["y"], side * I["s"])
-        # cowl lip: a short round nacelle nose standing proud of the deck, dark duct inside it
-        lip = tube("UH1Y_IntakeLip_" + sfx, [D(I["x"] + 0.01 * k * k, I["y"], side * I["s"]) for k in range(6)],
-                   I["r"], 24, m["skin"], cap=False, radii=[I["r"] - 0.03 + 0.012 * k for k in range(6)])
-        duct = tube("UH1Y_IntakeDuct_" + sfx, [D(I["x"] + 0.004, I["y"], side * I["s"]), D(I["x"] + 0.35, I["y"], side * I["s"])],
-                    I["r"] - 0.035, 24, m["duct"], cap=False)
-        duct.data.flip_normals()
-        face = cyl("UH1Y_IntakeFace_" + sfx, D(I["x"] + 0.30, I["y"], side * I["s"]), D(I["x"] + 0.31, I["y"], side * I["s"]),
-                   I["r"] - 0.04, segs=24, mat=m["dark"])
-        screen = []
-        for k in range(10):    # the particle separator's struts
-            a = math.pi * k / 10
-            screen.append(tube("UH1Y_IntakeBar_%s%d" % (sfx, k),
-                               [c0 + L.D_dir(0.02, -0.2 * math.sin(a), -0.2 * math.cos(a)) * 1.0,
-                                c0 + L.D_dir(0.02, 0.2 * math.sin(a), 0.2 * math.cos(a))], 0.006, 4, m["metal"], cap=False))
-        cone = cyl("UH1Y_IntakeCone_" + sfx, D(I["x"] + 0.10, I["y"], side * I["s"]), D(I["x"] + 0.30, I["y"], side * I["s"]),
-                   0.03, 0.11, segs=16, mat=m["metal"])
-        parts.append(L.join("UH1Y_Intake_" + sfx, [lip, duct, face, cone] + screen))
+        # an upright oval opening with a rounded lip; the duct runs back dark into the cowl
+        def oval(x, r, k=24):
+            return [D(x, I["y"] + I["tall"] * r * math.cos(2 * math.pi * j / k), side * (I["s"] + r * math.sin(2 * math.pi * j / k)))
+                    for j in range(k)]
+        rings = [oval(I["x"] - 0.02, I["r"] + 0.05), oval(I["x"], I["r"] + 0.03), oval(I["x"] + 0.01, I["r"]),
+                 oval(I["x"] + 0.12, I["r"] - 0.01), oval(I["x"] + 0.45, I["r"] - 0.03)]
+        verts, faces = [], []
+        for ri, ring in enumerate(rings):
+            verts += ring
+        n = 24
+        for ri in range(len(rings) - 1):
+            for j in range(n):
+                faces.append((ri * n + j, ri * n + (j + 1) % n, (ri + 1) * n + (j + 1) % n, (ri + 1) * n + j))
+        faces.append(tuple(range((len(rings) - 1) * n, len(rings) * n)))
+        lip = _mesh("UH1Y_IntakeLip_" + sfx, verts, faces, m["skin"])
+        lip.data.materials.append(m["dark"])
+        for k, poly in enumerate(lip.data.polygons):
+            if k >= 2 * n:
+                poly.material_index = 1
+        L.fix_normals(lip)
+        parts.append(L.join("UH1Y_Intake_" + sfx, [lip]))
         # exhaust: the T700's pipe turns out of the deck and back, oval exit
         p = [D(x, y, side * s) for (x, y, s) in EXHAUST]
         ex = tube("UH1Y_Exhaust_" + sfx, p, 0.21, 20, m["exhaust"], cap=False, radii=[0.20, 0.21, 0.22])
@@ -309,8 +312,8 @@ def build_skids(m):
                           (0.18, 0.45, 0.03), m["steel"]))
     for k, xc in enumerate(CROSS_X):
         top = 0.43 if k == 0 else 0.30
-        prof = [(1.295, 0.06), (1.285, 0.16), (1.25, 0.26), (1.17, 0.35), (1.03, 0.41), (0.80, top), (0.40, top), (0.0, top)]
-        prof = [(s, y * (top / 0.43) if s > 0.9 else y) for (s, y) in prof]
+        prof = [(1.295, 0.06), (1.275, 0.13), (1.225, 0.21), (1.15, 0.29), (1.03, 0.36), (0.88, 0.41), (0.70, 0.43), (0.35, 0.44), (0.0, 0.44)]
+        prof = [(s, y * top / 0.44) for (s, y) in prof]
         pts = [D(xc, L.ground_y(xc) + y, -s) for (s, y) in prof] + [D(xc, L.ground_y(xc) + y, s) for (s, y) in reversed(prof[:-1])]
         parts.append(tube("UH1Y_Cross_%d" % k, pts, 0.055, 12, m["steel"]))
         # saddles clamping the cross tube to the belly
@@ -602,6 +605,439 @@ def build_glazing_and_doors(m):
     return [g, f] + out
 
 
+# --- cockpit: glass panel (4 MFDs), consoles, armoured seats, controls, pilots ------------------------
+PIT_FLOOR = 0.93
+CABIN_FLOOR = 1.00
+PILOT_SEATS = [(1.98, 1.30, 0.50), (1.98, 1.30, -0.50)]   # right seat = aircraft commander
+GUNNER_SEATS = [(2.45, 1.42, 0.78), (2.45, 1.42, -0.78)]  # crew chief / gunner, facing outboard
+
+
+def pilot_eye(side=1):
+    x, y, s = PILOT_SEATS[0 if side > 0 else 1]
+    return D(x - 0.08, y + 0.80, s)
+
+
+def _mfd_image():
+    """A 512 x 256 atlas: left half a flight display (horizon, tapes), right half a moving map."""
+    name = "UH1Y_MFD"
+    img = bpy.data.images.get(name)
+    if img is None:
+        img = bpy.data.images.new(name, 512, 256)
+    w, h = 512, 256
+    px = [0.0] * (w * h * 4)
+
+    def put(x, y, c):
+        if 0 <= x < w and 0 <= y < h:
+            i = (y * w + x) * 4
+            px[i:i + 4] = [c[0], c[1], c[2], 1.0]
+    for y in range(h):
+        for x in range(w):
+            if x < 256:
+                # attitude: sky over ground, 5 deg nose-up, pitch ladder, side tapes
+                c = (0.10, 0.32, 0.62) if y > 128 + (x - 128) * 0.05 else (0.42, 0.26, 0.10)
+                if (x < 40 or x > 216):
+                    c = (0.03, 0.03, 0.03)
+                    if y % 16 == 0 and (x < 34 or x > 222):
+                        c = (0.8, 0.8, 0.8)
+                if 40 <= x <= 216 and (y - 128) % 22 == 0 and abs(x - 128) < 28 and y != 128:
+                    c = (0.9, 0.9, 0.9)
+                if abs(y - 128) < 2 and (60 < x < 104 or 152 < x < 196):
+                    c = (0.95, 0.85, 0.1)
+                if y > 236 or y < 20:
+                    c = (0.02, 0.02, 0.02)
+            else:
+                # map: terrain greens and tans, grid, route line, own-ship symbol
+                xx, yy = x - 256, y
+                v = 0.5 + 0.25 * math.sin(xx * 0.05) * math.cos(yy * 0.043) + 0.15 * math.sin((xx + yy) * 0.11)
+                c = (0.25 + 0.35 * v, 0.28 + 0.30 * v, 0.14 + 0.12 * v)
+                if xx % 42 == 0 or yy % 42 == 0:
+                    c = (0.55, 0.55, 0.55)
+                if abs((yy - 30) - (xx - 40) * 1.4) < 2 and 40 < xx < 180:
+                    c = (0.9, 0.2, 0.9)
+                if abs(xx - 128) < 3 and 110 < yy < 140 or abs(yy - 128) < 2 and 118 < xx < 138:
+                    c = (1.0, 1.0, 1.0)
+            put(x, y, c)
+    img.pixels = px
+    img.pack()
+    return img
+
+
+def _screen_mat(name, u0):
+    m = bpy.data.materials.get(name)
+    if m is None:
+        m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    tex = nt.nodes.get("MFD") or nt.nodes.new("ShaderNodeTexImage")
+    tex.name = "MFD"
+    tex.image = _mfd_image()
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = 1.2
+    bsdf.inputs["Roughness"].default_value = 0.25
+    return m
+
+
+def _screen(name, center, u, v, w, h, mat, u0):
+    """A flat display quad, UVs on one half of the MFD atlas (u0 0 or 0.5)."""
+    c = Vector(center)
+    vs = [c - u * w / 2 - v * h / 2, c + u * w / 2 - v * h / 2, c + u * w / 2 + v * h / 2, c - u * w / 2 + v * h / 2]
+    ob = _mesh(name, vs, [(0, 1, 2, 3)], mat, smooth=False)
+    uvl = ob.data.uv_layers.new(name="UVMap")
+    for li, (a, b) in zip(range(4), ((u0, 0), (u0 + 0.5, 0), (u0 + 0.5, 1), (u0, 1))):
+        uvl.data[li].uv = (a, b)
+    return ob
+
+
+def _seat(name, at, m, facing=(-1, 0), back_h=0.75, armour=True):
+    """Seat at (x, pan y, s). facing (dx, ds): the way the sitter looks, in the drawing frame."""
+    x, y, s = at
+    fx, fs = facing
+    back = (x - fx * 0.26, s - fs * 0.26)
+    yaw = math.atan2(fs, -fx) if (fx, fs) != (-1, 0) else 0.0
+    parts = []
+    pan = fbox(name + "_Pan", x - fx * 0.02, y - 0.04, s - fs * 0.02, (0.48, 0.46, 0.09), m["seat"], bevel=0.02)
+    bk = fbox(name + "_Back", back[0], y + back_h / 2, back[1], (0.50, 0.08, back_h), m["seat"], bevel=0.02)
+    for ob in (pan, bk):
+        if fs:  # side-facing
+            ob.rotation_euler = (L.PITCH, 0, math.copysign(math.pi / 2, -fs))
+    parts += [pan, bk]
+    if armour:
+        wing = fbox(name + "_Armour", back[0] - fx * 0.05, y + back_h / 2 + 0.05, back[1] - fs * 0.05, (0.60, 0.05, back_h + 0.15), m["interior"])
+        if fs:
+            wing.rotation_euler = (L.PITCH, 0, math.copysign(math.pi / 2, -fs))
+        parts.append(wing)
+    base = fbox(name + "_Base", x, (y + PIT_FLOOR) / 2, s, (0.32, 0.32, max(y - PIT_FLOOR - 0.06, 0.05)), m["panel"])
+    parts.append(base)
+    return parts
+
+
+def _crew(name, seat, m, facing=1, hands=((-0.42, 0.10), (-0.30, -0.05)), helmet="helmet", floor=PIT_FLOOR):
+    """A seated crewman facing the nose (facing=1) or, with facing=('s', side), outboard."""
+    x, y, s = seat
+    out = isinstance(facing, tuple)
+
+    def P(fwd, up, lat):
+        # fwd: towards where he looks; lat: to his right
+        if not out:
+            return D(x - fwd, y + up, s + lat)
+        side = facing[1]
+        return D(x - lat * side, y + up, s + fwd * side)
+    parts = []
+    for k in (1, -1):
+        hip = (0.0, 0.10, k * 0.11)
+        knee = (0.45, 0.12, k * 0.12)
+        foot = (0.55, floor - y + 0.07, k * 0.13)
+        parts.append(tube(name + "_Thigh%d" % k, [P(*hip), P(*knee)], 0.075, 10, m["flight_suit"]))
+        parts.append(tube(name + "_Shin%d" % k, [P(*knee), P(*foot)], 0.058, 10, m["flight_suit"]))
+        parts.append(tube(name + "_Boot%d" % k, [P(foot[0] - 0.05, foot[1], foot[2]), P(foot[0] + 0.16, foot[1] - 0.02, foot[2])], 0.055, 8, m["dark"]))
+    parts.append(tube(name + "_Torso", [P(0.0, 0.12, 0), P(-0.06, 0.55, 0)], 0.17, 12, m["flight_suit"], radii=[0.16, 0.19]))
+    parts.append(tube(name + "_Vest", [P(0.04, 0.22, 0), P(-0.02, 0.50, 0)], 0.2, 12, m["canvas"], radii=[0.19, 0.21]))
+    parts.append(tube(name + "_Shoulders", [P(-0.06, 0.56, -0.2), P(-0.06, 0.56, 0.2)], 0.09, 10, m["flight_suit"]))
+    parts.append(tube(name + "_Neck", [P(-0.06, 0.58, 0), P(-0.04, 0.70, 0)], 0.05, 8, m["skin_face"]))
+    head = P(-0.03, 0.80, 0)
+    parts.append(sphere(name + "_Head", head, 0.10, 14, 8, m["skin_face"]))
+    parts.append(sphere(name + "_Helmet", P(-0.05, 0.83, 0), 0.128, 16, 8, m[helmet], scale=(1.0, 1.0, 0.95)))
+    parts.append(tube(name + "_Visor", [P(0.07, 0.82, -0.08), P(0.08, 0.82, 0.08)], 0.035, 8, m["dark"]))
+    for k, (hf, hu) in zip((1, -1), hands):
+        sh = (-0.06, 0.54, k * 0.21)
+        hand = (-hf, hu, k * 0.18)
+        elbow = ((sh[0] + hand[0]) / 2 - 0.05, (sh[1] + hand[1]) / 2 - 0.12, k * 0.25)
+        parts.append(tube(name + "_Arm%d" % k, [P(*sh), P(*elbow)], 0.05, 8, m["flight_suit"]))
+        parts.append(tube(name + "_Fore%d" % k, [P(*elbow), P(*hand)], 0.042, 8, m["flight_suit"]))
+        parts.append(sphere(name + "_Hand%d" % k, P(*hand), 0.045, 8, 6, m["dark"]))
+    return L.join(name, parts)
+
+
+def build_cockpit(m):
+    L.clear(["UH1Y_Pit", "UH1Y_Pilot_", "UH1Y_Screen", "UH1Y_Cyclic", "UH1Y_Collective", "UH1Y_Pedals"])
+    parts = []
+    # floor from the nose bulkhead back to the cabin
+    xs = [1.05 + 0.1 * i for i in range(12)]
+    edge = [(x, hull_loft.half_width(x, PIT_FLOOR) - 0.03) for x in xs]
+    verts = [D(x, PIT_FLOOR, w) for x, w in edge] + [D(x, PIT_FLOOR, -w) for x, w in reversed(edge)]
+    parts.append(_mesh("UH1Y_Pit_Floor", verts, [tuple(range(len(verts)))], m["floor"], smooth=False))
+    # nose bulkhead under the panel (avionics bay behind it)
+    ring = hull_loft.ring(1.08, 28)
+    verts = [D(1.08, min(y, 1.70) * 1.0, sd * 0.97) for (y, sd) in ring]
+    parts.append(_mesh("UH1Y_Pit_NoseBulkhead", verts, [tuple(range(len(verts)))], m["interior"], smooth=False))
+    # instrument panel: tilted back 18 deg, glareshield on top, a hood over each pair of MFDs
+    tilt = math.radians(18)
+    up = L.D_dir(math.sin(tilt), math.cos(tilt)).normalized()
+    across = Vector((1, 0, 0))
+    pc = D(1.27, 1.32, 0)
+    face_n = L.D_dir(math.cos(tilt), -math.sin(tilt)).normalized()     # towards the pilots
+    panel = box("UH1Y_Pit_Panel", pc - face_n * 0.04, (1.70, 0.08, 0.48), m["panel"], rot=(L.PITCH + tilt, 0, 0), bevel=0.01)
+    shield = box("UH1Y_Pit_Glareshield", pc + up * 0.25 - face_n * 0.12, (1.72, 0.28, 0.04), m["panel"], rot=(L.PITCH, 0, 0), bevel=0.01)
+    parts += [panel, shield]
+    pfd = _screen_mat("UH1Y_ScreenPFD", 0.0)
+    for k, (sx, u0) in enumerate(((0.62, 0.0), (0.30, 0.5), (-0.30, 0.5), (-0.62, 0.0))):
+        c = pc + across * sx + up * 0.04 + face_n * 0.002
+        sc = _screen("UH1Y_Screen_%d" % k, c, across, up, 0.20, 0.25, pfd, u0)
+        if u0:
+            sc.data.uv_layers[0].data[0].uv = (0.5, 0.0)
+        parts.append(sc)
+        bez = box("UH1Y_Pit_Bezel_%d" % k, c - face_n * 0.008, (0.27, 0.02, 0.31), m["dark"], rot=(L.PITCH + tilt, 0, 0))
+        parts.append(bez)
+        for j in range(6):        # bezel keys
+            parts.append(box("UH1Y_Pit_Key_%d%d" % (k, j), c - up * 0.14 + across * (-0.1 + 0.04 * j), (0.022, 0.015, 0.015), m["metal"], rot=(L.PITCH + tilt, 0, 0)))
+    for k, sx in enumerate((0.07, -0.07)):     # the two small standby displays in the middle
+        c = pc + across * sx - up * 0.06 + face_n * 0.002
+        parts.append(_screen("UH1Y_Screen_Sb%d" % k, c, across, up, 0.09, 0.09, pfd, 0.0))
+    # centre console between the seats, overhead console, cockpit/cabin posts
+    parts.append(fbox("UH1Y_Pit_Console", 1.62, 1.08, 0, (0.30, 0.80, 0.30), m["panel"], bevel=0.01, tilt=-0.15))
+    for j in range(5):
+        parts.append(fbox("UH1Y_Pit_ConsoleBox%d" % j, 1.40 + 0.14 * j, 1.24 - 0.02 * j, 0, (0.26, 0.11, 0.02), m["dark"], tilt=-0.15))
+    parts.append(fbox("UH1Y_Pit_Overhead", 2.02, 2.42, 0, (0.40, 0.70, 0.14), m["panel"], bevel=0.02))
+    parts.append(fbox("UH1Y_Pit_AvionicsBox", 2.25, 2.30, 0, (0.46, 0.34, 0.26), m["interior"], bevel=0.01))
+    for side in (1, -1):
+        parts.append(fbox("UH1Y_Pit_Post%d" % side, 2.13, 1.70, side * 0.98, (0.10, 0.10, 1.40), m["interior"]))
+    # seats, controls
+    for k, seat in enumerate(PILOT_SEATS):
+        parts += _seat("UH1Y_Pit_Seat%d" % k, seat, m)
+    cockpit = L.join("UH1Y_Pit", parts)
+    ctrls = []
+    for k, (x, y, sd) in enumerate(PILOT_SEATS):
+        cyc = tube("UH1Y_Cyclic_%d" % k, [D(x - 0.45, PIT_FLOOR, sd), D(x - 0.47, PIT_FLOOR + 0.62, sd)], 0.016, 8, m["dark"])
+        grip = tube("UH1Y_CyclicGrip_%d" % k, [D(x - 0.47, PIT_FLOOR + 0.60, sd), D(x - 0.47, PIT_FLOOR + 0.74, sd)], 0.022, 8, m["dark"])
+        cyc = L.join("UH1Y_Cyclic_%d" % k, [cyc, grip])
+        L.set_origin(cyc, D(x - 0.45, PIT_FLOOR, sd))
+        col = tube("UH1Y_Collective_%d" % k, [D(x + 0.05, y + 0.02, sd - 0.30), D(x - 0.40, y + 0.12, sd - 0.30)], 0.02, 8, m["dark"])
+        L.set_origin(col, D(x + 0.05, y + 0.02, sd - 0.30))
+        ped = [fbox("UH1Y_Pedal_%d%d" % (k, j), x - 0.85, PIT_FLOOR + 0.12, sd + j * 0.13, (0.08, 0.04, 0.20), m["metal"], tilt=-0.6) for j in (1, -1)]
+        ctrls += [cyc, col] + ped
+    for ob in ctrls:
+        L.parent_keep(ob, cockpit)
+    pilots = [_crew("UH1Y_Pilot_R", PILOT_SEATS[0], m, hands=((-0.46, 0.40), (-0.05, 0.12))),
+              _crew("UH1Y_Pilot_L", PILOT_SEATS[1], m, hands=((-0.05, 0.12), (-0.46, 0.40)))]
+    return [cockpit] + pilots
+
+
+# --- cabin: floor, crew seats facing out, troop seats, gun posts, sound-proofing --------------------------
+TROOP_SEATS = [(5.05, 1.42, s) for s in (-0.75, -0.25, 0.25, 0.75)] + [(4.10, 1.42, s) for s in (-0.60, -0.20, 0.20, 0.60)]
+GUN_MOUNT = (3.30, 1.92, 1.02)        # x, y, |s| of the gun's pivot (crew door gun, front of the door opening)
+
+
+def build_cabin(m):
+    L.clear(["UH1Y_Cabin_", "GunnerMount_", "UH1Y_GunPost"])
+    parts = []
+    xs = [2.15 + 0.1 * i for i in range(34)]
+    edge = [(x, hull_loft.half_width(x, CABIN_FLOOR) - 0.03) for x in xs]
+    verts = [D(x, CABIN_FLOOR, w) for x, w in edge] + [D(x, CABIN_FLOOR, -w) for x, w in reversed(edge)]
+    parts.append(_mesh("UH1Y_Cabin_Floor", verts, [tuple(range(len(verts)))], m["floor"], smooth=False))
+    for k in range(9):           # tie-down rails
+        parts.append(fbox("UH1Y_Cabin_Rail%d" % k, 3.75, CABIN_FLOOR + 0.005, -0.8 + 0.2 * k, (0.03, 3.1, 0.01), m["metal"]))
+    ring = hull_loft.ring(5.42, 28)
+    verts = [D(5.42, y, sd * 0.98) for (y, sd) in ring if y >= CABIN_FLOOR - 0.01]
+    parts.append(_mesh("UH1Y_Cabin_RearWall", verts, [tuple(range(len(verts)))], m["interior"], smooth=False))
+    # ceiling ducts and the transmission well
+    for sd in (-0.55, 0.55):
+        parts.append(tube("UH1Y_Cabin_Duct%d" % int(sd * 10), [D(2.3, 2.38, sd), D(5.3, 2.38, sd)], 0.07, 10, m["interior"]))
+    parts.append(fbox("UH1Y_Cabin_Well", 4.45, 2.40, 0, (0.80, 1.10, 0.10), m["interior"], bevel=0.02))
+    # troop seats: canvas on tube frames
+    for k, (x, y, sd) in enumerate(TROOP_SEATS):
+        parts.append(fbox("UH1Y_Cabin_TSeat%d" % k, x, y, sd, (0.34, 0.38, 0.03), m["canvas"]))
+        parts.append(fbox("UH1Y_Cabin_TBack%d" % k, x + 0.21, y + 0.30, sd, (0.32, 0.02, 0.38), m["canvas"], tilt=-0.1))
+        parts.append(tube("UH1Y_Cabin_TFrame%d" % k, [D(x - 0.19, y, sd - 0.18), D(x + 0.20, y, sd - 0.18), D(x + 0.24, y + 0.52, sd - 0.18),
+                                                       D(x + 0.24, y + 0.52, sd + 0.18), D(x + 0.20, y, sd + 0.18), D(x - 0.19, y, sd + 0.18)], 0.012, 6, m["metal"], cap=False))
+        for j in (1, -1):
+            parts.append(tube("UH1Y_Cabin_TLeg%d%d" % (k, j), [D(x - 0.18, y, sd + j * 0.18), D(x - 0.18, CABIN_FLOOR, sd + j * 0.18)], 0.012, 6, m["metal"]))
+    # crew chief / gunner seats at the front corners, facing out of the doors
+    for side, seat in zip((1, -1), GUNNER_SEATS):
+        x, y, sd = seat
+        parts.append(fbox("UH1Y_Cabin_GSeat%d" % side, x, y, sd, (0.42, 0.44, 0.06), m["seat"], bevel=0.02))
+        parts.append(fbox("UH1Y_Cabin_GBack%d" % side, x, y + 0.36, sd - side * 0.24, (0.46, 0.06, 0.62), m["seat"], bevel=0.02))
+        parts.append(fbox("UH1Y_Cabin_GBase%d" % side, x, (y + CABIN_FLOOR) / 2, sd, (0.30, 0.30, y - CABIN_FLOOR - 0.05), m["panel"]))
+    cabin = L.join("UH1Y_Cabin_Interior", parts)
+    out = [cabin]
+    # door-gun mounts: the game puts its GAU-17 + gunner module here (Godot: model frame)
+    gx, gy, gs = GUN_MOUNT
+    for side in (1, -1):
+        sfx = "R" if side > 0 else "L"
+        post = tube("UH1Y_GunPost_" + sfx, [D(gx, CABIN_FLOOR, side * gs), D(gx, gy - 0.12, side * gs)], 0.035, 10, m["steel"])
+        arm = tube("UH1Y_GunPostArm_" + sfx, [D(gx, gy - 0.12, side * gs), D(gx, gy - 0.12, side * (gs + 0.10)), D(gx, gy - 0.03, side * (gs + 0.10))], 0.03, 8, m["steel"])
+        out.append(L.join("UH1Y_GunPost_" + sfx, [post, arm]))
+        e = L.empty("GunnerMount_" + sfx, D(gx, gy, side * (gs + 0.10)), col=COL, size=0.15)
+        e.rotation_euler = (0, 0, -side * math.pi / 2)     # looking outboard
+        out.append(e)
+    return out
+
+
+# --- weapons: stub pylons with LAU-68 seven-tube pods, nose FLIR -------------------------------------------
+POD = dict(x0=4.95, x1=6.55, y=0.98, s=1.56, r=0.20)
+
+
+def build_weapons(m):
+    L.clear(["UH1Y_Pylon", "UH1Y_Pod", "UH1Y_Flir", "RocketMuzzle_"])
+    out = []
+    P = POD
+    for side in (1, -1):
+        sfx = "R" if side > 0 else "L"
+        parts = []
+        # pylon: a swept strut from the lower cabin side to the pod's bomb rack
+        for dx in (0.0, 0.42):
+            parts.append(tube("UH1Y_PylonStrut%d" % int(dx * 10), [D(5.35 + dx, 0.95, side * 1.02), D(5.40 + dx, P["y"] + P["r"] + 0.06, side * P["s"])], 0.04, 10, m["skin"]))
+        parts.append(fbox("UH1Y_PylonRack", 5.62, P["y"] + P["r"] + 0.07, side * P["s"], (0.10, 0.75, 0.10), m["skin"], bevel=0.02))
+        out.append(L.join("UH1Y_Pylon_" + sfx, parts))
+        pod = []
+        n = 12
+        prof = [(P["x0"], 0.10), (P["x0"] + 0.03, P["r"] - 0.01), (P["x0"] + 0.06, P["r"]), (P["x1"] - 0.25, P["r"]), (P["x1"] - 0.05, P["r"] * 0.92), (P["x1"], P["r"] * 0.70)]
+        pod.append(tube("UH1Y_PodBody", [D(x, P["y"], side * P["s"]) for x, _ in prof], P["r"], 20, m["pod"], radii=[r for _, r in prof]))
+        # seven tubes: the front face shows their dark bores
+        for k in range(7):
+            if k == 0:
+                dy = ds = 0.0
+            else:
+                a = (k - 1) * math.pi / 3
+                dy, ds = 0.115 * math.cos(a), 0.115 * math.sin(a)
+            c0 = D(P["x0"] - 0.005, P["y"] + dy, side * P["s"] + ds)
+            pod.append(cyl("UH1Y_PodBore%d" % k, c0, c0 + L.D_dir(0.06, 0), 0.040, segs=12, mat=m["dark"]))
+        out.append(L.join("UH1Y_Pod_" + sfx, pod))
+        out.append(L.empty("RocketMuzzle_" + sfx, D(P["x0"] - 0.05, P["y"], side * P["s"]), col=COL, size=0.1))
+    # BRITE Star FLIR turret under the nose
+    flir = [cyl("UH1Y_FlirMount", D(0.42, 0.88), D(0.42, 0.70), 0.10, 0.12, segs=16, mat=m["flir"]),
+            sphere("UH1Y_FlirBall", D(0.42, 0.55), 0.18, 20, 12, m["flir"]),
+            cyl("UH1Y_FlirWindow", D(0.27, 0.55, 0.0), D(0.24, 0.55, 0.0), 0.10, segs=16, mat=m["lens"]),
+            cyl("UH1Y_FlirLens2", D(0.29, 0.56, 0.11), D(0.26, 0.56, 0.11), 0.04, segs=12, mat=m["lens"])]
+    out.append(L.join("UH1Y_Flir", flir))
+    return out
+
+
+# --- small details: wire cutters, antennas, lights, sensors, flare dispensers, steps ------------------------
+
+def build_details(m):
+    L.clear(["UH1Y_Det", "UH1Y_Light"])
+    parts = []
+    # wire strike protection: roof cutter ahead of the doghouse, chin cutter, windscreen deflector
+    parts.append(fbox("UH1Y_Det_WireRoof", 1.70, 2.80, 0, (0.03, 0.50, 0.12), m["steel"], tilt=0.5))
+    parts.append(tube("UH1Y_Det_WireRoofBase", [D(1.48, 2.60), D(1.95, 2.95)], 0.02, 6, m["steel"]))
+    parts.append(tube("UH1Y_Det_WireChin", [D(1.05, 0.78), D(1.38, 0.46)], 0.025, 6, m["steel"]))
+    parts.append(fbox("UH1Y_Det_WireChinBlade", 1.33, 0.52, 0, (0.03, 0.20, 0.06), m["steel"], tilt=-0.8))
+    # antennas: blade on the roof, whip on the boom, belly blades
+    parts.append(fbox("UH1Y_Det_RoofBlade", 2.45, 2.72, 0, (0.02, 0.30, 0.20), m["dark"], tilt=0.35))
+    parts.append(fbox("UH1Y_Det_BoomBlade", 9.2, 2.52, 0, (0.02, 0.25, 0.18), m["dark"], tilt=0.35))
+    parts.append(fbox("UH1Y_Det_BellyBlade", 3.6, 0.58, 0.0, (0.02, 0.28, 0.14), m["dark"], tilt=-0.3))
+    parts.append(tube("UH1Y_Det_Whip", [D(10.6, 2.48, 0.0), D(11.6, 3.05, 0.0)], 0.008, 5, m["dark"]))
+    # missile-warning sensors (nose and tail), flare dispensers on the boom root, IR jammer pod
+    for side in (1, -1):
+        parts.append(sphere("UH1Y_Det_MwsNose%d" % side, D(0.40, 1.36, side * 0.66), 0.06, 10, 6, m["dark"]))
+        parts.append(sphere("UH1Y_Det_MwsTail%d" % side, D(7.55, 2.05, side * 0.45), 0.06, 10, 6, m["dark"]))
+        parts.append(fbox("UH1Y_Det_Flares%d" % side, 7.75, 1.72, side * 0.40, (0.06, 0.30, 0.22), m["dark"]))
+        parts.append(fbox("UH1Y_Det_Step%d" % side, 2.35, 1.12, side * 1.12, (0.03, 0.16, 0.08), m["steel"]))
+        # pitot tubes on the nose
+        parts.append(tube("UH1Y_Det_Pitot%d" % side, [D(0.55, 1.62, side * 0.45), D(0.25, 1.72, side * 0.48)], 0.012, 6, m["steel"]))
+    parts.append(fbox("UH1Y_Det_LandLight", 1.10, 0.74, 0.0, (0.22, 0.22, 0.03), m["lens"]))
+    parts.append(fbox("UH1Y_Det_BeltBox", 2.42, 1.16, -1.11, (0.04, 0.20, 0.20), m["dark"]))
+    parts.append(sphere("UH1Y_Det_TailLight", D(13.72, 2.05), 0.05, 10, 6, m["light_white"]))
+    det = L.join("UH1Y_Det", parts)
+    lights = [sphere("UH1Y_Light_NavR", D(5.30, 2.40, 1.12), 0.045, 10, 6, m["light_green"]),
+              sphere("UH1Y_Light_NavL", D(5.30, 2.40, -1.12), 0.045, 10, 6, m["light_red"]),
+              sphere("UH1Y_Light_Beacon", D(5.90, 3.58, 0.0), 0.06, 10, 6, m["light_red"])]
+    return [det] + lights
+
+
+# --- markings: MARINES on the boom, the side number, the star-and-bar is left off (US Marines grey on grey) -
+
+def _text(name, body, size, at, side, mat, up=0.0):
+    cu = bpy.data.curves.new(name, 'FONT')
+    cu.body = body
+    cu.size = size
+    cu.align_x = 'CENTER'
+    cu.align_y = 'CENTER'
+    cu.extrude = 0.002
+    ob = bpy.data.objects.new(name, cu)
+    L.link(ob, COL)
+    # text lies in its local XY: x along the fuselage (reads nose-to-tail on the right side,
+    # tail-to-nose on the left), y up
+    xa = L.D_dir(1, 0).normalized() * (1 if side > 0 else -1)
+    ya = L.D_dir(0, 1).normalized()
+    za = xa.cross(ya)
+    mw = Matrix((xa, ya, za)).transposed().to_4x4()
+    mw.translation = at
+    ob.matrix_world = mw
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    mo = bpy.data.objects.new(name + "_M", me)
+    L.link(mo, COL)
+    mo.matrix_world = mw
+    me.materials.clear()
+    me.materials.append(mat)
+    bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.data.curves.remove(cu)
+    mo.name = name
+    return mo
+
+
+def build_markings(m):
+    L.clear(["UH1Y_Mark"])
+    parts = []
+    for side in (1, -1):
+        for x, y, txt, size in ((9.6, 2.05, "MARINES", 0.30), (5.85, 1.95, "168791", 0.16), (1.55, 1.18, "UH-1Y", 0.10)):
+            hw = hull_loft.half_width(x, y) + 0.004
+            parts.append(_text("UH1Y_Mark_%s%d" % (txt, side), txt, size, D(x, y, side * hw), side, m["stencil"]))
+    return [L.join("UH1Y_Mark", parts)]
+
+
+# --- animation clips (NLA tracks; frames 1-61 at 30 fps like the other aircraft) -------------------------
+
+def _clip(ob, clip, keys, path="rotation_euler", index=None, interp='LINEAR'):
+    ad = ob.animation_data or ob.animation_data_create()
+    act = bpy.data.actions.new("%s_%s" % (clip, ob.name))
+    ad.action = act
+    for f, v in keys:
+        if index is None:
+            setattr(ob, path, v)
+            ob.keyframe_insert(path, frame=f)
+        else:
+            getattr(ob, path)[index] = v
+            ob.keyframe_insert(path, index=index, frame=f)
+    try:
+        curves = act.layers[0].strips[0].channelbags[0].fcurves
+    except Exception:
+        curves = act.fcurves
+    for fc in curves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = interp
+    tr = ad.nla_tracks.new()
+    tr.name = clip
+    st = tr.strips.new(clip, 1, act)
+    st.name = clip
+    ad.action = None
+    return tr
+
+
+def build_clips():
+    for ob in bpy.data.objects:
+        if ob.animation_data:
+            ob.animation_data_clear()
+    for a in list(bpy.data.actions):
+        bpy.data.actions.remove(a)
+    sc = bpy.context.scene
+    sc.render.fps = 30
+    sc.frame_start, sc.frame_end = 1, 61
+    # US rotor: anticlockwise seen from above. One turn per clip.
+    _clip(bpy.data.objects["UH1Y_MainRotor"], "Rotor_Spin", [(1, 0.0), (61, 2 * math.pi)], index=2)
+    # tail rotor ~1660 rpm against the main's ~330: five turns; top blade going aft
+    _clip(bpy.data.objects["UH1Y_TailRotor"], "TailRotor_Spin", [(1, 0.0), (61, -5 * 2 * math.pi)], index=0)
+    for sfx, side in (("L", -1), ("R", 1)):
+        cd = bpy.data.objects["UH1Y_CabinDoor_" + sfx]
+        y0 = cd.location.y
+        aft = L.D_dir(DOOR_SLIDE, 0)
+        _clip(cd, "CabinDoor_%s_Open" % sfx, [(1, tuple(cd.location)), (61, tuple(cd.location + aft))], path="location", interp='BEZIER')
+        pd = bpy.data.objects["UH1Y_PilotDoor_" + sfx]
+        # hinge on the front edge: swing the door's back edge out by 100 deg
+        _clip(pd, "PilotDoor_%s_Open" % sfx, [(1, 0.0), (61, side * math.radians(100))], index=2, interp='BEZIER')
+    # the aircraft commander's controls (right seat); the left seat's are joined to the cockpit
+    for k in (0, 1):
+        cyc = bpy.data.objects["UH1Y_Cyclic_%d" % k]
+        _clip(cyc, "Cyclic_Pitch", [(1, -0.18), (61, 0.18)], index=0)
+        _clip(cyc, "Cyclic_Roll", [(1, -0.18), (61, 0.18)], index=1)
+        col = bpy.data.objects["UH1Y_Collective_%d" % k]
+        _clip(col, "Collective", [(1, 0.0), (61, 0.30)], index=0)
+    sc.frame_set(1)
+
+
 # --- previews -------------------------------------------------------------------------------------
 VIEWS = {
     "side_left": ((-30, -3.0, 2.2), (0, -3.0, 2.2), 20.0),
@@ -610,18 +1046,31 @@ VIEWS = {
     "rear34": ((9.0, -14.0, 4.6), (0, -3.0, 2.0), 0),
     "top": ((0, -3.0, 40), (0, -3.0, 0), 20.0),
     "front": ((0, 30, 2.2), (0, 0, 2.2), 7.0),
+    "front_low": ((0.0, 14.0, 3.2), (0, 0, 2.0), -38),
     "nose_left": ((-5.5, 7.0, 2.4), (0, 2.6, 1.6), 0),
+    "pilot_view": (None, None, -18),
+    "cockpit": ("D", (2.75, 2.15, 0.0), (1.0, 1.55, 0.0), -16),
+    "cabin_in": ("D", (5.25, 2.15, 0.0), (2.5, 1.3, 0.0), -14),
+    "cabin_side": ("D", (3.6, 2.0, -0.6), (3.0, 1.6, 1.4), -14),
     "cabin_left": ((-5.0, 1.0, 2.0), (0, 0.4, 1.5), 0),
 }
 
 
 def preview(path, view, engine="BLENDER_WORKBENCH", res=(1600, 900), hide=("REF_", "UH1Y_Flash")):
+    if view == "pilot_view":
+        hide = tuple(hide) + ("UH1Y_Pilot_R",)
     sc = bpy.context.scene
     cam = bpy.data.objects.get("PreviewCam")
     if cam is None:
         cam = bpy.data.objects.new("PreviewCam", bpy.data.cameras.new("PreviewCam"))
         sc.collection.objects.link(cam)
-    loc, at, ortho = VIEWS[view]
+    spec = VIEWS[view]
+    if spec[0] == "D":       # camera and target in the drawing frame
+        spec = (D(*spec[1]), D(*spec[2]), spec[3])
+    loc, at, ortho = spec
+    if loc is None:      # from the right pilot's eyes
+        loc = pilot_eye(1)
+        at = loc + L.D_dir(-3.0, -0.9)
     cam.location = loc
     d = Vector(at) - Vector(loc)
     cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
@@ -645,7 +1094,7 @@ def _render(path, engine, res, hide):
     if engine == "BLENDER_WORKBENCH":
         sh = sc.display.shading
         sh.light = 'STUDIO'
-        sh.color_type = 'MATERIAL'
+        sh.color_type = 'TEXTURE'
         sh.show_cavity = True
         sh.show_shadows = False
         sh.show_object_outline = True
@@ -674,7 +1123,12 @@ def drawing_view(path, crop, view="side", ppm=PPM):
     cam.data.ortho_scale = max(w, h) / ppm
     cam.data.clip_start = 0.1
     cam.data.clip_end = 200
-    if view == "side":
+    if view == "front":
+        cs, cz = -((x0 + x1) / 2 - 2096.6) / ppm, (676 - (y0 + y1) / 2) / ppm - FRONT_DZ
+        fwd = Vector((0, -1, 0))
+        up = Vector((0, 0, 1))
+        loc = Vector((cs, 40, cz))
+    elif view == "side":
         cx, cy = ((x0 + x1) / 2 - 379.5) / ppm, (650 - (y0 + y1) / 2) / ppm
         fwd = Vector((1, 0, 0))
         up = L.D_dir(0, 1).normalized()
@@ -711,6 +1165,12 @@ def build_all(refs=True):
     build_glazing_and_doors(m)
     build_skids(m)
     build_rotors(m)
+    build_cockpit(m)
+    build_cabin(m)
+    build_weapons(m)
+    build_details(m)
+    build_markings(m)
+    build_clips()
     root = L.empty(ROOT, (0, 0, 0), col=COL, size=1.0)
     for ob in L.collection(COL).objects:
         if ob is not root and ob.parent is None:
