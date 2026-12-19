@@ -726,7 +726,7 @@ func _ah64() -> void:
 	# M230 30 mm chain gun under the chin, slaved to the CPG: 625 rpm, 1200 rounds
 	door_gun = "m230"
 	gun = {"fire_rate": 10.4, "rounds": 1200, "muzzle": Vector3(0.0, -0.11, -1.73), "spread": 0.004, "spin_up": 0.0,
-		"round": "30x113", "velocity": 805.0, "eye": Vector3(0.0, 2.05, -2.85),
+		"round": "30x113", "velocity": 805.0, "eye": Vector3(0.0, 2.24, -2.76),
 		"yaw_limits": {"L": Vector2(-110.0, 110.0)}, "pitch_limits": Vector2(-60.0, 11.0),
 		"labels": {"L": "GUN"}}
 	# two M261 pods of 19 Hydra 70 outboard
