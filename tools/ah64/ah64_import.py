@@ -198,6 +198,7 @@ def build_all(path):
     hub_z = 0.5 * (min(zs) + max(zs))
     base = L.empty("AH64_Rotor", (0, 0, hub_z), root, col=COL, size=1.0)
     spin = L.empty("AH64_Rotor_Spin", (0, 0, 0), base, col=COL, size=0.8)
+    bpy.context.view_layer.update()      # the new empties' world matrices, or parent_keep lifts the rotor twice
     L.parent_keep(rotor, spin)
     # tail rotor: turns about the lateral axis through its hub
     th = to_game(SRC_TR_HUB)
