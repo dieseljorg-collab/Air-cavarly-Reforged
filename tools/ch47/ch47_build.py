@@ -554,6 +554,7 @@ def build_gear(m):
 # --- rotors: two three-blade rotors, 60 ft, the forward one turning anticlockwise (from above) --------
 ROTOR_R = 9.144
 BLADE_CHORD = 0.81      # 32 in
+AFT_PHASE = math.pi / 3  # aft rotor's blade angle offset (see build_clips)
 
 
 def _shaft_axis(tilt):
@@ -613,7 +614,7 @@ def build_rotors(m):
     rf, sf = _rotor("CH47_RotorF", L.HUB_F, L.SHAFT_TILT_F, m, "BladeF_", 1)
     ra, sa = _rotor("CH47_RotorA", L.HUB_A, L.SHAFT_TILT_A, m, "BladeA_", -1)
     # stagger: the aft rotor's blades sit half-way between the forward rotor's (they mesh)
-    bpy.data.objects["CH47_RotorA_Spin"].rotation_euler = (0, 0, math.pi / 3)
+    bpy.data.objects["CH47_RotorA_Spin"].rotation_euler = (0, 0, AFT_PHASE)
     return [rf, ra] + sf + sa
 
 
@@ -1022,7 +1023,9 @@ def build_clips(m=None):
     # forward rotor anticlockwise, aft clockwise (seen from above); one turn per clip, both in the
     # same clip so the game spins them together
     _clip(bpy.data.objects["CH47_RotorF_Spin"], "Rotor_Spin", [(1, 0.0), (61, 2 * math.pi)], index=2)
-    _clip(bpy.data.objects["CH47_RotorA_Spin"], "Rotor_Spin", [(1, 0.0), (61, -2 * math.pi)], index=2)
+    # the rotors mesh: both blades cross the overlap moving to starboard, so the aft rotor runs
+    # 60 deg (half a blade gap) out of step and the two never sweep the overlap together
+    _clip(bpy.data.objects["CH47_RotorA_Spin"], "Rotor_Spin", [(1, AFT_PHASE), (61, AFT_PHASE - 2 * math.pi)], index=2)
     up = bpy.data.objects["CH47_CrewDoorUp"]
     _clip(up, "CabinDoor_R_Open", [(1, 0.0), (61, math.radians(80))], index=1, interp='BEZIER')
     low = bpy.data.objects["CH47_CrewDoorLow"]
