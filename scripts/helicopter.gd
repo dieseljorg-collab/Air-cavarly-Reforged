@@ -50,6 +50,11 @@ var remote_blades_broken := Vector2i.ZERO
 var remote_bullets: Bullets
 ## Parked far out of sight (EnemyAirWing): neither simulated nor animated until it is needed.
 var dormant := false
+## Flown by an AI pilot instead of the player (MarineDirector: the Marine rides in the back).
+## Called every physics frame with dt in place of the player's controls and the flight model;
+## it must set fm.pos / basis / vel / rpm / on_ground (and fm.crashed when it comes down). The
+## damage model, the door guns and their AI crew work as on the player's own aircraft.
+var autopilot: Callable
 
 var fm := HeliFlightModel.new()
 ## Hover hold (AUTO HOVER in the menu): holds height, spot and heading until you move a control.
@@ -553,6 +558,9 @@ func _physics_process(dt: float) -> void:
 	if remote:
 		global_transform = Transform3D(fm.basis, fm.pos)
 		return
+	if autopilot.is_valid():
+		_fly_autopilot(dt)
+		return
 	_read_inputs(dt)
 	_red_msg_left -= dt
 	if not fm.crashed:
@@ -592,6 +600,23 @@ func _physics_process(dt: float) -> void:
 		for z: HeliDamageModel.Zone in damage.zones:
 			if z.on_fire:
 				z.fire_t += dt
+
+
+## The AI pilot has the controls (see `autopilot`): its damage events go out as usual (the
+## pilot listens), without the cockpit warnings and the crash panel meant for a player pilot.
+func _fly_autopilot(dt: float) -> void:
+	if not fm.crashed:
+		damage.update(dt, fm)
+		for e: Dictionary in damage.pop_events():
+			damage_event.emit(e)
+	fm.mass = fuel_mass()
+	autopilot.call(dt)
+	global_transform = Transform3D(fm.basis, fm.pos)
+	if fm.crashed and not _was_crashed:
+		_was_crashed = true
+		_post_crash_fire()
+	elif not fm.crashed:
+		_was_crashed = false
 
 
 ## A hard crash can split the fuel cells or lines onto the hot engines: the wreck burns. The

@@ -25,6 +25,10 @@ func _ready() -> void:
 	terrain.prepare()                    # sections are made as they are needed
 	CombatMath.ground = terrain          # hills block sight and fire for the infantry too
 	var coop := NetSession.session().active and NetSession.session().in_game
+	# MARINE: the player rides in the back; an AI crew flies (single player, free play only)
+	var marine := MarineDirector.on and not coop and not MissionDirector.active()
+	if not marine:
+		MarineDirector.on = false
 	var start := Vector3.ZERO
 	if coop:
 		start = NetSession.session().spawn_point(NetSession.session().my_slot())
@@ -79,6 +83,9 @@ func _ready() -> void:
 		# co-op: our own pad, and the helicopter we picked in the lobby
 		heli.spawn = NetSession.session().spawn_point(NetSession.session().my_slot())
 		heli.def = AircraftDef.by_id(str(NetSession.session().players.get(NetSession.session().my_id(), {}).get("aircraft", GameSettings.aircraft())))
+	elif marine:
+		var tdef := AircraftDef.by_id(MarineDirector.transport_id)
+		heli.def = tdef if tdef.available() and not tdef.seats.is_empty() else AircraftDef.by_id(AircraftDef.DEFAULT)
 	add_child(heli)
 	heli.fm.ground_height = ground_height
 	wire_crash_world(heli.fm)
@@ -142,7 +149,7 @@ func _ready() -> void:
 	battle.roofs = settlements.roofs_near      # where enemy snipers climb up in the villages
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
 	# the dynamic campaign (single player, not in a mission): who holds which position, from the save
-	var campaign := CampaignDirector.on and not coop and not MissionDirector.active()
+	var campaign := CampaignDirector.on and not coop and not MissionDirector.active() and not marine
 	if campaign:
 		if CampaignDirector.state == null:
 			CampaignDirector.state = CampaignDirector.load_or_new()
@@ -150,6 +157,8 @@ func _ready() -> void:
 	else:
 		CampaignDirector.on = false
 	battle.mirror = coop and not NetSession.session().is_host   # co-op: the host's game runs the battle
+	if marine:
+		battle.squad_size = Battlefield.SQUAD_SIZE - 1   # the player takes the last place
 	add_child(battle)
 	battle.setup(heli, controls, layer, self)
 	bullets.hit_test = battle.bullet_step     # door-gun rounds hit soldiers and stop on cover
@@ -159,7 +168,7 @@ func _ready() -> void:
 		radio_calls.name = "RadioCalls"
 		add_child(radio_calls)
 		radio_calls.setup(battle, heli, controls, layer)
-		if not coop and not MissionDirector.active():
+		if not coop and not MissionDirector.active() and not marine:
 			# now and then a friendly helicopter goes down and its crew need picking up
 			var csar := CsarDirector.new()
 			csar.name = "CSAR"
@@ -278,7 +287,15 @@ func _ready() -> void:
 	# AI wingmen: friendly helicopters flying with us (free flight and the campaign, not in
 	# missions or co-op); MENU > WINGMEN gives them their orders
 	GameSettings.ensure_loaded()
-	if not coop and not MissionDirector.active() and GameSettings.wingmen > 0:
+	var marine_wing: Wingmen = null
+	if marine:
+		# MARINE: one escort gunship, which the radio can call onto targets
+		marine_wing = Wingmen.new()
+		marine_wing.name = "Wingmen"
+		add_child(marine_wing)
+		marine_wing.setup(battle, heli, controls, bullets, air_defense, audio, 1)
+		controls.hidden_buttons["wingmen"] = true
+	elif not coop and not MissionDirector.active() and GameSettings.wingmen > 0:
 		var wingmen_node := Wingmen.new()
 		wingmen_node.name = "Wingmen"
 		add_child(wingmen_node)
@@ -288,7 +305,14 @@ func _ready() -> void:
 		controls.hidden_buttons["wingmen"] = true
 
 	# shot down and alive: bail out and evade on foot until a rescue comes (not co-op or training)
-	if not coop and not MissionDirector.training():
+	if marine:
+		var md := MarineDirector.new()
+		md.name = "Marine"
+		add_child(md)
+		md.obstacle_index = obstacle_index
+		var mrc := get_node_or_null("RadioCalls") as RadioCalls
+		md.setup(heli, battle, controls, layer, cam, marine_wing, audio, night, mrc.hud if mrc else null)
+	elif not coop and not MissionDirector.training():
 		var evade := EvadeDirector.new()
 		evade.name = "Evade"
 		add_child(evade)

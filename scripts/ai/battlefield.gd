@@ -191,6 +191,9 @@ var _in_flight: Array = []
 ## Running count of the infantry fight for balance tests: "F shots", "E hits", "F down by E rpg"...
 ## (F = friendly, E = enemy; a key "<victim> down by <shooter team> <role>" per wound or death).
 var tally := {}
+## Riders who stay in the cabin when the squad gets out (brain id -> true): the player's Marine
+## on STAY ABOARD, shooting from the door while the AI pilot flies overwatch (MarineDirector).
+var keep_aboard := {}
 var _nerve_said := -100.0            # when the squad last called out an insurgent breaking
 ## Site index -> true once the coalition flag is up there.
 var captured := {}
@@ -1476,7 +1479,7 @@ func fit_aboard(sq: Squad = null) -> int:
 		sq = local_squad()
 	var n := 0
 	for s in soldiers:
-		if _in_squad(s, sq) and s.state == SoldierBrain.State.RIDING and not s.wounded:
+		if _in_squad(s, sq) and s.state == SoldierBrain.State.RIDING and not s.wounded and not keep_aboard.has(s.id):
 			n += 1
 	return n
 
@@ -1744,7 +1747,7 @@ func _start_fast_rope(sq: Squad) -> void:
 	var x := sq.heli.global_transform
 	var per_side := [0, 0]
 	for s in soldiers:
-		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING or s.wounded:
+		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING or s.wounded or keep_aboard.has(s.id):
 			continue
 		var seat: Vector3 = d.seats[_seat_of[s.id]]
 		var side := signf(seat.x)
@@ -1836,7 +1839,7 @@ func _start_dismount(sq: Squad) -> void:
 	var x := sq.heli.global_transform
 	var per_side := [0, 0]
 	for s in soldiers:
-		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING or s.wounded:
+		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING or s.wounded or keep_aboard.has(s.id):
 			continue
 		var seat: Vector3 = d.seats[_seat_of[s.id]]
 		var side := signf(seat.x)
