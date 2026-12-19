@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "mi8", "gazelle", "gazelle_dg", "mi24a", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "mi8", "gazelle", "gazelle_dg", "mi24a", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -162,6 +162,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._uh1y()
 		"ch47":
 			d._ch47()
+		"ah64":
+			d._ah64()
 		"mi8":
 			d._mi8()
 		"gazelle":
@@ -660,6 +662,93 @@ func _gazelle_door_guns() -> void:
 		"round": "762x51", "velocity": 840.0,
 		"yaw_limits": {"R": Vector2(-20.0, 25.0), "L": Vector2(-25.0, 20.0)}, "pitch_limits": Vector2(-45.0, 15.0)}
 	sounds["gun_loop"] = "m60_burst_loop"
+
+
+## AH-64D Apache (imported model, see tools/ah64/ah64_import.py; model by Muhamad Mirza Arrafi,
+## CC-BY-4.0). Tandem crew: the pilot flies from the back seat, the CPG in front works the M230
+## chin gun (gun station L) and the Hellfires through the TADS sight; M261 pods outboard.
+func _ah64() -> void:
+	id = "ah64"
+	display_name = "AH-64D APACHE"
+	fire_bottles = ["PRI", "RES"]
+	model_path = "res://models/ah64.glb"
+	damage_path = "res://data/damage/ah64.json"
+	rotor_cycles_per_second = 289.0 / 60.0         # clip = 1 turn; 289 rpm
+	main_blades = ["AH64_MainRotor"]
+	tail_blades = ["AH64_TailRotor"]
+	doors = {}
+	cabin_doors = []
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# AH-64D: ~8 t combat weight, two T700-701Cs, a stiff four-blade 14.6 m rotor. Powerful and
+		# agile for its size, quick in roll, cruises ~145 kt, ~160 kt flat out with stores.
+		"mass": 8000.0, "max_thrust_ratio": 1.7, "spool_up_time": 10.0, "spool_down_time": 16.0,
+		"pitch_rate": 1.05, "roll_rate": 1.7, "yaw_rate": 1.2, "response": 3.2,
+		"rotor_diameter": 14.63, "thrust_lag": 0.22, "torque_kick": 0.6,
+		"inertia": Vector3(52000.0, 48000.0, 9000.0),
+		"top_speed_kt": 160.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0, "agile_pitch": 40.0, "agile_bank": 70.0,
+		"max_ang_accel": Vector3(2.4, 1.8, 4.0), "flapback": 0.007, "gust_response": 0.95,
+		"main_rotor_center": Vector3(0.0, 3.39, 0.0), "main_rotor_radius": 6.77,
+		"tail_rotor_center": Vector3(-0.69, 2.88, 9.14), "tail_rotor_radius": 1.40,
+		"gear_count": 3,
+		"contacts": [
+			[Vector3(-0.91, 0.0, -0.63), "gear"], [Vector3(0.91, 0.0, -0.63), "gear"], [Vector3(0.0, 0.0, 9.86), "gear"],
+			[Vector3(0.0, 1.35, -4.85), "fuselage"], [Vector3(0.0, 0.75, -3.6), "fuselage"],
+			[Vector3(-0.85, 0.75, -2.4), "fuselage"], [Vector3(0.85, 0.75, -2.4), "fuselage"],
+			[Vector3(-0.85, 0.8, 0.6), "fuselage"], [Vector3(0.85, 0.8, 0.6), "fuselage"],
+			[Vector3(0.0, 2.6, -2.6), "fuselage"], [Vector3(0.0, 2.9, -0.8), "fuselage"],
+			[Vector3(-1.3, 2.3, 0.5), "fuselage"], [Vector3(1.3, 2.3, 0.5), "fuselage"],
+			[Vector3(-2.95, 1.2, -0.2), "fuselage"], [Vector3(2.95, 1.2, -0.2), "fuselage"],
+			[Vector3(0.0, 4.6, 0.0), "fuselage"],
+			[Vector3(0.0, 1.3, 7.8), "tail"], [Vector3(0.0, 3.8, 9.4), "tail"],
+			[Vector3(-2.0, 0.85, 9.3), "tail"], [Vector3(2.0, 0.85, 9.3), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.0, 2.45, -1.62)
+	# the CPG's TADS: the view from the turret on the nose
+	sight_eye = Vector3(0.0, 1.38, -4.95)
+	sight_gun = "L"
+	chase_distance = 18.0
+	chase_height = 5.5
+	chase_focus = 2.2
+	cockpit_hide = ["AH64_Pilot"]
+	aim_point = Vector3(0, 1.6, -1.5)
+	cabin_floor = 1.0
+	seats = []                  # the gunship carries no troops
+	door_z = 0.0
+	door_half = 0.4
+	cabin_half_width = 0.6
+	rope_anchors = [Vector3(-1.2, 1.2, 0.0), Vector3(1.2, 1.2, 0.0)]
+	hide_nodes = []
+	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
+	# M230 30 mm chain gun under the chin, slaved to the CPG: 625 rpm, 1200 rounds
+	door_gun = "m230"
+	gun = {"fire_rate": 10.4, "rounds": 1200, "muzzle": Vector3(0.0, -0.11, -1.73), "spread": 0.004, "spin_up": 0.0,
+		"round": "30x113", "velocity": 805.0, "eye": Vector3(0.0, 2.05, -2.85),
+		"yaw_limits": {"L": Vector2(-110.0, 110.0)}, "pitch_limits": Vector2(-60.0, 11.0),
+		"labels": {"L": "GUN"}}
+	# two M261 pods of 19 Hydra 70 outboard
+	rocket_muzzles = [Vector3(-2.66, 0.99, -0.73), Vector3(2.71, 0.99, -0.73)]
+	rockets_per_pod = 19
+	rocket_kind = "hydra70"
+	# eight AGM-114 on the inboard M299 launchers, upper pair first
+	missile_muzzles = [Vector3(-1.51, 0.88, -0.97), Vector3(1.56, 0.88, -0.97), Vector3(-1.85, 0.88, -0.97), Vector3(1.90, 0.88, -0.97),
+		Vector3(-1.54, 0.55, -0.97), Vector3(1.59, 0.55, -0.97), Vector3(-1.81, 0.55, -0.97), Vector3(1.87, 0.55, -0.97)]
+	missile_kind = "hellfire"
+	sounds = {
+		"rotor": "uh1y_rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
+		"gun_loop": "m621_burst_loop", "gun_spinup": "", "gun_spindown": "",
+		"missile": "hot_launch",
+		"rocket": ["ffar_rocket_0", "ffar_rocket_1"], "door_open": "", "door_close": "",
+	}
+	# four blades at 289 rpm = 19.3 blade passes a second (the UH-1Y loop is 22 Hz at pitch 1)
+	blade_hz_in_loop = 22.0
+	blade_hz_real = 19.3
+	turbine_pitch_idle = 0.55
+	rotor_sound_at = Vector3(0, 3.4, 0)
+	engine_sound_at = Vector3(0, 2.3, 0.5)
 
 
 ## Mi-24A Hind-A (early "greenhouse" cockpit): gunner in the nose with the A-12.7 on its NUV-1

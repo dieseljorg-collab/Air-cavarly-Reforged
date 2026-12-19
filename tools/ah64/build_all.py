@@ -30,6 +30,12 @@ def _load(name, extra=None):
 ah64_lib = _load("ah64_lib")
 B = _load("ah64_build", {"ah64_lib": ah64_lib})
 
+I = None
+if "--import" in sys.argv or os.environ.get("AH64_IMPORT"):
+    I = _load("ah64_import", {"ah64_lib": ah64_lib, "ah64_build": B})
+    _SRC = sys.argv[sys.argv.index("--import") + 1] if "--import" in sys.argv else os.environ["AH64_IMPORT"]
+    B.build_all = lambda *a, **k: I.build_all(_SRC)
+
 if __name__ == "__main__" and "--export" in sys.argv:
     B.build_all()
     B.export_glb(sys.argv[sys.argv.index("--export") + 1])

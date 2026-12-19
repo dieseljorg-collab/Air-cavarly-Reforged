@@ -1,0 +1,233 @@
+"""AH-64D Apache from an imported Sketchfab model, prepared for the game.
+
+Source: "Boeing AH-64D Apache Combat Helicopter" by Muhamad Mirza Arrafi
+(https://sketchfab.com/3d-models/boeing-ah-64d-apache-combat-helicopter-c3b58008c46b45048fdd7dd283a3c8c8),
+CC-BY-4.0. The glTF (scene.gltf + scene.bin + textures/) is not in the repo; point AH64_IMPORT at it.
+
+What this does: imports it, scales it to full size (the main rotor to 7.315 m radius) and moves it into
+the game frame (nose +Y, starboard +X, ground z 0, main rotor hub on the Z axis), then splits the
+pieces that move out of the merged meshes: the main rotor (blades + hub, not the Longbow radar,
+which sits still on its mast), the tail rotor and the M230 under the chin. It then adds the
+nodes the game reads: AH64_Rotor > AH64_Rotor_Spin, AH64_TailRotor > AH64_TailRotor_Spin, the
+DoorGun_Mount_L > Yaw > Pitch hierarchy for the gun, the two crew and the spin clips.
+
+Loaded by build_all.py (as module `I`, with ah64_lib as L and ah64_build as B for the shared
+helpers): `python tools/ah64/build_all.py --import <scene.gltf> --export models/ah64.glb`.
+"""
+import math
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+L = ah64_lib  # noqa: F821
+B = ah64_build  # noqa: F821
+COL = "AH64"
+
+# measured on the import (its own frame: x forward, y port, z up, ~1/7.5 scale)
+SRC_HUB = (0.268, 0.0)          # main rotor axis
+SRC_GROUND = -0.342             # bottom of the tyres
+SRC_ROTOR_R = 0.981             # blade tip radius
+# to full size: fitted to the fuselage (TADS to tail wheel 14.5 m, wheelbase 10.4 m vs 10.59 real).
+# The model's rotor then comes out 6.77 m radius, a little under the real 7.32 m; kept as modelled.
+K = 6.90
+SRC_TR_HUB = (-1.057, 0.100, 0.076)
+SRC_GUN_PIVOT = (0.610, 0.0, -0.250)
+# crew seats in the drawing frame of ah64_build (x aft of the nose, y up), placed in the model's cockpits
+CPG_SEAT = (2.50, 1.20, 0.0)
+PILOT_SEAT = (3.70, 1.59, 0.0)
+
+
+def to_game(p):
+    """Import frame -> game frame (Blender: X starboard, Y forward, Z up; metres)."""
+    return Vector((-p[1] * K, (p[0] - SRC_HUB[0]) * K, (p[2] - SRC_GROUND) * K))
+
+
+FRAME = (Matrix.Translation(Vector((0.0, 0.0, -SRC_GROUND * K)))
+         @ Matrix.Rotation(math.pi / 2, 4, 'Z')
+         @ Matrix.Scale(K, 4)
+         @ Matrix.Translation(Vector((-SRC_HUB[0], -SRC_HUB[1], 0.0))))
+
+
+def _is_rotor(ob_name, mn, mx):
+    if not ob_name.endswith("8") or mn[2] < 0.105:
+        return False
+    span = max(mx[0] - mn[0], mx[1] - mn[1])
+    c = ((mn[0] + mx[0]) / 2 - SRC_HUB[0], (mn[1] + mx[1]) / 2 - SRC_HUB[1])
+    r = math.hypot(*c)
+    return span > 0.4 or r < 0.17 or 0.85 < r < 1.0      # blades, hub, the blade tip caps
+
+
+def _is_tail_rotor(ob_name, mn, mx):
+    if not ob_name.endswith("8") or mn[1] < 0.075:
+        return False
+    hx, _, hz = SRC_TR_HUB
+    far = max(math.hypot(x - hx, z - hz) for x in (mn[0], mx[0]) for z in (mn[2], mx[2]))
+    return far < 0.25 and mx[0] < -0.8
+
+
+def _is_gun(ob_name, mn, mx):
+    return (ob_name.endswith("8") and mn[0] > 0.52 and mx[0] < 0.875 and mn[1] > -0.07 and mx[1] < 0.07
+            and mn[2] > -0.32 and mx[2] < -0.19)
+
+
+GROUPS = (("rotor", _is_rotor), ("tail", _is_tail_rotor), ("gun", _is_gun))
+
+
+def _split(ob):
+    """Split one imported mesh (world coords, import frame) into {group: mesh object}."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.verts.ensure_lookup_table()
+    comp = [-1] * len(bm.verts)
+    boxes = []
+    for v in bm.verts:
+        if comp[v.index] >= 0:
+            continue
+        cid = len(boxes)
+        st = [v]
+        comp[v.index] = cid
+        mn = list(v.co)
+        mx = list(v.co)
+        while st:
+            a = st.pop()
+            for i in range(3):
+                mn[i] = min(mn[i], a.co[i])
+                mx[i] = max(mx[i], a.co[i])
+            for e in a.link_edges:
+                b = e.other_vert(a)
+                if comp[b.index] < 0:
+                    comp[b.index] = cid
+                    st.append(b)
+        boxes.append((mn, mx))
+    label = []
+    for mn, mx in boxes:
+        g = "body"
+        for name, test in GROUPS:
+            if test(ob.name, mn, mx):
+                g = name
+                break
+        label.append(g)
+    bm.free()
+    out = {}
+    for g in set(label):
+        me = ob.data.copy()
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.verts.ensure_lookup_table()
+        drop = [v for v in bm.verts if label[comp[v.index]] != g]
+        bmesh.ops.delete(bm, geom=drop, context='VERTS')
+        bm.to_mesh(me)
+        bm.free()
+        me.transform(FRAME)
+        o = bpy.data.objects.new("%s_%s" % (ob.name, g), me)
+        L.link(o, COL)
+        out[g] = o
+    return out
+
+
+def import_model(path):
+    L.clear(["AH64", "Object_", "Sketchfab", "DoorGun", "TailBlade", "Blade_", "Cube"])
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    bpy.context.view_layer.update()
+    groups = {"body": [], "rotor": [], "tail": [], "gun": []}
+    for o in new:
+        if o.type != 'MESH':
+            continue
+        o.data.transform(o.matrix_world)       # bake the import's node transforms (Y-up -> Z-up)
+        for g, piece in _split(o).items():
+            groups[g].append(piece)
+    for o in new:
+        bpy.data.objects.remove(o, do_unlink=True)
+    # the blades are single flat sheets: give the rotors some thickness so they show from every side
+    for g in ("rotor", "tail"):
+        for o in groups[g]:
+            sol = o.modifiers.new("thick", 'SOLIDIFY')
+            sol.thickness = 0.035
+            sol.offset = 0.0
+            L.apply_mods(o)
+    return {g: L.join({"body": "AH64_Body", "rotor": "AH64_MainRotor", "tail": "AH64_TailRotor",
+                       "gun": "DoorGun_Gun_L"}[g], obs) for g, obs in groups.items()}
+
+
+def see_through_glass():
+    """The model's canopy texture is opaque (dark panes in light frames). Give it alpha from its
+    brightness, so the panes become tinted see-through glass and the frames stay solid."""
+    import numpy as np
+    mat = bpy.data.materials.get("mat_1-Glass.jpg")
+    if mat is None or not mat.use_nodes:
+        return
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    tex = bsdf.inputs["Base Color"].links[0].from_node
+    src = tex.image
+    w, h = src.size
+    px = np.array(src.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    lum = px[..., :3].mean(axis=2)
+    px[..., 3] = np.clip(0.30 + (lum - 0.30) / (0.42 - 0.30) * 0.70, 0.30, 1.0)
+    img = bpy.data.images.new("AH64_GlassAlpha", w, h, alpha=True)
+    img.pixels = px.ravel()
+    img.pack()
+    img.alpha_mode = 'STRAIGHT'
+    tex.image = img
+    nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+    for attr, val in (("surface_render_method", 'BLENDED'), ("blend_method", 'BLEND')):
+        if hasattr(mat, attr):
+            try:
+                setattr(mat, attr, val)
+            except Exception:
+                pass
+
+
+def _centre(ob):
+    vs = [v.co for v in ob.data.vertices]
+    return Vector([(min(v[i] for v in vs) + max(v[i] for v in vs)) / 2 for i in range(3)])
+
+
+def build_all(path):
+    m = B.mats()
+    parts = import_model(path)
+    see_through_glass()
+    root = L.empty("AH64", (0, 0, 0), col=COL, size=1.0)
+    body = parts["body"]
+    body.parent = root
+    # main rotor: hub height from the rotor's own hub (the middle of its z range near the axis)
+    rotor = parts["rotor"]
+    zs = [v.co.z for v in rotor.data.vertices if math.hypot(v.co.x, v.co.y) < 0.8]
+    hub_z = 0.5 * (min(zs) + max(zs))
+    base = L.empty("AH64_Rotor", (0, 0, hub_z), root, col=COL, size=1.0)
+    spin = L.empty("AH64_Rotor_Spin", (0, 0, 0), base, col=COL, size=0.8)
+    L.parent_keep(rotor, spin)
+    # tail rotor: turns about the lateral axis through its hub
+    th = to_game(SRC_TR_HUB)
+    tbase = L.empty("AH64_TailRotor_Hub", th, root, col=COL, size=0.5)
+    tbase.rotation_euler = (0, math.pi / 2, 0)
+    tspin = L.empty("AH64_TailRotor_Spin", (0, 0, 0), tbase, col=COL, size=0.4)
+    bpy.context.view_layer.update()
+    L.parent_keep(parts["tail"], tspin)
+    # M230: the game's nose-gun hierarchy (as the Mi-24), barrel along +Y
+    gp = to_game(SRC_GUN_PIVOT)
+    mount = L.empty("DoorGun_Mount_L", gp, root, col=COL, size=0.15)
+    yaw = L.empty("DoorGun_Yaw_L", (0, 0, 0), mount, col=COL, size=0.12)
+    pitch = L.empty("DoorGun_Pitch_L", (0, 0, 0), yaw, col=COL, size=0.10)
+    for k, v in (("yaw_min_deg", -110.0), ("yaw_max_deg", 110.0), ("pitch_min_deg", -60.0), ("pitch_max_deg", 11.0)):
+        yaw[k] = v
+    bpy.context.view_layer.update()
+    gun = parts["gun"]
+    L.parent_keep(gun, pitch)
+    tip = max(v.co.y for v in gun.data.vertices)
+    bz = [v.co.z for v in gun.data.vertices if v.co.y > tip - 0.1]
+    muzzle = Vector((gp.x, tip, 0.5 * (min(bz) + max(bz))))       # world
+    flash = B.cyl("DoorGun_Flash_L", muzzle, muzzle + Vector((0, 0.45, 0)), 0.10, 0.01, segs=10, mat=m["flash"])
+    L.parent_keep(flash, pitch)
+    # crew: CPG in front (works the gun, hidden in his own view), pilot behind and higher
+    cpg = B._crew("DoorGunner_L", CPG_SEAT, m, CPG_SEAT[1] - 0.18)
+    pil = B._crew("AH64_Pilot", PILOT_SEAT, m, PILOT_SEAT[1] - 0.20)
+    for o in (cpg, pil):
+        o.parent = root
+    B.build_clips()
+    info = {"K": K, "hub_z": hub_z, "tail_hub": tuple(th), "gun_pivot": tuple(gp), "muzzle_from_pivot": tuple(muzzle - gp),
+            "body_tris": sum(len(p.vertices) - 2 for p in body.data.polygons)}
+    print("AH64 import:", info)
+    return info

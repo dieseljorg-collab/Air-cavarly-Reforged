@@ -28,6 +28,7 @@ const CREDITS := [
 	["ENGINE", "Made with the Godot Engine (godotengine.org), MIT licence. Godot Engine contributors and Juan Linietsky, Ariel Manzur."],
 	["TYPE", "Saira Condensed by Omnibus-Type, and Russo One by Jovanny Lemonad, both SIL Open Font Licence 1.1."],
 	["SOUND", "Every sound is synthesised for this game; see audio/LICENSE.md."],
+	["AH-64 MODEL", "Based on \"Boeing AH-64D Apache Combat Helicopter\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Scaled and split into moving parts for the game."],
 	["LOGO", "Original artwork for this game. It is not the insignia of any real military unit, and the game is not affiliated with any armed force or aircraft maker."],
 ]
 
