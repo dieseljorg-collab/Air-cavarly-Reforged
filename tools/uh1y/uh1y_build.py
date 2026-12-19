@@ -118,6 +118,8 @@ def mats():
         "exhaust": L.material("UH1Y_Exhaust", (0.16, 0.14, 0.12), 0.5, 0.6),
         "floor": L.material("UH1Y_Floor", (0.10, 0.105, 0.10), 0.9),
         "canvas": L.material("UH1Y_Canvas", (0.30, 0.29, 0.20), 0.95),
+        "sling": L.material("UH1Y_Sling", (0.20, 0.13, 0.08), 0.85),
+        "strap": L.material("UH1Y_Strap", (0.80, 0.80, 0.76), 0.6),
         "pod": L.material("UH1Y_Pod", (0.24, 0.26, 0.22), 0.55, 0.2),
         "flir": L.material("UH1Y_Flir", (0.30, 0.31, 0.32), 0.45, 0.3),
         "lens": L.material("UH1Y_Lens", (0.08, 0.05, 0.12), 0.05, 0.6),
@@ -821,8 +823,55 @@ def build_cockpit(m):
 
 
 # --- cabin: floor, crew seats facing out, troop seats, gun posts, sound-proofing --------------------------
-TROOP_SEATS = [(5.05, 1.42, s) for s in (-0.75, -0.25, 0.25, 0.75)] + [(4.10, 1.42, s) for s in (-0.60, -0.20, 0.20, 0.60)]
+# Troop seats as in the real Venom: a box round the transmission well stands out from the aft
+# cabin wall; two sling seats on its front face look forward, three down each side look out of
+# the doors. Each entry: (x, pan y, s, facing (dx, ds) in the drawing frame).
+WELL = dict(x0=4.30, x1=5.42, s=0.50, top=2.42)
+TROOP_SEATS = ([(4.30 - 0.25, 1.42, sd, (-1, 0)) for sd in (-0.24, 0.24)]
+               + [(x, 1.42, side * (0.50 + 0.25), (0, side)) for side in (-1, 1) for x in (4.50, 4.88, 5.25)])
 GUN_MOUNT = (3.30, 1.92, 1.02)        # x, y, |s| of the gun's pivot (crew door gun, front of the door opening)
+
+
+def _slab(name, quad, n, t, mat):
+    """A thin plate: quad (4 model points) pushed t along n."""
+    vs = list(quad) + [q + n * t for q in quad]
+    fs = [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
+    return _mesh(name, vs, fs, mat, smooth=False)
+
+
+def _sling_seat(name, at, facing, m):
+    """Crashworthy troop seat: brown sling back with two lightening holes, sling pan, white
+    straps, hung on two black posts floor to ceiling behind it. facing (dx, ds): drawing frame."""
+    x, y, s = at
+    fx, fs = facing
+
+    def P(fwd, up, lat):        # fwd: the way the sitter looks; lat: to his right
+        return D(x + fx * fwd + fs * lat, y + up, s + fs * fwd - fx * lat)
+    parts = []
+    nb = (P(0.1, 0, 0) - P(0, 0, 0)).normalized()
+    up = (P(0, 0.1, 0) - P(0, 0, 0)).normalized()
+    hw = 0.165                   # half width of the sling
+    b0, b1 = -0.20, -0.25        # back foot and top, leaning back a little
+    back = [P(b0, 0.06, -hw), P(b0, 0.06, hw), P(b1, 0.74, hw), P(b1, 0.74, -hw)]
+    parts.append(_slab(name + "_Back", back, nb, 0.012, m["sling"]))
+    for k in (-1, 1):            # two square lightening holes in the upper back
+        c = 0.075
+        hq = [P(b1 + 0.035, 0.47, k * c - 0.04), P(b1 + 0.035, 0.47, k * c + 0.04),
+              P(b1 + 0.022, 0.57, k * c + 0.04), P(b1 + 0.022, 0.57, k * c - 0.04)]
+        parts.append(_slab(name + "_Hole%d" % k, hq, nb, 0.003, m["dark"]))
+    pan = [P(-0.19, 0.0, -hw), P(-0.19, 0.0, hw), P(0.21, 0.03, hw), P(0.21, 0.03, -hw)]
+    parts.append(_slab(name + "_Pan", pan, up, 0.015, m["sling"]))
+    for k in (-1, 1):
+        lat = k * (hw + 0.008)
+        # white tube frame up each side of the back and along the pan
+        parts.append(tube(name + "_Frame%d" % k, [P(0.22, 0.035, lat), P(-0.19, 0.0, lat), P(b0, 0.06, lat), P(b1, 0.76, lat)], 0.011, 6, m["strap"]))
+        # diagonal strap from the pan's front corner to the back frame
+        parts.append(tube(name + "_Strap%d" % k, [P(0.20, 0.04, lat), P(b0 - 0.02, 0.40, lat)], 0.007, 4, m["strap"]))
+        # black post behind, floor to ceiling
+        parts.append(tube(name + "_Post%d" % k, [P(-0.29, CABIN_FLOOR - y, k * 0.17), P(-0.29, WELL["top"] - y, k * 0.17)], 0.016, 8, m["seat"]))
+    parts.append(tube(name + "_FrontBar", [P(0.22, 0.035, -hw), P(0.22, 0.035, hw)], 0.012, 6, m["strap"]))
+    parts.append(tube(name + "_TopBar", [P(b1, 0.76, -hw), P(b1, 0.76, hw)], 0.012, 6, m["strap"]))
+    return parts
 
 
 def build_cabin(m):
@@ -841,14 +890,12 @@ def build_cabin(m):
     for sd in (-0.55, 0.55):
         parts.append(tube("UH1Y_Cabin_Duct%d" % int(sd * 10), [D(2.3, 2.38, sd), D(5.3, 2.38, sd)], 0.07, 10, m["interior"]))
     parts.append(fbox("UH1Y_Cabin_Well", 4.45, 2.40, 0, (0.80, 1.10, 0.10), m["interior"], bevel=0.02))
-    # troop seats: canvas on tube frames
-    for k, (x, y, sd) in enumerate(TROOP_SEATS):
-        parts.append(fbox("UH1Y_Cabin_TSeat%d" % k, x, y, sd, (0.34, 0.38, 0.03), m["canvas"]))
-        parts.append(fbox("UH1Y_Cabin_TBack%d" % k, x + 0.21, y + 0.30, sd, (0.32, 0.02, 0.38), m["canvas"], tilt=-0.1))
-        parts.append(tube("UH1Y_Cabin_TFrame%d" % k, [D(x - 0.19, y, sd - 0.18), D(x + 0.20, y, sd - 0.18), D(x + 0.24, y + 0.52, sd - 0.18),
-                                                       D(x + 0.24, y + 0.52, sd + 0.18), D(x + 0.20, y, sd + 0.18), D(x - 0.19, y, sd + 0.18)], 0.012, 6, m["metal"], cap=False))
-        for j in (1, -1):
-            parts.append(tube("UH1Y_Cabin_TLeg%d%d" % (k, j), [D(x - 0.18, y, sd + j * 0.18), D(x - 0.18, CABIN_FLOOR, sd + j * 0.18)], 0.012, 6, m["metal"]))
+    # the transmission well: a dark box from the aft wall, floor to ceiling
+    w = WELL
+    parts.append(fbox("UH1Y_Cabin_WellBox", (w["x0"] + w["x1"]) / 2, (CABIN_FLOOR + w["top"]) / 2, 0,
+                      (2 * w["s"], w["x1"] - w["x0"], w["top"] - CABIN_FLOOR), m["seat"], bevel=0.02))
+    for k, (x, y, sd, face) in enumerate(TROOP_SEATS):
+        parts += _sling_seat("UH1Y_Cabin_TSeat%d" % k, (x, y, sd), face, m)
     # crew chief / gunner seats at the front corners, facing out of the doors
     for side, seat in zip((1, -1), GUNNER_SEATS):
         x, y, sd = seat
@@ -1057,12 +1104,15 @@ VIEWS = {
     "door_top": ("D", (4.0, 2.9, -2.6), (4.4, 2.2, -1.1), -30),
     "cabin_side": ("D", (3.6, 2.0, -0.6), (3.0, 1.6, 1.4), -14),
     "cabin_left": ((-5.0, 1.0, 2.0), (0, 0.4, 1.5), 0),
+    "cabin_door": ("D", (3.55, 2.05, -1.45), (5.0, 1.55, 0.3), -16),
 }
 
 
 def preview(path, view, engine="BLENDER_WORKBENCH", res=(1600, 900), hide=("REF_", "UH1Y_Flash")):
     if view == "pilot_view":
         hide = tuple(hide) + ("UH1Y_Pilot_R",)
+    if view == "cabin_door":
+        hide = tuple(hide) + ("UH1Y_CabinDoor_L",)
     sc = bpy.context.scene
     cam = bpy.data.objects.get("PreviewCam")
     if cam is None:

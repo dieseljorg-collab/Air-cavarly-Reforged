@@ -86,6 +86,9 @@ var seats: Array[Vector3] = [
 	Vector3(-0.5, 0.63, 0.4), Vector3(0.5, 0.63, 0.4),
 	Vector3(-0.5, 0.63, 1.1), Vector3(0.5, 0.63, 1.1),
 ]
+## Optional yaw of each seat (radians about +Y; 0 = facing the nose). Empty: everyone faces
+## out of the nearer door.
+var seat_yaws: Array[float] = []
 var door_z := 0.0
 var door_half := 0.5          # troops step out within this distance of door_z
 var cabin_half_width := 0.85  # the door sill, from the centreline
@@ -331,12 +334,14 @@ func _uh1y() -> void:
 	cockpit_hide = ["UH1Y_Pilot_R"]
 	aim_point = Vector3(0, 1.4, -1.2)
 	cabin_floor = 0.70
+	# sling seats round the transmission well: two face forward on its front, three down
+	# each side face out of the doors
 	seats = [
-		Vector3(-0.60, 0.70, -0.59), Vector3(-0.20, 0.70, -0.59),
-		Vector3(0.20, 0.70, -0.59), Vector3(0.60, 0.70, -0.59),
-		Vector3(-0.75, 0.64, 0.36), Vector3(-0.25, 0.64, 0.36),
-		Vector3(0.25, 0.64, 0.36), Vector3(0.75, 0.64, 0.36),
+		Vector3(-0.24, 0.72, -0.64), Vector3(0.24, 0.72, -0.64),
+		Vector3(-0.75, 0.68, -0.19), Vector3(-0.75, 0.66, 0.19), Vector3(-0.75, 0.63, 0.56),
+		Vector3(0.75, 0.68, -0.19), Vector3(0.75, 0.66, 0.19), Vector3(0.75, 0.63, 0.56),
 	]
+	seat_yaws = [0.0, 0.0, PI * 0.5, PI * 0.5, PI * 0.5, -PI * 0.5, -PI * 0.5, -PI * 0.5]
 	door_z = -0.33
 	door_half = 0.8
 	cabin_half_width = 1.10

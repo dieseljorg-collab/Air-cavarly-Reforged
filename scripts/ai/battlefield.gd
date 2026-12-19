@@ -2568,9 +2568,11 @@ func _process(dt: float) -> void:
 		elif s.state == SoldierBrain.State.RIDING:
 			var sq := squad_for(s)
 			var seats: Array[Vector3] = sq.def().seats
-			var seat := Vector3(0, 1.0, 0) if seats.is_empty() else seats[_seat_of[s.id] % seats.size()]
-			# face out of the nearer door
-			var b := Basis(Vector3.UP, PI * 0.5 if seat.x < 0 else -PI * 0.5)
+			var si: int = _seat_of[s.id] % maxi(seats.size(), 1)
+			var seat := Vector3(0, 1.0, 0) if seats.is_empty() else seats[si]
+			# the seat's own facing, else out of the nearer door
+			var yaws: Array[float] = sq.def().seat_yaws
+			var b := Basis(Vector3.UP, yaws[si] if si < yaws.size() else (PI * 0.5 if seat.x < 0 else -PI * 0.5))
 			node.sync(dt, sq.heli.global_transform * Transform3D(b, seat), true)
 		else:
 			node.sync(dt, Transform3D.IDENTITY, false)
