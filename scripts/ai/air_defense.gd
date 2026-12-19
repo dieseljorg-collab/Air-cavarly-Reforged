@@ -16,6 +16,10 @@ var rounds: EnemyRounds
 var weather: Weather
 ## At night the enemy sees an unlit aircraft less far (lights and flares give it away).
 var night: NightWorld
+## How long since a hunter last got a call-out, per aircraft and kind (sniper / rpg).
+var _called := {}
+const CALL_GAP := 45.0
+var _time := 0.0
 var _base_range := -1.0
 var _range_k := 1.0
 
@@ -51,9 +55,11 @@ func _physics_process(dt: float) -> void:
 		_base_range = logic.range_airborne
 	_range_k = weather.enemy_range() if weather else 1.0
 	logic.range_airborne = _base_range * _range_k
+	_time += dt
 	var aircraft := _aircraft()
 	if aircraft.is_empty():
 		return
+	_update_hunters(dt, aircraft)
 	# each enemy picks the nearest aircraft
 	var groups := {}
 	for s in battle.soldiers:
@@ -77,7 +83,8 @@ func _physics_process(dt: float) -> void:
 func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 	if night:
 		logic.range_airborne = _base_range * _range_k * night.enemy_range(target)
-	var shots := logic.update(dt, shooters, target.aim_point(), target.fm.vel, not target.fm.on_ground, battle.obstacles)
+	var shots := logic.update(dt, shooters, target.aim_point(), target.fm.vel, not target.fm.on_ground, battle.obstacles,
+		target.crew_point(), battle.hunters.settle(target.get_instance_id()))
 	for shot: Dictionary in shots:
 		var b: SoldierBrain = shot["shooter"]
 		var from: Vector3 = shot["from"]
@@ -86,7 +93,39 @@ func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 		else:
 			battle.shot.emit(from, "machine_gunner" if b.is_vehicle_gunner() else b.role, b.team)
 		rounds.fire(from, shot["vel"], shot["round"], shot["damage"], shot["tracer"], false, shot.get("rocket", false))
+		if shot.get("hunter", false):
+			_call_out(target, "rpg" if shot.get("rocket", false) else "sniper", from)
 		# face the aircraft while shooting, and show the muzzle flash
 		var flat := target.global_position - b.pos
 		b.facing = atan2(-flat.x, -flat.z)
 		b.firing = true
+
+
+## Snipers and RPG teams (HeliHunters): how settled each aircraft is, and the RPG teams going
+## after the ones that hang about.
+func _update_hunters(dt: float, aircraft: Array) -> void:
+	var states := []
+	for h: Helicopter in aircraft:
+		var key := h.get_instance_id()
+		battle.hunters.track(key, h.fm.vel, h.fm.on_ground, dt)
+		states.append({"key": key, "pos": h.global_position, "vel": h.fm.vel, "on_ground": h.fm.on_ground})
+	for ev: Dictionary in battle.hunters.update(dt, states, battle):
+		for h: Helicopter in aircraft:
+			if h.get_instance_id() == int(ev["key"]):
+				_call_out(h, "rpg_moving", ev["from"])
+
+
+## The crew (or the squad on the radio) shout a warning, not more often than CALL_GAP.
+func _call_out(h: Helicopter, kind: String, from: Vector3) -> void:
+	var k := "%d:%s" % [h.get_instance_id(), kind]
+	if _time - float(_called.get(k, -INF)) < CALL_GAP:
+		return
+	_called[k] = _time
+	var d := from - h.global_position
+	var where := "%s, %d m" % [battle._compass(d), int(Vector2(d.x, d.z).length())]
+	var text := ""
+	match kind:
+		"sniper": text = "SNIPER %s - keep moving!" % where
+		"rpg": text = "RPG launch %s - break, break!" % where
+		"rpg_moving": text = "RPG team moving on us from %s - don't hang about" % where
+	battle.warn_aircraft(h, text)

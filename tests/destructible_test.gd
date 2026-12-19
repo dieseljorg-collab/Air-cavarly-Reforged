@@ -272,6 +272,25 @@ func _in_game() -> void:
 	_check("the tally counts it as the collapse", int(battle.tally.get("E down by collapse", 0)) == tally_before + 1)
 	_check("the battlefield's obstacles have the rubble, not the house", battle.all_obstacles.has(h.boxes[0]) and not battle.all_obstacles.has(hb))
 
+	# a sniper on a roof comes down with it
+	var h2: Destructibles.Structure = null
+	for i in d.count():
+		var st := d.structure(i)
+		var c2 := st.box.get_center()
+		if st.kind == "house" and not st.damaged() and Vector2(c2.x, c2.z).distance_to(qalat) < 300.0 and st != h:
+			h2 = st
+			break
+	var sn := men[1]
+	sn.health = 100.0
+	sn.state = SoldierBrain.State.GUARD
+	sn.pos = Vector3(h2.box.get_center().x, h2.box.end.y + 0.05, h2.box.get_center().z)
+	sn.perch = true
+	var top2 := Vector3(h2.box.position.x + 0.5, h2.box.end.y, h2.box.position.z + 0.5)
+	for k in 3:
+		battle.blast_at(top2, ROCKET_R, ROCKET_D * 0.8, top2 + Vector3(0, 0, -300), "rockets")
+	_check("a man on a roof that falls in is down and on the rubble (%s, y %.1f, floor %.1f)" % [sn.state_name(), sn.pos.y, h2.floor_y],
+		h2.fallen() and not sn.alive() and sn.pos.y < h2.floor_y + 2.0 and not sn.perch)
+
 	# rockets burst on walls
 	var w4 := _find(d, "wall", qalat, 3, 300.0)
 	var r := HeliRockets.new()

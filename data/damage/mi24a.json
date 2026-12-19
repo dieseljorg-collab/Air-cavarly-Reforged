@@ -4,6 +4,14 @@
  "fuel_kg": 1700.0,
  "fuel_burn_kg_s": 0.21,
  "armour": "Mi-24A: steel plates round the greenhouse crew stations (floor, sides, behind and above) and a flat bulletproof windscreen, rated against 12.7 mm on every face (plate 25 mm); engines and gearbox plated below and at the sides against rifle fire; blades, rotor head, gearbox and boom keep working after 12.7 mm hits; tanks self-seal up to 12.7 mm. 14.5 mm, 23 mm and RPGs still do real damage.",
+ "boost_off": {
+  "authority": 0.25,
+  "lag": 0.3,
+  "pedals": 0.4,
+  "stick_rate": 0.5,
+  "lever_rate": 0.25
+ },
+ "hydraulics": "Hydraulics: main and backup systems driving the irreversible boosters; with both gone the controls are almost frozen (boost_off).",
  "zones": [
   {
    "id": "fuselage",
@@ -47,7 +55,8 @@
    "tolerant_mm": 12.7,
    "tolerance": 0.5,
    "params": {
-    "tear_mm": 23
+    "tear_mm": 23,
+    "jam_chance": 0.03
    }
   },
   {
@@ -235,6 +244,62 @@
    "tolerance": 0.5
   },
   {
+   "id": "hyd_main",
+   "name": "MAIN HYD",
+   "system": "hydraulics",
+   "shape": "box",
+   "center": [
+    -0.8,
+    3.15,
+    0.55
+   ],
+   "size": [
+    0.45,
+    0.5,
+    0.8
+   ],
+   "hp": 80,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_below": 0.75,
+    "leak_s": 50.0
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below"
+   ],
+   "plate_cover": 0.6
+  },
+  {
+   "id": "hyd_backup",
+   "name": "BACKUP HYD",
+   "system": "hydraulics",
+   "shape": "box",
+   "center": [
+    0.8,
+    3.15,
+    0.55
+   ],
+   "size": [
+    0.45,
+    0.5,
+    0.8
+   ],
+   "hp": 80,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_below": 0.75,
+    "leak_s": 50.0
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below"
+   ],
+   "plate_cover": 0.6
+  },
+  {
    "id": "main_rotor",
    "name": "MAIN ROTOR",
    "system": "main_rotor",
@@ -304,7 +369,10 @@
    "pass_through": 1.0,
    "coverage": 0.25,
    "params": {
-    "min_authority": 0.35
+    "min_authority": 0.35,
+    "jam_chance": 0.06,
+    "gearbox_leak_below": 0.5,
+    "gearbox_run_dry_s": 75.0
    }
   },
   {

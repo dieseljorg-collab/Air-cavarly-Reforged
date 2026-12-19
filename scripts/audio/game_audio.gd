@@ -60,6 +60,7 @@ var _time := 0.0
 var _cooldown := {}                 # key -> time it may play again
 var _engine_was_on := false
 var _red_warnings := {}
+var _low_rotor: AudioStreamPlayer       # steady horn while the rotor is slow in the air
 var _warn_poll := 0.0
 var _friendlies_up := -1
 var _rng := RandomNumberGenerator.new()
@@ -102,6 +103,12 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 	_alarm.stream = _looped("warning_loop")
 	_alarm.volume_db = -10.0
 	add_child(_alarm)
+	if _streams.has("low_rotor_horn"):
+		_low_rotor = AudioStreamPlayer.new()
+		_low_rotor.bus = "Aircraft"
+		_low_rotor.stream = _looped("low_rotor_horn")
+		_low_rotor.volume_db = -12.0
+		add_child(_low_rotor)
 
 	heli.hit_taken.connect(_on_hit_taken)
 	heli.damage_event.connect(_on_damage_event)
@@ -455,15 +462,27 @@ func _on_damage_event(e: Dictionary) -> void:
 		"fire_bottle": play_ui("fire_bottle", -4.0)
 		"takeover": _say_radio("radio_copilot_controls", "takeover", 10.0)
 		"uncontrolled", "fuel_out": _say_radio("radio_going_down", "down", 30.0)
+		"engine_out", "power_lost": _say_radio("radio_engine_out", "engine_out", 15.0)
+		"hyd_fail": _say_radio("radio_hydraulics", "hydraulics", 30.0)
+		"tr_jam": _say_radio("radio_tail_jam", "tail_jam", 30.0)
 		"bingo": _say_radio("radio_bingo", "bingo", 60.0)
 		"fuel_low": _say_radio("radio_fuel_low", "fuel_low", 60.0)
 		"destroyed":
-			if String(e["text"]).contains("ROTOR") or String(e["text"]).contains("SEIZED"):
+			if String(e["text"]).contains("TAIL ROTOR"):
+				_say_radio("radio_tail_rotor", "tail_rotor", 30.0)
+			elif String(e["text"]).contains("ROTOR") or String(e["text"]).contains("SEIZED"):
 				_say_radio("radio_going_down", "down", 30.0)
 
 
 ## Red warnings sound the warble for two seconds when a new one comes on.
 func _warnings(dt: float) -> void:
+	if _low_rotor:
+		var fm := heli.fm
+		var low := not fm.on_ground and not fm.crashed and fm.rpm > 0.05 and fm.rpm < 0.9
+		if low and not _low_rotor.playing:
+			_low_rotor.play()
+		elif not low and _low_rotor.playing:
+			_low_rotor.stop()
 	_alarm_left -= dt
 	if _alarm.playing and (_alarm_left <= 0.0 or heli.fm.crashed):
 		_alarm.stop()
