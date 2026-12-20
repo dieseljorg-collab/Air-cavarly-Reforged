@@ -307,6 +307,8 @@ func _uh1b() -> void:
 ## UH-1Y Venom (USMC): the modern Huey. Two T700s, a four-blade hingeless composite rotor,
 ## glass cockpit, GAU-17/A miniguns in the doors, a 7-tube rocket pod on each side, 8 troops.
 ## Model: tools/uh1y (built from the person's three-view), positions measured off it.
+## Model: Sketchfab "USMC UH-1Y Venom" by 42manako (CC BY 4.0) on the old scripted model's nodes,
+## tools/sketchfab/uh1y.py.
 func _uh1y() -> void:
 	id = "uh1y"
 	display_name = "UH-1Y VENOM"
@@ -335,8 +337,8 @@ func _uh1y() -> void:
 		"inertia": Vector3(40000.0, 38000.0, 7000.0),
 		"top_speed_kt": 158.0, "max_assist_pitch": 25.0, "max_assist_bank": 45.0, "agile_pitch": 35.0, "agile_bank": 60.0,
 		"max_ang_accel": Vector3(2.5, 1.9, 4.2), "flapback": 0.007, "gust_response": 1.05,
-		"main_rotor_center": Vector3(0.0, 3.97, 0.0), "main_rotor_radius": 7.44,
-		"tail_rotor_center": Vector3(-0.58, 2.98, 8.8), "tail_rotor_radius": 1.485,
+		"main_rotor_center": Vector3(0.0, 4.02, 0.0), "main_rotor_radius": 7.03,
+		"tail_rotor_center": Vector3(-0.43, 4.15, 8.94), "tail_rotor_radius": 1.57,
 		"gear_count": 4,
 		"contacts": [
 			[Vector3(-1.29, 0.0, -2.69), "gear"], [Vector3(1.29, 0.0, -2.69), "gear"],

@@ -33,6 +33,7 @@ const CREDITS := [
 	["CH-47 MODEL", "Based on \"Boeing CH-47 Chinook Military Transport Aircraft\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Rotors, ramp and cockpit reworked for the game."],
 	["MI-35M MODEL", "Based on \"Russian Mil Mi-35M\" by 42manako (sketchfab.com/42manako), CC BY 4.0. Rotors, gun turret and cockpits reworked for the game."],
 	["MI-8 MODEL", "Based on \"Mi-8\" by tiunov.se (sketchfab.com/tiunov.se), CC BY 4.0. Rotors, door and cockpit reworked for the game."],
+	["UH-1Y MODEL", "Based on \"USMC UH-1Y Venom\" by 42manako (sketchfab.com/42manako), CC BY 4.0. Rotors and cockpit reworked for the game."],
 	["MI-2 MODEL", "Based on \"Mil Mi 2 Hopelite\" by helijah, Emmanuel Barangeur (sketchfab.com/helijah), Sketchfab Standard licence. Armed as the Mi-2URN for the game. The model may not be extracted from the game or reused on its own."],
 	["LOGO", "Original artwork for this game. It is not the insignia of any real military unit, and the game is not affiliated with any armed force or aircraft maker."],
 ]
