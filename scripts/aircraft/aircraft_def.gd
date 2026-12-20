@@ -128,6 +128,12 @@ var missile_kind := ""
 ## Model nodes of the missiles on the rails, one per missile_muzzles entry (same order). A missile's
 ## node is hidden when it is fired and shown again on rearm. Empty: the model shows no missiles.
 var missile_nodes: Array[String] = []
+## Extra parts hung on the model when it loads: {"scene": glb path, "name": prefix, "pos": Vector3
+## (model frame)}. Nodes named UPK_* in the part are renamed <prefix>_* (UPK_Muzzle -> UPK_L_Muzzle).
+var attachments: Array = []
+## Geometry cut out of model meshes when it loads, to make room for an attachment: node name ->
+## {"min_abs_x": m}: triangles whose middle lies further than that from the centreline go.
+var mesh_trim := {}
 ## The gunner's sight camera (SIGHT button), model frame; Vector3.INF = none.
 var sight_eye := Vector3.INF
 ## The gun station the sight lays and fires (GUN button in the sight), "" = none.
@@ -543,11 +549,24 @@ func _mi8() -> void:
 	gun = {"fire_rate": 10.0, "rounds": 750, "muzzle": Vector3(0.0, 0.03, -1.21), "spread": 0.004, "spin_up": 0.0,
 		"round": "127x108", "velocity": 840.0}
 	rocket_muzzles = [Vector3(-2.55, 1.22, -1.52), Vector3(2.55, 1.22, -1.52)]
-	rockets_per_pod = 96
+	rockets_per_pod = 64            # two UB-32 a side once the outer pylons carry the gun pods
 	rocket_kind = "s5"
+	# UPK-23-250 gun pods (twin-barrel GSh-23L, 250 rounds each) on the outer pylons, in place of the
+	# outer UB-32s; fired by the pilot with the nose like the Gazelle's cannon, the two pods in turn.
+	# Rounds per second are a quarter of the real 3400 rpm per gun: enough tracer for the eye,
+	# without a thousand bullets in the air on a phone.
+	mesh_trim = {"Mi8_Weapons_L": {"min_abs_x": 2.8}, "Mi8_Weapons_R": {"min_abs_x": 2.8}}
+	attachments = [
+		{"scene": "res://models/upk23.glb", "name": "UPK_L", "pos": Vector3(-3.04, 1.2, -0.41)},
+		{"scene": "res://models/upk23.glb", "name": "UPK_R", "pos": Vector3(3.04, 1.2, -0.41)},
+	]
+	fixed_gun = {"fire_rate": 40.0, "rounds": 500, "round": "23x115", "velocity": 715.0, "spread": 0.005,
+		"muzzle": Vector3(-3.04, 1.07, -2.49), "muzzle_nodes": ["UPK_L_Muzzle", "UPK_R_Muzzle"],
+		"flash_nodes": ["UPK_L_Flash", "UPK_R_Flash"], "depression_deg": 1.0, "tracer_every": 4}
 	sounds = {
 		"rotor": "mi8_rotor_loop", "turbine": "mi8_turbine_loop", "start": "mi8_turbine_start",
 		"gun_loop": "dshk_burst_loop", "gun_spinup": "", "gun_spindown": "",
+		"cannon_loop": "m621_burst_loop",
 		"rocket": ["s5_rocket_0", "s5_rocket_1"], "door_open": "mi8_door_open", "door_close": "mi8_door_close",
 	}
 	blade_hz_in_loop = 15.0

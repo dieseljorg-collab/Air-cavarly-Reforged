@@ -109,6 +109,7 @@ def mats():
         "gun": material("Mi2_GunMetal", (0.08, 0.085, 0.08), 0.45, 0.7),
         "pod": material("Mi2_PodGreen", (0.10, 0.12, 0.08), 0.6, 0.1),
         "beam": material("Mi2_BeamGrey", (0.30, 0.32, 0.28), 0.6, 0.2),
+        "bore": material("Mi2_TubeBore", (0.01, 0.01, 0.01), 0.9, 0.0),
         "flash": material("Mi2_Flash", (1.0, 0.75, 0.3), 0.5, 0.0, emission=(1.0, 0.7, 0.25)),
         "suit": material("Mi2_FlightSuit", (0.30, 0.32, 0.22), 0.8),
         "helmet": material("Mi2_Helmet", (0.55, 0.55, 0.50), 0.5),
@@ -274,9 +275,16 @@ def add_weapons(m, root):
         x = s * POD_X
         beam.append(box("Mi2_Pylon%d" % s, (x, (POD_Y[0] + POD_Y[1]) / 2 + 0.1, POD_Z + 0.21), (0.08, 0.9, 0.12), m["beam"]))
         y0, y1 = POD_Y
-        beam.append(cyl("Mi2_Pod%d" % s, (x, y0, POD_Z), (x, y1 - 0.12, POD_Z), POD_R, mat=m["pod"], segs=16))
-        beam.append(cyl("Mi2_PodNose%d" % s, (x, y1 - 0.12, POD_Z), (x, y1, POD_Z), POD_R, POD_R * 0.75, mat=m["pod"], segs=16))
-        beam.append(cyl("Mi2_PodTail%d" % s, (x, y0 - 0.08, POD_Z), (x, y0, POD_Z), POD_R * 0.85, POD_R, mat=m["pod"], segs=16))
+        beam.append(cyl("Mi2_Pod%d" % s, (x, y0, POD_Z), (x, y1, POD_Z), POD_R, mat=m["pod"], segs=20))
+        # the 16 launch tubes show at both ends (UB-16-57: 1 + 5 + 10), dark bores in the end plates
+        for end, d in ((y1, 1.0), (y0, -1.0)):
+            for k, (n, rr) in enumerate(((1, 0.0), (5, 0.062), (10, 0.128))):
+                for j in range(n):
+                    a = 2 * math.pi * j / n + (0.3 if k == 2 else 0.0)
+                    c = Vector((x + math.cos(a) * rr, end, POD_Z + math.sin(a) * rr))
+                    beam.append(cyl("Mi2_TubeRim", c - Vector((0, 0.01 * d, 0)), c + Vector((0, 0.015 * d, 0)), 0.027,
+                                    mat=m["beam"], segs=10))
+                    beam.append(cyl("Mi2_TubeBore", c, c + Vector((0, 0.017 * d, 0)), 0.021, mat=m["bore"], segs=10))
     b = join("Mi2_Pods", beam)
     b.parent = root
     return g, mz, fl
@@ -358,6 +366,7 @@ VIEWS = {
     "top": ((0, 0.0, 40), (0, 0.0, 0), 16.0),
     "front": ((0, 40, 1.8), (0, 0, 1.8), 5.0),
     "gun": ((-5.0, 4.5, 1.6), (-0.8, 0.8, 0.8), 0),
+    "pod_front": ((-3.2, 3.6, 1.4), (-1.62, 0.55, 1.02), 0),
 }
 
 
