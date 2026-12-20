@@ -25,6 +25,7 @@ REAR_HINGE = (0.67, 0.86, 1.10)
 def build(src_path):
     M = S.fit_matrix(180.0, K, SRC_HUB, (0.0, 0.0, 0.0))
     src = S.load_src(src_path, M)
+    S.name_glass("b4870e69-7ba8-487f-8591-10d5f1019652")
     by = {o.name[4:]: o for o in src}
     S.delete([by.pop(n) for n in DROP])
     # rotors: blades (Object_2) + hub and fenestron blades (Object_16)

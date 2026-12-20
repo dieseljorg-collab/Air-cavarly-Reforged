@@ -17,6 +17,8 @@ const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "ah1z", "mi8", "gazelle"
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
+## UH-60 model: outside, rotors and doors from "Sikorsky UH-60M Blackhawk" by Muhamad Mirza Arrafi (Sketchfab,
+## CC-BY-4.0, tools/sketchfab/uh60.py); cockpit, cabin, crew and door guns are the game's own.
 var model_path := "res://models/blackhawk.glb"
 var damage_path := "res://data/damage/blackhawk.json"
 
@@ -54,8 +56,8 @@ var flight := {
 	"inertia": Vector3(52000.0, 50000.0, 8600.0),
 	"top_speed_kt": 150.0, "max_assist_pitch": 25.0, "max_assist_bank": 45.0, "agile_pitch": 35.0, "agile_bank": 60.0,
 	"max_ang_accel": Vector3(2.4, 1.8, 4.0), "flapback": 0.008, "gust_response": 1.0,
-	"main_rotor_center": Vector3(0.0, 3.45, 0.0), "main_rotor_radius": 8.18,
-	"tail_rotor_center": Vector3(0.4, 3.5, 10.0), "tail_rotor_radius": 1.68,
+	"main_rotor_center": Vector3(0.0, 3.29, 0.0), "main_rotor_radius": 8.18,
+	"tail_rotor_center": Vector3(0.27, 3.37, 10.0), "tail_rotor_radius": 1.69,
 	"gear_count": 3,
 	"contacts": [
 		[Vector3(-1.3, 0.0, -1.25), "gear"], [Vector3(1.3, 0.0, -1.25), "gear"], [Vector3(0.0, 0.0, 7.6), "gear"],

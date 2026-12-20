@@ -47,6 +47,7 @@ def _toe_face(c, f):
 def build(src_path):
     M = S.fit_matrix(180.0, K, SRC_FWD_HUB, (0.0, GAME_FWD_HUB.y, 0.0))
     src = S.load_src(src_path, M)
+    S.name_glass("13___Default")
     by = {o.name: o for o in src}
     # rotors: Object_6 (blades) + Object_9 (hub) forward, Object_7 + Object_8 aft
     rot_f = S.join("RotF", [by.pop("SRC_Object_6"), by.pop("SRC_Object_9")])

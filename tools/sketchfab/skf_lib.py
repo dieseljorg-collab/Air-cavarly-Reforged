@@ -635,3 +635,12 @@ def swap_material(old_name, new_mat):
                 me.materials[i] = new_mat
                 n += 1
     return n
+
+
+def name_glass(*mat_names):
+    """Rename an import's glass materials so their names say glass: the game's damage marks crack
+    glass (and holes the rest) by material name (scripts/damage/damage_marks.gd)."""
+    for n in mat_names:
+        m = bpy.data.materials.get(n)
+        if m is not None and "glass" not in m.name.lower():
+            m.name = "Glass_" + n
