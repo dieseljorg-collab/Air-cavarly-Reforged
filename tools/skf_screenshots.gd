@@ -1,0 +1,107 @@
+extends SceneTree
+## Any aircraft in the game, for the Sketchfab remakes (writes /tmp/shots/<id>_*.png and a sheet
+## /tmp/shots/<id>_sheet.png): outside views, the pilot's seat, both door gunners (or the gunner's
+## eye), the cabin with the squad aboard and the doors / ramp open.
+## xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --path . --resolution 1280x720 --script res://tools/skf_screenshots.gd -- ch47
+var world: Node3D
+var cam: Camera3D
+var id := "ch47"
+var shots: Array[Image] = []
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		id = args[0]
+	GameSettings.ensure_loaded()
+	GameSettings.aircraft_id = id
+	DirAccess.make_dir_recursive_absolute("/tmp/shots")
+	world = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	_main.call_deferred()
+
+
+func _save(name: String) -> void:
+	for i in 3:
+		await process_frame
+	var img := root.get_viewport().get_texture().get_image()
+	img.save_png("/tmp/shots/%s_%s.png" % [id, name])
+	var small := img.duplicate() as Image
+	small.resize(640, 360)
+	shots.append(small)
+	print("saved ", name)
+
+
+func _look(xf: Transform3D, from: Vector3, at: Vector3, fov := 50.0) -> void:
+	cam.global_position = xf * from
+	cam.look_at(xf * at, Vector3.UP)
+	cam.fov = fov
+	cam.current = true
+
+
+func _main() -> void:
+	for i in 5:
+		await process_frame
+	var heli: Helicopter = world.find_children("*", "Helicopter", true, false)[0]
+	print("flying ", heli.def.id, " placeholder ", heli.model.has_meta("placeholder"))
+	cam = Camera3D.new()
+	root.add_child(cam)
+	var xf := heli.model.global_transform
+	world.settle_map(xf.origin)
+	var d := heli.def
+	var size := maxf(d.chase_distance * 0.75, 10.0)
+	_look(xf, Vector3(-0.55, 0.22, -0.8) * size, Vector3(0, 1.8, -1.0))
+	await _save("front34")
+	_look(xf, Vector3(-1.0, 0.1, 0.05) * size * 1.1, Vector3(0, 1.8, 0.5))
+	await _save("side")
+	_look(xf, Vector3(0.6, 0.3, 0.9) * size, Vector3(0, 1.8, 1.0))
+	await _save("rear34")
+	# the pilot's seat, his own body hidden as the cockpit camera does
+	for n in d.cockpit_hide:
+		var b := heli.model.find_child(n, true, false) as Node3D
+		if b:
+			b.visible = false
+	_look(xf, d.cockpit_eye, d.cockpit_eye + Vector3(0, -0.7, -4.0), 75.0)
+	await _save("cockpit")
+	_look(xf, d.cockpit_eye, d.cockpit_eye + Vector3(-4.0, -0.9, -2.0), 75.0)
+	await _save("cockpit_left")
+	for n in d.cockpit_hide:
+		var b := heli.model.find_child(n, true, false) as Node3D
+		if b:
+			b.visible = true
+	# doors open (all of them), the squad in its seats
+	for a in d.doors.values():
+		heli._door_target[a] = 1.0
+	for i in 200:
+		await process_frame
+	if d.gun.has("eye"):
+		_look(xf, d.gun["eye"], d.gun["eye"] + Vector3(0, -0.9, -4.0), 75.0)
+		await _save("gunner_eye")
+	elif heli.guns and heli.guns.available():
+		heli.guns.set_station("L")
+		for i in 10:
+			await process_frame
+		await _save("gunner_l")
+		heli.guns.set_station("")
+	if not d.seats.is_empty():
+		var c := d.seats[0]
+		_look(xf, Vector3(0, d.cabin_floor + 1.2, c.z - 2.5 if d.ramp_hinge == Vector3.ZERO else d.seats[d.seats.size() - 1].z - 1.0),
+			Vector3(0, d.cabin_floor + 0.6, c.z + 3.0), 80.0)
+		await _save("cabin")
+		_look(xf, Vector3(-4.5, 1.8, d.door_z + 1.0), Vector3(0, 1.2, d.door_z), 55.0)
+		await _save("door_l")
+	_look(xf, Vector3(0.9, 0.35, 0.75) * size * 0.8, Vector3(0, 1.4, 2.0))
+	await _save("rear_open")
+	# contact sheet
+	var w := 640
+	var h := 360
+	var cols := 3
+	var rows := int(ceil(shots.size() / float(cols)))
+	var sheet := Image.create(w * cols, h * rows, false, Image.FORMAT_RGBA8)
+	for i in shots.size():
+		var s := shots[i]
+		s.convert(Image.FORMAT_RGBA8)
+		sheet.blit_rect(s, Rect2i(0, 0, w, h), Vector2i((i % cols) * w, (i / cols) * h))
+	sheet.save_png("/tmp/shots/%s_sheet.png" % id)
+	print("sheet saved")
+	quit()

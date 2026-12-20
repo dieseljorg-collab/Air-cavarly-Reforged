@@ -1,0 +1,11 @@
+Model Information:
+* title:	USMC UH-1Y Venom
+* source:	https://sketchfab.com/3d-models/usmc-uh-1y-venom-6a3faf6814244239929097cbebdedfe8
+* author:	42manako (https://sketchfab.com/42manako)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "USMC UH-1Y Venom" (https://sketchfab.com/3d-models/usmc-uh-1y-venom-6a3faf6814244239929097cbebdedfe8) by 42manako (https://sketchfab.com/42manako) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

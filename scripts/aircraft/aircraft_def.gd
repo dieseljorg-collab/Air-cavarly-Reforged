@@ -388,6 +388,8 @@ func _uh1y() -> void:
 	engine_sound_at = Vector3(0, 2.7, 1.3)
 
 
+## CH-47D Chinook. Model: Sketchfab "Boeing CH-47 Chinook Military Transport Aircraft" by Muhamad
+## Mirza Arrafi (CC BY 4.0) on the old scripted model's nodes, see tools/sketchfab/ch47.py.
 func _ch47() -> void:
 	id = "ch47"
 	display_name = "CH-47D CHINOOK"
@@ -417,9 +419,9 @@ func _ch47() -> void:
 		"top_speed_kt": 165.0, "max_assist_pitch": 20.0, "max_assist_bank": 30.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.1, 0.9, 1.7), "flapback": 0.008, "gust_response": 0.6,
 		# forward and aft rotor hubs (60 ft discs); no tail rotor
-		"main_rotor_center": Vector3(0.0, 4.58, -5.77), "main_rotor_radius": 9.14,
-		"main_rotor_center_2": Vector3(0.0, 5.56, 6.13), "tandem": true,
-		"tail_rotor_center": Vector3(0.0, 5.56, 6.13), "tail_rotor_radius": 0.0,
+		"main_rotor_center": Vector3(0.0, 4.63, -5.66), "main_rotor_radius": 9.14,
+		"main_rotor_center_2": Vector3(0.0, 5.68, 6.13), "tandem": true,
+		"tail_rotor_center": Vector3(0.0, 5.68, 6.13), "tail_rotor_radius": 0.0,
 		"gear_count": 4,
 		"contacts": [
 			[Vector3(-1.56, 0.0, -1.94), "gear"], [Vector3(1.56, 0.0, -1.94), "gear"],
