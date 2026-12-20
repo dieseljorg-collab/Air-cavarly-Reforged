@@ -823,7 +823,7 @@ func _ah1z() -> void:
 		"top_speed_kt": 170.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0, "agile_pitch": 40.0, "agile_bank": 70.0,
 		"max_ang_accel": Vector3(2.6, 1.9, 4.4), "flapback": 0.007, "gust_response": 1.0,
 		"main_rotor_center": Vector3(0.0, 4.15, 0.0), "main_rotor_radius": 7.32,
-		"tail_rotor_center": Vector3(-0.47, 3.2, 9.0), "tail_rotor_radius": 1.48,
+		"tail_rotor_center": Vector3(-0.32, 3.2, 9.0), "tail_rotor_radius": 1.48,
 		"gear_count": 4,
 		"contacts": [
 			[Vector3(-1.02, 0.0, -3.0), "gear"], [Vector3(1.02, 0.0, -3.0), "gear"],
