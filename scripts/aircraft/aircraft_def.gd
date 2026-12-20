@@ -490,6 +490,7 @@ func _ch47() -> void:
 	engine_sound_at = Vector3(0, 3.4, 4.5)
 
 
+## Model: Sketchfab "Mi-8" by tiunov.se (CC BY 4.0) on the old gunship's nodes, tools/sketchfab/mi8.py.
 func _mi8() -> void:
 	id = "mi8"
 	display_name = "MI-8 HIP"
@@ -520,8 +521,8 @@ func _mi8() -> void:
 		"inertia": Vector3(100000.0, 95000.0, 16000.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
-		"main_rotor_center": Vector3(0.0, 4.52, 0.0), "main_rotor_radius": 10.65,
-		"tail_rotor_center": Vector3(-0.45, 4.59, 12.88), "tail_rotor_radius": 1.95,
+		"main_rotor_center": Vector3(0.0, 4.14, 0.0), "main_rotor_radius": 10.65,
+		"tail_rotor_center": Vector3(-0.59, 3.88, 12.87), "tail_rotor_radius": 2.1,
 		"gear_count": 3,
 		"contacts": [],     # filled in by _mi8_contacts()
 	}, true)
@@ -582,13 +583,13 @@ func _mi8() -> void:
 
 func _mi8_contacts() -> Array:
 	return [
-		[Vector3(0.0, 0.0, -3.06), "gear"], [Vector3(-2.2, 0.0, 1.29), "gear"], [Vector3(2.2, 0.0, 1.29), "gear"],
+		[Vector3(0.0, 0.0, -3.35), "gear"], [Vector3(-2.3, 0.0, 1.02), "gear"], [Vector3(2.35, 0.0, 1.02), "gear"],
 		[Vector3(0.0, 1.1, -5.4), "fuselage"],
 		[Vector3(-1.2, 0.65, -3.2), "fuselage"], [Vector3(1.2, 0.65, -3.2), "fuselage"],
 		[Vector3(-1.2, 0.65, 2.0), "fuselage"], [Vector3(1.2, 0.65, 2.0), "fuselage"],
 		[Vector3(-1.2, 2.6, -3.0), "fuselage"], [Vector3(1.2, 2.6, -3.0), "fuselage"],
 		[Vector3(-0.8, 3.5, 1.5), "fuselage"], [Vector3(0.8, 3.5, 1.5), "fuselage"],
-		[Vector3(0.0, 4.6, 0.0), "fuselage"],
+		[Vector3(0.0, 4.25, 0.0), "fuselage"],
 		[Vector3(0.0, 1.8, 11.1), "tail"], [Vector3(0.0, 4.75, 13.2), "tail"],
 		[Vector3(-1.6, 2.95, 10.45), "tail"], [Vector3(1.6, 2.95, 10.45), "tail"],
 	]

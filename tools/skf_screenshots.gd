@@ -46,6 +46,9 @@ func _main() -> void:
 	print("flying ", heli.def.id, " placeholder ", heli.model.has_meta("placeholder"))
 	cam = Camera3D.new()
 	root.add_child(cam)
+	# the game's camera shows the pilot again every frame while it chases
+	for c in world.find_children("*", "HeliCamera", true, false):
+		c.set_process(false)
 	var xf := heli.model.global_transform
 	world.settle_map(xf.origin)
 	var d := heli.def

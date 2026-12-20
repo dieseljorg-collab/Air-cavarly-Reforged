@@ -617,3 +617,18 @@ def mesh_from_parts(ob, test, name):
     if not any(take):
         return None
     return split_faces(ob, lambda c, f: take[comp[f.vertices[0]]], name)
+
+
+def swap_material(old_name, new_mat):
+    """Use new_mat wherever the material old_name is used (e.g. an import's mirror-like glass that
+    looks opaque from the cockpit in Godot)."""
+    old = bpy.data.materials.get(old_name)
+    if old is None:
+        return 0
+    n = 0
+    for me in bpy.data.meshes:
+        for i, m in enumerate(me.materials):
+            if m == old:
+                me.materials[i] = new_mat
+                n += 1
+    return n
