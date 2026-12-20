@@ -21,6 +21,7 @@ from mathutils import Matrix, Vector
 
 L = ah64_lib  # noqa: F821
 B = ah64_build  # noqa: F821
+C = ah64_cockpit  # noqa: F821
 COL = "AH64"
 
 # measured on the import (its own frame: x forward, y port, z up, ~1/7.5 scale)
@@ -32,9 +33,6 @@ SRC_ROTOR_R = 0.981             # blade tip radius
 K = 6.90
 SRC_TR_HUB = (-1.057, 0.100, 0.076)
 SRC_GUN_PIVOT = (0.610, 0.0, -0.250)
-# crew seats in the drawing frame of ah64_build (x aft of the nose, y up), placed in the model's cockpits
-CPG_SEAT = (2.50, 1.20, 0.0)
-PILOT_SEAT = (3.70, 1.59, 0.0)
 
 
 def to_game(p):
@@ -257,10 +255,9 @@ def build_all(path):
     muzzle = Vector((gp.x, tip, 0.5 * (min(bz) + max(bz))))       # world
     flash = B.cyl("DoorGun_Flash_L", muzzle, muzzle + Vector((0, 0.45, 0)), 0.10, 0.01, segs=10, mat=m["flash"])
     L.parent_keep(flash, pitch)
-    # crew: CPG in front (works the gun, hidden in his own view), pilot behind and higher
-    cpg = B._crew("DoorGunner_L", CPG_SEAT, m, CPG_SEAT[1] - 0.18)
-    pil = B._crew("AH64_Pilot", PILOT_SEAT, m, PILOT_SEAT[1] - 0.20)
-    for o in (cpg, pil):
+    # our own cockpits in place of the import's (ah64_cockpit.py): CPG in front (works the gun,
+    # DoorGunner_L, hidden in his own view), pilot behind and higher
+    for o in C.build(body, m):
         o.parent = root
     B.build_clips()
     info = {"K": K, "hub_z": hub_z, "tail_hub": tuple(th), "gun_pivot": tuple(gp), "muzzle_from_pivot": tuple(muzzle - gp),

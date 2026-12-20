@@ -65,6 +65,24 @@ func _run() -> void:
 		_check("slews 110 deg", absf(rad_to_deg(g.yaw) - 110.0) < 0.5)
 		h.guns.set_station("")
 	_check("CPG in the front seat", h.model.find_child("DoorGunner_L", true, false) != null)
+	# our own cockpits (tools/ah64/ah64_cockpit.py): the shell, the lit MPD screens, both crew,
+	# and each eye inside its cockpit, behind its panel, with the CPG ahead of and below the pilot
+	for n in ["AH64_Pit", "AH64_PitScreens", "AH64_Shield", "AH64_Pilot"]:
+		_check("cockpit node %s" % n, h.model.find_child(n, true, false) != null)
+	var pe := d.cockpit_eye
+	var ge: Vector3 = d.gun["eye"]
+	_check("pilot eye in the rear cockpit (%s)" % pe, pe.z > -1.9 and pe.z < -0.7 and pe.y > 2.2 and pe.y < 2.7 and absf(pe.x) < 0.05)
+	_check("CPG eye in the front cockpit, below the pilot's (%s)" % ge, ge.z < -2.05 and ge.z > -3.0 and ge.y < pe.y)
+	var pit := h.model.find_child("AH64_Pit", true, false) as MeshInstance3D
+	if pit:
+		var bb := pit.global_transform * pit.get_aabb()
+		var inv2 := h.model.global_transform.affine_inverse()
+		var lo := inv2 * bb.position
+		var hi := inv2 * bb.end
+		var mn := Vector3(minf(lo.x, hi.x), minf(lo.y, hi.y), minf(lo.z, hi.z))
+		var mx := Vector3(maxf(lo.x, hi.x), maxf(lo.y, hi.y), maxf(lo.z, hi.z))
+		_check("cockpit stays inside the canopy width (%s .. %s)" % [mn, mx], mn.x > -0.7 and mx.x < 0.7)
+		_check("cockpit spans both stations", mn.z < -3.0 and mx.z > -0.8)
 
 	_check("2 M261 x 19 Hydra 70", d.rocket_muzzles.size() == 2 and d.rockets_per_pod == 19 and d.rocket_kind == "hydra70")
 	_check("8 Hellfires", h.missiles.has_missiles() and h.missiles.left == 8)
