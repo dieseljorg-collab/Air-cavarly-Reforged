@@ -1112,7 +1112,7 @@ func _mi35() -> void:
 
 ## AH-6J Little Bird (MD 500/530 family): the gunship fit. Two M134 miniguns fixed forward and
 ## two seven-tube 2.75 in rocket pods on the crossbeam; the pilot aims both with the nose.
-## Model: tools/littlebird/build_littlebird.py (one glb with both fits, LB_AH6 / LB_MH6).
+## Model: tools/heli/littlebird.py from the Sketchfab MH-6 (one glb with both fits, LB_AH6 / LB_MH6).
 func _little_bird() -> void:
 	id = "ah6"
 	display_name = "AH-6J LITTLE BIRD"
@@ -1138,8 +1138,8 @@ func _little_bird() -> void:
 		"inertia": Vector3(4200.0, 4000.0, 900.0),
 		"top_speed_kt": 132.0, "max_assist_pitch": 24.0, "max_assist_bank": 55.0, "agile_pitch": 45.0, "agile_bank": 75.0,
 		"max_ang_accel": Vector3(3.2, 2.6, 5.0), "flapback": 0.006, "gust_response": 1.7,
-		"main_rotor_center": Vector3(0.0, 2.5, 0.0), "main_rotor_radius": 4.165,
-		"tail_rotor_center": Vector3(-0.235, 1.52, 4.87), "tail_rotor_radius": 0.70,
+		"main_rotor_center": Vector3(0.0, 2.58, -0.07), "main_rotor_radius": 4.13,
+		"tail_rotor_center": Vector3(-0.25, 1.91, 4.57), "tail_rotor_radius": 0.75,
 		"gear_count": 4,
 		"contacts": [
 			[Vector3(-0.98, 0.0, -1.95), "gear"], [Vector3(0.98, 0.0, -1.95), "gear"],
@@ -1154,7 +1154,7 @@ func _little_bird() -> void:
 			[Vector3(-0.56, 2.66, 5.2), "tail"], [Vector3(0.56, 2.66, 5.2), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.33, 1.47, -0.86)
+	cockpit_eye = Vector3(0.30, 1.89, -0.82)
 	chase_distance = 11.0
 	chase_height = 3.5
 	chase_focus = 1.4
@@ -1190,7 +1190,7 @@ func _little_bird() -> void:
 	blade_hz_in_loop = 41.0
 	blade_hz_real = 41.0         # 5 blades x 492 rpm
 	turbine_pitch_idle = 0.45
-	rotor_sound_at = Vector3(0, 2.5, 0)
+	rotor_sound_at = Vector3(0, 2.58, 0)
 	engine_sound_at = Vector3(0, 1.9, 1.3)
 
 

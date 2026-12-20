@@ -37,7 +37,7 @@ const CREDITS := [
 	["UH-1Y MODEL", "Based on \"USMC UH-1Y Venom\" by 42manako (sketchfab.com/42manako), CC BY 4.0. Rebuilt for the game: rotors split and animated, sliding cabin doors, pilots, door guns and rocket pods added."],
 	["GAZELLE MODEL", "Based on \"SA.342M Gazelle\" by Jeyhun1985 (sketchfab.com/Jeyhun1985), CC BY 4.0. Rotors, doors and cockpit reworked for the game."],
 	["UH-60 MODEL", "Based on \"Sikorsky UH-60M Blackhawk\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Rebuilt for the game: moving rotors, sliding cabin doors and cockpit doors cut from the skin, M134 door guns, troop benches."],
-	["LITTLE BIRD MODEL", "Based on \"MH-6 Little Bird [Low Poly]\" by Muhamad Mirza Arrafi (sketchfab.com/MirzaArrafiERV_45), CC BY 4.0. Rotors reworked, cockpit, weapons and benches added for the game."],
+	["LITTLE BIRD MODEL", "Based on \"MH-6 Little Bird [Low Poly]\" by Muhamad Mirza Arrafi (sketchfab.com/MirzaArrafiERV_45), CC BY 4.0. Rebuilt for the game: rotors split and animated, the model's own cockpit with new pilots, AH-6 weapons and MH-6 benches added."],
 	["MI-2 MODEL", "Based on \"Mil Mi 2 Hopelite\" by helijah, Emmanuel Barangeur (sketchfab.com/helijah), Sketchfab Standard licence. Armed as the Mi-2URN for the game. The model may not be extracted from the game or reused on its own."],
 	["LOGO", "Original artwork for this game. It is not the insignia of any real military unit, and the game is not affiliated with any armed force or aircraft maker."],
 ]
