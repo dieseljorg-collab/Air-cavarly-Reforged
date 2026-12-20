@@ -47,7 +47,7 @@ ROOT = "AH1Z"
 X_MAST = 5.45          # drawing x of the rotor shaft
 HUB_Y = 4.15           # drawing y of the blade roots
 MAIN_R = 7.32          # 48 ft disc (the UH-1Y's rotor)
-TAIL_ROTOR = dict(x=14.45, y=3.20, s=-0.47, r=1.48)    # 9 ft 9 in, on the port side
+TAIL_ROTOR = dict(x=14.45, y=3.20, s=-0.32, r=1.48)    # 9 ft 9 in, on the port side of the fin-tip gearbox
 SKID_TRACK = 1.02      # skid half-track (front view)
 
 
@@ -469,7 +469,7 @@ def build_tail(m):
     L.clear(["AH1Z_Fin", "AH1Z_Stab", "AH1Z_Ventral", "AH1Z_TailGearbox", "AH1Z_TailLight"])
     lat = Vector((1, 0, 0))
     secs = []
-    for (y, le, te) in ((1.95, 12.55, 13.95), (2.6, 13.35, 14.45), (3.35, 14.32, 14.88)):
+    for (y, le, te) in ((1.90, 12.70, 14.72), (2.60, 13.60, 14.66), (3.12, 14.20, 14.64)):
         a, b = D(le, y), D(te, y)
         secs.append((a, b - a, lat, (b - a).length, 0.15))
     fin = wing("AH1Z_Fin", secs, m["skin"])
@@ -479,7 +479,15 @@ def build_tail(m):
         vsecs.append((a, b - a, lat, (b - a).length, 0.12))
     ventral = wing("AH1Z_Ventral", vsecs, m["skin"])
     T = TAIL_ROTOR
-    gb = sphere("AH1Z_TailGearbox", D(T["x"] + 0.03, T["y"], -0.12), 0.16, 16, 8, m["skin"], scale=(1.1, 1.7, 1.2))
+    # the 90-degree gearbox in a fairing on the fin tip, its output housing reaching out to the
+    # rotor hub on the port side (the rotor sits on it, as on the Apache)
+    gb = L.join("AH1Z_TailGearbox", [
+        sphere("AH1Z_TailGearboxBody", D(T["x"] + 0.02, T["y"], 0.0), 0.19, 18, 10, m["skin"], scale=(0.85, 1.7, 1.15)),
+        cyl("AH1Z_TailGearboxOut", D(T["x"], T["y"], -0.02), D(T["x"], T["y"], T["s"] + 0.10), 0.14, 0.10, 18, m["skin"]),
+        cyl("AH1Z_TailGearboxCap", D(T["x"], T["y"], T["s"] + 0.10), D(T["x"], T["y"], T["s"] + 0.07), 0.10, 0.08, 18, m["metal"]),
+        loft_mesh("AH1Z_TailFinCap", L.Loft([(13.95, 2.95, 3.12, 3.30, 0.07, 2.0, 2.0), (14.45, 2.98, 3.18, 3.38, 0.10, 2.0, 2.0),
+                                              (14.78, 3.05, 3.18, 3.30, 0.05, 2.0, 2.0)]), span(13.95, 14.78, 0.08), 10, m["skin"]),
+    ])
     sec = []
     for s in (-1.62, 0.0, 1.62):
         le = D(11.95 + abs(s) * 0.40, 1.68, s)
@@ -594,7 +602,7 @@ def build_rotors(m):
     trot = L.join("AH1Z_TailRotor", tparts)
     trot.parent = tspin
     trot.location = (0, 0, 0)
-    shaft = cyl("AH1Z_TailShaft", D(T["x"], T["y"], -0.05), tc, 0.04, segs=12, mat=m["steel"])
+    shaft = cyl("AH1Z_TailShaft", D(T["x"], T["y"], T["s"] + 0.08), tc, 0.045, segs=12, mat=m["steel"])
     return [base, mast, swash, tbase, shaft]
 
 
@@ -1158,6 +1166,7 @@ VIEWS = {
     "side_left": ((-40, -3.6, 2.2), (0, -3.6, 2.2), 19.0),
     "front34": ((-8.5, 10.0, 3.8), (0, 1.0, 1.8), 0),
     "rear34": ((8.0, -15.0, 5.0), (0, -3.0, 2.0), 0),
+    "tail": ((-4.5, -6.0, 3.8), (-0.2, -9.0, 2.9), -35),
     "top": ((0, -3.6, 40), (0, -3.6, 0), 19.0),
     "pit_side": ((-2.2, 2.6, 2.9), (0.0, 1.8, 1.7), -20),
     "front": ((0, 40, 2.2), (0, 0, 2.2), 5.5),

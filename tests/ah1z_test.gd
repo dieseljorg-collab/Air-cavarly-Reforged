@@ -47,7 +47,7 @@ func _run() -> void:
 		_check("main rotor turns about the mast (%s)" % ma, absf(ma.y) > 0.95)
 		_check("tail rotor turns about the lateral axis (%s)" % ta, absf(ta.x) > 0.95)
 		var tp := inv * (h.model.find_child("AH1Z_TailRotor_Hub", true, false) as Node3D).global_position
-		_check("tail rotor on the port side, at the fin (%s)" % tp, tp.x < -0.4 and tp.z > 8.5)
+		_check("tail rotor on the port side, at the fin (%s)" % tp, tp.x < -0.25 and tp.z > 8.5)
 		var mp := inv * hub.global_position
 		_check("main rotor hub over the origin (%s)" % mp, absf(mp.x) < 0.05 and absf(mp.z) < 0.05 and mp.y > 3.0)
 		var mc := inv * (main.global_transform * (main as MeshInstance3D).get_aabb().get_center())
