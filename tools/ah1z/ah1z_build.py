@@ -154,6 +154,16 @@ def mats():
         "panel": L.material("AH1Z_Panel", (0.05, 0.055, 0.06), 0.7),
         "screen": L.material("AH1Z_Screen", (0.05, 0.08, 0.06), 0.3, emission=(0.02, 0.08, 0.04)),
         "exhaust": L.material("AH1Z_Exhaust", (0.16, 0.14, 0.12), 0.5, 0.6),
+        "cushion": L.material("AH1Z_Cushion", (0.12, 0.13, 0.10), 0.9),
+        "strap": L.material("AH1Z_Strap", (0.30, 0.30, 0.22), 0.9),
+        "bezel": L.material("AH1Z_Bezel", (0.03, 0.03, 0.035), 0.5),
+        "button": L.material("AH1Z_Button", (0.55, 0.55, 0.52), 0.5),
+        "gauge": L.material("AH1Z_Gauge", (0.02, 0.02, 0.02), 0.2, emission=(0.03, 0.03, 0.03)),
+        "floor": L.material("AH1Z_Floor", (0.10, 0.105, 0.10), 0.9),
+        "line": L.material("AH1Z_Line", (0.11, 0.115, 0.12), 0.7),
+        "formation": L.material("AH1Z_Formation", (0.55, 0.75, 0.45), 0.4, emission=(0.05, 0.12, 0.04)),
+        "light_white": L.material("AH1Z_LightWhite", (0.9, 0.9, 0.85), 0.2, emission=(0.4, 0.4, 0.38)),
+        "duct": L.material("AH1Z_Duct", (0.09, 0.095, 0.10), 0.6, 0.2),
         "pod": L.material("AH1Z_Pod", (0.24, 0.26, 0.22), 0.55, 0.2),
         "missile": L.material("AH1Z_Missile", (0.30, 0.32, 0.24), 0.5, 0.1),
         "sensor": L.material("AH1Z_Sensor", (0.30, 0.31, 0.32), 0.45, 0.3),
@@ -254,7 +264,7 @@ def build_canopy_frame(m):
 
 # --- transmission fairing, engine nacelles, intakes, exhausts -------------------------------------
 DOGHOUSE = [
-    (3.85, 2.70, 2.80, 2.89, 0.30, 2.2, 2.0),
+    (3.90, 2.72, 2.80, 2.88, 0.20, 2.2, 2.0),
     (4.20, 2.60, 2.90, 3.12, 0.38, 2.4, 2.0),
     (4.55, 2.60, 2.95, 3.40, 0.41, 2.8, 2.0),
     (4.90, 2.60, 3.00, 3.72, 0.42, 3.2, 2.0),
@@ -265,37 +275,109 @@ DOGHOUSE = [
     (8.60, 2.25, 2.40, 2.55, 0.14, 2.2, 2.0),
 ]
 doghouse_loft = L.Loft(DOGHOUSE)
-# the T700 nacelles beside the doghouse, above the wing roots (side view y 2.0-2.95)
+# the T700 nacelles beside the doghouse, above the wing roots (side view y 2.0-2.95). The front is
+# open: the outer skin rolls over a rounded lip into a duct that ends at the engine face.
 NACELLE = [
-    (4.72, 2.30, 2.47, 2.64, 0.12, 2.0, 2.0),
-    (4.80, 2.12, 2.47, 2.84, 0.22, 2.0, 2.0),
-    (5.00, 2.04, 2.47, 2.93, 0.27, 2.0, 2.0),
+    (4.82, 2.07, 2.47, 2.87, 0.25, 2.0, 2.0),
+    (5.00, 2.04, 2.47, 2.92, 0.27, 2.0, 2.0),
     (7.60, 2.04, 2.47, 2.93, 0.27, 2.0, 2.0),
     (8.40, 2.10, 2.47, 2.85, 0.24, 2.0, 2.0),
     (8.95, 2.22, 2.50, 2.78, 0.19, 2.0, 2.0),
 ]
 nacelle_loft = L.Loft(NACELLE)
 NACELLE_S = 0.80
+# lip and duct: (x, y_bottom, y_top, half_width), elliptic sections round y 2.47
+INTAKE_LIP = [(4.775, 2.10, 2.84, 0.232), (4.755, 2.14, 2.80, 0.205), (4.765, 2.18, 2.76, 0.180), (4.80, 2.20, 2.74, 0.166),
+              (4.88, 2.215, 2.725, 0.158)]
+INTAKE_DUCT = [(5.10, 2.24, 2.70, 0.146), (5.35, 2.265, 2.675, 0.135), (5.50, 2.275, 2.665, 0.130)]
+ENGINE_FACE_X = 5.50
+
+
+def _ring_pts(x, yb, yt, W, s0, n=12, ring=None):
+    if ring is None:
+        lo = L.Loft([(x - 1, yb, 2.47, yt, W, 2.0, 2.0), (x + 1, yb, 2.47, yt, W, 2.0, 2.0)])
+        ring = lo.ring(x, n)
+    return [D(x, y, s + s0) for (y, s) in ring]
+
+
+def _nacelle(name, side, m):
+    """Outer skin (back to front), lip, duct; one mesh, the duct in the dark duct colour."""
+    s0 = side * NACELLE_S
+    n = 12
+    rings, mats_ = [], []
+    for x in reversed(span(4.82, 8.95, 0.1)):
+        rings.append(_ring_pts(x, 0, 0, 0, s0, n, nacelle_loft.ring(x, n)))
+        mats_.append(0)
+    for (x, yb, yt, W) in INTAKE_LIP:
+        rings.append(_ring_pts(x, yb, yt, W, s0, n))
+        mats_.append(0)
+    for (x, yb, yt, W) in INTAKE_DUCT:
+        rings.append(_ring_pts(x, yb, yt, W, s0, n))
+        mats_.append(1)
+    k = 2 * n
+    verts = [v for r in rings for v in r]
+    faces, fm = [], []
+    for a in range(len(rings) - 1):
+        for i in range(k):
+            j = (i + 1) % k
+            faces.append((a * k + i, a * k + j, (a + 1) * k + j, (a + 1) * k + i))
+            fm.append(mats_[a + 1])
+    c = len(verts)                         # back cap (the exhaust pipe sits on it)
+    verts.append(D(8.95, 2.50, s0))
+    for i in range(k):
+        faces.append((c, i, (i + 1) % k))
+        fm.append(0)
+    ob = mesh(name, verts, faces, m["skin"])
+    ob.data.materials.append(m["duct"])
+    for p, mi in zip(ob.data.polygons, fm):
+        p.material_index = mi
+    L.fix_normals(ob)
+    return ob
+
+
+def _engine_face(name, side, m):
+    """The T700's inlet: a dark disc, a pointed spinner and twelve radial struts/guide vanes."""
+    s0 = side * NACELLE_S
+    x = ENGINE_FACE_X
+    c = D(x, 2.47, s0)
+    parts = [cyl(name + "_Disc", c + Vector((0, -0.01, 0)), c, 0.18, segs=24, mat=m["dark"])]
+    parts.append(cyl(name + "_Spinner", c, D(x - 0.16, 2.47, s0), 0.07, 0.008, segs=16, mat=m["metal"]))
+    for k in range(12):
+        a = k * math.pi / 6
+        d = Vector((math.cos(a) * 0.125, 0, math.sin(a) * 0.20))
+        v = box(name + "_Vane%d" % k, c + d * 0.6 + Vector((0, 0.012, 0)), (0.012, 0.02, 0.16), m["steel"])
+        v.rotation_euler = (0, -a + math.pi / 2, 0)
+        parts.append(v)
+    # the inlet screen's ring and cross wires just inside the lip (FOD screen)
+    ring = [D(4.92, 2.47 + 0.245 * math.cos(2 * math.pi * j / 24), s0 + 0.153 * math.sin(2 * math.pi * j / 24)) for j in range(25)]
+    parts.append(tube(name + "_ScreenRing", ring, 0.008, 6, m["steel"], cap=False))
+    for k in range(4):
+        a = k * math.pi / 4
+        p0 = D(4.92, 2.47 + 0.24 * math.cos(a), s0 + 0.15 * math.sin(a))
+        p1 = D(4.92, 2.47 - 0.24 * math.cos(a), s0 - 0.15 * math.sin(a))
+        parts.append(cyl(name + "_Wire%d" % k, p0, p1, 0.004, segs=5, mat=m["steel"]))
+    return L.join(name, parts)
 
 
 def build_deck(m):
-    L.clear(["AH1Z_Doghouse", "AH1Z_Nacelle", "AH1Z_Intake", "AH1Z_Exhaust", "AH1Z_Pylon"])
-    parts = [loft_mesh("AH1Z_Doghouse", doghouse_loft, span(3.85, 8.6, 0.08), 18, m["skin"])]
+    L.clear(["AH1Z_Doghouse", "AH1Z_Nacelle", "AH1Z_Intake", "AH1Z_Exhaust", "AH1Z_Pylon", "AH1Z_EngineFace"])
+    parts = [loft_mesh("AH1Z_Doghouse", doghouse_loft, span(3.90, 8.6, 0.08), 18, m["skin"])]
     for side in (1, -1):
         sfx = "R" if side > 0 else "L"
-        nac = loft_mesh("AH1Z_Nacelle_" + sfx, nacelle_loft, span(4.72, 8.95, 0.1), 16, m["skin"], s_offset=side * NACELLE_S)
-        parts.append(nac)
-        # the intake: a dark oval face set into the front of the nacelle, with an inlet guard rim
-        rim = [D(4.79, 2.47 + 0.33 * math.cos(2 * math.pi * j / 20), side * NACELLE_S + 0.19 * math.sin(2 * math.pi * j / 20)) for j in range(21)]
-        parts.append(tube("AH1Z_Intake_Rim" + sfx, rim, 0.03, 6, m["skin"], cap=False))
-        disk = mesh("AH1Z_Intake_" + sfx, rim[:-1] + [D(4.85, 2.47, side * NACELLE_S)],
-                    [(20, j, (j + 1) % 20) for j in range(20)], m["dark"])
-        L.fix_normals(disk)
-        parts.append(disk)
-        # the exhaust: IR suppressor pipe turning up and out at the back of the nacelle
-        p = [D(8.70, 2.55, side * NACELLE_S), D(8.98, 2.62, side * (NACELLE_S + 0.03)), D(9.15, 2.72, side * (NACELLE_S + 0.08))]
-        parts.append(tube("AH1Z_Exhaust_" + sfx, p, 0.17, 18, m["exhaust"], cap=False, radii=[0.17, 0.17, 0.18]))
-        parts.append(cyl("AH1Z_ExhaustIn_" + sfx, p[1], p[2] - (p[2] - p[1]).normalized() * 0.01, 0.165, segs=18, mat=m["dark"]))
+        parts.append(_nacelle("AH1Z_Nacelle_" + sfx, side, m))
+        parts.append(_engine_face("AH1Z_EngineFace_" + sfx, side, m))
+        # the exhaust: IR suppressor turning up and out at the back of the nacelle, a slotted
+        # mixer ring inside its mouth
+        p = [D(8.70, 2.55, side * NACELLE_S), D(8.98, 2.63, side * (NACELLE_S + 0.03)), D(9.18, 2.76, side * (NACELLE_S + 0.09)),
+             D(9.30, 2.86, side * (NACELLE_S + 0.13))]
+        parts.append(tube("AH1Z_Exhaust_" + sfx, p, 0.17, 20, m["exhaust"], cap=False, radii=[0.17, 0.175, 0.185, 0.19]))
+        d = (p[3] - p[2]).normalized()
+        parts.append(cyl("AH1Z_ExhaustIn_" + sfx, p[2] - d * 0.05, p[3] - d * 0.03, 0.18, segs=20, mat=m["dark"]))
+        parts.append(cyl("AH1Z_ExhaustCone_" + sfx, p[3] - d * 0.25, p[3] - d * 0.02, 0.09, 0.03, segs=14, mat=m["exhaust"]))
+        lip = [p[3] + (Vector((math.cos(2 * math.pi * j / 20), 0, math.sin(2 * math.pi * j / 20))) -
+               d * Vector((math.cos(2 * math.pi * j / 20), 0, math.sin(2 * math.pi * j / 20))).dot(d)).normalized() * 0.19
+               for j in range(21)]
+        parts.append(tube("AH1Z_ExhaustLip_" + sfx, lip, 0.012, 6, m["exhaust"], cap=False))
         # the fairing joining the nacelle to the doghouse
         parts.append(loft_mesh("AH1Z_Pylon_" + sfx, L.Loft([(5.0, 2.55, 2.70, 2.85, 0.28, 2, 2), (7.5, 2.55, 2.70, 2.85, 0.28, 2, 2)]),
                                span(5.0, 7.5, 0.5), 8, m["skin"], s_offset=side * 0.48))
@@ -605,22 +687,181 @@ def _crew(name, seat, m, floor, hands=((-0.42, 0.10), (-0.30, -0.05))):
 
 
 def _seat(name, seat, floor, m):
+    """Crashworthy armoured seat: bucket with cushions, headrest, side armour wings, harness."""
     x, y, s = seat
-    pan = fbox(name + "_Pan", x - 0.02, y - 0.05, s, (0.48, 0.46, 0.09), m["seat"], bevel=0.02)
-    back = fbox(name + "_Back", x + 0.27, y + 0.36, s, (0.46, 0.09, 0.72), m["seat"], bevel=0.02)
-    armour = fbox(name + "_Armour", x + 0.33, y + 0.34, s, (0.54, 0.05, 0.72), m["interior"])
-    base = fbox(name + "_Base", x, (y + floor) / 2 - 0.05, s, (0.36, 0.36, max(y - floor - 0.08, 0.05)), m["panel"])
-    return [pan, back, armour, base]
+    parts = [
+        fbox(name + "_Pan", x - 0.02, y - 0.06, s, (0.46, 0.44, 0.06), m["seat"], bevel=0.015),
+        fbox(name + "_Cushion", x - 0.04, y - 0.01, s, (0.40, 0.40, 0.05), m["cushion"], bevel=0.02),
+        fbox(name + "_Back", x + 0.25, y + 0.33, s, (0.46, 0.07, 0.68), m["seat"], bevel=0.015),
+        fbox(name + "_BackPad", x + 0.20, y + 0.34, s, (0.38, 0.05, 0.52), m["cushion"], bevel=0.02),
+        fbox(name + "_Head", x + 0.22, y + 0.80, s, (0.26, 0.10, 0.18), m["cushion"], bevel=0.03),
+        fbox(name + "_Armour", x + 0.31, y + 0.33, s, (0.54, 0.05, 0.72), m["panel"], bevel=0.01),
+        fbox(name + "_Base", x + 0.02, (y + floor) / 2 - 0.06, s, (0.34, 0.34, max(y - floor - 0.12, 0.05)), m["panel"]),
+    ]
+    for side in (1, -1):
+        parts.append(fbox(name + "_Wing%d" % side, x + 0.05, y + 0.12, s + side * 0.25, (0.03, 0.42, 0.30), m["interior"], bevel=0.01))
+        # shoulder straps over the backrest and the lap belt
+        parts.append(tube(name + "_Strap%d" % side, [D(x + 0.22, y + 0.66, s + side * 0.10), D(x + 0.12, y + 0.40, s + side * 0.12),
+                                                    D(x + 0.02, y + 0.10, s + side * 0.06)], 0.018, 5, m["strap"]))
+    parts.append(tube(name + "_Lap", [D(x + 0.10, y + 0.02, s - 0.22), D(x - 0.02, y + 0.10, s), D(x + 0.10, y + 0.02, s + 0.22)],
+                      0.018, 5, m["strap"]))
+    return parts
 
 
-def _panel(name, x, top, width, m, screens=2):
-    """An instrument panel facing aft at x with its top edge at y = top, and a glareshield."""
-    parts = [fbox(name, x, top - 0.25, 0, (width, 0.08, 0.50), m["panel"], bevel=0.01),
-             fbox(name + "_Glare", x + 0.03, top + 0.02, 0, (width, 0.14, 0.03), m["dark"])]
-    w = width / (screens + 0.5)
-    for k in range(screens):
-        s = (k - (screens - 1) / 2) * (w + 0.04)
-        parts.append(fbox(name + "_MFD%d" % k, x + 0.045, top - 0.24, s, (w, 0.01, w * 0.95), m["screen"]))
+def _mfd_image():
+    """A 768 x 256 atlas, three displays: flight (horizon, tapes), moving map, TSS FLIR picture."""
+    name = "AH1Z_MFD"
+    img = bpy.data.images.get(name)
+    if img is not None:
+        return img
+    w, h = 768, 256
+    img = bpy.data.images.new(name, w, h)
+    px = [0.0] * (w * h * 4)
+    for y in range(h):
+        for x in range(w):
+            if x < 256:
+                c = (0.10, 0.32, 0.62) if y > 128 + (x - 128) * 0.06 else (0.42, 0.26, 0.10)
+                if x < 40 or x > 216:
+                    c = (0.03, 0.03, 0.03)
+                    if y % 16 == 0 and (x < 34 or x > 222):
+                        c = (0.8, 0.8, 0.8)
+                if 40 <= x <= 216 and (y - 128) % 22 == 0 and abs(x - 128) < 28 and y != 128:
+                    c = (0.9, 0.9, 0.9)
+                if abs(y - 128) < 2 and (60 < x < 104 or 152 < x < 196):
+                    c = (0.95, 0.85, 0.1)
+                if y > 236 or y < 20:
+                    c = (0.02, 0.02, 0.02)
+            elif x < 512:
+                xx, yy = x - 256, y
+                v = 0.5 + 0.25 * math.sin(xx * 0.05) * math.cos(yy * 0.043) + 0.15 * math.sin((xx + yy) * 0.11)
+                c = (0.25 + 0.35 * v, 0.28 + 0.30 * v, 0.14 + 0.12 * v)
+                if xx % 42 == 0 or yy % 42 == 0:
+                    c = (0.55, 0.55, 0.55)
+                if abs((yy - 30) - (xx - 40) * 1.4) < 2 and 40 < xx < 180:
+                    c = (0.9, 0.2, 0.9)
+                if abs(xx - 128) < 3 and 110 < yy < 140 or abs(yy - 128) < 2 and 118 < xx < 138:
+                    c = (1.0, 1.0, 1.0)
+            else:
+                # FLIR: grey hills, a hot vehicle, the TSS reticle and range readout
+                xx, yy = x - 512, y
+                horizon = 150 + 18 * math.sin(xx * 0.03) + 7 * math.sin(xx * 0.11)
+                g = 0.18 + 0.06 * math.sin(xx * 0.2 + yy * 0.13) if yy > horizon else 0.08 + 0.10 * (yy - horizon) / 100.0
+                if yy <= horizon:
+                    g = 0.30 + 0.10 * math.sin(xx * 0.07) * math.cos(yy * 0.09) + 0.0015 * (horizon - yy)
+                if 112 < xx < 146 and 104 < yy < 122:
+                    g = 0.92
+                if 118 < xx < 140 and 122 <= yy < 130:
+                    g = 0.85
+                c = (g, g * 1.02, g * 0.95)
+                if (abs(xx - 128) < 2 and (abs(yy - 128) > 14 and abs(yy - 128) < 60)) or \
+                        (abs(yy - 128) < 2 and (abs(xx - 128) > 14 and abs(xx - 128) < 60)):
+                    c = (0.1, 1.0, 0.3)
+                if yy > 232 and 20 < xx < 90 and (xx // 8) % 2 == 0:
+                    c = (0.1, 1.0, 0.3)
+            i = (y * w + x) * 4
+            px[i:i + 4] = [c[0], c[1], c[2], 1.0]
+    img.pixels = px
+    img.pack()
+    return img
+
+
+def _screen_mat(name):
+    mt = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mt.use_nodes = True
+    nt = mt.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    tex = nt.nodes.get("MFD") or nt.nodes.new("ShaderNodeTexImage")
+    tex.name = "MFD"
+    tex.image = _mfd_image()
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = 1.2
+    bsdf.inputs["Roughness"].default_value = 0.25
+    return mt
+
+
+def _screen(name, x, y, s, w, h, mat, page):
+    """A display quad facing aft at drawing x, centre (y, s), showing atlas page 0, 1 or 2."""
+    c = D(x, y, s)
+    u, v = Vector((1, 0, 0)), Vector((0, 0, 1))
+    vs = [c - u * w / 2 - v * h / 2, c + u * w / 2 - v * h / 2, c + u * w / 2 + v * h / 2, c - u * w / 2 + v * h / 2]
+    ob = mesh(name, vs, [(0, 1, 2, 3)], mat, smooth=False)
+    uvl = ob.data.uv_layers.new(name="UVMap")
+    u0 = page / 3.0
+    for li, (a, b) in zip(range(4), ((u0, 0), (u0 + 1 / 3.0, 0), (u0 + 1 / 3.0, 1), (u0, 1))):
+        uvl.data[li].uv = (a, b)
+    return ob
+
+
+def _buttons(name, x, y0, y1, s0, s1, n_rows, n_cols, m, size=0.022):
+    """A grid of push buttons standing proud of a panel face at drawing x (facing aft)."""
+    out = []
+    for r in range(n_rows):
+        for c in range(n_cols):
+            y = y0 + (y1 - y0) * (r + 0.5) / n_rows
+            s = s0 + (s1 - s0) * (c + 0.5) / n_cols
+            out.append(fbox("%s_%d_%d" % (name, r, c), x, y, s, (size, 0.012, size * 0.8), m["button"]))
+    return out
+
+
+def _panel(name, x, top, width, m, pages):
+    """Instrument panel facing aft at x: shaped panel, glareshield, MFDs in bezels with button
+    rows round them, a strip of switches below."""
+    mt = _screen_mat("AH1Z_ScreenMFD")
+    n = len(pages)
+    h = 0.40
+    parts = [fbox(name, x, top - h / 2, 0, (width, 0.07, h), m["panel"], bevel=0.012)]
+    # glareshield: a hood over the screens with a rounded lip
+    parts.append(fbox(name + "_Glare", x + 0.05, top + 0.015, 0, (width + 0.02, 0.18, 0.025), m["dark"], bevel=0.008))
+    parts.append(tube(name + "_GlareLip", [D(x + 0.14, top + 0.01, -width / 2), D(x + 0.14, top + 0.01, width / 2)], 0.014, 8, m["dark"]))
+    sw = min(0.19, (width - 0.04) / n - 0.04)
+    for k, page in enumerate(pages):
+        s = (k - (n - 1) / 2) * (sw + 0.045)
+        yc = top - 0.16
+        parts.append(fbox(name + "_Bezel%d" % k, x + 0.04, yc, s, (sw + 0.05, 0.02, sw + 0.03), m["bezel"], bevel=0.004))
+        parts.append(_screen(name + "_MFD%d" % k, x + 0.0505, yc, s, sw, sw * 0.82, mt, page))
+        # five bezel keys along each side of the screen
+        for side in (1, -1):
+            for j in range(5):
+                yy = yc - sw * 0.36 + j * sw * 0.18
+                parts.append(fbox(name + "_Key%d%d%d" % (k, side, j), x + 0.055, yy, s + side * (sw / 2 + 0.014),
+                                  (0.014, 0.012, 0.016), m["button"]))
+            for j in range(5):
+                ss = s - sw * 0.36 + j * sw * 0.18
+                parts.append(fbox(name + "_KeyT%d%d%d" % (k, side, j), x + 0.055, yc + side * (sw * 0.41 + 0.012), ss,
+                                  (0.016, 0.012, 0.012), m["button"]))
+    parts += _buttons(name + "_Sw", x + 0.04, top - h + 0.03, top - h + 0.09, -width * 0.42, width * 0.42, 1, 10, m, 0.018)
+    # standby instruments: two small round gauges at the panel's edge
+    for side in (1, -1):
+        g = D(x + 0.04, top - 0.10, side * (width / 2 - 0.045))
+        parts.append(cyl(name + "_Gauge%d" % side, g + Vector((0, 0.01, 0)), g - Vector((0, 0.012, 0)), 0.032, segs=16, mat=m["bezel"]))
+        parts.append(cyl(name + "_GaugeFace%d" % side, g - Vector((0, 0.012, 0)), g - Vector((0, 0.014, 0)), 0.026, segs=16, mat=m["gauge"]))
+    return parts
+
+
+def _bulkhead(name, x, inset, y_top, m):
+    """A wall across the cockpit at x, the hull section shrunk by `inset`, cut at y_top."""
+    yb, yc, yt, W, nt, nb = hull_loft.sec(x)
+    lo = L.Loft([(x - 1, yb + inset, yc, yt - inset, W - inset, nt, nb), (x + 1, yb + inset, yc, yt - inset, W - inset, nt, nb)])
+    pts = [(y, s) for (y, s) in lo.ring(x, 16) if y <= y_top]
+    pts = [(min(y, y_top), s) for (y, s) in pts]
+    vs = [D(x, y, s) for (y, s) in pts]
+    ob = mesh(name, vs, [tuple(range(len(vs)))], m["interior"], smooth=False)
+    return ob
+
+
+def _side_console(name, x0, x1, y, side, m, throttles=False):
+    """Console along the cockpit wall: a sloped top with switch rows (and the engine levers)."""
+    parts = [fbox(name, (x0 + x1) / 2, y - 0.05, side * 0.36, (0.13, x1 - x0, 0.12), m["panel"], bevel=0.01)]
+    for k in range(int((x1 - x0) / 0.12)):
+        xx = x0 + 0.08 + k * 0.12
+        for j in range(3):
+            parts.append(fbox("%s_Sw%d%d" % (name, k, j), xx, y + 0.015, side * (0.32 + j * 0.035), (0.012, 0.012, 0.025), m["button"]))
+    if throttles:
+        for j, ds in enumerate((0.0, 0.05)):
+            p0 = D(x0 + 0.2, y, side * (0.35 + ds))
+            parts.append(cyl("%s_Lever%d" % (name, j), p0, p0 + Vector((0, 0.06, 0.09)), 0.008, segs=6, mat=m["metal"]))
+            parts.append(sphere("%s_Knob%d" % (name, j), p0 + Vector((0, 0.06, 0.09)), 0.018, 8, 6, m["dark"]))
     return parts
 
 
@@ -640,48 +881,168 @@ def _liner(m):
 
 
 def build_cockpit(m):
-    L.clear(["AH1Z_Pit", "AH1Z_Seat", "AH1Z_Pilot", "DoorGunner_L", "AH1Z_Panel"])
+    L.clear(["AH1Z_Pit", "AH1Z_PitScreens", "AH1Z_Seat", "AH1Z_Pilot", "DoorGunner_L", "AH1Z_Panel", "AH1Z_Shield"])
     parts = []
-    # floors, side consoles and the bulkheads, inside the glazing
-    parts.append(fbox("AH1Z_Pit_FloorF", 1.95, PIT_FLOOR[0], 0, (0.70, 1.55, 0.04), m["interior"]))
-    parts.append(fbox("AH1Z_Pit_FloorR", 3.35, PIT_FLOOR[1], 0, (0.72, 1.20, 0.04), m["interior"]))
-    for side in (1, -1):
-        for (x0, x1, yy) in ((1.45, 2.30, 1.80), (2.80, 3.85, 2.00)):
-            parts.append(fbox("AH1Z_Pit_Console%d%.1f" % (side, x0), (x0 + x1) / 2, yy, side * 0.36, (0.12, x1 - x0, 0.08), m["panel"]))
+    # floors and the walls fore, aft and between the cockpits, all shaped to the hull inside
+    parts.append(fbox("AH1Z_Pit_FloorF", 1.80, PIT_FLOOR[0], 0, (0.66, 1.30, 0.03), m["floor"]))
+    parts.append(fbox("AH1Z_Pit_FloorR", 3.30, PIT_FLOOR[1], 0, (0.70, 1.20, 0.03), m["floor"]))
     parts.append(_liner(m))
-    parts.append(fbox("AH1Z_Pit_Aft", 3.98, 2.05, 0, (0.90, 0.05, 1.50), m["interior"]))
-    parts.append(fbox("AH1Z_Pit_Fwd", 1.10, 1.45, 0, (0.80, 0.05, 1.00), m["interior"]))
-    parts += _panel("AH1Z_Panel_F", 1.30, 1.98, 0.58, m, 2)
-    parts += _panel("AH1Z_Panel_R", 2.66, 2.08, 0.56, m, 3)
+    parts.append(_bulkhead("AH1Z_Pit_Aft", 3.92, 0.04, canopy_sill(3.92) + 0.60, m))
+    parts.append(_bulkhead("AH1Z_Pit_Fwd", 1.12, 0.04, canopy_sill(1.12) - 0.04, m))
+    parts.append(_bulkhead("AH1Z_Pit_Mid", 2.72, 0.04, PIT_FLOOR[1] + 0.02, m))
+    # a step up to the pilot's floor
+    for side in (1, -1):
+        parts += _side_console("AH1Z_Pit_ConF%d" % side, 1.45, 2.30, 1.80, side, m, throttles=side < 0)
+        parts += _side_console("AH1Z_Pit_ConR%d" % side, 2.85, 3.85, 2.00, side, m, throttles=side < 0)
+        # canopy rails along the sills inside
+        rail = [D(x, canopy_sill(x) - 0.02, side * (hull_loft.half_width(x, canopy_sill(x)) - 0.05)) for x in span(1.15, 3.9, 0.25)]
+        parts.append(tube("AH1Z_Pit_Rail%d" % side, rail, 0.015, 6, m["metal"]))
+    parts += _panel("AH1Z_Panel_F", 1.30, 1.98, 0.58, m, [2, 1])
+    parts += _panel("AH1Z_Panel_R", 2.66, 2.08, 0.56, m, [0, 1])
     parts += _seat("AH1Z_Seat_F", FRONT_SEAT, PIT_FLOOR[0], m)
     parts += _seat("AH1Z_Seat_R", REAR_SEAT, PIT_FLOOR[1], m)
-    # side-stick and collective for each seat
+    # cyclic between the knees, collective on the left, pedals
     for (x, y, fl) in ((FRONT_SEAT[0], FRONT_SEAT[1], PIT_FLOOR[0]), (REAR_SEAT[0], REAR_SEAT[1], PIT_FLOOR[1])):
-        parts.append(cyl("AH1Z_Pit_Cyclic%.1f" % x, D(x - 0.40, fl + 0.05, 0.0), D(x - 0.42, y + 0.15, 0.0), 0.016, segs=8, mat=m["dark"]))
-        parts.append(cyl("AH1Z_Pit_Coll%.1f" % x, D(x + 0.05, y + 0.02, -0.30), D(x - 0.30, y + 0.12, -0.30), 0.02, segs=8, mat=m["dark"]))
-    pit = L.join("AH1Z_Pit", parts)
+        base, top = D(x - 0.36, fl + 0.02, 0.0), D(x - 0.42, y + 0.18, 0.0)
+        parts.append(cyl("AH1Z_Pit_Boot%.1f" % x, base, base + Vector((0, 0, 0.06)), 0.05, 0.035, segs=10, mat=m["dark"]))
+        parts.append(cyl("AH1Z_Pit_Cyclic%.1f" % x, base, top, 0.014, segs=8, mat=m["metal"]))
+        parts.append(cyl("AH1Z_Pit_Grip%.1f" % x, top, top + Vector((0, 0.02, 0.11)), 0.022, 0.026, segs=10, mat=m["dark"]))
+        c0 = D(x + 0.10, y + 0.0, -0.28)
+        parts.append(cyl("AH1Z_Pit_Coll%.1f" % x, c0, D(x - 0.30, y + 0.10, -0.28), 0.017, segs=8, mat=m["metal"]))
+        parts.append(box("AH1Z_Pit_CollHead%.1f" % x, D(x - 0.32, y + 0.12, -0.28), (0.06, 0.09, 0.06), m["dark"], bevel=0.01))
+        for side in (1, -1):
+            parts.append(fbox("AH1Z_Pit_Pedal%.1f%d" % (x, side), x - 0.66, fl + 0.12, side * 0.13, (0.08, 0.03, 0.16), m["dark"]))
+    screens = [o for o in parts if "_MFD" in o.name]
+    pit = L.join("AH1Z_Pit", [o for o in parts if o not in screens])
+    screens = L.join("AH1Z_PitScreens", screens)       # kept apart: joining into UV-less boxes loses the UVs
+    # the transparent blast shield between the cockpits (under the bow)
+    yb, yc, yt, W, nt, nb = hull_loft.sec(2.36)
+    lo = L.Loft([(1, yb, yc, yt - 0.05, W - 0.05, nt, nb), (3, yb, yc, yt - 0.05, W - 0.05, nt, nb)])
+    pts = [(y, s) for (y, s) in lo.ring(2.36, 16) if y >= PIT_FLOOR[1] + 0.75]
+    shield = mesh("AH1Z_Shield", [D(2.36, y, s) for (y, s) in pts], [tuple(range(len(pts)))], m["glass"], smooth=False)
     gunner = _crew("DoorGunner_L", FRONT_SEAT, m, PIT_FLOOR[0])
     pilot = _crew("AH1Z_Pilot", REAR_SEAT, m, PIT_FLOOR[1])
-    return [pit, gunner, pilot]
+    return [pit, screens, shield, gunner, pilot]
 
 
 # --- details and markings ----------------------------------------------------------------------------
 
+def _on(loft, x, y, side, out=0.004, s0=0.0):
+    return D(x, y, s0 + side * (loft.half_width(x, y) + out))
+
+
+def _line(name, loft, pts, side, m, s0=0.0, closed=True):
+    """A recessed panel line drawn on a loft's surface through drawing (x, y) points."""
+    pts = list(pts) + ([pts[0]] if closed else [])
+    dense = []
+    for a, b in zip(pts[:-1], pts[1:]):
+        k = max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 0.08))
+        for i in range(k):
+            t = i / k
+            dense.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    dense.append(pts[-1])
+    return tube(name, [_on(loft, x, y, side, 0.003, s0) for (x, y) in dense], 0.0055, 4, m["line"], cap=False)
+
+
+def _ring_line(name, loft, x, m, out=0.003):
+    yb, yc, yt, W, nt, nb = loft.sec(x)
+    lo = L.Loft([(x - 1, yb - out, yc, yt + out, W + out, nt, nb), (x + 1, yb - out, yc, yt + out, W + out, nt, nb)])
+    ring = [D(x, y, s) for (y, s) in lo.ring(x, 16)]
+    return tube(name, ring + [ring[0]], 0.0055, 4, m["line"], cap=False)
+
+
 def build_details(m):
     L.clear(["AH1Z_Detail"])
     parts = []
-    # air data probes and the radar-warning bumps on the nose
+    H, G = hull_loft, doghouse_loft
     for side in (1, -1):
-        parts.append(sphere("AH1Z_Detail_RWR%d" % side, D(0.55, 1.85, side * 0.36), 0.06, 10, 6, m["sensor"]))
-        parts.append(cyl("AH1Z_Detail_Step%d" % side, D(3.1, 1.25, side * 0.50), D(3.1, 1.25, side * 0.62), 0.03, segs=8, mat=m["steel"]))
+        sd = "%d" % side
+        # canopy: hinge strip along the roof, handles and the emergency-release T handle
+        hinge = [D(x, H.sec(x)[2] - 0.05, side * (H.half_width(x, H.sec(x)[2] - 0.05) + 0.012)) for x in span(1.6, 3.85, 0.15)]
+        parts.append(tube("AH1Z_Detail_Hinge" + sd, hinge, 0.011, 6, m["frame"]))
+        for x in (1.9, 3.2):
+            y = canopy_sill(x) + 0.08
+            parts.append(box("AH1Z_Detail_Handle%s%.1f" % (sd, x), _on(H, x, y, side, 0.02), (0.02, 0.12, 0.025), m["dark"]))
+        # windscreen side posts
+        post = [_on(H, x, y, side, 0.012) for (x, y) in ((1.12, canopy_sill(1.12) + 0.03), (1.30, 2.32), (1.48, 2.52), (1.62, 2.62))]
+        parts.append(tube("AH1Z_Detail_Post" + sd, post, 0.022, 6, m["frame"]))
+        # panel lines: gun-ammo bay, nose avionics door, below the canopies, aft avionics, boom joints
+        parts.append(_line("AH1Z_Detail_AmmoBay" + sd, H, [(2.55, 0.85), (3.55, 0.82), (3.55, 1.45), (2.55, 1.45)], side, m))
+        parts.append(_line("AH1Z_Detail_NoseDoor" + sd, H, [(0.62, 1.30), (1.05, 1.22), (1.05, 1.80), (0.62, 1.85)], side, m))
+        parts.append(_line("AH1Z_Detail_SillPanel" + sd, H, [(1.30, 1.55), (2.25, 1.55), (2.25, 1.85), (1.30, 1.85)], side, m))
+        parts.append(_line("AH1Z_Detail_SillPanel2" + sd, H, [(2.55, 1.62), (3.70, 1.62), (3.70, 1.95), (2.55, 1.95)], side, m))
+        parts.append(_line("AH1Z_Detail_Avionics" + sd, H, [(6.35, 1.02), (7.65, 1.08), (7.65, 1.62), (6.35, 1.62)], side, m))
+        parts.append(_line("AH1Z_Detail_Avionics2" + sd, H, [(4.30, 0.80), (6.10, 0.82), (6.10, 1.35), (4.30, 1.35)], side, m))
+        # latches on the ammo and avionics doors
+        for (x, y) in ((2.62, 1.15), (3.48, 1.15), (6.42, 1.32), (7.58, 1.32), (3.05, 1.40)):
+            parts.append(box("AH1Z_Detail_Latch%s%.1f%.1f" % (sd, x, y), _on(H, x, y, side, 0.006), (0.012, 0.05, 0.02), m["frame"]))
+        # doghouse cowl doors, their hinges and a cooling grille
+        parts.append(_line("AH1Z_Detail_Cowl" + sd, G, [(4.45, 2.98), (5.25, 3.05), (5.25, 3.52), (4.60, 3.32)], side, m))
+        parts.append(_line("AH1Z_Detail_Cowl2" + sd, G, [(6.00, 2.95), (7.30, 2.90), (7.30, 3.25), (6.00, 3.40)], side, m))
+        for k in range(6):
+            x = 6.25 + k * 0.15
+            parts.append(_line("AH1Z_Detail_Grille%s%d" % (sd, k), G, [(x, 3.02), (x, 3.22)], side, m, closed=False))
+        # nacelle cowl lines and a fire-access door
+        parts.append(_line("AH1Z_Detail_Nac" + sd, nacelle_loft, [(5.25, 2.15), (7.45, 2.15), (7.45, 2.80), (5.25, 2.80)], side, m,
+                           s0=side * NACELLE_S))
+        # kick-in steps and handholds up the side
+        for (x, y) in ((3.05, 1.05), (4.10, 2.20)):
+            parts.append(box("AH1Z_Detail_Kick%s%.1f" % (sd, x), _on(H, x, y, side, 0.0), (0.03, 0.14, 0.05), m["dark"]))
+        parts.append(tube("AH1Z_Detail_Grab" + sd, [_on(H, 3.70, 2.05, side, 0.0), _on(H, 3.72, 2.05, side, 0.05),
+                                                  _on(H, 3.98, 2.08, side, 0.05), _on(H, 4.0, 2.08, side, 0.0)], 0.012, 6, m["steel"]))
+        # missile-warning sensors (AAR-47) at the nose and tail, radar-warning spirals (APR-39)
+        parts.append(sphere("AH1Z_Detail_MWS" + sd, _on(H, 0.72, 1.82, side, 0.0), 0.055, 12, 6, m["sensor"]))
+        parts.append(cyl("AH1Z_Detail_MWSLens" + sd, _on(H, 0.72, 1.82, side, 0.04), _on(H, 0.72, 1.82, side, 0.056), 0.035,
+                         segs=12, mat=m["lens"]))
+        parts.append(sphere("AH1Z_Detail_MWSTail" + sd, _on(H, 12.6, 1.55, side, 0.0), 0.05, 12, 6, m["sensor"]))
+        parts.append(cyl("AH1Z_Detail_RWR" + sd, _on(H, 0.95, 1.95, side, -0.01), _on(H, 0.95, 1.95, side, 0.02), 0.045, segs=14,
+                         mat=m["sensor"]))
+        # pitot tubes forward from the nose hood
+        parts.append(cyl("AH1Z_Detail_Pitot" + sd, D(0.45, 1.98, side * 0.24), D(-0.15, 1.98, side * 0.24), 0.012, 0.006, 8, m["metal"]))
+        # formation-light strips (nose, below the wing, boom) and the tail boom flare dispensers
+        for (x, y, ln) in ((1.6, 1.25, 0.30), (6.9, 1.85, 0.30), (11.0, 1.66, 0.30)):
+            parts.append(box("AH1Z_Detail_Form%s%.1f" % (sd, x), _on(H, x, y, side, 0.004), (0.01, ln, 0.05), m["formation"]))
+        parts.append(fbox("AH1Z_Detail_Flares" + sd, 9.3, 1.55, side * 0.31, (0.04, 0.45, 0.20), m["dark"], bevel=0.005))
+        for k in range(8):
+            parts.append(fbox("AH1Z_Detail_FlareCup%s%d" % (sd, k), 9.13 + (k % 4) * 0.11, 1.50 + (k // 4) * 0.10, side * 0.331,
+                              (0.005, 0.07, 0.07), m["exhaust"]))
+        # static dischargers on the stabilizer tips
+        parts.append(cyl("AH1Z_Detail_Static" + sd, D(13.05, 1.68, side * 1.60), D(13.30, 1.68, side * 1.60), 0.006, segs=5, mat=m["dark"]))
+        # pylon sway braces against the stores
+        for st in ("in", "out"):
+            ss = side * STATIONS[st]
+            yb = POD["y"] + POD["r"] if st == "in" else 1.69
+            for dx in (-0.35, 0.35):
+                for ds in (-0.07, 0.07):
+                    parts.append(cyl("AH1Z_Detail_Sway%s%s%.2f%.2f" % (sd, st, dx, ds), D(5.30 + dx, WING_Y - 0.25, ss + ds * 0.6),
+                                     D(5.30 + dx, yb - 0.005, ss + ds * 1.6), 0.008, segs=5, mat=m["steel"]))
+    # boom joints and the tail-rotor drive-shaft cover along the top of the boom
+    for x in (9.0, 11.2, 13.2):
+        parts.append(_ring_line("AH1Z_Detail_Joint%.1f" % x, H, x, m))
+    shaft = L.Loft([(8.5, 1.95, 2.05, 2.16, 0.07, 2.0, 2.0), (12.6, 1.95, 2.05, 2.13, 0.06, 2.0, 2.0)])
+    parts.append(loft_mesh("AH1Z_Detail_ShaftCover", shaft, span(8.5, 12.6, 0.5), 8, m["skin"]))
+    for x in span(8.9, 12.3, 0.85):
+        parts.append(fbox("AH1Z_Detail_ShaftHinge%.1f" % x, x, 2.14, 0, (0.10, 0.03, 0.02), m["frame"]))
     # wire strike cutters above the canopy and below the chin
     parts.append(box("AH1Z_Detail_WSPS", D(1.55, 2.72) + Vector((0, 0, 0.05)), (0.03, 0.28, 0.12), m["steel"]))
     parts.append(box("AH1Z_Detail_WSPSlow", D(0.95, 0.80), (0.03, 0.30, 0.10), m["steel"]))
-    # the countermeasure dispensers on the tail boom and antennas
-    for side in (1, -1):
-        parts.append(fbox("AH1Z_Detail_Flares%d" % side, 9.3, 1.55, side * 0.30, (0.04, 0.45, 0.20), m["dark"]))
+    # landing/search light under the nose
+    parts.append(cyl("AH1Z_Detail_LandLight", D(1.05, 0.86), D(1.05, 0.81), 0.09, segs=16, mat=m["metal"]))
+    parts.append(cyl("AH1Z_Detail_LandLens", D(1.05, 0.81), D(1.05, 0.805), 0.075, segs=16, mat=m["light_white"]))
+    # antennas: blades on the belly and the doghouse, GPS bump, a whip
+    for (x, y, h) in ((4.0, 0.52, -0.22), (7.2, 0.70, -0.18), (12.0, 1.24, -0.14)):
+        parts.append(box("AH1Z_Detail_Blade%.1f" % x, D(x, y + h / 2), (0.015, 0.22, abs(h)), m["dark"]))
     parts.append(fbox("AH1Z_Detail_Ant1", 7.0, 3.62, 0, (0.02, 0.25, 0.30), m["dark"]))
+    parts.append(sphere("AH1Z_Detail_GPS", D(7.6, 3.30), 0.07, 12, 6, m["sensor"], scale=(1.0, 1.0, 0.35)))
     parts.append(cyl("AH1Z_Detail_Whip", D(6.4, 3.4), D(6.6, 4.5), 0.008, segs=6, mat=m["dark"]))
+    # anti-collision beacons, top of the doghouse and under the belly
+    parts.append(sphere("AH1Z_Detail_Beacon", D(6.8, 3.55), 0.05, 10, 6, m["light_red"]))
+    parts.append(sphere("AH1Z_Detail_BeaconLow", D(5.0, 0.52), 0.05, 10, 6, m["light_red"]))
+    # tie-down rings on the skids' cross tubes and the ground-handling wheel fittings
+    for x in CROSS_X:
+        for side in (1, -1):
+            parts.append(cyl("AH1Z_Detail_Fit%.1f%d" % (x, side), D(x, 0.05, side * (SKID_TRACK - 0.07)),
+                             D(x, 0.05, side * (SKID_TRACK + 0.07)), 0.065, segs=10, mat=m["steel"]))
     return [L.join("AH1Z_Detail", parts)]
 
 
@@ -801,7 +1162,10 @@ VIEWS = {
     "pit_side": ((-2.2, 2.6, 2.9), (0.0, 1.8, 1.7), -20),
     "front": ((0, 40, 2.2), (0, 0, 2.2), 5.5),
     "nose": ((-3.2, 7.4, 1.8), (0, 3.6, 1.5), 0),
+    "intake": ((-1.6, 2.6, 2.9), (-0.8, 0.6, 2.47), -24),
     "cockpit": ((0.0, 1.95, 2.25), (0.0, 6.0, 1.7), -18),
+    "pilot_panel": (None, None, -16),
+    "gunner_panel": (None, None, -16),
 }
 
 
@@ -815,6 +1179,12 @@ def preview(out, view):
     if view == "cockpit":
         loc = pilot_eye()
         at = loc + Vector((0, 4.0, -0.8))
+    if view == "pilot_panel":
+        loc = pilot_eye()
+        at = D(2.66, 1.85)
+    if view == "gunner_panel":
+        loc = gunner_eye()
+        at = D(1.30, 1.75)
     cam.location = loc
     cam.rotation_euler = (Vector(at) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     if view == "top":
@@ -841,7 +1211,7 @@ def preview(out, view):
         sun.rotation_euler = (math.radians(50), 0, math.radians(-40))
         sc.collection.objects.link(sun)
     hidden = []
-    for n in ("DoorGun_Flash_L",) + (("AH1Z_Pilot",) if view == "cockpit" else ()):
+    for n in ("DoorGun_Flash_L",) + (("AH1Z_Pilot",) if view in ("cockpit", "pilot_panel") else ("DoorGunner_L",) if view == "gunner_panel" else ()):
         ob = bpy.data.objects.get(n)
         if ob:
             ob.hide_render = True
