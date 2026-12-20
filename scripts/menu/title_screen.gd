@@ -34,7 +34,7 @@ const CREDITS := [
 	["MI-35M MODEL", "Based on \"Russian Mil Mi-35M\" by 42manako (sketchfab.com/42manako), CC BY 4.0. Rebuilt for the game: moving rotors, gun, cabin doors and missiles, new cockpits."],
 	["MI-8 MODEL", "Based on \"Mi-8\" by tiunov.se (sketchfab.com/tiunov.se), CC BY 4.0. Rebuilt for the game: moving rotors, sliding door, gun hatch and rear doors, pilots, troop benches."],
 	["MI-17 MODEL", "Based on \"Mil Mi-17\" by 42manako (sketchfab.com/42manako), CC BY 4.0. Rebuilt for the game: moving rotors, new sliding doors and rear doors, pilots, door guns."],
-	["UH-1Y MODEL", "Based on \"USMC UH-1Y Venom\" by 42manako (sketchfab.com/42manako), CC BY 4.0. Rotors and cockpit reworked for the game."],
+	["UH-1Y MODEL", "Based on \"USMC UH-1Y Venom\" by 42manako (sketchfab.com/42manako), CC BY 4.0. Rebuilt for the game: rotors split and animated, sliding cabin doors, pilots, door guns and rocket pods added."],
 	["GAZELLE MODEL", "Based on \"SA.342M Gazelle\" by Jeyhun1985 (sketchfab.com/Jeyhun1985), CC BY 4.0. Rotors, doors and cockpit reworked for the game."],
 	["UH-60 MODEL", "Based on \"Sikorsky UH-60M Blackhawk\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Rebuilt for the game: moving rotors, sliding cabin doors and cockpit doors cut from the skin, M134 door guns, troop benches."],
 	["LITTLE BIRD MODEL", "Based on \"MH-6 Little Bird [Low Poly]\" by Muhamad Mirza Arrafi (sketchfab.com/MirzaArrafiERV_45), CC BY 4.0. Rotors reworked, cockpit, weapons and benches added for the game."],
