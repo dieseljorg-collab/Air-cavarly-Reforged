@@ -540,3 +540,80 @@ def glass_from_dark(ob, boxes, lum_max=0.16, mat=None):
             f.material_index = gi
             n += 1
     return n
+
+
+def replace_mesh(node, new_ob, pivot=None):
+    """Give an (animated) node of the old model the mesh of `new_ob` (game-frame vertices) and
+    delete new_ob. With pivot, the node is first moved so its origin is there (only its rest
+    location changes; clips that turn it keep working). Returns node."""
+    bpy.context.view_layer.update()
+    if pivot is not None:
+        pw = node.matrix_world.translation
+        delta = Vector(pivot) - pw
+        if node.parent is not None:
+            delta = node.parent.matrix_world.to_3x3().inverted() @ delta
+        node.location = node.location + delta
+        _shift_location_keys(node, delta)
+        bpy.context.view_layer.update()
+    me = new_ob.data
+    me.transform(node.matrix_world.inverted() @ new_ob.matrix_world)
+    old = node.data if node.type == 'MESH' else None
+    if node.type == 'MESH':
+        node.data = me
+    else:
+        new_ob.parent = node
+        new_ob.matrix_parent_inverse = Matrix.Identity(4)
+        new_ob.matrix_basis = Matrix.Identity(4)
+        return node
+    bpy.data.objects.remove(new_ob, do_unlink=True)
+    if old is not None and old.users == 0:
+        bpy.data.meshes.remove(old)
+    return node
+
+
+def _shift_location_keys(node, delta):
+    """Location keys in the node's clips move with its new rest position."""
+    ad = node.animation_data
+    if ad is None:
+        return
+    acts = set()
+    if ad.action:
+        acts.add(ad.action)
+    for t in ad.nla_tracks:
+        for s in t.strips:
+            if s.action:
+                acts.add(s.action)
+    for a in acts:
+        for fc in _fcurves(a):
+            if fc.data_path == "location":
+                for k in fc.keyframe_points:
+                    k.co[1] += delta[fc.array_index]
+                    k.handle_left[1] += delta[fc.array_index]
+                    k.handle_right[1] += delta[fc.array_index]
+
+
+def _fcurves(action):
+    """F-curves of an action (Blender 4.4+ layered actions or the old flat list)."""
+    if hasattr(action, "fcurves") and len(getattr(action, "fcurves", [])):
+        return list(action.fcurves)
+    out = []
+    for layer in getattr(action, "layers", []):
+        for strip in layer.strips:
+            for bag in getattr(strip, "channelbags", []):
+                out.extend(bag.fcurves)
+    return out
+
+
+def decimate(ob, ratio):
+    m = ob.modifiers.new("dec", 'DECIMATE')
+    m.ratio = ratio
+    apply_mods(ob)
+
+
+def mesh_from_parts(ob, test, name):
+    """Move the loose parts of `ob` for which test(part) is true into a new object `name`."""
+    parts, comp = parts_of(ob)
+    take = [test(p) for p in parts]
+    if not any(take):
+        return None
+    return split_faces(ob, lambda c, f: take[comp[f.vertices[0]]], name)

@@ -31,6 +31,7 @@ const CREDITS := [
 	["SOUND", "Every sound is synthesised for this game; see audio/LICENSE.md."],
 	["AH-64 MODEL", "Based on \"Boeing AH-64D Apache Combat Helicopter\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Scaled and split into moving parts for the game."],
 	["CH-47 MODEL", "Based on \"Boeing CH-47 Chinook Military Transport Aircraft\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Rotors, ramp and cockpit reworked for the game."],
+	["MI-35M MODEL", "Based on \"Russian Mil Mi-35M\" by 42manako (sketchfab.com/42manako), CC BY 4.0. Rotors, gun turret and cockpits reworked for the game."],
 	["MI-2 MODEL", "Based on \"Mil Mi 2 Hopelite\" by helijah, Emmanuel Barangeur (sketchfab.com/helijah), Sketchfab Standard licence. Armed as the Mi-2URN for the game. The model may not be extracted from the game or reused on its own."],
 	["LOGO", "Original artwork for this game. It is not the insignia of any real military unit, and the game is not affiliated with any armed force or aircraft maker."],
 ]

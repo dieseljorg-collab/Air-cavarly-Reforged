@@ -54,6 +54,10 @@ const KINDS := {
 	"falanga": {"label": "ATGM", "cruise_speed": 200.0, "boost_accel": 120.0, "boost_time": 1.1, "sustain_accel": 18.0,
 		"burn_time": 20.0, "turn_rate": 0.7, "max_range": 4000.0, "wire_angle": 25.0, "reload": 2.0,
 		"max_life": 24.0, "blast_radius": 7.0, "blast_damage": 520.0, "radius": 0.071, "length": 1.16},
+	# 9M120 Ataka (Mi-35M): radio-command, supersonic (~400 m/s cruise), 6 km
+	"ataka": {"label": "ATAKA", "cruise_speed": 400.0, "boost_accel": 240.0, "boost_time": 1.5, "sustain_accel": 40.0,
+		"burn_time": 10.0, "turn_rate": 1.1, "max_range": 6000.0, "wire_angle": 30.0, "reload": 1.5,
+		"max_life": 20.0, "blast_radius": 7.5, "blast_damage": 600.0, "radius": 0.065, "length": 1.83},
 	# AGM-114 Hellfire (AH-64): laser-homing on the sight's spot, fast (~425 m/s), 8 km, no wire
 	"hellfire": {"label": "HELLFIRE", "cruise_speed": 425.0, "boost_accel": 260.0, "boost_time": 1.6, "sustain_accel": 75.0,
 		"burn_time": 9.0, "turn_rate": 1.4, "max_range": 8000.0, "wire_angle": 60.0, "reload": 1.0,

@@ -891,11 +891,13 @@ func _ah1z() -> void:
 
 ## Mi-24A Hind-A (early "greenhouse" cockpit): gunner in the nose with the A-12.7 on its NUV-1
 ## flexible mount, the pilot behind and above him, a flight engineer, eight troops in the cabin.
-## Model: tools/mi24/ (built in Blender from the AiV 3/96 Mi-24V sheet aft of the cockpit and
-## museum photos of the A's greenhouse). It sits nose-up 4.4 deg on its wheels like the real one.
+## Mi-35M Hind E (game id kept as mi24a so saves and wingmen keep working). Model: Sketchfab
+## "Russian Mil Mi-35M" by 42manako (CC BY 4.0) on the old Mi-24A's nodes, tools/sketchfab/mi24a.py.
+## Tandem cockpits, fixed gear, the GSh-23V twin-barrel 23 mm in the NPPU-23 chin turret, two B-8V20
+## pods (80 mm S-8, here the game's S-5 rocket) and 9M120 Ataka tubes on the short wings.
 func _mi24a() -> void:
 	id = "mi24a"
-	display_name = "MI-24A HIND"
+	display_name = "MI-35M HIND"
 	# two engine bays and the gearbox share two bottles, the first fired automatically (as the Mi-8)
 	fire_bottles = ["1ST SHOT", "2ND SHOT"]
 	fire_auto_first = true
@@ -922,8 +924,8 @@ func _mi24a() -> void:
 		"inertia": Vector3(90000.0, 85000.0, 14000.0),
 		"top_speed_kt": 165.0, "max_assist_pitch": 22.0, "max_assist_bank": 40.0, "agile_pitch": 35.0, "agile_bank": 60.0,
 		"max_ang_accel": Vector3(1.6, 1.0, 2.2), "flapback": 0.007, "gust_response": 0.7,
-		"main_rotor_center": Vector3(0.0, 4.35, 0.0), "main_rotor_radius": 8.65,
-		"tail_rotor_center": Vector3(0.42, 3.61, 11.23), "tail_rotor_radius": 1.95,
+		"main_rotor_center": Vector3(0.0, 4.09, 0.0), "main_rotor_radius": 9.3,
+		"tail_rotor_center": Vector3(-0.75, 4.49, 11.19), "tail_rotor_radius": 2.05,
 		"gear_count": 3,
 		"contacts": [
 			[Vector3(0.0, 0.0, -3.46), "gear"], [Vector3(-1.5, 0.0, 0.95), "gear"], [Vector3(1.5, 0.0, 0.95), "gear"],
@@ -932,22 +934,22 @@ func _mi24a() -> void:
 			[Vector3(-0.88, 1.0, 0.52), "fuselage"], [Vector3(0.88, 1.0, 0.52), "fuselage"],
 			[Vector3(-0.7, 2.54, -1.36), "fuselage"], [Vector3(0.7, 2.54, -1.36), "fuselage"],
 			[Vector3(0.0, 2.87, -4.35), "fuselage"], [Vector3(0.0, 3.73, 0.23), "fuselage"],
-			[Vector3(0.0, 4.45, 0.0), "fuselage"],
+			[Vector3(0.0, 4.2, 0.0), "fuselage"],
 			[Vector3(-3.33, 1.7, 1.28), "fuselage"], [Vector3(3.33, 1.7, 1.28), "fuselage"],
 			[Vector3(0.0, 0.89, 10.25), "tail"], [Vector3(0.0, 4.18, 11.9), "tail"],
 			[Vector3(-1.75, 2.06, 9.13), "tail"], [Vector3(1.75, 2.06, 9.13), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.28, 2.45, -3.49)
+	cockpit_eye = Vector3(0.0, 2.45, -3.49)
 	# the gunner's ATGM guidance sight, behind the flat front pane of the nose glazing
-	sight_eye = Vector3(0.0, 2.03, -5.62)
+	sight_eye = Vector3(0.0, 1.70, -5.55)
 	# the sight also lays the nose gun on the target point (GUN button in the sight)
 	sight_gun = "L"
 	chase_distance = 21.0
 	chase_height = 6.0
 	chase_focus = 2.6
 	cockpit_hide = ["Mi24_Pilot"]
-	retractable_gear = true
+	retractable_gear = false
 	aim_point = Vector3(0, 1.8, -1.5)
 	cabin_floor = 0.99
 	# eight troops, two back-to-back rows of four along the cabin
@@ -963,23 +965,23 @@ func _mi24a() -> void:
 	rope_anchors = [Vector3(-1.0, 2.58, -1.16), Vector3(1.0, 2.58, -1.16)]
 	hide_nodes = []
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
-	# A-12.7 (12.7x108) on the NUV-1 in the nose, worked by the gunner from the front seat: the
-	# game's gun station "L" (labelled NOSE), the view from his eyes behind the glass
-	door_gun = "a12_7"
-	gun = {"fire_rate": 16.0, "rounds": 900, "muzzle": Vector3(0.0, 0.0, -1.12), "spread": 0.0035, "spin_up": 0.0,
-		"round": "127x108", "velocity": 820.0, "eye": Vector3(-0.16, 2.24, -4.76),
-		"yaw_limits": {"L": Vector2(-60.0, 60.0)}, "pitch_limits": Vector2(-40.0, 15.0),
+	# GSh-23V (23x115, twin barrels, ~3400 rpm) in the NPPU-23 chin turret, laid by the gunner from
+	# the front seat: the game's gun station "L" (labelled NOSE), the view from his eyes
+	door_gun = "gsh23"
+	gun = {"fire_rate": 50.0, "rounds": 470, "muzzle": Vector3(0.02, -0.12, -1.42), "spread": 0.004, "spin_up": 0.0,
+		"round": "23x115", "velocity": 715.0, "eye": Vector3(0.0, 1.89, -4.76),
+		"yaw_limits": {"L": Vector2(-60.0, 60.0)}, "pitch_limits": Vector2(-40.0, 13.0),
 		"labels": {"L": "NOSE"}}
-	# four UB-32 pods of 57 mm S-5 under the stub wings
-	rocket_muzzles = [Vector3(-1.62, 1.52, 0.26), Vector3(1.62, 1.52, 0.26), Vector3(-2.42, 1.35, 0.25), Vector3(2.42, 1.35, 0.25)]
-	rockets_per_pod = 32
+	# two B-8V20 pods (20 x 80 mm) on the inner pylons
+	rocket_muzzles = [Vector3(-1.85, 1.29, 0.52), Vector3(1.92, 1.27, 0.53)]
+	rockets_per_pod = 20
 	rocket_kind = "s5"
-	# 9M17M Falanga-M on the wingtip rails, upper pair first
-	missile_muzzles = [Vector3(-3.49, 1.67, 0.38), Vector3(3.49, 1.67, 0.38), Vector3(-3.54, 1.22, 0.34), Vector3(3.54, 1.22, 0.34)]
-	missile_kind = "falanga"
+	# 9M120 Ataka in the launch tubes on the outer pylons, upper pair first
+	missile_muzzles = [Vector3(-2.55, 1.32, 0.25), Vector3(2.62, 1.30, 0.27), Vector3(-2.55, 1.03, 0.25), Vector3(2.62, 1.01, 0.27)]
+	missile_kind = "ataka"
 	sounds = {
 		"rotor": "mi8_rotor_loop", "turbine": "mi8_turbine_loop", "start": "mi8_turbine_start",
-		"gun_loop": "dshk_burst_loop", "gun_spinup": "", "gun_spindown": "",
+		"gun_loop": "m621_burst_loop", "gun_spinup": "", "gun_spindown": "",
 		"missile": "hot_launch",
 		"rocket": ["s5_rocket_0", "s5_rocket_1"], "door_open": "mi8_door_open", "door_close": "mi8_door_close",
 	}
