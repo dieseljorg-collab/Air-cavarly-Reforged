@@ -775,3 +775,17 @@ def matte(obs, metallic=0.0, roughness=0.75):
                     for link in list(sock.links):
                         mat.node_tree.links.remove(link)
                     sock.default_value = val
+
+
+def bisect(ob, planes):
+    """Cut every face of `ob` (identity transform) that crosses each plane ((point), (normal)),
+    so a later split_faces by face centre follows the planes cleanly instead of taking or leaving
+    whole big triangles (jagged door edges)."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    for co, no in planes:
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-5, plane_co=Vector(co), plane_no=Vector(no))
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.data.update()

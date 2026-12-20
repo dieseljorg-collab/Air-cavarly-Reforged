@@ -165,6 +165,8 @@ var engine_sound_at := Vector3(0, 2.3, 0.9)
 static func by_id(aircraft_id: String) -> AircraftDef:
 	var d := AircraftDef.new()
 	match aircraft_id:
+		"uh60":
+			d._uh60()
 		"uh1b":
 			d._uh1b()
 		"uh1y":
@@ -488,6 +490,45 @@ func _ch47() -> void:
 	turbine_pitch_idle = 0.5
 	rotor_sound_at = Vector3(0, 4.8, 0)
 	engine_sound_at = Vector3(0, 3.4, 4.5)
+
+
+## UH-60M from the Sketchfab model (tools/heli/uh60.py): the class defaults above are the UH-60's
+## handling; this puts its crew, troops, rotors and wheels where the new model has them.
+func _uh60() -> void:
+	model_path = "res://models/uh60.glb"
+	damage_path = "res://data/damage/uh60.json"
+	main_blades = ["UH60_MainRotor"]
+	tail_blades = ["UH60_TailRotor"]
+	flight = flight.duplicate(true)
+	flight["main_rotor_center"] = Vector3(0.0, 3.59, 0.0)
+	flight["main_rotor_radius"] = 7.58
+	flight["tail_rotor_center"] = Vector3(0.31, 3.69, 9.84)
+	flight["tail_rotor_radius"] = 1.29
+	flight["contacts"] = [
+		[Vector3(-1.42, 0.0, -1.17), "gear"], [Vector3(1.42, 0.0, -1.17), "gear"], [Vector3(0.0, 0.0, 7.43), "gear"],
+		[Vector3(0.0, 0.6, -4.6), "fuselage"],
+		[Vector3(-1.1, 0.5, -3.2), "fuselage"], [Vector3(1.1, 0.5, -3.2), "fuselage"],
+		[Vector3(-1.1, 0.5, 2.6), "fuselage"], [Vector3(1.1, 0.5, 2.6), "fuselage"],
+		[Vector3(-1.1, 2.3, -2.6), "fuselage"], [Vector3(1.1, 2.3, -2.6), "fuselage"],
+		[Vector3(-1.0, 2.8, 1.8), "fuselage"], [Vector3(1.0, 2.8, 1.8), "fuselage"],
+		[Vector3(0.0, 3.9, 0.0), "fuselage"],
+		[Vector3(0.0, 1.6, 9.6), "tail"], [Vector3(0.05, 4.9, 9.9), "tail"],
+		[Vector3(-1.7, 2.9, 10.0), "tail"], [Vector3(1.7, 2.9, 10.0), "tail"],
+	]
+	cockpit_eye = Vector3(0.66, 2.10, -2.72)
+	cockpit_hide = ["UH60_Pilot_R"]
+	cabin_floor = 0.69
+	# eight troops on the two wall benches aft of the doors, facing in
+	seats = []
+	seat_yaws = []
+	for side in [-1.0, 1.0]:
+		for z in [2.35, 1.85, 1.35, 0.88]:
+			seats.append(Vector3(0.74 * side, 0.85, z))
+			seat_yaws.append(PI / 2.0 * side)       # left seats face +X (starboard), right seats -X
+	door_z = -0.28
+	door_half = 0.85
+	cabin_half_width = 1.05
+	rope_anchors = [Vector3(-1.45, 2.3, -0.28), Vector3(1.45, 2.3, -0.28)]
 
 
 func _mi8() -> void:

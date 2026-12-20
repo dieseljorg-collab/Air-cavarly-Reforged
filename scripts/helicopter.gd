@@ -7,7 +7,7 @@ extends Node3D
 ## 1-4 doors, 5 all doors, L lights, H auto hover, T assist, G tilt, C camera, M menu, R reset,
 ## Y replay.
 
-const MODEL_PATH := "res://models/blackhawk.glb"
+const MODEL_PATH := "res://models/uh60.glb"
 
 ## Which aircraft this is. Set before adding to the tree; null = the one chosen in the menu.
 var def: AircraftDef

@@ -5,7 +5,7 @@ extends Node3D
 ## aircraft from the centre (title) to the right-hand side of the screen (main menu, buttons on
 ## the left).
 
-const MODEL_PATH := "res://models/blackhawk.glb"
+const MODEL_PATH := "res://models/uh60.glb"
 const HOVER_AT := Vector3(-380.0, 0.0, 260.0)    # over the valley floor west of the FOB
 const HOVER_AGL := 32.0
 const START_ANGLE := 20.0                       # camera bearing round the aircraft at start
