@@ -597,6 +597,8 @@ func _mi8_contacts() -> Array:
 	]
 
 
+## SA.342M Gazelle. Outside, doors and rotors from "SA.342M Gazelle" by Jeyhun1985 (Sketchfab,
+## CC-BY-4.0, see tools/sketchfab/gazelle.py); cockpit, crew and weapons are the game's own.
 func _gazelle() -> void:
 	id = "gazelle"
 	display_name = "SA.342M GAZELLE"
@@ -626,8 +628,8 @@ func _gazelle() -> void:
 		"inertia": Vector3(6500.0, 6200.0, 1400.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0, "agile_pitch": 40.0, "agile_bank": 70.0,
 		"max_ang_accel": Vector3(2.8, 2.2, 4.4), "flapback": 0.007, "gust_response": 1.6,
-		"main_rotor_center": Vector3(0.0, 2.66, 0.0), "main_rotor_radius": 5.25,
-		"tail_rotor_center": Vector3(0.0, 1.70, 6.15), "tail_rotor_radius": 0.36,
+		"main_rotor_center": Vector3(0.0, 2.60, 0.0), "main_rotor_radius": 5.39,
+		"tail_rotor_center": Vector3(-0.09, 1.61, 6.02), "tail_rotor_radius": 0.38,
 		"gear_count": 4,
 		"contacts": [
 			[Vector3(-1.0, 0.0, -1.9), "gear"], [Vector3(1.0, 0.0, -1.9), "gear"],
