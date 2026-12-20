@@ -1,5 +1,5 @@
 extends SceneTree
-## The Mi-24A: godot --headless --path . --script res://tests/mi24a_test.gd
+## The Mi-35M (id mi24a): godot --headless --path . --script res://tests/mi24a_test.gd
 ## Model and clips load, the nose gun works as the gunner's station (view from his head, 12.7 mm
 ## rounds forward), four UB-32 and four Falanga are fitted, Falanga follows the sight, the crew
 ## plates stop 12.7 mm but not 23 mm, and the parked attitude is the real nose-up one.
@@ -39,7 +39,7 @@ func _run() -> void:
 	var r1 := tail.quaternion
 	var axis := (r0.inverse() * r1).get_axis()
 	_check("tail rotor turns about the model's X axis (%s)" % axis, absf(axis.x) > 0.95)
-	_check("tail rotor on the starboard side", tail.position.x > 0.2 or (h.model.global_transform.affine_inverse() * tail.global_position).x > 0.2)
+	_check("tail rotor on the port side (Mi-35)", (h.model.global_transform.affine_inverse() * tail.global_position).x < -0.2)
 	var up := h.model.find_child("Mi24_CabinDoor_Up_R", true, false) as Node3D
 	var p0 := (h.model.global_transform.affine_inverse() * up.global_transform) * Vector3(0, -0.5, 0)
 	h.anim.set_value("CabinDoor_R_Open", 1.0)
@@ -53,7 +53,7 @@ func _run() -> void:
 	_check("station named NOSE", h.guns.labels.get("L") == "NOSE")
 	var g: DoorGunner = h.guns.guns.get("L")
 	if g:
-		_check("900 rounds of 12.7x108", g.ammo == 900 and g.round_id == "127x108")
+		_check("470 rounds of 23x115 (GSh-23V)", g.ammo == 470 and g.round_id == "23x115")
 		h.guns.set_station("L")
 		var eye := h.guns.eye_transform()
 		var eye_m := h.model.global_transform.affine_inverse() * eye.origin
@@ -62,7 +62,7 @@ func _run() -> void:
 		_check("gun looks ahead at rest", (-eye.basis.z).dot(-h.global_transform.basis.z) > 0.95)
 		var muzzle := g.pitch_node.global_transform * g.muzzle
 		var mm := h.model.global_transform.affine_inverse() * muzzle
-		_check("muzzle in front of the nose (%s)" % mm, mm.z < -6.3 and mm.y > 1.0 and mm.y < 2.2)
+		_check("muzzle in front of the chin (%s)" % mm, mm.z < -6.3 and mm.y > 0.3 and mm.y < 1.2)
 		g.aim(Vector2(-10000, 0))
 		g.update(0.016, false, Vector3.ZERO, null)
 		_check("swings 60 deg to the left", absf(rad_to_deg(g.yaw) - 60.0) < 0.5)
@@ -71,9 +71,9 @@ func _run() -> void:
 		h.guns.set_station("")
 
 	# rockets and missiles
-	_check("4 UB-32 x 32 S-5", d.rocket_muzzles.size() == 4 and d.rockets_per_pod == 32 and d.rocket_kind == "s5")
-	_check("4 Falanga", h.missiles.has_missiles() and h.missiles.left == 4)
-	_check("Falanga numbers (200 m/s, 4 km)", h.missiles.cruise_speed == 200.0 and h.missiles.max_range == 4000.0)
+	_check("2 B-8V20 x 20", d.rocket_muzzles.size() == 2 and d.rockets_per_pod == 20)
+	_check("4 Ataka", h.missiles.has_missiles() and h.missiles.left == 4)
+	_check("Ataka numbers (400 m/s, 6 km)", h.missiles.cruise_speed == 400.0 and h.missiles.max_range == 6000.0)
 	var target := Vector3(0, 0, -2000)
 	var hit_at: Array = []
 	h.missiles.ground_height = h.fm.ground_height
@@ -91,7 +91,7 @@ func _run() -> void:
 		t += 1.0 / 60.0
 	print("Falanga impact after %.1f s at %s" % [t, hit_at[0] if not hit_at.is_empty() else "none"])
 	_check("Falanga hits within 6 m of the sight point", not hit_at.is_empty() and (hit_at[0] as Vector3).distance_to(target) < 6.0)
-	_check("Falanga slower than HOT: 2 km in 9-14 s", t > 9.0 and t < 14.0)
+	_check("Ataka fast: 2 km in 4-8 s", t > 4.0 and t < 8.0)
 
 	# armour: the crew tub
 	var dm := HeliDamageModel.from_file(d.damage_path)
@@ -102,22 +102,8 @@ func _run() -> void:
 	_check("pilot plated 25 mm on every face", pilot.get("plate", 0.0) >= 25.0 and (pilot.get("faces", []) as Array).size() == 6)
 	_check("12.7 mm API cannot beat the plate at 300 m", Ballistics.pen_at("127x108", 680.0) <= 25.0)
 
-	# retractable gear: the clip folds the main wheels up and back, the flight model lands on its belly
-	_check("gear is retractable", d.retractable_gear and h.anim.has("Gear_Retract"))
-	var leg := h.model.find_child("Mi24_GearMain_L", true, false) as Node3D
-	if leg:
-		var inv := h.model.global_transform.affine_inverse()
-		var w0 := inv * leg.global_transform * Vector3(0, -0.8, -0.35)
-		h.anim.set_value("Gear_Retract", 1.0)
-		h.anim.apply()
-		var w1 := inv * leg.global_transform * Vector3(0, -0.8, -0.35)
-		print("main wheel %s -> %s" % [w0, w1])
-		_check("main gear folds up and back", w1.y > w0.y + 0.3 and w1.z > w0.z + 0.3)
-		h.anim.set_value("Gear_Retract", 0.0)
-		h.anim.apply()
-	h.fm.gear_up = true
-	_check("gear up: the gear contacts sit 0.35 m higher", is_equal_approx(h.fm._contact_point(0).y, d.flight["contacts"][0][0].y + 0.35))
-	h.fm.gear_up = false
+	# the Mi-35M's gear is fixed
+	_check("gear is fixed", not d.retractable_gear)
 
 	# instruments and cabin
 	for c in ["Gauge_Airspeed", "Gauge_Altimeter", "Gauge_VerticalSpeed", "Gauge_Heading", "Gauge_AttitudePitch", "Gauge_AttitudeRoll", "Gauge_Clock", "Gauge_RadarAlt"]:
