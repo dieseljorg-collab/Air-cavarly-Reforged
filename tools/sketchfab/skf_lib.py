@@ -46,7 +46,10 @@ def load_src(path, matrix):
     for o in new:
         if o.type == 'MESH':
             me = o.data.copy()
-            me.transform(matrix @ o.matrix_world)
+            m = matrix @ o.matrix_world
+            me.transform(m)
+            if m.determinant() < 0:      # a mirrored import: turn the faces back out
+                me.flip_normals()
             n = bpy.data.objects.new("SRC_" + o.name, me)
             bpy.context.scene.collection.objects.link(n)
             meshes.append(n)
