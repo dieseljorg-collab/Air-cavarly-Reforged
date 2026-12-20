@@ -306,6 +306,48 @@ func _uh1b() -> void:
 	turbine_pitch_idle = 0.45
 	rotor_sound_at = Vector3(0, 3.7, 0)
 	engine_sound_at = Vector3(0, 2.3, 1.6)
+	if ResourceLoader.exists(HUEY_MODEL):
+		_huey_model()
+
+
+## UH-1D Huey model (tools/heli/huey.py) from eiji-kun's CGTrader "Bell UH-1D HUEY Vietnam 1st
+## Cavalry" (royalty free, not CC): kept encrypted in assets/licensed/ and decrypted at build time
+## (tools/licensed_models.sh). Without it the old res://models/uh1b.glb and the values above stay.
+const HUEY_MODEL := "res://models/huey.glb"
+
+func _huey_model() -> void:
+	model_path = HUEY_MODEL
+	damage_path = "res://data/damage/huey.json"
+	main_blades = ["HUEY_MainRotor"]
+	tail_blades = ["HUEY_TailRotor"]
+	flight.merge({
+		"main_rotor_center": Vector3(0.0, 4.32, -0.01), "main_rotor_radius": 6.78,
+		"tail_rotor_center": Vector3(0.33, 3.74, 9.21), "tail_rotor_radius": 1.44,
+		"contacts": [
+			[Vector3(-1.40, 0.0, -2.6), "gear"], [Vector3(1.40, 0.0, -2.6), "gear"],
+			[Vector3(-1.40, 0.0, 0.8), "gear"], [Vector3(1.40, 0.0, 0.8), "gear"],
+			[Vector3(0.0, 1.0, -4.9), "fuselage"],
+			[Vector3(-1.2, 0.7, -3.8), "fuselage"], [Vector3(1.2, 0.7, -3.8), "fuselage"],
+			[Vector3(-1.4, 0.5, 0.0), "fuselage"], [Vector3(1.4, 0.5, 0.0), "fuselage"],
+			[Vector3(-1.3, 2.4, -2.0), "fuselage"], [Vector3(1.3, 2.4, -2.0), "fuselage"],
+			[Vector3(-0.6, 3.2, 1.5), "fuselage"], [Vector3(0.6, 3.2, 1.5), "fuselage"],
+			[Vector3(0.0, 4.45, 0.0), "fuselage"],
+			[Vector3(0.0, 1.6, 8.0), "tail"], [Vector3(0.0, 3.6, 9.4), "tail"],
+			[Vector3(-0.4, 2.1, 5.0), "tail"], [Vector3(0.4, 2.1, 5.0), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.58, 1.91, -2.17)
+	cockpit_hide = ["HUEY_Pilot_R"]
+	cabin_floor = 0.87
+	seats = []
+	for z in [-1.37, -0.62]:
+		for x in [-0.6, -0.2, 0.2, 0.6]:
+			seats.append(Vector3(x, 0.84, z))
+	door_z = -0.25
+	door_half = 0.9
+	cabin_half_width = 1.2
+	rope_anchors = [Vector3(-1.4, 2.3, -0.25), Vector3(1.4, 2.3, -0.25)]
+	rocket_muzzles = [Vector3(-1.62, 1.18, -0.82), Vector3(1.62, 1.18, -0.82)]
 
 
 ## UH-1Y Venom (USMC): the modern Huey. Two T700s, a four-blade hingeless composite rotor,
