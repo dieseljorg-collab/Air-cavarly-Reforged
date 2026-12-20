@@ -86,6 +86,7 @@ func _main() -> void:
 			for i in 10:
 				await process_frame
 			var e := heli.guns.eye_transform()
+			print("gunner eye ", st, " ", heli.global_transform.affine_inverse() * e.origin, " look ", heli.global_transform.basis.inverse() * -e.basis.z)
 			cam.global_transform = e
 			cam.fov = 70.0
 			await _save("gunner_" + String(st).to_lower())
@@ -104,7 +105,7 @@ func _main() -> void:
 		for st in d.seats:
 			z0 = minf(z0, st.z)
 			z1 = maxf(z1, st.z)
-		_look(xf, Vector3(0, d.cabin_floor + 1.1, z0 - 0.35), Vector3(0, d.cabin_floor + 0.5, z1 + 2.0), 85.0)
+		_look(xf, Vector3(0, d.cabin_floor + 0.95, z1 + 0.25), Vector3(0, d.cabin_floor + 0.45, z0 - 1.5), 80.0)
 		await _save("cabin")
 		_look(xf, Vector3(-4.5, 1.8, d.door_z + 1.0), Vector3(0, 1.2, d.door_z), 55.0)
 		await _save("door_l")

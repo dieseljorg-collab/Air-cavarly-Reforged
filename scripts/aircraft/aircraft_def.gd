@@ -399,7 +399,7 @@ func _ch47() -> void:
 	model_path = "res://models/ch47.glb"
 	damage_path = "res://data/damage/ch47.json"
 	rotor_cycles_per_second = 225.0 / 60.0          # clip = 1 turn of both rotors; 225 rpm
-	main_blades = ["BladeF_1", "BladeF_2", "BladeF_3", "BladeA_1", "BladeA_2", "BladeA_3"]
+	main_blades = ["CH47_RotorF_Blades", "CH47_RotorA_Blades"]
 	tail_blades = []
 	doors = {
 		"door_cabin_l": "CabinDoor_L_Open",     # port gun / escape window
@@ -421,59 +421,49 @@ func _ch47() -> void:
 		"top_speed_kt": 165.0, "max_assist_pitch": 20.0, "max_assist_bank": 30.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.1, 0.9, 1.7), "flapback": 0.008, "gust_response": 0.6,
 		# forward and aft rotor hubs (60 ft discs); no tail rotor
-		"main_rotor_center": Vector3(0.0, 4.58, -5.77), "main_rotor_radius": 9.14,
-		"main_rotor_center_2": Vector3(0.0, 5.56, 6.13), "tandem": true,
-		"tail_rotor_center": Vector3(0.0, 5.56, 6.13), "tail_rotor_radius": 0.0,
+		"main_rotor_center": Vector3(0.0, 4.56, -5.90), "main_rotor_radius": 9.18,
+		"main_rotor_center_2": Vector3(0.0, 5.61, 5.90), "tandem": true,
+		"tail_rotor_center": Vector3(0.0, 5.61, 5.90), "tail_rotor_radius": 0.0,
 		"gear_count": 4,
 		"contacts": [
-			[Vector3(-1.56, 0.0, -1.94), "gear"], [Vector3(1.56, 0.0, -1.94), "gear"],
-			[Vector3(-1.60, 0.01, 4.90), "gear"], [Vector3(1.60, 0.01, 4.90), "gear"],
-			[Vector3(0.0, 2.0, -7.5), "fuselage"], [Vector3(0.0, 1.16, -6.55), "fuselage"],
-			[Vector3(0.0, 0.75, -0.56), "fuselage"], [Vector3(0.0, 0.62, 3.94), "fuselage"],
+			[Vector3(-1.57, 0.0, -2.19), "gear"], [Vector3(1.57, 0.0, -2.19), "gear"],
+			[Vector3(-1.64, 0.01, 4.64), "gear"], [Vector3(1.64, 0.01, 4.64), "gear"],
+			[Vector3(0.0, 2.0, -8.3), "fuselage"], [Vector3(0.0, 1.2, -7.4), "fuselage"],
+			[Vector3(0.0, 0.75, -0.56), "fuselage"], [Vector3(0.0, 0.62, 3.6), "fuselage"],
 			[Vector3(-1.9, 1.28, 0.46), "fuselage"], [Vector3(1.9, 1.28, 0.46), "fuselage"],
 			[Vector3(-1.9, 1.40, -3.04), "fuselage"], [Vector3(1.9, 1.40, -3.04), "fuselage"],
-			[Vector3(-1.3, 2.4, -5.8), "fuselage"], [Vector3(1.3, 2.4, -5.8), "fuselage"],
-			[Vector3(0.0, 3.43, -5.47), "fuselage"], [Vector3(0.0, 3.35, 0.53), "fuselage"],
-			[Vector3(0.0, 4.40, -5.03), "fuselage"], [Vector3(0.0, 5.26, 6.60), "fuselage"],
+			[Vector3(-1.3, 2.4, -6.2), "fuselage"], [Vector3(1.3, 2.4, -6.2), "fuselage"],
+			[Vector3(0.0, 3.43, -6.2), "fuselage"], [Vector3(0.0, 3.35, 0.53), "fuselage"],
+			[Vector3(0.0, 4.40, -5.4), "fuselage"], [Vector3(0.0, 5.30, 6.40), "fuselage"],
 			[Vector3(-1.6, 3.37, 4.54), "fuselage"], [Vector3(1.6, 3.37, 4.54), "fuselage"],
-			[Vector3(0.0, 2.67, 7.96), "tail"], [Vector3(-1.2, 2.4, 6.9), "tail"], [Vector3(1.2, 2.4, 6.9), "tail"],
+			[Vector3(0.0, 2.70, 7.60), "tail"], [Vector3(-1.2, 2.4, 6.9), "tail"], [Vector3(1.2, 2.4, 6.9), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.55, 2.67, -6.06)
+	cockpit_eye = Vector3(0.55, 2.42, -6.17)
 	chase_distance = 30.0
 	chase_height = 8.0
 	chase_focus = 3.0
 	cockpit_hide = ["CH47_Pilot_R"]
 	aim_point = Vector3(0, 2.0, -1.0)
-	cabin_floor = 0.95
-	# the squad sits on the red troop seats along both walls (14 a side, the model's seat pans),
-	# facing in; out over the ramp. The first 8 are the aft ones nearest the ramp, the rest fill
-	# forward. The squad starts with 8: more come from the FOB (MENU > REQUEST TROOPS).
-	seats = [
-		Vector3(-1.00, 0.98, 0.38), Vector3(1.00, 0.98, 0.38),
-		Vector3(-1.00, 0.96, 0.90), Vector3(1.00, 0.96, 0.90),
-		Vector3(-1.00, 0.94, 1.42), Vector3(1.00, 0.94, 1.42),
-		Vector3(-1.00, 0.93, 1.94), Vector3(1.00, 0.93, 1.94),
-		Vector3(-1.00, 0.91, 2.46), Vector3(1.00, 0.91, 2.46),
-		Vector3(-1.00, 0.89, 2.98), Vector3(1.00, 0.89, 2.98),
-		Vector3(-1.00, 1.00, -0.14), Vector3(1.00, 1.00, -0.14),
-		Vector3(-1.00, 1.02, -0.66), Vector3(1.00, 1.02, -0.66),
-		Vector3(-1.00, 1.03, -1.18), Vector3(1.00, 1.03, -1.18),
-		Vector3(-1.00, 1.05, -1.70), Vector3(1.00, 1.05, -1.70),
-		Vector3(-1.00, 1.07, -2.22), Vector3(1.00, 1.07, -2.22),
-		Vector3(-1.00, 1.09, -2.74), Vector3(1.00, 1.09, -2.74),
-		Vector3(-1.00, 1.11, -3.26), Vector3(1.00, 1.11, -3.26),
-		Vector3(-1.00, 1.12, -3.78), Vector3(1.00, 1.12, -3.78),
-	]
+	cabin_floor = 1.0
+	# the squad sits on the model's own troop seats along both walls (pan top 1.40 at the aft end,
+	# rising 0.038 a metre with the floor), 14 a side, facing in; out over the ramp. The first 8
+	# are the aft ones nearest the ramp, the rest fill forward. The squad starts with 8: more come
+	# from the FOB (MENU > REQUEST TROOPS). Seat point = pan top - 0.42 (the Sit pose).
+	seats = []
 	seat_yaws = []
-	for i in seats.size():
-		seat_yaws.append(-PI * 0.5 if i % 2 == 0 else PI * 0.5)
+	var zs := [3.40, 2.88, 2.36, 1.84, 1.32, 0.80, 0.28, -0.24, -0.76, -1.28, -1.80, -2.32, -2.84, -3.36]
+	for z: float in zs:
+		var y := 1.40 + (3.0 - z) * 0.0383 - 0.42
+		for side: float in [-1.0, 1.0]:
+			seats.append(Vector3(side * 0.86, y, z))
+			seat_yaws.append(PI * 0.5 * side)       # facing in, as on the UH-60
 	door_z = 2.0
 	door_half = 2.5
-	cabin_half_width = 1.20
-	ramp_hinge = Vector3(0.0, 0.88, 4.60)
-	ramp_exit = Vector3(0.0, 0.04, 6.76)
-	rope_anchors = [Vector3(-0.5, 1.1, 6.2), Vector3(0.5, 1.1, 6.2)]
+	cabin_half_width = 1.10
+	ramp_hinge = Vector3(0.0, 0.84, 4.05)
+	ramp_exit = Vector3(0.0, 0.04, 7.60)
+	rope_anchors = [Vector3(-0.5, 1.0, 5.6), Vector3(0.5, 1.0, 5.6)]
 	hide_nodes = []
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "m134"          # miniguns at the crew door and the port window (GunnerMount_L/R)
