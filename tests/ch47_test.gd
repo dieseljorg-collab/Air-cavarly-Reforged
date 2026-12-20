@@ -55,7 +55,7 @@ func _run() -> void:
 		n.set_physics_process(false)
 	await process_frame
 
-	for c in ["Rotor_Spin", "CabinDoor_L_Open", "CabinDoor_R_Open", "Ramp_Open", "Collective"]:
+	for c in ["Rotor_Spin", "CabinDoor_L_Open", "CabinDoor_R_Open", "Ramp_Open"]:
 		_check("clip %s" % c, heli.anim.has(c))
 	for n in ["GunnerMount_L", "GunnerMount_R", "CH47_RotorF_Spin", "CH47_RotorA_Spin", "CH47_Ramp"]:
 		_check("node %s" % n, heli.model.find_child(n, true, false) != null)

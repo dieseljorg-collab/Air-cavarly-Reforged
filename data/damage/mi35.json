@@ -1,0 +1,427 @@
+{
+ "_comment": "Hit zones (see blackhawk.json for what every field means). Model frame: -Z nose, +Y up, +X right, origin on the ground under the mast.",
+ "aircraft": "Mi-35M Hind-E",
+ "fuel_kg": 1800.0,
+ "fuel_burn_kg_s": 0.21,
+ "armour": "Mi-35M: steel plates round both crew stations (floor, sides, behind) and flat bulletproof windscreens, rated against 12.7 mm (plate 25 mm); engines and gearbox plated below and at the sides against rifle fire; composite blades, rotor head, gearbox and boom keep working after 12.7 mm hits; tanks self-seal up to 12.7 mm. 14.5 mm, 23 mm and RPGs still do real damage.",
+ "boost_off": {
+  "authority": 0.25,
+  "lag": 0.3,
+  "pedals": 0.4,
+  "stick_rate": 0.5,
+  "lever_rate": 0.25
+ },
+ "hydraulics": "Hydraulics: main and backup systems driving the irreversible boosters; with both gone the controls are almost frozen (boost_off).",
+ "zones": [
+  {
+   "id": "fuselage",
+   "name": "FUSELAGE",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    0.0,
+    2.0,
+    -0.6
+   ],
+   "size": [
+    1.8,
+    2.2,
+    10.5
+   ],
+   "hp": 1500,
+   "armor": 0.25,
+   "pass_through": 0.75,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.45
+  },
+  {
+   "id": "tail_boom",
+   "name": "TAIL BOOM",
+   "system": "tail_boom",
+   "shape": "box",
+   "center": [
+    0.0,
+    2.45,
+    6.3
+   ],
+   "size": [
+    0.8,
+    1.1,
+    7.6
+   ],
+   "hp": 380,
+   "armor": 0.5,
+   "pass_through": 0.5,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.5,
+   "params": {
+    "tear_mm": 23,
+    "jam_chance": 0.03
+   }
+  },
+  {
+   "id": "tail_fin",
+   "name": "TAIL FIN",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    0.0,
+    3.9,
+    11.0
+   ],
+   "size": [
+    0.35,
+    2.4,
+    1.6
+   ],
+   "hp": 240,
+   "armor": 1.0,
+   "pass_through": 0.5,
+   "params": {
+    "critical": false
+   }
+  },
+  {
+   "id": "pilot",
+   "name": "PILOT",
+   "system": "crew",
+   "shape": "box",
+   "center": [
+    0.0,
+    2.05,
+    -3.24
+   ],
+   "size": [
+    0.55,
+    1.0,
+    0.6
+   ],
+   "hp": 100,
+   "armor": 0.8,
+   "params": {
+    "role": "pilot",
+    "wounded_below": 0.6,
+    "takeover_s": 2.5
+   },
+   "plate_mm": 25,
+   "plate_faces": [
+    "below",
+    "rear",
+    "left",
+    "right",
+    "front",
+    "above"
+   ],
+   "plate_cover": 0.9
+  },
+  {
+   "id": "copilot",
+   "name": "GUNNER",
+   "system": "crew",
+   "shape": "box",
+   "center": [
+    0.0,
+    1.5,
+    -4.3
+   ],
+   "size": [
+    0.5,
+    1.0,
+    0.6
+   ],
+   "hp": 100,
+   "armor": 0.8,
+   "params": {
+    "role": "copilot",
+    "wounded_below": 0.6,
+    "takeover_s": 2.5
+   },
+   "plate_mm": 25,
+   "plate_faces": [
+    "below",
+    "rear",
+    "left",
+    "right",
+    "front",
+    "above"
+   ],
+   "plate_cover": 0.9
+  },
+  {
+   "id": "engine_1",
+   "name": "NO 1 ENGINE",
+   "system": "engine",
+   "shape": "box",
+   "center": [
+    -0.45,
+    3.3,
+    -0.4
+   ],
+   "size": [
+    0.7,
+    0.7,
+    3.6
+   ],
+   "hp": 170,
+   "armor": 1.0,
+   "pass_through": 0.2,
+   "params": {
+    "power_share": 0.5,
+    "damaged_power": 0.7,
+    "fire_chance": 0.12,
+    "fire_dps": 5.0
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below",
+    "left",
+    "right"
+   ],
+   "plate_cover": 0.75
+  },
+  {
+   "id": "engine_2",
+   "name": "NO 2 ENGINE",
+   "system": "engine",
+   "shape": "box",
+   "center": [
+    0.45,
+    3.3,
+    -0.4
+   ],
+   "size": [
+    0.7,
+    0.7,
+    3.6
+   ],
+   "hp": 170,
+   "armor": 1.0,
+   "pass_through": 0.2,
+   "params": {
+    "power_share": 0.5,
+    "damaged_power": 0.7,
+    "fire_chance": 0.12,
+    "fire_dps": 5.0
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below",
+    "left",
+    "right"
+   ],
+   "plate_cover": 0.75
+  },
+  {
+   "id": "transmission",
+   "name": "MAIN XMSN",
+   "system": "transmission",
+   "shape": "box",
+   "center": [
+    0.0,
+    3.45,
+    0.2
+   ],
+   "size": [
+    1.1,
+    0.8,
+    1.6
+   ],
+   "hp": 160,
+   "armor": 1.0,
+   "params": {
+    "oil_leak_below": 0.6,
+    "run_dry_s": 60.0,
+    "seized_rotor_brake": 0.35
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below",
+    "left",
+    "right"
+   ],
+   "plate_cover": 0.8,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.5
+  },
+  {
+   "id": "hyd_main",
+   "name": "MAIN HYD",
+   "system": "hydraulics",
+   "shape": "box",
+   "center": [
+    -0.8,
+    3.3,
+    0.55
+   ],
+   "size": [
+    0.45,
+    0.5,
+    0.8
+   ],
+   "hp": 80,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_below": 0.75,
+    "leak_s": 50.0
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below"
+   ],
+   "plate_cover": 0.6
+  },
+  {
+   "id": "hyd_backup",
+   "name": "BACKUP HYD",
+   "system": "hydraulics",
+   "shape": "box",
+   "center": [
+    0.8,
+    3.3,
+    0.55
+   ],
+   "size": [
+    0.45,
+    0.5,
+    0.8
+   ],
+   "hp": 80,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_below": 0.75,
+    "leak_s": 50.0
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below"
+   ],
+   "plate_cover": 0.6
+  },
+  {
+   "id": "main_rotor",
+   "name": "MAIN ROTOR",
+   "system": "main_rotor",
+   "shape": "disc",
+   "center": [
+    0.0,
+    3.94,
+    0.0
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "radius": 8.65,
+   "thickness": 0.5,
+   "hp": 220,
+   "armor": 1.0,
+   "pass_through": 1.0,
+   "coverage": 0.09,
+   "params": {
+    "min_lift": 0.8,
+    "vibration": 0.35
+   },
+   "tolerant_mm": 12.7,
+   "tolerance": 0.45
+  },
+  {
+   "id": "rotor_head",
+   "name": "ROTOR HEAD",
+   "system": "main_rotor",
+   "shape": "box",
+   "center": [
+    0.0,
+    3.85,
+    0.0
+   ],
+   "size": [
+    1.0,
+    0.7,
+    1.0
+   ],
+   "part_of": "main_rotor",
+   "armor": 0.8,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.45
+  },
+  {
+   "id": "tail_rotor",
+   "name": "TAIL ROTOR",
+   "system": "tail_rotor",
+   "shape": "disc",
+   "center": [
+    -0.8,
+    4.33,
+    10.78
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "radius": 1.95,
+   "thickness": 0.4,
+   "hp": 70,
+   "armor": 1.0,
+   "pass_through": 1.0,
+   "coverage": 0.25,
+   "params": {
+    "min_authority": 0.35,
+    "jam_chance": 0.06,
+    "gearbox_leak_below": 0.5,
+    "gearbox_run_dry_s": 75.0
+   }
+  },
+  {
+   "id": "fuel",
+   "name": "FUEL CELLS",
+   "system": "fuel",
+   "shape": "box",
+   "center": [
+    0.0,
+    0.9,
+    0.6
+   ],
+   "size": [
+    1.5,
+    0.5,
+    3.2
+   ],
+   "hp": 180,
+   "armor": 1.0,
+   "params": {
+    "leak_kg_s_per_hit": 0.9,
+    "self_seal_chance": 0.55,
+    "leak_kg_s_destroyed": 4.0,
+    "seals_up_to_mm": 12.7
+   },
+   "tolerant_mm": 12.7,
+   "tolerance": 0.5
+  },
+  {
+   "id": "cabin",
+   "name": "CABIN",
+   "system": "cabin",
+   "shape": "box",
+   "center": [
+    0.0,
+    1.75,
+    -0.5
+   ],
+   "size": [
+    1.6,
+    1.3,
+    2.6
+   ],
+   "hp": 1000,
+   "armor": 1.0,
+   "pass_through": 0.8,
+   "params": {
+    "passenger_hit_chance": 0.15
+   }
+  }
+ ]
+}

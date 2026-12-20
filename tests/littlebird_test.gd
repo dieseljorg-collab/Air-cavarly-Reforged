@@ -41,7 +41,7 @@ func _run() -> void:
 	_check("AH-6 model loaded (not the placeholder)", not h.model.has_meta("placeholder"))
 	_check("AH-6 shows guns and pods", _visible(h, "LB_M134_R") and _visible(h, "LB_RocketPod_L"))
 	_check("AH-6 hides the benches", not _visible(h, "LB_Benches"))
-	_check("AH-6 has rotor and gauge clips", h.anim.has("Rotor_Spin") and h.anim.has("TailRotor_Spin") and h.anim.has("Gauge_Airspeed"))
+	_check("AH-6 has rotor clips (the import's panel has its own printed gauges)", h.anim.has("Rotor_Spin") and h.anim.has("TailRotor_Spin"))
 	_check("twin M134 fitted, 3000 rounds", h.cannon.fitted() and h.cannon.ammo == 3000)
 	_check("14 rockets in two pods", h.rockets.has_rockets() and h.rockets.left == 14)
 	_check("no door guns, no troop seats", not h.guns.available() and h.def.seats.is_empty())

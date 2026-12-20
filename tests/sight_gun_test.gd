@@ -18,12 +18,12 @@ func _check(what: String, ok: bool) -> void:
 
 
 func _run() -> void:
-	_check("Hind lays its nose gun from the sight", AircraftDef.by_id("mi24a").sight_gun == "L")
+	_check("Hind lays its nose gun from the sight", AircraftDef.by_id("mi35").sight_gun == "L")
 	_check("Gazelle has no sight gun", AircraftDef.by_id("gazelle").sight_gun == "")
 
 	var flat := func(_p: Vector3) -> float: return 0.0
 	var h := Helicopter.new()
-	h.def = AircraftDef.by_id("mi24a")
+	h.def = AircraftDef.by_id("mi35")
 	h.spawn = Vector3(0, 60, 0)
 	root.add_child(h)
 	var tc := TouchControls.new()
@@ -97,8 +97,8 @@ func _run() -> void:
 	for i in 300:
 		bullets.step(1.0 / 60.0)
 	var fired := before - g.ammo
-	var want: float = float(h.def.gun["fire_rate"]) * 1.5
-	_check("GUN fires the nose gun (%d rounds, ~%d)" % [fired, want], fired >= want * 0.8 and fired <= want * 1.2)
+	var want := float(h.def.gun.get("fire_rate", 16.0)) * 1.5
+	_check("GUN fires the nose gun (%d rounds, ~%d wanted)" % [fired, int(want)], fired >= want * 0.8 and fired <= want * 1.15)
 	_check("letting go stops it", not h.guns.sight_trigger and not g.firing)
 	var mean := Vector3.ZERO
 	for p in impacts:

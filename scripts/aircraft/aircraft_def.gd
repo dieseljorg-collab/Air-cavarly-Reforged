@@ -13,12 +13,10 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "ah1z", "mi8", "gazelle", "gazelle_dg", "mi24a", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "ah1z", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
-## UH-60 model: outside, rotors and doors from "Sikorsky UH-60M Blackhawk" by Muhamad Mirza Arrafi (Sketchfab,
-## CC-BY-4.0, tools/sketchfab/uh60.py); cockpit, cabin, crew and door guns are the game's own.
 var model_path := "res://models/blackhawk.glb"
 var damage_path := "res://data/damage/blackhawk.json"
 
@@ -56,8 +54,8 @@ var flight := {
 	"inertia": Vector3(52000.0, 50000.0, 8600.0),
 	"top_speed_kt": 150.0, "max_assist_pitch": 25.0, "max_assist_bank": 45.0, "agile_pitch": 35.0, "agile_bank": 60.0,
 	"max_ang_accel": Vector3(2.4, 1.8, 4.0), "flapback": 0.008, "gust_response": 1.0,
-	"main_rotor_center": Vector3(0.0, 3.29, 0.0), "main_rotor_radius": 8.18,
-	"tail_rotor_center": Vector3(0.27, 3.37, 10.0), "tail_rotor_radius": 1.69,
+	"main_rotor_center": Vector3(0.0, 3.45, 0.0), "main_rotor_radius": 8.18,
+	"tail_rotor_center": Vector3(0.4, 3.5, 10.0), "tail_rotor_radius": 1.68,
 	"gear_count": 3,
 	"contacts": [
 		[Vector3(-1.3, 0.0, -1.25), "gear"], [Vector3(1.3, 0.0, -1.25), "gear"], [Vector3(0.0, 0.0, 7.6), "gear"],
@@ -167,6 +165,8 @@ var engine_sound_at := Vector3(0, 2.3, 0.9)
 static func by_id(aircraft_id: String) -> AircraftDef:
 	var d := AircraftDef.new()
 	match aircraft_id:
+		"uh60":
+			d._uh60()
 		"uh1b":
 			d._uh1b()
 		"uh1y":
@@ -179,13 +179,15 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._ah1z()
 		"mi8":
 			d._mi8()
+		"mi17":
+			d._mi17()
 		"gazelle":
 			d._gazelle()
 		"gazelle_dg":
 			d._gazelle()
 			d._gazelle_door_guns()
-		"mi24a":
-			d._mi24a()
+		"mi35", "mi24a":      # mi24a: saves from before the Mi-35M replaced the Mi-24A
+			d._mi35()
 		"ah6":
 			d._little_bird()
 		"mh6":
@@ -309,8 +311,6 @@ func _uh1b() -> void:
 ## UH-1Y Venom (USMC): the modern Huey. Two T700s, a four-blade hingeless composite rotor,
 ## glass cockpit, GAU-17/A miniguns in the doors, a 7-tube rocket pod on each side, 8 troops.
 ## Model: tools/uh1y (built from the person's three-view), positions measured off it.
-## Model: Sketchfab "USMC UH-1Y Venom" by 42manako (CC BY 4.0) on the old scripted model's nodes,
-## tools/sketchfab/uh1y.py.
 func _uh1y() -> void:
 	id = "uh1y"
 	display_name = "UH-1Y VENOM"
@@ -321,8 +321,6 @@ func _uh1y() -> void:
 	main_blades = ["UH1Y_MainRotor"]
 	tail_blades = ["UH1Y_TailRotor"]
 	doors = {
-		"door_cockpit_l": "PilotDoor_L_Open",
-		"door_cockpit_r": "PilotDoor_R_Open",
 		"door_cabin_l": "CabinDoor_L_Open",
 		"door_cabin_r": "CabinDoor_R_Open",
 	}
@@ -339,45 +337,47 @@ func _uh1y() -> void:
 		"inertia": Vector3(40000.0, 38000.0, 7000.0),
 		"top_speed_kt": 158.0, "max_assist_pitch": 25.0, "max_assist_bank": 45.0, "agile_pitch": 35.0, "agile_bank": 60.0,
 		"max_ang_accel": Vector3(2.5, 1.9, 4.2), "flapback": 0.007, "gust_response": 1.05,
-		"main_rotor_center": Vector3(0.0, 4.02, 0.0), "main_rotor_radius": 7.03,
-		"tail_rotor_center": Vector3(-0.43, 4.15, 8.94), "tail_rotor_radius": 1.57,
+		"main_rotor_center": Vector3(0.0, 4.37, 0.0), "main_rotor_radius": 7.46,
+		"tail_rotor_center": Vector3(-0.53, 3.86, 9.60), "tail_rotor_radius": 1.53,
 		"gear_count": 4,
 		"contacts": [
-			[Vector3(-1.29, 0.0, -2.69), "gear"], [Vector3(1.29, 0.0, -2.69), "gear"],
-			[Vector3(-1.29, 0.0, 1.02), "gear"], [Vector3(1.29, 0.0, 1.02), "gear"],
-			[Vector3(0.0, 1.1, -4.6), "fuselage"],
-			[Vector3(-1.1, 0.55, -3.4), "fuselage"], [Vector3(1.1, 0.55, -3.4), "fuselage"],
-			[Vector3(-1.1, 0.45, 0.4), "fuselage"], [Vector3(1.1, 0.45, 0.4), "fuselage"],
-			[Vector3(-1.1, 2.2, -2.8), "fuselage"], [Vector3(1.1, 2.2, -2.8), "fuselage"],
-			[Vector3(-0.9, 2.4, 0.8), "fuselage"], [Vector3(0.9, 2.4, 0.8), "fuselage"],
-			[Vector3(0.0, 3.6, 0.0), "fuselage"],
-			[Vector3(0.0, 1.0, 9.14), "tail"], [Vector3(0.0, 3.17, 8.92), "tail"],
-			[Vector3(-1.52, 1.49, 7.93), "tail"], [Vector3(1.52, 1.49, 7.93), "tail"],
+			[Vector3(-1.37, 0.0, -2.8), "gear"], [Vector3(1.37, 0.0, -2.8), "gear"],
+			[Vector3(-1.37, 0.0, 1.4), "gear"], [Vector3(1.37, 0.0, 1.4), "gear"],
+			[Vector3(0.0, 1.1, -4.9), "fuselage"],
+			[Vector3(-1.4, 0.7, -3.4), "fuselage"], [Vector3(1.4, 0.7, -3.4), "fuselage"],
+			[Vector3(-1.5, 0.65, 0.8), "fuselage"], [Vector3(1.5, 0.65, 0.8), "fuselage"],
+			[Vector3(-1.4, 2.4, -2.8), "fuselage"], [Vector3(1.4, 2.4, -2.8), "fuselage"],
+			[Vector3(-1.2, 2.7, 0.8), "fuselage"], [Vector3(1.2, 2.7, 0.8), "fuselage"],
+			[Vector3(0.0, 3.9, 0.0), "fuselage"],
+			[Vector3(0.0, 1.8, 10.0), "tail"], [Vector3(0.0, 3.7, 9.7), "tail"],
+			[Vector3(-1.5, 2.2, 8.5), "tail"], [Vector3(1.5, 2.2, 8.5), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.50, 1.96, -2.70)
+	cockpit_eye = Vector3(0.66, 2.05, -2.87)
 	chase_distance = 17.0
 	chase_height = 5.0
 	chase_focus = 2.1
 	cockpit_hide = ["UH1Y_Pilot_R"]
 	aim_point = Vector3(0, 1.4, -1.2)
-	cabin_floor = 0.70
-	# sling seats round the transmission well: two face forward on its front, three down
-	# each side face out of the doors
+	cabin_floor = 0.90
+	# the import's sling seats: two pairs facing forward in the middle of the cabin (the aft pair
+	# copied from the front one), two a side behind the door bays facing out. Seat point = pan
+	# top - 0.4 (the Sit pose).
 	seats = [
-		Vector3(-0.24, 0.72, -0.64), Vector3(0.24, 0.72, -0.64),
-		Vector3(-0.75, 0.68, -0.19), Vector3(-0.75, 0.66, 0.19), Vector3(-0.75, 0.63, 0.56),
-		Vector3(0.75, 0.68, -0.19), Vector3(0.75, 0.66, 0.19), Vector3(0.75, 0.63, 0.56),
+		Vector3(-0.34, 0.82, -0.40), Vector3(0.34, 0.82, -0.40),
+		Vector3(-0.34, 0.82, 0.45), Vector3(0.34, 0.82, 0.45),
+		Vector3(-1.22, 0.82, 0.20), Vector3(-1.22, 0.82, 0.70),
+		Vector3(1.22, 0.82, 0.20), Vector3(1.22, 0.82, 0.70),
 	]
-	seat_yaws = [0.0, 0.0, PI * 0.5, PI * 0.5, PI * 0.5, -PI * 0.5, -PI * 0.5, -PI * 0.5]
-	door_z = -0.33
-	door_half = 0.8
-	cabin_half_width = 1.10
-	rope_anchors = [Vector3(-1.25, 1.98, -0.33), Vector3(1.25, 1.98, -0.33)]
+	seat_yaws = [0.0, 0.0, 0.0, 0.0, PI * 0.5, PI * 0.5, -PI * 0.5, -PI * 0.5]
+	door_z = -0.74
+	door_half = 0.6
+	cabin_half_width = 1.40
+	rope_anchors = [Vector3(-1.45, 2.3, -0.74), Vector3(1.45, 2.3, -0.74)]
 	hide_nodes = []
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "m134"          # GAU-17/A on the crew's pintle mounts (GunnerMount_L/R)
-	rocket_muzzles = [Vector3(-1.56, 0.63, 0.21), Vector3(1.56, 0.63, 0.21)]
+	rocket_muzzles = [Vector3(-1.98, 0.83, 0.24), Vector3(1.98, 0.83, 0.24)]
 	rockets_per_pod = 7
 	rocket_kind = "hydra70"
 	sounds = {
@@ -388,12 +388,10 @@ func _uh1y() -> void:
 	blade_hz_in_loop = 22.0
 	blade_hz_real = 22.0
 	turbine_pitch_idle = 0.55
-	rotor_sound_at = Vector3(0, 3.9, 0)
+	rotor_sound_at = Vector3(0, 4.3, 0)
 	engine_sound_at = Vector3(0, 2.7, 1.3)
 
 
-## CH-47D Chinook. Model: Sketchfab "Boeing CH-47 Chinook Military Transport Aircraft" by Muhamad
-## Mirza Arrafi (CC BY 4.0) on the old scripted model's nodes, see tools/sketchfab/ch47.py.
 func _ch47() -> void:
 	id = "ch47"
 	display_name = "CH-47D CHINOOK"
@@ -401,7 +399,7 @@ func _ch47() -> void:
 	model_path = "res://models/ch47.glb"
 	damage_path = "res://data/damage/ch47.json"
 	rotor_cycles_per_second = 225.0 / 60.0          # clip = 1 turn of both rotors; 225 rpm
-	main_blades = ["BladeF_1", "BladeF_2", "BladeF_3", "BladeA_1", "BladeA_2", "BladeA_3"]
+	main_blades = ["CH47_RotorF_Blades", "CH47_RotorA_Blades"]
 	tail_blades = []
 	doors = {
 		"door_cabin_l": "CabinDoor_L_Open",     # port gun / escape window
@@ -423,59 +421,49 @@ func _ch47() -> void:
 		"top_speed_kt": 165.0, "max_assist_pitch": 20.0, "max_assist_bank": 30.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.1, 0.9, 1.7), "flapback": 0.008, "gust_response": 0.6,
 		# forward and aft rotor hubs (60 ft discs); no tail rotor
-		"main_rotor_center": Vector3(0.0, 4.63, -5.66), "main_rotor_radius": 9.14,
-		"main_rotor_center_2": Vector3(0.0, 5.68, 6.13), "tandem": true,
-		"tail_rotor_center": Vector3(0.0, 5.68, 6.13), "tail_rotor_radius": 0.0,
+		"main_rotor_center": Vector3(0.0, 4.56, -5.90), "main_rotor_radius": 9.18,
+		"main_rotor_center_2": Vector3(0.0, 5.61, 5.90), "tandem": true,
+		"tail_rotor_center": Vector3(0.0, 5.61, 5.90), "tail_rotor_radius": 0.0,
 		"gear_count": 4,
 		"contacts": [
-			[Vector3(-1.56, 0.0, -1.94), "gear"], [Vector3(1.56, 0.0, -1.94), "gear"],
-			[Vector3(-1.60, 0.01, 4.90), "gear"], [Vector3(1.60, 0.01, 4.90), "gear"],
-			[Vector3(0.0, 2.0, -7.5), "fuselage"], [Vector3(0.0, 1.16, -6.55), "fuselage"],
-			[Vector3(0.0, 0.75, -0.56), "fuselage"], [Vector3(0.0, 0.62, 3.94), "fuselage"],
+			[Vector3(-1.57, 0.0, -2.19), "gear"], [Vector3(1.57, 0.0, -2.19), "gear"],
+			[Vector3(-1.64, 0.01, 4.64), "gear"], [Vector3(1.64, 0.01, 4.64), "gear"],
+			[Vector3(0.0, 2.0, -8.3), "fuselage"], [Vector3(0.0, 1.2, -7.4), "fuselage"],
+			[Vector3(0.0, 0.75, -0.56), "fuselage"], [Vector3(0.0, 0.62, 3.6), "fuselage"],
 			[Vector3(-1.9, 1.28, 0.46), "fuselage"], [Vector3(1.9, 1.28, 0.46), "fuselage"],
 			[Vector3(-1.9, 1.40, -3.04), "fuselage"], [Vector3(1.9, 1.40, -3.04), "fuselage"],
-			[Vector3(-1.3, 2.4, -5.8), "fuselage"], [Vector3(1.3, 2.4, -5.8), "fuselage"],
-			[Vector3(0.0, 3.43, -5.47), "fuselage"], [Vector3(0.0, 3.35, 0.53), "fuselage"],
-			[Vector3(0.0, 4.40, -5.03), "fuselage"], [Vector3(0.0, 5.26, 6.60), "fuselage"],
+			[Vector3(-1.3, 2.4, -6.2), "fuselage"], [Vector3(1.3, 2.4, -6.2), "fuselage"],
+			[Vector3(0.0, 3.43, -6.2), "fuselage"], [Vector3(0.0, 3.35, 0.53), "fuselage"],
+			[Vector3(0.0, 4.40, -5.4), "fuselage"], [Vector3(0.0, 5.30, 6.40), "fuselage"],
 			[Vector3(-1.6, 3.37, 4.54), "fuselage"], [Vector3(1.6, 3.37, 4.54), "fuselage"],
-			[Vector3(0.0, 2.67, 7.96), "tail"], [Vector3(-1.2, 2.4, 6.9), "tail"], [Vector3(1.2, 2.4, 6.9), "tail"],
+			[Vector3(0.0, 2.70, 7.60), "tail"], [Vector3(-1.2, 2.4, 6.9), "tail"], [Vector3(1.2, 2.4, 6.9), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.55, 2.67, -6.06)
+	cockpit_eye = Vector3(0.55, 2.42, -6.17)
 	chase_distance = 30.0
 	chase_height = 8.0
 	chase_focus = 3.0
 	cockpit_hide = ["CH47_Pilot_R"]
 	aim_point = Vector3(0, 2.0, -1.0)
-	cabin_floor = 0.95
-	# the squad sits on the red troop seats along both walls (14 a side, the model's seat pans),
-	# facing in; out over the ramp. The first 8 are the aft ones nearest the ramp, the rest fill
-	# forward. The squad starts with 8: more come from the FOB (MENU > REQUEST TROOPS).
-	seats = [
-		Vector3(-1.00, 0.98, 0.38), Vector3(1.00, 0.98, 0.38),
-		Vector3(-1.00, 0.96, 0.90), Vector3(1.00, 0.96, 0.90),
-		Vector3(-1.00, 0.94, 1.42), Vector3(1.00, 0.94, 1.42),
-		Vector3(-1.00, 0.93, 1.94), Vector3(1.00, 0.93, 1.94),
-		Vector3(-1.00, 0.91, 2.46), Vector3(1.00, 0.91, 2.46),
-		Vector3(-1.00, 0.89, 2.98), Vector3(1.00, 0.89, 2.98),
-		Vector3(-1.00, 1.00, -0.14), Vector3(1.00, 1.00, -0.14),
-		Vector3(-1.00, 1.02, -0.66), Vector3(1.00, 1.02, -0.66),
-		Vector3(-1.00, 1.03, -1.18), Vector3(1.00, 1.03, -1.18),
-		Vector3(-1.00, 1.05, -1.70), Vector3(1.00, 1.05, -1.70),
-		Vector3(-1.00, 1.07, -2.22), Vector3(1.00, 1.07, -2.22),
-		Vector3(-1.00, 1.09, -2.74), Vector3(1.00, 1.09, -2.74),
-		Vector3(-1.00, 1.11, -3.26), Vector3(1.00, 1.11, -3.26),
-		Vector3(-1.00, 1.12, -3.78), Vector3(1.00, 1.12, -3.78),
-	]
+	cabin_floor = 1.0
+	# the squad sits on the model's own troop seats along both walls (pan top 1.40 at the aft end,
+	# rising 0.038 a metre with the floor), 14 a side, facing in; out over the ramp. The first 8
+	# are the aft ones nearest the ramp, the rest fill forward. The squad starts with 8: more come
+	# from the FOB (MENU > REQUEST TROOPS). Seat point = pan top - 0.42 (the Sit pose).
+	seats = []
 	seat_yaws = []
-	for i in seats.size():
-		seat_yaws.append(-PI * 0.5 if i % 2 == 0 else PI * 0.5)
+	var zs := [3.40, 2.88, 2.36, 1.84, 1.32, 0.80, 0.28, -0.24, -0.76, -1.28, -1.80, -2.32, -2.84, -3.36]
+	for z: float in zs:
+		var y := 1.40 + (3.0 - z) * 0.0383 - 0.42
+		for side: float in [-1.0, 1.0]:
+			seats.append(Vector3(side * 0.86, y, z))
+			seat_yaws.append(PI * 0.5 * side)       # facing in, as on the UH-60
 	door_z = 2.0
 	door_half = 2.5
-	cabin_half_width = 1.20
-	ramp_hinge = Vector3(0.0, 0.88, 4.60)
-	ramp_exit = Vector3(0.0, 0.04, 6.76)
-	rope_anchors = [Vector3(-0.5, 1.1, 6.2), Vector3(0.5, 1.1, 6.2)]
+	cabin_half_width = 1.10
+	ramp_hinge = Vector3(0.0, 0.84, 4.05)
+	ramp_exit = Vector3(0.0, 0.04, 7.60)
+	rope_anchors = [Vector3(-0.5, 1.0, 5.6), Vector3(0.5, 1.0, 5.6)]
 	hide_nodes = []
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "m134"          # miniguns at the crew door and the port window (GunnerMount_L/R)
@@ -494,7 +482,45 @@ func _ch47() -> void:
 	engine_sound_at = Vector3(0, 3.4, 4.5)
 
 
-## Model: Sketchfab "Mi-8" by tiunov.se (CC BY 4.0) on the old gunship's nodes, tools/sketchfab/mi8.py.
+## UH-60M from the Sketchfab model (tools/heli/uh60.py): the class defaults above are the UH-60's
+## handling; this puts its crew, troops, rotors and wheels where the new model has them.
+func _uh60() -> void:
+	model_path = "res://models/uh60.glb"
+	damage_path = "res://data/damage/uh60.json"
+	main_blades = ["UH60_MainRotor"]
+	tail_blades = ["UH60_TailRotor"]
+	flight = flight.duplicate(true)
+	flight["main_rotor_center"] = Vector3(0.0, 3.59, 0.0)
+	flight["main_rotor_radius"] = 7.58
+	flight["tail_rotor_center"] = Vector3(0.31, 3.69, 9.84)
+	flight["tail_rotor_radius"] = 1.29
+	flight["contacts"] = [
+		[Vector3(-1.42, 0.0, -1.17), "gear"], [Vector3(1.42, 0.0, -1.17), "gear"], [Vector3(0.0, 0.0, 7.43), "gear"],
+		[Vector3(0.0, 0.6, -4.6), "fuselage"],
+		[Vector3(-1.1, 0.5, -3.2), "fuselage"], [Vector3(1.1, 0.5, -3.2), "fuselage"],
+		[Vector3(-1.1, 0.5, 2.6), "fuselage"], [Vector3(1.1, 0.5, 2.6), "fuselage"],
+		[Vector3(-1.1, 2.3, -2.6), "fuselage"], [Vector3(1.1, 2.3, -2.6), "fuselage"],
+		[Vector3(-1.0, 2.8, 1.8), "fuselage"], [Vector3(1.0, 2.8, 1.8), "fuselage"],
+		[Vector3(0.0, 3.9, 0.0), "fuselage"],
+		[Vector3(0.0, 1.6, 9.6), "tail"], [Vector3(0.05, 4.9, 9.9), "tail"],
+		[Vector3(-1.7, 2.9, 10.0), "tail"], [Vector3(1.7, 2.9, 10.0), "tail"],
+	]
+	cockpit_eye = Vector3(0.66, 2.10, -2.72)
+	cockpit_hide = ["UH60_Pilot_R"]
+	cabin_floor = 0.69
+	# eight troops on the two wall benches aft of the doors, facing in
+	seats = []
+	seat_yaws = []
+	for side in [-1.0, 1.0]:
+		for z in [2.35, 1.85, 1.35, 0.88]:
+			seats.append(Vector3(0.74 * side, 0.85, z))
+			seat_yaws.append(PI / 2.0 * side)       # left seats face +X (starboard), right seats -X
+	door_z = -0.28
+	door_half = 0.85
+	cabin_half_width = 1.05
+	rope_anchors = [Vector3(-1.45, 2.3, -0.28), Vector3(1.45, 2.3, -0.28)]
+
+
 func _mi8() -> void:
 	id = "mi8"
 	display_name = "MI-8 HIP"
@@ -502,7 +528,7 @@ func _mi8() -> void:
 	# engine bays and the main gearbox compartment
 	fire_bottles = ["1ST SHOT", "2ND SHOT"]
 	fire_auto_first = true
-	model_path = "res://models/mi8_gunship.glb"
+	model_path = "res://models/mi8.glb"
 	damage_path = "res://data/damage/mi8.json"
 	rotor_cycles_per_second = 192.0 / 60.0 / 4.0       # clip = 4 turns
 	main_blades = ["Mi8_MainRotor"]
@@ -525,33 +551,29 @@ func _mi8() -> void:
 		"inertia": Vector3(100000.0, 95000.0, 16000.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
-		"main_rotor_center": Vector3(0.0, 4.14, 0.0), "main_rotor_radius": 10.65,
-		"tail_rotor_center": Vector3(-0.59, 3.88, 12.87), "tail_rotor_radius": 2.1,
+		"main_rotor_center": Vector3(0.0, 4.09, 0.0), "main_rotor_radius": 10.65,
+		"tail_rotor_center": Vector3(-0.66, 3.84, 12.63), "tail_rotor_radius": 2.15,
 		"gear_count": 3,
 		"contacts": [],     # filled in by _mi8_contacts()
 	}, true)
 	flight["contacts"] = _mi8_contacts()
-	cockpit_eye = Vector3(0.45, 1.9, -4.05)
+	cockpit_eye = Vector3(-0.55, 2.30, -4.27)
 	chase_distance = 22.0
 	chase_height = 6.5
 	chase_focus = 2.8
-	cockpit_hide = ["Mi8_Pilot_R"]
+	cockpit_hide = ["Mi8_Pilot_L"]
 	aim_point = Vector3(0, 1.7, -0.5)
-	cabin_floor = 0.8
-	seats = [
-		Vector3(-0.85, 0.8, -1.95), Vector3(0.85, 0.8, -1.95),
-		Vector3(-0.85, 0.8, -1.15), Vector3(0.85, 0.8, -1.15),
-		Vector3(-0.85, 0.8, -0.35), Vector3(0.85, 0.8, -0.35),
-		Vector3(-0.85, 0.8, 0.45), Vector3(0.85, 0.8, 0.45),
-	]
-	door_z = -2.74
-	door_half = 0.35
-	cabin_half_width = 1.15
-	rope_anchors = [Vector3(-1.5, 2.3, -2.74), Vector3(1.5, 2.3, -2.74)]
+	cabin_floor = 0.87
+	# sixteen troops on the two wall benches, eight a side
+	seats = []
+	for z in [3.55, 2.75, 1.95, 1.15, 0.35, -0.45, -1.25, -2.05]:
+		seats.append(Vector3(-0.63, 0.80, z))
+		seats.append(Vector3(0.63, 0.80, z))
+	door_z = -3.0
+	door_half = 0.42
+	cabin_half_width = 1.18
+	rope_anchors = [Vector3(-1.5, 2.3, -3.0), Vector3(1.5, 2.3, -3.0)]
 	hide_nodes = []
-	for s in ["L", "R"]:
-		for i in range(1, 7):
-			hide_nodes.append("Mi8_Troop_%s%d" % [s, i])
 	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
 	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "dshk"
@@ -585,22 +607,106 @@ func _mi8() -> void:
 	engine_sound_at = Vector3(0, 3.2, -1.9)
 
 
+func _mi17() -> void:
+	id = "mi17"
+	display_name = "MI-17 HIP-H"
+	# two discharges ("1st" automatic on the fire signal, "2nd" by the crew), shared by both
+	# engine bays and the main gearbox compartment
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	fire_auto_first = true
+	model_path = "res://models/mi17.glb"
+	damage_path = "res://data/damage/mi17.json"
+	rotor_cycles_per_second = 192.0 / 60.0 / 4.0       # clip = 4 turns
+	main_blades = ["Mi17_MainRotor"]
+	tail_blades = ["Mi17_TailRotor"]
+	doors = {
+		"door_cabin_l": "CabinDoor_L_Open",
+		"door_cabin_r": "CabinDoor_R_Open",
+		"door_rear": "RearDoors_Open",
+	}
+	doors_open_at_start = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
+	gun_needs_door = true
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Mi-17: the Mi-8 airframe with TV3-117 engines: the same big, lazy Hip with more power in hand.
+		# Mi-8: big and heavy. Fast in a straight line (~135 kt) but slow to start a turn and
+		# slow to stop one: low rates, a lazy response, a big rotor that takes its time to change
+		# thrust. Gusts hardly move it.
+		"mass": 11500.0, "max_thrust_ratio": 1.85, "spool_up_time": 14.0, "spool_down_time": 22.0,
+		"pitch_rate": 0.65, "roll_rate": 0.95, "yaw_rate": 0.75, "response": 2.1,
+		"rotor_diameter": 21.3, "thrust_lag": 0.45, "torque_kick": 0.5, "rotor_clockwise": true,
+		"inertia": Vector3(100000.0, 95000.0, 16000.0),
+		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 25.0, "agile_bank": 45.0,
+		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
+		"main_rotor_center": Vector3(0.0, 4.51, 0.0), "main_rotor_radius": 10.65,
+		"tail_rotor_center": Vector3(-0.69, 4.81, 12.72), "tail_rotor_radius": 1.95,
+		"gear_count": 3,
+		"contacts": [],     # filled in by _mi8_contacts()
+	}, true)
+	flight["contacts"] = _mi17_contacts()
+	cockpit_eye = Vector3(-0.50, 2.22, -4.14)
+	chase_distance = 22.0
+	chase_height = 6.5
+	chase_focus = 2.8
+	cockpit_hide = ["Mi17_Pilot_L"]
+	aim_point = Vector3(0, 1.7, -0.5)
+	cabin_floor = 1.07
+	# twelve troops on the import's four benches along the walls (seat top 1.59)
+	seats = []
+	for z in [1.20, 0.72, 0.24, -0.22, -0.78, -1.32]:
+		seats.append(Vector3(-0.80, 1.17, z))
+		seats.append(Vector3(0.80, 1.17, z))
+	door_z = -2.575
+	door_half = 0.5
+	cabin_half_width = 1.10
+	rope_anchors = [Vector3(-1.5, 2.6, -2.575), Vector3(1.5, 2.6, -2.575)]
+	hide_nodes = []
+	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
+	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
+	door_gun = "dshk"
+	gun = {"fire_rate": 10.0, "rounds": 750, "muzzle": Vector3(0.0, 0.03, -1.21), "spread": 0.004, "spin_up": 0.0,
+		"round": "127x108", "velocity": 840.0}
+	sounds = {
+		"rotor": "mi8_rotor_loop", "turbine": "mi8_turbine_loop", "start": "mi8_turbine_start",
+		"gun_loop": "dshk_burst_loop", "gun_spinup": "", "gun_spindown": "",
+		"cannon_loop": "m621_burst_loop",
+		"rocket": ["s5_rocket_0", "s5_rocket_1"], "door_open": "mi8_door_open", "door_close": "mi8_door_close",
+	}
+	blade_hz_in_loop = 15.0
+	blade_hz_real = 16.0
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 4.5, 0)
+	engine_sound_at = Vector3(0, 3.2, -1.9)
+
+
+func _mi17_contacts() -> Array:
+	return [
+		[Vector3(0.0, 0.0, -2.97), "gear"], [Vector3(-2.27, 0.0, 1.28), "gear"], [Vector3(2.27, 0.0, 1.28), "gear"],
+		[Vector3(0.0, 1.1, -5.7), "fuselage"],
+		[Vector3(-1.2, 0.9, -3.2), "fuselage"], [Vector3(1.2, 0.9, -3.2), "fuselage"],
+		[Vector3(-1.2, 0.9, 2.0), "fuselage"], [Vector3(1.2, 0.9, 2.0), "fuselage"],
+		[Vector3(-1.2, 2.8, -3.0), "fuselage"], [Vector3(1.2, 2.8, -3.0), "fuselage"],
+		[Vector3(-0.8, 3.9, 1.5), "fuselage"], [Vector3(0.8, 3.9, 1.5), "fuselage"],
+		[Vector3(0.0, 5.0, 0.0), "fuselage"],
+		[Vector3(0.0, 2.0, 11.1), "tail"], [Vector3(0.0, 5.5, 12.8), "tail"],
+		[Vector3(-1.6, 3.0, 10.45), "tail"], [Vector3(1.6, 3.0, 10.45), "tail"],
+	]
+
+
 func _mi8_contacts() -> Array:
 	return [
-		[Vector3(0.0, 0.0, -3.35), "gear"], [Vector3(-2.3, 0.0, 1.02), "gear"], [Vector3(2.35, 0.0, 1.02), "gear"],
-		[Vector3(0.0, 1.1, -5.4), "fuselage"],
+		[Vector3(0.0, 0.0, -3.4), "gear"], [Vector3(-2.25, 0.0, 0.95), "gear"], [Vector3(2.25, 0.0, 0.95), "gear"],
+		[Vector3(0.0, 1.1, -5.6), "fuselage"],
 		[Vector3(-1.2, 0.65, -3.2), "fuselage"], [Vector3(1.2, 0.65, -3.2), "fuselage"],
 		[Vector3(-1.2, 0.65, 2.0), "fuselage"], [Vector3(1.2, 0.65, 2.0), "fuselage"],
 		[Vector3(-1.2, 2.6, -3.0), "fuselage"], [Vector3(1.2, 2.6, -3.0), "fuselage"],
 		[Vector3(-0.8, 3.5, 1.5), "fuselage"], [Vector3(0.8, 3.5, 1.5), "fuselage"],
-		[Vector3(0.0, 4.25, 0.0), "fuselage"],
-		[Vector3(0.0, 1.8, 11.1), "tail"], [Vector3(0.0, 4.75, 13.2), "tail"],
+		[Vector3(0.0, 4.6, 0.0), "fuselage"],
+		[Vector3(0.0, 1.8, 11.1), "tail"], [Vector3(0.0, 3.8, 12.7), "tail"],
 		[Vector3(-1.6, 2.95, 10.45), "tail"], [Vector3(1.6, 2.95, 10.45), "tail"],
 	]
 
 
-## SA.342M Gazelle. Outside, doors and rotors from "SA.342M Gazelle" by Jeyhun1985 (Sketchfab,
-## CC-BY-4.0, see tools/sketchfab/gazelle.py); cockpit, crew and weapons are the game's own.
 func _gazelle() -> void:
 	id = "gazelle"
 	display_name = "SA.342M GAZELLE"
@@ -630,8 +736,8 @@ func _gazelle() -> void:
 		"inertia": Vector3(6500.0, 6200.0, 1400.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0, "agile_pitch": 40.0, "agile_bank": 70.0,
 		"max_ang_accel": Vector3(2.8, 2.2, 4.4), "flapback": 0.007, "gust_response": 1.6,
-		"main_rotor_center": Vector3(0.0, 2.60, 0.0), "main_rotor_radius": 5.39,
-		"tail_rotor_center": Vector3(-0.09, 1.61, 6.02), "tail_rotor_radius": 0.38,
+		"main_rotor_center": Vector3(0.0, 2.66, 0.0), "main_rotor_radius": 5.25,
+		"tail_rotor_center": Vector3(0.0, 1.70, 6.15), "tail_rotor_radius": 0.36,
 		"gear_count": 4,
 		"contacts": [
 			[Vector3(-1.0, 0.0, -1.9), "gear"], [Vector3(1.0, 0.0, -1.9), "gear"],
@@ -896,25 +1002,23 @@ func _ah1z() -> void:
 	engine_sound_at = Vector3(0, 2.5, 1.4)
 
 
-## Mi-24A Hind-A (early "greenhouse" cockpit): gunner in the nose with the A-12.7 on its NUV-1
-## flexible mount, the pilot behind and above him, a flight engineer, eight troops in the cabin.
-## Mi-35M Hind E (game id kept as mi24a so saves and wingmen keep working). Model: Sketchfab
-## "Russian Mil Mi-35M" by 42manako (CC BY 4.0) on the old Mi-24A's nodes, tools/sketchfab/mi24a.py.
-## Tandem cockpits, fixed gear, the GSh-23V twin-barrel 23 mm in the NPPU-23 chin turret, two B-8V20
-## pods (80 mm S-8, here the game's S-5 rocket) and 9M120 Ataka tubes on the short wings.
-func _mi24a() -> void:
-	id = "mi24a"
+## Mi-35M Hind-E: the export Mi-24VM. Gunner in the nose laying the GSh-23V in its NPPU-23 chin
+## mount from his sight, pilot behind and higher, eight troops in the cabin behind them, fixed gear,
+## two B-8V20 rocket pods and eight 9M120 Ataka in tubes on the stub wings. Model: tools/heli/mi35.py
+## (42manako's Sketchfab Mi-35M with new cockpits, split rotors, doors, gun and missiles).
+func _mi35() -> void:
+	id = "mi35"
 	display_name = "MI-35M HIND"
 	# two engine bays and the gearbox share two bottles, the first fired automatically (as the Mi-8)
 	fire_bottles = ["1ST SHOT", "2ND SHOT"]
 	fire_auto_first = true
-	model_path = "res://models/mi24a.glb"
-	damage_path = "res://data/damage/mi24a.json"
+	model_path = "res://models/mi35.glb"
+	damage_path = "res://data/damage/mi35.json"
 	rotor_cycles_per_second = 240.0 / 60.0         # clip = 1 turn; 240 rpm
-	main_blades = ["Mi24_MainRotor"]
-	tail_blades = ["Mi24_TailRotor"]
+	main_blades = ["Mi35_MainRotor"]
+	tail_blades = ["Mi35_TailRotor"]
+	# the cabin doors open in two halves: the upper swings up, the lower down into a step
 	doors = {
-		"door_cockpit_l": "CockpitDoor_L_Open",
 		"door_cabin_l": "CabinDoor_L_Open",
 		"door_cabin_r": "CabinDoor_R_Open",
 	}
@@ -922,70 +1026,76 @@ func _mi24a() -> void:
 	gun_needs_door = false
 	flight = flight.duplicate(true)
 	flight.merge({
-		# Mi-24A: a heavy, fast "flying tank" (~11 t, 2 x TV3-117, 17.3 m five-blade rotor). Quick in
-		# a straight line (~170 kt clean, less with stores) with the stub wings unloading the rotor at
-		# speed, but heavy in roll and slow to stop; the tail rotor is short of authority.
-		"mass": 10500.0, "max_thrust_ratio": 1.65, "spool_up_time": 13.0, "spool_down_time": 20.0,
+		# Mi-35M: a heavy, fast "flying tank" (~11.5 t, 2 x VK-2500, 17.3 m five-blade rotor). Quick
+		# in a straight line (~165 kt) with the stub wings unloading the rotor at speed, but heavy in
+		# roll and slow to stop; the tail rotor is short of authority.
+		"mass": 11000.0, "max_thrust_ratio": 1.7, "spool_up_time": 13.0, "spool_down_time": 20.0,
 		"pitch_rate": 0.8, "roll_rate": 1.15, "yaw_rate": 0.75, "response": 2.3,
 		"rotor_diameter": 17.3, "thrust_lag": 0.35, "torque_kick": 0.6, "rotor_clockwise": true,
-		"inertia": Vector3(90000.0, 85000.0, 14000.0),
+		"inertia": Vector3(92000.0, 87000.0, 14500.0),
 		"top_speed_kt": 165.0, "max_assist_pitch": 22.0, "max_assist_bank": 40.0, "agile_pitch": 35.0, "agile_bank": 60.0,
 		"max_ang_accel": Vector3(1.6, 1.0, 2.2), "flapback": 0.007, "gust_response": 0.7,
-		"main_rotor_center": Vector3(0.0, 4.09, 0.0), "main_rotor_radius": 9.3,
-		"tail_rotor_center": Vector3(-0.75, 4.49, 11.19), "tail_rotor_radius": 2.05,
+		"main_rotor_center": Vector3(0.0, 3.94, 0.0), "main_rotor_radius": 8.65,
+		"tail_rotor_center": Vector3(-0.80, 4.33, 10.78), "tail_rotor_radius": 1.95,
 		"gear_count": 3,
+		# the long nose leg holds it a little nose-up on the ground, as the real one sits
 		"contacts": [
-			[Vector3(0.0, 0.0, -3.46), "gear"], [Vector3(-1.5, 0.0, 0.95), "gear"], [Vector3(1.5, 0.0, 0.95), "gear"],
-			[Vector3(0.0, 1.39, -5.86), "fuselage"], [Vector3(0.0, 1.07, -5.39), "fuselage"],
-			[Vector3(-0.8, 1.38, -4.46), "fuselage"], [Vector3(0.8, 1.38, -4.46), "fuselage"],
-			[Vector3(-0.88, 1.0, 0.52), "fuselage"], [Vector3(0.88, 1.0, 0.52), "fuselage"],
-			[Vector3(-0.7, 2.54, -1.36), "fuselage"], [Vector3(0.7, 2.54, -1.36), "fuselage"],
-			[Vector3(0.0, 2.87, -4.35), "fuselage"], [Vector3(0.0, 3.73, 0.23), "fuselage"],
-			[Vector3(0.0, 4.2, 0.0), "fuselage"],
-			[Vector3(-3.33, 1.7, 1.28), "fuselage"], [Vector3(3.33, 1.7, 1.28), "fuselage"],
-			[Vector3(0.0, 0.89, 10.25), "tail"], [Vector3(0.0, 4.18, 11.9), "tail"],
-			[Vector3(-1.75, 2.06, 9.13), "tail"], [Vector3(1.75, 2.06, 9.13), "tail"],
+			[Vector3(0.0, 0.0, -3.02), "gear"], [Vector3(-1.40, 0.29, 1.28), "gear"], [Vector3(1.40, 0.29, 1.28), "gear"],
+			[Vector3(0.0, 1.25, -5.45), "fuselage"], [Vector3(0.0, 0.85, -4.8), "fuselage"],
+			[Vector3(-0.65, 1.3, -4.3), "fuselage"], [Vector3(0.65, 1.3, -4.3), "fuselage"],
+			[Vector3(-0.85, 0.95, 0.5), "fuselage"], [Vector3(0.85, 0.95, 0.5), "fuselage"],
+			[Vector3(-0.75, 2.4, -1.4), "fuselage"], [Vector3(0.75, 2.4, -1.4), "fuselage"],
+			[Vector3(0.0, 2.55, -4.3), "fuselage"], [Vector3(0.0, 3.6, 0.2), "fuselage"],
+			[Vector3(0.0, 4.15, 0.0), "fuselage"],
+			[Vector3(-2.75, 1.1, 0.25), "fuselage"], [Vector3(2.75, 1.1, 0.25), "fuselage"],
+			[Vector3(0.0, 1.58, 6.27), "tail"], [Vector3(0.0, 4.6, 11.4), "tail"],
+			[Vector3(-1.6, 2.4, 9.0), "tail"], [Vector3(1.6, 2.4, 9.0), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.0, 2.45, -3.49)
-	# the gunner's ATGM guidance sight, behind the flat front pane of the nose glazing
-	sight_eye = Vector3(0.0, 1.70, -5.55)
+	cockpit_eye = Vector3(0.0, 2.40, -3.24)
+	# the Raduga-Sh guidance sight: the ball under the nose, port side
+	sight_eye = Vector3(-0.51, 0.40, -5.15)
 	# the sight also lays the nose gun on the target point (GUN button in the sight)
 	sight_gun = "L"
 	chase_distance = 21.0
 	chase_height = 6.0
 	chase_focus = 2.6
-	cockpit_hide = ["Mi24_Pilot"]
+	cockpit_hide = ["Mi35_Pilot"]
 	retractable_gear = false
-	aim_point = Vector3(0, 1.8, -1.5)
-	cabin_floor = 0.99
-	# eight troops, two back-to-back rows of four along the cabin
+	aim_point = Vector3(0, 1.8, -1.0)
+	cabin_floor = 1.13
+	# eight troops on the two back-to-back benches, facing out of the doors
 	seats = [
-		Vector3(-0.17, 0.99, -1.58), Vector3(0.17, 0.99, -1.58),
-		Vector3(-0.17, 0.97, -1.18), Vector3(0.17, 0.97, -1.18),
-		Vector3(-0.17, 0.94, -0.78), Vector3(0.17, 0.94, -0.78),
-		Vector3(-0.17, 0.92, -0.38), Vector3(0.17, 0.92, -0.38),
+		Vector3(-0.45, 0.98, -1.15), Vector3(0.45, 0.98, -1.15),
+		Vector3(-0.45, 0.98, -0.69), Vector3(0.45, 0.98, -0.69),
+		Vector3(-0.45, 0.98, -0.02), Vector3(0.45, 0.98, -0.02),
+		Vector3(-0.45, 0.98, 0.48), Vector3(0.45, 0.98, 0.48),
 	]
-	door_z = -1.23
-	door_half = 0.45
+	door_z = -1.05
+	door_half = 0.6
 	cabin_half_width = 0.88
-	rope_anchors = [Vector3(-1.0, 2.58, -1.16), Vector3(1.0, 2.58, -1.16)]
+	rope_anchors = [Vector3(-1.0, 2.4, -1.05), Vector3(1.0, 2.4, -1.05)]
 	hide_nodes = []
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
-	# GSh-23V (23x115, twin barrels, ~3400 rpm) in the NPPU-23 chin turret, laid by the gunner from
+	# GSh-23V (23x115, twin barrels, ~3400 rpm) in the NPPU-23 chin mount, laid by the gunner from
 	# the front seat: the game's gun station "L" (labelled NOSE), the view from his eyes
 	door_gun = "gsh23"
-	gun = {"fire_rate": 50.0, "rounds": 470, "muzzle": Vector3(0.02, -0.12, -1.42), "spread": 0.004, "spin_up": 0.0,
-		"round": "23x115", "velocity": 715.0, "eye": Vector3(0.0, 1.89, -4.76),
+	gun = {"fire_rate": 50.0, "rounds": 470, "muzzle": Vector3(-0.011, -0.056, -1.554), "spread": 0.004, "spin_up": 0.0,
+		"round": "23x115", "velocity": 715.0, "eye": Vector3(0.0, 1.90, -4.32),
 		"yaw_limits": {"L": Vector2(-60.0, 60.0)}, "pitch_limits": Vector2(-40.0, 13.0),
 		"labels": {"L": "NOSE"}}
-	# two B-8V20 pods (20 x 80 mm) on the inner pylons
-	rocket_muzzles = [Vector3(-1.85, 1.29, 0.52), Vector3(1.92, 1.27, 0.53)]
+	# two B-8V20 pods (20 x 80 mm S-8) on the inner pylons
+	rocket_muzzles = [Vector3(-1.78, 1.24, 0.50), Vector3(1.85, 1.23, 0.51)]
 	rockets_per_pod = 20
-	rocket_kind = "s5"
-	# 9M120 Ataka in the launch tubes on the outer pylons, upper pair first
-	missile_muzzles = [Vector3(-2.55, 1.32, 0.25), Vector3(2.62, 1.30, 0.27), Vector3(-2.55, 1.03, 0.25), Vector3(2.62, 1.01, 0.27)]
+	rocket_kind = "s8"
+	# eight 9M120 Ataka in their tubes on the outer pylons, upper row first; each tube is its own
+	# model node, hidden once fired
+	missile_muzzles = [Vector3(-2.30, 1.29, 0.24), Vector3(2.39, 1.27, 0.26), Vector3(-2.59, 1.29, 0.24), Vector3(2.67, 1.27, 0.26),
+		Vector3(-2.30, 1.00, 0.25), Vector3(2.39, 0.98, 0.26), Vector3(-2.59, 1.00, 0.24), Vector3(2.68, 0.98, 0.26)]
 	missile_kind = "ataka"
+	missile_nodes = []
+	for i in missile_muzzles.size():
+		missile_nodes.append("Mi35_Ataka_%d" % (i + 1))
 	sounds = {
 		"rotor": "mi8_rotor_loop", "turbine": "mi8_turbine_loop", "start": "mi8_turbine_start",
 		"gun_loop": "m621_burst_loop", "gun_spinup": "", "gun_spindown": "",
@@ -996,15 +1106,13 @@ func _mi24a() -> void:
 	blade_hz_in_loop = 15.0
 	blade_hz_real = 20.0
 	turbine_pitch_idle = 0.5
-	rotor_sound_at = Vector3(0, 4.35, 0)
-	engine_sound_at = Vector3(0, 3.1, -0.82)
+	rotor_sound_at = Vector3(0, 3.94, 0)
+	engine_sound_at = Vector3(0, 3.3, -0.6)
 
 
 ## AH-6J Little Bird (MD 500/530 family): the gunship fit. Two M134 miniguns fixed forward and
 ## two seven-tube 2.75 in rocket pods on the crossbeam; the pilot aims both with the nose.
-## Model: one glb with both fits (LB_AH6 / LB_MH6). Outside and rotors from "MH-6 Little Bird
-## [Low Poly]" by Muhamad Mirza Arrafi (Sketchfab, CC-BY-4.0, tools/sketchfab/littlebird.py); the
-## cockpit, crew, weapons and benches are the game's own (tools/littlebird/build_littlebird.py).
+## Model: tools/heli/littlebird.py from the Sketchfab MH-6 (one glb with both fits, LB_AH6 / LB_MH6).
 func _little_bird() -> void:
 	id = "ah6"
 	display_name = "AH-6J LITTLE BIRD"
@@ -1031,7 +1139,7 @@ func _little_bird() -> void:
 		"top_speed_kt": 132.0, "max_assist_pitch": 24.0, "max_assist_bank": 55.0, "agile_pitch": 45.0, "agile_bank": 75.0,
 		"max_ang_accel": Vector3(3.2, 2.6, 5.0), "flapback": 0.006, "gust_response": 1.7,
 		"main_rotor_center": Vector3(0.0, 2.58, -0.07), "main_rotor_radius": 4.13,
-		"tail_rotor_center": Vector3(-0.25, 1.91, 4.57), "tail_rotor_radius": 1.16,
+		"tail_rotor_center": Vector3(-0.25, 1.91, 4.57), "tail_rotor_radius": 0.75,
 		"gear_count": 4,
 		"contacts": [
 			[Vector3(-0.98, 0.0, -1.95), "gear"], [Vector3(0.98, 0.0, -1.95), "gear"],
@@ -1042,11 +1150,11 @@ func _little_bird() -> void:
 			[Vector3(-0.62, 1.8, -0.8), "fuselage"], [Vector3(0.62, 1.8, -0.8), "fuselage"],
 			[Vector3(-0.3, 2.3, 0.8), "fuselage"], [Vector3(0.3, 2.3, 0.8), "fuselage"],
 			[Vector3(0.0, 2.62, 0.0), "fuselage"],
-			[Vector3(0.0, 1.07, 4.9), "tail"], [Vector3(0.0, 3.1, 4.9), "tail"],
-			[Vector3(-1.45, 2.95, 4.75), "tail"], [Vector3(0.72, 2.95, 4.75), "tail"],
+			[Vector3(0.0, 0.72, 4.92), "tail"], [Vector3(0.0, 2.68, 5.2), "tail"],
+			[Vector3(-0.56, 2.66, 5.2), "tail"], [Vector3(0.56, 2.66, 5.2), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.33, 1.47, -0.86)
+	cockpit_eye = Vector3(0.30, 1.89, -0.82)
 	chase_distance = 11.0
 	chase_height = 3.5
 	chase_focus = 1.4
@@ -1082,7 +1190,7 @@ func _little_bird() -> void:
 	blade_hz_in_loop = 41.0
 	blade_hz_real = 41.0         # 5 blades x 492 rpm
 	turbine_pitch_idle = 0.45
-	rotor_sound_at = Vector3(0, 2.5, 0)
+	rotor_sound_at = Vector3(0, 2.58, 0)
 	engine_sound_at = Vector3(0, 1.9, 1.3)
 
 

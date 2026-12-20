@@ -63,7 +63,7 @@ func _run(d: HeliDamageModel, fm: HeliFlightModel, seconds: float, fly := false)
 func _hydraulics() -> int:
 	print("== hydraulics")
 	var fails := 0
-	var want := {"uh60": 3, "uh1b": 1, "mi8": 2, "mi24a": 2, "gazelle": 1, "ah6": 0}
+	var want := {"uh60": 3, "uh1b": 1, "mi8": 2, "mi35": 2, "gazelle": 1, "ah6": 0}
 	for id in want:
 		fails += _check("%s has %d hydraulic systems" % [id, want[id]], _hyd_zones(_model(id)).size() == want[id])
 	var d := _model("uh60")

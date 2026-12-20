@@ -86,7 +86,7 @@ func _main() -> void:
 	_check("rearmed with fresh fighters (%s, %d aboard)" % [naw.state, naw.troops], naw.state == "parked" and naw.troops == 8)
 
 	# ATGMs at a hovering Mi-8
-	for shot in [["gazelle", Vector3(0, 0, 1500)], ["mi24a", Vector3(1500, 0, 0)], ["ah64", Vector3(0, 0, -1500)]]:
+	for shot in [["gazelle", Vector3(0, 0, 1500)], ["mi35", Vector3(1500, 0, 0)], ["ah64", Vector3(0, 0, -1500)]]:
 		_atgm(shot[0], shot[1])
 
 	print("enemy lift test: %s" % ("all passed" if fails == 0 else "%d FAILED" % fails))
