@@ -746,7 +746,7 @@ func _ah64() -> void:
 			[Vector3(-2.0, 0.85, 9.3), "tail"], [Vector3(2.0, 0.85, 9.3), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.0, 2.45, -1.62)
+	cockpit_eye = Vector3(0.0, 2.47, -1.08)
 	# the CPG's TADS: the view from the turret on the nose
 	sight_eye = Vector3(0.0, 1.38, -4.95)
 	sight_gun = "L"
@@ -766,7 +766,7 @@ func _ah64() -> void:
 	# M230 30 mm chain gun under the chin, slaved to the CPG: 625 rpm, 1200 rounds
 	door_gun = "m230"
 	gun = {"fire_rate": 10.4, "rounds": 1200, "muzzle": Vector3(0.0, -0.11, -1.73), "spread": 0.004, "spin_up": 0.0,
-		"round": "30x113", "velocity": 805.0, "eye": Vector3(0.0, 2.24, -2.76),
+		"round": "30x113", "velocity": 805.0, "eye": Vector3(0.0, 2.24, -2.42),
 		"yaw_limits": {"L": Vector2(-110.0, 110.0)}, "pitch_limits": Vector2(-60.0, 11.0),
 		"labels": {"L": "GUN"}}
 	# two M261 pods of 19 Hydra 70 outboard
