@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Models whose licence forbids publishing them as files (Sketchfab Standard: usable in the game,
-# not to be made downloadable on their own) are kept in the public repo only encrypted, under
+# not to be made downloadable on their own; the CGTrader Huey is royalty free but not CC either) are kept in the public repo only encrypted, under
 # assets/licensed/<name>.enc. The key is derived from the APK signing keystore, which is not in
 # the repo: GitHub Actions has it as the ANDROID_DEBUG_KEYSTORE_BASE64 secret, and the project's
 # shared files keep a copy (apk/keystore/debug.keystore).
@@ -11,9 +11,11 @@
 # The decrypted models (and the textures Godot extracts from them) are .gitignored.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-MODELS=(mi2.glb)
+MODELS=(mi2.glb huey.glb)
 mode=${1:?encrypt or decrypt}
 ks=${2:?path to debug.keystore}
+# optional 3rd+ args: only these models (e.g. huey.glb), so the others keep their .enc bytes
+if [ $# -gt 2 ]; then MODELS=("${@:3}"); fi
 key=$(sha256sum "$ks" | cut -d' ' -f1)
 for m in "${MODELS[@]}"; do
   case "$mode" in
