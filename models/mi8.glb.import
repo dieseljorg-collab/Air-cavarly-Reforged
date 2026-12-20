@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://4cvhn4j6po2q"
-path="res://.godot/imported/mi8_gunship.glb-1cadcf0658dbc5a6c86a1be2f4945e2b.scn"
+uid="uid://d2gpusjktlxb2"
+path="res://.godot/imported/mi8.glb-45376c323818550842947fab946edb58.scn"
 
 [deps]
 
-source_file="res://models/mi8_gunship.glb"
-dest_files=["res://.godot/imported/mi8_gunship.glb-1cadcf0658dbc5a6c86a1be2f4945e2b.scn"]
+source_file="res://models/mi8.glb"
+dest_files=["res://.godot/imported/mi8.glb-45376c323818550842947fab946edb58.scn"]
 
 [params]
 

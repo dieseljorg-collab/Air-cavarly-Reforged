@@ -97,7 +97,8 @@ func _run() -> void:
 	for i in 300:
 		bullets.step(1.0 / 60.0)
 	var fired := before - g.ammo
-	_check("GUN fires the nose gun (%d rounds)" % fired, fired >= 20 and fired <= 28)
+	var want := float(h.def.gun.get("fire_rate", 16.0)) * 1.5
+	_check("GUN fires the nose gun (%d rounds, ~%d wanted)" % [fired, int(want)], fired >= want * 0.8 and fired <= want * 1.15)
 	_check("letting go stops it", not h.guns.sight_trigger and not g.firing)
 	var mean := Vector3.ZERO
 	for p in impacts:

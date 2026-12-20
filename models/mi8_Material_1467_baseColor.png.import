@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bn6wuinni626j"
-path="res://.godot/imported/mi8_gunship_Mi8_SkinTex.png-1aa2beaa529e7af85bf9191bbf823bfd.ctex"
+uid="uid://d3pnsegse54tw"
+path="res://.godot/imported/mi8_Material_1467_baseColor.png-d90d2287df5d53191f2011916383aacd.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "2b892b542a5d193048aa6783d9d9fc9f"
+"md5": "668e1855417ceb6243237ad6b9e8ee5c"
 }
 
 [deps]
 
-source_file="res://models/mi8_gunship_Mi8_SkinTex.png"
-dest_files=["res://.godot/imported/mi8_gunship_Mi8_SkinTex.png-1aa2beaa529e7af85bf9191bbf823bfd.ctex"]
+source_file="res://models/mi8_Material_1467_baseColor.png"
+dest_files=["res://.godot/imported/mi8_Material_1467_baseColor.png-d90d2287df5d53191f2011916383aacd.ctex"]
 
 [params]
 

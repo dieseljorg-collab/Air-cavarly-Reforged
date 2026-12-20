@@ -169,7 +169,7 @@ func _wingmen() -> void:
 	var got := []
 	for w: Wingmen.Wingman in wing.wingmen:
 		got.append("%s %s %s" % [w.callsign, w.heli.def.id, w.role])
-	_check("in the game: %s" % ", ".join(got), got == ["VIPER 2 ah6 gunship", "HAWK 3 ch47 lift", "SABRE 4 mi24a gunship"])
+	_check("in the game: %s" % ", ".join(got), got == ["VIPER 2 ah6 gunship", "HAWK 3 ch47 lift", "SABRE 4 mi35 gunship"])
 	var lift: Wingmen.Wingman = wing.wingmen[1]
 	_check("the Chinook wingman carries 16 of its own (%d)" % (battle.aboard(lift.squad) if lift.squad else -1),
 		lift.squad != null and battle.aboard(lift.squad) == 16)

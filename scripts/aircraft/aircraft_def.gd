@@ -495,7 +495,7 @@ func _mi8() -> void:
 	# engine bays and the main gearbox compartment
 	fire_bottles = ["1ST SHOT", "2ND SHOT"]
 	fire_auto_first = true
-	model_path = "res://models/mi8_gunship.glb"
+	model_path = "res://models/mi8.glb"
 	damage_path = "res://data/damage/mi8.json"
 	rotor_cycles_per_second = 192.0 / 60.0 / 4.0       # clip = 4 turns
 	main_blades = ["Mi8_MainRotor"]
@@ -518,33 +518,29 @@ func _mi8() -> void:
 		"inertia": Vector3(100000.0, 95000.0, 16000.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
-		"main_rotor_center": Vector3(0.0, 4.52, 0.0), "main_rotor_radius": 10.65,
-		"tail_rotor_center": Vector3(-0.45, 4.59, 12.88), "tail_rotor_radius": 1.95,
+		"main_rotor_center": Vector3(0.0, 4.09, 0.0), "main_rotor_radius": 10.65,
+		"tail_rotor_center": Vector3(-0.66, 3.84, 12.63), "tail_rotor_radius": 2.15,
 		"gear_count": 3,
 		"contacts": [],     # filled in by _mi8_contacts()
 	}, true)
 	flight["contacts"] = _mi8_contacts()
-	cockpit_eye = Vector3(0.45, 1.9, -4.05)
+	cockpit_eye = Vector3(-0.55, 2.30, -4.27)
 	chase_distance = 22.0
 	chase_height = 6.5
 	chase_focus = 2.8
-	cockpit_hide = ["Mi8_Pilot_R"]
+	cockpit_hide = ["Mi8_Pilot_L"]
 	aim_point = Vector3(0, 1.7, -0.5)
-	cabin_floor = 0.8
-	seats = [
-		Vector3(-0.85, 0.8, -1.95), Vector3(0.85, 0.8, -1.95),
-		Vector3(-0.85, 0.8, -1.15), Vector3(0.85, 0.8, -1.15),
-		Vector3(-0.85, 0.8, -0.35), Vector3(0.85, 0.8, -0.35),
-		Vector3(-0.85, 0.8, 0.45), Vector3(0.85, 0.8, 0.45),
-	]
-	door_z = -2.74
-	door_half = 0.35
-	cabin_half_width = 1.15
-	rope_anchors = [Vector3(-1.5, 2.3, -2.74), Vector3(1.5, 2.3, -2.74)]
+	cabin_floor = 0.87
+	# sixteen troops on the two wall benches, eight a side
+	seats = []
+	for z in [3.55, 2.75, 1.95, 1.15, 0.35, -0.45, -1.25, -2.05]:
+		seats.append(Vector3(-0.63, 0.80, z))
+		seats.append(Vector3(0.63, 0.80, z))
+	door_z = -3.0
+	door_half = 0.42
+	cabin_half_width = 1.18
+	rope_anchors = [Vector3(-1.5, 2.3, -3.0), Vector3(1.5, 2.3, -3.0)]
 	hide_nodes = []
-	for s in ["L", "R"]:
-		for i in range(1, 7):
-			hide_nodes.append("Mi8_Troop_%s%d" % [s, i])
 	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
 	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "dshk"
@@ -580,14 +576,14 @@ func _mi8() -> void:
 
 func _mi8_contacts() -> Array:
 	return [
-		[Vector3(0.0, 0.0, -3.06), "gear"], [Vector3(-2.2, 0.0, 1.29), "gear"], [Vector3(2.2, 0.0, 1.29), "gear"],
-		[Vector3(0.0, 1.1, -5.4), "fuselage"],
+		[Vector3(0.0, 0.0, -3.4), "gear"], [Vector3(-2.25, 0.0, 0.95), "gear"], [Vector3(2.25, 0.0, 0.95), "gear"],
+		[Vector3(0.0, 1.1, -5.6), "fuselage"],
 		[Vector3(-1.2, 0.65, -3.2), "fuselage"], [Vector3(1.2, 0.65, -3.2), "fuselage"],
 		[Vector3(-1.2, 0.65, 2.0), "fuselage"], [Vector3(1.2, 0.65, 2.0), "fuselage"],
 		[Vector3(-1.2, 2.6, -3.0), "fuselage"], [Vector3(1.2, 2.6, -3.0), "fuselage"],
 		[Vector3(-0.8, 3.5, 1.5), "fuselage"], [Vector3(0.8, 3.5, 1.5), "fuselage"],
 		[Vector3(0.0, 4.6, 0.0), "fuselage"],
-		[Vector3(0.0, 1.8, 11.1), "tail"], [Vector3(0.0, 4.75, 13.2), "tail"],
+		[Vector3(0.0, 1.8, 11.1), "tail"], [Vector3(0.0, 3.8, 12.7), "tail"],
 		[Vector3(-1.6, 2.95, 10.45), "tail"], [Vector3(1.6, 2.95, 10.45), "tail"],
 	]
 
@@ -951,10 +947,10 @@ func _mi35() -> void:
 	cabin_floor = 1.13
 	# eight troops on the two back-to-back benches, facing out of the doors
 	seats = [
-		Vector3(-0.45, 1.13, -1.15), Vector3(0.45, 1.13, -1.15),
-		Vector3(-0.45, 1.13, -0.69), Vector3(0.45, 1.13, -0.69),
-		Vector3(-0.45, 1.13, -0.02), Vector3(0.45, 1.13, -0.02),
-		Vector3(-0.45, 1.13, 0.48), Vector3(0.45, 1.13, 0.48),
+		Vector3(-0.45, 0.98, -1.15), Vector3(0.45, 0.98, -1.15),
+		Vector3(-0.45, 0.98, -0.69), Vector3(0.45, 0.98, -0.69),
+		Vector3(-0.45, 0.98, -0.02), Vector3(0.45, 0.98, -0.02),
+		Vector3(-0.45, 0.98, 0.48), Vector3(0.45, 0.98, 0.48),
 	]
 	door_z = -1.05
 	door_half = 0.6

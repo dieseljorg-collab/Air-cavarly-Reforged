@@ -754,3 +754,24 @@ def clip(ob, clip, keys, path="rotation_euler", index=None, interp='LINEAR'):
     st.name = clip
     ad.action = None
     return tr
+
+
+def matte(obs, metallic=0.0, roughness=0.75):
+    """Paint, not chrome: drop the metal/rough maps of imported materials (Sketchfab exports
+    often carry a metallic map that turns the hull into a sky mirror in Godot)."""
+    done = set()
+    for ob in obs:
+        if ob.type != 'MESH':
+            continue
+        for mat in ob.data.materials:
+            if mat is None or mat.name in done or not mat.use_nodes:
+                continue
+            done.add(mat.name)
+            for n in mat.node_tree.nodes:
+                if n.type != 'BSDF_PRINCIPLED':
+                    continue
+                for key, val in (("Metallic", metallic), ("Roughness", roughness)):
+                    sock = n.inputs[key]
+                    for link in list(sock.links):
+                        mat.node_tree.links.remove(link)
+                    sock.default_value = val
