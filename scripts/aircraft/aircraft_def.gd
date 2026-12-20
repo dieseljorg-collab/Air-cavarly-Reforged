@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "ah1z", "mi8", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "ah1z", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -177,6 +177,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._ah1z()
 		"mi8":
 			d._mi8()
+		"mi17":
+			d._mi17()
 		"gazelle":
 			d._gazelle()
 		"gazelle_dg":
@@ -572,6 +574,92 @@ func _mi8() -> void:
 	turbine_pitch_idle = 0.5
 	rotor_sound_at = Vector3(0, 4.5, 0)
 	engine_sound_at = Vector3(0, 3.2, -1.9)
+
+
+func _mi17() -> void:
+	id = "mi17"
+	display_name = "MI-17 HIP-H"
+	# two discharges ("1st" automatic on the fire signal, "2nd" by the crew), shared by both
+	# engine bays and the main gearbox compartment
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	fire_auto_first = true
+	model_path = "res://models/mi17.glb"
+	damage_path = "res://data/damage/mi17.json"
+	rotor_cycles_per_second = 192.0 / 60.0 / 4.0       # clip = 4 turns
+	main_blades = ["Mi17_MainRotor"]
+	tail_blades = ["Mi17_TailRotor"]
+	doors = {
+		"door_cabin_l": "CabinDoor_L_Open",
+		"door_cabin_r": "CabinDoor_R_Open",
+		"door_rear": "RearDoors_Open",
+	}
+	doors_open_at_start = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
+	gun_needs_door = true
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Mi-17: the Mi-8 airframe with TV3-117 engines: the same big, lazy Hip with more power in hand.
+		# Mi-8: big and heavy. Fast in a straight line (~135 kt) but slow to start a turn and
+		# slow to stop one: low rates, a lazy response, a big rotor that takes its time to change
+		# thrust. Gusts hardly move it.
+		"mass": 11500.0, "max_thrust_ratio": 1.85, "spool_up_time": 14.0, "spool_down_time": 22.0,
+		"pitch_rate": 0.65, "roll_rate": 0.95, "yaw_rate": 0.75, "response": 2.1,
+		"rotor_diameter": 21.3, "thrust_lag": 0.45, "torque_kick": 0.5, "rotor_clockwise": true,
+		"inertia": Vector3(100000.0, 95000.0, 16000.0),
+		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 25.0, "agile_bank": 45.0,
+		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
+		"main_rotor_center": Vector3(0.0, 4.51, 0.0), "main_rotor_radius": 10.65,
+		"tail_rotor_center": Vector3(-0.69, 4.81, 12.72), "tail_rotor_radius": 1.95,
+		"gear_count": 3,
+		"contacts": [],     # filled in by _mi8_contacts()
+	}, true)
+	flight["contacts"] = _mi17_contacts()
+	cockpit_eye = Vector3(-0.50, 2.22, -4.14)
+	chase_distance = 22.0
+	chase_height = 6.5
+	chase_focus = 2.8
+	cockpit_hide = ["Mi17_Pilot_L"]
+	aim_point = Vector3(0, 1.7, -0.5)
+	cabin_floor = 1.07
+	# twelve troops on the import's four benches along the walls (seat top 1.59)
+	seats = []
+	for z in [1.20, 0.72, 0.24, -0.22, -0.78, -1.32]:
+		seats.append(Vector3(-0.80, 1.17, z))
+		seats.append(Vector3(0.80, 1.17, z))
+	door_z = -2.575
+	door_half = 0.5
+	cabin_half_width = 1.10
+	rope_anchors = [Vector3(-1.5, 2.6, -2.575), Vector3(1.5, 2.6, -2.575)]
+	hide_nodes = []
+	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
+	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
+	door_gun = "dshk"
+	gun = {"fire_rate": 10.0, "rounds": 750, "muzzle": Vector3(0.0, 0.03, -1.21), "spread": 0.004, "spin_up": 0.0,
+		"round": "127x108", "velocity": 840.0}
+	sounds = {
+		"rotor": "mi8_rotor_loop", "turbine": "mi8_turbine_loop", "start": "mi8_turbine_start",
+		"gun_loop": "dshk_burst_loop", "gun_spinup": "", "gun_spindown": "",
+		"cannon_loop": "m621_burst_loop",
+		"rocket": ["s5_rocket_0", "s5_rocket_1"], "door_open": "mi8_door_open", "door_close": "mi8_door_close",
+	}
+	blade_hz_in_loop = 15.0
+	blade_hz_real = 16.0
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 4.5, 0)
+	engine_sound_at = Vector3(0, 3.2, -1.9)
+
+
+func _mi17_contacts() -> Array:
+	return [
+		[Vector3(0.0, 0.0, -2.97), "gear"], [Vector3(-2.27, 0.0, 1.28), "gear"], [Vector3(2.27, 0.0, 1.28), "gear"],
+		[Vector3(0.0, 1.1, -5.7), "fuselage"],
+		[Vector3(-1.2, 0.9, -3.2), "fuselage"], [Vector3(1.2, 0.9, -3.2), "fuselage"],
+		[Vector3(-1.2, 0.9, 2.0), "fuselage"], [Vector3(1.2, 0.9, 2.0), "fuselage"],
+		[Vector3(-1.2, 2.8, -3.0), "fuselage"], [Vector3(1.2, 2.8, -3.0), "fuselage"],
+		[Vector3(-0.8, 3.9, 1.5), "fuselage"], [Vector3(0.8, 3.9, 1.5), "fuselage"],
+		[Vector3(0.0, 5.0, 0.0), "fuselage"],
+		[Vector3(0.0, 2.0, 11.1), "tail"], [Vector3(0.0, 5.5, 12.8), "tail"],
+		[Vector3(-1.6, 3.0, 10.45), "tail"], [Vector3(1.6, 3.0, 10.45), "tail"],
+	]
 
 
 func _mi8_contacts() -> Array:
