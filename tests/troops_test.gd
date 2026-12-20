@@ -138,11 +138,11 @@ func _wingmen() -> void:
 	_check("Chinook flies lift only (%s)" % str(Wingmen.roles_for(AircraftDef.by_id("ch47"))), Wingmen.roles_for(AircraftDef.by_id("ch47")) == ["lift"])
 	_check("Mi-8 can do both (%s)" % str(Wingmen.roles_for(AircraftDef.by_id("mi8"))), Wingmen.roles_for(AircraftDef.by_id("mi8")).size() == 2)
 	GameSettings.set_wingman(1, "ch47", "lift")
-	GameSettings.set_wingman(2, "mi24a", "gunship")
+	GameSettings.set_wingman(2, "mi35", "gunship")
 	GameSettings.set_wingman(0, "ch47", "gunship")        # can't: stays the AH-6
 	GameSettings.load_settings()                          # saved and read back
 	f = Wingmen.fleet()
-	_check("saved: %s" % str(f), f[0][0] == "ah6" and f[1] == ["ch47", "lift", "HAWK 3"] and f[2] == ["mi24a", "gunship", "SABRE 4"])
+	_check("saved: %s" % str(f), f[0][0] == "ah6" and f[1] == ["ch47", "lift", "HAWK 3"] and f[2] == ["mi35", "gunship", "SABRE 4"])
 	# the picker lists the Mi-8 twice and the Chinook once
 	var picker := WingmanPicker.new()
 	root.add_child(picker)
