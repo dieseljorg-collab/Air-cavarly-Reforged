@@ -62,25 +62,30 @@ def build(src_path, old_glb=None):
 
     # --- rotors -----------------------------------------------------------------------------------
     rot = S.join("Mi8_MainRotor", by["lopocty"])
-    hub_vs = [v for v in S.verts_world(rot) if math.hypot(v.x, v.y) < 0.4]
+    # the import's mast is not at the fuselage centre and leans ~3.6 deg: spin about the axis the
+    # blades were drawn round (S.rotor_axis), not a vertical line through SRC_ORIGIN, or the head
+    # orbits and the disc wobbles
+    hub, axis = S.rotor_axis(rot, 3.0)
+    hub_vs = [v for v in S.verts_world(rot) if (v - hub).cross(axis).length < 0.4]
     hub_z = 0.5 * (min(v.z for v in hub_vs) + max(v.z for v in hub_vs))
+    hub = hub + axis * ((hub_z - hub.z) / axis.z)
     S.solidify(rot, 0.02)
-    base = S.empty("Mi8_Rotor", (0, 0, hub_z), root, 1.0)
-    spin = S.empty("Mi8_Rotor_Spin", (0, 0, hub_z), base, 0.8)
+    base = S.axis_empty("Mi8_Rotor", hub, axis, root, 1.0)
+    spin = S.empty("Mi8_Rotor_Spin", hub, base, 0.8)
     S.parent_keep(rot, spin)
     tail = S.join("Mi8_TailRotor", by["zad.vint"])
     tvs = S.verts_world(tail)
-    tb = S.bbox(tvs)
-    tc = Vector((0.0, (tb[0].y + tb[1].y) / 2, (tb[0].z + tb[1].z) / 2))
-    far = [v for v in tvs if (Vector((0, v.y, v.z)) - tc).length > 0.9]
-    tail_hub = Vector((sum(v.x for v in far) / len(far), tc.y, tc.z))
-    tbase = S.empty("Mi8_TailRotor_Hub", tail_hub, root, 0.5)
+    tail_hub, tail_axis = S.rotor_axis(tail, 1.0, (1, 0, 0))
+    tbase = S.axis_empty("Mi8_TailRotor_Hub", tail_hub, tail_axis, root, 0.5)
     tspin = S.empty("Mi8_TailRotor_Spin", tail_hub, tbase, 0.4)
     S.parent_keep(tail, tspin)
+    info["main_axis"] = tuple(round(x, 4) for x in axis)
+    info["tail_axis"] = tuple(round(x, 4) for x in tail_axis)
     info["hub_z"] = round(hub_z, 3)
     info["tail_hub"] = tuple(round(x, 3) for x in tail_hub)
-    info["main_r"] = round(max(math.hypot(v.x, v.y) for v in S.verts_world(rot)), 2)
-    info["tail_r"] = round(max((Vector((0, v.y, v.z)) - Vector((0, tail_hub.y, tail_hub.z))).length for v in tvs), 2)
+    info["hub"] = tuple(round(x, 3) for x in hub)
+    info["main_r"] = round(max((v - hub).cross(axis).length for v in S.verts_world(rot)), 2)
+    info["tail_r"] = round(max((v - tail_hub).cross(tail_axis).length for v in tvs), 2)
 
     # --- port sliding door ------------------------------------------------------------------------
     door = S.join("Mi8_CabinDoor_L", [o for o in by["dver"]])
@@ -218,7 +223,7 @@ def build_clips(door, hatch, db, rear):
     # Soviet rotor: clockwise seen from above; the clip is four turns (as the old Mi-8's)
     S.clip(S.obj("Mi8_Rotor_Spin"), "Rotor_Spin", [(1, 0.0), (61, -4 * 2 * math.pi)], index=2)
     # tail rotor ~1120 rpm against 192: about six turns per main turn
-    S.clip(S.obj("Mi8_TailRotor_Spin"), "TailRotor_Spin", [(1, 0.0), (61, 4 * 6 * 2 * math.pi)], index=0)
+    S.clip(S.obj("Mi8_TailRotor_Spin"), "TailRotor_Spin", [(1, 0.0), (61, 4 * 6 * 2 * math.pi)], index=2)
     # the sliding door: out 6 cm, then aft along the skin
     p0 = door.location.copy()
     S.clip(door, "CabinDoor_L_Open", [(1, tuple(p0)), (12, tuple(p0 + Vector((-0.06, -0.05, 0)))),

@@ -63,19 +63,26 @@ def build(src_path, old_glb=None):
         S.parent_keep(o, root)
 
     # --- main rotor: the parts above the cowlings that reach out past the hull, and the hub ------
+    # the whole head spins: hub, blade cuffs, dampers, pitch links, mast top and swashplate (loose
+    # parts above the cowling top close round the mast, or high up at the cuffs), not only the
+    # blades and the hub centre; cowl handles and the fan cap further out stay on the body
+    HEAD_Z = 3.86
+
     def is_main(p):
         cx, cy = (p.mn[0] + p.mx[0]) / 2, (p.mn[1] + p.mx[1]) / 2
-        r = math.hypot(cx, cy)
         reach = max(math.hypot(p.mn[0], p.mn[1]), math.hypot(p.mx[0], p.mx[1]), math.hypot(p.mn[0], p.mx[1]), math.hypot(p.mx[0], p.mn[1]))
-        return (p.mn[2] > 3.55 and 6.0 < reach < 11.0) or (r < 0.45 and p.mn[2] > 4.0 and reach < 3.0)
+        return (p.mn[2] > 3.55 and 6.0 < reach < 11.0) or (p.mn[2] >= HEAD_Z and reach < 1.2 and p.verts >= 8) or (p.mn[2] >= 4.2 and reach < 3.0)
     rot = _split_parts(body, is_main, "Mi17_MainRotor")
     vs = S.verts_world(rot)
-    hub_vs = [v for v in vs if math.hypot(v.x, v.y) < 0.35]
+    hub, axis = S.rotor_axis(rot, 3.0)
+    hub_vs = [v for v in vs if (v - hub).cross(axis).length < 0.35]
     hub_z = 0.5 * (min(v.z for v in hub_vs) + max(v.z for v in hub_vs))
-    info["hub_z"] = round(hub_z, 3)
-    info["main_r"] = round(max(math.hypot(v.x, v.y) for v in vs), 2)
-    base = S.empty("Mi17_Rotor", (0, 0, hub_z), root, 1.0)
-    spin = S.empty("Mi17_Rotor_Spin", (0, 0, hub_z), base, 0.8)
+    hub = hub + axis * ((hub_z - hub.z) / axis.z)
+    info["hub"] = tuple(round(x, 3) for x in hub)
+    info["main_axis"] = tuple(round(x, 4) for x in axis)
+    info["main_r"] = round(max((v - hub).cross(axis).length for v in vs), 2)
+    base = S.axis_empty("Mi17_Rotor", hub, axis, root, 1.0)
+    spin = S.empty("Mi17_Rotor_Spin", hub, base, 0.8)
     S.parent_keep(rot, spin)
 
     # --- tail rotor: the parts round the port tail hub -------------------------------------------
@@ -86,13 +93,11 @@ def build(src_path, old_glb=None):
         return p.mx[0] < th.x + 0.25 and (Vector((0, c.y, c.z)) - Vector((0, th.y, th.z))).length < 2.2 and c.y < th.y + 2.2
     tail = _split_parts(body, is_tail, "Mi17_TailRotor")
     tvs = S.verts_world(tail)
-    far = [v for v in tvs if (Vector((0, v.y, v.z)) - Vector((0, th.y, th.z))).length > 1.0]
-    if far:
-        tb = S.bbox(far)
-        th = Vector((sum(v.x for v in far) / len(far), th.y, th.z))
+    th, tax = S.rotor_axis(tail, 1.0, (-1, 0, 0) if th.x < 0 else (1, 0, 0))
     info["tail_hub"] = tuple(round(x, 3) for x in th)
-    info["tail_r"] = round(max((Vector((0, v.y, v.z)) - Vector((0, th.y, th.z))).length for v in tvs), 2)
-    tbase = S.empty("Mi17_TailRotor_Hub", th, root, 0.5)
+    info["tail_axis"] = tuple(round(x, 4) for x in tax)
+    info["tail_r"] = round(max((v - th).cross(tax).length for v in tvs), 2)
+    tbase = S.axis_empty("Mi17_TailRotor_Hub", th, tax, root, 0.5)
     tspin = S.empty("Mi17_TailRotor_Spin", th, tbase, 0.4)
     S.parent_keep(tail, tspin)
     info["body_bbox"] = [tuple(round(x, 2) for x in v) for v in S.bbox(body)]
@@ -191,7 +196,7 @@ def build_clips(doors, rear):
     sc.render.fps = 30
     sc.frame_start, sc.frame_end = 1, 61
     S.clip(S.obj("Mi17_Rotor_Spin"), "Rotor_Spin", [(1, 0.0), (61, -4 * 2 * math.pi)], index=2)
-    S.clip(S.obj("Mi17_TailRotor_Spin"), "TailRotor_Spin", [(1, 0.0), (61, 4 * 6 * 2 * math.pi)], index=0)
+    S.clip(S.obj("Mi17_TailRotor_Spin"), "TailRotor_Spin", [(1, 0.0), (61, 4 * 6 * 2 * math.pi)], index=2)
     L = DOOR_Y[1] - DOOR_Y[0]
     for nm, d_ in doors.items():
         sg = -1 if nm == "L" else 1

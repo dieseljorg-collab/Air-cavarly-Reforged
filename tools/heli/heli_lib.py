@@ -789,3 +789,62 @@ def bisect(ob, planes):
     bm.to_mesh(ob.data)
     bm.free()
     ob.data.update()
+
+
+def rotor_axis(ob, min_span=1.0, up=(0, 0, 1)):
+    """Spin axis of a rotor mesh as the model drew it: each blade (a loose part longer than
+    `min_span`) gives a line along its length; the hub is the point closest to all the lines and
+    the axis is the normal of the plane the blade lines lie in (pointing along `up`). The bbox
+    centre of an odd-bladed rotor is not its hub, and a tilted mast is not vertical, so a spin
+    about either wobbles. Returns (hub Vector, axis Vector), world frame."""
+    import numpy as np
+    me = ob.data
+    mw = ob.matrix_world
+    nv = len(me.vertices)
+    par = list(range(nv))
+
+    def find(a):
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+    for e in me.edges:
+        a, b = find(e.vertices[0]), find(e.vertices[1])
+        if a != b:
+            par[a] = b
+    groups = {}
+    for i, v in enumerate(me.vertices):
+        groups.setdefault(find(i), []).append(tuple(mw @ v.co))
+    lines = []
+    for vs in groups.values():
+        a = np.array(vs)
+        if len(a) < 4 or np.ptp(a, 0).max() < min_span:
+            continue
+        c = a.mean(0)
+        d = np.linalg.svd(a - c)[2][0]
+        lines.append((c, d))
+    if len(lines) < 2:
+        raise ValueError("rotor_axis: fewer than two blades in %s" % ob.name)
+    A = np.zeros((3, 3))
+    b = np.zeros(3)
+    for c, d in lines:
+        P = np.eye(3) - np.outer(d, d)
+        A += P
+        b += P @ c
+    D = np.array([d for _, d in lines])
+    n = np.linalg.svd(D)[2][2]
+    if np.dot(n, up) < 0:
+        n = -n
+    # least squares is singular along the axis (the lines nearly share a plane): pin the hub to
+    # the blades' mean height along the axis
+    hub = np.linalg.lstsq(A + 1e-6 * np.outer(n, n), b + 1e-6 * n * np.dot(n, np.mean([c for c, _ in lines], 0)), rcond=None)[0]
+    return Vector(hub), Vector(n).normalized()
+
+
+def axis_empty(name, hub, axis, parent=None, size=0.5, fwd=(0, 1, 0)):
+    """Empty at `hub` whose local Z is `axis` (keyed spins about index 2 then turn about it)."""
+    e = empty(name, hub, parent, size)
+    q = Vector(axis).to_track_quat('Z', 'Y')
+    e.matrix_world = Matrix.Translation(Vector(hub)) @ q.to_matrix().to_4x4()
+    bpy.context.view_layer.update()
+    return e
