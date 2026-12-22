@@ -139,44 +139,60 @@ def build(src_path, old_glb=None):
         doors[nm] = d_
 
     # --- rear clamshells (missing on the import: the pod is open at the back) ---------------------
+    # The opening's edge is not a flat plane: the sill is at the floor (y ~ -2.1), the side edges
+    # slope aft with height and the top runs under the boom (y ~ -4.9). Each rim point is found
+    # where the outer skin ends along that line (a ray from behind just inside the skin), so the
+    # shells close the real opening flush instead of sitting inside the pod with a hole below.
     rear = {}
     zc = 1.80
     for side, nm in ((-1, "L"), (1, "R")):
         rim = []
-        for k in range(13):
-            phi = math.radians(-90 + 180 * k / 12)
+        for k in range(15):
+            phi = math.radians(-90 + 180 * k / 14)
             dr = Vector((side * math.cos(phi), 0, math.sin(phi)))
-            # the OUTER skin just ahead of the opening (a ray from outside inwards), so the shell
-            # meets the fuselage flush instead of sitting inside it with a step round the edge
-            c_ = Vector((0.0, REAR_Y + 0.06, zc))
+            c_ = Vector((0.0, REAR_Y + 0.2, zc))       # just ahead of the sill, so the floor is there
             p_, _ = ins.ray(c_ + dr * 3.0, -dr, 3.0)
-            q_, _ = ins.ray(c_, dr, 3.0)             # inside wall, for where the boom is above
+            q_, _ = ins.ray(c_, dr, 3.0)
             if q_ is not None and (p_ is None or (p_ - c_).length > (q_ - c_).length + 0.15):
                 p_ = q_ + dr * 0.04
-            if p_ is not None:
-                rim.append(Vector((p_.x, REAR_Y, p_.z)))
+            if p_ is None:
+                continue
+            r_ = (Vector((p_.x, 0, p_.z)) - Vector((0, 0, zc))).length
+            probe = Vector((0, 0, zc)) + dr * max(r_ - 0.05, 0.0)
+            e_, _ = ins.ray(Vector((probe.x, -9.0, probe.z)), (0, 1, 0), 9.0 + REAR_Y + 0.3)
+            ye = e_.y if e_ is not None else REAR_Y
+            rim.append(Vector((p_.x, ye, p_.z)))
+        zb, zt = rim[0].z, rim[-1].z
+        yb, yt = rim[0].y, rim[-1].y
+
+        def seam(z):
+            u = min(max((z - zb) / max(zt - zb, 1e-3), 0.0), 1.0)
+            return yb + (yt - yb) * u - 0.35 * math.sin(math.pi * u)
         verts, faces = [], []
         T = 6
         for r in rim:
+            ys = seam(r.z)
             for t in range(T + 1):
-                u = t / T
-                verts.append((r.x * (1 - u), REAR_Y - REAR_D * math.sin(u * math.pi / 2) * (0.35 + 0.65 * math.sin(math.acos(max(-1, min(1, (r.z - zc) / 1.0))))), r.z))
+                a = (t / T) * math.pi / 2
+                verts.append((r.x * math.cos(a), r.y + (ys - r.y) * math.sin(a), r.z))
         for a in range(len(rim) - 1):
             for b in range(T):
                 q = (a * (T + 1) + b, a * (T + 1) + b + 1, (a + 1) * (T + 1) + b + 1, (a + 1) * (T + 1) + b)
                 faces.append(q if side < 0 else tuple(reversed(q)))
         d_ = P.mesh("Mi17_RearDoor_" + nm, verts, faces, m["skin"], smooth=True)
+
         def probe(p, side=side):
             # straight in from the side at the corner's height, a little ahead of the opening:
             # the side skin's paint carries on aft without crossing atlas seams
             z_ = min(max(p.z, zc - 0.85), zc + 0.75)
             return Vector((side * 3.0, REAR_Y + 0.5, z_)), Vector((-side, 0.0, 0.0))
         S.skin_uv_from(d_, body, probe)  # the pod's own camo carries on aft over the shells
-        S.solidify(d_, -0.03)            # thickness inwards: the outside stays on the skin line
+        S.solidify(d_, -0.03)
         S.apply_mods(d_)
         S.parent_keep(d_, root)
         rear[nm] = d_
-        info["rim_" + nm] = len(rim)
+        d_["hinge"] = [tuple(rim[1]), tuple(rim[-2])]     # the outer edge, bottom to top
+        info["rim_" + nm] = [tuple(round(x, 2) for x in rim[0]), tuple(round(x, 2) for x in rim[len(rim) // 2]), tuple(round(x, 2) for x in rim[-1])]
 
     # --- door guns and gunners from the game's previous Mi-8 --------------------------------------
     door_y = (DOOR_Y[0] + DOOR_Y[1]) / 2
@@ -217,12 +233,15 @@ def build_clips(doors, rear):
         S.clip(d_, "CabinDoor_%s_Open" % nm, [(1, tuple(p0)), (12, tuple(p0 + Vector((sg * 0.06, -0.05, 0)))),
                                                (61, tuple(p0 + Vector((sg * 0.06, -L - 0.05, 0))))], path="location", interp='BEZIER')
     for nm, d_ in rear.items():
-        rb = S.bbox(d_)
         sg = -1 if nm == "L" else 1
-        hx = rb[0].x if sg < 0 else rb[1].x
-        piv = S.empty("Mi17_RearDoorHinge_" + nm, Vector((hx, REAR_Y, (rb[0].z + rb[1].z) / 2)), S.obj("Mi17"), 0.1)
+        # hinge at the door's outer edge (it slopes aft with height, like the opening)
+        hb, ht = (Vector(v) for v in d_["hinge"])
+        # halfway between the sloping edge and upright: along the edge the shells swing down
+        # under the belly; upright they would cut into the pod sides
+        ax = ((ht - hb).normalized() + Vector((0, 0, 1))).normalized()
+        piv = S.axis_empty("Mi17_RearDoorHinge_" + nm, (hb + ht) * 0.5, ax, S.obj("Mi17"), 0.1)
         S.parent_keep(d_, piv)
-        S.clip(piv, "RearDoors_Open", [(1, 0.0), (61, math.radians(100) * sg)], index=2, interp='BEZIER')
+        S.clip(piv, "RearDoors_Open", [(1, 0.0), (61, math.radians(100) * sg)], index=2, interp="BEZIER")
     sc.frame_set(1)
 
 
