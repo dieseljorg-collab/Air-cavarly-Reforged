@@ -16,6 +16,7 @@ from mathutils import Vector
 
 import heli_lib as S
 import heli_mech as M
+import heli_ctl as C
 import heli_pit as P
 
 ID = "mi17"
@@ -26,8 +27,14 @@ OLD_GLB = "/tmp/sk/old/mi8_gunship.glb"  # git show 5bfd1e3:models/mi8_gunship.g
 OLD_MOUNT = {"L": Vector((-1.2, 2.74, 1.63)), "R": Vector((1.2, 2.74, 1.63))}
 OLD_FLOOR = 0.80
 # measured on the import (game frame) with down rays and wall rays
-PILOT_SEATS = (Vector((-0.50, 4.02, 1.42)), Vector((0.50, 4.02, 1.42)))   # pans: commander left
+PILOT_SEATS = (Vector((-0.53, 4.05, 1.42)), Vector((0.53, 4.05, 1.42)))   # pans: commander left
 PIT_FLOOR = 1.16
+# the import's own sticks and pedal bars, and the collectives it lacks (heli_ctl.deck)
+CONTROLS = {
+    "cyclic": ((-0.09, 4.28, 1.02), (0.09, 4.499, 1.90)), "grip_down": 0.08,
+    "collective_at": ((-0.285, 3.92, 1.40), (-0.285, 4.24, 1.53)),
+    "bar": ((-0.24, 4.86, 1.14), (0.24, 5.00, 1.262)), "foot": (0.15, 4.885, 1.24),
+}
 DOOR_Y = (2.00, 3.15)                   # the side door openings (both sides on this import)
 DOOR_Z = (1.07, 2.42)
 REAR_Y = -2.20                          # where the pod ends (the clamshells hinge here)
@@ -118,8 +125,7 @@ def build(src_path, old_glb=None):
     info["cabin_hw"] = round(hw, 3)
 
     # --- pilots (the import has seats, sticks and panels) ---------------------------------------
-    for s_, nm in zip(PILOT_SEATS, ("Mi17_Pilot_L", "Mi17_Pilot_R")):
-        S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.40, 0.18, 0.0), (0.22, 0.12, -0.28)), russian=True), root)
+    C.deck("Mi17", root, m, tuple(zip(("Mi17_Pilot_L", "Mi17_Pilot_R"), PILOT_SEATS)), CONTROLS, russian=True)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PILOT_SEATS[0]))
 
     # --- sliding doors in both side openings (the import has the holes, not the doors) -----------

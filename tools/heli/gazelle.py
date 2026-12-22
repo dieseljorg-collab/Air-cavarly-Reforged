@@ -18,6 +18,7 @@ import bpy
 from mathutils import Vector
 
 import heli_lib as S
+import heli_ctl as C
 import heli_pit as P
 
 ID = "gazelle"
@@ -26,8 +27,14 @@ SRC_GROUND = (0.0, 0.06, -0.936)       # import point (mast line, skid bottoms) 
 OLD_GLB = "/tmp/sk/old/gazelle.glb"    # git show 5bfd1e3:models/gazelle.glb: HOT, M621, door-gun fit
 OLD_KEEP = ("Gz_Cannon_R", "Gz_Cannon_Muzzle", "Gz_Cannon_Flash", "Gz_HOT", "Gz_HOT_Muzzle_",
             "Gz_Rocket_Muzzle_L", "Gz_DoorGuns")
-PILOT_SEATS = ((0.34, 0.80, 0.80), (-0.34, 0.80, 0.80))   # pilot right, gunner left: the import's pans (z 0.80, y 0.6..1.0)
-PIT_FLOOR = 0.70                                          # feet on the pedals (y 1.4..1.6)
+PILOT_SEATS = ((0.333, 1.43, 0.79), (-0.333, 1.43, 0.79))   # pilot right, gunner left: the import's two front seats
+# the import's own sticks and pedals, and its one collective between the seats (heli_ctl.deck)
+CONTROLS = {
+    "cyclic": ((-0.12, 1.75, 0.52), (0.02, 2.02, 1.145)), "grip_down": 0.06,
+    "shared": True, "collective": ((-0.07, 1.50, 0.70), (0.045, 1.66, 0.91)), "collective_pivot": (0.0, 1.53, 0.71), "grip_back": 0.055,
+    "pedals": (((-0.05, 2.11, 0.49), (0.105, 2.29, 0.725)), ((-0.235, 2.11, 0.49), (-0.075, 2.29, 0.725))),
+    "foot": (0.0, 2.235, 0.70), "pedal_y": 2.19,
+}
 
 
 def _head(p):
@@ -115,8 +122,7 @@ def build(src_path, old_glb=None):
     _fit_old(root, old, info)
 
     m = P.mats(soviet=False)
-    for nm, s_ in zip(("Gz_Pilot_R", "Gz_Pilot_L"), PILOT_SEATS):
-        S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.40, 0.30, 0.0), (0.22, 0.14, -0.26)), legs=0.72), root)
+    C.deck("Gz", root, m, tuple(zip(("Gz_Pilot_R", "Gz_Pilot_L"), PILOT_SEATS)), CONTROLS)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PILOT_SEATS[0]))
     _clips(doors, spin, fspin, info)
     return root, info

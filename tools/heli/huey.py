@@ -19,6 +19,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 import heli_lib as S
+import heli_ctl as C
 import heli_pit as P
 
 ID = "huey"
@@ -170,8 +171,7 @@ def build(src_path, old_glb=None):
     _fit_old(root, old, info)
     m = P.mats(soviet=False)
     _gauges(src["main"], root, m, info)
-    for nm, s_ in zip(("HUEY_Pilot_R", "HUEY_Pilot_L"), PILOT_SEATS):
-        S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.40, 0.18, 0.0), (0.22, 0.12, -0.28)), legs=0.70), root)
+    C.deck("HUEY", root, m, tuple(zip(("HUEY_Pilot_R", "HUEY_Pilot_L"), PILOT_SEATS)), CONTROLS)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PILOT_SEATS[0]))
     for k in ("L", "R"):
         o = bpy.data.objects.get("DoorGun_Mount_" + k)
@@ -225,7 +225,13 @@ GUN_SHIFT = Vector((0.0, -1.6, 0.12))    # M60 stations: back to the gunners' we
 POD_SHIFT = Vector((0.0, 0.0, 0.12))
 WIDEN = {"gun": 0.25, "pod": 0.15}        # the D's cabin is wider than the old B's
 PILOT_SEATS = ((0.54, 2.92, 1.01), (-0.54, 2.92, 1.01))   # the import's cockpit seats: pans x 0.28..0.80, z 1.01, back at y 2.67
-PIT_FLOOR = 0.74                 # feet on the pedals (y ~3.6)
+# the import's own pedals, and the sticks and levers it lacks (heli_ctl.deck)
+CONTROLS = {
+    "cyclic_at": ((0.0, 3.38, 0.62), (0.0, 3.33, 1.25)),
+    "collective_at": ((-0.31, 2.80, 0.98), (-0.31, 3.12, 1.11)),
+    "pedals": (((0.03, 3.54, 0.69), (0.29, 3.72, 0.945)), ((-0.26, 3.54, 0.69), (-0.005, 3.72, 0.945))),
+    "foot": (0.0, 3.655, 0.905), "pedal_y": 3.57,
+}
 
 
 def _fit_old(root, old, info):

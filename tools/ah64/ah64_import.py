@@ -260,6 +260,7 @@ def build_all(path):
     for o in C.build(body, m):
         o.parent = root
     B.build_clips()
+    C.crew_and_controls(root, m)
     info = {"K": K, "hub_z": hub_z, "tail_hub": tuple(th), "gun_pivot": tuple(gp), "muzzle_from_pivot": tuple(muzzle - gp),
             "body_tris": sum(len(p.vertices) - 2 for p in body.data.polygons), "hellfire_verts": hellfires}
     print("AH64 import:", info)

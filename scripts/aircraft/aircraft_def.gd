@@ -522,7 +522,7 @@ func _ch47() -> void:
 			[Vector3(0.0, 2.70, 7.60), "tail"], [Vector3(-1.2, 2.4, 6.9), "tail"], [Vector3(1.2, 2.4, 6.9), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.55, 2.42, -6.17)
+	cockpit_eye = Vector3(0.60, 2.40, -6.30)
 	chase_distance = 30.0
 	chase_height = 8.0
 	chase_focus = 3.0
@@ -640,7 +640,7 @@ func _mi8() -> void:
 		"contacts": [],     # filled in by _mi8_contacts()
 	}, true)
 	flight["contacts"] = _mi8_contacts()
-	cockpit_eye = Vector3(-0.55, 2.30, -4.27)
+	cockpit_eye = Vector3(-0.63, 2.30, -4.32)
 	chase_distance = 22.0
 	chase_height = 6.5
 	chase_focus = 2.8
@@ -727,7 +727,7 @@ func _mi17() -> void:
 		"contacts": [],     # filled in by _mi8_contacts()
 	}, true)
 	flight["contacts"] = _mi17_contacts()
-	cockpit_eye = Vector3(-0.50, 2.22, -4.14)
+	cockpit_eye = Vector3(-0.53, 2.22, -4.17)
 	chase_distance = 22.0
 	chase_height = 6.5
 	chase_focus = 2.8
@@ -838,7 +838,7 @@ func _gazelle() -> void:
 			[Vector3(-1.0, 1.45, 4.8), "tail"], [Vector3(1.0, 1.45, 4.8), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.34, 1.60, -0.92)
+	cockpit_eye = Vector3(0.333, 1.58, -1.55)
 	chase_distance = 12.0
 	chase_height = 3.8
 	chase_focus = 1.6
@@ -1254,7 +1254,7 @@ func _little_bird() -> void:
 			[Vector3(-0.56, 2.66, 5.2), "tail"], [Vector3(0.56, 2.66, 5.2), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.30, 1.89, -0.82)
+	cockpit_eye = Vector3(0.37, 1.89, -0.84)
 	chase_distance = 11.0
 	chase_height = 3.5
 	chase_focus = 1.4

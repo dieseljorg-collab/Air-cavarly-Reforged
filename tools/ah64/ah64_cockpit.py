@@ -324,37 +324,21 @@ def _seat(name, s, floor, m):
     return parts
 
 
-def _crew(name, s, floor, m, hands):
-    """A seated aviator: flight suit, survival vest, helmet with the IHADSS monocle on the right eye.
-    hands: ((fwd, up, lat) right, (fwd, up, lat) left) relative to the seat pan."""
-    x, y, z = s
-
-    def Q(fwd, up, lat):
-        return Vector((x + lat, y + fwd, z + up))
-    parts = []
-    for k in (1, -1):
-        hip, knee, foot = (0.0, 0.10, k * 0.11), (0.44, 0.13, k * 0.12), (0.60, floor - z + 0.07, k * 0.13)
-        parts.append(_tube(name + "_Thigh%d" % k, [Q(*hip), Q(*knee)], 0.075, 10, m["flight_suit"]))
-        parts.append(_tube(name + "_Shin%d" % k, [Q(*knee), Q(*foot)], 0.058, 10, m["flight_suit"]))
-        parts.append(_tube(name + "_Boot%d" % k, [Q(foot[0] - 0.05, foot[1], foot[2]), Q(foot[0] + 0.16, foot[1] - 0.02, foot[2])],
-                           0.055, 8, m["dark"]))
-    parts.append(_tube(name + "_Torso", [Q(0.0, 0.12, 0), Q(-0.06, 0.55, 0)], 0.17, 12, m["flight_suit"], radii=[0.16, 0.19]))
-    parts.append(_tube(name + "_Vest", [Q(0.04, 0.22, 0), Q(-0.02, 0.50, 0)], 0.2, 12, m["canvas"], radii=[0.19, 0.21]))
-    parts.append(_tube(name + "_Shoulders", [Q(-0.06, 0.56, -0.2), Q(-0.06, 0.56, 0.2)], 0.09, 10, m["flight_suit"]))
-    parts.append(_tube(name + "_Neck", [Q(-0.06, 0.58, 0), Q(-0.04, 0.70, 0)], 0.05, 8, m["skin_face"]))
-    parts.append(_sphere(name + "_Head", Q(-0.03, 0.80, 0), 0.10, m["skin_face"], 14, 8))
-    parts.append(_sphere(name + "_Helmet", Q(-0.05, 0.83, 0), 0.13, m["helmet"], 16, 8, scale=(0.95, 1.0, 0.95)))
-    parts.append(_tube(name + "_Visor", [Q(0.07, 0.86, -0.09), Q(0.09, 0.86, 0.0), Q(0.07, 0.86, 0.09)], 0.03, 8, m["dark"]))
-    # IHADSS: the helmet display unit, a little tube down in front of the right eye
-    parts.append(_cyl(name + "_HDU", Q(0.03, 0.86, 0.10), Q(0.12, 0.80, 0.06), 0.016, mat=m["metal"]))
-    parts.append(_box(name + "_HDUmount", Q(0.0, 0.90, 0.12), (0.03, 0.05, 0.05), m["dark"]))
-    for k, hand in zip((1, -1), hands):
-        sh = (-0.06, 0.54, k * 0.21)
-        el = ((sh[0] + hand[0]) / 2 - 0.08, (sh[1] + hand[1]) / 2 - 0.12, k * 0.25)
-        parts.append(_tube(name + "_Arm%d" % k, [Q(*sh), Q(*el)], 0.05, 8, m["flight_suit"]))
-        parts.append(_tube(name + "_Fore%d" % k, [Q(*el), Q(*hand)], 0.042, 8, m["flight_suit"]))
-        parts.append(_sphere(name + "_Hand%d" % k, Q(*hand), 0.045, m["dark"], 8, 6))
-    return L.join(name, parts)
+def crew_and_controls(root, m):
+    """Both stations' cyclic, collective and pedals and the two aviators on them (tools/heli/heli_ctl.py),
+    keyed after the rotors' clips. The CPG holds the TEDAC's grips."""
+    def monocle(name, pan):
+        # IHADSS: the helmet display unit, a little tube down in front of the right eye
+        def Q(fwd, up, lat):
+            return pan + Vector((lat, fwd, up))
+        return [_cyl(name + "_HDU", Q(0.03, 0.86, 0.10), Q(0.125, 0.79, 0.045), 0.016, mat=m["metal"]),
+                _box(name + "_HDUmount", Q(0.0, 0.88, 0.115), (0.03, 0.05, 0.05), m["dark"])]
+    g = CPG_SEAT
+    ah64_ctl.cockpit("AH64", root, m, (  # noqa: F821
+        {"name": "AH64_Pilot", "tag": "R", "pan": PILOT_SEAT, "floor": FLOOR_R},
+        {"name": "DoorGunner_L", "tag": "F", "pan": g, "floor": FLOOR_F,
+         "hands": (g + Vector((0.24, 0.53, 0.20)), g + Vector((-0.24, 0.53, 0.20)))}), body=monocle)
+    ah64_ctl.gather(L.collection(COL))  # noqa: F821
 
 
 # --- 6. the cockpit shell -------------------------------------------------------------------------
@@ -536,22 +520,10 @@ def build(body, m):
             p0 = Vector((-(hwl + dx), y0 + 0.18, ctop))
             parts.append(_cyl("AH64_Pit_Power%s%d" % (tag, j), p0, p0 + Vector((0, 0.07, 0.08)), 0.008, segs=6, mat=m["metal"]))
             parts.append(_sphere("AH64_Pit_PowerKnob%s%d" % (tag, j), p0 + Vector((0, 0.07, 0.08)), 0.017, m["dark"], 8, 6))
-        # cyclic between the knees, collective by the left hand, pedals
-        base, top = Vector((0.0, s.y + 0.36, fl + 0.01)), Vector((0.0, s.y + 0.42, s.z + 0.18))
-        parts.append(_cyl("AH64_Pit_Boot%s" % tag, base, base + Vector((0, 0, 0.07)), 0.055, 0.035, segs=10, mat=m["dark"]))
-        parts.append(_cyl("AH64_Pit_Cyclic%s" % tag, base, top, 0.014, segs=8, mat=m["metal"]))
-        parts.append(_cyl("AH64_Pit_CycGrip%s" % tag, top, top + Vector((0, 0.02, 0.12)), 0.022, 0.026, segs=10, mat=m["dark"]))
-        c0, c1 = Vector((-0.30, s.y - 0.12, s.z + 0.02)), Vector((-0.30, s.y + 0.28, s.z + 0.12))
-        parts.append(_cyl("AH64_Pit_Coll%s" % tag, c0, c1, 0.017, segs=8, mat=m["metal"]))
-        parts.append(_box("AH64_Pit_CollHead%s" % tag, c1 + Vector((0, 0.03, 0.01)), (0.06, 0.09, 0.06), m["dark"], bevel=0.01))
-        for k in (1, -1):
-            parts.append(_box("AH64_Pit_Pedal%s%d" % (tag, k), (k * 0.14, s.y + 0.70, fl + 0.12), (0.09, 0.03, 0.17), m["dark"], math.radians(-20)))
         parts += _seat("AH64_Seat_" + tag, s, fl, m)
 
-    pilot = _crew("AH64_Pilot", PILOT_SEAT, FLOOR_R, m, ((0.42, 0.20, 0.03), (0.30, 0.13, -0.30)))
-    cpg = _crew("DoorGunner_L", CPG_SEAT, FLOOR_F, m, ((0.53, 0.20, 0.24), (0.53, 0.20, -0.24)))
     pit = L.join("AH64_Pit", [o for o in parts if o is not None])
     scr = L.join("AH64_PitScreens", screens)          # kept apart: joining into UV-less boxes loses the UVs
     info = {"stripped_faces": killed, "pit_tris": sum(len(p.vertices) - 2 for p in pit.data.polygons)}
     print("AH64 cockpit:", info)
-    return [pit, scr, shield, pilot, cpg]
+    return [pit, scr, shield]
