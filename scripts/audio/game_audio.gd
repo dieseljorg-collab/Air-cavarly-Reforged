@@ -88,6 +88,11 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 			var key := str(heli.def.sounds.get("missile", "")) if heli.def else ""
 			play_at(key, at, 0.0, _rng.randf_range(0.97, 1.03), false))
 
+	if heli.flares:
+		heli.flares.dispensed.connect(func(at: Vector3) -> void:
+			play_at("flare_pop", at, -2.0, _rng.randf_range(0.92, 1.08), false))
+	heli.missile_warned.connect(func() -> void: play_ui("missile_warning", -3.0))
+
 	for i in VOICES:
 		var p := _3d("Battle", 14.0)
 		p.max_distance = 3000.0

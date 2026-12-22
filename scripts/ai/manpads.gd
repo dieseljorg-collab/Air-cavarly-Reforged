@@ -1,0 +1,187 @@
+class_name Manpads
+extends RefCounted
+## Shoulder-launched homing missiles fired by enemy MANPADS teams at aircraft. Plain logic with
+## no scene nodes (ports to Unity); EnemyMissiles draws them and does the world queries.
+##
+## Game rules, kept simple on purpose (arcade numbers, not a simulation of any real weapon):
+## - A gunner who can see an aircraft inside LOCK_RANGE (scaled by the aircraft's heat, see
+##   AircraftDef.ir_signature) and above MIN_HEIGHT tracks it for `lock_time`, then fires.
+## - The missile flies at a fixed speed after a short boost and turns towards its target at up
+##   to `turn_rate`. It gives up after `life` seconds.
+## - Flares: every flare salvo still burning while a missile closes within DECOY_RANGE gives that
+##   missile one chance (`decoy`) to go for the flares instead. A decoyed missile flies on and
+##   misses. Flares thrown while it is still far out burn out for nothing.
+## - It bursts when it passes within FUZE of the aircraft; the warhead damages the zones round
+##   where it strikes (Ballistics "manpads").
+
+const TYPES := {
+	# the common older missile: easy to decoy with flares
+	"strela": {"name": "MANPADS", "lock_range": 2200.0, "lock_time": 2.4, "speed": 380.0, "turn_rate": 1.1,
+		"life": 11.0, "decoy": 0.85, "damage": 190.0},
+	# the newer one the capitals have: reaches further, flares work less often
+	"igla": {"name": "MANPADS", "lock_range": 3000.0, "lock_time": 1.9, "speed": 480.0, "turn_rate": 1.4,
+		"life": 12.0, "decoy": 0.55, "damage": 220.0},
+}
+const MIN_RANGE := 250.0
+const MIN_HEIGHT := 12.0          # m above the ground: lower than this the aircraft hides in the clutter
+const EJECT_SPEED := 30.0
+const BOOST_TIME := 1.2           # s to reach full speed
+const FUZE := 3.0                 # m
+const DECOY_RANGE := 600.0        # m: flares only work on a missile this close
+const RELOAD := 25.0              # s for the loader to hand over the spare
+const MISSILES_PER_TEAM := 2
+
+var _gunners := {}                # brain id -> {lock (s), target key, left, cd}
+var missiles: Array[Dictionary] = []
+var _rng := RandomNumberGenerator.new()
+
+
+func _init(seed_value: int = 321) -> void:
+	_rng.seed = seed_value
+
+
+static func type_of(kind: String) -> Dictionary:
+	return TYPES.get(kind, TYPES["strela"])
+
+
+## Missiles a gunner still has (MISSILES_PER_TEAM before the first shot).
+func left(b: SoldierBrain) -> int:
+	return int((_gunners.get(b.id, {"left": MISSILES_PER_TEAM}) as Dictionary)["left"])
+
+
+## One step of the gunners. `aircraft`: [{key, pos, vel, height (above ground), heat}] for every
+## aircraft they may shoot at. `can_see`: (eye, point) -> bool. Returns new launches as
+## {shooter, from, target key, kind}; the missile itself is added to `missiles`.
+func update_gunners(dt: float, gunners: Array, aircraft: Array, can_see: Callable, range_k := 1.0) -> Array:
+	var out := []
+	for b: SoldierBrain in gunners:
+		if b.manpads == "" or not b.fighting() or not b.on_ground():
+			_gunners.erase(b.id)
+			continue
+		var g: Dictionary = _gunners.get(b.id, {"lock": 0.0, "key": -1, "left": MISSILES_PER_TEAM, "cd": 0.0})
+		_gunners[b.id] = g
+		g["cd"] = maxf(0.0, float(g["cd"]) - dt)
+		if int(g["left"]) <= 0 or float(g["cd"]) > 0.0:
+			g["lock"] = 0.0
+			continue
+		var t := type_of(b.manpads)
+		var eye := b.pos + Vector3(0, CombatMath.EYE_STANDING, 0)
+		var best: Dictionary = {}
+		var best_d := INF
+		for a: Dictionary in aircraft:
+			var d := eye.distance_to(a["pos"])
+			var reach := float(t["lock_range"]) * float(a.get("heat", 1.0)) * range_k
+			if d < MIN_RANGE or d > reach or float(a["height"]) < MIN_HEIGHT:
+				continue
+			if d < best_d and can_see.call(eye, a["pos"]):
+				best_d = d
+				best = a
+		if best.is_empty() or b.suppression > float(b.team_trait("pinned")):
+			g["lock"] = maxf(0.0, float(g["lock"]) - dt * 2.0)
+			continue
+		if int(best["key"]) != int(g["key"]):
+			g["key"] = best["key"]
+			g["lock"] = 0.0
+		g["lock"] = float(g["lock"]) + dt
+		var flat: Vector3 = best["pos"] - b.pos
+		b.facing = atan2(-flat.x, -flat.z)
+		b.air_aim = best["pos"]
+		if float(g["lock"]) < float(t["lock_time"]):
+			continue
+		# fire: the tube is pointed a little above the aircraft
+		var dir := ((best["pos"] as Vector3) + Vector3(0, 6, 0) - eye).normalized()
+		missiles.append({"pos": eye + dir * 1.0, "vel": dir * EJECT_SPEED, "age": 0.0, "kind": b.manpads,
+			"target": best["key"], "decoyed": false, "tried": {}, "from": eye, "shooter": b.id})
+		out.append({"shooter": b, "from": eye, "target": best["key"], "kind": b.manpads})
+		g["left"] = int(g["left"]) - 1
+		g["lock"] = 0.0
+		var spare := b.buddy != null and b.buddy.alive() and b.buddy.pos.distance_to(b.pos) < 20.0
+		if int(g["left"]) > 0 and not spare:
+			g["left"] = 0
+		g["cd"] = RELOAD
+	return out
+
+
+## One step of every missile in flight. `aircraft`: key -> {pos, vel, flares: [salvo ids in the
+## air near it]}. Returns events: {type: "hit", key, pos, dir, kind} when one bursts by its
+## target, {type: "gone", pos} when one runs out of time or hits the ground (`ground`: (p) -> y).
+func update_missiles(dt: float, aircraft: Dictionary, ground: Callable) -> Array:
+	var events := []
+	var i := 0
+	while i < missiles.size():
+		var m := missiles[i]
+		var t := type_of(m["kind"])
+		m["age"] = float(m["age"]) + dt
+		var v: Vector3 = m["vel"]
+		var p: Vector3 = m["pos"]
+		var speed := lerpf(EJECT_SPEED, float(t["speed"]), clampf(float(m["age"]) / BOOST_TIME, 0.0, 1.0))
+		var tgt: Dictionary = aircraft.get(m["target"], {})
+		var dir := v.normalized()
+		if not tgt.is_empty() and p.distance_to(tgt["pos"]) < DECOY_RANGE:
+			# flares near the target: one chance per salvo to go for them instead
+			for salvo in tgt.get("flares", []):
+				var tried: Dictionary = m["tried"]
+				if tried.has(salvo):
+					continue
+				tried[salvo] = true
+				if not m["decoyed"] and _rng.randf() < float(t["decoy"]):
+					m["decoyed"] = true
+					m["decoy_point"] = (tgt["pos"] as Vector3) - (tgt["vel"] as Vector3) * 0.5 + Vector3(0, -8, 0)
+		if not m["decoyed"] and not tgt.is_empty() and float(m["age"]) > 0.3:
+			# lead the target a little and turn towards it, no faster than the fins allow
+			var tp: Vector3 = tgt["pos"]
+			var tv: Vector3 = tgt["vel"]
+			var tf := p.distance_to(tp) / maxf(speed, 1.0)
+			dir = _turn(dir, (tp + tv * tf * 0.6 - p).normalized(), float(t["turn_rate"]) * dt)
+		elif m["decoyed"] and m.has("decoy_point"):
+			dir = _turn(dir, ((m["decoy_point"] as Vector3) - p).normalized(), float(t["turn_rate"]) * dt)
+		var nv := dir * speed
+		if float(m["age"]) < 0.3:
+			nv = v + Vector3(0, -9.8 * dt, 0)     # out of the tube; the motor lights a moment later
+		var np := p + nv * dt
+		m["vel"] = nv
+		m["pos"] = np
+		var end := ""
+		if not tgt.is_empty() and not m["decoyed"]:
+			var rel_a := p - ((tgt["pos"] as Vector3) - (tgt["vel"] as Vector3) * dt)
+			var rel_b := np - (tgt["pos"] as Vector3)
+			if _seg_point_dist(rel_a, rel_b) < FUZE:
+				events.append({"type": "hit", "key": m["target"], "pos": np, "dir": nv.normalized(), "kind": m["kind"],
+					"damage": float(t["damage"])})
+				end = "hit"
+		if end == "" and (float(m["age"]) > float(t["life"]) or np.y <= float(ground.call(np))):
+			events.append({"type": "gone", "pos": np})
+			end = "gone"
+		if end != "":
+			missiles[i] = missiles[missiles.size() - 1]
+			missiles.pop_back()
+			continue
+		i += 1
+	return events
+
+
+## How far the nearest missile still homing on aircraft `key` at `pos` is (INF = none).
+func incoming(key: int, pos: Vector3) -> float:
+	var best := INF
+	for m in missiles:
+		if int(m["target"]) == key and not m["decoyed"]:
+			best = minf(best, (m["pos"] as Vector3).distance_to(pos))
+	return best
+
+
+static func _turn(from: Vector3, to: Vector3, max_angle: float) -> Vector3:
+	var a := from.angle_to(to)
+	if a <= max_angle or a < 1e-4:
+		return to
+	var axis := from.cross(to)
+	if axis.length() < 1e-6:
+		return from
+	return from.rotated(axis.normalized(), max_angle)
+
+
+## Closest distance to the origin along the segment a-b (both relative to the target).
+static func _seg_point_dist(a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var l2 := ab.length_squared()
+	var t := 0.0 if l2 < 1e-6 else clampf(-a.dot(ab) / l2, 0.0, 1.0)
+	return (a + ab * t).length()

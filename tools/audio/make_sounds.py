@@ -292,6 +292,25 @@ def warnings():
     write("hit_alarm", norm(tone(sr, [1500, 1520], 0.08), 0.4), sr)
 
 
+def missile_warning():
+    """Missile launch warning: a fast rising sweep repeated three times (1.2 s), and a flare pop."""
+    sr = 22050
+    parts = []
+    for _ in range(3):
+        t = t_axis(0.32, sr)
+        f = 900 + 1400 * t / 0.32
+        x = np.sin(2 * np.pi * np.cumsum(f) / sr)
+        x = np.sign(x) * np.abs(x) ** 0.6
+        x *= np.clip(np.minimum(t / 0.005, (0.32 - t) / 0.01), 0, 1)
+        parts += [x, np.zeros(int(0.08 * sr))]
+    write("missile_warning", norm(np.concatenate(parts), 0.5), sr)
+    # flare cartridge: a sharp thump and a short hiss as it lights
+    n = int(0.45 * sr)
+    pop = shaped_noise(n, sr, 200, 4000) * env(n, sr, 0.002, 0.05)
+    hiss = shaped_noise(n, sr, 2000, 8000) * env(n, sr, 0.03, 0.35) * 0.35
+    write("flare_pop", norm(pop + hiss, 0.7), sr)
+
+
 def low_rotor_horn():
     """Low rotor RPM: a steady two-tone horn that loops while the rotor is slow in the air."""
     sr = 22050
@@ -393,6 +412,7 @@ def main():
                                radio("radio_fuel_low", RADIO_LINES["radio_fuel_low"], ("en-us", 40, 175))),
         "fire_bottle": fire_bottle,
         "low_rotor": low_rotor_horn,
+        "missile_warning": missile_warning,
         "radio_failures": lambda: [radio(n, RADIO_LINES[n], v) for n, v in (
             ("radio_engine_out", ("en-us", 40, 175)), ("radio_tail_rotor", ("en-gb", 30, 180)),
             ("radio_hydraulics", ("en-us+m3", 25, 170)), ("radio_tail_jam", ("en-us", 40, 175)))],

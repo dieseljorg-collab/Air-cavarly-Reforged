@@ -58,6 +58,14 @@ const KINDS := {
 		"max_speed": 14.0, "accel": 2.2, "length": 7.535, "width": 2.8, "height": 2.32,
 		"gun_height": 0.75, "gun_z": -0.95, "enclosed": true, "gun_round": "145x114",
 		"gun_view": 200.0, "gun_falloff": 550.0, "aa_fire": "kpvt"},
+	# ZU-23-2 twin 23 mm anti-aircraft gun dug in on its firing base (wheels off the ground): no
+	# armour at all, the gunner sits out in the open. 4.57 x 1.83 m, barrels 1.22 m up at rest.
+	# Seat 0 is the loader (the "driver" seat), seat 1 the gunner. It never moves.
+	"zu23": {"name": "ZU-23-2", "seats": 2, "health": 220.0, "blast": 1.0,
+		"armour": {"front": 1.0, "side": 1.0, "rear": 1.0, "top": 1.0},
+		"max_speed": 0.0, "accel": 0.0, "length": 4.57, "width": 1.83, "height": 1.3,
+		"gun_height": 0.62, "gun_z": 0.35, "enclosed": false, "gun_round": "23x152",
+		"gun_view": 350.0, "gun_falloff": 650.0, "aa_fire": "zu23", "static": true},
 }
 ## Rounds that don't get through still do this fraction (tyres, glass, optics, spall).
 const GLANCE := 0.03
@@ -187,7 +195,12 @@ func arrived() -> bool:
 
 
 func can_drive() -> bool:
-	return not destroyed and driver() != null and driver().state == SoldierBrain.State.IN_VEHICLE
+	return not destroyed and not is_static() and driver() != null and driver().state == SoldierBrain.State.IN_VEHICLE
+
+
+## A gun emplacement (ZU-23-2) that never moves.
+func is_static() -> bool:
+	return bool(KINDS[kind].get("static", false))
 
 
 ## The gunner sits inside a turret (BRDM-2, BTR-70) rather than standing in a hatch.

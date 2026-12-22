@@ -12,6 +12,8 @@ var targets: Array = []
 var battle: Battlefield
 var logic := EnemyAntiAir.new()
 var rounds: EnemyRounds
+## MANPADS teams' homing missiles.
+var missiles: EnemyMissiles
 ## Low cloud hides aircraft inside it, and dust shortens how far the enemy can see.
 var weather: Weather
 ## At night the enemy sees an unlit aircraft less far (lights and flares give it away).
@@ -28,6 +30,9 @@ func _init() -> void:
 	rounds = EnemyRounds.new()
 	rounds.name = "EnemyRounds"
 	add_child(rounds)
+	missiles = EnemyMissiles.new()
+	missiles.name = "EnemyMissiles"
+	add_child(missiles)
 
 
 func setup(h: Helicopter, b: Battlefield) -> void:
@@ -36,6 +41,7 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 	rounds.ground_height = func(p: Vector3) -> float: return CombatMath.ground_y(p.x, p.z)
 	rounds.aircraft = _aircraft
 	rounds.blast = battle.blast_at
+	missiles.battle = battle
 
 
 func _aircraft() -> Array:
@@ -57,14 +63,15 @@ func _physics_process(dt: float) -> void:
 	logic.range_airborne = _base_range * _range_k
 	_time += dt
 	var aircraft := _aircraft()
+	missiles.step(dt, aircraft)
 	if aircraft.is_empty():
 		return
 	_update_hunters(dt, aircraft)
 	# each enemy picks the nearest aircraft
 	var groups := {}
 	for s in battle.soldiers:
-		if s.team != SoldierBrain.ENEMY:
-			continue
+		if s.team != SoldierBrain.ENEMY or missiles.armed(s):
+			continue      # a MANPADS gunner with a missile left keeps his eye on the launcher
 		var best: Helicopter = aircraft[0]
 		if aircraft.size() > 1:
 			var bd := INF
@@ -99,6 +106,7 @@ func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 		var flat := target.global_position - b.pos
 		b.facing = atan2(-flat.x, -flat.z)
 		b.firing = true
+		b.air_aim = target.global_position
 
 
 ## Snipers and RPG teams (HeliHunters): how settled each aircraft is, and the RPG teams going

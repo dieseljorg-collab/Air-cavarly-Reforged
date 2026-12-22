@@ -13,7 +13,7 @@ extends RefCounted
 ## Rounds: AK 7.62x39 for riflemen, PKM / SVD 7.62x54R for machine gunners and snipers, PG-7V
 ## rockets for RPG gunners (slow and arcing: much harder to lead, but it hurts). Gunners on the
 ## technicals' DShK fire 12.7x108 armour-piercing incendiary: the round that gets through the
-## armour plate the rifles cannot.
+## armour plate the rifles cannot. ZU-23-2 crews fire 23x152 from twin barrels, far out.
 
 const MUZZLE_VELOCITY := 715.0       # m/s, the AK's 7.62x39 (the default round)
 const ROUND := "762x39"
@@ -41,6 +41,10 @@ const ROLE_FIRE := {
 	# KPVT 14.5 mm in a BPU-1 turret (BRDM-2, BTR-70): steadier than a DShK on a pickup, longer reach
 	"kpvt": {"round": "145x114", "burst": Vector2i(4, 8), "gap": 0.1, "spread": 0.45, "damage": 60.0,
 		"rest": Vector2(1.5, 3.0), "range": 1.8, "range_error": 0.1, "tracer": 3},
+	# ZU-23-2: two 23 mm barrels at ~2,000 rounds a minute between them, a reflex sight that works
+	# out the lead, and reach out to ~1,200 m: the one gun here that is built to kill aircraft
+	"zu23": {"round": "23x152", "burst": Vector2i(8, 14), "gap": 0.035, "spread": 0.15, "damage": 75.0,
+		"rest": Vector2(1.5, 3.2), "range": 3.2, "range_error": 0.05, "tracer": 3, "lead_sight": true},
 	"rpg": {"round": "pg7v", "burst": Vector2i(1, 1), "spread": 1.2, "damage": 150.0, "rest": Vector2(9.0, 14.0),
 		"range": 0.75, "rocket": true, "tracer": 1},
 	# HeliHunters: marksmen with a scoped SVD picking off the pilot from far out, and RPG teams
@@ -130,6 +134,8 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 		# drop on the way, from the range they think it is at
 		var tf := Ballistics.flight_time(rid, dist)
 		var lead := _rng.randf_range(0.3, 1.0) if not hunter else _rng.randf_range(lerpf(0.5, 0.9, settle), 1.0)
+		if rf.get("lead_sight", false):
+			lead = _rng.randf_range(0.75, 1.05)      # an AA sight: the gunner lays the ring ahead
 		var aim := target_point + vel * tf * lead
 		var guess := maxf(float(st.get("range_guess", 1.0)), 0.2)
 		var held := Ballistics.aim_dir(eye, eye + (aim - eye) * guess, rid, Vector3.ZERO, 1)

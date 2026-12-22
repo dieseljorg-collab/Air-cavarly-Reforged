@@ -218,6 +218,11 @@ var garrisons := {}
 ## (`hunters_default` = false before the world is built).
 static var hunters_default := true
 var heli_hunters := hunters_default
+## Air defence at the positions that have it (MapLayout.SITES "zu23" / "manpads"): ZU-23-2 guns
+## (MotorPool) and MANPADS teams (`_spawn_manpads`). Tests switch it off with the static
+## `air_defence_default` = false before the world is built.
+static var air_defence_default := true
+var air_defence := air_defence_default
 var hunters := HeliHunters.new()
 ## (centre: Vector3, radius) -> Array of roof AABBs (Settlements.roofs_near); empty = no roofs.
 var roofs: Callable
@@ -546,6 +551,8 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 	var roles: Array = st["roles"]
 	if heli_hunters:
 		_spawn_heli_hunters(index, st)
+	if air_defence:
+		_spawn_manpads(index, st)
 	var spread := 30.0 if st["kind"] == "village" else 12.0
 	for i in roles.size():
 		var a := _rng.randf() * TAU
@@ -624,6 +631,41 @@ func _spawn_heli_hunters(index: int, st: Dictionary) -> void:
 		gunner.buddy = loader
 		loader.buddy = gunner
 		hunters.add_team("rpg", [gunner, loader])
+
+
+## MANPADS teams of position `index` (site key "manpads": how many): a gunner with the launcher
+## and a loader carrying the spare, out on the high ground round the position where they see the
+## sky. The capitals have the newer missile (Manpads.TYPES "igla"), the rest the older one.
+const MANPADS_IGLA_AT := ["Nawabad", "Mirzakhel"]
+
+func _spawn_manpads(index: int, st: Dictionary) -> void:
+	var n := int(st.get("manpads", 0))
+	if n <= 0:
+		return
+	var c := _site_pos[index]
+	_hunter_rng.seed = 6151 * index + 29
+	var taken: Array = []
+	for k in n:
+		var spot := HeliHunters.ridge_spot(c, 90.0, 260.0, taken, _hunter_rng)
+		if spot == Vector3.INF:
+			var a := _hunter_rng.randf() * TAU
+			spot = c + Vector3(cos(a), 0, sin(a)) * _hunter_rng.randf_range(60.0, 110.0)
+			spot = CombatMath.push_out(spot, obstacles, 0.8)
+			spot.y = ground_y(spot)
+		if _too_close_to_base(spot):
+			continue
+		taken.append(spot)
+		var facing := atan2(-(safe_center.x - spot.x), -(safe_center.z - spot.z))   # watching the way the aircraft come
+		var gunner := _new_hunter(index, "rifleman", "%s MANPADS team" % st["name"], spot, facing)
+		gunner.heli_hunter = "manpads"
+		gunner.manpads = "igla" if MANPADS_IGLA_AT.has(st["name"]) else "strela"
+		var side := Vector3(cos(facing), 0, -sin(facing))
+		var lp := CombatMath.push_out(spot + side * 3.0, obstacles, 0.8)
+		lp.y = ground_y(lp)
+		var loader := _new_hunter(index, "rifleman", "%s MANPADS loader" % st["name"], lp, facing)
+		loader.heli_hunter = "manpads"
+		gunner.buddy = loader
+		loader.buddy = gunner
 
 
 func _new_hunter(index: int, role: String, callsign: String, at: Vector3, facing: float) -> SoldierBrain:

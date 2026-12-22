@@ -9,7 +9,7 @@ extends Node3D
 ## Each model is about 3-5k triangles in one body mesh (2 materials) plus the turret, gun and
 ## wheels, all sharing one small palette texture, so a vehicle costs ~10-20 draw calls.
 
-const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55}
+const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36}
 
 var v: VehicleBrain
 var _model: Node3D
@@ -126,9 +126,13 @@ func sync(dt: float) -> void:
 			_turret.rotation.y = lerp_angle(_turret.rotation.y, wrapf(g.facing - v.heading, -PI, PI), k)
 		if _gun:
 			var elev := 0.0
-			if g.target:
+			var max_elev := 1.45 if v.kind == "zu23" else 0.6     # an AA gun points straight up
+			if g.target and g.target.alive():
 				var to := g.target.pos - g.pos
-				elev = clampf(atan2(to.y + 0.8, Vector2(to.x, to.z).length()), -0.1, 0.6)
+				elev = clampf(atan2(to.y + 0.8, Vector2(to.x, to.z).length()), -0.1, max_elev)
+			elif g.air_aim != Vector3.INF:
+				var to := g.air_aim - g.pos
+				elev = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.1, max_elev)
 			_gun.rotation.x = lerpf(_gun.rotation.x, elev, k)
 		_flash.visible = g.firing and not _flash.visible     # flicker while the gun runs
 	else:

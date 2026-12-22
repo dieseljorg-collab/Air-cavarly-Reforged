@@ -69,6 +69,7 @@ const MENU_ITEMS := [
 	["flir", "FLIR", "sensors"],
 	["fcr", "FCR RADAR", "sensors"],
 	["display_zoom", "DISPLAY ZOOM", "sensors"],
+	["flares_auto", "FLARES: AUTO", "sensors"],
 	["lights", "NAV LIGHTS", "lights"],
 	["landing_light", "LANDING LT", "lights"],
 	["nvg", "NVG", "lights"],
@@ -91,7 +92,7 @@ const MENU_HINTS := {
 	"hangar": "at the base", "troops": "at the base", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
 	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
-	"replay": "watch the last minute", "reset": "back to the base",
+	"flares_auto": "missile warner throws flares", "replay": "watch the last minute", "reset": "back to the base",
 }
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
 const CAL_ITEMS := [
@@ -1130,6 +1131,8 @@ func _draw_weapon_button(id: String) -> void:
 	var fill := Color(0.2, 0.55, 0.2, 0.75) if on else Color(0.85, 0.15, 0.1, 0.75 if held else 0.45)
 	if n < 0 and not on:
 		fill = Color(0.15, 0.25, 0.15, 0.75 if held else 0.45)
+	if alert.get(id, false) and _blink < 0.4:
+		fill = Color(1.0, 0.25, 0.1, 0.95)      # flashing: press me (FLARE when a missile is called)
 	draw_circle(c, rr, fill)
 	draw_arc(c, rr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
 	var label: String = b.get("label", id.to_upper()) if n != 0 else "EMPTY"

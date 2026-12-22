@@ -109,6 +109,14 @@ var rockets: HeliRockets
 var cannon: FixedGun
 ## Guided missiles (the Gazelle's HOT).
 var missiles: HeliMissiles
+## Flare dispensers (FLARE button; AUTO with a missile warner).
+var flares: Flares
+## How far the nearest homing missile coming at us is (EnemyMissiles sets it), INF = none.
+var incoming_missile_m := INF
+## Seconds the missile warning keeps the FLARE button flashing.
+var _missile_alert := 0.0
+## A launch call-out waiting for the crew to spot it (no missile warner): seconds, text.
+var _launch_call := {}
 ## The gunner's sight camera (SIGHT button); null when the aircraft has none.
 var sight: GunnerSight
 var _was_sight := false
@@ -142,6 +150,8 @@ const SIGHT_STANDOFF_GROUND := 300.0
 ## The pilot took another aircraft at the base (Hangar): `def` and everything built from it
 ## (model, flight model, guns, rockets, damage zones) are new; the node stays the same.
 signal aircraft_changed
+## The crew or the missile warner called a missile launch at this aircraft (the warning tone).
+signal missile_warned
 
 
 func _ready() -> void:
@@ -181,6 +191,11 @@ func _build() -> void:
 		missiles.name = "Missiles"
 		add_child(missiles)
 	missiles.setup(self, def)
+	if flares == null:
+		flares = Flares.new()
+		flares.name = "Flares"
+		add_child(flares)
+	flares.setup(self, def)
 	if def.sight_eye != Vector3.INF and missiles.has_missiles():
 		sight = GunnerSight.new()
 		sight.name = "Sight"
@@ -316,6 +331,12 @@ func _configure_controls() -> void:
 		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo, "offset": Vector2(0.0, -2.3)}
 	if missiles.has_missiles():
 		controls.weapon_buttons["missile"] = {"label": missiles.label(), "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
+	if flares.fitted():
+		controls.weapon_buttons["flare"] = {"label": "FLARE", "count": flares.left, "offset": Vector2(3.4, -3.0)}
+	if flares.fitted() and def.missile_warner:
+		controls.hidden_buttons.erase("flares_auto")
+	else:
+		controls.hidden_buttons["flares_auto"] = true
 	if def.hoist_deploy != "" and anim.has(def.hoist_deploy):
 		controls.hidden_buttons.erase("hoist")
 	else:
@@ -551,6 +572,14 @@ func _on_action(id: String) -> void:
 		"cannon":
 			if cannon.ammo <= 0:
 				controls.show_message("GUN EMPTY", 1.5)
+		"flare":
+			var why := flares.fire()
+			if why != "" and why != "BUSY":
+				controls.show_message(why, 1.5)
+		"flares_auto":
+			flares.auto = not flares.auto
+			controls.show_message("FLARES AUTO: the missile warner throws them when it sees a launch" if flares.auto
+					else "FLARES MANUAL: press FLARE when a missile is called", 2.5)
 		"missile":
 			var why := missiles.fire()
 			if why != "":
@@ -639,6 +668,9 @@ func _reset() -> void:
 	rockets.rearm()
 	cannon.rearm()
 	missiles.rearm()
+	flares.rearm()
+	_missile_alert = 0.0
+	_launch_call = {}
 	gear_target = 0.0
 	if anim.has("Gear_Retract"):
 		anim.set_value("Gear_Retract", 0.0)
@@ -673,6 +705,17 @@ func _physics_process(dt: float) -> void:
 		return
 	_read_inputs(dt)
 	_red_msg_left -= dt
+	_missile_alert = maxf(0.0, _missile_alert - dt)
+	if incoming_missile_m != INF and _missile_alert > 0.0:
+		_missile_alert = maxf(_missile_alert, 0.5)       # keep flashing while it is still coming
+		if controls and def.missile_warner:
+			controls.show_message("MISSILE %d M%s" % [roundi(incoming_missile_m / 50.0) * 50,
+				"  FLARES AUTO" if flares.auto and flares.left > 0 else "  FLARES!"], 0.3)
+	if not _launch_call.is_empty():
+		_launch_call["t"] = float(_launch_call["t"]) - dt
+		if float(_launch_call["t"]) <= 0.0:
+			_call_launch(String(_launch_call["text"]))
+			_launch_call = {}
 	if not fm.crashed:
 		damage.update(dt, fm)
 		damage.override_controls(fm, dt)
@@ -873,6 +916,8 @@ func _read_inputs(dt: float) -> void:
 		controls.weapon_buttons["cannon"]["count"] = cannon.ammo
 	if controls.weapon_buttons.has("missile"):
 		controls.weapon_buttons["missile"]["count"] = missiles.left
+	if controls.weapon_buttons.has("flare"):
+		controls.weapon_buttons["flare"]["count"] = flares.left
 	if hover.engaged:
 		if hover.pilot_override(fm.cyclic, fm.pedals, controls.collective):
 			_hover_off("AUTO HOVER OFF: you have control")
@@ -1236,6 +1281,8 @@ func _update_hud() -> void:
 	else:
 		controls.hidden_buttons["fine_aim"] = true
 	controls.labels["fuel_load"] = "FUEL LOAD %d%%" % roundi(fuel_load * 100.0)
+	controls.labels["flares_auto"] = "FLARES: AUTO" if flares.auto else "FLARES: MANUAL"
+	controls.lit["flares_auto"] = flares.auto
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
 	var fire := damage.any_fire() and not fm.crashed
 	var has_ext := not damage.bottle_names.is_empty()
@@ -1246,6 +1293,7 @@ func _update_hud() -> void:
 		"menu": fire and not controls.menu_open and (not has_ext or damage.bottles_left > 0 or fm.engine_on),
 		"fire_ext": fire and has_ext and damage.bottles_left > 0,
 		"engine": fire and fm.engine_on and (not has_ext or damage.bottles_left == 0),
+		"flare": _missile_alert > 0.0 and flares.left > 0,
 	}
 	var status := "ON GROUND" if fm.on_ground else "AIRBORNE"
 	if fm.engine_on and fm.rpm < 0.95:
@@ -1380,6 +1428,33 @@ func is_landed() -> bool:
 
 
 # --- getting shot ---------------------------------------------------------------------------
+## A homing missile was fired at this aircraft from `from` (EnemyMissiles). With a missile
+## warner the call comes at once (and AUTO throws flares); without one the crew may spot the
+## smoke trail a moment later, or not at all.
+func missile_launched(from: Vector3) -> void:
+	var d := from - global_position
+	var local := global_transform.basis.inverse() * d
+	var clock := int(round(fposmod(rad_to_deg(atan2(local.x, -local.z)), 360.0) / 30.0))
+	clock = 12 if clock == 0 else clock
+	if def.missile_warner:
+		flares.on_launch_warning()
+		_call_launch("MISSILE LAUNCH %d O'CLOCK%s" % [clock, " - FLARES AUTO" if flares.auto and flares.left > 0 else " - FLARES!"])
+	elif randf() < 0.65 and _launch_call.is_empty():
+		_launch_call = {"t": randf_range(0.8, 1.6), "text": "MISSILE! MISSILE! %d O'CLOCK - FLARES, BREAK!" % clock}
+
+
+func _call_launch(text: String) -> void:
+	_missile_alert = 4.0
+	if controls:
+		controls.show_message(text, 3.0)
+		_red_msg_left = 2.5
+		missile_warned.emit()
+	elif flares.left > 0:
+		# an AI crew (wingman) throws flares when it gets close
+		flares.on_launch_warning(true)
+
+
+
 ## Where enemies aim: the middle of the cabin, in world space.
 func aim_point() -> Vector3:
 	return global_transform * def.aim_point
