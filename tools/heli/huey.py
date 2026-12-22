@@ -101,7 +101,7 @@ def build(src_path, old_glb=None):
     _fit_old(root, old, info)
     m = P.mats(soviet=False)
     for nm, s_ in zip(("HUEY_Pilot_R", "HUEY_Pilot_L"), PILOT_SEATS):
-        S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.40, 0.18, 0.0), (0.22, 0.12, -0.28)), legs=1.0), root)
+        S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.40, 0.18, 0.0), (0.22, 0.12, -0.28)), legs=0.70), root)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PILOT_SEATS[0]))
     for k in ("L", "R"):
         o = bpy.data.objects.get("DoorGun_Mount_" + k)
@@ -154,8 +154,8 @@ def _load_old(path):
 GUN_SHIFT = Vector((0.0, -1.6, 0.12))    # M60 stations: back to the gunners' wells by the transmission
 POD_SHIFT = Vector((0.0, 0.0, 0.12))
 WIDEN = {"gun": 0.25, "pod": 0.15}        # the D's cabin is wider than the old B's
-PILOT_SEATS = ((0.72, 1.78, 1.11), (-0.72, 1.78, 1.11))   # import's seat pans (x 0.55..0.97, back at y 1.53)   # pilot right, copilot left
-PIT_FLOOR = 0.97                 # feet on the pedals (y 2.88..3.06)
+PILOT_SEATS = ((0.54, 2.92, 1.01), (-0.54, 2.92, 1.01))   # the import's cockpit seats: pans x 0.28..0.80, z 1.01, back at y 2.67
+PIT_FLOOR = 0.74                 # feet on the pedals (y ~3.6)
 
 
 def _fit_old(root, old, info):

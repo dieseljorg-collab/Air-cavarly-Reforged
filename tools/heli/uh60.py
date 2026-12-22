@@ -150,6 +150,14 @@ def build(src_path, old_glb=None):
         g = S.split_faces(glass, lambda c, f, b=b, side=side: side * c.x > 0.8 and b[0].y < c.y < b[1].y and b[0].z < c.z < b[1].z,
                           "UH60_%sDoorGlass_%s" % (kind, nm))
         if g is not None:
+            # the window recesses (their walls face up/down/fore/aft, so the cut above left them on
+            # the hull, yellow outline stickers and all): they go with the door too
+            gb = S.bbox(g)
+            e = 0.07
+            rec = S.split_faces(body, lambda c, f, gb=gb, side=side: side * c.x > 0.8 and gb[0].y - e < c.y < gb[1].y + e
+                                and gb[0].z - e < c.z < gb[1].z + e, "UH60_%sDoorRecess_%s" % (kind, nm))
+            if rec is not None:
+                S.parent_keep(rec, d_)
             S.parent_keep(g, d_)
     # --- M134 stations in the gunner windows (window glass out: they fly open) ---------------------
     S.split_faces(glass, lambda c, f: abs(c.x) > 0.85 and GUN_WIN_Y[0] - 0.05 < c.y < GUN_WIN_Y[1] + 0.05 and 1.0 < c.z < 2.4,

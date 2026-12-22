@@ -977,7 +977,10 @@ def build_details(m):
         parts.append(fbox("UH1Y_Det_Step%d" % side, 2.35, 1.12, side * 1.12, (0.03, 0.16, 0.08), m["steel"]))
         # pitot tubes on the nose
         parts.append(tube("UH1Y_Det_Pitot%d" % side, [D(0.55, 1.62, side * 0.45), D(0.25, 1.72, side * 0.48)], 0.012, 6, m["steel"]))
-    parts.append(fbox("UH1Y_Det_LandLight", 1.10, 0.74, 0.0, (0.22, 0.22, 0.03), m["lens"]))
+    # landing light: a round housing set into the belly with its lens (flush, not hanging)
+    yb = hull_loft.sec(1.10)[0]
+    parts.append(cyl("UH1Y_Det_LandLight", D(1.10, yb + 0.03, 0.0), D(1.10, yb - 0.012, 0.0), 0.10, segs=20, mat=m["steel"]))
+    parts.append(cyl("UH1Y_Det_LandLens", D(1.10, yb - 0.012, 0.0), D(1.10, yb - 0.016, 0.0), 0.085, segs=20, mat=m["light_white"]))
     parts.append(fbox("UH1Y_Det_BeltBox", 2.42, 1.16, -1.11, (0.04, 0.20, 0.20), m["dark"]))
     parts.append(sphere("UH1Y_Det_TailLight", D(13.72, 2.05), 0.05, 10, 6, m["light_white"]))
     det = L.join("UH1Y_Det", parts)

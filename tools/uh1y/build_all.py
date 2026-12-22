@@ -29,6 +29,9 @@ def _load(name, extra=None):
 
 uh1y_lib = _load("uh1y_lib")
 B = _load("uh1y_build", {"uh1y_lib": uh1y_lib})
+for _extra in ("uh1y_mech", "uh1y_pit", "uh1y_cabin"):      # v3 detail modules: exec'd into the build namespace, replace its steps
+    _p = os.path.join(_HERE, _extra + ".py")
+    exec(compile(open(_p, encoding="utf-8").read(), _p, "exec"), B.__dict__)
 
 if __name__ == "__main__" and "--export" in sys.argv:
     B.build_all()

@@ -156,6 +156,9 @@ def build(src_path):
     S.parent_keep(cabin, root)
     S.parent_keep(glass_ob, root)
     info["pit_faces_cut"] = P.strip_unseen(body, PIT_BOX, glass=GLASS, blockers=[glass_ob])
+    # the import's own bits of panel frame and stick in front of the pilot (seen through the glass,
+    # so strip_unseen keeps them) cut across the new gauges: the space ahead of him is ours
+    info["pit_front_cut"] = P.delete_faces_in(body, ((-0.38, PIL_SEAT.y + 0.20, PIL_SEAT.z + 0.02), (0.38, MID_Y - 0.01, PIL_SEAT.z + 0.70)))
     ins = P.Inside([body, glass_ob], glass=GLASS)
     # door openings: the skin behind the closed doors is cut so the open doors show the cabin
     for (half, sfx), d in doors.items():
@@ -189,7 +192,7 @@ def build_cockpits(ins, m, root, info):
         # liners, floor to sill each side
         for side in (1, -1):
             parts.append(P.liner("Mi35_Pit_Liner%s%d" % (nm, side), ins, ys, side, lambda y, fl=fl: fl,
-                                 lambda y, fl=fl, side=side, top=top: ins.sill(y, side, fl + 0.1, top), m["interior"], cap=0.75))
+                                 lambda y, fl=fl, side=side, top=top: ins.sill(y, side, fl + 0.1, top), m["interior"], cap=0.75, smooth=True))
     for y, z0, z1, nm, mat in ((AFT_Y, PIL_FLOOR - 0.02, 2.62, "Aft", "armour"), (MID_Y, GUN_FLOOR - 0.02, PIL_FLOOR + 0.02, "Step", "interior"),
                                (FWD_Y, GUN_FLOOR - 0.02, 1.55, "Fwd", "interior")):
         pts = ins.section(y, z0, z1, 0.015, 0.03, 0.75)
@@ -207,10 +210,7 @@ def build_cockpits(ins, m, root, info):
     dials += d
     parts.append(pf.box("Mi35_Panel_R_Glare", 0.0, 0.20, 0.10, (0.80, 0.03, 0.20), m["dark"], bevel=0.008))
     parts.append(P.box("Mi35_Panel_R_Ped", (0.0, MID_Y - 0.12, (PIL_FLOOR + PIL_SEAT.z + 0.25) / 2), (0.24, 0.14, PIL_SEAT.z + 0.25 - PIL_FLOOR), m["panel"], bevel=0.01))
-    asp = pf.p(0.0, 0.24, 0.12)
-    parts.append(P.box("Mi35_ASP_Body", asp + Vector((0, 0, 0.04)), (0.10, 0.12, 0.08), m["dark"], bevel=0.01))
-    parts.append(P.plate("Mi35_ASP_Glass", [asp + Vector((-0.05, -0.02, 0.08)), asp + Vector((0.05, -0.02, 0.08)),
-                                             asp + Vector((0.05, -0.05, 0.17)), asp + Vector((-0.05, -0.05, 0.17))], m["window"]))
+    # (no ASP reflector sight on the glareshield: it read as a box poking up in the pilot's view)
     parts += P.switch_row("Mi35_Panel_R_Sw", pf, -0.34, 0.34, -0.21, 9, m)
     # --- gunner (front): the KPS-53AV sight's hood in front of his face, the gun's handgrips
     gf = P.Face((0.0, FWD_Y - 0.04, GUN_SEAT.z + 0.35), math.radians(8))

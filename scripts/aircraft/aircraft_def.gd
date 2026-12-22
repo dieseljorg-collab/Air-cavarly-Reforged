@@ -336,7 +336,7 @@ func _huey_model() -> void:
 			[Vector3(-0.4, 2.1, 5.0), "tail"], [Vector3(0.4, 2.1, 5.0), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.72, 1.91, -1.90)
+	cockpit_eye = Vector3(0.54, 1.87, -2.98)
 	cockpit_hide = ["HUEY_Pilot_R"]
 	cabin_floor = 0.87
 	seats = []
@@ -363,6 +363,8 @@ func _uh1y() -> void:
 	main_blades = ["UH1Y_MainRotor"]
 	tail_blades = ["UH1Y_TailRotor"]
 	doors = {
+		"door_cockpit_l": "PilotDoor_L_Open",
+		"door_cockpit_r": "PilotDoor_R_Open",
 		"door_cabin_l": "CabinDoor_L_Open",
 		"door_cabin_r": "CabinDoor_R_Open",
 	}
@@ -379,47 +381,45 @@ func _uh1y() -> void:
 		"inertia": Vector3(40000.0, 38000.0, 7000.0),
 		"top_speed_kt": 158.0, "max_assist_pitch": 25.0, "max_assist_bank": 45.0, "agile_pitch": 35.0, "agile_bank": 60.0,
 		"max_ang_accel": Vector3(2.5, 1.9, 4.2), "flapback": 0.007, "gust_response": 1.05,
-		"main_rotor_center": Vector3(0.0, 4.37, 0.0), "main_rotor_radius": 7.46,
-		"tail_rotor_center": Vector3(-0.53, 3.86, 9.60), "tail_rotor_radius": 1.53,
+		"main_rotor_center": Vector3(0.0, 3.97, 0.0), "main_rotor_radius": 7.44,
+		"tail_rotor_center": Vector3(-0.58, 2.98, 8.8), "tail_rotor_radius": 1.485,
 		"gear_count": 4,
 		"contacts": [
-			[Vector3(-1.37, 0.0, -2.8), "gear"], [Vector3(1.37, 0.0, -2.8), "gear"],
-			[Vector3(-1.37, 0.0, 1.4), "gear"], [Vector3(1.37, 0.0, 1.4), "gear"],
-			[Vector3(0.0, 1.1, -4.9), "fuselage"],
-			[Vector3(-1.4, 0.7, -3.4), "fuselage"], [Vector3(1.4, 0.7, -3.4), "fuselage"],
-			[Vector3(-1.5, 0.65, 0.8), "fuselage"], [Vector3(1.5, 0.65, 0.8), "fuselage"],
-			[Vector3(-1.4, 2.4, -2.8), "fuselage"], [Vector3(1.4, 2.4, -2.8), "fuselage"],
-			[Vector3(-1.2, 2.7, 0.8), "fuselage"], [Vector3(1.2, 2.7, 0.8), "fuselage"],
-			[Vector3(0.0, 3.9, 0.0), "fuselage"],
-			[Vector3(0.0, 1.8, 10.0), "tail"], [Vector3(0.0, 3.7, 9.7), "tail"],
-			[Vector3(-1.5, 2.2, 8.5), "tail"], [Vector3(1.5, 2.2, 8.5), "tail"],
+			[Vector3(-1.29, 0.0, -2.69), "gear"], [Vector3(1.29, 0.0, -2.69), "gear"],
+			[Vector3(-1.29, 0.0, 1.02), "gear"], [Vector3(1.29, 0.0, 1.02), "gear"],
+			[Vector3(0.0, 1.1, -4.6), "fuselage"],
+			[Vector3(-1.1, 0.55, -3.4), "fuselage"], [Vector3(1.1, 0.55, -3.4), "fuselage"],
+			[Vector3(-1.1, 0.45, 0.4), "fuselage"], [Vector3(1.1, 0.45, 0.4), "fuselage"],
+			[Vector3(-1.1, 2.2, -2.8), "fuselage"], [Vector3(1.1, 2.2, -2.8), "fuselage"],
+			[Vector3(-0.9, 2.4, 0.8), "fuselage"], [Vector3(0.9, 2.4, 0.8), "fuselage"],
+			[Vector3(0.0, 3.6, 0.0), "fuselage"],
+			[Vector3(0.0, 1.0, 9.14), "tail"], [Vector3(0.0, 3.17, 8.92), "tail"],
+			[Vector3(-1.52, 1.49, 7.93), "tail"], [Vector3(1.52, 1.49, 7.93), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.66, 2.05, -2.87)
+	cockpit_eye = Vector3(0.50, 1.96, -2.70)
 	chase_distance = 17.0
 	chase_height = 5.0
 	chase_focus = 2.1
 	cockpit_hide = ["UH1Y_Pilot_R"]
 	aim_point = Vector3(0, 1.4, -1.2)
-	cabin_floor = 0.90
-	# the import's sling seats: two pairs facing forward in the middle of the cabin (the aft pair
-	# copied from the front one), two a side behind the door bays facing out. Seat point = pan
-	# top - 0.4 (the Sit pose).
+	cabin_floor = 0.70
+	# sling seats round the transmission well: two face forward on its front, three down
+	# each side face out of the doors
 	seats = [
-		Vector3(-0.34, 0.82, -0.40), Vector3(0.34, 0.82, -0.40),
-		Vector3(-0.34, 0.82, 0.45), Vector3(0.34, 0.82, 0.45),
-		Vector3(-1.22, 0.82, 0.20), Vector3(-1.22, 0.82, 0.70),
-		Vector3(1.22, 0.82, 0.20), Vector3(1.22, 0.82, 0.70),
+		Vector3(-0.24, 0.72, -0.64), Vector3(0.24, 0.72, -0.64),
+		Vector3(-0.75, 0.68, -0.19), Vector3(-0.75, 0.66, 0.19), Vector3(-0.75, 0.63, 0.56),
+		Vector3(0.75, 0.68, -0.19), Vector3(0.75, 0.66, 0.19), Vector3(0.75, 0.63, 0.56),
 	]
-	seat_yaws = [0.0, 0.0, 0.0, 0.0, PI * 0.5, PI * 0.5, -PI * 0.5, -PI * 0.5]
-	door_z = -0.45
-	door_half = 0.95
-	cabin_half_width = 1.40
-	rope_anchors = [Vector3(-1.45, 2.3, -0.74), Vector3(1.45, 2.3, -0.74)]
+	seat_yaws = [0.0, 0.0, PI * 0.5, PI * 0.5, PI * 0.5, -PI * 0.5, -PI * 0.5, -PI * 0.5]
+	door_z = -0.33
+	door_half = 0.8
+	cabin_half_width = 1.10
+	rope_anchors = [Vector3(-1.25, 1.98, -0.33), Vector3(1.25, 1.98, -0.33)]
 	hide_nodes = []
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "m134"          # GAU-17/A on the crew's pintle mounts (GunnerMount_L/R)
-	rocket_muzzles = [Vector3(-1.98, 0.83, 0.24), Vector3(1.98, 0.83, 0.24)]
+	rocket_muzzles = [Vector3(-1.56, 0.63, 0.21), Vector3(1.56, 0.63, 0.21)]
 	rockets_per_pod = 7
 	rocket_kind = "hydra70"
 	sounds = {
@@ -430,7 +430,7 @@ func _uh1y() -> void:
 	blade_hz_in_loop = 22.0
 	blade_hz_real = 22.0
 	turbine_pitch_idle = 0.55
-	rotor_sound_at = Vector3(0, 4.3, 0)
+	rotor_sound_at = Vector3(0, 3.9, 0)
 	engine_sound_at = Vector3(0, 2.7, 1.3)
 
 
@@ -693,11 +693,14 @@ func _mi17() -> void:
 	cockpit_hide = ["Mi17_Pilot_L"]
 	aim_point = Vector3(0, 1.7, -0.5)
 	cabin_floor = 1.07
-	# twelve troops on the import's four benches along the walls (seat top 1.59)
+	# twelve troops on the import's four benches along the walls (seat top 1.59), facing in
 	seats = []
+	seat_yaws = []
 	for z in [1.20, 0.72, 0.24, -0.22, -0.78, -1.32]:
 		seats.append(Vector3(-0.80, 1.17, z))
 		seats.append(Vector3(0.80, 1.17, z))
+		seat_yaws.append(-PI * 0.5)
+		seat_yaws.append(PI * 0.5)
 	door_z = -2.575
 	door_half = 0.5
 	cabin_half_width = 1.10
@@ -778,23 +781,23 @@ func _gazelle() -> void:
 		"inertia": Vector3(6500.0, 6200.0, 1400.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0, "agile_pitch": 40.0, "agile_bank": 70.0,
 		"max_ang_accel": Vector3(2.8, 2.2, 4.4), "flapback": 0.007, "gust_response": 1.6,
-		"main_rotor_center": Vector3(0.0, 2.66, 0.0), "main_rotor_radius": 5.25,
-		"tail_rotor_center": Vector3(0.0, 1.70, 6.15), "tail_rotor_radius": 0.36,
+		"main_rotor_center": Vector3(0.0, 2.53, 0.0), "main_rotor_radius": 5.25,
+		"tail_rotor_center": Vector3(-0.09, 1.57, 5.70), "tail_rotor_radius": 0.37,
 		"gear_count": 4,
 		"contacts": [
-			[Vector3(-1.0, 0.0, -1.9), "gear"], [Vector3(1.0, 0.0, -1.9), "gear"],
+			[Vector3(-1.0, 0.0, -1.6), "gear"], [Vector3(1.0, 0.0, -1.6), "gear"],
 			[Vector3(-1.0, 0.0, 0.8), "gear"], [Vector3(1.0, 0.0, 0.8), "gear"],
 			[Vector3(0.0, 1.15, -2.86), "fuselage"],
 			[Vector3(-0.72, 0.6, -1.5), "fuselage"], [Vector3(0.72, 0.6, -1.5), "fuselage"],
 			[Vector3(-0.72, 0.6, 0.3), "fuselage"], [Vector3(0.72, 0.6, 0.3), "fuselage"],
 			[Vector3(-0.6, 1.7, -1.5), "fuselage"], [Vector3(0.6, 1.7, -1.5), "fuselage"],
 			[Vector3(-0.4, 2.1, 0.5), "fuselage"], [Vector3(0.4, 2.1, 0.5), "fuselage"],
-			[Vector3(0.0, 2.8, 0.0), "fuselage"],
-			[Vector3(0.0, 1.0, 6.0), "tail"], [Vector3(0.0, 3.22, 6.4), "tail"],
+			[Vector3(0.0, 2.65, 0.0), "fuselage"],
+			[Vector3(0.0, 1.0, 5.7), "tail"], [Vector3(0.0, 3.15, 6.5), "tail"],
 			[Vector3(-1.0, 1.45, 4.8), "tail"], [Vector3(1.0, 1.45, 4.8), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.34, 1.58, -1.00)
+	cockpit_eye = Vector3(0.34, 1.60, -0.92)
 	chase_distance = 12.0
 	chase_height = 3.8
 	chase_focus = 1.6
@@ -818,7 +821,7 @@ func _gazelle() -> void:
 		"muzzle": Vector3(0.80, 0.85, -0.38), "muzzle_node": "Gz_Cannon_Muzzle", "flash_node": "Gz_Cannon_Flash",
 		"depression_deg": 1.0}
 	# 68 mm SNEB, 12 in the pod under the left outrigger (flies like the FFAR)
-	rocket_muzzles = [Vector3(-1.06, 0.80, -0.27)]
+	rocket_muzzles = [Vector3(-1.44, 0.71, -0.83)]
 	rockets_per_pod = 12
 	rocket_kind = "sneb68"
 	# HOT: 4 wire-guided anti-tank missiles, outer tubes first
@@ -846,7 +849,8 @@ func _gazelle() -> void:
 func _gazelle_door_guns() -> void:
 	id = "gazelle_dg"
 	display_name = "SA.342M GAZELLE DOOR GUNS"
-	hide_nodes = ["Gz_Cannon_Flash", "DoorGun_Flash_L", "DoorGun_Flash_R"]
+	# the rear doors come off for the door-gun fit (the open doors stood in the gunners' view)
+	hide_nodes = ["Gz_Cannon_Flash", "DoorGun_Flash_L", "DoorGun_Flash_R", "Gz_RearDoorHinge_L", "Gz_RearDoorHinge_R"]
 	seats = []
 	doors.erase("door_cabin_l")
 	doors.erase("door_cabin_r")

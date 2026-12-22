@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://7l3aygrmam61"
-path="res://.godot/imported/uh1y_Material__3_baseColor.png-a9dac8380a867054e939e1f81ccbc9fc.ctex"
+uid="uid://cy2exiogoyy00"
+path="res://.godot/imported/gazelle_006b612f-bd1a-46f7-b945-3f455cece69c_metallicRoughness.png-ad070317907407308a36120dd122662a.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "3919f8beec070a06e8876b430a3d08ce"
+"md5": "fb3b7dfe4d587c090407144d15a301d1"
 }
 
 [deps]
 
-source_file="res://models/uh1y_Material__3_baseColor.png"
-dest_files=["res://.godot/imported/uh1y_Material__3_baseColor.png-a9dac8380a867054e939e1f81ccbc9fc.ctex"]
+source_file="res://models/gazelle_006b612f-bd1a-46f7-b945-3f455cece69c_metallicRoughness.png"
+dest_files=["res://.godot/imported/gazelle_006b612f-bd1a-46f7-b945-3f455cece69c_metallicRoughness.png-ad070317907407308a36120dd122662a.ctex"]
 
 [params]
 

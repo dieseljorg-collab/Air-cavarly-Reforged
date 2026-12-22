@@ -237,13 +237,21 @@ class Inside:
             print("y %5.2f fl %s rf %s | %s" % (y, "%.2f" % (self.floor(y) or -9), "%.2f" % (self.roof(y) or -9), "  ".join(row)))
 
 
-def liner(name, ins, ys, side, floor_at, sill_at, mat, cap=0.75, nz=10, gap=0.02):
+def liner(name, ins, ys, side, floor_at, sill_at, mat, cap=0.75, nz=10, gap=0.02, smooth=False):
     """A wall lining from floor to sill on one side, 2 cm inside the hull. Where a ray finds no
-    wall (a hole in the import) the last good width is used."""
+    wall (a hole in the import) the last good width is used. smooth=True runs a 3x3 median over the
+    widths and a 3-wide median over the sill heights, so stray ray hits (window frames, bits of
+    the import) don't leave spikes along the sill."""
     verts, faces = [], []
     last = [cap] * (nz + 1)
+    fls = [floor_at(y) for y in ys]
+    sls = [sill_at(y) for y in ys]
+    if smooth:
+        sls = [sorted(sls[max(0, i - 1):i + 2])[len(sls[max(0, i - 1):i + 2]) // 2] for i in range(len(sls))]
+    W = []
     for i, y in enumerate(ys):
-        fl, sl = floor_at(y), sill_at(y)
+        fl, sl = fls[i], sls[i]
+        row = []
         for j in range(nz + 1):
             z = fl + (sl - fl) * j / nz
             # the widest of three rays a few cm apart: bits of the import left inside don't dent it
@@ -254,7 +262,18 @@ def liner(name, ins, ys, side, floor_at, sill_at, mat, cap=0.75, nz=10, gap=0.02
                 w = last[j]
             w = min(w, cap)
             last[j] = w
-            verts.append((side * (w - gap), y, z))
+            row.append(w)
+        W.append(row)
+    if smooth:
+        n, m = len(W), nz + 1
+        W = [[sorted(W[a][b] for a in range(max(0, i - 1), min(n, i + 2)) for b in range(max(0, j - 1), min(m, j + 2)))[
+            len([1 for a in range(max(0, i - 1), min(n, i + 2)) for b in range(max(0, j - 1), min(m, j + 2))]) // 2]
+            for j in range(m)] for i in range(n)]
+    for i, y in enumerate(ys):
+        fl, sl = fls[i], sls[i]
+        for j in range(nz + 1):
+            z = fl + (sl - fl) * j / nz
+            verts.append((side * (W[i][j] - gap), y, z))
     for i in range(len(ys) - 1):
         for j in range(nz):
             a = i * (nz + 1) + j
@@ -474,7 +493,8 @@ def troop_bench(name, x, y0, y1, z, m, facing=1, back=True):
     n = max(2, int((y1 - y0) / 0.7) + 1)
     for i in range(n):
         yy = y0 + (y1 - y0) * i / (n - 1)
-        parts.append(cyl(name + "_Leg%d" % i, (x + facing * 0.17, yy, z - 0.05), (x + facing * 0.17, yy, z - 0.42), 0.014, segs=6, mat=m["metal"]))
+        # legs under the back edge, so the troops' shins never meet them
+        parts.append(cyl(name + "_Leg%d" % i, (x - facing * 0.15, yy, z - 0.05), (x - facing * 0.15, yy, z - 0.42), 0.014, segs=6, mat=m["metal"]))
     if back:
         parts.append(box(name + "_Back", (x - facing * 0.20, (y0 + y1) / 2, z + 0.30), (0.04, y1 - y0, 0.50), m["canvas"], bevel=0.01))
     return parts

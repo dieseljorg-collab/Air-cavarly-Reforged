@@ -756,9 +756,11 @@ def clip(ob, clip, keys, path="rotation_euler", index=None, interp='LINEAR'):
     return tr
 
 
-def matte(obs, metallic=0.0, roughness=0.75):
+def matte(obs, metallic=0.0, roughness=0.75, glow=True):
     """Paint, not chrome: drop the metal/rough maps of imported materials (Sketchfab exports
-    often carry a metallic map that turns the hull into a sky mirror in Godot)."""
+    often carry a metallic map that turns the hull into a sky mirror in Godot). glow=False also
+    drops their emission (some imports feed the paint texture into emission, which washes the
+    whole aircraft out in daylight)."""
     done = set()
     for ob in obs:
         if ob.type != 'MESH':
@@ -775,6 +777,12 @@ def matte(obs, metallic=0.0, roughness=0.75):
                     for link in list(sock.links):
                         mat.node_tree.links.remove(link)
                     sock.default_value = val
+                if not glow:
+                    sock = n.inputs["Emission Color"]
+                    for link in list(sock.links):
+                        mat.node_tree.links.remove(link)
+                    sock.default_value = (0.0, 0.0, 0.0, 1.0)
+                    n.inputs["Emission Strength"].default_value = 0.0
 
 
 def bisect(ob, planes):
