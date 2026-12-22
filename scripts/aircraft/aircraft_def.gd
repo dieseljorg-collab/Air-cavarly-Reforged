@@ -412,8 +412,8 @@ func _uh1y() -> void:
 		Vector3(1.22, 0.82, 0.20), Vector3(1.22, 0.82, 0.70),
 	]
 	seat_yaws = [0.0, 0.0, 0.0, 0.0, PI * 0.5, PI * 0.5, -PI * 0.5, -PI * 0.5]
-	door_z = -0.74
-	door_half = 0.6
+	door_z = -0.45
+	door_half = 0.95
 	cabin_half_width = 1.40
 	rope_anchors = [Vector3(-1.45, 2.3, -0.74), Vector3(1.45, 2.3, -0.74)]
 	hide_nodes = []
