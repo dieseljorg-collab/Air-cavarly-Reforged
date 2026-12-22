@@ -30,6 +30,10 @@ var shot_at := {}
 ## Seconds left to show the hit marker / "ENEMY DOWN" (MarineControls).
 var hit_flash := 0.0
 var kill_flash := 0.0
+## Where fire came from lately, for the red marks round the middle of the view (MarineControls):
+## [{"from": Vector3, "t": seconds left, "hit": bool}].
+var hits_from: Array[Dictionary] = []
+const HIT_MARK_TIME := 1.6
 
 
 func _init(p_id: int, at: Vector3, p_class := "rifleman") -> void:
@@ -64,6 +68,11 @@ func resupply() -> void:
 
 func update(dt: float, world) -> void:
 	_count_kills(dt)
+	for h: Dictionary in hits_from:
+		h["t"] = float(h["t"]) - dt
+	hits_from = hits_from.filter(func(h: Dictionary) -> bool: return float(h["t"]) > 0.0)
+	if running and moving and state != State.RIDING:
+		trigger = false                    # the weapon is across his chest at a run
 	if state == State.RIDING:
 		_ride(dt, world)
 		return
@@ -169,6 +178,24 @@ func _count_kills(dt: float) -> void:
 			shot_at.erase(t)
 
 
+## RELOAD: a fresh magazine now (the part-used one goes back in a pouch, its rounds kept).
+## Returns false when there is nothing to do.
+func reload() -> bool:
+	if _reload > 0.0 or spare <= 0 or mag >= mag_size() or state == State.DEAD or state == State.WOUNDED:
+		return false
+	spare += mag
+	mag = 0
+	_reload = float(stat("reload"))
+	return true
+
+
+## 0..1 through a reload, -1 when not reloading (the view model's animation).
+func reload_progress() -> float:
+	if _reload <= 0.0:
+		return -1.0
+	return clampf(1.0 - _reload / maxf(float(stat("reload")), 0.1), 0.0, 1.0)
+
+
 ## The special (MarineClass) at `at` (a point on the ground or an enemy). Returns what to tell
 ## the player ("" = done quietly).
 func use_special(world, at: Vector3) -> String:
@@ -257,6 +284,10 @@ func on_shot_at(from: Vector3, hit: bool, damage: float, blast := false) -> void
 	if state == State.DEAD:
 		return
 	suppression = minf(1.0, suppression + (0.3 if hit else 0.08) * (0.6 if not blast else 1.0))
+	if hit or pos.distance_to(from) < 400.0:
+		if hits_from.size() > 6:
+			hits_from.pop_front()
+		hits_from.append({"from": from, "t": HIT_MARK_TIME if hit else HIT_MARK_TIME * 0.5, "hit": hit})
 	if not hit:
 		return
 	damage = armour_hit(damage, blast)

@@ -6,7 +6,12 @@ extends Control
 ##   FIRE (round, red, right): your weapon at the enemy nearest the middle of the view; aboard,
 ##     out of the open door, or the door gun when you are on it
 ##   RUN, CROUCH, AIM (down the sights; the marksman's scope) and the class special
-##     (GRENADE / 40MM / ROCKET / HEAL) round FIRE
+##     (GRENADE / 40MM / ROCKET / HEAL) round FIRE, RELOAD under it, and while aiming SIGHT
+##     (RCO / RMR on the M4, 3.5X / 10X on the M110)
+## Through a magnified sight the picture in the glass is drawn here (TA31 RCO: the red chevron
+## and its bullet-drop ladder; the M110's Leupold: a mil-dot crosshair); 1x sights get their
+## reticle on the glass where the weapon points (EOTech ring and dot, RMR dot).
+## Red marks round the middle show where fire is coming from.
 ##   Top right: RADIO (opens the radio list), VIEW, and aboard DOOR GUN and GET OUT (landed);
 ##     on foot BOARD when you stand by a landed transport's door
 ## Drag anywhere else to look around (or to swing the door gun).
@@ -15,7 +20,7 @@ extends Control
 ## A hit marker when your rounds hit, ENEMY DOWN when one falls.
 ##
 ## Desktop keys: WASD walk, Shift run, C crouch, Q aim, F fire, G special, R radio,
-## V view, E door gun.
+## V view, E door gun, X reload, Z sight.
 
 var director: MarineDirector
 var radio_open := false
@@ -69,7 +74,16 @@ func _small_buttons() -> Dictionary:
 	if director.on_gun == "":
 		# AIM: down the sights (the marksman's scope), left of the RUN / CROUCH column
 		out["aim"] = f + Vector2(-r - s * 3.0 - size.x * 0.045, -r * 0.1)
+		# RELOAD under FIRE; SIGHT over AIM while aiming (weapons with two sights)
+		out["reload"] = f + Vector2(r * 0.35, r + s + size.y * 0.012)
+		var vm := _vm()
+		if m.aiming and vm and vm.sights().size() > 1:
+			out["sight"] = out["aim"] + Vector2(0, -s * 2.3)
 	return out
+
+
+func _vm() -> MarineViewModel:
+	return director.cam.vm if director and director.cam else null
 
 
 func _button_h() -> float:
@@ -160,6 +174,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_press("view")
 		KEY_E:
 			_press("gun")
+		KEY_X:
+			_press("reload")
+		KEY_Z:
+			_press("sight")
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			if radio_open:
 				var items := director.radio_items()
@@ -195,6 +213,14 @@ func _press(id: String) -> void:
 				director._say(msg, 2.0)
 		"radio":
 			radio_open = not radio_open
+		"reload":
+			if not m.reload():
+				director._say("NO SPARE MAGAZINES" if m.spare <= 0 else "", 1.2)
+		"sight":
+			var vm := _vm()
+			if vm:
+				vm.next_sight()
+				director._say(String(vm.sight_def()["name"]), 1.0)
 
 		"view":
 			if director.cam:
@@ -307,7 +333,11 @@ func _draw() -> void:
 		var c: Vector2 = smalls[id]
 		var on: bool = (id == "run" and _running) or (id == "crouch" and _crouch) or (id == "aim" and m.aiming)
 		var bg := Color(0.95, 0.65, 0.15, 0.85) if on else Color(0.08, 0.1, 0.09, 0.62)
-		var txt: String = {"run": "RUN", "crouch": "CROUCH", "aim": "SCOPE" if m.class_id == "marksman" else "AIM"}.get(id, "")
+		var vmn := _vm()
+		var txt: String = {"run": "RUN", "crouch": "CROUCH", "aim": "SCOPE" if m.class_id == "marksman" else "AIM",
+			"reload": "RELOAD", "sight": String(vmn.sight_def()["name"]) if vmn else "SIGHT"}.get(id, "")
+		if id == "reload" and m.reload_progress() >= 0.0:
+			on = true
 		if id == "special":
 			txt = MarineClass.special_label(m.class_id, m.special_left)
 			if m.heal_left > 0.0:
@@ -361,17 +391,9 @@ func _draw() -> void:
 					draw_line(corner, corner - Vector2(0, sy * 7.0), col, 2.0)
 	else:
 		draw_circle(size * 0.5, 2.5, Color(1, 1, 1, 0.6))
-	if m.aiming and m.class_id != "marksman" and director.on_gun == "":
-		# the red dot
-		draw_circle(size * 0.5, 3.0, Color(1, 0.15, 0.1, 0.95))
-		draw_arc(size * 0.5, 7.0, 0, TAU, 24, Color(1, 0.2, 0.1, 0.5), 1.0)
-	if m.aiming and m.class_id == "marksman" and director.on_gun == "":
-		var c := size * 0.5
-		var rr := size.y * 0.46
-		draw_arc(c, rr + size.length() * 0.5, 0, TAU, 72, Color(0, 0, 0, 0.85), size.length())
-		draw_line(c - Vector2(rr, 0), c + Vector2(rr, 0), Color(0, 0, 0, 0.7), 1.5)
-		draw_line(c - Vector2(0, rr), c + Vector2(0, rr), Color(0, 0, 0, 0.7), 1.5)
-
+	if director.on_gun == "" and m.aiming:
+		_draw_sight(m)
+	_draw_hit_marks(m)
 
 	# hit marker and ENEMY DOWN
 	if m.hit_flash > 0.0 or m.kill_flash > 1.3:
@@ -448,3 +470,129 @@ func _centered(at: Vector2, s: String, fs: int, col: Color) -> void:
 func _text(at: Vector2, s: String, fs: int, col: Color = Color.WHITE) -> void:
 	draw_string_outline(_font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.8))
 	draw_string(_font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+# --- sights ---------------------------------------------------------------------------------------
+const RETICLE_RED := Color(1.0, 0.16, 0.08, 0.95)
+const RETICLE_AMBER := Color(1.0, 0.42, 0.1, 0.95)
+
+## Pixels per radian at the middle of the view now.
+func _px_per_rad() -> float:
+	var cam := get_viewport().get_camera_3d()
+	var f := deg_to_rad(cam.fov if cam else 70.0)
+	return size.y * 0.5 / tan(f * 0.5)
+
+
+func _draw_sight(m: MarineBrain) -> void:
+	var vm := _vm()
+	if vm == null or vm.mesh == null:
+		return
+	var ov := vm.overlay()
+	if ov == "rco":
+		_draw_eyepiece(size.y * 0.43)
+		_draw_rco_reticle(size * 0.5)
+	elif ov == "mildot":
+		_draw_eyepiece(size.y * 0.47)
+		_draw_mildot(size * 0.5)
+	elif vm.ads > 0.85 and vm.sight_def()["overlay"] == "":
+		# 1x sights: the reticle on the glass, where the weapon points
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			return
+		var at := cam.global_transform * vm.aim_point_local()
+		if cam.is_position_behind(at):
+			return
+		var c := cam.unproject_position(at)
+		var moa := deg_to_rad(1.0 / 60.0) * _px_per_rad()
+		if vm.sight() == "holo":
+			# EOTech 68 MOA ring, 1 MOA dot (the ring drawn no smaller than a thumb's width)
+			var rr := maxf(34.0 * moa, size.y * 0.035)
+			draw_arc(c, rr, 0, TAU, 48, RETICLE_RED, 2.0)
+			draw_circle(c, maxf(moa, 2.0), RETICLE_RED)
+			for a in [0.0, PI * 0.5, PI, PI * 1.5]:
+				var d := Vector2(cos(a), sin(a))
+				draw_line(c + d * rr, c + d * (rr - maxf(4.0, rr * 0.12)), RETICLE_RED, 2.0)
+		else:
+			# RMR 3.25 MOA dot
+			draw_circle(c, maxf(1.6 * moa, 2.6), RETICLE_RED)
+			draw_circle(c, maxf(1.6 * moa, 2.6) + 2.0, Color(1, 0.2, 0.1, 0.25))
+
+
+## The dark tube round the glass: black outside the eyepiece, a soft edge and the housing's rim.
+func _draw_eyepiece(r: float) -> void:
+	var c := size * 0.5
+	var big := size.length()
+	draw_arc(c, r + big * 0.5, 0, TAU, 96, Color(0, 0, 0, 1), big)
+	for i in 6:
+		var k := float(i) / 6.0
+		draw_arc(c, r - k * r * 0.1, 0, TAU, 96, Color(0, 0, 0, 0.32 * (1.0 - k)), r * 0.02)
+	draw_arc(c, r + 2.0, 0, TAU, 96, Color(0.12, 0.12, 0.12, 1.0), 4.0)
+
+
+## TA31RCO-M4CP: the red chevron (tip on the 300 m point, here the zero), the bullet-drop post
+## under it with stadia lines for 400 to 800 m, thin black crosshair lines either side.
+func _draw_rco_reticle(c: Vector2) -> void:
+	# a milliradian in pixels (drawn no smaller than a phone screen can show)
+	var mr := maxf(_px_per_rad() * 0.001, size.y * 0.0042)
+	var blk := Color(0.02, 0.02, 0.02, 0.9)
+	var w := maxf(2.0, mr * 0.35)
+	# horizontal line: heavy outside, thin towards the middle, a gap round the chevron
+	draw_line(c + Vector2(-size.y * 0.43, 0), c + Vector2(-mr * 12.0, 0), blk, w * 1.6)
+	draw_line(c + Vector2(-mr * 12.0, 0), c + Vector2(-mr * 4.0, 0), blk, w * 0.6)
+	draw_line(c + Vector2(mr * 4.0, 0), c + Vector2(mr * 12.0, 0), blk, w * 0.6)
+	draw_line(c + Vector2(mr * 12.0, 0), c + Vector2(size.y * 0.43, 0), blk, w * 1.6)
+	# the chevron: tip at the aim point, arms down and out
+	var arm := mr * 3.2
+	var pts := PackedVector2Array([c + Vector2(-arm, arm * 0.95), c, c + Vector2(arm, arm * 0.95)])
+	draw_polyline(pts, Color(0, 0, 0, 0.6), w * 2.4)
+	draw_polyline(pts, RETICLE_AMBER, w * 1.5)
+	# bullet-drop post and its stadia (shoulder widths at 400, 500, 600, 700, 800 m)
+	var top := c + Vector2(0, arm * 1.1)
+	draw_line(top, c + Vector2(0, mr * 22.0), blk, w * 0.6)
+	var drops := [[5.0, 1.2], [8.0, 0.95], [11.5, 0.8], [15.5, 0.67], [20.0, 0.58]]
+	for i in drops.size():
+		var y: float = drops[i][0] * mr
+		var hw: float = drops[i][1] * mr * 1.6
+		draw_line(c + Vector2(-hw, y), c + Vector2(hw, y), blk, w * 0.55)
+		if i < 3:
+			_centered(c + Vector2(hw + mr * 2.2, y + 4.0), str(4 + i), 11, Color(0, 0, 0, 0.75))
+	draw_line(c + Vector2(0, mr * 26.0), c + Vector2(0, size.y * 0.43), blk, w * 1.6)
+
+
+## The M110's Leupold Mk 4: mil-dot crosshair with heavy posts out to the tube.
+func _draw_mildot(c: Vector2) -> void:
+	var mr := _px_per_rad() * 0.001
+	var vm := _vm()
+	if vm and vm.sight() == "scope_lo":
+		mr *= 10.0 / 3.5 * 0.35                  # second focal plane: the dots are right at 10x
+	var blk := Color(0.0, 0.0, 0.0, 0.95)
+	var r := size.y * 0.47
+	var thin := 1.4
+	var post := maxf(5.0, r * 0.03)
+	for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		draw_line(c + d * mr * 5.0, c + d * r, blk, thin)
+		draw_line(c + d * maxf(mr * 5.0, r * 0.45), c + d * r, blk, post)
+		for i in range(1, 5):
+			draw_circle(c + d * mr * float(i), maxf(mr * 0.12, 1.6), blk)
+	draw_circle(c, 1.2, blk)
+
+
+## Red marks round the middle of the view: where the rounds came from (bright for hits).
+func _draw_hit_marks(m: MarineBrain) -> void:
+	if m.hits_from.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var f := -cam.global_basis.z
+	var view_yaw := atan2(-f.x, -f.z)
+	var c := size * 0.5
+	var r := size.y * 0.2
+	for h: Dictionary in m.hits_from:
+		var to: Vector3 = (h["from"] as Vector3) - m.pos
+		var a := atan2(-to.x, -to.z) - view_yaw
+		# screen angle: 0 = up (ahead), clockwise to the right
+		var sa := -a - PI * 0.5
+		var alpha := clampf(float(h["t"]) / MarineBrain.HIT_MARK_TIME, 0.0, 1.0)
+		var col := Color(1.0, 0.12, 0.08, 0.85 * alpha) if h["hit"] else Color(1.0, 0.6, 0.2, 0.5 * alpha)
+		draw_arc(c, r, sa - 0.22, sa + 0.22, 12, col, 7.0 if h["hit"] else 4.0)
