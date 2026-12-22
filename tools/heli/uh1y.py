@@ -19,9 +19,10 @@ K = 0.248
 SRC_ORIGIN = (0.0, 0.18, -4.135)        # rotor axis x, y and the skids' bottom (import frame)
 TAIL_HUB = (-0.52, -9.60, 3.86)         # tail rotor hub, port side of the fin (game frame)
 DOOR_Y = (0.12, 1.36)                   # cabin door openings (both sides; the import has no doors)
-DOOR_FULL_Y = (-0.52, 1.42)             # the door covers the opening AND the open bay aft of its post
+DOOR_FULL_Y = (-0.84, 1.42)             # one door over the whole opening: the door bay AND the open bay aft of its post
 DOOR_Z = (0.95, 2.36)
-SKIN_Y = (-2.60, -1.15)                 # the skin panel aft of the aft bay (one window): the doors copy it
+SKIN_Y = (-2.07, -0.97)                 # the skin panel round the aft cabin window: the doors copy it
+WIN_Y = (-1.95, -1.10)                  # that window (kept its size; the skin round it is stretched)
 PILOT_SEATS = ((0.66, 2.75, 1.25), (-0.66, 2.75, 1.25))    # pilot in command right, copilot left
 PIT_FLOOR = 0.90
 MOUNT = {"L": (-1.42, 0.30, 1.62), "R": (1.42, 0.30, 1.62)}  # GAU-17 pintles at the aft door posts
@@ -158,10 +159,11 @@ def _doors(root, body, glass, info):
     y0, y1 = DOOR_Y
     L = y1 - y0
     z0, z1 = DOOR_Z
-    s0, s1 = SKIN_Y[1] - L, SKIN_Y[1]
+    s0, s1 = SKIN_Y                    # the whole one-window panel
     srcs = (body, S.obj("UH1Y_Interior"), glass)
     for ob in srcs + (S.obj("UH1Y_Markings"),):
-        S.bisect(ob, [((0, s0, 0), (0, 1, 0)), ((0, s1, 0), (0, 1, 0)), ((0, 0, z0), (0, 0, 1)), ((0, 0, z1), (0, 0, 1))])
+        S.bisect(ob, [((0, s0, 0), (0, 1, 0)), ((0, s1, 0), (0, 1, 0)), ((0, WIN_Y[0], 0), (0, 1, 0)), ((0, WIN_Y[1], 0), (0, 1, 0)),
+                      ((0, 0, z0), (0, 0, 1)), ((0, 0, z1), (0, 0, 1))])
     doors = {}
     for side, nm in ((-1, "L"), (1, "R")):
         parts = []
@@ -176,10 +178,21 @@ def _doors(root, body, glass, info):
                 parts.append(r)
         d = S.join("UH1Y_CabinDoor_" + nm, parts)
         f0, f1 = DOOR_FULL_Y
-        k = (f1 - f0) / L
-        d.data.transform(mathutils.Matrix.Translation((side * 0.03, f0, 0))
-                         @ mathutils.Matrix.Diagonal((1.0, k, 1.0, 1.0))
-                         @ mathutils.Matrix.Translation((0, -s0, 0)))
+        # piecewise along y: the window keeps its size in the middle of the door, the plain skin
+        # fore and aft of it stretches to fill the opening (one door, one window)
+        w0, w1 = WIN_Y
+        c = 0.5 * (f0 + f1)
+        t0, t1 = c - 0.5 * (w1 - w0), c + 0.5 * (w1 - w0)
+
+        def mapy(y):
+            if y <= w0:
+                return f0 + (y - s0) * (t0 - f0) / (w0 - s0)
+            if y >= w1:
+                return t1 + (y - w1) * (f1 - t1) / (s1 - w1)
+            return t0 + (y - w0)
+        for v in d.data.vertices:
+            v.co.y = mapy(v.co.y)
+            v.co.x += side * 0.03
         S.parent_keep(d, root)
         doors[nm] = d
         info["door_" + nm] = [tuple(round(x, 2) for x in v) for v in S.bbox(d)]
