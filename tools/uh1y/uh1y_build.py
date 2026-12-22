@@ -561,13 +561,16 @@ def build_glazing_and_doors(m):
         for g in dglass:
             L.parent_keep(g, door)
         out += [door] + dglass
-        # hinged panel ahead of the sliding door (fixed shut in the game) with its window
+        # panel ahead of the sliding door with the gunner's window. When the cabin door opens it
+        # steps out and rides back on the rails over the opened door, so the door gun fires out
         hp_poly = rounded(HINGED_PANEL, 0.03)
         hp = _surface_piece("UH1Y_HingedPanel_" + sfx, solid, _side_prism("TMP_hp", hp_poly, side), m["skin"], shell=0.025, interior=m["interior"])
         L.boolean(hull, _side_prism("TMP_hp2", hp_poly, side), 'DIFFERENCE')
         wpr = rounded(HINGED_WIN, 0.07)
         L.boolean(hp, _side_prism("TMP_hw", wpr, side, (0.2, 1.8)), 'DIFFERENCE')
         hg = _surface_piece("UH1Y_HingedPanelGlass_" + sfx, solid, _side_prism("TMP_hw2", wpr, side), m["glass"], sink=0.012)
+        L.set_origin(hp, D(HINGED_PANEL[0][0], 1.65, side * (hull_loft.half_width(HINGED_PANEL[0][0], 1.65) + 0.015)))
+        bpy.context.view_layer.update()
         L.parent_keep(hg, hp)
         out += [hp, hg]
         # sliding cabin door: rides 3 cm outside the skin on its rails
@@ -829,7 +832,8 @@ def build_cockpit(m):
 WELL = dict(x0=4.30, x1=5.42, s=0.50, top=2.42)
 TROOP_SEATS = ([(4.30 - 0.25, 1.42, sd, (-1, 0)) for sd in (-0.24, 0.24)]
                + [(x, 1.42, side * (0.50 + 0.25), (0, side)) for side in (-1, 1) for x in (4.50, 4.88, 5.25)])
-GUN_MOUNT = (3.30, 1.92, 1.02)        # x, y, |s| of the gun's pivot (crew door gun, front of the door opening)
+GUN_MOUNT = (3.22, 1.92, 1.22)        # x, y, |s| of the gun's pivot: on its pintle arm in the open gunner's window
+                                      # ahead of the sliding door, barrels outside the skin so they can fire forward
 
 
 def _slab(name, quad, n, t, mat):
@@ -1078,6 +1082,13 @@ def build_clips():
         y0 = cd.location.y
         aft = L.D_dir(DOOR_SLIDE, 0)
         _clip(cd, "CabinDoor_%s_Open" % sfx, [(1, tuple(cd.location)), (61, tuple(cd.location + aft))], path="location", interp='BEZIER')
+        # the gunner's window panel in the same clip (same track name: the exporter merges them):
+        # out 9 cm (clear of the door), then aft past the door's front edge so it stacks over the opened door
+        hp = bpy.data.objects["UH1Y_HingedPanel_" + sfx]
+        out_v = Vector((side * 0.09, 0, 0))
+        back = L.D_dir(DOOR_SLIDE + (CABIN_DOOR[0][0] - HINGED_PANEL[0][0]) + 0.02, 0)
+        _clip(hp, "CabinDoor_%s_Open" % sfx, [(1, tuple(hp.location)), (16, tuple(hp.location + out_v)),
+                                             (61, tuple(hp.location + out_v + back))], path="location", interp='BEZIER')
         pd = bpy.data.objects["UH1Y_PilotDoor_" + sfx]
         # hinge on the front edge: swing the door's back edge out by 100 deg
         _clip(pd, "PilotDoor_%s_Open" % sfx, [(1, 0.0), (61, side * math.radians(100))], index=2, interp='BEZIER')
