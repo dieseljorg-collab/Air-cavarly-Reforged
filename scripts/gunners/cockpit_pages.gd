@@ -28,7 +28,8 @@ const DIAL_KINDS := ["airspeed", "altitude", "vsi", "heading", "rpm", "torque", 
 
 var heli: Helicopter
 var _screens: Array = []             # [{viewport, canvas}]
-var _needles: Array = []             # [{pivot: Node3D, kind}]
+var _needles: Array = []             # [{arm: Node3D, kind}]
+var _overlays: Array = []            # nodes this added to the model (freed on attach)
 var _t := 0.0
 var _clock := 0.0
 
@@ -37,6 +38,10 @@ var _clock := 0.0
 func attach(h: Helicopter) -> void:
 	for s in _screens:
 		(s["viewport"] as Node).queue_free()
+	for o in _overlays:
+		if is_instance_valid(o):
+			o.queue_free()
+	_overlays.clear()
 	_screens.clear()
 	_needles.clear()
 	heli = h
@@ -61,13 +66,23 @@ func attach(h: Helicopter) -> void:
 				dial_meshes.append([mi, si])
 	for d in dial_meshes:
 		_add_needles(d[0], d[1])
+	_add_overlays(h)
 
 
 func _live_material(nm: String) -> StandardMaterial3D:
 	var lay: Dictionary = LAYOUTS[nm]
-	var pages: Array = lay["pages"]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = _page_viewport(lay["pages"], lay["mono"], lay["sensor"])
+	m.albedo_color = Color(0.9, 0.9, 0.9)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return m
+
+
+## A SubViewport drawing `pages` side by side, PAGE_PX square each; returns its texture.
+func _page_viewport(pages: Array, mono: bool, sensor: String, page_w := PAGE_PX) -> Texture2D:
 	var vp := SubViewport.new()
-	vp.size = Vector2i(PAGE_PX * pages.size(), PAGE_PX)
+	vp.size = Vector2i(page_w * pages.size(), PAGE_PX)
 	vp.disable_3d = true
 	vp.transparent_bg = false
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -75,17 +90,123 @@ func _live_material(nm: String) -> StandardMaterial3D:
 	var canvas := Pages.new()
 	canvas.owner_pages = self
 	canvas.pages = pages
-	canvas.mono = lay["mono"]
-	canvas.sensor = lay["sensor"]
+	canvas.mono = mono
+	canvas.sensor = sensor
+	canvas.page_w = page_w
 	canvas.size = Vector2(vp.size)
 	vp.add_child(canvas)
 	_screens.append({"viewport": vp, "canvas": canvas})
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_texture = vp.get_texture()
-	m.albedo_color = Color(0.9, 0.9, 0.9)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	return m
+	return vp.get_texture()
+
+
+## Imported cockpits whose instruments are painted on the panel texture: a live screen quad
+## over each painted display, a dial face and needle over each painted gauge. Their places come
+## from data/cockpits/<model file name>.json (model frame, measured by ray casts off the model):
+## {"screens": [{"center", "normal", "up", "size": [w, h], "page": "flt" / "tsd" / "eng"}],
+##  "dials": [{"center", "normal", "radius", "kind" (dial_angle)}]}
+static func overlay_data(id: String) -> Dictionary:
+	var path := "res://data/cockpits/%s.json" % id
+	if not FileAccess.file_exists(path):
+		return {}
+	var j = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not j is Dictionary:
+		return {}
+	var v3 := func(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
+	var out := {"screens": [], "dials": []}
+	for sc in j.get("screens", []):
+		out["screens"].append({"center": v3.call(sc["center"]), "normal": v3.call(sc["normal"]), "up": v3.call(sc["up"]),
+			"size": Vector2(sc["size"][0], sc["size"][1]), "page": sc["page"]})
+	for dl in j.get("dials", []):
+		out["dials"].append({"center": v3.call(dl["center"]), "normal": v3.call(dl["normal"]), "radius": float(dl["radius"]), "kind": dl["kind"]})
+	return out
+
+
+func _add_overlays(h: Helicopter) -> void:
+	var data := overlay_data(h.def.model_path.get_file().get_basename())
+	if data.is_empty():
+		return
+	var screens: Array = data["screens"]
+	if not screens.is_empty():
+		var pages: Array = []
+		for sc: Dictionary in screens:
+			if not pages.has(sc["page"]):
+				pages.append(sc["page"])
+		# pages as wide as the screens (the painted displays are wider than they are tall)
+		var sz0: Vector2 = screens[0]["size"]
+		var tex := _page_viewport(pages, false, "", int(PAGE_PX * clampf(sz0.x / sz0.y, 1.0, 2.0)))
+		for sc: Dictionary in screens:
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.albedo_texture = tex
+			m.albedo_color = Color(0.9, 0.9, 0.9)
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			m.uv1_scale = Vector3(1.0 / pages.size(), 1, 1)
+			m.uv1_offset = Vector3(float(pages.find(sc["page"])) / pages.size(), 0, 0)
+			var q := QuadMesh.new()
+			q.size = sc["size"]
+			q.material = m
+			var mi := MeshInstance3D.new()
+			mi.name = "LiveScreen_" + String(sc["page"])
+			mi.mesh = q
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var n := (sc["normal"] as Vector3).normalized()
+			var right := (sc["up"] as Vector3).cross(n).normalized()
+			mi.transform = Transform3D(Basis(right, n.cross(right), n), (sc["center"] as Vector3) + n * 0.002)
+			h.model.add_child(mi)
+			_overlays.append(mi)
+	for dl: Dictionary in data["dials"]:
+		var n := (dl["normal"] as Vector3).normalized()
+		var up := Vector3.UP if absf(n.dot(Vector3.UP)) < 0.9 else Vector3.FORWARD
+		var right := up.cross(n).normalized()
+		var xf := Transform3D(Basis(right, n.cross(right), n), (dl["center"] as Vector3) + n * 0.002)
+		var r: float = dl["radius"]
+		var face := MeshInstance3D.new()
+		face.name = "LiveDial_" + String(dl["kind"])
+		var q := QuadMesh.new()
+		q.size = Vector2(r, r) * 2.0
+		q.material = _overlay_face_mat()
+		face.mesh = q
+		face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		face.transform = xf
+		h.model.add_child(face)
+		_overlays.append(face)
+		_make_needle(h.model, xf.translated_local(Vector3(0, 0, 0.001)), r, dl["kind"])
+
+
+static var _overlay_mat: StandardMaterial3D
+
+## A round gauge face with clear corners, for laying over a painted gauge.
+func _overlay_face_mat() -> StandardMaterial3D:
+	if _overlay_mat == null:
+		var n := 128
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for py in n:
+			for px in n:
+				var x := (px - n / 2.0 + 0.5) / (n / 2.0)
+				var y := (py - n / 2.0 + 0.5) / (n / 2.0)
+				var r := sqrt(x * x + y * y)
+				var a := fposmod(rad_to_deg(atan2(y, x)), 360.0)
+				var c := 0.03
+				if r > 0.78 and r < 0.92 and fmod(a, 30.0) < 3.5:
+					c = 0.92
+				elif r > 0.84 and r < 0.92 and fmod(a, 6.0) < 1.6:
+					c = 0.92
+				elif r > 0.55 and r < 0.68 and fmod(a, 30.0) > 12.0 and fmod(a, 30.0) < 18.0 and int(a / 30.0) % 2 == 0:
+					c = 0.75
+				var col := Color(c, c, c, 1.0)
+				if r > 0.94:
+					col = Color(0.12, 0.12, 0.13, 1.0)       # the bezel ring
+				if r > 1.0:
+					col.a = 0.0
+				img.set_pixel(px, py, col)
+		_overlay_mat = StandardMaterial3D.new()
+		_overlay_mat.albedo_texture = ImageTexture.create_from_image(img)
+		_overlay_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_overlay_mat.emission_enabled = true
+		_overlay_mat.emission_texture = _overlay_mat.albedo_texture
+		_overlay_mat.emission_energy_multiplier = 0.25
+		_overlay_mat.roughness = 0.4
+	return _overlay_mat
 
 
 ## The gauge face again without its painted needle (the live one turns over it).
@@ -169,32 +290,38 @@ func _add_needles(mi: MeshInstance3D, si: int) -> void:
 		var x := right.normalized()
 		var z := x.cross(up.normalized()).normalized()
 		var y := z.cross(x).normalized()
-		var pivot := Node3D.new()
-		pivot.name = "Needle%d" % k
-		pivot.transform = Transform3D(Basis(x, y, z), c + z * 0.0015)
-		mi.add_child(pivot)
-		var needle := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(r * 0.08, r * 0.82, 0.001)
-		needle.mesh = bm
-		needle.position = Vector3(0, r * 0.82 * 0.5 - r * 0.08, 0)
-		needle.material_override = _needle_mat()
-		needle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var arm := Node3D.new()
-		arm.name = "Arm"
-		pivot.add_child(arm)
-		arm.add_child(needle)
-		var hub := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = r * 0.09
-		cm.bottom_radius = r * 0.09
-		cm.height = 0.002
-		cm.radial_segments = 10
-		hub.mesh = cm
-		hub.rotation = Vector3(PI / 2, 0, 0)
-		hub.material_override = _needle_mat()
-		pivot.add_child(hub)
-		_needles.append({"arm": arm, "kind": DIAL_KINDS[k % DIAL_KINDS.size()]})
+		_make_needle(mi, Transform3D(Basis(x, y, z), c + z * 0.0015), r, DIAL_KINDS[k % DIAL_KINDS.size()])
+
+
+## A needle turning in the plane of `xf` (x = 3 o'clock, z out of the dial) round its origin.
+func _make_needle(parent: Node3D, xf: Transform3D, r: float, kind: String) -> void:
+	var pivot := Node3D.new()
+	pivot.name = "Needle_" + kind
+	pivot.transform = xf
+	parent.add_child(pivot)
+	var needle := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(r * 0.08, r * 0.82, 0.001)
+	needle.mesh = bm
+	needle.position = Vector3(0, r * 0.82 * 0.5 - r * 0.08, 0)
+	needle.material_override = _needle_mat()
+	needle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var arm := Node3D.new()
+	arm.name = "Arm"
+	pivot.add_child(arm)
+	arm.add_child(needle)
+	var hub := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r * 0.09
+	cm.bottom_radius = r * 0.09
+	cm.height = 0.002
+	cm.radial_segments = 10
+	hub.mesh = cm
+	hub.rotation = Vector3(PI / 2, 0, 0)
+	hub.material_override = _needle_mat()
+	pivot.add_child(hub)
+	_needles.append({"arm": arm, "kind": kind})
+	_overlays.append(pivot)
 
 
 static var _nmat: StandardMaterial3D
@@ -272,6 +399,7 @@ class Pages:
 	var pages: Array = []
 	var mono := false
 	var sensor := ""
+	var page_w := PAGE_PX
 	var _font: Font = ThemeDB.fallback_font
 
 	func _draw() -> void:
@@ -279,7 +407,7 @@ class Pages:
 		if h == null or not is_instance_valid(h):
 			return
 		for i in pages.size():
-			var r := Rect2(i * PAGE_PX, 0, PAGE_PX, PAGE_PX)
+			var r := Rect2(i * page_w, 0, page_w, PAGE_PX)
 			draw_rect(r, Color(0.0, 0.03, 0.01) if mono else Color(0.02, 0.025, 0.03))
 			match pages[i]:
 				"flt":
