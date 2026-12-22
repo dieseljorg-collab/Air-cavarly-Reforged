@@ -194,7 +194,7 @@ def loose_pieces(root, max_verts=3000, report=40):
     return out
 
 
-def snap_loose(objs, max_gap=0.15, max_size=0.8, sink=0.004, skip=(), min_gap=0.012):
+def snap_loose(objs, max_gap=0.15, max_size=1.2, sink=-0.0015, skip=(), min_gap=0.012):
     """Small loose pieces (largest extent <= max_size) in objs that float max_gap or less clear of
     everything else are moved straight onto the nearest other surface and sunk `sink` into it."""
     bpy.context.view_layer.update()

@@ -237,7 +237,7 @@ class Inside:
             print("y %5.2f fl %s rf %s | %s" % (y, "%.2f" % (self.floor(y) or -9), "%.2f" % (self.roof(y) or -9), "  ".join(row)))
 
 
-def liner(name, ins, ys, side, floor_at, sill_at, mat, cap=0.75, nz=10, gap=0.02, smooth=False):
+def liner(name, ins, ys, side, floor_at, sill_at, mat, cap=0.75, nz=10, gap=0.02, smooth=False, flat_sill=False):
     """A wall lining from floor to sill on one side, 2 cm inside the hull. Where a ray finds no
     wall (a hole in the import) the last good width is used. smooth=True runs a 3x3 median over the
     widths and a 3-wide median over the sill heights, so stray ray hits (window frames, bits of
@@ -246,6 +246,9 @@ def liner(name, ins, ys, side, floor_at, sill_at, mat, cap=0.75, nz=10, gap=0.02
     last = [cap] * (nz + 1)
     fls = [floor_at(y) for y in ys]
     sls = [sill_at(y) for y in ys]
+    if flat_sill:
+        # one straight sill just under the lowest: a canopy's frames make the sill ray jump about
+        sls = [min(sls) - 0.03] * len(sls)
     if smooth:
         sls = [sorted(sls[max(0, i - 1):i + 2])[len(sls[max(0, i - 1):i + 2]) // 2] for i in range(len(sls))]
     W = []
@@ -264,6 +267,10 @@ def liner(name, ins, ys, side, floor_at, sill_at, mat, cap=0.75, nz=10, gap=0.02
             last[j] = w
             row.append(w)
         W.append(row)
+    if flat_sill:
+        # widths: each height row as its own straight-ish run (5-wide median along y)
+        W = [[sorted(W[a][j] for a in range(max(0, i - 2), min(len(W), i + 3)))[len(range(max(0, i - 2), min(len(W), i + 3))) // 2]
+              for j in range(nz + 1)] for i in range(len(W))]
     if smooth:
         n, m = len(W), nz + 1
         W = [[sorted(W[a][b] for a in range(max(0, i - 1), min(n, i + 2)) for b in range(max(0, j - 1), min(m, j + 2)))[
@@ -373,6 +380,26 @@ def gauge_panel(name, face, w, h, grid, m, r=0.038, depth=0.08, bevel=0.01):
             parts += p
             dials.append(dl)
     return parts, dials
+
+
+def mfd(name, face, u, v, w, h, m, d=0.0):
+    """A multifunction display: bezel with five soft keys a side, lit screen with a little
+    symbology (horizon, heading tape, frame). Returns parts."""
+    if "mfd" not in m:
+        m["mfd"] = S.material("PIT_MFD", (0.01, 0.025, 0.012), 0.3, emission=(0.001, 0.006, 0.002))
+        m["mfd_sym"] = S.material("PIT_MFDSym", (0.3, 0.9, 0.4), 0.3, emission=(0.04, 0.16, 0.06))
+    out = [face.box(name + "_Bezel", u, v, d + 0.025, (w, h, 0.03), m["dark"], bevel=0.006)]
+    sw, sh = w - 0.06, h - 0.035
+    out.append(face.box(name + "_Screen", u, v, d + 0.027, (sw, sh, 0.004), m["mfd"]))
+    sym = [(0.0, 0.0, sw * 0.80, 0.003), (0.0, sh * 0.40, sw * 0.60, 0.003), (0.0, -sh * 0.35, 0.004, sh * 0.12),
+           (-sw * 0.42, 0.0, 0.003, sh * 0.70), (sw * 0.42, 0.0, 0.003, sh * 0.70), (0.0, 0.02, 0.04, 0.003)]
+    for k, (du, dv, a, b) in enumerate(sym):
+        out.append(face.box("%s_Sym%d" % (name, k), u + du, v + dv, d + 0.029, (a, b, 0.002), m["mfd_sym"]))
+    for side in (-1, 1):
+        for j in range(5):
+            vv = v - sh / 2 + (j + 0.5) * sh / 5
+            out.append(face.box("%s_Key%d%d" % (name, side, j), u + side * (w / 2 - 0.016), vv, d + 0.031, (0.014, 0.016, 0.008), m["button"]))
+    return out
 
 
 def switch_row(name, face, u0, u1, v, n, m, d=0.0):
