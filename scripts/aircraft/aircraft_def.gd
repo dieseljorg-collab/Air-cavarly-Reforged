@@ -693,11 +693,14 @@ func _mi17() -> void:
 	cockpit_hide = ["Mi17_Pilot_L"]
 	aim_point = Vector3(0, 1.7, -0.5)
 	cabin_floor = 1.07
-	# twelve troops on the import's four benches along the walls (seat top 1.59)
+	# twelve troops on the import's four benches along the walls (seat top 1.59), facing in
 	seats = []
+	seat_yaws = []
 	for z in [1.20, 0.72, 0.24, -0.22, -0.78, -1.32]:
 		seats.append(Vector3(-0.80, 1.17, z))
 		seats.append(Vector3(0.80, 1.17, z))
+		seat_yaws.append(-PI * 0.5)
+		seat_yaws.append(PI * 0.5)
 	door_z = -2.575
 	door_half = 0.5
 	cabin_half_width = 1.10
