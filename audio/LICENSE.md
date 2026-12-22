@@ -20,6 +20,7 @@ covers the program, not the speech it outputs, so the lines are CC0 too.
 | rpg_launch, explosion_0..1 | RPG launch, blasts | synthesised | CC0 |
 | hit_metal_0..2, bullet_crack | Rounds hitting the airframe, rounds passing close | synthesised | CC0 |
 | caution_chime, warning_loop, hit_alarm | Cockpit caution and warning tones | synthesised | CC0 |
+| missile_warning, flare_pop | Missile launch warning tone, flare cartridge firing | synthesised (make_sounds.py missile_warning) | CC0 |
 | low_rotor_horn | Low rotor RPM horn, 0.5 s loop | synthesised (make_sounds.py low_rotor) | CC0 |
 | radio_* | Squad and crew radio calls | espeak-ng + radio filter | CC0 |
 | rotor_loop, turbine_loop, turbine_start, minigun_* (v2) | Remade by tools/audio/make_bh_sounds.py | synthesised | CC0 |

@@ -167,6 +167,20 @@ var fire_auto_first := false
 ## Chance one shot puts the fire out.
 var fire_bottle_success := 0.8
 
+# --- missile defence ---------------------------------------------------------------------------
+## Flares carried (thrown two at a time), whether a missile warner calls launches and lets AUTO
+## throw flares, and how hot it looks to a homing missile (1 = a plain turbine exhaust; exhaust
+## suppressors make it less). Game values per aircraft id: [flares, warner, heat].
+const COUNTERMEASURES := {
+	"uh60": [30, true, 0.7], "uh1b": [0, false, 1.0], "uh1y": [60, true, 0.8], "ch47": [60, true, 1.2],
+	"ah64": [60, true, 0.6], "ah1z": [60, true, 0.75], "mi8": [64, false, 1.0], "mi17": [64, false, 1.0],
+	"gazelle": [0, false, 0.9], "gazelle_dg": [0, false, 0.9], "mi35": [64, false, 0.9], "mi24a": [64, false, 0.9],
+	"ah6": [30, true, 0.8], "mh6": [30, true, 0.8], "mi2": [0, false, 1.0],
+}
+var flares := 30
+var missile_warner := true
+var ir_signature := 0.7
+
 # --- sound -----------------------------------------------------------------------------------
 var sounds := {
 	"rotor": "rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
@@ -213,6 +227,10 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._mh6()
 		"mi2":
 			d._mi2()
+	var cm: Array = COUNTERMEASURES.get(aircraft_id, [0, false, 1.0])
+	d.flares = cm[0]
+	d.missile_warner = cm[1]
+	d.ir_signature = cm[2]
 	return d
 
 

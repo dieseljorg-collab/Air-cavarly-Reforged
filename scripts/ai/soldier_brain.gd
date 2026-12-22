@@ -142,6 +142,11 @@ var heli_hunter := ""
 var perch := false
 ## The RPG gunner's loader (and the other way round): with him alive the launcher is reloaded faster.
 var buddy: SoldierBrain = null
+## A MANPADS gunner's missile type (Manpads.TYPES: "strela", "igla"), "" for everyone else.
+var manpads := ""
+## Where this soldier last aimed at an aircraft (world), INF = never: a mounted AA gun's barrels
+## follow it (VehicleView) while there is no ground target.
+var air_aim := Vector3.INF
 
 # dismounting: the path out of the helicopter, refreshed by the battlefield (world space)
 var exit_path: Array[Vector3] = []

@@ -71,6 +71,8 @@ static func _mat(key: String, col: Color) -> StandardMaterial3D:
 static func look_for(b: SoldierBrain) -> String:
 	if b.team == SoldierBrain.FRIENDLY:
 		return FRIENDLY_LOOKS.get(b.role, "F_Rifleman")
+	if b.manpads != "":
+		return "E_Rocket"
 	if ENEMY_ROLE_LOOKS.has(b.role):
 		return ENEMY_ROLE_LOOKS[b.role]
 	return ENEMY_LOOKS[b.id % ENEMY_LOOKS.size()]
@@ -135,7 +137,9 @@ func _attach_gun() -> void:
 		_weapons_checked = true
 		if ResourceLoader.exists(WEAPONS_PATH):
 			_weapons = load(WEAPONS_PATH)
-	if _weapons and _weapons.has_method("make"):
+	if brain.manpads != "":
+		_gun = _manpads_tube()
+	elif _weapons and _weapons.has_method("make"):
 		_gun = _weapons.call("make", brain.role, brain.team)
 	if _gun == null:
 		_gun = _placeholder_gun()
@@ -159,6 +163,44 @@ func _attach_gun() -> void:
 		_gun.add_child(_flash)
 	for g: GeometryInstance3D in _gun.find_children("*", "GeometryInstance3D", true, false):
 		g.visibility_range_end = minf(DRAW_RANGE, 300.0) if g != _flash else DRAW_RANGE
+
+
+## A MANPADS launcher on the shoulder: the long olive tube, the grip stock with the battery under
+## it and the sight frame on the side. One merged mesh, same convention as WeaponModels.
+func _manpads_tube() -> Node3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.04
+	tube.bottom_radius = 0.04
+	tube.height = 1.45
+	tube.radial_segments = 8
+	tube.rings = 1
+	st.append_from(tube, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.1, -0.25)))
+	var cap := CylinderMesh.new()
+	cap.top_radius = 0.06
+	cap.bottom_radius = 0.06
+	cap.height = 0.08
+	cap.radial_segments = 8
+	cap.rings = 1
+	st.append_from(cap, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.1, -0.95)))
+	st.append_from(cap, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.1, 0.45)))
+	for p in [[Vector3(0, -0.02, 0.0), Vector3(0.04, 0.16, 0.06)], [Vector3(0, -0.06, -0.12), Vector3(0.06, 0.08, 0.16)],
+			[Vector3(-0.07, 0.16, -0.2), Vector3(0.02, 0.08, 0.1)]]:
+		var bm := BoxMesh.new()
+		bm.size = p[1]
+		st.append_from(bm, 0, Transform3D(Basis.IDENTITY, p[0]))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _mat("manpads", Color(0.24, 0.27, 0.18))
+	var gun := Node3D.new()
+	gun.name = "Weapon_MANPADS"
+	gun.add_child(mi)
+	var muzzle := Marker3D.new()
+	muzzle.name = "Muzzle"
+	muzzle.position = Vector3(0, 0.1, -0.98)
+	gun.add_child(muzzle)
+	return gun
 
 
 ## A plain gun shape for when the weapon models are not in the project: one merged mesh.

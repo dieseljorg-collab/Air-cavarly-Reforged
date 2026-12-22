@@ -1,0 +1,198 @@
+class_name EnemyMissiles
+extends Node3D
+## Puts the MANPADS teams' missiles (Manpads) into the world: picks out the gunners, tells the
+## aircraft when one is fired at it (Helicopter.missile_launched), hands each aircraft's burning
+## flare salvos to the missiles, and when one bursts by its target applies the warhead through
+## the aircraft's hit zones (Helicopter.take_round with the "manpads" warhead).
+##
+## Draws each missile (a small body and its motor flame) and the white smoke trail it leaves.
+## Lives in world space (top_level). Owned by AirDefense; host only in co-op.
+
+const PUFF_EVERY := 0.04
+const PUFF_LIFE := 5.0
+const MAX_PUFFS := 400
+
+var battle: Battlefield
+var logic := Manpads.new()
+var launches := 0
+var hits := 0
+
+var _puffs: Array[Dictionary] = []     # {pos, age}
+var _puff_t := 0.0
+var _trail: MultiMeshInstance3D
+var _body_mesh: CapsuleMesh
+var _body_mat: StandardMaterial3D
+var _flame_mat: StandardMaterial3D
+
+
+func _ready() -> void:
+	top_level = true
+	_body_mesh = CapsuleMesh.new()
+	_body_mesh.radius = 0.05
+	_body_mesh.height = 1.4
+	_body_mesh.radial_segments = 6
+	_body_mesh.rings = 1
+	_body_mat = StandardMaterial3D.new()
+	_body_mat.albedo_color = Color(0.35, 0.37, 0.33)
+	_flame_mat = StandardMaterial3D.new()
+	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flame_mat.albedo_color = Color(1.0, 0.9, 0.6)
+	_flame_mat.emission_enabled = true
+	_flame_mat.emission = Color(1.0, 0.75, 0.4)
+	_flame_mat.emission_energy_multiplier = 10.0
+	# the trail is a chain of soft tubes from one smoke point to the next (puffs at missile speed
+	# would leave gaps between them)
+	var quad := CylinderMesh.new()
+	quad.top_radius = 0.5
+	quad.bottom_radius = 0.5
+	quad.height = 1.0
+	quad.radial_segments = 6
+	quad.rings = 1
+	quad.cap_top = false
+	quad.cap_bottom = false
+	var smoke := StandardMaterial3D.new()
+	smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke.vertex_color_use_as_albedo = true
+	smoke.albedo_color = Color(0.92, 0.92, 0.9)
+	quad.material = smoke
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = quad
+	mm.instance_count = MAX_PUFFS
+	mm.visible_instance_count = 0
+	_trail = MultiMeshInstance3D.new()
+	_trail.multimesh = mm
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_trail)
+
+
+## MANPADS gunners still holding a missile (AirDefense keeps them off the rifle list).
+func armed(b: SoldierBrain) -> bool:
+	return b.manpads != "" and logic.left(b) > 0
+
+
+func step(dt: float, aircraft: Array) -> void:
+	if battle == null:
+		return
+	var gunners := []
+	for s in battle.soldiers:
+		if s.manpads != "" and s.team == SoldierBrain.ENEMY:
+			gunners.append(s)
+	var states := []
+	var by_key := {}
+	for h: Helicopter in aircraft:
+		var key := h.get_instance_id()
+		var p := h.global_position
+		var height := p.y - CombatMath.ground_y(p.x, p.z)
+		var heat := (h.def.ir_signature if h.def else 1.0) * (1.0 if h.fm.engine_on else 0.3)
+		states.append({"key": key, "pos": p, "vel": h.fm.vel, "height": height, "heat": heat})
+		by_key[key] = {"pos": p, "vel": h.fm.vel, "flares": h.flares.active_salvos() if h.flares else [], "heli": h}
+	if not gunners.is_empty() and not states.is_empty():
+		var see := func(eye: Vector3, at: Vector3) -> bool: return CombatMath.has_los(eye, at, battle.obstacles)
+		for l: Dictionary in logic.update_gunners(dt, gunners, states, see):
+			launches += 1
+			var b: SoldierBrain = l["shooter"]
+			b.firing = true
+			battle.rocket.emit(l["from"], b.team)
+			if by_key.has(l["target"]):
+				var h: Helicopter = by_key[l["target"]]["heli"]
+				if h.remote:
+					# co-op: another player's aircraft; they get the call on their screen
+					battle.warn_aircraft(h, "MISSILE LAUNCH %s - BREAK!" % battle._compass((l["from"] as Vector3) - h.global_position))
+				else:
+					h.missile_launched(l["from"])
+	for k in by_key:
+		var h: Helicopter = by_key[k]["heli"]
+		h.incoming_missile_m = logic.incoming(k, h.global_position)
+		if h.flares:
+			h.flares.threat_m = h.incoming_missile_m
+	if logic.missiles.is_empty() and _puffs.is_empty():
+		return
+	var ground := func(p: Vector3) -> float: return CombatMath.ground_y(p.x, p.z)
+	for e: Dictionary in logic.update_missiles(dt, by_key, ground):
+		var at: Vector3 = e["pos"]
+		if e["type"] == "hit" and by_key.has(e["key"]):
+			var h: Helicopter = by_key[e["key"]]["heli"]
+			# the warhead goes off against the hot end of the airframe (engines and exhaust)
+			var hot := h.global_transform * (h.def.engine_sound_at if h.def else Vector3.ZERO)
+			var dir := (hot - at).normalized()
+			var r := h.take_round(at - dir * 2.0, dir, float(e["damage"]), 12.0, "manpads", 0.0)
+			if not r["hit"]:
+				dir = (h.aim_point() - at).normalized()
+				h.take_round(at - dir * 2.0, dir, float(e["damage"]), 12.0, "manpads", 0.0)
+			hits += 1
+		battle.blast.emit(at)
+		battle._spawn_blast(at, 0.6)
+	_draw(dt)
+
+
+func _draw(dt: float) -> void:
+	if not is_inside_tree():
+		return
+	# missiles: one body + flame each, made as they appear and freed when they end
+	var live := {}
+	for m: Dictionary in logic.missiles:
+		if not m.has("node"):
+			m["node"] = _make_missile()
+		var n: MeshInstance3D = m["node"]
+		var v: Vector3 = m["vel"]
+		if v.length() > 0.1:
+			var up := Vector3.UP if absf(v.normalized().y) < 0.99 else Vector3.RIGHT
+			n.global_transform = Transform3D(Basis.looking_at(v.normalized(), up) * Basis(Vector3.RIGHT, -PI * 0.5), m["pos"])
+		live[n] = true
+		if float(m["age"]) > 0.3:
+			_puff_t += dt
+	for n in get_children():
+		if n is MeshInstance3D and not live.has(n):
+			n.queue_free()
+	# smoke: a puff behind each missile every PUFF_EVERY, fading out over PUFF_LIFE
+	while _puff_t >= PUFF_EVERY:
+		_puff_t -= PUFF_EVERY
+		for m: Dictionary in logic.missiles:
+			if float(m["age"]) > 0.3 and _puffs.size() < MAX_PUFFS:
+				var from: Vector3 = m.get("last_puff", m["pos"])
+				_puffs.append({"pos": m["pos"], "from": from, "age": 0.0})
+				m["last_puff"] = m["pos"]
+	var i := 0
+	while i < _puffs.size():
+		_puffs[i]["age"] = float(_puffs[i]["age"]) + dt
+		if float(_puffs[i]["age"]) > PUFF_LIFE:
+			_puffs[i] = _puffs[_puffs.size() - 1]
+			_puffs.pop_back()
+			continue
+		i += 1
+	var mm := _trail.multimesh
+	mm.visible_instance_count = _puffs.size()
+	for k in _puffs.size():
+		var a := float(_puffs[k]["age"]) / PUFF_LIFE
+		var w := lerpf(1.2, 5.0, sqrt(a))
+		var p1: Vector3 = _puffs[k]["pos"]
+		var p0: Vector3 = _puffs[k]["from"]
+		var seg := p1 - p0
+		var len := maxf(seg.length(), 0.5)
+		var y := seg / len if seg.length() > 0.01 else Vector3.UP
+		var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
+		var z := x.cross(y)
+		mm.set_instance_transform(k, Transform3D(Basis(x * w, y * (len + w * 0.5), z * w), (p0 + p1) * 0.5))
+		mm.set_instance_color(k, Color(0.95, 0.95, 0.93, 0.9 * (1.0 - a)))
+
+
+func _make_missile() -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = _body_mesh
+	n.material_override = _body_mat
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var flame := MeshInstance3D.new()
+	var fm := SphereMesh.new()
+	fm.radius = 0.15
+	fm.height = 0.4
+	fm.radial_segments = 6
+	fm.rings = 3
+	fm.material = _flame_mat
+	flame.mesh = fm
+	flame.position = Vector3(0, -0.8, 0)
+	n.add_child(flame)
+	add_child(n)
+	return n

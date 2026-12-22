@@ -77,6 +77,9 @@ func setup(p_bf: Battlefield) -> void:
 		var armour: String = "" if st.get("no_armour", false) else st.get("armour", ARMOUR_AT.get(st.get("name", ""), ""))
 		if armour != "":
 			_spawn_armour(i, armour)
+		if bf.air_defence:
+			for k in int(st.get("zu23", 0)):
+				_spawn_zu23(i, k)
 	_refresh_near()
 
 
@@ -144,6 +147,42 @@ func _spawn_armour(index: int, kind: String) -> void:
 		b.enter_vehicle()
 		b.pos = v.seat_point(seat)
 	_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}
+
+
+## A ZU-23-2 dug in at site `index` (the `k`-th one there): out on the edge of the position where
+## it sees the sky, with a gunner and a loader of its own. It never drives off as a QRF.
+func _spawn_zu23(index: int, k: int) -> void:
+	var c: Vector3 = bf._site_pos[index]
+	var to_base := Vector3(-c.x, 0, -c.z).normalized()
+	var st: Dictionary = bf.sites[index - 1]
+	var r := 55.0 if st.get("kind", "") == "village" else 22.0
+	var a := atan2(to_base.z, to_base.x) + PI * 0.5 + k * 2.3
+	var at := c + Vector3(cos(a), 0, sin(a)) * r
+	at = CombatMath.push_out(at, bf.all_obstacles, 3.0)
+	at = CombatMath.push_out(at, bf.all_obstacles, 3.0)
+	at.y = bf.ground_y(at)
+	if bf._too_close_to_base(at):
+		return
+	var v := VehicleBrain.new(vehicles.size(), SoldierBrain.ENEMY, "zu23", at, atan2(-to_base.x, -to_base.z))
+	_add(v)
+	var site_name: String = bf._site_names[index] if index < bf._site_names.size() else "AA"
+	var roles := ["rifleman", "machine_gunner"]           # loader, gunner
+	for seat in roles.size():
+		var b := SoldierBrain.new(bf.soldiers.size(), SoldierBrain.ENEMY, at)
+		b.callsign = "%s ZU-23 %d" % [site_name, seat + 1]
+		b.set_role(roles[seat])
+		b.slot = 30 + k * 2 + seat
+		bf.group_of[b.id] = "enemy"
+		b.state = SoldierBrain.State.GUARD
+		b.guard_facing = v.heading
+		b.facing = v.heading
+		bf._site_of[b.id] = index
+		bf._add(b)
+		b.vehicle = v
+		b.vehicle_seat = seat
+		v.seats[seat] = b
+		b.enter_vehicle()
+		b.pos = v.seat_point(seat)
 
 
 # --- queries for the battlefield ---------------------------------------------------------
