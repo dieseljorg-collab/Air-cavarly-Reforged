@@ -1,10 +1,11 @@
 """UH-1Y v3: rescue hoist and fast-rope hooks. Exec'd into the build namespace after uh1y_fit.
 
-Rescue hoist (left side, where the person marked it): an internal hoist hung from the cabin roof at
-the top front corner of the left doorway. Its arm lies along the door top, pointing aft, when
-stowed and swings 90 deg out through the doorway; the hoist head on its end pays the cable out.
+Rescue hoist (left side, where the person marked it): mounted outside at the top front corner of
+the left doorway, on a bracket from the skin and a clamp on the upper door rail. Its arm lies along
+the rail, pointing aft, when stowed and swings 90 deg out; the hoist head on its end pays the
+cable out.
 
-  UH1Y_Hoist        fixed: roof plate, pivot post, bracing, control pendant
+  UH1Y_Hoist        fixed: skin doubler + bracket, rail clamp and strap, pivot post
   UH1Y_HoistBoom    the arm + hoist head; origin on the pivot, turns about the vertical
   UH1Y_HoistCable   child of the boom; 1 m long downward from the head's sheave, scaled in Z
   UH1Y_HoistHook    child of the boom; hook, swivel and weight, moves down with the cable end
@@ -16,8 +17,8 @@ Fast-rope hooks: a floor bar with two padeyes on each door sill, where the ropes
 import math
 from mathutils import Vector
 
-HOIST_PIVOT = (3.52, 2.14, -0.98)     # drawing (x, y, s): top front corner of the left doorway
-HOIST_ARM = 0.78                      # pivot to the hoist head's sheave
+HOIST_PIVOT = (3.55, 2.47, None)      # drawing (x, y): top front corner of the left doorway, outside on the door rail
+HOIST_ARM = 0.70                      # pivot to the hoist head's sheave
 HOIST_CABLE = 30.0                    # cable length paid out at the end of Hoist_Lower (m)
 HOIST_REST = 0.22                     # cable hanging below the sheave when reeled in
 ROPE_BAR = (3.62, 4.02)               # fast-rope floor bar, x from-to, on each sill
@@ -44,39 +45,41 @@ def build_hoist(m):
     m.setdefault("hook_orange", L.material("UH1Y_HookOrange", (0.85, 0.32, 0.05), 0.5))
     m.setdefault("cable", L.material("UH1Y_Cable", (0.55, 0.55, 0.56), 0.35, 0.8))
     L.clear(["UH1Y_Hoist", "UH1Y_RopeBar"])
-    x, y, s = HOIST_PIVOT
-    piv = D(x, y, s)
+    x, y, _ = HOIST_PIVOT
     up = Vector((0, 0, 1))
     aft = L.D_dir(1, 0).normalized()
+    # outside the skin, on the upper door rail: the pivot stands just outboard of the rail
+    rail_y = 2.36
+    skin_s = hull_loft.half_width(x, y)
+    rail_s = hull_loft.half_width(x, rail_y) + 0.02
+    piv = D(x, y, -(skin_s + 0.13))
+    skin = D(x, y, -(skin_s - 0.005))
+    rail = D(x, rail_y, -rail_s)
     out_dir = Vector((-1, 0, 0))                   # left side: outboard is -X
-    roof = D(x, hull_loft.sec(x)[2] - 0.04, s)     # inside of the roof skin above the pivot
-    roof_z = roof.z
-    # --- fixed part: roof doubler plate, pivot post with its bearing housings, diagonal brace -----
     fixed = []
-    plate_c = Vector((piv.x, piv.y, roof_z - 0.012))
-    fixed.append(box("UH1Y_HoistPlate", plate_c, (0.26, 0.34, 0.024), m["frame"]))
-    for dx, dy in ((-0.1, -0.13), (0.1, -0.13), (-0.1, 0.13), (0.1, 0.13)):
-        b = plate_c + Vector((dx, dy, -0.012))
-        fixed.append(cyl("UH1Y_HoistPlateBolt", b, b - up * 0.012, 0.012, segs=6, mat=m["steel"]))
-    post_top = Vector((piv.x, piv.y, roof_z - 0.024))
-    post_bot = piv - up * 0.10
-    fixed.append(cyl("UH1Y_HoistPost", post_top, post_bot, 0.035, segs=16, mat=m["steel"]))
-    fixed.append(cyl("UH1Y_HoistBearingTop", piv + up * 0.09, piv + up * 0.03, 0.055, segs=20, mat=m["frame"]))
-    fixed.append(cyl("UH1Y_HoistBearingBot", piv - up * 0.03, piv - up * 0.09, 0.055, segs=20, mat=m["frame"]))
-    # brace from the lower bearing forward-up to the roof (takes the arm's moment)
-    fixed.append(tube("UH1Y_HoistBrace", [piv - up * 0.06 - aft * 0.04, Vector(((piv - aft * 0.30).x, (piv - aft * 0.30).y, roof_z - 0.024))], 0.018, 8, m["steel"]))
-    # control pendant on its coiled cord, hung from the plate
-    fixed.append(tube("UH1Y_HoistCord", [plate_c + Vector((0.08, 0.10, -0.01)), plate_c + Vector((0.10, 0.14, -0.35))], 0.007, 5, m["dark"]))
-    fixed.append(box("UH1Y_HoistPendant", plate_c + Vector((0.10, 0.14, -0.41)), (0.05, 0.04, 0.12), m["dark"]))
+    # doubler plate on the skin above the rail, bolted, and the arm from it to the pivot housing
+    fixed.append(obox("UH1Y_HoistPlate", skin + up * 0.02, aft, up, (0.30, 0.20, 0.02), m["frame"]))
+    for dx, dz in ((-0.11, -0.06), (0.11, -0.06), (-0.11, 0.09), (0.11, 0.09)):
+        bp = skin + aft * dx + up * (0.02 + dz) + out_dir * 0.012
+        fixed.append(cyl("UH1Y_HoistPlateBolt", bp, bp + out_dir * 0.01, 0.011, segs=6, mat=m["steel"]))
+    fixed.append(obox("UH1Y_HoistBracket", (skin + piv) / 2 + up * 0.02, out_dir, up, ((piv - skin).length, 0.08, 0.10), m["frame"]))
+    # saddle clamp round the door rail, strapped up to the pivot housing
+    fixed.append(cyl("UH1Y_HoistRailClamp", rail - aft * 0.07, rail + aft * 0.07, 0.03, segs=14, mat=m["frame"]))
+    fixed.append(tube("UH1Y_HoistRailStrap", [rail + out_dir * 0.025, piv - up * 0.09 + out_dir * 0.0], 0.016, 8, m["frame"]))
+    # pivot post with its upper and lower bearing housings
+    fixed.append(cyl("UH1Y_HoistPost", piv + up * 0.12, piv - up * 0.11, 0.032, segs=16, mat=m["steel"]))
+    fixed.append(cyl("UH1Y_HoistBearingTop", piv + up * 0.10, piv + up * 0.03, 0.05, segs=20, mat=m["frame"]))
+    fixed.append(cyl("UH1Y_HoistBearingBot", piv - up * 0.03, piv - up * 0.10, 0.05, segs=20, mat=m["frame"]))
+    fixed.append(cyl("UH1Y_HoistPostCap", piv + up * 0.12, piv + up * 0.135, 0.036, segs=16, mat=m["dark"]))
     hoist = L.join("UH1Y_Hoist", fixed)
     # --- the arm, built stowed (pointing aft); origin on the pivot ------------------------------------
     arm = []
-    head = piv + aft * HOIST_ARM
+    head = piv + aft * (HOIST_ARM - 0.12)
     arm.append(cyl("UH1Y_HoistCollar", piv + up * 0.028, piv - up * 0.028, 0.05, segs=20, mat=m["steel"]))
-    arm.append(obox("UH1Y_HoistArm", (piv + head) / 2 + up * 0.0, aft, up, (0.07, HOIST_ARM, 0.06), m["frame"]))
-    arm.append(obox("UH1Y_HoistArmWeb", (piv + head) / 2 - up * 0.045, aft, up, (0.03, HOIST_ARM * 0.8, 0.03), m["frame"]))
+    arm.append(obox("UH1Y_HoistArm", (piv + head) / 2 + up * 0.0, aft, up, ((head - piv).length, 0.06, 0.07), m["frame"]))
+    arm.append(obox("UH1Y_HoistArmWeb", (piv + head) / 2 - up * 0.045, aft, up, ((head - piv).length * 0.8, 0.03, 0.03), m["frame"]))
     # hoist head: motor + drum housing across the arm end, sheave guard and cable guide below it
-    side_v = up.cross(aft).normalized()
+    side_v = aft        # motor + drum lie along the arm, so stowed it clears the skin
     arm.append(cyl("UH1Y_HoistMotor", head + side_v * 0.16, head - side_v * 0.16, 0.085, segs=24, mat=m["frame"]))
     for k in (1, -1):
         arm.append(cyl("UH1Y_HoistEndCap%d" % k, head + side_v * k * 0.16, head + side_v * k * 0.18, 0.07, segs=20, mat=m["dark"]))

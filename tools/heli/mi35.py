@@ -180,7 +180,7 @@ def build_cockpits(ins, m, root, info):
         w = [v for v in w if v is not None]
         return min(min(w) if w else cap, cap) - 0.02
 
-    for y0, y1, fl, nm, top in ((AFT_Y, MID_Y, PIL_FLOOR, "R", PIL_SEAT.z + 0.55), (MID_Y, FWD_Y, GUN_FLOOR, "F", GUN_SEAT.z + 0.50)):
+    for y0, y1, fl, nm, top in ((AFT_Y, MID_Y - 0.15, PIL_FLOOR, "R", PIL_SEAT.z + 0.55), (MID_Y + 0.05, FWD_Y, GUN_FLOOR, "F", GUN_SEAT.z + 0.50)):
         ys = [y0 + (y1 - y0) * i / 8 for i in range(9)]
         verts, faces = [], []
         for i, y in enumerate(ys):
@@ -192,22 +192,32 @@ def build_cockpits(ins, m, root, info):
         # liners, floor to sill each side
         for side in (1, -1):
             parts.append(P.liner("Mi35_Pit_Liner%s%d" % (nm, side), ins, ys, side, lambda y, fl=fl: fl,
-                                 lambda y, fl=fl, side=side, top=top: ins.sill(y, side, fl + 0.1, top), m["interior"], cap=0.75, smooth=True))
+                                 lambda y, fl=fl, side=side, top=top: ins.sill(y, side, fl + 0.1, top), m["interior"], cap=0.75, smooth=True, flat_sill=True))
     for y, z0, z1, nm, mat in ((AFT_Y, PIL_FLOOR - 0.02, 2.62, "Aft", "armour"), (MID_Y, GUN_FLOOR - 0.02, PIL_FLOOR + 0.02, "Step", "interior"),
                                (FWD_Y, GUN_FLOOR - 0.02, 1.55, "Fwd", "interior")):
         pts = ins.section(y, z0, z1, 0.015, 0.03, 0.75)
         if len(pts) > 2:
-            parts.append(P.mesh("Mi35_Pit_Wall" + nm, [(x, y, z) for x, z in pts], [tuple(range(len(pts)))], m[mat]))
+            parts.append(_fan("Mi35_Pit_Wall" + nm, pts, y, m[mat]))
     # the armoured glass/steel screen between the cockpits up to the gunner's canopy roof
     pts = ins.section(MID_Y + 0.02, PIL_FLOOR, 2.05, 0.02, 0.03, 0.75)
     if len(pts) > 2:
-        parts.append(P.mesh("Mi35_Pit_Mid", [(x, MID_Y + 0.02, z) for x, z in pts], [tuple(range(len(pts)))], m["armour"]))
+        parts.append(_fan("Mi35_Pit_Mid", pts, MID_Y + 0.02, m["armour"]))
 
     # --- pilot (rear): main panel of round gauges, glareshield, ASP-17V gunsight reflector
     pf = P.Face((0.0, MID_Y - 0.05, PIL_SEAT.z + 0.43), math.radians(12))
-    p, d = P.gauge_panel("Mi35_Panel_R", pf, 0.78, 0.36, [[1, 1.3, 1, 1.3, 1], [1, 1, 1.25, 1, 1], [1, 1, 1, 1]], m, r=0.036)
-    parts += p
-    dials += d
+    # Mi-35M: two MFI displays either side, the standby round instruments down the middle and a
+    # row of small engine gauges under them
+    parts.append(pf.box("Mi35_Panel_R", 0.0, 0.0, 0.0, (0.78, 0.36, 0.08), m["panel"], bevel=0.01))
+    for k in (-1, 1):
+        parts += P.mfd("Mi35_MFD_R%d" % k, pf, k * 0.235, 0.035, 0.24, 0.21, m)
+    for j, (u, v, r) in enumerate(((0.0, 0.115, 0.034), (0.0, 0.035, 0.030), (0.0, -0.045, 0.030))):
+        p, dl = P.gauge("Mi35_Panel_R_C%d" % j, pf, u, v, r, m)
+        parts += p
+        dials.append(dl)
+    for j in range(7):
+        p, dl = P.gauge("Mi35_Panel_R_E%d" % j, pf, -0.30 + j * 0.10, -0.135, 0.022, m)
+        parts += p
+        dials.append(dl)
     parts.append(pf.box("Mi35_Panel_R_Glare", 0.0, 0.20, 0.10, (0.80, 0.03, 0.20), m["dark"], bevel=0.008))
     parts.append(P.box("Mi35_Panel_R_Ped", (0.0, MID_Y - 0.12, (PIL_FLOOR + PIL_SEAT.z + 0.25) / 2), (0.24, 0.14, PIL_SEAT.z + 0.25 - PIL_FLOOR), m["panel"], bevel=0.01))
     # (no ASP reflector sight on the glareshield: it read as a box poking up in the pilot's view)
@@ -256,6 +266,17 @@ def build_cockpits(ins, m, root, info):
     info["sight_eye"] = tuple(round(x, 3) for x in sight + Vector((0, 0.25, 0.02)))
     build_cockpits.controls = (cyc, col)
     return pit
+
+
+def _fan(name, pts, y, mat):
+    """A cross-section outline [(x, z)] filled as a fan from its centre: as one n-gon the concave
+    outline triangulated into spikes reaching across the cockpit."""
+    cx = sum(p[0] for p in pts) / len(pts)
+    cz = sum(p[1] for p in pts) / len(pts)
+    verts = [(cx, y, cz)] + [(x, y, z) for x, z in pts]
+    n = len(pts)
+    faces = [(0, 1 + k, 1 + (k + 1) % n) for k in range(n)]
+    return P.mesh(name, verts, faces, mat)
 
 
 def build_clips(doors):

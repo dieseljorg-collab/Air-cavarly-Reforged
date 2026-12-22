@@ -66,7 +66,7 @@ func _run() -> void:
 		h.anim.set_value("Hoist_Deploy", 1.0)
 		h.anim.apply()
 		var k1 := inv * hook.global_position
-		_check("hoist arm swings out of the left door (x %.2f -> %.2f)" % [k0.x, k1.x], k0.x > -1.2 and k1.x < -1.6)
+		_check("hoist arm swings out of the left door (x %.2f -> %.2f)" % [k0.x, k1.x], k0.x > -1.3 and k1.x < -1.45)
 		h.anim.set_value("Hoist_Lower", 1.0)
 		h.anim.apply()
 		var k2 := inv * hook.global_position

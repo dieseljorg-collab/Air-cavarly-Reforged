@@ -15,6 +15,7 @@ import bpy
 from mathutils import Vector
 
 import heli_lib as S
+import heli_mech as M
 import heli_pit as P
 
 ID = "uh60"
@@ -35,6 +36,10 @@ CABIN_DOOR_Y = (-0.62, 1.18)            # sliding cabin doors (the two big windo
 CABIN_DOOR_Z = (0.60, 2.50)
 PIT_DOOR_Y = (2.42, 3.50)               # cockpit doors, hinged at the front
 PIT_DOOR_Z = (0.95, 2.40)
+SWASH_Z = 3.075                         # rotating ring just under the pitch links' lower ends
+LINK_R = 0.45                           # pitch links' radius from the mast
+FRIES_Y = 0.30                          # fast-rope bars: over the middle of the cabin doors
+FRIES_Z = 2.62
 
 
 def G(p):
@@ -123,6 +128,18 @@ def build(src_path, old_glb=None):
         S.mesh_from_parts(o2, lambda p, side=side: side * p.mn[0] > 0.25 and p.mn[1] > 2.40 and p.mx[1] < 3.70 and p.mn[2] > 1.05,
                           "UH60_Pilot_" + nm)
     info["pilot_eye"] = PILOT_EYE
+    # --- rotor head machinery: the import's hub, mast and pitch links sat in this static mesh
+    # (the hub stood still while the blades turned); move them onto the spin node, and put a
+    # swashplate under the links (they ended in the open hole in the deck) ----------------------
+    M.spin_head(o2, S.obj("UH60_Rotor_Spin"), (0.0, 0.0), 3.0, 0.75, "UH60_RotorHead")
+    M.swashplate("UH60", (0.0, 0.0), SWASH_Z, LINK_R, S.obj("UH60_Rotor_Spin"), root, deck_z=3.0)
+    # --- fast-rope (FRIES) bars over both cabin doors ------------------------------------------------
+    info["rope_anchors"] = []
+    for sg, nm in ((-1, "L"), (1, "R")):
+        x_skin = _skin_x(body, sg, FRIES_Y, FRIES_Z)
+        bar, anchor = M.fries_bar("UH60_Fries_" + nm, x_skin, FRIES_Y - 0.28, FRIES_Y + 0.28, FRIES_Z, 0.42)
+        S.parent_keep(bar, root)
+        info["rope_anchors"].append(tuple(round(x, 2) for x in (anchor.x, anchor.z, -anchor.y)))
 
     # --- doors cut out of the skin ----------------------------------------------------------------
     doors = {}
@@ -193,6 +210,18 @@ def build(src_path, old_glb=None):
     info["main_wheel_R"] = tuple(round(x, 2) for x in (sum((v for v in mw), Vector()) / max(1, len(mw))))
     build_clips(doors)
     return root, info
+
+
+def _skin_x(body, sg, y, z):
+    """Outside of the skin at (y, z) on side sg: ray in from outboard."""
+    from mathutils.bvhtree import BVHTree
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.transform(body.matrix_world)
+    bvh = BVHTree.FromBMesh(bm)
+    hit = bvh.ray_cast(Vector((sg * 3.0, y, z)), Vector((-sg, 0, 0)))
+    return hit[0].x if hit[0] is not None else sg * 1.0
 
 
 def _load_old(path):

@@ -11,6 +11,7 @@ import bpy
 from mathutils import Vector
 
 import heli_lib as S
+import heli_mech as M
 import heli_pit as P
 
 ID = "ch47"
@@ -130,6 +131,18 @@ def _doors(root, glass, info):
     sc.frame_set(1)
 
 
+def _pylon_top(hub):
+    """Height of the pylon fairing's top 0.4 m out from the mast."""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    b = S.obj("CH47_Object_3")
+    bm = bmesh.new()
+    bm.from_mesh(b.data)
+    bm.transform(b.matrix_world)
+    hit = BVHTree.FromBMesh(bm).ray_cast(Vector((hub.x + 0.4, hub.y, hub.z - 0.05)), Vector((0, 0, -1)))
+    return hit[0].z
+
+
 def _rotors(root, info):
     """Front rotor (Objects 6 + 9, lower) turns counter-clockwise seen from above, the aft one
     (7 + 8, on the pylon) clockwise. Each gets a hub empty tilted to its blade plane."""
@@ -167,6 +180,9 @@ def _rotors(root, info):
         S.parent_keep(blades, spin)
         # 225 rpm: the clip is one turn (rotor_cycles_per_second)
         a0 = 0.0 if tag == "F" else math.pi / 3
+        # swashplate on top of the pylon: the import's pitch links ran straight into the fairing
+        top = _pylon_top(hub)
+        M.swashplate("CH47" + tag, (hub.x, hub.y), top + 0.09, 0.375, spin, base, deck_z=top, servo_len=0.06)
         S.clip(spin, "Rotor_Spin", [(1, a0), (61, a0 + sense * 2 * math.pi)], index=2)
 
 

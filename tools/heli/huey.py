@@ -27,6 +27,8 @@ SRC_ORIGIN = (0.0, 0.0, -21.5)
 OLD_GLB = "/home/user/air-cavarly-reforged/models/uh1b.glb"   # the previous UH-1B: M60 stations, gunners, XM-3 pods
 
 
+SNAP_OBJECTS = ("HUEY_main",)        # build.py fit pass: the hull mesh
+
 def G(p):
     return Vector((-(p[0] - SRC_ORIGIN[0]) * K, -(p[1] - SRC_ORIGIN[1]) * K, (p[2] - SRC_ORIGIN[2]) * K))
 
@@ -47,6 +49,73 @@ def _load(path):
         ob.matrix_world = Matrix.Identity(4)
         out[name] = ob
     return out
+
+
+def _gauges(main, root, m, info):
+    """The import's instruments are plain white squares: put a real dial (bezel + gauge face) on
+    each one and paint the square black behind it."""
+    import bmesh
+    me = main.data
+    names = [mt.name if mt else "" for mt in me.materials]
+    if "white" not in names:
+        return
+    wi = names.index("white")
+    black = S.material("HUEY_GaugeBack", (0.02, 0.02, 0.02), 0.6)
+    me.materials.append(black)
+    bi = len(me.materials) - 1
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    mw = main.matrix_world
+    rot = mw.to_3x3()
+    seen, groups = set(), []
+    for f in bm.faces:
+        if f.index in seen or f.material_index != wi:
+            continue
+        c = mw @ f.calc_center_median()
+        n = (rot @ f.normal).normalized()
+        if not (abs(c.x) < 0.9 and 3.2 < c.y < 4.2 and 1.3 < c.z < 2.2 and n.y < -0.3):
+            continue
+        grp, st = [f], [f]
+        seen.add(f.index)
+        while st:
+            a = st.pop()
+            for e in a.edges:
+                for g in e.link_faces:
+                    if g.index not in seen and g.material_index == wi:
+                        seen.add(g.index)
+                        grp.append(g)
+                        st.append(g)
+        groups.append(grp)
+    parts, dials = [], []
+    for k, grp in enumerate(groups):
+        area = sum(f.calc_area() for f in grp)
+        if area < 0.0008:
+            continue
+        c = sum((mw @ f.calc_center_median() for f in grp), Vector()) / len(grp)
+        n = sum((rot @ f.normal for f in grp), Vector()).normalized()
+        tilt = math.asin(max(-1.0, min(1.0, n.z)))
+        fwd = Vector((-n.x, -n.y, 0.0)).normalized()
+        face = P.Face(c, tilt, math.atan2(fwd.x, fwd.y))
+        r = 0.46 * math.sqrt(area)
+        p, d = P.gauge("HUEY_Gauge%d" % k, face, 0.0, 0.0, r, m, 0.001)
+        parts += p
+        dials.append(d)
+        for f in grp:
+            f.material_index = bi
+    # the instrument cases (grey blocks round the squares) black too, like the real panel
+    gi = names.index("gray") if "gray" in names else -1
+    for f in bm.faces:
+        if f.material_index in (wi, gi):
+            c = mw @ f.calc_center_median()
+            if abs(c.x) < 0.95 and 3.0 < c.y < 4.4 and 1.2 < c.z < 2.3:
+                f.material_index = bi
+    bm.to_mesh(me)
+    bm.free()
+    info["gauges"] = len(dials)
+    if parts:
+        S.parent_keep(S.join("HUEY_GaugeBezels", parts), root)
+        S.parent_keep(S.join("HUEY_GaugeDials", dials), root)
 
 
 def build(src_path, old_glb=None):
@@ -100,6 +169,7 @@ def build(src_path, old_glb=None):
     info["main_bbox"] = [tuple(round(x, 2) for x in v) for v in S.bbox(src["main"])]
     _fit_old(root, old, info)
     m = P.mats(soviet=False)
+    _gauges(src["main"], root, m, info)
     for nm, s_ in zip(("HUEY_Pilot_R", "HUEY_Pilot_L"), PILOT_SEATS):
         S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.40, 0.18, 0.0), (0.22, 0.12, -0.28)), legs=0.70), root)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PILOT_SEATS[0]))

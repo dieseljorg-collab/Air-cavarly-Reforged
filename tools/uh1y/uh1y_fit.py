@@ -171,6 +171,41 @@ def _elevator_tips():
     bpy.context.view_layer.update()
 
 
+# skin joints round the fuselage (drawing x): nose cone, aft cabin bulkhead, transition, boom splice
+PANEL_LINES = (0.78, 5.52, 6.72, 7.62)
+
+
+def _panel_lines(m):
+    """Skin joints: thin dark beads laid round the fuselage section at the frame stations, sunk
+    into the skin so only a hairline shows."""
+    m.setdefault("panel_line", L.material("UH1Y_PanelLine", (0.16, 0.17, 0.18), 0.7))
+    parts = []
+    for k, x in enumerate(PANEL_LINES):
+        if not (hull_loft.x0 < x < hull_loft.x1):
+            continue
+        yb, yc, yt, W, nt, nb = hull_loft.sec(x)
+        ring = hull_loft.ring(x, 24)
+        pts = []
+        for (y, sv) in ring + ring[:1]:
+            # push 2 mm out along the section's own radius so the bead half shows
+            dy, ds = y - yc, sv
+            ln = max((dy * dy + ds * ds) ** 0.5, 1e-6)
+            pts.append(D(x, y + 0.002 * dy / ln, sv + 0.002 * ds / ln))
+        parts.append(tube("UH1Y_PanelLine%d" % k, pts, 0.004, 5, m["panel_line"], cap=False))
+    return L.join("UH1Y_PanelLines", parts) if parts else None
+
+
+def _skid_shoes(m):
+    """Wear shoes under each skid tube where it touches the ground."""
+    parts = []
+    for side in (1, -1):
+        s = side * L.SKID_TRACK
+        for x0 in (SKID_X[0] + 0.35, (SKID_X[0] + SKID_X[1]) / 2 - 0.30, SKID_X[1] - 0.95):
+            x1 = x0 + 0.60
+            parts.append(tube("UH1Y_SkidShoe", [D(x, L.ground_y(x) + 0.004, s) for x in (x0, (x0 + x1) / 2, x1)], 0.03, 8, m["steel"], radii=[0.026, 0.03, 0.026]))
+    return L.join("UH1Y_SkidShoes", parts)
+
+
 _build_details_v2 = build_details
 
 
@@ -179,5 +214,9 @@ def build_details(m):
     _skid_steps(m)
     _elevator_tips()
     out += _wipers(m)
+    pl = _panel_lines(m)
+    if pl:
+        out.append(pl)
+    out.append(_skid_shoes(m))
     snap_floating()
     return out
