@@ -47,10 +47,34 @@ func _run() -> void:
 		h.anim.set_value("CabinDoor_%s_Open" % s, 0.0)      # it starts open (doors_open_at_start)
 		h.anim.apply()
 		var p0 := inv * door.global_position
+		var hp := h.model.find_child("UH1Y_HingedPanel_" + s, true, false) as Node3D
+		var hz0 := (inv * hp.global_position).z if hp else 0.0
 		h.anim.set_value("CabinDoor_%s_Open" % s, 1.0)
 		h.anim.apply()
 		var p1 := inv * door.global_position
 		_check("%s door slides aft (%.2f m)" % [s, p1.z - p0.z], p1.z - p0.z > 1.0)
+		# the gunner's window panel rides back with it, out of the gun's way
+		_check("%s gunner's window panel rides back with the door" % s, hp != null and (inv * hp.global_position).z - hz0 > 1.5)
+	# rescue hoist on the left door: arm swings out, cable pays out ~30 m
+	var hook := h.model.find_child("UH1Y_HoistHook", true, false) as Node3D
+	_check("rescue hoist hook in the model", hook != null)
+	if hook:
+		h.anim.set_value("Hoist_Deploy", 0.0)
+		h.anim.set_value("Hoist_Lower", 0.0)
+		h.anim.apply()
+		var k0 := inv * hook.global_position
+		h.anim.set_value("Hoist_Deploy", 1.0)
+		h.anim.apply()
+		var k1 := inv * hook.global_position
+		_check("hoist arm swings out of the left door (x %.2f -> %.2f)" % [k0.x, k1.x], k0.x > -1.2 and k1.x < -1.6)
+		h.anim.set_value("Hoist_Lower", 1.0)
+		h.anim.apply()
+		var k2 := inv * hook.global_position
+		_check("hoist cable pays out (%.1f m)" % (k1.y - k2.y), k1.y - k2.y > 25.0)
+		h.anim.set_value("Hoist_Lower", 0.0)
+		h.anim.set_value("Hoist_Deploy", 0.0)
+		h.anim.apply()
+	_check("fast-rope anchors on the door sills", d.rope_anchors[0].y < d.cabin_floor + 0.2)
 	_check("two door gun stations", h.guns != null and h.guns.guns.size() == 2)
 	_check("rocket pods in the model", h.model.find_child("UH1Y_Pod_L", true, false) != null)
 	var e := d.cockpit_eye

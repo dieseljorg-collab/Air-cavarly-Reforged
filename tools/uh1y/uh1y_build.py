@@ -532,8 +532,6 @@ def build_glazing_and_doors(m):
     bpy.data.objects.remove(cut, do_unlink=True)
     post = [D(x, y, 0) for (x, y) in ((0.90, 1.79), (1.19, 2.20), (1.47, 2.61))]
     frames.append(tube("UH1Y_Frame_WindPost", post, 0.025, 8, m["frame"]))
-    frames.append(tube("UH1Y_Frame_Wiper", [D(1.0, 1.93, 0.45), D(1.25, 2.30, 0.40)], 0.01, 6, m["dark"]))
-    frames.append(tube("UH1Y_Frame_WiperL", [D(1.0, 1.93, -0.45), D(1.25, 2.30, -0.50)], 0.01, 6, m["dark"]))
 
     for key, poly in roof_windows().items():
         pts = [D(x, 2.0, s) for (x, s) in poly]
