@@ -198,6 +198,7 @@ func _ready() -> void:
 		if heli.sight:
 			heli.sight.ground_height = ground_height
 			heli.sight.ray = battle.sight_ray
+		heli.set_contact_source(battle.radar_contacts)
 	wire_sight.call()
 	if heli.rockets:
 		heli.rockets.ground_height = ground_height

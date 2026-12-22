@@ -143,6 +143,9 @@ var on_foot := false
 var gunner_mode := false
 ## True while looking through the gunner sight camera (also sets gunner_mode: the AI pilot flies).
 var sight_mode := false
+## In the sight: darken everything outside a round view (full-screen sight). Off where the
+## picture is on the gunner's screen in the cockpit (SightControls sets it).
+var sight_mask := true
 var aim_stick := Vector2.ZERO     # x right, y up, -1..1
 
 ## Rocket fire button (set by the helicopter): shown when the aircraft has pods.
@@ -800,7 +803,8 @@ func _draw() -> void:
 	var fill := Color(0, 0, 0, 0.25)
 	var knob := Color(1, 1, 1, 0.7)
 	if sight_mode:
-		_draw_sight_mask()
+		if sight_mask:
+			_draw_sight_mask()
 	else:
 		_draw_flight_levers(ring, fill, knob)
 	_draw_stick_and_weapons(r, ring, fill, knob)

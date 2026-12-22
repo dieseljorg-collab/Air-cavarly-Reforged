@@ -146,6 +146,16 @@ var mesh_trim := {}
 var sight_eye := Vector3.INF
 ## The gun station the sight lays and fires (GUN button in the sight), "" = none.
 var sight_gun := ""
+## The gunner's cockpit display that shows the sight camera (SightDisplay), model frame:
+## {"center", "normal" (out of the screen), "up", "size" (Vector2, metres), "eye" (the gunner's
+## eye in his seat)}. Empty = no display: the sight fills the whole screen (the Gazelle's
+## periscope, an eyepiece in the real one).
+var sight_display := {}
+## The gunner's screen shows radar targets (the Apache's fire control radar).
+var sight_radar := false
+## The sight's fields of view (degrees, widest first) and their names; empty = 1x / 3x / 8x.
+var sight_fovs: Array = []
+var sight_fov_names: Array = []
 
 # --- engine fire protection --------------------------------------------------------------------
 ## Fire bottles, one name per shot, used in order. The UH-60 has two (MAIN and RESERVE), either
@@ -924,6 +934,13 @@ func _ah64() -> void:
 	# the CPG's TADS: the view from the turret on the nose
 	sight_eye = Vector3(0.0, 1.38, -4.95)
 	sight_gun = "L"
+	# the TEDAC: the CPG's sight display under its hood (tools/ah64/ah64_cockpit.py)
+	sight_display = {"center": Vector3(0.0, 1.812, -2.877), "normal": Vector3(0.0, 0.242, 0.970),
+		"up": Vector3(0.0, 0.970, -0.242), "size": Vector2(0.20, 0.17), "eye": Vector3(0.0, 2.24, -2.42), "sensor": "TADS"}
+	sight_radar = true
+	# TADS FLIR: Wide, Medium, Narrow, Zoom
+	sight_fovs = [50.0, 10.1, 3.1, 1.6]
+	sight_fov_names = ["W", "M", "N", "Z"]
 	chase_distance = 18.0
 	chase_height = 5.5
 	chase_focus = 2.2
@@ -1018,6 +1035,9 @@ func _ah1z() -> void:
 	# the gunner's TSS: the view from the sensor ball on the nose
 	sight_eye = Vector3(0.0, 1.5, -5.55)
 	sight_gun = "L"
+	# the gunner's left MFD (tools/ah1z/ah1z_build.py, AH1Z_Panel_F_MFD0)
+	sight_display = {"center": Vector3(-0.1175, 1.82, -4.0995), "normal": Vector3(0, 0, 1),
+		"up": Vector3(0, 1, 0), "size": Vector2(0.19, 0.156), "eye": Vector3(0.0, 2.31, -3.50), "sensor": "TSS"}
 	chase_distance = 18.0
 	chase_height = 5.5
 	chase_focus = 2.2
@@ -1114,6 +1134,9 @@ func _mi35() -> void:
 	cockpit_eye = Vector3(0.0, 2.40, -3.24)
 	# the Raduga-Sh guidance sight: the ball under the nose, port side
 	sight_eye = Vector3(-0.51, 0.40, -5.15)
+	# the Mi-35M gunner's sight monitor on top of his sight column (tools/heli/mi35.py)
+	sight_display = {"center": Vector3(0.0, 1.6545, -4.755), "normal": Vector3(0.0, 0.5, 0.866),
+		"up": Vector3(0.0, 0.866, -0.5), "size": Vector2(0.18, 0.165), "eye": Vector3(0.0, 1.90, -4.32), "sensor": "OPS-24"}
 	# the sight also lays the nose gun on the target point (GUN button in the sight)
 	sight_gun = "L"
 	chase_distance = 21.0
