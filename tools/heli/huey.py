@@ -94,13 +94,14 @@ def build(src_path, old_glb=None):
         b = S.bbox(d)
         side = "L" if (b[0].x + b[1].x) < 0 else "R"
         d.name = "HUEY_%s_%s" % (nm, side)
+        _door_paint(d, glass, src["main"])
         doors[(nm, side)] = d
         info[d.name] = [tuple(round(x, 2) for x in v) for v in b]
     info["main_bbox"] = [tuple(round(x, 2) for x in v) for v in S.bbox(src["main"])]
     _fit_old(root, old, info)
     m = P.mats(soviet=False)
     for nm, s_ in zip(("HUEY_Pilot_R", "HUEY_Pilot_L"), PILOT_SEATS):
-        S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.40, 0.18, 0.0), (0.22, 0.12, -0.28))), root)
+        S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.40, 0.18, 0.0), (0.22, 0.12, -0.28)), legs=1.0), root)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PILOT_SEATS[0]))
     for k in ("L", "R"):
         o = bpy.data.objects.get("DoorGun_Mount_" + k)
@@ -108,6 +109,21 @@ def build(src_path, old_glb=None):
             info["mount_" + k] = tuple(round(x, 3) for x in o.matrix_world.translation)
     _clips(doors, spin, tspin)
     return root, info
+
+
+def _door_paint(d, glass, main):
+    """The door OBJs carry their window panes as an opaque grey (mat1) and their inner skin as
+    near-black (mat15). Panes get the canopy glass, the inner skin the cabin's own interior
+    paint, so the doors read right from the cockpit."""
+    inside = next((m for m in main.data.materials if m and m.name.split(".")[0] == "inside"), None)
+    for i, m in enumerate(d.data.materials):
+        if m is None:
+            continue
+        base = m.name.split(".")[0]
+        if base == "mat1":
+            d.data.materials[i] = glass.data.materials[0]
+        elif base == "mat15" and inside is not None:
+            d.data.materials[i] = inside
 
 
 def _load_old(path):
@@ -138,8 +154,8 @@ def _load_old(path):
 GUN_SHIFT = Vector((0.0, -1.6, 0.12))    # M60 stations: back to the gunners' wells by the transmission
 POD_SHIFT = Vector((0.0, 0.0, 0.12))
 WIDEN = {"gun": 0.25, "pod": 0.15}        # the D's cabin is wider than the old B's
-PILOT_SEATS = ((0.58, 2.05, 1.11), (-0.58, 2.05, 1.11))   # pilot right, copilot left
-PIT_FLOOR = 0.87
+PILOT_SEATS = ((0.72, 1.78, 1.11), (-0.72, 1.78, 1.11))   # import's seat pans (x 0.55..0.97, back at y 1.53)   # pilot right, copilot left
+PIT_FLOOR = 0.97                 # feet on the pedals (y 2.88..3.06)
 
 
 def _fit_old(root, old, info):

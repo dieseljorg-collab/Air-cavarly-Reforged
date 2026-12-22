@@ -789,3 +789,116 @@ def bisect(ob, planes):
     bm.to_mesh(ob.data)
     bm.free()
     ob.data.update()
+
+
+def rotor_axis(ob, min_span=1.0, up=(0, 0, 1)):
+    """Spin axis of a rotor mesh as the model drew it: each blade (a loose part longer than
+    `min_span`) gives a line along its length; the hub is the point closest to all the lines and
+    the axis is the normal of the plane the blade lines lie in (pointing along `up`). The bbox
+    centre of an odd-bladed rotor is not its hub, and a tilted mast is not vertical, so a spin
+    about either wobbles. Returns (hub Vector, axis Vector), world frame."""
+    import numpy as np
+    me = ob.data
+    mw = ob.matrix_world
+    nv = len(me.vertices)
+    par = list(range(nv))
+
+    def find(a):
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+    for e in me.edges:
+        a, b = find(e.vertices[0]), find(e.vertices[1])
+        if a != b:
+            par[a] = b
+    groups = {}
+    for i, v in enumerate(me.vertices):
+        groups.setdefault(find(i), []).append(tuple(mw @ v.co))
+    lines = []
+    for vs in groups.values():
+        a = np.array(vs)
+        if len(a) < 4 or np.ptp(a, 0).max() < min_span:
+            continue
+        c = a.mean(0)
+        d = np.linalg.svd(a - c)[2][0]
+        lines.append((c, d))
+    if len(lines) < 2:
+        raise ValueError("rotor_axis: fewer than two blades in %s" % ob.name)
+    A = np.zeros((3, 3))
+    b = np.zeros(3)
+    for c, d in lines:
+        P = np.eye(3) - np.outer(d, d)
+        A += P
+        b += P @ c
+    D = np.array([d for _, d in lines])
+    n = np.linalg.svd(D)[2][2]
+    if np.dot(n, up) < 0:
+        n = -n
+    # least squares is singular along the axis (the lines nearly share a plane): pin the hub to
+    # the blades' mean height along the axis
+    hub = np.linalg.lstsq(A + 1e-6 * np.outer(n, n), b + 1e-6 * n * np.dot(n, np.mean([c for c, _ in lines], 0)), rcond=None)[0]
+    return Vector(hub), Vector(n).normalized()
+
+
+def axis_empty(name, hub, axis, parent=None, size=0.5, fwd=(0, 1, 0)):
+    """Empty at `hub` whose local Z is `axis` (keyed spins about index 2 then turn about it)."""
+    e = empty(name, hub, parent, size)
+    q = Vector(axis).to_track_quat('Z', 'Y')
+    e.matrix_world = Matrix.Translation(Vector(hub)) @ q.to_matrix().to_4x4()
+    bpy.context.view_layer.update()
+    return e
+
+
+def skin_uv_from(ob, src, probe=None):
+    """Give `ob` the texture of the skin of `src` (a mesh object with UVs): every corner takes the
+    UV of the closest point of `src` (barycentric in that triangle), or, with `probe`, of the
+    point a ray probe(p) -> (origin, direction) hits first (so a panel can take the outside skin
+    just ahead of it rather than whatever is nearest, like the inside wall). `ob` takes the
+    material found most often. A built panel then carries on the model's paint (camo, panel
+    lines) instead of a flat colour."""
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import barycentric_transform
+    me = src.data
+    me.calc_loop_triangles()
+    mw = src.matrix_world
+    vw = [mw @ v.co for v in me.vertices]
+    tris = [t for t in me.loop_triangles]
+    tree = BVHTree.FromPolygons(vw, [tuple(t.vertices) for t in tris])
+    uvl = me.uv_layers.active.data
+    om = ob.data
+    if not om.uv_layers:
+        om.uv_layers.new(name="UVMap")
+    ouv = om.uv_layers.active.data
+    omw = ob.matrix_world
+    count = {}
+    def hit(p):
+        if probe is not None:
+            o_, d_ = probe(p)
+            loc, _n, idx, _d = tree.ray_cast(Vector(o_), Vector(d_).normalized(), 10.0)
+            if idx is not None:
+                return loc, idx
+        loc, _n, idx, _d = tree.find_nearest(p)
+        return loc, idx
+    for poly in om.polygons:
+        # one skin triangle per face (the one under its centre), its UVs carried linearly to all
+        # the face's corners: per-corner lookups straddle the atlas seams and smear the whole
+        # texture sheet across a face
+        cen = omw @ poly.center
+        _loc, idx = hit(cen)
+        if idx is None:
+            continue
+        t = tris[idx]
+        a, b, c = (vw[i] for i in t.vertices)
+        ua, ub, uc = (Vector((uvl[l].uv.x, uvl[l].uv.y, 0.0)) for l in t.loops)
+        mi = me.polygons[t.polygon_index].material_index
+        for li in poly.loop_indices:
+            p = omw @ om.vertices[om.loops[li].vertex_index].co
+            loc, _i = hit(p)
+            uv = barycentric_transform(loc if loc is not None else p, a, b, c, ua, ub, uc)
+            ouv[li].uv = (uv.x, uv.y)
+            count[mi] = count.get(mi, 0) + 1
+    if count:
+        best = max(count, key=count.get)
+        om.materials.clear()
+        om.materials.append(me.materials[best])

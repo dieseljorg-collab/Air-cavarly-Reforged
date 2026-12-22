@@ -63,19 +63,26 @@ def build(src_path, old_glb=None):
         S.parent_keep(o, root)
 
     # --- main rotor: the parts above the cowlings that reach out past the hull, and the hub ------
+    # the whole head spins: hub, blade cuffs, dampers, pitch links, mast top and swashplate (loose
+    # parts above the cowling top close round the mast, or high up at the cuffs), not only the
+    # blades and the hub centre; cowl handles and the fan cap further out stay on the body
+    HEAD_Z = 3.86
+
     def is_main(p):
         cx, cy = (p.mn[0] + p.mx[0]) / 2, (p.mn[1] + p.mx[1]) / 2
-        r = math.hypot(cx, cy)
         reach = max(math.hypot(p.mn[0], p.mn[1]), math.hypot(p.mx[0], p.mx[1]), math.hypot(p.mn[0], p.mx[1]), math.hypot(p.mx[0], p.mn[1]))
-        return (p.mn[2] > 3.55 and 6.0 < reach < 11.0) or (r < 0.45 and p.mn[2] > 4.0 and reach < 3.0)
+        return (p.mn[2] > 3.55 and 6.0 < reach < 11.0) or (p.mn[2] >= HEAD_Z and reach < 1.2 and p.verts >= 8) or (p.mn[2] >= 4.2 and reach < 3.0)
     rot = _split_parts(body, is_main, "Mi17_MainRotor")
     vs = S.verts_world(rot)
-    hub_vs = [v for v in vs if math.hypot(v.x, v.y) < 0.35]
+    hub, axis = S.rotor_axis(rot, 3.0)
+    hub_vs = [v for v in vs if (v - hub).cross(axis).length < 0.35]
     hub_z = 0.5 * (min(v.z for v in hub_vs) + max(v.z for v in hub_vs))
-    info["hub_z"] = round(hub_z, 3)
-    info["main_r"] = round(max(math.hypot(v.x, v.y) for v in vs), 2)
-    base = S.empty("Mi17_Rotor", (0, 0, hub_z), root, 1.0)
-    spin = S.empty("Mi17_Rotor_Spin", (0, 0, hub_z), base, 0.8)
+    hub = hub + axis * ((hub_z - hub.z) / axis.z)
+    info["hub"] = tuple(round(x, 3) for x in hub)
+    info["main_axis"] = tuple(round(x, 4) for x in axis)
+    info["main_r"] = round(max((v - hub).cross(axis).length for v in vs), 2)
+    base = S.axis_empty("Mi17_Rotor", hub, axis, root, 1.0)
+    spin = S.empty("Mi17_Rotor_Spin", hub, base, 0.8)
     S.parent_keep(rot, spin)
 
     # --- tail rotor: the parts round the port tail hub -------------------------------------------
@@ -86,13 +93,11 @@ def build(src_path, old_glb=None):
         return p.mx[0] < th.x + 0.25 and (Vector((0, c.y, c.z)) - Vector((0, th.y, th.z))).length < 2.2 and c.y < th.y + 2.2
     tail = _split_parts(body, is_tail, "Mi17_TailRotor")
     tvs = S.verts_world(tail)
-    far = [v for v in tvs if (Vector((0, v.y, v.z)) - Vector((0, th.y, th.z))).length > 1.0]
-    if far:
-        tb = S.bbox(far)
-        th = Vector((sum(v.x for v in far) / len(far), th.y, th.z))
+    th, tax = S.rotor_axis(tail, 1.0, (-1, 0, 0) if th.x < 0 else (1, 0, 0))
     info["tail_hub"] = tuple(round(x, 3) for x in th)
-    info["tail_r"] = round(max((Vector((0, v.y, v.z)) - Vector((0, th.y, th.z))).length for v in tvs), 2)
-    tbase = S.empty("Mi17_TailRotor_Hub", th, root, 0.5)
+    info["tail_axis"] = tuple(round(x, 4) for x in tax)
+    info["tail_r"] = round(max((v - th).cross(tax).length for v in tvs), 2)
+    tbase = S.axis_empty("Mi17_TailRotor_Hub", th, tax, root, 0.5)
     tspin = S.empty("Mi17_TailRotor_Spin", th, tbase, 0.4)
     S.parent_keep(tail, tspin)
     info["body_bbox"] = [tuple(round(x, 2) for x in v) for v in S.bbox(body)]
@@ -134,31 +139,61 @@ def build(src_path, old_glb=None):
         doors[nm] = d_
 
     # --- rear clamshells (missing on the import: the pod is open at the back) ---------------------
+    # The opening's edge is not a flat plane: the sill is at the floor (y ~ -2.1), the side edges
+    # slope aft with height and the top runs under the boom (y ~ -4.9). Each rim point is found
+    # where the outer skin ends along that line (a ray from behind just inside the skin), so the
+    # shells close the real opening flush instead of sitting inside the pod with a hole below.
     rear = {}
     zc = 1.80
     for side, nm in ((-1, "L"), (1, "R")):
         rim = []
-        for k in range(13):
-            phi = math.radians(-90 + 180 * k / 12)
-            p_, _ = ins.ray((0.0, REAR_Y + 0.12, zc), (side * math.cos(phi), 0, math.sin(phi)), 3.0)
-            if p_ is not None:
-                rim.append(Vector((p_.x, REAR_Y, p_.z)))
+        for k in range(15):
+            phi = math.radians(-90 + 180 * k / 14)
+            dr = Vector((side * math.cos(phi), 0, math.sin(phi)))
+            c_ = Vector((0.0, REAR_Y + 0.2, zc))       # just ahead of the sill, so the floor is there
+            p_, _ = ins.ray(c_ + dr * 3.0, -dr, 3.0)
+            q_, _ = ins.ray(c_, dr, 3.0)
+            if q_ is not None and (p_ is None or (p_ - c_).length > (q_ - c_).length + 0.15):
+                p_ = q_ + dr * 0.04
+            if p_ is None:
+                continue
+            r_ = (Vector((p_.x, 0, p_.z)) - Vector((0, 0, zc))).length
+            probe = Vector((0, 0, zc)) + dr * max(r_ - 0.05, 0.0)
+            e_, _ = ins.ray(Vector((probe.x, -9.0, probe.z)), (0, 1, 0), 9.0 + REAR_Y + 0.3)
+            ye = e_.y if e_ is not None else REAR_Y
+            rim.append(Vector((p_.x, ye, p_.z)))
+        zb, zt = rim[0].z, rim[-1].z
+        yb, yt = rim[0].y, rim[-1].y
+
+        def seam(z):
+            u = min(max((z - zb) / max(zt - zb, 1e-3), 0.0), 1.0)
+            return yb + (yt - yb) * u - 0.35 * math.sin(math.pi * u)
         verts, faces = [], []
         T = 6
         for r in rim:
+            ys = seam(r.z)
             for t in range(T + 1):
-                u = t / T
-                verts.append((r.x * (1 - u), REAR_Y - REAR_D * math.sin(u * math.pi / 2) * (0.35 + 0.65 * math.sin(math.acos(max(-1, min(1, (r.z - zc) / 1.0))))), r.z))
+                a = (t / T) * math.pi / 2
+                verts.append((r.x * math.cos(a), r.y + (ys - r.y) * math.sin(a), r.z))
         for a in range(len(rim) - 1):
             for b in range(T):
                 q = (a * (T + 1) + b, a * (T + 1) + b + 1, (a + 1) * (T + 1) + b + 1, (a + 1) * (T + 1) + b)
                 faces.append(q if side < 0 else tuple(reversed(q)))
         d_ = P.mesh("Mi17_RearDoor_" + nm, verts, faces, m["skin"], smooth=True)
-        S.solidify(d_, 0.03)
+
+        def probe(p, side=side):
+            # straight in from the side at the corner's height, a little ahead of the opening:
+            # the side skin's paint carries on aft without crossing atlas seams
+            z_ = min(max(p.z, zc - 0.85), zc + 0.75)
+            return Vector((side * 3.0, REAR_Y + 0.5, z_)), Vector((-side, 0.0, 0.0))
+        S.skin_uv_from(d_, body, probe)  # the pod's own camo carries on aft over the shells
+        S.solidify(d_, -0.03)
         S.apply_mods(d_)
         S.parent_keep(d_, root)
         rear[nm] = d_
-        info["rim_" + nm] = len(rim)
+        sidek = sorted(range(len(rim)), key=lambda k: -abs(rim[k].x))[:5]     # the outer (side) edge
+        d_["hinge"] = [tuple(rim[min(sidek)]), tuple(rim[max(sidek)])]
+        info["rim_" + nm] = [tuple(round(x, 2) for x in rim[0]), tuple(round(x, 2) for x in rim[len(rim) // 2]), tuple(round(x, 2) for x in rim[-1])]
 
     # --- door guns and gunners from the game's previous Mi-8 --------------------------------------
     door_y = (DOOR_Y[0] + DOOR_Y[1]) / 2
@@ -191,7 +226,7 @@ def build_clips(doors, rear):
     sc.render.fps = 30
     sc.frame_start, sc.frame_end = 1, 61
     S.clip(S.obj("Mi17_Rotor_Spin"), "Rotor_Spin", [(1, 0.0), (61, -4 * 2 * math.pi)], index=2)
-    S.clip(S.obj("Mi17_TailRotor_Spin"), "TailRotor_Spin", [(1, 0.0), (61, 4 * 6 * 2 * math.pi)], index=0)
+    S.clip(S.obj("Mi17_TailRotor_Spin"), "TailRotor_Spin", [(1, 0.0), (61, 4 * 6 * 2 * math.pi)], index=2)
     L = DOOR_Y[1] - DOOR_Y[0]
     for nm, d_ in doors.items():
         sg = -1 if nm == "L" else 1
@@ -199,12 +234,15 @@ def build_clips(doors, rear):
         S.clip(d_, "CabinDoor_%s_Open" % nm, [(1, tuple(p0)), (12, tuple(p0 + Vector((sg * 0.06, -0.05, 0)))),
                                                (61, tuple(p0 + Vector((sg * 0.06, -L - 0.05, 0))))], path="location", interp='BEZIER')
     for nm, d_ in rear.items():
-        rb = S.bbox(d_)
         sg = -1 if nm == "L" else 1
-        hx = rb[0].x if sg < 0 else rb[1].x
-        piv = S.empty("Mi17_RearDoorHinge_" + nm, Vector((hx, REAR_Y, (rb[0].z + rb[1].z) / 2)), S.obj("Mi17"), 0.1)
+        # hinge at the door's outer edge (it slopes aft with height, like the opening)
+        hb, ht = (Vector(v) for v in d_["hinge"])
+        # halfway between the sloping edge and upright: along the edge the shells swing down
+        # under the belly; upright they would cut into the pod sides
+        ax = ((ht - hb).normalized() + Vector((0, 0, 1))).normalized()
+        piv = S.axis_empty("Mi17_RearDoorHinge_" + nm, (hb + ht) * 0.5, ax, S.obj("Mi17"), 0.1)
         S.parent_keep(d_, piv)
-        S.clip(piv, "RearDoors_Open", [(1, 0.0), (61, math.radians(100) * sg)], index=2, interp='BEZIER')
+        S.clip(piv, "RearDoors_Open", [(1, 0.0), (61, math.radians(100) * sg)], index=2, interp="BEZIER")
     sc.frame_set(1)
 
 

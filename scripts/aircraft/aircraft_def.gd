@@ -336,7 +336,7 @@ func _huey_model() -> void:
 			[Vector3(-0.4, 2.1, 5.0), "tail"], [Vector3(0.4, 2.1, 5.0), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.58, 1.91, -2.17)
+	cockpit_eye = Vector3(0.72, 1.91, -1.90)
 	cockpit_hide = ["HUEY_Pilot_R"]
 	cabin_floor = 0.87
 	seats = []
@@ -412,8 +412,8 @@ func _uh1y() -> void:
 		Vector3(1.22, 0.82, 0.20), Vector3(1.22, 0.82, 0.70),
 	]
 	seat_yaws = [0.0, 0.0, 0.0, 0.0, PI * 0.5, PI * 0.5, -PI * 0.5, -PI * 0.5]
-	door_z = -0.74
-	door_half = 0.6
+	door_z = -0.45
+	door_half = 0.95
 	cabin_half_width = 1.40
 	rope_anchors = [Vector3(-1.45, 2.3, -0.74), Vector3(1.45, 2.3, -0.74)]
 	hide_nodes = []
@@ -593,8 +593,8 @@ func _mi8() -> void:
 		"inertia": Vector3(100000.0, 95000.0, 16000.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
-		"main_rotor_center": Vector3(0.0, 4.09, 0.0), "main_rotor_radius": 10.65,
-		"tail_rotor_center": Vector3(-0.66, 3.84, 12.63), "tail_rotor_radius": 2.15,
+		"main_rotor_center": Vector3(-0.07, 4.09, -0.05), "main_rotor_radius": 10.6,
+		"tail_rotor_center": Vector3(-0.66, 3.43, 12.68), "tail_rotor_radius": 1.94,
 		"gear_count": 3,
 		"contacts": [],     # filled in by _mi8_contacts()
 	}, true)
@@ -680,7 +680,7 @@ func _mi17() -> void:
 		"inertia": Vector3(100000.0, 95000.0, 16000.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
-		"main_rotor_center": Vector3(0.0, 4.51, 0.0), "main_rotor_radius": 10.65,
+		"main_rotor_center": Vector3(0.0, 4.45, 0.0), "main_rotor_radius": 10.65,
 		"tail_rotor_center": Vector3(-0.69, 4.81, 12.72), "tail_rotor_radius": 1.95,
 		"gear_count": 3,
 		"contacts": [],     # filled in by _mi8_contacts()
