@@ -382,19 +382,26 @@ def gauge_panel(name, face, w, h, grid, m, r=0.038, depth=0.08, bevel=0.01):
     return parts, dials
 
 
-def mfd(name, face, u, v, w, h, m, d=0.0):
-    """A multifunction display: bezel with five soft keys a side, lit screen with a little
-    symbology (horizon, heading tape, frame). Returns parts."""
-    if "mfd" not in m:
-        m["mfd"] = S.material("PIT_MFD", (0.01, 0.025, 0.012), 0.3, emission=(0.001, 0.006, 0.002))
-        m["mfd_sym"] = S.material("PIT_MFDSym", (0.3, 0.9, 0.4), 0.3, emission=(0.04, 0.16, 0.06))
+MFD_PAGES = 4     # the game's live page atlas for PIT_ScreenMFD: FLT, TSD, ENG, sight (CockpitPages)
+
+
+def mfd(name, face, u, v, w, h, m, d=0.0, page=0):
+    """A multifunction display: bezel with five soft keys a side and the screen, a quad mapped on
+    page `page` of the PIT_ScreenMFD atlas (the game draws the pages live). The screen object is
+    named <name>_Screen: keep it out of joins with UV-less boxes. Returns parts."""
+    if "mfd_screen" not in m:
+        m["mfd_screen"] = S.material("PIT_ScreenMFD", (0.01, 0.025, 0.012), 0.3, emission=(0.001, 0.006, 0.002))
     out = [face.box(name + "_Bezel", u, v, d + 0.025, (w, h, 0.03), m["dark"], bevel=0.006)]
     sw, sh = w - 0.06, h - 0.035
-    out.append(face.box(name + "_Screen", u, v, d + 0.027, (sw, sh, 0.004), m["mfd"]))
-    sym = [(0.0, 0.0, sw * 0.80, 0.003), (0.0, sh * 0.40, sw * 0.60, 0.003), (0.0, -sh * 0.35, 0.004, sh * 0.12),
-           (-sw * 0.42, 0.0, 0.003, sh * 0.70), (sw * 0.42, 0.0, 0.003, sh * 0.70), (0.0, 0.02, 0.04, 0.003)]
-    for k, (du, dv, a, b) in enumerate(sym):
-        out.append(face.box("%s_Sym%d" % (name, k), u + du, v + dv, d + 0.029, (a, b, 0.002), m["mfd_sym"]))
+    dd = d + 0.0255
+    vs = [face.p(u - sw / 2, v - sh / 2, dd), face.p(u + sw / 2, v - sh / 2, dd),
+          face.p(u + sw / 2, v + sh / 2, dd), face.p(u - sw / 2, v + sh / 2, dd)]
+    scr = mesh(name + "_Screen", vs, [(0, 1, 2, 3)], m["mfd_screen"])
+    uvl = scr.data.uv_layers.new(name="UVMap")
+    u0, u1 = page / MFD_PAGES, (page + 1) / MFD_PAGES
+    for li, uv in enumerate(((u0, 0), (u1, 0), (u1, 1), (u0, 1))):
+        uvl.data[li].uv = uv
+    out.append(scr)
     for side in (-1, 1):
         for j in range(5):
             vv = v - sh / 2 + (j + 0.5) * sh / 5

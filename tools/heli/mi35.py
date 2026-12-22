@@ -209,7 +209,7 @@ def build_cockpits(ins, m, root, info):
     # row of small engine gauges under them
     parts.append(pf.box("Mi35_Panel_R", 0.0, 0.0, 0.0, (0.78, 0.36, 0.08), m["panel"], bevel=0.01))
     for k in (-1, 1):
-        parts += P.mfd("Mi35_MFD_R%d" % k, pf, k * 0.235, 0.035, 0.24, 0.21, m)
+        parts += P.mfd("Mi35_MFD_R%d" % k, pf, k * 0.235, 0.035, 0.24, 0.21, m, page=0 if k < 0 else 1)
     for j, (u, v, r) in enumerate(((0.0, 0.115, 0.034), (0.0, 0.035, 0.030), (0.0, -0.045, 0.030))):
         p, dl = P.gauge("Mi35_Panel_R_C%d" % j, pf, u, v, r, m)
         parts += p
@@ -230,7 +230,11 @@ def build_cockpits(ins, m, root, info):
     # below his line of sight (the game's gun view looks over it)
     sight = Vector((0.0, GUN_SEAT.y + 0.55, GUN_SEAT.z + 0.42))
     parts.append(P.box("Mi35_Sight_Body", sight + Vector((0, 0.10, -0.06)), (0.20, 0.26, 0.20), m["panel"], bevel=0.02))
-    parts.append(P.cyl("Mi35_Sight_Eyepiece", sight + Vector((0, -0.05, 0.02)), sight + Vector((0, -0.12, 0.02)), 0.05, 0.06, segs=14, mat=m["dark"]))
+    # Mi-35M: the sight's TV/thermal picture on a monitor on top of it (the game shows the live
+    # sight camera on its screen: AircraftDef.sight_display, centre (0, 4.755, 1.6545) here)
+    mf = P.Face((0.0, 4.78, 1.64), math.radians(30))
+    parts += P.mfd("Mi35_SightMFD", mf, 0.0, 0.0, 0.24, 0.20, m, page=3)
+    parts.append(P.box("Mi35_SightMFD_Mount", (0.0, 4.80, 1.585), (0.12, 0.10, 0.05), m["panel"], bevel=0.01))
     parts.append(P.cyl("Mi35_Sight_Column", sight + Vector((0, 0.10, -0.18)), Vector((0, sight.y + 0.12, GUN_FLOOR)), 0.05, segs=10, mat=m["panel"]))
     for k in (1, -1):
         g0 = sight + Vector((k * 0.17, -0.02, -0.14))
@@ -257,6 +261,8 @@ def build_cockpits(ins, m, root, info):
         col.append(lp)
     pilot = P.crew("Mi35_Pilot", PIL_SEAT, PIL_FLOOR, m, ((0.42, 0.20, 0.0), (0.24, 0.14, -0.30)), russian=True)
     gunner = P.crew("DoorGunner_L", GUN_SEAT, GUN_FLOOR, m, ((0.42, 0.26, 0.18), (0.42, 0.26, -0.18)), russian=True, legs=0.58)
+    dials += [o for o in parts if o.name.endswith("_Screen")]     # UV'd: kept out of the box join
+    parts = [o for o in parts if not o.name.endswith("_Screen")]
     pit = S.join("Mi35_Pit", parts)
     dl = S.join("Mi35_PitDials", dials)            # kept apart: joining into UV-less boxes loses the UVs
     for o in (pit, dl, pilot, gunner):

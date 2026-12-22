@@ -572,4 +572,5 @@ func _build_lz(lz: Dictionary) -> void:
 	label.position = Vector3(c.x, g + 25.0, c.y)
 	label.visibility_range_begin = 250.0
 	label.visibility_range_end = 4000.0
+	label.layers = SightDisplay.MAP_LABEL_LAYER     # not on the gunner's sight screen
 	add_child(label)

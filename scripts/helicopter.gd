@@ -112,6 +112,18 @@ var missiles: HeliMissiles
 ## The gunner's sight camera (SIGHT button); null when the aircraft has none.
 var sight: GunnerSight
 var _was_sight := false
+## The gunner's cockpit screen showing the sight (AircraftDef.sight_display), or null: then the
+## sight fills the whole screen (the Gazelle).
+var sight_display: SightDisplay
+var _contact_source: Callable
+
+
+## Where the gunner's radar (Apache FCR) finds its contacts: func(from, range) -> Array
+## (Battlefield.radar_contacts). Kept across aircraft swaps.
+func set_contact_source(f: Callable) -> void:
+	_contact_source = f
+	if sight_display:
+		sight_display.contact_source = f
 ## The gun the sight lays (the Mi-24A's nose gun), or null. sight_gun_fire is the sight's GUN
 ## button; sight_gun_in_arc / sight_gun_on_target say whether the gun can reach the target point
 ## and is pointing at it (within about half a degree).
@@ -174,11 +186,21 @@ func _build() -> void:
 		sight.name = "Sight"
 		add_child(sight)
 		sight.setup(self, def.sight_eye)
+		if not def.sight_fovs.is_empty():
+			sight.zooms = def.sight_fovs
+			sight.zoom_names = def.sight_fov_names
 		missiles.target_point = func() -> Vector3:
 			return sight.point if sight.active else Vector3.INF
 		if def.sight_gun != "" and guns and guns.guns.has(def.sight_gun):
 			sight_gun = guns.guns[def.sight_gun]
 			guns.sight_side = def.sight_gun
+		if not def.sight_display.is_empty():
+			sight_display = SightDisplay.new()
+			add_child(sight_display)
+			sight_display.setup(self, def.sight_display)
+			sight.set_dot_layers(SightDisplay.SIGHT_ONLY_LAYER)
+			if _contact_source.is_valid():
+				sight_display.contact_source = _contact_source
 	for id in DOORS:
 		_door_target[DOORS[id]] = 0.0
 	for a in def.doors_open_at_start:
@@ -222,6 +244,9 @@ func change_aircraft(new_def: AircraftDef) -> void:
 	var crew := guns.crew if guns else null
 	set_sight(false)
 	hover.disengage()
+	if sight_display:
+		sight_display.free()
+		sight_display = null
 	if sight:
 		sight.free()
 		sight = null
@@ -534,9 +559,24 @@ func _on_action(id: String) -> void:
 				controls.show_message("MISSILE AWAY: keep the crosshair on the target", 2.0)
 			else:
 				controls.show_message("%s AWAY: keep the cross on the target" % missiles.label(), 2.0)
-		"sight":
+		"sight", "station":
 			if sight and controls:
 				set_sight(not controls.sight_mode)
+				controls.menu_open = false
+		"flir":
+			if sight:
+				sight.flir = not sight.flir
+				controls.show_message("SIGHT: " + ("FLIR, white hot" if sight.flir else "TV"), 1.2)
+		"fcr":
+			if sight_display:
+				sight_display.radar_on = not sight_display.radar_on
+				controls.show_message("FCR " + ("ON" if sight_display.radar_on else "OFF"), 1.2)
+		"display_zoom":
+			if sight_display:
+				if not controls.sight_mode:
+					set_sight(true)
+				sight_display.zoomed = not sight_display.zoomed
+				controls.menu_open = false
 		_:
 			if DOORS.has(id):
 				var a: String = DOORS[id]
@@ -857,9 +897,17 @@ func set_sight(on: bool) -> void:
 			guns.set_station("")
 		controls.menu_open = false
 		sight.enter()
-		controls.show_message("SIGHT: swipe to aim, ZOOM, hold the crosshair on the target and FIRE", 3.0)
+		if sight_display:
+			controls.show_message("GUNNER: the aim stick moves the sight camera, DISPLAY zooms onto the screen", 3.0)
+		else:
+			controls.show_message("SIGHT: swipe to aim, ZOOM, hold the crosshair on the target and FIRE", 3.0)
 	else:
 		sight.leave()
+	if sight_display:
+		sight_display.set_active(on)
+		if sight_gun and sight_gun.body and not sight_gun.first_person:
+			sight_gun.body.layers = DoorGunner.BODY_HIDDEN_LAYER if on else 1
+	if not on:
 		hover.face_yaw = INF
 		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
 		controls.show_message("PILOT", 1.5)
@@ -874,6 +922,10 @@ func _sight_pilot() -> void:
 		set_sight(false)
 	if sight.active and not controls.sight_mode:     # left from elsewhere (GUNNER button)
 		sight.leave()
+		if sight_display:
+			sight_display.set_active(false)
+			if sight_gun and sight_gun.body and not sight_gun.first_person:
+				sight_gun.body.layers = 1
 		hover.face_yaw = INF
 		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
 	var on := controls.sight_mode
@@ -1119,6 +1171,19 @@ func _update_hoist(dt: float) -> void:
 		anim.set_value(def.hoist_deploy, move_toward(swing, 0.0, dt / HOIST_SWING_SECONDS))
 
 
+## The menu header's status line: engines, rotor, fuel left, what the pilot does.
+func _menu_status() -> String:
+	var parts: Array[String] = []
+	parts.append(("ENG ON  NR %d%%" % int(fm.rpm * 100.0)) if fm.engine_on else "ENG OFF")
+	if damage:
+		parts.append("FUEL %d%%" % int(100.0 * damage.fuel / maxf(damage.fuel_capacity, 1.0)))
+	if hover.engaged:
+		parts.append("HOVER")
+	elif fm.on_ground:
+		parts.append("ON GROUND")
+	return "   ".join(parts)
+
+
 func _update_hud() -> void:
 	if controls == null:
 		return
@@ -1136,7 +1201,26 @@ func _update_hud() -> void:
 		"tilt": controls.tilt_enabled,
 		"fine_aim": controls.fine_aim_enabled,
 		"hover": hover.engaged,
+		"station": controls.sight_mode,
+		"flir": sight != null and sight.flir,
+		"fcr": sight_display != null and sight_display.radar_on,
+		"display_zoom": sight_display != null and sight_display.zoomed,
 	}, true)
+	for id in ["station", "flir"]:
+		if sight_display:
+			controls.hidden_buttons.erase(id)
+		else:
+			controls.hidden_buttons[id] = true
+	if sight_display:
+		controls.hidden_buttons.erase("display_zoom")
+	else:
+		controls.hidden_buttons["display_zoom"] = true
+	if sight_display and sight_display.radar:
+		controls.hidden_buttons.erase("fcr")
+	else:
+		controls.hidden_buttons["fcr"] = true
+	controls.menu_title = def.display_name if def else ""
+	controls.menu_status = _menu_status()
 	controls.labels["gear"] = "GEAR: UP" if gear_target > 0.5 else "GEAR: DOWN"
 	controls.labels["assist"] = "ASSIST: " + ("OFF" if not fm.assist else ("AGILE" if fm.agile else "ON"))
 	var crew_free := guns != null and guns.crew != null and guns.crew.weapons_free

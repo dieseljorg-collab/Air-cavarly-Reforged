@@ -1122,6 +1122,27 @@ func sight_ray(a: Vector3, b: Vector3) -> Array:
 	return out
 
 
+## What a fire control radar at `from` can find within `max_range`: enemy vehicles still in
+## the fight and enemy aircraft in the air, as [{"pos", "air", "node"}]. The caller checks the
+## hills in the way and its own scan arc.
+func radar_contacts(from: Vector3, max_range: float) -> Array:
+	var out := []
+	var r2 := max_range * max_range
+	if motor_pool:
+		for v in motor_pool.vehicles:
+			if v.destroyed or v.team != SoldierBrain.ENEMY:
+				continue
+			if from.distance_squared_to(v.pos) <= r2:
+				out.append({"pos": v.pos, "air": false, "node": v})
+	for a in air_targets:
+		if not is_instance_valid(a) or a.dormant or a.fm.crashed:
+			continue
+		var p: Vector3 = a.global_position
+		if from.distance_squared_to(p) <= r2:
+			out.append({"pos": p, "air": not a.fm.on_ground, "node": a})
+	return out
+
+
 ## A door-gun round striking the ground or a wall at `at`: everyone within IMPACT_RADIUS gets
 ## his head pushed down, more the closer it lands (a burst walking round a position pins it
 ## even when it hits nobody).

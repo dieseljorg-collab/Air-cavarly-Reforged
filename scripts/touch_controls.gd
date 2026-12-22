@@ -38,6 +38,7 @@ const MENU_TABS := [
 	["fly", "FLIGHT"],
 	["doors", "DOORS"],
 	["crew", "CREW"],
+	["sensors", "SENSORS"],
 	["lights", "LIGHTS"],
 	["game", "GAME"],
 ]
@@ -64,6 +65,10 @@ const MENU_ITEMS := [
 	["wingmen", "WINGMEN", "crew"],
 	["hangar", "SWAP AIRCRAFT", "crew"],
 	["troops", "REQUEST TROOPS", "crew"],
+	["station", "GUNNER SIGHT", "sensors"],
+	["flir", "FLIR", "sensors"],
+	["fcr", "FCR RADAR", "sensors"],
+	["display_zoom", "DISPLAY ZOOM", "sensors"],
 	["lights", "NAV LIGHTS", "lights"],
 	["landing_light", "LANDING LT", "lights"],
 	["nvg", "NVG", "lights"],
@@ -76,7 +81,18 @@ const MENU_ITEMS := [
 ## "ASSIST: AGILE".)
 const TOGGLES := {"engine": true, "hover": true, "tilt": true, "fine_aim": true,
 	"door_cockpit_l": true, "door_cockpit_r": true, "door_cabin_l": true, "door_cabin_r": true,
-	"door_rear": true, "hoist": true, "lights": true, "landing_light": true, "nvg": true}
+	"door_rear": true, "hoist": true, "lights": true, "landing_light": true, "nvg": true,
+	"station": true, "flir": true, "fcr": true, "display_zoom": true}
+## A line under a function's name saying what it does (shown when the buttons are tall enough).
+const MENU_HINTS := {
+	"engine": "start / shut down", "hover": "hold height and spot", "tilt": "fly by tilting the phone",
+	"fire_ext": "pull the fire handle", "tilt_setup": "sensitivity, curve, centre", "fine_aim": "FIRE steadies the nose",
+	"doors_all": "open / close every door", "hoist": "rescue winch", "drop": "squad out at the LZ",
+	"hangar": "at the base", "troops": "at the base", "station": "gunner's seat and screen",
+	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
+	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
+	"replay": "watch the last minute", "reset": "back to the base",
+}
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
 const CAL_ITEMS := [
 	["cal_sens_down", "-"], ["cal_sens_up", "+"],
@@ -143,6 +159,9 @@ var on_foot := false
 var gunner_mode := false
 ## True while looking through the gunner sight camera (also sets gunner_mode: the AI pilot flies).
 var sight_mode := false
+## In the sight: darken everything outside a round view (full-screen sight). Off where the
+## picture is on the gunner's screen in the cockpit (SightControls sets it).
+var sight_mask := true
 var aim_stick := Vector2.ZERO     # x right, y up, -1..1
 
 ## Rocket fire button (set by the helicopter): shown when the aircraft has pods.
@@ -187,6 +206,9 @@ var hidden_buttons := {"hangar": true, "troops": true, "nvg": true, "landing_lig
 var alert := {}
 var _blink := 0.0
 var menu_open := false
+## The menu's header: the aircraft's name and a status line (the helicopter sets them).
+var menu_title := ""
+var menu_status := ""
 ## The menu tab showing (a MENU_TABS id). Opening the menu during an alert jumps to its tab.
 var menu_tab := "fly"
 ## Lines of HUD text shown along the bottom centre. Set by the helicopter.
@@ -630,14 +652,15 @@ func _menu_metrics() -> Dictionary:
 	var tab_h := _button_h()
 	var item_h := clampf(size.y * 0.088, 48.0, 76.0)
 	var top := gap * 1.5 + _button_h() + 10.0
-	return {"gap": gap, "pad": 10.0, "w": pw, "x": size.x - gap - pw, "top": top, "tab_h": tab_h, "item_h": item_h}
+	var head_h := 34.0 if menu_title != "" else 0.0
+	return {"gap": gap, "pad": 10.0, "w": pw, "x": size.x - gap - pw, "top": top, "tab_h": tab_h, "item_h": item_h, "head_h": head_h}
 
 func _menu_panel() -> Rect2:
 	var m := _menu_metrics()
 	var rows := 1
 	for t in menu_tabs():
 		rows = maxi(rows, (_tab_items(t[0]).size() + 1) / 2)
-	var h: float = m.pad * 2.0 + m.tab_h + 12.0 + rows * (m.item_h + m.gap) - m.gap
+	var h: float = m.pad * 2.0 + m.head_h + m.tab_h + 12.0 + rows * (m.item_h + m.gap) - m.gap
 	return Rect2(m.x, m.top, m.w, h)
 
 func _menu_buttons() -> Array:
@@ -649,10 +672,10 @@ func _menu_buttons() -> Array:
 	var inner: float = p.size.x - m.pad * 2.0
 	var tw: float = (inner - 4.0 * (tabs.size() - 1)) / maxf(tabs.size(), 1)
 	for i in tabs.size():
-		out.append(["tab_" + tabs[i][0], tabs[i][1], Rect2(p.position.x + m.pad + i * (tw + 4.0), p.position.y + m.pad, tw, m.tab_h)])
+		out.append(["tab_" + tabs[i][0], tabs[i][1], Rect2(p.position.x + m.pad + i * (tw + 4.0), p.position.y + m.pad + m.head_h, tw, m.tab_h)])
 	var items := _tab_items(menu_tab)
 	var iw: float = (inner - m.gap) * 0.5
-	var y0: float = p.position.y + m.pad + m.tab_h + 12.0
+	var y0: float = p.position.y + m.pad + m.head_h + m.tab_h + 12.0
 	for i in items.size():
 		var r := Rect2(p.position.x + m.pad + (i % 2) * (iw + m.gap), y0 + (i / 2) * (m.item_h + m.gap), iw, m.item_h)
 		out.append([items[i][0], labels.get(items[i][0], items[i][1]), r])
@@ -800,7 +823,8 @@ func _draw() -> void:
 	var fill := Color(0, 0, 0, 0.25)
 	var knob := Color(1, 1, 1, 0.7)
 	if sight_mode:
-		_draw_sight_mask()
+		if sight_mask:
+			_draw_sight_mask()
 	else:
 		_draw_flight_levers(ring, fill, knob)
 	_draw_stick_and_weapons(r, ring, fill, knob)
@@ -999,7 +1023,13 @@ func _draw_menu_panel() -> void:
 	var p := _menu_panel()
 	_box(p, Color(0.04, 0.05, 0.05, 0.82), Color(1, 1, 1, 0.16), 2, 12)
 	var m := _menu_metrics()
-	var y: float = p.position.y + m.pad + m.tab_h + 6.0
+	if m.head_h > 0.0:
+		# header: the aircraft's name, its state on the right
+		var hy: float = p.position.y + m.pad + 20.0
+		draw_string(_ui(), Vector2(p.position.x + m.pad + 4.0, hy), menu_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.85, 0.4))
+		var sw := _ui().get_string_size(menu_status, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		draw_string(_ui(), Vector2(p.end.x - m.pad - 4.0 - sw, hy - 1.0), menu_status, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.7))
+	var y: float = p.position.y + m.pad + m.head_h + m.tab_h + 6.0
 	draw_line(Vector2(p.position.x + m.pad, y), Vector2(p.end.x - m.pad, y), Color(1, 1, 1, 0.12), 1.0)
 
 
@@ -1014,7 +1044,10 @@ func _draw_menu_tab(id: String, label: String, rect: Rect2) -> void:
 	if warn and not sel:
 		bg = Color(0.85, 0.08, 0.05, 0.95 if _blink < 0.5 else 0.5)
 	_box(rect, bg, Color(0, 0, 0, 0), 0, 8)
-	_centered(rect, label, 17, Color(0.05, 0.05, 0.05) if sel else Color(1, 1, 1, 0.8))
+	var fs := 17
+	while fs > 11 and _ui().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - 6.0:
+		fs -= 1
+	_centered(rect, label, fs, Color(0.05, 0.05, 0.05) if sel else Color(1, 1, 1, 0.8))
 
 
 ## A function button: toggles show an ON/OFF lamp; a label with a value ("WINGMEN: ESCORT",
@@ -1047,7 +1080,11 @@ func _draw_menu_item(id: String, label: String, rect: Rect2) -> void:
 			Color(0.6, 1, 0.6) if on else Color(1, 1, 1, 0.45))
 		x_off = 16.0
 	var parts := _split_label(label)
-	if parts[1] == "":
+	var hint: String = MENU_HINTS.get(id, "")
+	if parts[1] == "" and hint != "" and rect.size.y >= 54.0:
+		_centered(rect, parts[0], 18, Color.WHITE, -8.0, x_off)
+		_centered(rect, hint, 11, Color(1, 1, 1, 0.5), 12.0, x_off)
+	elif parts[1] == "":
 		_centered(Rect2(rect.position, rect.size), parts[0], 19, Color.WHITE, 0.0, x_off)
 	else:
 		_centered(rect, parts[0], 13, Color(1, 1, 1, 0.6), -10.0, x_off)

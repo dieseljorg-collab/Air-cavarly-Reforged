@@ -31,6 +31,12 @@ var active := false
 var yaw := 0.0                 # world heading of the view (0 = looking -Z)
 var pitch := -0.08
 var zoom := 0
+## Fields of view (degrees) and their names, widest first. The default is a simple 1x/3x/8x; the
+## Apache's TADS steps Wide / Medium / Narrow / Zoom as in its symbology (SightDisplay).
+var zooms: Array = ZOOMS
+var zoom_names: Array = ZOOM_NAMES
+## The picture: false = TV (daylight colour), true = FLIR (thermal, white hot).
+var flir := false
 ## Where the laser dot is now (world), or Vector3.INF when it points at the sky.
 var point := Vector3.INF
 var range_m := 0.0
@@ -69,6 +75,11 @@ func setup(h: Node3D, sight_eye: Vector3) -> void:
 	add_child(_dot)
 
 
+## Which render layers the laser dot is drawn on (SightDisplay: only its own camera sees it).
+func set_dot_layers(l: int) -> void:
+	_dot.layers = l
+
+
 func heli_heading() -> float:
 	var f := -heli.global_transform.basis.z
 	return atan2(-f.x, -f.z)
@@ -90,12 +101,12 @@ func leave() -> void:
 
 
 func cycle_zoom() -> String:
-	zoom = (zoom + 1) % ZOOMS.size()
-	return ZOOM_NAMES[zoom]
+	zoom = (zoom + 1) % zooms.size()
+	return zoom_names[zoom]
 
 
 func fov() -> float:
-	return ZOOMS[zoom]
+	return zooms[zoom]
 
 
 ## Turn the view by a swipe (pixels). Slower when zoomed in, so the crosshair stays steady.

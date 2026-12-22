@@ -25,6 +25,9 @@ var _yaw := 0.0          # look offsets, radians
 var _pitch := -0.12
 var _smooth_yaw := 0.0
 var _cockpit_hidden: Array[Node3D] = []
+var _pages: CockpitPages   # live MFD pages and gauge needles in the player's cockpit
+var _display_t := 0.0     # 0 in the gunner's seat .. 1 up close to his screen (DISPLAY)
+const STATION_FOV := 60.0
 
 
 func setup(h: Helicopter, c: TouchControls) -> void:
@@ -38,12 +41,18 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 	_label()
 	far = 9000.0
 	cull_mask &= ~FIRST_PERSON_HIDDEN
+	cull_mask &= ~SightDisplay.SIGHT_ONLY_LAYER
 	current = true
 
 
 ## Where the cockpit eye and the chase camera sit for the target's aircraft (again after a swap).
 func apply_aircraft() -> void:
 	_cockpit_hidden.clear()
+	if _pages == null:
+		_pages = CockpitPages.new()
+		_pages.name = "CockpitPages"
+		add_child(_pages)
+	_pages.attach(target)
 	var h: Helicopter = target
 	if h.def:
 		cockpit_eye = h.def.cockpit_eye
@@ -95,30 +104,13 @@ func _place_flyby(t: Transform3D) -> void:
 
 var _sight_env: Environment
 
-## The sight camera cuts through the haze: the world's sky and light (weather included), with
-## a tenth of the fog (a dust storm still hides things) and a little more contrast.
+## The sight camera cuts through the haze (SightDisplay.sight_environment).
 func _sight_environment() -> void:
 	var w := get_world_3d()
 	var src: Environment = w.environment if w else null
 	if src == null:
 		return
-	if _sight_env == null:
-		_sight_env = src.duplicate() as Environment
-	_sight_env.sky = src.sky
-	_sight_env.fog_enabled = src.fog_enabled
-	_sight_env.fog_light_color = src.fog_light_color
-	_sight_env.fog_density = src.fog_density * 0.1
-	_sight_env.fog_height = src.fog_height
-	_sight_env.fog_height_density = src.fog_height_density * 0.1
-	_sight_env.fog_aerial_perspective = 0.0
-	_sight_env.ambient_light_energy = src.ambient_light_energy
-	_sight_env.ambient_light_source = src.ambient_light_source
-	_sight_env.ambient_light_color = src.ambient_light_color
-	_sight_env.tonemap_exposure = src.tonemap_exposure     # night: the sight's low-light camera
-	_sight_env.glow_enabled = src.glow_enabled
-	_sight_env.adjustment_enabled = true
-	_sight_env.adjustment_contrast = 1.15
-	_sight_env.adjustment_saturation = 1.1
+	_sight_env = SightDisplay.sight_environment(src, _sight_env)
 	environment = _sight_env
 
 
@@ -134,9 +126,23 @@ func _process(dt: float) -> void:
 	var at_gun := target.guns != null and target.guns.station != ""
 	for n in _cockpit_hidden:
 		n.visible = at_gun or mode != Mode.COCKPIT
+	var sd: SightDisplay = target.sight_display
+	_display_t = move_toward(_display_t, 1.0 if sd and sd.zoomed else 0.0, dt * 3.0)
+	if controls and controls.sight_mode and target.sight and target.sight.active and sd:
+		# the gunner's seat: swipes turn the sight, you watch its picture on his screen
+		target.sight.aim(d)
+		environment = null
+		fov = STATION_FOV
+		near = 0.02
+		for n in _cockpit_hidden:
+			n.visible = true
+		var vs := get_viewport().get_visible_rect().size
+		global_transform = sd.view_pose(_display_t, STATION_FOV, vs.x / maxf(vs.y, 1.0))
+		return
 	if controls and controls.sight_mode and target.sight and target.sight.active:
 		# the gunner sight: swipes turn it, the view is its camera
 		target.sight.aim(d)
+		cull_mask |= SightDisplay.SIGHT_ONLY_LAYER
 		global_transform = target.sight.eye_transform()
 		fov = target.sight.fov()
 		near = 0.6
@@ -145,6 +151,7 @@ func _process(dt: float) -> void:
 		_sight_environment()
 		return
 	environment = null
+	cull_mask &= ~SightDisplay.SIGHT_ONLY_LAYER
 	if at_gun:
 		# at a door gun: swipes aim the gun and the view looks down its barrels
 		target.guns.aim(d)
