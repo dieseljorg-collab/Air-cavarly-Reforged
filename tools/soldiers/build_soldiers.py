@@ -596,7 +596,7 @@ def keys(t, *kf):
             return mix(a, b, smooth((t - t0) / max(t1 - t0, 1e-6)))
     return kf[-1][1]
 
-SIT_L, SIT_R = Vector((0.16, -0.43, 0.10)), Vector((-0.16, -0.39, 0.10))
+SIT_L, SIT_R = Vector((0.16, -0.29, 0.10)), Vector((-0.16, -0.25, 0.10))   # boots drawn in under the knees: cabins are narrow
 SIT_GUN = Vector((-0.02, -0.34, 0.84))                      # pistol grip with the muzzle down between the boots
 
 def c_sit(t):

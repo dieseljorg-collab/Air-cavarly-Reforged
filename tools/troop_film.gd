@@ -3,6 +3,7 @@ extends SceneTree
 ## frame is where it should be: /tmp/shots/film_<id>_<what>_<n>.png.
 ## xvfb-run -a -s "-screen 0 800x500x24" godot --rendering-driver opengl3 --path . --resolution 800x500 --script res://tools/troop_film.gd -- uh60 [sit out in rope]
 const DT := 1.0 / 60.0
+const HOVER := Vector3(60, 9, -40)
 var heli: Helicopter
 var battle: Battlefield
 var cam: Camera3D
@@ -49,14 +50,15 @@ func _initialize() -> void:
 	cam = Camera3D.new()
 	world.add_child(cam)
 	cam.current = true
-	for n in [heli, battle]:
-		n.set_process(false)
-		n.set_physics_process(false)
 	_main.call_deferred(what)
 
 
 func _main(what: Array) -> void:
 	await process_frame
+	# only _run steps them (being ready switches processing back on)
+	for n in [heli, battle]:
+		n.set_process(false)
+		n.set_physics_process(false)
 	var d := heli.def
 	var hw := d.cabin_half_width
 	var back := d.ramp_exit != Vector3.ZERO
@@ -94,8 +96,7 @@ func _main(what: Array) -> void:
 				n += 1
 	if "rope" in what:
 		_run(12.0, false)
-		var h := Vector3(60, 9, -40)
-		heli.fm.reset(h)
+		heli.fm.reset(HOVER)
 		heli.fm.on_ground = false
 		heli.fm.vel = Vector3.ZERO
 		_run(0.1, true)
@@ -121,7 +122,7 @@ func _look(from: Vector3, at: Vector3) -> void:
 
 
 func _run(seconds: float, hold: bool) -> void:
-	var pin := heli.fm.pos
+	var pin := HOVER
 	for i in maxi(1, int(seconds / DT)):
 		if hold:
 			heli.fm.pos = pin

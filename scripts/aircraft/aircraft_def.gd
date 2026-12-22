@@ -445,8 +445,8 @@ func _uh1y() -> void:
 	# each side face out of the doors
 	seats = [
 		Vector3(-0.24, 0.72, -0.64), Vector3(0.24, 0.72, -0.64),
-		Vector3(-0.75, 0.68, -0.19), Vector3(-0.75, 0.66, 0.19), Vector3(-0.75, 0.63, 0.56),
-		Vector3(0.75, 0.68, -0.19), Vector3(0.75, 0.66, 0.19), Vector3(0.75, 0.63, 0.56),
+		Vector3(-0.67, 0.68, -0.19), Vector3(-0.67, 0.66, 0.19), Vector3(-0.67, 0.63, 0.56),
+		Vector3(0.67, 0.68, -0.19), Vector3(0.67, 0.66, 0.19), Vector3(0.67, 0.63, 0.56),
 	]
 	seat_yaws = [0.0, 0.0, PI * 0.5, PI * 0.5, PI * 0.5, -PI * 0.5, -PI * 0.5, -PI * 0.5]
 	door_z = -0.33
