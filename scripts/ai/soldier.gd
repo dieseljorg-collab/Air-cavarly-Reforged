@@ -22,7 +22,14 @@ const ENEMY_ROLE_LOOKS := {"rpg": "E_Rocket"}
 ## Ground speed (m/s) each moving clip matches at normal playback speed.
 const CLIP_SPEED := {"Walk": 1.6, "Run": 3.9, "CrouchWalk": 1.1}
 const RUN_ABOVE := 3.0           # m/s: faster than this plays Run instead of Walk
-const LOOPED := ["Idle", "Aim", "Walk", "Run", "Crouch", "CrouchWalk", "Sit", "Wounded", "Carried", "Treat", "Rope"]
+const LOOPED := ["Idle", "Aim", "Walk", "Run", "Crouch", "CrouchWalk", "Sit", "Wounded", "Carried", "Treat", "Rope", "SitLean"]
+## One-shot clips drawn while getting in: the jump from the ground to the sill, and sitting down.
+const JUMP_IN := 0.45
+const SIT_DOWN := 0.57
+## Longest a man takes from the ground to his seat (the doors wait for him).
+const CLIMB_TIME := 1.6
+## How far in front of him the rope hangs in the "Rope" clip.
+const ROPE_AHEAD := 0.20
 
 ## Too small to see past this, so skip drawing it (saves draw calls with many soldiers out).
 const DRAW_RANGE := 650.0
@@ -48,6 +55,13 @@ var _frame := 0
 var _last_pos := Vector3.INF
 var _speed := 0.0
 var _was_down := false
+# getting in: seconds since he left the ground (-1 = seated), the way there in the seat's own frame
+var _climb := -1.0
+var _climb_from := Vector3.ZERO
+var _climb_sill := Vector3.ZERO
+var _climb_jump := true
+var _climb_short := false
+var _climb_t := [0.0, 0.0]        # time to the sill, and from there to the seat
 
 static var _scene: PackedScene
 static var _weapons: Script
@@ -243,6 +257,69 @@ func _play(clip: String, blend := 0.2) -> void:
 	_anim.play(clip, blend)
 
 
+func _clip_length(clip: String) -> float:
+	return _anim.get_animation(clip).length if _anim.has_animation(clip) else 0.5
+
+
+## How he rides: most sit back with the rifle between the knees, some lean forward with it across the lap.
+func _sit_clip() -> String:
+	return "SitLean" if brain.id % 3 == 1 and brain.state != SoldierBrain.State.IN_VEHICLE else "Sit"
+
+
+## Just got aboard from the ground: from where he stands, up onto `sill` (a jump, or running up the
+## ramp), stooped across the cabin and down into `seat`. Drawing only.
+func climb_in(seat: Transform3D, sill: Vector3, jump: bool) -> void:
+	var to_seat := seat.affine_inverse()
+	_climb_from = to_seat * brain.pos
+	_climb_sill = to_seat * sill
+	_climb_jump = jump
+	_climb_t[0] = JUMP_IN if jump else clampf(_climb_from.distance_to(_climb_sill) / 4.0, 0.2, 1.4)
+	_climb_t[1] = clampf(_climb_sill.length() / 3.0, 0.15, CLIMB_TIME - JUMP_IN - SIT_DOWN if jump else 1.6)
+	_climb_short = _climb_sill.length() < 0.05      # straight into the seat, no room to walk
+	_climb = 0.0
+
+
+## Poses him on his way from the ground to the seat; false once he is sitting.
+func _climbing(dt: float, seat: Transform3D) -> bool:
+	_climb += dt
+	var t0: float = _climb_t[0]
+	var t1: float = _climb_t[1]
+	var stand := Vector3(0, 0, -0.25)
+	var p := Vector3.ZERO
+	var yaw := 0.0
+	if _climb < t0:
+		var k := _climb / t0
+		p = _climb_from.lerp(_climb_sill, k)
+		if _climb_jump:
+			p.y = lerpf(_climb_from.y, _climb_sill.y, smoothstep(0.0, 0.75, k)) + 0.10 * sin(PI * k)
+			_play("JumpIn", 0.08)
+		else:
+			_play("Run", 0.1)
+		var d := _climb_sill - _climb_from
+		yaw = atan2(-d.x, -d.z)
+		if _climb_short:
+			yaw = lerp_angle(yaw, 0.0, smoothstep(0.35, 1.0, k))      # turns to sit as he goes in
+	elif _climb_short:
+		_climb = -1.0
+		return false
+	elif _climb < t0 + t1:
+		p = _climb_sill.lerp(stand, (_climb - t0) / t1)
+		var d := stand - _climb_sill
+		yaw = atan2(-d.x, -d.z)
+		_play("CrouchWalk", 0.12)
+	elif _climb < t0 + t1 + SIT_DOWN:
+		var k := smoothstep(0.0, 0.55, (_climb - t0 - t1) / SIT_DOWN)
+		var d := stand - _climb_sill
+		p = stand.lerp(Vector3.ZERO, k)
+		yaw = lerp_angle(atan2(-d.x, -d.z), 0.0, k)
+		_play("SitDown", 0.12)
+	else:
+		_climb = -1.0
+		return false
+	global_transform = seat * Transform3D(Basis(Vector3.UP, yaw), p)
+	return true
+
+
 ## Called every frame by the battlefield. `seat` is the cabin seat transform while riding.
 func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 	# out of sight (past DRAW_RANGE nothing of him is drawn): only follow the brain now and then
@@ -260,14 +337,22 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 	var speed_scale := 1.0
 	var down := false
 	if riding:
-		global_transform = seat
-		_play("Sit", 0.0 if _clip == "" or _clip == "Rope" else 0.25)
+		if _climb >= 0.0 and _climbing(dt, seat):
+			speed_scale = {"JumpIn": _clip_length("JumpIn") / JUMP_IN, "CrouchWalk": 2.2, "Run": 1.0}.get(_clip, 1.0)
+		else:
+			global_transform = seat
+			var fresh := _clip != "Sit" and _clip != "SitLean"
+			var settled := _clip == "SitDown"
+			_play(_sit_clip(), 0.25 if settled or not fresh or _clip == "JumpIn" else 0.0)
+			if fresh and not settled:
+				_anim.seek(fposmod(brain.id * 1.37, _clip_length(_clip)))      # not all in step
 		_flash.visible = false
 		if _marker:
 			_marker.visible = false
 		_last_pos = Vector3.INF
 	elif brain.state == SoldierBrain.State.WOUNDED:
 		down = true
+		_climb = -1.0
 		_flash.visible = false
 		if _marker:
 			_marker.visible = true
@@ -304,6 +389,7 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 		if _marker:
 			_marker.visible = false
 	else:
+		_climb = -1.0
 		if _marker:
 			_marker.material_override = _mat("marker", Color(0.3, 1.0, 0.4))
 			_marker.visible = true
@@ -315,8 +401,23 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 		_last_pos = brain.pos
 		global_transform = Transform3D(Basis(Vector3.UP, brain.facing), brain.pos)
 		var clip := "Idle"
+		var blend := 0.2
 		if brain.on_rope:
-			clip = "Rope"
+			clip = "Rope" if brain.rope_grab >= 1.0 else "RopeGrab"
+			speed_scale = 1.0 if clip == "Rope" else _clip_length("RopeGrab") / SoldierBrain.ROPE_REACH
+			blend = 0.06
+			# the rope runs through his gloves, not through him
+			global_position += global_basis.z * ROPE_AHEAD * brain.rope_grab
+		elif brain.hop >= 0.0:
+			clip = "JumpOut"
+			blend = 0.08
+			speed_scale = _clip_length("JumpOut") / maxf(brain.hop_time, 0.1)
+		elif brain.land_left > 0.0:
+			clip = "Land"
+			blend = 0.05
+			speed_scale = _clip_length("Land") / SoldierBrain.LAND_TIME
+		elif brain.state == SoldierBrain.State.DISMOUNT and brain.exit_delay > 0.0:
+			clip = _sit_clip() if brain.low_seat or brain.exit_delay > _clip_length("StandUp") else "StandUp"
 		elif brain.state == SoldierBrain.State.IN_VEHICLE:
 			clip = "Aim" if brain.is_vehicle_gunner() else "Sit"
 		elif brain.state == SoldierBrain.State.TREAT and brain.patient != null and not brain.moving:
@@ -333,7 +434,7 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 			clip = "Crouch"
 		elif brain.firing or brain.target != null or brain.state == SoldierBrain.State.ENGAGE:
 			clip = "Aim"
-		_play(clip)
+		_play(clip, blend)
 		_flash.visible = brain.firing and clip in ["Aim", "Crouch", "Walk", "CrouchWalk", "Idle"]
 	if _clip != "Carried":
 		_gun.visible = brain.state != SoldierBrain.State.SURRENDER

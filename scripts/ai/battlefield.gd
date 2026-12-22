@@ -1887,7 +1887,9 @@ func _start_fast_rope(sq: Squad) -> void:
 			path = [Vector3(side * 0.35, d.cabin_floor, seat.z), Vector3(side * 0.35, d.ramp_hinge.y, d.ramp_hinge.z + 0.8)]
 		s.pos = x * seat
 		s.exit_frame = x
-		s.start_fast_rope(path, d.rope_anchors[i], 0.3 + per_side[i] * 1.4)
+		s.facing = _yaw_of(_seat_xf(s, sq))
+		s.low_seat = d.low_cabin
+		s.start_fast_rope(path, d.rope_anchors[i], 0.5 + per_side[i] * 1.4)
 		per_side[i] += 1
 	sq.roping = true
 	_set_rally(sq)
@@ -1976,8 +1978,7 @@ func _start_dismount(sq: Squad) -> void:
 		var z := _door_z_clamp(seat.z, d)
 		var path: Array[Vector3] = [
 			x * Vector3(side * d.cabin_half_width, d.cabin_floor, z),
-			x * Vector3(side * (d.cabin_half_width + 0.45), d.cabin_floor, z),
-			x * Vector3(side * (d.cabin_half_width + 1.45), 0.0, z + 0.3),
+			x * Vector3(side * (d.cabin_half_width + 1.55), 0.0, z - 0.1),
 		]
 		if d.ramp_exit != Vector3.ZERO:   # rear-loader: down the middle and out over the ramp
 			path = [
@@ -1985,11 +1986,21 @@ func _start_dismount(sq: Squad) -> void:
 				x * Vector3(side * 0.35, d.ramp_hinge.y, d.ramp_hinge.z),
 				x * (d.ramp_exit + Vector3(side * 0.6, 0.0, 1.5)),
 			]
-		path[2].y = ground_y(path[2])
+		if d.low_cabin:
+			path.remove_at(0)
 		var k: int = per_side[0 if side < 0 else 1]
+		# then run clear of the blades' wash, fanning out, before looking to the rally point
+		if d.ramp_exit != Vector3.ZERO:
+			path.append(x * (d.ramp_exit + Vector3(side * (1.4 + 0.7 * (k % 3)), 0.0, 6.0)))
+		else:
+			path.append(x * Vector3(side * (d.cabin_half_width + 5.5), 0.0, z - 1.6 + 1.1 * (k % 4)))
+		for i in range(path.size() - 2, path.size()):
+			path[i].y = ground_y(path[i])
 		per_side[0 if side < 0 else 1] = k + 1
 		s.pos = x * seat
-		s.start_dismount(path, 0.2 + k * 0.6)
+		s.facing = _yaw_of(_seat_xf(s, sq))
+		s.low_seat = d.low_cabin
+		s.start_dismount(path, 0.5 + k * 0.6, d.ramp_exit == Vector3.ZERO)
 	_set_rally(sq)
 
 
@@ -2542,7 +2553,7 @@ func _physics_process(dt: float) -> void:
 	for sq: Squad in squads.values():
 		if not is_instance_valid(sq.heli):
 			continue
-		_update_boarding(sq)
+		_update_boarding(sq, dt)
 		_update_fast_rope(sq, dt)
 		_treat_wounded(sq)
 		_update_orders(sq, dt)
@@ -2566,7 +2577,12 @@ func _nerve_news(s: SoldierBrain) -> void:
 	_nerve_said = _time
 	_say("Enemy surrendering, hold fire on him" if what == "surrender" else "They're breaking, enemy running", 3.0)
 
-func _update_boarding(sq: Squad) -> void:
+func _update_boarding(sq: Squad, dt: float) -> void:
+	sq.climbing = maxf(0.0, sq.climbing - dt)
+	if sq.close_doors and (sq.climbing <= 0.0 or not sq.heli.is_landed()):
+		sq.close_doors = false
+		if not sq.roping and not sq.rope_pending and _count_state(SoldierBrain.State.DISMOUNT, sq) == 0:
+			sq.heli.set_cabin_doors(false)
 	if not sq.boarding:
 		return
 	var h := sq.heli
@@ -2602,6 +2618,8 @@ func _update_boarding(sq: Squad) -> void:
 				continue
 			s.set_riding()
 			_take_seat(s, sq)
+			_climb_in(s, sq)
+			sq.climbing = Soldier.CLIMB_TIME
 	if left_behind > 0:
 		var lead := leader_of(sq)
 		if lead:
@@ -2611,7 +2629,10 @@ func _update_boarding(sq: Squad) -> void:
 		sq.boarding = false
 		if aboard(sq) > 0 and h.is_landed():
 			_say("%d ABOARD: DOORS CLOSING" % aboard(sq), 2.0, sq)
-			h.set_cabin_doors(false)
+			if sq.climbing <= 0.0:
+				h.set_cabin_doors(false)
+			else:
+				sq.close_doors = true       # once the last man is through the door
 
 
 ## The nearest friendly lying wounded that squad `sq`'s pickup can reach (see _pickable) and that
@@ -2628,6 +2649,40 @@ func _unclaimed_wounded(near: Vector3, sq: Squad) -> SoldierBrain:
 		if best == null or w.pos.distance_to(near) < best.pos.distance_to(near):
 			best = w
 	return best
+
+
+## Where a rider sits, in the world.
+func _seat_xf(s: SoldierBrain, sq: Squad) -> Transform3D:
+	var seats: Array[Vector3] = sq.def().seats
+	var si: int = _seat_of[s.id] % maxi(seats.size(), 1)
+	var seat := Vector3(0, 1.0, 0) if seats.is_empty() else seats[si]
+	# the seat's own facing, else out of the nearer door
+	var yaws: Array[float] = sq.def().seat_yaws
+	var b := Basis(Vector3.UP, yaws[si] if si < yaws.size() else (PI * 0.5 if seat.x < 0 else -PI * 0.5))
+	return sq.heli.global_transform * Transform3D(b, seat)
+
+
+func _yaw_of(x: Transform3D) -> float:
+	return atan2(x.basis.z.x, x.basis.z.z)
+
+
+## He counts as aboard at once; his body still has to jump up through the door and sit down.
+func _climb_in(s: SoldierBrain, sq: Squad) -> void:
+	var node: Soldier = nodes.get(s.id)
+	if node == null or s is PilotBrain:
+		return
+	var d := sq.def()
+	var seat := _seat_xf(s, sq)
+	var x := sq.heli.global_transform
+	var at := x.affine_inverse() * s.pos
+	if d.ramp_exit != Vector3.ZERO:
+		node.climb_in(seat, x * Vector3(clampf(at.x, -0.5, 0.5), d.ramp_hinge.y, d.ramp_hinge.z), false)
+	elif d.low_cabin:
+		node.climb_in(seat, seat.origin, true)
+	else:
+		var side := -1.0 if at.x < 0.0 else 1.0
+		var z := _door_z_clamp((x.affine_inverse() * seat.origin).z, d)
+		node.climb_in(seat, x * Vector3(side * (d.cabin_half_width - 0.1), d.cabin_floor, z), true)
 
 
 ## Soldiers who were not in the cabin at the start need a seat (the first free one; when the
@@ -2757,14 +2812,7 @@ func _process(dt: float) -> void:
 			var frame := h.global_transform if h else Transform3D.IDENTITY
 			node.sync(dt, frame * Transform3D(Basis(Vector3.UP, s.facing), s.pos), true)
 		elif s.state == SoldierBrain.State.RIDING:
-			var sq := squad_for(s)
-			var seats: Array[Vector3] = sq.def().seats
-			var si: int = _seat_of[s.id] % maxi(seats.size(), 1)
-			var seat := Vector3(0, 1.0, 0) if seats.is_empty() else seats[si]
-			# the seat's own facing, else out of the nearer door
-			var yaws: Array[float] = sq.def().seat_yaws
-			var b := Basis(Vector3.UP, yaws[si] if si < yaws.size() else (PI * 0.5 if seat.x < 0 else -PI * 0.5))
-			node.sync(dt, sq.heli.global_transform * Transform3D(b, seat), true)
+			node.sync(dt, _seat_xf(s, squad_for(s)), true)
 		else:
 			node.sync(dt, Transform3D.IDENTITY, false)
 	if mirror:
@@ -3098,4 +3146,6 @@ func _def() -> AircraftDef:
 func _door_z_clamp(z: float, d: AircraftDef = null) -> float:
 	if d == null:
 		d = _def()
-	return clampf(z, d.door_z - d.door_half, d.door_z + d.door_half)
+	# a man's shoulders have to clear the frame as well
+	var half := maxf(d.door_half - 0.35, minf(d.door_half, 0.3))
+	return clampf(z, d.door_z - half, d.door_z + half)

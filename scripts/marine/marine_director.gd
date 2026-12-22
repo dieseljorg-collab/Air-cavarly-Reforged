@@ -422,12 +422,11 @@ func get_out() -> void:
 	var s := door_side
 	var path: Array[Vector3] = [
 		x * Vector3(s * d.cabin_half_width, d.cabin_floor, d.door_z),
-		x * Vector3(s * (d.cabin_half_width + 0.45), d.cabin_floor, d.door_z),
-		x * Vector3(s * (d.cabin_half_width + 1.6), 0.0, d.door_z + 0.3),
+		x * Vector3(s * (d.cabin_half_width + 1.6), 0.0, d.door_z + 0.1),
 	]
-	path[2].y = battle.ground_y(path[2])
+	path[1].y = battle.ground_y(path[1])
 	heli.set_cabin_doors(true)
-	marine.start_dismount(path, 0.2)
+	marine.start_dismount(path, 0.2, d.ramp_exit == Vector3.ZERO)
 	battle.keep_aboard.erase(marine.id)
 	if cam:
 		cam.leave_aircraft()

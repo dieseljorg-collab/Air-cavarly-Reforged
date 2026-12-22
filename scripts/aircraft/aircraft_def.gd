@@ -100,6 +100,7 @@ var seats: Array[Vector3] = [
 ## Optional yaw of each seat (radians about +Y; 0 = facing the nose). Empty: everyone faces
 ## out of the nearer door.
 var seat_yaws: Array[float] = []
+var low_cabin := false          # no room to stand up inside (or outside benches): straight off the seat and out
 var door_z := 0.0
 var door_half := 0.5          # troops step out within this distance of door_z
 var cabin_half_width := 0.85  # the door sill, from the centreline
@@ -844,9 +845,11 @@ func _gazelle() -> void:
 	chase_focus = 1.6
 	cockpit_hide = ["Gz_Pilot_R"]
 	aim_point = Vector3(0, 1.15, -0.8)
-	cabin_floor = 0.58
+	cabin_floor = 0.52
 	# 3 seats on the rear bench (a 5-seater: 2 crew + 3)
-	seats = [Vector3(-0.4, 0.70, -0.1), Vector3(0.0, 0.70, -0.1), Vector3(0.4, 0.70, -0.1)]
+	seats = [Vector3(-0.4, 0.45, -0.72), Vector3(0.0, 0.45, -0.72), Vector3(0.4, 0.45, -0.72)]
+	low_cabin = true
+	seat_yaws = [0.0, 0.0, 0.0]
 	door_z = -0.68
 	door_half = 0.3
 	cabin_half_width = 0.72
@@ -1314,6 +1317,7 @@ func _mh6() -> void:
 		Vector3(-1.02, 0.36, -0.12), Vector3(1.02, 0.36, -0.12),
 		Vector3(-1.02, 0.36, 0.46), Vector3(1.02, 0.36, 0.46),
 	]
+	low_cabin = true
 	door_z = -0.12
 	door_half = 0.85
 	cabin_half_width = 1.02

@@ -159,6 +159,20 @@ var rope_anchor := Vector3.ZERO            # helicopter frame
 var fast_rope := false
 var on_rope := false
 const ROPE_SPEED := 4.5                    # m/s down the rope
+const ROPE_REACH := 0.45                   # s to grab the rope and swing out onto it
+const JUMP_UP := 0.9                       # m/s of spring off the sill
+const LAND_TIME := 0.34                    # s taking the landing in the knees
+## How far into the grab onto the rope he is (0..1, 1 = sliding).
+var rope_grab := 1.0
+## Jumping down out of the door: seconds in the air so far, -1 = not jumping. The jump lasts hop_time.
+var hop := -1.0
+var hop_time := 0.5
+## Seconds left bending his knees after a jump or the bottom of the rope.
+var land_left := 0.0
+var exit_jump := false
+var low_seat := false           # no room to stand up in this cabin: he slides off the seat
+var _hop_from := Vector3.ZERO
+var _hop_to := Vector3.ZERO
 
 var _goal := Vector3.ZERO        # where we are walking to
 var _has_goal := false
@@ -471,12 +485,17 @@ func patch_up() -> void:
 	_set_state(State.REGROUP)
 
 
-## Start getting out: walk the exit path after `delay` seconds.
-func start_dismount(path: Array[Vector3], delay: float) -> void:
+## Start getting out: along the exit path after `delay` seconds. With `jump` the step down from the
+## door to the ground is a jump off the sill (off for a ramp, or climbing out of a wreck).
+func start_dismount(path: Array[Vector3], delay: float, jump := false) -> void:
+	exit_jump = jump
 	exit_path = path
 	exit_delay = delay
 	exit_local = false
 	fast_rope = false
+	rope_grab = 1.0
+	hop = -1.0
+	land_left = 0.0
 	state = State.DISMOUNT
 	crouched = true
 
@@ -914,17 +933,45 @@ func _treat(dt: float, world) -> void:
 		_set_state(State.REGROUP)
 
 
+## Out of the aircraft: up from the seat, stooped to the door, a jump down to the ground (or onto the
+## rope and down it), knees taking the landing, then running clear.
 func _dismount(dt: float, world) -> void:
 	moving = false
 	if exit_delay > 0.0:
 		exit_delay -= dt
 		return
+	if land_left > 0.0:
+		land_left -= dt
+		return
+	if hop >= 0.0:
+		hop += dt
+		if hop < hop_time:
+			var k := hop / hop_time
+			pos = _hop_from.lerp(_hop_to, k)
+			pos.y = _hop_from.y + JUMP_UP * hop - 4.905 * hop * hop
+			return
+		pos = _hop_to
+		hop = -1.0
+		land_left = LAND_TIME
+		return
 	if exit_path.is_empty():
 		if fast_rope:
 			# hands on the rope, slide down under the drifting helicopter
-			on_rope = true
 			crouched = false
 			var a := exit_frame * rope_anchor
+			var inward := exit_frame.origin - a
+			if not on_rope:
+				on_rope = true
+				rope_grab = 0.0
+				_hop_from = exit_frame.affine_inverse() * pos
+			# he turns to face the aircraft as he swings out onto it
+			facing = lerp_angle(facing, atan2(-inward.x, -inward.z), minf(1.0, dt * 7.0))
+			if rope_grab < 1.0:
+				rope_grab = minf(1.0, rope_grab + dt / ROPE_REACH)
+				var from := exit_frame * _hop_from
+				var k := smoothstep(0.0, 1.0, rope_grab)
+				pos = from.lerp(Vector3(a.x, minf(from.y, a.y) - 0.25, a.z), k)
+				return
 			pos = Vector3(a.x, minf(pos.y, a.y) - ROPE_SPEED * dt, a.z)
 			var gy: float = world.ground_y(pos)
 			if pos.y > gy:
@@ -932,20 +979,34 @@ func _dismount(dt: float, world) -> void:
 			pos.y = gy
 			on_rope = false
 			fast_rope = false
+			land_left = LAND_TIME
+			return
 		_set_state(State.REGROUP)
 		crouched = false
 		return
 	var p: Vector3 = exit_frame * exit_path[0] if exit_local else exit_path[0]
 	var to := p - pos
-	var step := 2.2 * dt
+	if to.length() > 0.05 and Vector2(to.x, to.z).length() > 0.05:
+		facing = lerp_angle(facing, atan2(-to.x, -to.z), minf(1.0, dt * 12.0))
+	if exit_jump and not exit_local and to.y < -0.2:
+		# the last step is down out of the door: jump it
+		_hop_from = pos
+		_hop_to = p
+		hop = 0.0
+		hop_time = (JUMP_UP + sqrt(JUMP_UP * JUMP_UP + 19.62 * -to.y)) / 9.81
+		exit_path.remove_at(0)
+		crouched = false
+		return
+	# stooped in the cabin, running once he is on the ground
+	var inside: bool = exit_local or pos.y > world.ground_y(pos) + 0.25
+	var step := (2.2 if inside else SPRINT) * dt
 	if to.length() <= step:
 		pos = p
 		exit_path.remove_at(0)
 	else:
 		pos += to.normalized() * step
-		facing = atan2(-to.x, -to.z)
-		moving = true
-	crouched = exit_path.size() > 1      # duck through the door, stand up outside
+	moving = true
+	crouched = inside
 
 
 ## Off to `p` (an order from outside the brain, like an RPG team going after a helicopter).

@@ -439,12 +439,20 @@ def reset():
     IK["arm_L"].subtarget, IK["arm_R"].subtarget = "grip_L", "grip_R"
     for c in FOOTROT.values():
         c.influence = 1.0
+    # start every pose with the knees bent forward: the IK solver works from here, and from straight
+    # legs it often folded the knee backwards (seated men had their thighs hanging straight down)
+    for s in "LR":
+        rot("thigh_" + s, -55)
+        rot("shin_" + s, 80)
     bpy.context.view_layer.update()
 
 def legs_fk():
     IK["leg_L"].influence = IK["leg_R"].influence = 0.0
     for c in FOOTROT.values():
         c.influence = 0.0
+    for s in "LR":
+        rot("thigh_" + s)
+        rot("shin_" + s)
 
 def arms_fk():
     IK["arm_L"].influence = IK["arm_R"].influence = 0.0
@@ -494,6 +502,21 @@ def walk_legs(ph, stride, lift, dz=0.0, base_l=ANK_L, base_r=ANK_R):
         pitch = -math.sin(a) * 12.0
         foot(s, base + Vector((0, y, up)), pitch)
 
+def run_legs(t):
+    """A real running stride: the foot strikes under the body, drives off the toe, then folds up
+    behind and comes through with the knee high."""
+    for s, base, off in (("L", ANK_L, 0.0), ("R", ANK_R, 0.5)):
+        u = (t + off) % 1.0
+        if u < 0.36:
+            k = u / 0.36
+            y, z, pitch = mix(-0.34, 0.54, k), 0.10 * smooth((k - 0.6) / 0.4), -42 * smooth((k - 0.45) / 0.55)
+        else:
+            k = (u - 0.36) / 0.64
+            y = mix(0.54, -0.34, smooth(k)) - 0.14 * math.sin(math.pi * smooth(k)) * smooth(k)
+            z = keys(k, (0, 0.10), (0.30, 0.46), (0.62, 0.30), (0.85, 0.12), (1, 0.0))
+            pitch = keys(k, (0, -42), (0.30, -78), (0.62, -20), (0.85, 12), (1, 0))
+        foot(s, base + Vector((0, y, z)), pitch)
+
 # Each clip: (frames, loop, function(t in 0..1)) — the function sets the whole pose for that moment.
 def c_idle(t):
     ph = t * TAU
@@ -531,12 +554,12 @@ def c_walk(t):
 
 def c_run(t):
     ph = t * TAU
-    hips(dz=-0.06 + 0.04 * math.cos(2 * ph), dy=0.0, rx=8, rz=6 * math.sin(ph))
+    hips(dz=-0.07 - 0.035 * math.cos(2 * ph - 1.1), dy=0.0, rx=10, rz=7 * math.cos(ph - 0.5))
     rot("spine", 8, 0, -4 * math.sin(ph))
     rot("chest", 4, 0, -4 * math.sin(ph))
     rot("head", -10, 0, 0)
     bpy.context.view_layer.update()
-    walk_legs(ph, 1.3, 0.28)
+    run_legs(t)
     gun_port(ph * 2)
 
 def c_crouch(t):
@@ -563,16 +586,118 @@ def c_crouch_walk(t):
     walk_legs(ph, 0.55, 0.12, base_l=ANK_L + Vector((0.04, 0, 0)), base_r=ANK_R + Vector((-0.04, 0, 0)))
     gun(chest_point(GRIP + Vector((0, 0, -0.03))), 6, 0, 8)
 
+def mix(a, b, k):
+    return a + (b - a) * k
+
+def keys(t, *kf):
+    """Smooth keyframed number: (time, value) pairs."""
+    for (t0, a), (t1, b) in zip(kf, kf[1:]):
+        if t <= t1:
+            return mix(a, b, smooth((t - t0) / max(t1 - t0, 1e-6)))
+    return kf[-1][1]
+
+SIT_L, SIT_R = Vector((0.16, -0.43, 0.10)), Vector((-0.16, -0.39, 0.10))
+SIT_GUN = Vector((-0.02, -0.34, 0.84))                      # pistol grip with the muzzle down between the boots
+
 def c_sit(t):
+    """Riding: back against the seat, rifle muzzle down between the knees, swaying with the
+    aircraft and glancing towards the door."""
     ph = t * TAU
-    hips(dz=-0.47, dy=0.06)
-    rot("spine", 6 + 1.0 * math.sin(ph), 0, 0)
-    rot("chest", 4, 0, 0)
-    rot("head", 6, 0, 8 * math.sin(ph * 0.5))
+    sway = math.sin(ph)
+    hips(dz=-0.47, dy=0.08, ry=1.2 * sway)
+    rot("spine", 1 + 0.8 * math.sin(2 * ph), 2.0 * sway, 0)
+    rot("chest", 5 + 0.8 * math.sin(2 * ph + 0.6), 1.5 * math.sin(ph + 0.4), 2 * sway)
+    look = keys(t, (0, 4), (0.18, 4), (0.27, 34), (0.45, 32), (0.55, -8), (0.75, -14), (0.88, 4), (1, 4))
+    rot("neck", 4, 0, look * 0.35)
+    rot("head", keys(t, (0, 10), (0.25, 0), (0.5, 2), (0.6, 12), (1, 10)), -2 * sway, look * 0.65)
     bpy.context.view_layer.update()
-    foot("L", Vector((0.15, -0.42, 0.1)), 0, 6)
-    foot("R", Vector((-0.15, -0.38, 0.1)), 0, -6)
-    gun(Vector((-0.02, -0.33, 0.78)), -84, 0, 0)          # rifle upright between the knees
+    foot("L", SIT_L, 0, 8)
+    foot("R", SIT_R, 0, -8)
+    gun(SIT_GUN + Vector((0.012 * sway, 0, 0.004 * math.sin(2 * ph))), 86, 0, 0)
+
+def c_sit_lean(t):
+    """The other way to ride: bent forward, forearms on the thighs, rifle across the lap."""
+    ph = t * TAU
+    sway = math.sin(ph)
+    hips(dz=-0.47, dy=0.05, ry=1.0 * sway)
+    rot("spine", 18 + 1.0 * math.sin(2 * ph), 2.0 * sway, 0)
+    rot("chest", 12 + 0.8 * math.sin(2 * ph + 0.6), 1.2 * sway, -3)
+    look = keys(t, (0, -6), (0.3, -6), (0.42, -34), (0.62, -30), (0.72, 10), (0.9, 8), (1, -6))
+    rot("neck", -6, 0, look * 0.35)
+    rot("head", keys(t, (0, -2), (0.3, 4), (0.42, -14), (0.62, -14), (0.75, -4), (1, -2)), 0, look * 0.65)
+    bpy.context.view_layer.update()
+    foot("L", SIT_L + Vector((0.03, 0.05, 0)), 0, 14)
+    foot("R", SIT_R + Vector((-0.03, -0.05, 0)), 0, -10)
+    gun(Vector((-0.14, -0.34, 0.70 + 0.004 * math.sin(2 * ph))), 6, 0, 68)
+
+def sit_to_stand(k):
+    """k 1 seated, 0 stooped under the cabin roof with the boots still where they were."""
+    lean = math.sin(math.pi * min(1.0, k * 1.05)) * 26
+    hips(dz=mix(-0.24, -0.47, k ** 0.8), dy=mix(-0.24, 0.08, k), rx=mix(12, 0, k) + lean * 0.45)
+    rot("spine", mix(14, 1, k) + lean * 0.35, 0, 0)
+    rot("chest", mix(4, 5, k), 0, 0)
+    rot("neck", mix(2, 4, k))
+    rot("head", mix(-12, 10, k) - lean * 0.5)
+    bpy.context.view_layer.update()
+    foot("L", SIT_L.lerp(Vector((0.14, -0.40, 0.10)), 1 - k), 0, 8)
+    foot("R", SIT_R.lerp(Vector((-0.14, -0.12, 0.10)), 1 - k) + Vector((0, 0, 0.10 * math.sin(math.pi * k))), 0, -8)
+    ready = chest_point(GRIP + Vector((0.06, 0.04, -0.17)))
+    gun(ready.lerp(SIT_GUN, k), mix(34, 86, k), 0, mix(14, 0, k))
+
+def c_stand_up(t):
+    sit_to_stand(1 - smooth(t))
+
+def c_sit_down(t):
+    sit_to_stand(smooth(t))
+
+def c_jump_out(t):
+    """Off the sill: a push from the back leg, tucked in the air, legs reaching for the ground."""
+    hips(dz=keys(t, (0, -0.26), (0.22, -0.02), (0.6, -0.04), (1, -0.08)), dy=keys(t, (0, -0.05), (0.3, 0.0), (1, 0.06)),
+         rx=keys(t, (0, 22), (0.3, 6), (0.65, 2), (1, 10)), rz=keys(t, (0, 0), (0.4, -8), (1, 0)))
+    rot("spine", keys(t, (0, 16), (0.3, 4), (0.7, 10), (1, 16)))
+    rot("chest", keys(t, (0, 6), (0.3, 0), (1, 6)))
+    rot("head", keys(t, (0, -12), (0.4, 8), (1, 12)))
+    bpy.context.view_layer.update()
+    lift = keys(t, (0, 0.0), (0.45, 0.20), (0.8, 0.10), (1, 0.0))
+    foot("L", Vector((0.12, keys(t, (0, -0.26), (0.4, -0.40), (1, -0.20)), 0.10 + lift * 1.3)), keys(t, (0, 0), (0.4, 8), (1, -8)))
+    foot("R", Vector((-0.12, keys(t, (0, 0.12), (0.3, 0.34), (0.75, 0.02), (1, 0.04)), 0.10 + lift)), keys(t, (0, -14), (0.3, -44), (0.75, -12), (1, -8)))
+    p = chest_point(GRIP + Vector((0.07, 0.09, -0.12)))
+    gun(p, keys(t, (0, 10), (0.4, -34), (1, -22)), 6, 48)
+
+def c_land(t):
+    """Both boots down, knees taking it, then driving off the back foot into the run."""
+    dip = keys(t, (0, -0.08), (0.36, -0.40), (0.62, -0.30), (1, -0.10))
+    hips(dz=dip, dy=keys(t, (0, 0.06), (0.36, 0.08), (1, -0.10)), rx=keys(t, (0, 10), (0.36, 26), (1, 14)))
+    rot("spine", keys(t, (0, 14), (0.36, 24), (1, 10)))
+    rot("chest", 6)
+    rot("neck", keys(t, (0, 0), (0.36, -8), (1, 0)))
+    rot("head", keys(t, (0, 12), (0.36, -14), (1, -10)))
+    bpy.context.view_layer.update()
+    foot("L", Vector((0.13, keys(t, (0, -0.20), (0.55, -0.20), (1, -0.50)), 0.10 + keys(t, (0, 0), (0.55, 0), (0.8, 0.16), (1, 0.05)))), keys(t, (0, -8), (0.2, 0), (0.6, 0), (1, 10)), 6)
+    foot("R", Vector((-0.13, keys(t, (0, 0.04), (0.6, 0.06), (1, 0.12)), keys(t, (0, 0.10), (0.5, 0.10), (1, 0.15)))), keys(t, (0, -8), (0.2, 0), (0.5, 0), (1, -38)), -8)
+    gun(chest_point(GRIP + Vector((0.07, 0.08, -0.13))), keys(t, (0, -22), (0.4, 4), (1, -34)), 6, 48)
+
+def c_jump_in(t):
+    """Up into the cabin on the run: left hand to the door frame, one knee driven up onto the floor,
+    the other leg following, ending in a stoop inside. The root travels from the ground to the sill."""
+    hips(dz=keys(t, (0, -0.20), (0.25, 0.0), (0.7, -0.24), (1, -0.32)), dy=keys(t, (0, -0.05), (0.5, 0.02), (1, 0.0)),
+         rx=keys(t, (0, 22), (0.3, 8), (0.75, 24), (1, 18)), rz=keys(t, (0, 0), (0.35, 10), (1, 0)))
+    rot("spine", keys(t, (0, 12), (0.3, 4), (0.75, 20), (1, 16)))
+    rot("chest", 5)
+    rot("head", keys(t, (0, -14), (0.7, -20), (1, -12)))
+    bpy.context.view_layer.update()
+    foot("R", Vector((-0.12, keys(t, (0, 0.10), (0.35, -0.42), (0.7, -0.26), (1, -0.22)), 0.10 + keys(t, (0, 0.05), (0.35, 0.36), (0.7, 0.02), (1, 0.0)))),
+         keys(t, (0, -20), (0.35, 6), (0.7, 0), (1, 0)))
+    foot("L", Vector((0.12, keys(t, (0, -0.10), (0.35, 0.34), (0.75, 0.30), (1, 0.12)), 0.10 + keys(t, (0, 0.0), (0.4, 0.02), (0.7, 0.16), (1, 0.0)))),
+         keys(t, (0, 0), (0.35, -42), (0.7, -36), (1, -6)))
+    gun(chest_point(GRIP + Vector((0.02, 0.10, -0.20))), keys(t, (0, 10), (1, 40)), 0, 24)
+    # the left hand goes from the handguard to the frame and back
+    reach = keys(t, (0, 0), (0.22, 1), (0.68, 1), (1, 0))
+    if reach > 0.02:
+        IK["arm_L"].subtarget = "tgt_L"
+        hold = PB["grip_L"].matrix.translation.copy() if "grip_L" in PB else chest_point(Vector((0.1, -0.4, 1.2)))
+        frame = Vector((0.40, keys(t, (0, -0.42), (0.7, -0.10), (1, -0.05)), 1.42))
+        place("tgt_L", hold.lerp(frame, reach))
 
 def lying(t, wobble=0.0):
     hips(dz=-0.82, dy=0.55, rx=-88)
@@ -660,22 +785,49 @@ def c_treat(t):
              Vector((-0.1, -0.58 + 0.03 * math.sin(ph * 2 + 1), 0.3 + 0.05 * math.cos(ph * 2))))
     gun_on_back()
 
+ROPE_Y = -0.20                                      # the rope hangs this far in front of him (soldier.gd puts it there)
+
 def c_rope(t):
+    """Fast-roping: gloves stacked on the rope at face height, elbows in, the rope squeezed between
+    the boots, looking down past the shoulder for the ground."""
     ph = t * TAU
-    hips(dz=0.0, rx=-4)
-    rot("spine", -4)
-    rot("head", -12)
+    w = math.sin(ph)
+    hips(dz=-0.04 + 0.012 * math.sin(2 * ph), dy=0.10, rx=-6 + 1.5 * w, rz=3 * w)
+    rot("spine", 8, 0, 3 * w)
+    rot("chest", 8, 0, 2)
+    rot("neck", 14, 0, 10)
+    rot("head", 20 + 3 * w, 0, 18)
     bpy.context.view_layer.update()
-    foot("L", Vector((0.06, -0.12, 0.2)), 30, 0)
-    foot("R", Vector((-0.06, -0.08, 0.22)), 25, 0)
-    hands_to(Vector((0.03, -0.18, 1.85 + 0.03 * math.sin(ph))), Vector((-0.02, -0.18, 1.62 + 0.03 * math.sin(ph))))
+    foot("L", Vector((0.045, ROPE_Y - 0.02, 0.30 + 0.012 * w)), 26, 16)
+    foot("R", Vector((-0.050, ROPE_Y + 0.05, 0.23 + 0.012 * w)), 18, -20)
+    hands_to(Vector((0.025, ROPE_Y + 0.02, 1.64 + 0.02 * w)), Vector((-0.025, ROPE_Y + 0.02, 1.44 - 0.02 * w)))
+    gun_on_back()
+
+def c_rope_grab(t):
+    """From a stoop on the sill: both hands out to the rope, then swinging onto it."""
+    k = smooth(t)
+    a = keys(t, (0, 0), (0.45, 1), (1, 1))
+    hips(dz=mix(-0.26, -0.04, k), dy=mix(-0.04, 0.10, k), rx=mix(18, -6, k))
+    rot("spine", mix(14, 8, k))
+    rot("chest", mix(4, 8, k), 0, 2 * k)
+    rot("neck", mix(0, 14, k), 0, 10 * k)
+    rot("head", mix(-14, 20, k), 0, 18 * k)
+    bpy.context.view_layer.update()
+    up = 0.16 * math.sin(math.pi * t)
+    foot("L", Vector((0.12, -0.22, 0.10)).lerp(Vector((0.045, ROPE_Y - 0.02, 0.30)), k) + Vector((0, 0, up)), 26 * k, 16 * k)
+    foot("R", Vector((-0.12, 0.12, 0.10)).lerp(Vector((-0.050, ROPE_Y + 0.05, 0.23)), k) + Vector((0, 0, up * 0.5)), mix(-20, 18, k), -20 * k)
+    lo_l, lo_r = Vector((0.16, -0.34, 1.05)), Vector((-0.16, -0.34, 1.0))
+    hands_to(lo_l.lerp(Vector((0.025, ROPE_Y + 0.02 - 0.18 * (1 - k), 1.64)), a), lo_r.lerp(Vector((-0.025, ROPE_Y + 0.02 - 0.18 * (1 - k), 1.44)), a))
     gun_on_back()
 
 CLIPS = [
     ("Idle", 60, True, c_idle), ("Aim", 40, True, c_aim), ("Walk", 30, True, c_walk), ("Run", 20, True, c_run),
-    ("Crouch", 40, True, c_crouch), ("CrouchWalk", 30, True, c_crouch_walk), ("Sit", 90, True, c_sit),
+    ("Crouch", 40, True, c_crouch), ("CrouchWalk", 30, True, c_crouch_walk), ("Sit", 210, True, c_sit),
     ("Death", 30, False, c_death), ("Wounded", 60, True, c_wounded), ("Carried", 40, True, c_carried),
     ("Treat", 40, True, c_treat), ("Rope", 30, True, c_rope),
+    ("SitLean", 240, True, c_sit_lean), ("StandUp", 16, False, c_stand_up), ("SitDown", 17, False, c_sit_down),
+    ("JumpOut", 16, False, c_jump_out), ("Land", 11, False, c_land), ("JumpIn", 14, False, c_jump_in),
+    ("RopeGrab", 14, False, c_rope_grab),
 ]
 
 # record the constrained pose of every deform bone, frame by frame
