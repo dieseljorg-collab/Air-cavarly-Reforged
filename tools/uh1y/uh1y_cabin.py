@@ -16,15 +16,15 @@ def _hole_frame(parts, name, x, m, holes=3):
     """A transverse roof frame: a deep channel across the ceiling with round lightening holes
     (each a rim ring and a dark inset disc), just under the roof."""
     yt = hull_loft.sec(x)[2]
-    y0 = yt - 0.30
+    y0 = yt - 0.17                  # kept shallow: the door gunners' eyes look forward under it
     hw = hull_loft.half_width(x, y0) - 0.06
-    parts.append(obox(name, P(x, y0 + 0.12, 0.0), STB, UPV, (2 * hw, 0.22, 0.03), m["interior"]))
+    parts.append(obox(name, P(x, y0 + 0.08, 0.0), STB, UPV, (2 * hw, 0.14, 0.03), m["interior"]))
     parts.append(obox(name + "_Flange", P(x, y0, 0.0), STB, AFT, (2 * hw, 0.08, 0.012), m["interior"]))
     for i in range(holes):
         s = (i - (holes - 1) / 2) * (2 * hw / holes)
-        c = P(x, y0 + 0.12, s)
-        parts.append(_ring(name + "_Rim%d" % i, c, 0.075, 0.010, m["interior"], n=20, axis=_ax_x()))
-        parts.append(cyl(name + "_Hole%d" % i, c - AFT * 0.016, c + AFT * 0.016, 0.068, segs=20, mat=m["dark"]))
+        c = P(x, y0 + 0.08, s)
+        parts.append(_ring(name + "_Rim%d" % i, c, 0.048, 0.008, m["interior"], n=20, axis=_ax_x()))
+        parts.append(cyl(name + "_Hole%d" % i, c - AFT * 0.016, c + AFT * 0.016, 0.042, segs=20, mat=m["dark"]))
 
 
 def _ax_x():

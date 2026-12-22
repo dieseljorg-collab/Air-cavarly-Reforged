@@ -566,28 +566,53 @@ def build_flir(m):
         parts.append(obox("UH1Y_Flir_Yoke%d" % k, (arm_top + brg) / 2, fwd, (arm_top - brg).normalized(), (0.12, (arm_top - brg).length + 0.04, 0.045), m["flir_body"]))
         parts.append(cyl("UH1Y_Flir_Bearing%d" % k, ball_c + Vector((k * (R - 0.01), 0, 0)), brg + Vector((k * 0.02, 0, 0)), 0.075, segs=24, mat=m["flir_body"]))
         parts.append(cyl("UH1Y_Flir_BearingCap%d" % k, brg + Vector((k * 0.02, 0, 0)), brg + Vector((k * 0.03, 0, 0)), 0.05, segs=20, mat=m["flir_dark"]))
-    parts.append(sphere("UH1Y_Flir_Ball", ball_c, R, 32, 16, m["flir_body"]))
-    # sensor face: a flat round front plate on the ball, windows set into it
-    face_c = ball_c + fwd * (R - 0.035)
-    parts.append(cyl("UH1Y_Flir_Face", face_c, face_c + fwd * 0.045, 0.155, 0.150, segs=32, mat=m["flir_dark"]))
-    fc = face_c + fwd * 0.046
+    # the ball with its front cut flat: the flat is the dark sensor face, flush with the ball
+    FD = 0.125                                  # face plane distance from the ball centre
+    ball = sphere("UH1Y_Flir_Ball", ball_c, R, 40, 20, m["flir_body"])
+    _cut_flat(ball, ball_c, fwd, FD, m["flir_dark"])
+    parts.append(ball)
+    rf = math.sqrt(R * R - FD * FD)             # radius of the flat
+    fc = ball_c + fwd * FD
     up = Vector((0, 0, 1))
     left = up.cross(fwd).normalized()
+    parts.append(_ring("UH1Y_Flir_FaceRim", fc, rf - 0.004, 0.006, m["steel"], n=40, axis=_axis_to(fwd)))
+    # sunshade: a curved hood over the top of the face, its back edge sunk into the ball
+    hood = []
+    # the visor reaches furthest forward at the top and tapers back to the rim at its ends,
+    # so its tips end on the ball instead of sticking out past the face as blades
+    k = 18
+    a0, a1 = math.radians(22), math.radians(158)
+    for j in range(k + 1):
+        a = a0 + (a1 - a0) * j / k
+        t = math.sin(math.pi * j / k) ** 0.6
+        rd = left * math.cos(a) + up * math.sin(a)
+        for (dd, rr) in ((-0.03, rf + 0.004), (0.004 + 0.05 * t, rf + 0.006 + 0.006 * t)):
+            hood.append(fc + fwd * dd + rd * rr)
+    hv, hf = [], []
+    for q in hood:
+        hv.append(q)
+    for j in range(k):
+        i = 2 * j
+        hf.append((i, i + 1, i + 3, i + 2))
+    hob = _mesh("UH1Y_Flir_Shade", hv, hf, m["flir_body"], smooth=True)
+    sol = hob.modifiers.new("t", 'SOLIDIFY')
+    sol.thickness = 0.008
+    sol.offset = 1.0
+    L.apply_mods(hob)
+    parts.append(hob)
+    fc = fc + fwd * 0.001
     # IR window: the big one, rounded square, gold-grey germanium in a bezel
-    parts.append(obox("UH1Y_Flir_IrBezel", fc - up * 0.02 + left * 0.03, left, up, (0.15, 0.15, 0.006), m["flir_dark"]))
-    parts.append(obox("UH1Y_Flir_IrWindow", fc - up * 0.02 + left * 0.03 + fwd * 0.004, left, up, (0.12, 0.12, 0.004), m["ir_window"]))
+    parts.append(obox("UH1Y_Flir_IrBezel", fc - up * 0.015 + left * 0.025 + fwd * 0.002, left, up, (0.135, 0.135, 0.006), m["steel"]))
+    parts.append(obox("UH1Y_Flir_IrWindow", fc - up * 0.015 + left * 0.025 + fwd * 0.005, left, up, (0.115, 0.115, 0.004), m["ir_window"]))
     # TV camera and laser apertures, round, in a column on the other side; spotter scope
     for k, (dy, r, mat) in enumerate(((0.065, 0.032, "tv_lens"), (-0.005, 0.028, "laser_lens"), (-0.07, 0.022, "tv_lens"))):
-        c = fc + up * dy - left * 0.085
-        parts.append(cyl("UH1Y_Flir_ApRim%d" % k, c - fwd * 0.002, c + fwd * 0.008, r + 0.008, segs=16, mat=m["steel"]))
-        parts.append(cyl("UH1Y_Flir_Ap%d" % k, c + fwd * 0.008, c + fwd * 0.010, r, segs=16, mat=m[mat]))
-    # sunshade / rain lip over the face
-    parts.append(obox("UH1Y_Flir_Shade", fc + up * 0.135 - fwd * 0.015, left, fwd, (0.26, 0.06, 0.008), m["flir_body"]))
+        c = fc + up * dy * 0.85 - left * 0.082
+        parts.append(_flat(cyl("UH1Y_Flir_ApRim%d" % k, c - fwd * 0.002, c + fwd * 0.008, r + 0.008, segs=20, mat=m["steel"])))
+        parts.append(_flat(cyl("UH1Y_Flir_Ap%d" % k, c + fwd * 0.008, c + fwd * 0.010, r, segs=20, mat=m[mat])))
     # seams round the ball and a bolt circle on the face
-    parts.append(_ring("UH1Y_Flir_BallSeam", ball_c, R + 0.002, 0.004, m["flir_dark"], n=40, axis=_axis_to(Vector((1, 0, 0)))))
     for k in range(8):
         a = 2 * math.pi * k / 8
-        b = fc + up * (0.14 * math.sin(a)) + left * (0.14 * math.cos(a))
+        b = fc + up * ((rf - 0.022) * math.sin(a)) + left * ((rf - 0.022) * math.cos(a))
         parts.append(cyl("UH1Y_Flir_FaceBolt%d" % k, b - fwd * 0.004, b + fwd * 0.004, 0.006, segs=6, mat=m["steel"]))
     return [L.join("UH1Y_Flir", parts)]
 
@@ -610,7 +635,41 @@ def build_weapons(m):
 
 VIEWS.update({
     "flir": ("D", (-0.75, 0.80, -0.75), (0.42, 0.55, 0.0), -45),
+    "flir_side": ("D", (0.30, 0.62, -1.3), (0.40, 0.60, 0.0), -50),
+    "flir_hi": ("D", (-0.55, 1.05, 0.55), (0.42, 0.55, 0.0), -45),
+    "flir_low": ("D", (-0.45, 0.10, -0.55), (0.42, 0.60, 0.0), -45),
     "nose": ("D", (-2.4, 1.6, -2.6), (0.6, 1.0, 0.0), -30),
     "exhaust": ("D", (9.6, 4.6, 2.8), (6.6, 3.1, 0.6), -32),
     "exhaust_close": ("D", (8.2, 3.7, 1.7), (7.0, 3.22, 0.86), -45),
 })
+
+
+def _cut_flat(ob, c, n, d, face_mat):
+    """Slice a closed mesh by the plane at c + n*d (normal n), drop what is beyond it, and
+    close the cut with a flat face in face_mat."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bpy.context.view_layer.update()
+    mi = ob.matrix_world.inverted()
+    co = mi @ (Vector(c) + Vector(n) * d)
+    n = (mi.to_3x3() @ Vector(n)).normalized()
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=n, clear_outer=True)
+    cut_edges = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+    fill = bmesh.ops.edgeloop_fill(bm, edges=cut_edges)
+    ob.data.materials.append(face_mat)
+    idx = len(ob.data.materials) - 1
+    for f in fill["faces"]:
+        f.material_index = idx
+        f.smooth = False
+    bm.normal_update()
+    bm.to_mesh(ob.data)
+    bm.free()
+    L.fix_normals(ob)
+
+
+def _flat(ob):
+    for p in ob.data.polygons:
+        p.use_smooth = False
+    return ob
