@@ -25,6 +25,7 @@ var _yaw := 0.0          # look offsets, radians
 var _pitch := -0.12
 var _smooth_yaw := 0.0
 var _cockpit_hidden: Array[Node3D] = []
+var _pages: CockpitPages   # live MFD pages and gauge needles in the player's cockpit
 var _display_t := 0.0     # 0 in the gunner's seat .. 1 up close to his screen (DISPLAY)
 const STATION_FOV := 60.0
 
@@ -47,6 +48,11 @@ func setup(h: Helicopter, c: TouchControls) -> void:
 ## Where the cockpit eye and the chase camera sit for the target's aircraft (again after a swap).
 func apply_aircraft() -> void:
 	_cockpit_hidden.clear()
+	if _pages == null:
+		_pages = CockpitPages.new()
+		_pages.name = "CockpitPages"
+		add_child(_pages)
+	_pages.attach(target)
 	var h: Helicopter = target
 	if h.def:
 		cockpit_eye = h.def.cockpit_eye

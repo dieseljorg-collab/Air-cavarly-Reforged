@@ -1,0 +1,54 @@
+extends SceneTree
+## Live cockpit instruments (CockpitPages):
+##   godot --headless --path . --script res://tests/cockpit_pages_test.gd
+## The glass cockpits' screens get the live page atlas, the round dials get needles, and the
+## needles read what the aircraft does.
+
+var fails := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(what: String, ok: bool) -> void:
+	print(("ok   " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+
+func _heli(id: String) -> Helicopter:
+	var h := Helicopter.new()
+	h.def = AircraftDef.by_id(id)
+	h.spawn = Vector3(0, 60, 0)
+	root.add_child(h)
+	var tc := TouchControls.new()
+	root.add_child(tc)
+	h.attach_controls(tc)
+	h.fm.reset(Vector3(0, 60, 0))
+	return h
+
+
+func _run() -> void:
+	var want := {"ah64": [1, 0], "ah1z": [1, 0], "uh1y": [1, 0], "mi35": [1, 10], "uh1b": [0, 10]}
+	for id in want:
+		var h := _heli(id)
+		var p := CockpitPages.new()
+		root.add_child(p)
+		p.attach(h)
+		var n_scr: int = p._screens.size()
+		var n_dial: int = p._needles.size()
+		_check("%s: %d live screen atlas (want %d), %d needles (want at least %d)" % [id, n_scr, want[id][0], n_dial, want[id][1]],
+			n_scr == want[id][0] and n_dial >= want[id][1])
+		if id == "mi35":
+			h.fm.vel = -h.fm.basis.z * 51.4          # 100 kt
+			var a := p.dial_angle("airspeed")
+			_check("airspeed needle at 100 kt halfway round the dial", absf(rad_to_deg(a) - 90.0) < 3.0)
+			h.fm.rpm = 1.0
+			h.fm.engine_on = true
+			h.fm.collective = 0.5
+			_check("torque reads with the collective up", p.torque() > 0.4)
+		p.queue_free()
+		h.queue_free()
+	print("cockpit pages test: ", "all passed" if fails == 0 else "%d FAILED" % fails)
+	quit(1 if fails else 0)

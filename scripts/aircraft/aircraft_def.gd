@@ -1135,7 +1135,7 @@ func _mi35() -> void:
 	# the Raduga-Sh guidance sight: the ball under the nose, port side
 	sight_eye = Vector3(-0.51, 0.40, -5.15)
 	# the Mi-35M gunner's sight monitor on top of his sight column (tools/heli/mi35.py)
-	sight_display = {"center": Vector3(0.0, 1.6545, -4.755), "normal": Vector3(0.0, 0.5, 0.866),
+	sight_display = {"center": Vector3(0.0, 1.6528, -4.7579), "normal": Vector3(0.0, 0.5, 0.866),
 		"up": Vector3(0.0, 0.866, -0.5), "size": Vector2(0.18, 0.165), "eye": Vector3(0.0, 1.90, -4.32), "sensor": "OPS-24"}
 	# the sight also lays the nose gun on the target point (GUN button in the sight)
 	sight_gun = "L"
