@@ -32,6 +32,8 @@ PILOT_SEATS = ((0.30, 0.70, 1.17), (-0.30, 0.70, 1.17))     # pilot right, copil
 PIT_FLOOR = 0.89
 
 
+SNAP_OBJECTS = ("LB_Body", "LB_BenchDetails")   # build.py fit pass (the bench rails hung 10 cm off the skin)
+
 def _weapon(c):
     """The import's guns, pods and their beam: outboard of the cabin, above the skids."""
     return abs(c.x) > 0.74 and 0.24 < c.z < 1.45 and -1.2 < c.y < 1.7
@@ -87,6 +89,15 @@ def build(src_path, old_glb=None):
     # the fits from the previous Little Bird (same ground, same canopy)
     for n in ("LB_AH6", "LB_MH6"):
         S.parent_keep(old[n], root)
+    # the old fit's grab bars and rail at shoulder height ran 10 cm off this import's skin, across
+    # the rear doorways: drop them (the benches keep their straps and frames)
+    bd = S.obj("LB_BenchDetails")
+    mats = [mt.name if mt else "" for mt in bd.data.materials]
+    bars = S.split_faces(bd, lambda c, f: (bd.matrix_world @ c).z > 1.4 and mats[f.material_index] == "LB_Metal", "LB_GrabBars")
+    S.delete([bars])
+    bn = S.obj("LB_Benches")
+    mats = [mt.name if mt else "" for mt in bn.data.materials]
+    S.delete([S.split_faces(bn, lambda c, f: (bn.matrix_world @ c).z > 1.2 and mats[f.material_index] == "LB_Metal", "LB_GrabRail")])
     # pilots in the import's seats
     m = P.mats(soviet=False)
     for nm, s_ in zip(("LB_Pilot_R", "LB_Pilot_L"), PILOT_SEATS):
