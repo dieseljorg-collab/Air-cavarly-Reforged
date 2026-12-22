@@ -23,6 +23,8 @@ const RADAR_GROUND_ARC := deg_to_rad(60.0)   # ground targets: within this eithe
 var heli: Helicopter
 var sight: GunnerSight
 var radar := false
+## The radar is switched on (menu FCR RADAR).
+var radar_on := true
 var center := Vector3.ZERO           # model frame
 var normal := Vector3.BACK
 var up := Vector3.UP
@@ -160,7 +162,10 @@ func _process(dt: float) -> void:
 			_env.background_mode = w.environment.background_mode
 			_env.background_color = w.environment.background_color
 		camera.environment = _env
-	if radar:
+	if radar and not radar_on:
+		contacts.clear()
+		selected = -1
+	elif radar:
 		_scan -= dt
 		if _scan <= 0.0:
 			_scan = RADAR_SCAN

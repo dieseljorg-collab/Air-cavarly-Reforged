@@ -9,6 +9,9 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
 		prefix = "menu_" + args[0]
+	GameSettings.ensure_loaded()
+	if args.size() > 1:
+		GameSettings.aircraft_id = args[1]
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	_main.call_deferred()
@@ -28,7 +31,7 @@ func _wait(frames: int) -> void:
 
 func _main() -> void:
 	await _wait(5)
-	var heli: Helicopter = world.get_node("BlackHawk")
+	var heli: Helicopter = world.find_children("*", "Helicopter", true, false)[0]
 	var controls: TouchControls = heli.controls
 	for i in 120:
 		await physics_frame
@@ -37,7 +40,7 @@ func _main() -> void:
 	await _wait(5)
 	await _save("open")
 	if controls.has_method("set_menu_tab"):
-		for t in ["doors", "crew", "lights", "game"]:
+		for t in ["doors", "crew", "sensors", "lights", "game"]:
 			controls.call("set_menu_tab", t)
 			await _wait(5)
 			await _save("tab_" + t)
