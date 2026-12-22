@@ -58,6 +58,7 @@ const MENU_ITEMS := [
 	["door_cabin_r", "CABIN R", "doors"],
 	["door_rear", "REAR DOORS", "doors"],
 	["doors_all", "ALL DOORS", "doors"],
+	["hoist", "HOIST", "doors"],
 	["drop", "DROP TROOPS", "crew"],
 	["crew", "GUNNERS: FREE", "crew"],
 	["wingmen", "WINGMEN", "crew"],
@@ -75,7 +76,7 @@ const MENU_ITEMS := [
 ## "ASSIST: AGILE".)
 const TOGGLES := {"engine": true, "hover": true, "tilt": true, "fine_aim": true,
 	"door_cockpit_l": true, "door_cockpit_r": true, "door_cabin_l": true, "door_cabin_r": true,
-	"door_rear": true, "lights": true, "landing_light": true, "nvg": true}
+	"door_rear": true, "hoist": true, "lights": true, "landing_light": true, "nvg": true}
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
 const CAL_ITEMS := [
 	["cal_sens_down", "-"], ["cal_sens_up", "+"],

@@ -43,6 +43,14 @@ var troop_doors: Array[String] = []
 var doors_open_at_start: Array[String] = []
 ## A door gun can only shoot while the cabin door on its side is open this far.
 var gun_needs_door := false
+## Rescue hoist: the clip that swings its arm out, the clip that pays the cable out (0 = reeled
+## in, 1 = hoist_length out), the node at the cable's top (rays to the ground start there).
+## Empty hoist_deploy: no hoist, the HOIST menu item hides.
+var hoist_deploy := ""
+var hoist_lower := ""
+var hoist_node := ""
+var hoist_length := 30.0
+var hoist_rest := 0.22
 
 # --- flight model --------------------------------------------------------------------------------
 var flight := {
@@ -415,7 +423,12 @@ func _uh1y() -> void:
 	door_z = -0.33
 	door_half = 0.8
 	cabin_half_width = 1.10
-	rope_anchors = [Vector3(-1.25, 1.98, -0.33), Vector3(1.25, 1.98, -0.33)]
+	# fast ropes clip to the floor bars on the door sills
+	rope_anchors = [Vector3(-1.04, 0.79, -0.86), Vector3(1.04, 0.79, -0.86)]
+	# rescue hoist at the top front corner of the left doorway
+	hoist_deploy = "Hoist_Deploy"
+	hoist_lower = "Hoist_Lower"
+	hoist_node = "UH1Y_HoistCable"
 	hide_nodes = []
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "m134"          # GAU-17/A on the crew's pintle mounts (GunnerMount_L/R)

@@ -279,17 +279,13 @@ def build_tail_drive(m):
         x = x0 + (x1 - x0) * i / 5
         yt = hull_loft.sec(x)[2]
         fixed.append(sphere("UH1Y_TailDrive_Hanger%d" % i, D(x, yt + 0.035, 0), 0.085, 14, 8, m["skin"], scale=(1.0, 1.6, 0.9)))
-    # 42 deg intermediate gearbox: a casing with flanges, an inspection cap and cooling ribs
+    # 42 deg intermediate gearbox: it sits inside the faired cover at the fin root (UH1Y_IntGearbox),
+    # so only its inspection cap and the drain plug show through the fairing
     ix, iy = IGB
     ax = L.D_dir(math.cos(math.radians(21)), math.sin(math.radians(21))).normalized()
     c = D(ix, iy, 0)
-    fixed.append(cyl("UH1Y_TailDrive_IGB", c - ax * 0.17, c + ax * 0.15, 0.115, 0.10, segs=20, mat=m["metal"]))
-    fixed.append(cyl("UH1Y_TailDrive_IGBFlangeA", c - ax * 0.20, c - ax * 0.16, 0.13, segs=20, mat=m["steel"]))
-    fixed.append(cyl("UH1Y_TailDrive_IGBFlangeB", c + ax * 0.14, c + ax * 0.18, 0.11, segs=20, mat=m["steel"]))
-    for k in range(5):                      # cooling fins round the casing
-        rr = c + ax * (-0.11 + 0.055 * k)
-        fixed.append(cyl("UH1Y_TailDrive_IGBRib%d" % k, rr - ax * 0.008, rr + ax * 0.008, 0.128, segs=20, mat=m["metal"]))
-    fixed.append(cyl("UH1Y_TailDrive_IGBCap", c + Vector((0, 0, 0.10)), c + Vector((0, 0, 0.15)), 0.04, segs=10, mat=m["steel"]))
+    fixed.append(cyl("UH1Y_TailDrive_IGBCap", c + Vector((0, 0, 0.08)), c + Vector((0, 0, 0.135)), 0.04, segs=12, mat=m["steel"]))
+    fixed.append(cyl("UH1Y_TailDrive_IGBPlug", c - Vector((0, 0, 0.08)), c - Vector((0, 0, 0.125)), 0.018, segs=6, mat=m["steel"]))
     # fin leading-edge shaft cover up to the 90 deg box
     tx, ty, ts = T["x"], T["y"], T["s"]
     top = D(tx - 0.14, ty - 0.10, 0.0)

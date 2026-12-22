@@ -81,6 +81,10 @@ var _door_target := {}       # anim name -> 0 or 1
 ## Retractable gear (AircraftDef.retractable_gear): 0 down, 1 up; Gear_Retract follows it.
 var gear_target := 0.0
 const GEAR_SECONDS := 6.0
+## Rescue hoist: 1 = arm out and cable down to the ground (or its full length), 0 = in and stowed.
+var hoist_target := 0.0
+const HOIST_SWING_SECONDS := 3.0
+const HOIST_CABLE_SPEED := 1.5      # m/s, about a real rescue hoist's speed with a light load
 var _rotor_phase := 0.0
 var _vis_collective := 0.0
 var _vis_cyclic := Vector2.ZERO
@@ -287,6 +291,10 @@ func _configure_controls() -> void:
 		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo, "offset": Vector2(0.0, -2.3)}
 	if missiles.has_missiles():
 		controls.weapon_buttons["missile"] = {"label": missiles.label(), "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
+	if def.hoist_deploy != "" and anim.has(def.hoist_deploy):
+		controls.hidden_buttons.erase("hoist")
+	else:
+		controls.hidden_buttons["hoist"] = true
 	# door buttons this aircraft has no door for (the Mi-8 has no cockpit doors, only the Hip a rear one)
 	for b in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
 		if DOORS.has(b):
@@ -460,6 +468,9 @@ func _on_action(id: String) -> void:
 				_door_target[a] = 1.0 if any_closed else 0.0
 		"lights":
 			lights_on = not lights_on
+		"hoist":
+			hoist_target = 0.0 if hoist_target > 0.5 else 1.0
+			controls.show_message("HOIST OUT: cable going down" if hoist_target > 0.5 else "HOIST IN: reeling the cable up", 2.0)
 		"gear":
 			if not def.retractable_gear:
 				pass
@@ -952,6 +963,7 @@ func _animate(dt: float) -> void:
 	for a in _door_target:
 		var v := anim.get_value(a)
 		anim.set_value(a, move_toward(v, _door_target[a], dt / door_open_seconds))
+	_update_hoist(dt)
 	# landing gear: once any of it has left the down lock the aircraft lands on its belly
 	if def.retractable_gear and anim.has("Gear_Retract"):
 		var gv := move_toward(anim.get_value("Gear_Retract"), gear_target, dt / GEAR_SECONDS)
@@ -1079,6 +1091,34 @@ func blades_broken() -> Vector2i:
 	return Vector2i(int(main), int(tail))
 
 
+## Hoist: out = swing the arm out, then pay the cable out until the hook is just above the ground
+## (or the cable runs out); in = reel it in first, then swing the arm back in.
+func _update_hoist(dt: float) -> void:
+	if def.hoist_deploy == "" or not anim.has(def.hoist_deploy):
+		return
+	var swing := anim.get_value(def.hoist_deploy)
+	var lower := anim.get_value(def.hoist_lower) if anim.has(def.hoist_lower) else 0.0
+	var span := maxf(def.hoist_length - def.hoist_rest, 0.1)
+	if hoist_target > 0.5:
+		if swing < 1.0:
+			anim.set_value(def.hoist_deploy, move_toward(swing, 1.0, dt / HOIST_SWING_SECONDS))
+			return
+		var want := 1.0
+		var top := model.find_child(def.hoist_node, true, false) as Node3D if def.hoist_node != "" else null
+		if top and fm.bed_height.is_valid():
+			# the terrain has no collision shapes: ask the flight model's ground (terrain, roofs)
+			var from := top.global_position
+			var ground: float = fm.bed_height.call(from)
+			# the hook (0.35 m below the cable end) stops half a metre above the ground
+			want = clampf((from.y - ground - 0.85 - def.hoist_rest) / span, 0.0, 1.0)
+		anim.set_value(def.hoist_lower, move_toward(lower, want, dt * HOIST_CABLE_SPEED / span))
+	else:
+		if lower > 0.0:
+			anim.set_value(def.hoist_lower, move_toward(lower, 0.0, dt * HOIST_CABLE_SPEED / span))
+			return
+		anim.set_value(def.hoist_deploy, move_toward(swing, 0.0, dt / HOIST_SWING_SECONDS))
+
+
 func _update_hud() -> void:
 	if controls == null:
 		return
@@ -1090,6 +1130,7 @@ func _update_hud() -> void:
 		"door_cabin_r": _door_target.get(DOORS.get("door_cabin_r", ""), 0.0) > 0.5,
 		"door_rear": _door_target.get(DOORS.get("door_rear", ""), 0.0) > 0.5,
 		"lights": lights_on,
+		"hoist": hoist_target > 0.5,
 		"gear": gear_target < 0.5,
 		"assist": fm.assist,
 		"tilt": controls.tilt_enabled,
