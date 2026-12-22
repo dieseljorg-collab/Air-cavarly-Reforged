@@ -778,23 +778,23 @@ func _gazelle() -> void:
 		"inertia": Vector3(6500.0, 6200.0, 1400.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0, "agile_pitch": 40.0, "agile_bank": 70.0,
 		"max_ang_accel": Vector3(2.8, 2.2, 4.4), "flapback": 0.007, "gust_response": 1.6,
-		"main_rotor_center": Vector3(0.0, 2.66, 0.0), "main_rotor_radius": 5.25,
-		"tail_rotor_center": Vector3(0.0, 1.70, 6.15), "tail_rotor_radius": 0.36,
+		"main_rotor_center": Vector3(0.0, 2.53, 0.0), "main_rotor_radius": 5.25,
+		"tail_rotor_center": Vector3(-0.09, 1.57, 5.70), "tail_rotor_radius": 0.37,
 		"gear_count": 4,
 		"contacts": [
-			[Vector3(-1.0, 0.0, -1.9), "gear"], [Vector3(1.0, 0.0, -1.9), "gear"],
+			[Vector3(-1.0, 0.0, -1.6), "gear"], [Vector3(1.0, 0.0, -1.6), "gear"],
 			[Vector3(-1.0, 0.0, 0.8), "gear"], [Vector3(1.0, 0.0, 0.8), "gear"],
 			[Vector3(0.0, 1.15, -2.86), "fuselage"],
 			[Vector3(-0.72, 0.6, -1.5), "fuselage"], [Vector3(0.72, 0.6, -1.5), "fuselage"],
 			[Vector3(-0.72, 0.6, 0.3), "fuselage"], [Vector3(0.72, 0.6, 0.3), "fuselage"],
 			[Vector3(-0.6, 1.7, -1.5), "fuselage"], [Vector3(0.6, 1.7, -1.5), "fuselage"],
 			[Vector3(-0.4, 2.1, 0.5), "fuselage"], [Vector3(0.4, 2.1, 0.5), "fuselage"],
-			[Vector3(0.0, 2.8, 0.0), "fuselage"],
-			[Vector3(0.0, 1.0, 6.0), "tail"], [Vector3(0.0, 3.22, 6.4), "tail"],
+			[Vector3(0.0, 2.65, 0.0), "fuselage"],
+			[Vector3(0.0, 1.0, 5.7), "tail"], [Vector3(0.0, 3.15, 6.5), "tail"],
 			[Vector3(-1.0, 1.45, 4.8), "tail"], [Vector3(1.0, 1.45, 4.8), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.34, 1.58, -1.00)
+	cockpit_eye = Vector3(0.34, 1.60, -0.92)
 	chase_distance = 12.0
 	chase_height = 3.8
 	chase_focus = 1.6
@@ -818,7 +818,7 @@ func _gazelle() -> void:
 		"muzzle": Vector3(0.80, 0.85, -0.38), "muzzle_node": "Gz_Cannon_Muzzle", "flash_node": "Gz_Cannon_Flash",
 		"depression_deg": 1.0}
 	# 68 mm SNEB, 12 in the pod under the left outrigger (flies like the FFAR)
-	rocket_muzzles = [Vector3(-1.06, 0.80, -0.27)]
+	rocket_muzzles = [Vector3(-1.44, 0.71, -0.83)]
 	rockets_per_pod = 12
 	rocket_kind = "sneb68"
 	# HOT: 4 wire-guided anti-tank missiles, outer tubes first
@@ -846,7 +846,8 @@ func _gazelle() -> void:
 func _gazelle_door_guns() -> void:
 	id = "gazelle_dg"
 	display_name = "SA.342M GAZELLE DOOR GUNS"
-	hide_nodes = ["Gz_Cannon_Flash", "DoorGun_Flash_L", "DoorGun_Flash_R"]
+	# the rear doors come off for the door-gun fit (the open doors stood in the gunners' view)
+	hide_nodes = ["Gz_Cannon_Flash", "DoorGun_Flash_L", "DoorGun_Flash_R", "Gz_RearDoorHinge_L", "Gz_RearDoorHinge_R"]
 	seats = []
 	doors.erase("door_cabin_l")
 	doors.erase("door_cabin_r")

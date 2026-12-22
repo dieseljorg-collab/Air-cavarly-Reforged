@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://df434g4528krw"
-path="res://.godot/imported/gazelle_GZ_SkinTex.png-a2ed51d87b0bdb2bbc34c05f3ee09509.ctex"
+uid="uid://cakl7nw71doem"
+path="res://.godot/imported/gazelle_82fdc3ca-888d-47ef-8431-d4e7dcfc6c66_baseColor.jpg-ebe45b8a613479f650edb38576035bdd.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "948e9cecd322c9c06f841541cfd107c2"
+"md5": "4f57a1180b63f70c1a215d6edcdeb45b"
 }
 
 [deps]
 
-source_file="res://models/gazelle_GZ_SkinTex.png"
-dest_files=["res://.godot/imported/gazelle_GZ_SkinTex.png-a2ed51d87b0bdb2bbc34c05f3ee09509.ctex"]
+source_file="res://models/gazelle_82fdc3ca-888d-47ef-8431-d4e7dcfc6c66_baseColor.jpg"
+dest_files=["res://.godot/imported/gazelle_82fdc3ca-888d-47ef-8431-d4e7dcfc6c66_baseColor.jpg-ebe45b8a613479f650edb38576035bdd.ctex"]
 
 [params]
 
