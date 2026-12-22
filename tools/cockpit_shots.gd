@@ -49,4 +49,11 @@ func _main() -> void:
 	cam.fov = 38.0
 	cam.rotate_object_local(Vector3.RIGHT, -0.12)
 	await _save("pit_close")
+	# the whole panel from between the seats
+	var xf := heli.model.global_transform
+	var eye := heli.def.cockpit_eye
+	cam.global_position = xf * Vector3(0.0, eye.y, eye.z + 0.15)
+	cam.look_at(xf * Vector3(0.0, eye.y - 0.45, eye.z - 1.0), xf.basis.y)
+	cam.fov = 62.0
+	await _save("pit_panel")
 	quit()

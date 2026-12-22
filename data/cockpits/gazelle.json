@@ -1,0 +1,14 @@
+{
+ "screens": [],
+ "dials": [
+  {"center": [0.0543, 1.2136, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0236, "kind": "airspeed"},
+  {"center": [0.2704, 1.2148, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0252, "kind": "vsi"},
+  {"center": [-0.03, 1.1413, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0216, "kind": "clock"},
+  {"center": [0.0536, 1.1426, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0227, "kind": "altitude"},
+  {"center": [0.1673, 1.1096, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0298, "kind": "heading"},
+  {"center": [0.2702, 1.1426, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0227, "kind": "radalt"},
+  {"center": [0.0528, 1.0707, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0232, "kind": "rpm"},
+  {"center": [0.1444, 1.0339, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0163, "kind": "torque"},
+  {"center": [0.2014, 1.0339, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0164, "kind": "fuel"},
+  {"center": [0.268, 1.0339, -2.1012], "normal": [0.0, 0.0, 1.0], "radius": 0.0164, "kind": "rpm"}]
+}
