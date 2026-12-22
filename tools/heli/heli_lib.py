@@ -848,3 +848,57 @@ def axis_empty(name, hub, axis, parent=None, size=0.5, fwd=(0, 1, 0)):
     e.matrix_world = Matrix.Translation(Vector(hub)) @ q.to_matrix().to_4x4()
     bpy.context.view_layer.update()
     return e
+
+
+def skin_uv_from(ob, src, probe=None):
+    """Give `ob` the texture of the skin of `src` (a mesh object with UVs): every corner takes the
+    UV of the closest point of `src` (barycentric in that triangle), or, with `probe`, of the
+    point a ray probe(p) -> (origin, direction) hits first (so a panel can take the outside skin
+    just ahead of it rather than whatever is nearest, like the inside wall). `ob` takes the
+    material found most often. A built panel then carries on the model's paint (camo, panel
+    lines) instead of a flat colour."""
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import barycentric_transform
+    me = src.data
+    me.calc_loop_triangles()
+    mw = src.matrix_world
+    vw = [mw @ v.co for v in me.vertices]
+    tris = [t for t in me.loop_triangles]
+    tree = BVHTree.FromPolygons(vw, [tuple(t.vertices) for t in tris])
+    uvl = me.uv_layers.active.data
+    om = ob.data
+    if not om.uv_layers:
+        om.uv_layers.new(name="UVMap")
+    ouv = om.uv_layers.active.data
+    omw = ob.matrix_world
+    count = {}
+    def hit(p):
+        if probe is not None:
+            o_, d_ = probe(p)
+            loc, _n, idx, _d = tree.ray_cast(Vector(o_), Vector(d_).normalized(), 10.0)
+            if idx is not None:
+                return loc, idx
+        loc, _n, idx, _d = tree.find_nearest(p)
+        return loc, idx
+    for poly in om.polygons:
+        # one skin triangle per face (the one under its centre), its UVs carried linearly to all
+        # the face's corners: per-corner lookups straddle the atlas seams and smear the whole
+        # texture sheet across a face
+        cen = omw @ poly.center
+        _loc, idx = hit(cen)
+        if idx is None:
+            continue
+        t = tris[idx]
+        a, b, c = (vw[i] for i in t.vertices)
+        ua, ub, uc = (Vector((uvl[l].uv.x, uvl[l].uv.y, 0.0)) for l in t.loops)
+        mi = me.polygons[t.polygon_index].material_index
+        for li in poly.loop_indices:
+            p = omw @ om.vertices[om.loops[li].vertex_index].co
+            loc, _i = hit(p)
+            uv = barycentric_transform(loc if loc is not None else p, a, b, c, ua, ub, uc)
+            ouv[li].uv = (uv.x, uv.y)
+            count[mi] = count.get(mi, 0) + 1
+    if count:
+        best = max(count, key=count.get)
+        om.materials.clear()
+        om.materials.append(me.materials[best])

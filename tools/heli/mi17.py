@@ -145,7 +145,14 @@ def build(src_path, old_glb=None):
         rim = []
         for k in range(13):
             phi = math.radians(-90 + 180 * k / 12)
-            p_, _ = ins.ray((0.0, REAR_Y + 0.12, zc), (side * math.cos(phi), 0, math.sin(phi)), 3.0)
+            dr = Vector((side * math.cos(phi), 0, math.sin(phi)))
+            # the OUTER skin just ahead of the opening (a ray from outside inwards), so the shell
+            # meets the fuselage flush instead of sitting inside it with a step round the edge
+            c_ = Vector((0.0, REAR_Y + 0.06, zc))
+            p_, _ = ins.ray(c_ + dr * 3.0, -dr, 3.0)
+            q_, _ = ins.ray(c_, dr, 3.0)             # inside wall, for where the boom is above
+            if q_ is not None and (p_ is None or (p_ - c_).length > (q_ - c_).length + 0.15):
+                p_ = q_ + dr * 0.04
             if p_ is not None:
                 rim.append(Vector((p_.x, REAR_Y, p_.z)))
         verts, faces = [], []
@@ -159,7 +166,13 @@ def build(src_path, old_glb=None):
                 q = (a * (T + 1) + b, a * (T + 1) + b + 1, (a + 1) * (T + 1) + b + 1, (a + 1) * (T + 1) + b)
                 faces.append(q if side < 0 else tuple(reversed(q)))
         d_ = P.mesh("Mi17_RearDoor_" + nm, verts, faces, m["skin"], smooth=True)
-        S.solidify(d_, 0.03)
+        def probe(p, side=side):
+            # straight in from the side at the corner's height, a little ahead of the opening:
+            # the side skin's paint carries on aft without crossing atlas seams
+            z_ = min(max(p.z, zc - 0.85), zc + 0.75)
+            return Vector((side * 3.0, REAR_Y + 0.5, z_)), Vector((-side, 0.0, 0.0))
+        S.skin_uv_from(d_, body, probe)  # the pod's own camo carries on aft over the shells
+        S.solidify(d_, -0.03)            # thickness inwards: the outside stays on the skin line
         S.apply_mods(d_)
         S.parent_keep(d_, root)
         rear[nm] = d_
