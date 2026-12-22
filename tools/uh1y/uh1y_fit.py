@@ -151,12 +151,33 @@ def _wipers(m):
     return out
 
 
+def _elevator_tips():
+    """Sit the elevator end plates on the tips (they hung under them): centre each on the tip
+    section's chord, half above and half below it, just outboard of the tip."""
+    elev = bpy.data.objects.get("UH1Y_Elevator")
+    if elev is None:
+        return
+    bpy.context.view_layer.update()
+    vs = [elev.matrix_world @ v.co for v in elev.data.vertices]
+    span = max(abs(v.x) for v in vs)
+    for k, sd in enumerate((1, -1)):
+        pl = bpy.data.objects.get("UH1Y_ElevatorTip%d" % k)
+        if pl is None:
+            continue
+        tip = [v for v in vs if v.x * sd > span - 0.01]
+        c = sum(tip, Vector()) / len(tip)
+        pc = pl.matrix_world.translation
+        pl.location += Vector((sd * (span + 0.008) - pc.x, c.y - pc.y, c.z - pc.z))
+    bpy.context.view_layer.update()
+
+
 _build_details_v2 = build_details
 
 
 def build_details(m):
     out = _build_details_v2(m)
     _skid_steps(m)
+    _elevator_tips()
     out += _wipers(m)
     snap_floating()
     return out
