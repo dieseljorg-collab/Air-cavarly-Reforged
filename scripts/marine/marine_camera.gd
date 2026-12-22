@@ -6,21 +6,77 @@ extends EvadeCamera
 ##     view turns with the aircraft, as it would for a man sitting in it),
 ##   - at a door gun: along the barrels from the gunner's place (dragging swings the gun),
 ##   - VIEW: from outside, behind the aircraft.
-## The marksman's ZOOM narrows the view.
+## AIM looks through the weapon's sight (MarineViewModel: the eye on the sight, the view as
+## wide as the sight shows it); shots make the view climb and settle, and a magnified sight
+## breathes with him (less crouched, more on the move).
 
 var director: MarineDirector
 ## Looking round in the cabin, relative to the aircraft (radians, 0 = the nose).
 var rel_yaw := -PI * 0.5
 var rel_pitch := -0.12
 var _zoom_fov := 70.0
+var vm: MarineViewModel
+var _climb := 0.0
+var _shots_seen := 0
+var _specials_seen := -1
+var _last_look := Vector2.ZERO
+var _sway_t := 0.0
+
+
+## The Marine's own weapon instead of the pilot's carbine (EvadeCamera._build_gun).
+func _build_gun() -> void:
+	vm = MarineViewModel.new()
+	vm.name = "ViewModel"
+	add_child(vm)
+	_gun = vm
+	_flash = MeshInstance3D.new()        # the view model has its own flash
 
 
 func _process(dt: float) -> void:
 	var m := director.marine if director else null
+	var yaw0 := yaw
+	var pitch0 := pitch if not (director and director.aboard()) else rel_pitch
 	var want_fov := 70.0 if first_person else 62.0
-	if m and m.aiming:
-		want_fov = 24.0 if m.class_id == "marksman" else 46.0
-	_zoom_fov = lerpf(_zoom_fov, want_fov, 1.0 - exp(-dt * 10.0)) if dt > 0.0 else want_fov
+	if m:
+		vm.set_class(m.class_id)
+		if m.aiming and vm.ads > 0.5:
+			want_fov = vm.sight_fov() if vm.overlay() != "" or vm.sight_def()["overlay"] == "" else 50.0
+	var snap := vm.overlay() != "" and absf(_zoom_fov - want_fov) > 20.0
+	_zoom_fov = want_fov if dt <= 0.0 or snap else lerpf(_zoom_fov, want_fov, 1.0 - exp(-dt * 12.0))
+	_views(dt, m)
+	if m == null or vm.mesh == null:
+		return
+	# the shots: the weapon kicks, the view climbs and comes back down
+	if m.shots != _shots_seen:
+		if m.shots > _shots_seen:
+			vm.shot()
+			_climb = minf(_climb + vm.climb() * (0.6 if m.crouched else 1.0), 0.12)
+		_shots_seen = m.shots
+	if _specials_seen >= 0 and m.special_left < _specials_seen:
+		vm.lower_for(0.8)                  # threw / fired / used the special
+	_specials_seen = m.special_left
+	if m.heal_left > 0.0:
+		vm.lower_for(0.2)
+	_climb = move_toward(_climb, 0.0, dt * (0.12 + _climb * 4.0))
+	var aboard := director.aboard()
+	var look := Vector2(wrapf(yaw - yaw0, -PI, PI), (pitch if not aboard else rel_pitch) - pitch0) / SENS
+	vm.visible = first_person and director.on_gun == "" and vm.overlay() == "" and m.state != SoldierBrain.State.WOUNDED \
+		and (aboard or aircraft == null)
+	vm.step(dt, m.aiming, m.moving and not aboard, m.running and not aboard, m.crouched, look, m.reload_progress())
+	# the view: the climb, and a magnified sight breathing
+	var extra := Basis(Vector3.RIGHT, _climb)
+	if vm.overlay() != "":
+		_sway_t += dt
+		var amp := 0.0025 * (10.0 / maxf(vm.sight_fov(), 5.0))
+		amp *= 0.45 if m.crouched else 1.0
+		amp *= 2.5 if m.moving else 1.0
+		amp = minf(amp, 0.012)
+		extra = extra * Basis(Vector3.UP, sin(_sway_t * 0.9) * amp) * Basis(Vector3.RIGHT, sin(_sway_t * 1.7 + 0.6) * amp * 0.7)
+	if first_person and director.on_gun == "":
+		global_basis = global_basis * extra
+
+
+func _views(dt: float, _m: MarineBrain) -> void:
 	if director and director.aboard():
 		var h := director.heli
 		if director.on_gun != "":
@@ -35,9 +91,6 @@ func _process(dt: float) -> void:
 	_hide_neighbours(false)
 	_place(dt)
 	fov = _zoom_fov
-	if _gun:
-		_gun.visible = first_person and brain != null and brain.state != SoldierBrain.State.WOUNDED and not _scoped()
-		_aim_gun(dt)
 
 
 ## How far round from straight out of the door he can turn his head (radians): sitting in the
@@ -58,13 +111,7 @@ func _seat_view(dt: float, h: Helicopter) -> void:
 	near = 0.05
 	_hide_body(true)
 	_hide_neighbours(true)
-	if _gun:
-		_gun.visible = not _scoped()
-		_gun.position = GUN_AT
-		_aim_gun(dt)
-		_flash.visible = brain != null and brain.firing
 	yaw = _world_yaw()
-	pitch = rel_pitch
 
 
 ## At the door gun: the gun's own eye; drags swing the gun (DoorGuns.aim).
@@ -105,21 +152,9 @@ func _chase_view(dt: float, h: Helicopter) -> void:
 		_gun.visible = false
 
 
-## Aiming down the sights: the rifle comes in under the middle of the view, the red dot on top
-## of the sight where you look (MarineControls draws the dot).
-const GUN_AIMED := Vector3(0.0, -0.15, -0.34)
-var _aim_k := 0.0
-
-func _aim_gun(dt: float) -> void:
-	var m := director.marine if director else null
-	var want := 1.0 if m and m.aiming else 0.0
-	_aim_k = move_toward(_aim_k, want, dt * 6.0) if dt > 0.0 else want
-	_gun.position = _gun.position.lerp(GUN_AIMED, _aim_k)
-
-
+## Looking through a magnified sight (MarineControls draws the picture through the glass).
 func _scoped() -> bool:
-	var m := director.marine if director else null
-	return m != null and m.aiming and m.class_id == "marksman" and _aim_k > 0.9
+	return vm != null and vm.overlay() != ""
 
 
 ## Squad mates sitting right by his eye in the cabin would fill the view from the inside:

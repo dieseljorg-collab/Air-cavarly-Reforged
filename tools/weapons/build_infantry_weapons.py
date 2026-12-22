@@ -185,8 +185,9 @@ class Weapon:
 # US weapons
 # =====================================================================================
 
-def ar_lower(w, color=BLK, mag_color=FDE, mag_len=0.19, wide=0.024, curve=0.018):
-    """AR-15 family lower receiver, grip, trigger guard and a STANAG/PMAG magazine."""
+def ar_lower(w, color=BLK, mag_color=FDE, mag_len=0.19, wide=0.024, curve=0.018, mag_into=None):
+    """AR-15 family lower receiver, grip, trigger guard and a STANAG/PMAG magazine
+    (built into `mag_into` instead when given: a separate child mesh the game can animate)."""
     # lower receiver with magwell and buffer-tube boss
     w.plate([(-0.075, 0.03), (-0.075, 0.008), (-0.035, 0.0), (0.0, 0.0), (0.0, -0.004), (0.06, -0.004), (0.064, -0.03),
              (0.112, -0.03), (0.112, 0.005), (0.102, 0.03)], wide, color, bevel=0.0015)
@@ -198,6 +199,7 @@ def ar_lower(w, color=BLK, mag_color=FDE, mag_len=0.19, wide=0.024, curve=0.018)
     # safety selector (left)
     w.cyl((-0.0125, -0.01, 0.017), (-0.016, -0.01, 0.017), 0.006, color, seg=8)
     # magazine: slightly curved, ribbed PMAG style
+    w = mag_into or w
     top0, top1 = 0.064, 0.112
     pts_back, pts_front = [], []
     for i in range(7):
@@ -218,10 +220,15 @@ def ar_lower(w, color=BLK, mag_color=FDE, mag_len=0.19, wide=0.024, curve=0.018)
         w.box((0, top0 + curve * t * t + 0.024, z), (0.0235, 0.03, 0.003), mag_color, bevel=0)
 
 
-def m4a1():
-    w = Weapon("M4A1")
+def m4a1(name="M4A1", optic="cco", m203=False, vfg=True, mag_child=False):
+    """optic: "cco" (M68 Aimpoint, the AI's), "rco" (the Marines' TA31 RCO with an RMR on top).
+    m203 / vfg: under-barrel launcher / vertical fore-grip. mag_child: the magazine as child "Mag"."""
+    w = Weapon(name)
     bore = 0.058
-    ar_lower(w)
+    mag = Weapon(name + "_Mag") if mag_child else None
+    ar_lower(w, mag_into=mag)
+    if mag:
+        w.children.append(mag)
     # upper receiver with forward assist and ejection port
     w.plate([(-0.082, 0.03), (0.112, 0.03), (0.112, 0.082), (-0.06, 0.082), (-0.082, 0.07)], 0.023, BLK)
     w.box((0.0, 0.015, 0.086), (0.021, 0.19, 0.008), BLK)                                # flat-top
@@ -245,7 +252,10 @@ def m4a1():
     w.ribs(0.12, 0.28, 12, bore + 0.03, -0.0085, 0.0085, 0.004, BLK)
     w.cyl((0, 0.105, bore - 0.003), (0, 0.115, bore - 0.003), 0.033, BLK, seg=12)         # delta ring
     # vertical fore-grip
-    w.cyl((0, 0.22, bore - 0.035), (0, 0.235, bore - 0.115), 0.013, POLY, seg=10)
+    if vfg:
+        w.cyl((0, 0.22, bore - 0.035), (0, 0.235, bore - 0.115), 0.013, POLY, seg=10)
+    if m203:
+        m203_launcher(w, bore)
     # barrel, A-frame front sight, flash hider
     w.cyl((0, 0.29, bore), (0, 0.455, bore), 0.0095, BLK, seg=10)
     w.cyl((0, 0.3, bore), (0, 0.32, bore), 0.0135, BLK, seg=10)                          # gas block
@@ -254,16 +264,10 @@ def m4a1():
     w.plate([(0.302, bore + 0.01), (0.318, bore + 0.01), (0.318, bore - 0.02), (0.302, bore - 0.02)], 0.012, BLK)  # bayonet lug
     w.cyl((0, 0.455, bore), (0, 0.508, bore), 0.0112, BLK, seg=10)
     w.disc((0, 0.5085, bore), 0.0065, DARK_INSIDE, seg=8)
-    # M68 CCO (Aimpoint) red dot on a riser, rear flip-up sight
-    w.box((0, 0.03, 0.1), (0.02, 0.045, 0.02), BLK)
-    w.cyl((0, -0.01, 0.13), (0, 0.11, 0.13), 0.019, BLK, seg=14)
-    w.cyl((0, 0.08, 0.13), (0, 0.11, 0.13), 0.022, BLK, seg=14)
-    w.cyl((0, -0.016, 0.13), (0, -0.01, 0.13), 0.021, RUBBER, seg=14)
-    w.disc((0, 0.1105, 0.13), 0.018, GLASS, seg=14)
-    w.disc((0, -0.0165, 0.13), 0.017, GLASS, seg=14, axis='-Y')
-    w.cyl((0.0, 0.045, 0.149), (0.0, 0.045, 0.158), 0.008, BLK, seg=8)                    # turret
-    w.cyl((0.019, 0.03, 0.13), (0.026, 0.03, 0.13), 0.008, BLK, seg=8)
-    w.box((0, -0.06, 0.1), (0.014, 0.014, 0.022), BLK)                                    # folded BUIS
+    if optic == "rco":
+        rco(w)
+    else:
+        m68_cco(w)
     # sling and PEQ-15 laser box on the side rail
     w.box((0.04, 0.24, bore + 0.005), (0.022, 0.08, 0.036), (0.38, 0.33, 0.24))
     w.box((0.052, 0.28, bore + 0.012), (0.004, 0.004, 0.006), GLASS)
@@ -273,8 +277,89 @@ def m4a1():
     return w
 
 
-def m249():
-    w = Weapon("M249")
+def m68_cco(w):
+    """M68 CCO (Aimpoint) red dot on a riser, rear flip-up sight."""
+    w.box((0, 0.03, 0.1), (0.02, 0.045, 0.02), BLK)
+    w.cyl((0, -0.01, 0.13), (0, 0.11, 0.13), 0.019, BLK, seg=14)
+    w.cyl((0, 0.08, 0.13), (0, 0.11, 0.13), 0.022, BLK, seg=14)
+    w.cyl((0, -0.016, 0.13), (0, -0.01, 0.13), 0.021, RUBBER, seg=14)
+    w.disc((0, 0.1105, 0.13), 0.018, GLASS, seg=14)
+    w.disc((0, -0.0165, 0.13), 0.017, GLASS, seg=14, axis='-Y')
+    w.cyl((0.0, 0.045, 0.149), (0.0, 0.045, 0.158), 0.008, BLK, seg=8)                    # turret
+    w.cyl((0.019, 0.03, 0.13), (0.026, 0.03, 0.13), 0.008, BLK, seg=8)
+    w.box((0, -0.06, 0.1), (0.014, 0.014, 0.022), BLK)                                    # folded BUIS
+
+
+# The Marines' ACOG: Trijicon TA31 RCO 4x32 on its flat-top mount, Trijicon RMR on top for close
+# work. Axis heights above the grip (the game lines the eye up with them): RCO_AXIS, RMR_AXIS.
+RCO_AXIS = 0.134
+RMR_AXIS = 0.181
+
+
+def rco(w):
+    z = RCO_AXIS
+    # mount: base on the rail, thumb nuts on the left
+    w.box((0, 0.035, 0.1), (0.03, 0.06, 0.02), BLK)
+    w.box((0, 0.035, 0.112), (0.024, 0.05, 0.012), BLK)
+    for y in (0.015, 0.055):
+        w.cyl((-0.016, y, 0.097), (-0.026, y, 0.097), 0.006, BLK, seg=8)
+    # body: eyepiece, tube, the squared housing over it, objective bell
+    w.cyl((0, -0.058, z), (0, -0.052, z), 0.018, RUBBER, seg=16)
+    w.disc((0, -0.0585, z), 0.0145, GLASS, seg=16, axis='-Y')
+    w.cyl((0, -0.052, z), (0, -0.02, z), 0.0165, BLK, seg=16, r1=0.0185)
+    w.cyl((0, -0.02, z), (0, 0.07, z), 0.0185, BLK, seg=16)
+    w.box((0, 0.025, z + 0.006), (0.034, 0.075, 0.03), BLK, bevel=0.004)
+    w.cyl((0, 0.07, z), (0, 0.088, z), 0.0185, BLK, seg=16, r1=0.0235)
+    w.cyl((0, 0.088, z), (0, 0.118, z), 0.0235, BLK, seg=16)
+    w.disc((0, 0.1185, z), 0.0205, GLASS, seg=16)
+    # fibre-optic light pipe along the top and the adjuster caps
+    w.box((0, 0.02, z + 0.022), (0.012, 0.05, 0.004), (0.22, 0.42, 0.16))
+    w.cyl((0.017, 0.045, z), (0.024, 0.045, z), 0.009, BLK, seg=10)
+    # RMR on its plate on top of the housing: base, hood, glass
+    zr = RMR_AXIS
+    w.box((0, 0.025, z + 0.025), (0.026, 0.04, 0.006), BLK)
+    w.box((0, 0.025, zr - 0.016), (0.026, 0.044, 0.01), BLK)
+    for sx in (-1, 1):
+        w.box((0.0115 * sx, 0.038, zr), (0.004, 0.014, 0.026), BLK, bevel=0.0008)
+    w.box((0, 0.038, zr + 0.012), (0.026, 0.014, 0.004), BLK, bevel=0.0008)
+    w.box((0, 0.036, zr), (0.019, 0.002, 0.02), (0.30, 0.42, 0.36), bevel=0)
+    w.box((0, 0.008, zr - 0.012), (0.02, 0.012, 0.006), BLK)                              # LED housing
+    # folded BUIS behind the eyepiece
+    w.box((0, -0.075, 0.1), (0.014, 0.014, 0.022), BLK)
+
+
+def m203_launcher(w, bore):
+    """M203 40 mm launcher under the handguard: barrel, receiver, its trigger and the leaf sight."""
+    z = bore - 0.062
+    w.box((0, 0.17, z + 0.01), (0.046, 0.12, 0.05), (0.13, 0.13, 0.13), bevel=0.003)     # receiver
+    w.cyl((0, 0.15, z), (0, 0.42, z), 0.0235, (0.16, 0.16, 0.16), seg=14)                 # barrel
+    w.cyl((0, 0.40, z), (0, 0.42, z), 0.025, (0.11, 0.11, 0.11), seg=14)
+    w.disc((0, 0.4205, z), 0.0205, DARK_INSIDE, seg=14)
+    w.plate([(0.115, z - 0.022), (0.135, z - 0.022), (0.13, z - 0.06), (0.112, z - 0.058)], 0.012, BLK)  # trigger guard
+    w.box((0, 0.125, z - 0.035), (0.005, 0.01, 0.02), WORN)                               # its trigger
+    w.box((-0.03, 0.30, bore + 0.035), (0.004, 0.03, 0.035), BLK)                         # quadrant sight
+
+
+def eotech(w, z_rail):
+    """EOTech EXPS3 holographic sight: base, battery and buttons at the back, the hood and window.
+    Window centre EOTECH_AXIS above the rail top."""
+    zc = z_rail + EOTECH_AXIS
+    w.box((0, 0.05, z_rail + 0.008), (0.034, 0.1, 0.016), BLK)
+    w.box((0, 0.02, z_rail + 0.024), (0.03, 0.04, 0.018), BLK, bevel=0.002)
+    for i, y in enumerate((0.006, 0.016, 0.026)):
+        w.box((0, y, z_rail + 0.034), (0.008, 0.006, 0.003), (0.25, 0.25, 0.25), bevel=0)
+    for sx in (-1, 1):
+        w.box((0.0185 * sx, 0.07, zc), (0.005, 0.05, 0.036), BLK, bevel=0.001)
+    w.box((0, 0.07, zc + 0.0195), (0.042, 0.05, 0.005), BLK, bevel=0.001)
+    w.box((0, 0.093, zc), (0.033, 0.002, 0.032), (0.30, 0.40, 0.42), bevel=0)
+    w.box((-0.026, 0.05, z_rail + 0.01), (0.008, 0.02, 0.01), BLK)                        # QD lever
+
+
+EOTECH_AXIS = 0.04
+
+
+def m249(name="M249", optic=""):
+    w = Weapon(name)
     bore = 0.062
     # receiver: stamped box with the feed cover sloping to the rear
     w.plate([(-0.13, 0.0), (0.16, 0.0), (0.16, 0.098), (0.06, 0.112), (-0.06, 0.112), (-0.11, 0.09), (-0.13, 0.078)], 0.05, BLK, bevel=0.002)
@@ -312,16 +397,21 @@ def m249():
     for i in range(5):
         y = 0.1 + i * 0.0085
         w.cyl((-0.06, y, 0.07 - i * 0.012), (-0.03, y, 0.075 - i * 0.012), 0.0035, BRASS, seg=6)
+    if optic == "eotech":
+        eotech(w, 0.127)
     w.marker("Muzzle", (0, 0.62, bore))
     w.marker("SupportHand", (0, 0.27, 0.0))
     w.marker("Stock", (0, -0.445, 0.04))
     return w
 
 
-def m110():
-    w = Weapon("M110")
+def m110(name="M110", mag_child=False):
+    w = Weapon(name)
     bore = 0.06
-    ar_lower(w, color=FDE, mag_color=BLK, mag_len=0.1, wide=0.027, curve=0.002)
+    mag = Weapon(name + "_Mag") if mag_child else None
+    ar_lower(w, color=FDE, mag_color=BLK, mag_len=0.1, wide=0.027, curve=0.002, mag_into=mag)
+    if mag:
+        w.children.append(mag)
     # AR-10 upper
     w.plate([(-0.09, 0.032), (0.12, 0.032), (0.12, 0.088), (-0.07, 0.088), (-0.09, 0.075)], 0.026, FDE)
     w.box((0, 0.015, 0.092), (0.022, 0.21, 0.008), BLK)
