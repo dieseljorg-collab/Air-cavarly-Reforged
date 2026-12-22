@@ -191,7 +191,8 @@ def build(src_path, old_glb=None):
         S.apply_mods(d_)
         S.parent_keep(d_, root)
         rear[nm] = d_
-        d_["hinge"] = [tuple(rim[1]), tuple(rim[-2])]     # the outer edge, bottom to top
+        sidek = sorted(range(len(rim)), key=lambda k: -abs(rim[k].x))[:5]     # the outer (side) edge
+        d_["hinge"] = [tuple(rim[min(sidek)]), tuple(rim[max(sidek)])]
         info["rim_" + nm] = [tuple(round(x, 2) for x in rim[0]), tuple(round(x, 2) for x in rim[len(rim) // 2]), tuple(round(x, 2) for x in rim[-1])]
 
     # --- door guns and gunners from the game's previous Mi-8 --------------------------------------
