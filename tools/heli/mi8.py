@@ -175,6 +175,7 @@ def build(src_path, old_glb=None):
             w.location = w.location + Vector((sign * wdelta.x, wdelta.y, wdelta.z))
             S.parent_keep(w, root)
     info["weapons_delta"] = tuple(wdelta)
+    _outriggers(root, info)
     for o in list(old.values()):
         if o.name in bpy.data.objects and o.parent is None and o is not root:
             S.delete([o], keep_children=False)
@@ -182,6 +183,39 @@ def build(src_path, old_glb=None):
     build_clips(door, hatch, db, rear)
     info["tris"] = sum(len(p.vertices) - 2 for o in root.children_recursive if o.type == 'MESH' for p in o.data.polygons)
     return root, info
+
+
+def _outriggers(root, info):
+    """The old pods came without the outrigger they hang from (it was part of the old hull), so
+    they floated beside the fuel tanks. Each side gets the Mi-8's weapon outrigger: a beam from
+    the hull side above the tank out over the pods, sloping down a little, a strut from the
+    tank top to its middle, and a short pylon down to each pod."""
+    mat = S.material("Mi8_Outrigger", (0.07, 0.08, 0.05), rough=0.8)
+    y0, y1 = -0.05, 0.85                       # chord (pods run y -0.7 .. 1.52)
+    z_root, z_tip, t = 1.78, 1.60, 0.09
+    x_root, x_tip = 1.22, 3.36
+    for sg, nm in ((-1, "L"), (1, "R")):
+        def at(x):
+            return z_root + (z_tip - z_root) * (x - x_root) / (x_tip - x_root)
+        vs = []
+        for x in (x_root, x_tip):
+            z = at(x)
+            for y in (y0, y1):
+                for dz in (-t / 2, t / 2):
+                    vs.append((sg * x, y, z + dz))
+        # 0..3 root (y0 lo, y0 hi, y1 lo, y1 hi), 4..7 tip
+        fs = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (1, 3, 7, 5), (0, 4, 6, 2)]
+        if sg > 0:
+            fs = [tuple(reversed(f)) for f in fs]
+        beam = S.mesh_object("Mi8_Outrigger_" + nm, vs, fs, mat, smooth=False)
+        parts = [beam]
+        ym = 0.5 * (y0 + y1)
+        parts.append(S.tube("Mi8_OutriggerStrut_" + nm, [(sg * 1.70, ym, 0.95), (sg * 2.55, ym, at(2.55) - t / 2)], 0.045, mat=mat))
+        for x in (2.06, 2.55, 3.04):
+            zt = at(x) - t / 2
+            parts.append(S.box("Mi8_Pylon_%s_%d" % (nm, int(x * 100)), (sg * x, ym, 0.5 * (zt + 1.45)), (0.08, 0.5, zt - 1.45 + 0.02), mat))
+        o = S.join("Mi8_Outrigger_" + nm, parts)
+        S.parent_keep(o, root)
 
 
 def _load_old(path):
