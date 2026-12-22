@@ -97,16 +97,23 @@ def _doors(root, glass, info):
                                and (ob is not hull or abs(f.normal.x) > 0.35), "CH47_CrewDoor%sPart" % nm)
             if r is not None:
                 parts.append(r)
+        # the door's window recess walls face fore/aft, so the cut above left them standing in the
+        # open doorway (the frame and rod in the right gunner's view): they go with the door
+        for ob in (hull, S.obj("CH47_Object_4")):
+            r = S.split_faces(ob, lambda c, f, za=za, zb=zb: c.x > 1.1 and y0 + 0.04 < c.y < y1 - 0.04 and za < c.z < zb,
+                              "CH47_CrewDoor%sRecess" % nm)
+            if r is not None:
+                parts.append(r)
         d = S.join("CH47_CrewDoor" + nm, parts)
         info["door_" + nm] = [tuple(round(x, 2) for x in v) for v in S.bbox(d)]
         b = S.bbox(d)
         piv = S.empty("CH47_CrewDoor%sHinge" % nm, (b[0].x if ang > 0 and nm == "Up" else b[1].x, (y0 + y1) / 2, hz), root, 0.1)
         S.parent_keep(d, piv)
         if nm == "Up":
-            # the upper half rides up on its rails inside, under the cabin roof
-            p0 = piv.location.copy()
-            S.clip(piv, "CabinDoor_R_Open", [(1, tuple(p0)), (15, tuple(p0 + Vector((-0.16, 0, 0)))),
-                                             (61, tuple(p0 + Vector((-0.16, 0, 0.92))))], path="location", interp='BEZIER')
+            # the upper half swings in and up about its top edge until it lies flat under the cabin
+            # roof (sliding it straight up pushed it out through the roof and left its frame in the
+            # right gunner's view)
+            S.clip(piv, "CabinDoor_R_Open", [(1, 0.0), (61, math.radians(92))], index=1, interp='BEZIER')
         else:
             S.clip(piv, "CabinDoor_R_Open", [(1, 0.0), (61, ang)], index=1, interp='BEZIER')
     parts = []
