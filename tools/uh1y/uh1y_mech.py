@@ -429,12 +429,7 @@ def build_deck(m):
             det.append(tube("UH1Y_Cowl_Screen%s%d" % (sfx, j), [D(I["x"] + 0.06, yy, side * (I["s"] - I["r"] * 0.9)),
                                                                D(I["x"] + 0.06, yy, side * (I["s"] + I["r"] * 0.9))], 0.006, 4, m["steel"]))
         parts.append(L.join("UH1Y_Intake_" + sfx, [lip]))
-        # exhaust: the T700's pipe turns out of the deck and back, oval exit, a heat shield ring
-        p = [D(x, y, side * s) for (x, y, s) in EXHAUST]
-        ex = tube("UH1Y_Exhaust_" + sfx, p, 0.21, 22, m["exhaust"], cap=False, radii=[0.20, 0.21, 0.225])
-        lipx = tube("UH1Y_ExhaustLip_" + sfx, [p[2] - (p[2] - p[1]).normalized() * 0.04, p[2]], 0.235, 22, m["steel"], cap=False)
-        ex_in = tube("UH1Y_ExhaustIn_" + sfx, [p[1], p[2] - (p[2] - p[1]).normalized() * 0.02], 0.195, 22, m["dark"], cap=True)
-        parts += [ex, lipx, ex_in]
+        parts += _exhaust(side, sfx, m)
         # cowl panel seams: hinge lines along the cowl sides and latches (thin raised strips)
         for (y, x0, x1) in ((2.97, 3.45, 6.55), (3.20, 5.10, 6.50)):
             pts = []
@@ -462,3 +457,160 @@ def build_deck(m):
     det.append(fbox("UH1Y_Cowl_DogFrontPanel", 3.68, 3.30, 0, (0.30, 0.03, 0.12), m["dark"], tilt=math.radians(52)))
     parts.append(L.join("UH1Y_Cowl", det))
     return parts
+
+
+# --- engine exhausts in detail ------------------------------------------------------------------------
+
+def _flip(ob):
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
+def _exh_mats(m):
+    m.setdefault("exh_outer", L.material("UH1Y_ExhOuter", (0.34, 0.27, 0.20), 0.45, 0.75))      # heat-tinted steel
+    m.setdefault("exh_soot", L.material("UH1Y_ExhSoot", (0.045, 0.04, 0.035), 0.9))
+    m.setdefault("exh_inner", L.material("UH1Y_ExhInner", (0.16, 0.13, 0.11), 0.5, 0.8))
+    m.setdefault("exh_cone", L.material("UH1Y_ExhCone", (0.40, 0.30, 0.22), 0.4, 0.8))       # turbine tail cone, straw/bronze
+    m.setdefault("exh_hot", L.material("UH1Y_ExhHot", (0.30, 0.12, 0.05), 0.5, 0.6))
+    m.setdefault("soot_streak", L.material("UH1Y_SootStreak", (0.05, 0.045, 0.04), 0.95, alpha=0.55))
+
+
+def _exhaust(side, sfx, m):
+    """T700 exhaust: a hollow duct with wall thickness (outer shroud in heat-tinted steel, sooty
+    lip, dark inner liner), the turbine's tail cone on four struts inside, two rows of cooling
+    holes round the shroud, a mounting flange where it leaves the cowl."""
+    _exh_mats(m)
+    p = [D(x, y, side * s) for (x, y, s) in EXHAUST]
+    d = (p[2] - p[1]).normalized()
+    out = []
+    R_OUT, R_IN = 0.215, 0.185
+    out.append(tube("UH1Y_Exhaust_" + sfx, p, R_OUT, 28, m["exh_outer"], cap=False, radii=[0.20, 0.21, R_OUT]))
+    inner = tube("UH1Y_ExhaustLiner_" + sfx, [p[1] - (p[1] - p[0]).normalized() * 0.05, p[2] - d * 0.005], R_IN, 28, m["exh_inner"], cap=False)
+    out.append(_flip(inner))
+    # rolled lip joining outer to inner, sooty
+    out.append(_ring("UH1Y_ExhaustLip_" + sfx, p[2], (R_OUT + R_IN) / 2, (R_OUT - R_IN) / 2 + 0.004, m["exh_soot"], n=28,
+                     axis=_axis_to(d)))
+    # flange ring where the duct comes out of the cowl
+    out.append(_ring("UH1Y_ExhaustFlange_" + sfx, p[1] - d * 0.08, R_OUT + 0.012, 0.014, m["steel"], n=28, axis=_axis_to(d)))
+    # turbine tail cone (centrebody) and its struts; a dark back wall so you can't see through
+    c0 = p[2] - d * 0.32
+    out.append(cyl("UH1Y_ExhaustCone_" + sfx, c0, p[2] - d * 0.06, 0.095, 0.015, segs=20, mat=m["exh_cone"]))
+    out.append(cyl("UH1Y_ExhaustBack_" + sfx, c0 - d * 0.02, c0, R_IN + 0.004, segs=28, mat=m["exh_hot"]))
+    ax = _axis_to(d)
+    for k in range(4):
+        a = k * math.pi / 2 + math.pi / 4
+        rd = ax @ Vector((math.cos(a), math.sin(a), 0))
+        q = c0 + d * 0.10
+        out.append(obox("UH1Y_ExhaustStrut%s%d" % (sfx, k), q + rd * 0.13, rd, d, (0.11, 0.08, 0.012), m["exh_inner"]))
+    # cooling holes: two staggered rows of 18 round holes in the shroud near the exit
+    holes = Boxes()
+    for row in range(2):
+        for k in range(18):
+            a = 2 * math.pi * (k + 0.5 * row) / 18
+            rd = ax @ Vector((math.cos(a), math.sin(a), 0))
+            c = p[2] - d * (0.10 + 0.07 * row) + rd * (R_OUT + 0.001)
+            out.append(cyl("UH1Y_ExhaustHole%s%d%d" % (sfx, row, k), c - rd * 0.006, c + rd * 0.004, 0.017, segs=8, mat=m["exh_soot"]))
+    return out
+
+
+def _axis_to(d):
+    """Matrix taking +Z to direction d (for rings/discs built about +Z)."""
+    d = Vector(d).normalized()
+    a = d.orthogonal().normalized()
+    b = d.cross(a).normalized()
+    return Matrix((a, b, d)).transposed()
+
+
+# --- nose FLIR turret (BRITE Star DP) in detail ------------------------------------------------------
+
+def _flir_mats(m):
+    m.setdefault("flir_body", L.material("UH1Y_FlirBody", (0.55, 0.56, 0.55), 0.55, 0.15))
+    m.setdefault("flir_dark", L.material("UH1Y_FlirDark", (0.10, 0.10, 0.11), 0.6))
+    m.setdefault("ir_window", L.material("UH1Y_IrWindow", (0.16, 0.13, 0.07), 0.08, 0.9))       # germanium, gold-grey sheen
+    m.setdefault("tv_lens", L.material("UH1Y_TvLens", (0.05, 0.08, 0.20), 0.04, 0.6))
+    m.setdefault("laser_lens", L.material("UH1Y_LaserLens", (0.20, 0.05, 0.12), 0.04, 0.6))
+
+
+def build_flir(m):
+    """Chin turret: a mounting plate bolted under the nose, the azimuth housing, a yoke holding
+    the ball by its elevation axis, and the ball's flat sensor face with a big IR window, a TV
+    camera, the laser designator/rangefinder apertures and a sunshade over them."""
+    _flir_mats(m)
+    L.clear(["UH1Y_Flir"])
+    ball_c = D(0.42, 0.50, 0.0)
+    R = 0.185
+    top = D(0.42, 0.86, 0.0)
+    parts = []
+    dn = (ball_c - top).normalized()           # down the turret axis
+    fwd = -AFT_DIR()
+    # mounting plate with bolts, azimuth housing with a seam ring and a cable boot
+    parts.append(cyl("UH1Y_Flir_Plate", top + dn * 0.01, top - dn * 0.03, 0.20, 0.19, segs=28, mat=m["flir_body"]))
+    for k in range(10):
+        a = 2 * math.pi * k / 10
+        b = top + Vector((0.17 * math.cos(a), 0, 0)) + fwd * (0.17 * math.sin(a))
+        parts.append(cyl("UH1Y_Flir_Bolt%d" % k, b + dn * 0.012, b + dn * 0.025, 0.012, segs=6, mat=m["steel"]))
+    az0 = top + dn * 0.012
+    az1 = ball_c - dn * (R + 0.02)
+    parts.append(cyl("UH1Y_Flir_Azimuth", az0, az1, 0.15, 0.14, segs=28, mat=m["flir_body"]))
+    parts.append(_ring("UH1Y_Flir_AzSeam", (az0 + az1) / 2, 0.152, 0.006, m["flir_dark"], n=28))
+    parts.append(cyl("UH1Y_Flir_Boot", az1 - AFT_DIR() * -0.0 + fwd * -0.12, az1 + fwd * -0.12 + dn * 0.06, 0.035, segs=10, mat=m["flir_dark"]))
+    # yoke arms down each side of the ball to its elevation bearings
+    for k in (1, -1):
+        arm_top = az1 + Vector((k * 0.13, 0, 0))
+        brg = ball_c + Vector((k * (R + 0.035), 0, 0))
+        parts.append(obox("UH1Y_Flir_Yoke%d" % k, (arm_top + brg) / 2, fwd, (arm_top - brg).normalized(), (0.12, (arm_top - brg).length + 0.04, 0.045), m["flir_body"]))
+        parts.append(cyl("UH1Y_Flir_Bearing%d" % k, ball_c + Vector((k * (R - 0.01), 0, 0)), brg + Vector((k * 0.02, 0, 0)), 0.075, segs=24, mat=m["flir_body"]))
+        parts.append(cyl("UH1Y_Flir_BearingCap%d" % k, brg + Vector((k * 0.02, 0, 0)), brg + Vector((k * 0.03, 0, 0)), 0.05, segs=20, mat=m["flir_dark"]))
+    parts.append(sphere("UH1Y_Flir_Ball", ball_c, R, 32, 16, m["flir_body"]))
+    # sensor face: a flat round front plate on the ball, windows set into it
+    face_c = ball_c + fwd * (R - 0.035)
+    parts.append(cyl("UH1Y_Flir_Face", face_c, face_c + fwd * 0.045, 0.155, 0.150, segs=32, mat=m["flir_dark"]))
+    fc = face_c + fwd * 0.046
+    up = Vector((0, 0, 1))
+    left = up.cross(fwd).normalized()
+    # IR window: the big one, rounded square, gold-grey germanium in a bezel
+    parts.append(obox("UH1Y_Flir_IrBezel", fc - up * 0.02 + left * 0.03, left, up, (0.15, 0.15, 0.006), m["flir_dark"]))
+    parts.append(obox("UH1Y_Flir_IrWindow", fc - up * 0.02 + left * 0.03 + fwd * 0.004, left, up, (0.12, 0.12, 0.004), m["ir_window"]))
+    # TV camera and laser apertures, round, in a column on the other side; spotter scope
+    for k, (dy, r, mat) in enumerate(((0.065, 0.032, "tv_lens"), (-0.005, 0.028, "laser_lens"), (-0.07, 0.022, "tv_lens"))):
+        c = fc + up * dy - left * 0.085
+        parts.append(cyl("UH1Y_Flir_ApRim%d" % k, c - fwd * 0.002, c + fwd * 0.008, r + 0.008, segs=16, mat=m["steel"]))
+        parts.append(cyl("UH1Y_Flir_Ap%d" % k, c + fwd * 0.008, c + fwd * 0.010, r, segs=16, mat=m[mat]))
+    # sunshade / rain lip over the face
+    parts.append(obox("UH1Y_Flir_Shade", fc + up * 0.135 - fwd * 0.015, left, fwd, (0.26, 0.06, 0.008), m["flir_body"]))
+    # seams round the ball and a bolt circle on the face
+    parts.append(_ring("UH1Y_Flir_BallSeam", ball_c, R + 0.002, 0.004, m["flir_dark"], n=40, axis=_axis_to(Vector((1, 0, 0)))))
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        b = fc + up * (0.14 * math.sin(a)) + left * (0.14 * math.cos(a))
+        parts.append(cyl("UH1Y_Flir_FaceBolt%d" % k, b - fwd * 0.004, b + fwd * 0.004, 0.006, segs=6, mat=m["steel"]))
+    return [L.join("UH1Y_Flir", parts)]
+
+
+def AFT_DIR():
+    return L.D_dir(1, 0).normalized()
+
+
+_build_weapons_v2 = build_weapons
+
+
+def build_weapons(m):
+    out = _build_weapons_v2(m)
+    for ob in list(out):
+        if ob.name.startswith("UH1Y_Flir"):
+            out.remove(ob)
+            bpy.data.objects.remove(ob, do_unlink=True)
+    return out + build_flir(m)
+
+
+VIEWS.update({
+    "flir": ("D", (-0.75, 0.80, -0.75), (0.42, 0.55, 0.0), -45),
+    "nose": ("D", (-2.4, 1.6, -2.6), (0.6, 1.0, 0.0), -30),
+    "exhaust": ("D", (9.6, 4.6, 2.8), (6.6, 3.1, 0.6), -32),
+    "exhaust_close": ("D", (8.2, 3.7, 1.7), (7.0, 3.22, 0.86), -45),
+})
