@@ -474,7 +474,8 @@ def troop_bench(name, x, y0, y1, z, m, facing=1, back=True):
     n = max(2, int((y1 - y0) / 0.7) + 1)
     for i in range(n):
         yy = y0 + (y1 - y0) * i / (n - 1)
-        parts.append(cyl(name + "_Leg%d" % i, (x + facing * 0.17, yy, z - 0.05), (x + facing * 0.17, yy, z - 0.42), 0.014, segs=6, mat=m["metal"]))
+        # legs under the back edge, so the troops' shins never meet them
+        parts.append(cyl(name + "_Leg%d" % i, (x - facing * 0.15, yy, z - 0.05), (x - facing * 0.15, yy, z - 0.42), 0.014, segs=6, mat=m["metal"]))
     if back:
         parts.append(box(name + "_Back", (x - facing * 0.20, (y0 + y1) / 2, z + 0.30), (0.04, y1 - y0, 0.50), m["canvas"], bevel=0.01))
     return parts
