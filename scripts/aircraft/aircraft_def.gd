@@ -573,7 +573,7 @@ func _uh60() -> void:
 	door_z = -0.28
 	door_half = 0.85
 	cabin_half_width = 1.05
-	rope_anchors = [Vector3(-1.45, 2.3, -0.28), Vector3(1.45, 2.3, -0.28)]
+	rope_anchors = [Vector3(-1.71, 2.56, -0.30), Vector3(1.71, 2.56, -0.30)]  # under the FRIES bars
 
 
 func _mi8() -> void:
