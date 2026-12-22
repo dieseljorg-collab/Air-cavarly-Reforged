@@ -25,6 +25,10 @@ def main(argv):
         i += 2
     mod = importlib.import_module(aid)
     root, info = mod.build(src)
+    if getattr(mod, "SNAP_LOOSE", True):
+        # fit pass: small pieces of the hull that float a little clear of everything go onto it
+        import heli_mech as M
+        M.snap_loose([o for o in root.children_recursive if o.type == 'MESH' and o.name.endswith("_Body")])
     print("BUILD", aid, json.dumps(info, default=str))
     if "blend" in opt:
         S.bpy.ops.wm.save_as_mainfile(filepath=opt["blend"])

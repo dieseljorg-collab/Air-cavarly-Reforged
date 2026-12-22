@@ -192,3 +192,81 @@ def loose_pieces(root, max_verts=3000, report=40):
     for r in out[:report]:
         print("LOOSE %.3f %-26s at %s size %.2f" % (r[0], r[1], tuple(round(x, 2) for x in r[2]), r[3]))
     return out
+
+
+def snap_loose(objs, max_gap=0.15, max_size=0.8, sink=0.004, skip=()):
+    """Small loose pieces (largest extent <= max_size) in objs that float max_gap or less clear of
+    everything else are moved straight onto the nearest other surface and sunk `sink` into it."""
+    bpy.context.view_layer.update()
+    allobs = [o for o in bpy.data.objects if o.type == 'MESH' and len(o.data.polygons) and o.name not in skip]
+    moved = 0
+    for ob in objs:
+        others_v, others_t = [], []
+        for o in allobs:
+            if o is ob:
+                continue
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bm.transform(o.matrix_world)
+            bmesh.ops.triangulate(bm, faces=bm.faces[:])
+            b = len(others_v)
+            others_v += [v.co.copy() for v in bm.verts]
+            others_t += [tuple(b + v.index for v in f.verts) for f in bm.faces]
+            bm.free()
+        mw = ob.matrix_world
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bm.verts.ensure_lookup_table()
+        bm.faces.ensure_lookup_table()
+        seen, isl = set(), []
+        for v in bm.verts:
+            if v.index in seen:
+                continue
+            comp, st = [v], [v]
+            seen.add(v.index)
+            while st:
+                a = st.pop()
+                for e in a.link_edges:
+                    w = e.other_vert(a)
+                    if w.index not in seen:
+                        seen.add(w.index)
+                        comp.append(w)
+                        st.append(w)
+            isl.append(comp)
+        # the rest of this object counts as "other" for each island
+        own = BVHTree.FromBMesh(bm)
+        world = BVHTree.FromPolygons(others_v, others_t) if others_t else None
+        for comp in isl:
+            pts = [mw @ v.co for v in comp]
+            mn = Vector([min(p[i] for p in pts) for i in range(3)])
+            mx = Vector([max(p[i] for p in pts) for i in range(3)])
+            if (mx - mn).length > max_size or len(comp) < 3:
+                continue
+            ids = {v.index for v in comp}
+            best = None
+            for p, v in zip(pts, comp):
+                cands = []
+                if world:
+                    h = world.find_nearest(p, max_gap + 0.01)
+                    if h[0] is not None:
+                        cands.append(h)
+                # same object, other islands
+                for co, nrm, fi, d in own.find_nearest_range(v.co, max_gap + 0.01):
+                    f = bm.faces[fi] if fi < len(bm.faces) else None
+                    if f is not None and f.verts[0].index not in ids:
+                        cands.append((mw @ co, nrm, fi, d))
+                for h in cands:
+                    if best is None or h[3] < best[0]:
+                        best = (h[3], p, h[0])
+            if best is None or best[0] < 0.002 or best[0] > max_gap:
+                continue
+            d = best[2] - best[1]
+            shift = d * ((d.length + sink) / d.length)
+            local = mw.inverted().to_3x3() @ shift
+            for v in comp:
+                v.co += local
+            moved += 1
+        bm.to_mesh(ob.data)
+        bm.free()
+    print("SNAPPED %d loose pieces" % moved)
+    return moved
