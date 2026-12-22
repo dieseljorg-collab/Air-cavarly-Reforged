@@ -62,7 +62,7 @@ def spin_head(interior, spin, hub_xy, z_min, r_max, name):
     return head
 
 
-def swashplate(prefix, hub_xy, z_rot, r_link, spin, parent, deck_z, n_servo=3, m=None):
+def swashplate(prefix, hub_xy, z_rot, r_link, spin, parent, deck_z, n_servo=3, m=None, servo_len=0.25):
     """Rotating ring centred at height z_rot under the pitch links' lower ends (radius r_link),
     stationary ring below it, n_servo actuators down to deck_z, scissors on both rings.
     Returns (rotating object, fixed object)."""
@@ -81,14 +81,15 @@ def swashplate(prefix, hub_xy, z_rot, r_link, spin, parent, deck_z, n_servo=3, m
     # mast boot below the swashplate (the uniball's rubber gaiter)
     fix.append(S.cylinder(prefix + "_SwashBoot", c + up * (zs - t), c + up * (deck_z - 0.02), r_link * 0.50, r_link * 0.62, segs=20, mat=m["boot"]))
     # main gearbox top cover closing the hole in the deck; the servos stand on it
-    fix.append(S.cylinder(prefix + "_GearboxTop", c + up * (deck_z - 0.29), c + up * (deck_z - 0.25), r_link + 0.16, segs=28, mat=m["servo"]))
+    if servo_len >= 0.2:
+        fix.append(S.cylinder(prefix + "_GearboxTop", c + up * (deck_z - 0.29), c + up * (deck_z - 0.25), r_link + 0.16, segs=28, mat=m["servo"]))
     # servos: actuator body in the deck, chrome rod up to a clevis under the stationary ring
     for k in range(n_servo):
         a = math.radians(90 + 360.0 * k / n_servo)
         d = Vector((math.cos(a), math.sin(a), 0))
         top = c + d * (r_link - 0.01) + up * (zs - t - 0.01)
         mid = c + d * (r_link + 0.02) + up * (deck_z + 0.02)
-        bot = c + d * (r_link + 0.04) + up * (deck_z - 0.25)
+        bot = c + d * (r_link + 0.04) + up * (deck_z - servo_len)
         fix.append(S.cylinder(prefix + "_Servo%d" % k, bot, mid, 0.045, segs=14, mat=m["servo"]))
         fix.append(S.cylinder(prefix + "_ServoRod%d" % k, mid, top, 0.018, segs=10, mat=m["chrome"]))
         fix.append(S.uv_sphere(prefix + "_ServoEye%d" % k, top, 0.026, 10, 6, m["steel"]))
@@ -96,7 +97,7 @@ def swashplate(prefix, hub_xy, z_rot, r_link, spin, parent, deck_z, n_servo=3, m
     # collar (just above the ring) to the rotating ring, both on the side away from the servos
     a = math.radians(90 + 180.0 / n_servo)
     d = Vector((math.cos(a), math.sin(a), 0))
-    knee = c + d * (r_link + 0.10) + up * (zs - t - 0.10)
+    knee = c + d * (r_link + 0.06) + up * (max(zs - t - 0.10, deck_z + 0.04))
     fix.append(S.tube(prefix + "_ScissorFix", [c + d * (r_link * 0.9) + up * (deck_z + 0.01), knee, c + d * (r_link + 0.0) + up * (zs - t / 2)], 0.016, 8, m["steel"]))
     d2 = -d
     collar = c + up * (z_rot + 0.14)
