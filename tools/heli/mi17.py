@@ -15,6 +15,7 @@ import bmesh
 from mathutils import Vector
 
 import heli_lib as S
+import heli_mech as M
 import heli_pit as P
 
 ID = "mi17"
@@ -73,6 +74,13 @@ def build(src_path, old_glb=None):
         reach = max(math.hypot(p.mn[0], p.mn[1]), math.hypot(p.mx[0], p.mx[1]), math.hypot(p.mn[0], p.mx[1]), math.hypot(p.mx[0], p.mn[1]))
         return (p.mn[2] > 3.55 and 6.0 < reach < 11.0) or (p.mn[2] >= HEAD_Z and reach < 1.2 and p.verts >= 8) or (p.mn[2] >= 4.2 and reach < 3.0)
     rot = _split_parts(body, is_main, "Mi17_MainRotor")
+    # small bits that touch no blade or hub part: cowl handles near the mast go back on the body,
+    # the rest (tabs and weights hanging in the air out by the disc edge) are thrown away
+    strays = M.drop_strays(rot, keep_as="Mi17_Strays")
+    if strays is not None:
+        S.split_faces(strays, lambda c, f: math.hypot(c.x, c.y) > 3.0, "Mi17_StraysFar")
+        S.delete([S.obj("Mi17_StraysFar")])
+        body = S.join(body.name, [body, strays])
     vs = S.verts_world(rot)
     hub, axis = S.rotor_axis(rot, 3.0)
     hub_vs = [v for v in vs if (v - hub).cross(axis).length < 0.35]

@@ -194,7 +194,7 @@ def loose_pieces(root, max_verts=3000, report=40):
     return out
 
 
-def snap_loose(objs, max_gap=0.15, max_size=0.8, sink=0.004, skip=()):
+def snap_loose(objs, max_gap=0.15, max_size=0.8, sink=0.004, skip=(), min_gap=0.012):
     """Small loose pieces (largest extent <= max_size) in objs that float max_gap or less clear of
     everything else are moved straight onto the nearest other surface and sunk `sink` into it."""
     bpy.context.view_layer.update()
@@ -258,7 +258,7 @@ def snap_loose(objs, max_gap=0.15, max_size=0.8, sink=0.004, skip=()):
                 for h in cands:
                     if best is None or h[3] < best[0]:
                         best = (h[3], p, h[0])
-            if best is None or best[0] < 0.002 or best[0] > max_gap:
+            if best is None or best[0] < min_gap or best[0] > max_gap:
                 continue
             d = best[2] - best[1]
             shift = d * ((d.length + sink) / d.length)
@@ -270,3 +270,70 @@ def snap_loose(objs, max_gap=0.15, max_size=0.8, sink=0.004, skip=()):
         bm.free()
     print("SNAPPED %d loose pieces" % moved)
     return moved
+
+
+def drop_strays(ob, min_gap=0.25, max_size=1.0, keep_as=None):
+    """Delete small islands of ob lying more than min_gap from every other island of ob (pieces the
+    import left hanging in the air, e.g. trim tabs of a blade that is not there)."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    comp = [-1] * len(bm.verts)
+    isl = []
+    for v in bm.verts:
+        if comp[v.index] >= 0:
+            continue
+        k = len(isl)
+        st, c = [v], [v]
+        comp[v.index] = k
+        while st:
+            a = st.pop()
+            for e in a.link_edges:
+                w = e.other_vert(a)
+                if comp[w.index] < 0:
+                    comp[w.index] = k
+                    c.append(w)
+                    st.append(w)
+        isl.append(c)
+    bvh = BVHTree.FromBMesh(bm)
+    # keep the big islands and, transitively, every small one within min_gap of a kept one:
+    # a cluster of small bits hanging together in the air goes as a whole
+    big = []
+    for c in isl:
+        mn = Vector([min(v.co[i] for v in c) for i in range(3)])
+        mx = Vector([max(v.co[i] for v in c) for i in range(3)])
+        big.append((mx - mn).length > max_size)
+    near = [set() for _ in isl]
+    for k, c in enumerate(isl):
+        if big[k]:
+            continue
+        for v in c[::max(1, len(c) // 40)]:
+            for co, n, fi, d in bvh.find_nearest_range(v.co, min_gap):
+                j = comp[bm.faces[fi].verts[0].index]
+                if j != k:
+                    near[k].add(j)
+    kept = [b_ for b_ in big]
+    changed = True
+    while changed:
+        changed = False
+        for k in range(len(isl)):
+            if not kept[k] and any(kept[j] for j in near[k]):
+                kept[k] = changed = True
+    kill = [v for k, c in enumerate(isl) if not kept[k] for v in c]
+    gone = {v.index for v in kill}
+    bm.free()
+    print("STRAYS %s: %d verts" % (ob.name, len(gone)))
+    if not gone:
+        return None
+    if keep_as:
+        # hand them back as their own object (e.g. cowl handles wrongly taken for rotor parts)
+        return S.split_faces(ob, lambda c, f: f.vertices[0] in gone, keep_as)
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in gone], context='VERTS')
+    bm.to_mesh(me)
+    bm.free()
+    return None
