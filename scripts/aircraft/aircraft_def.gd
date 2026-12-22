@@ -336,7 +336,7 @@ func _huey_model() -> void:
 			[Vector3(-0.4, 2.1, 5.0), "tail"], [Vector3(0.4, 2.1, 5.0), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.72, 1.91, -1.90)
+	cockpit_eye = Vector3(0.54, 1.87, -2.98)
 	cockpit_hide = ["HUEY_Pilot_R"]
 	cabin_floor = 0.87
 	seats = []
