@@ -322,6 +322,8 @@ func _ready() -> void:
 		var mrc := get_node_or_null("RadioCalls") as RadioCalls
 		md.setup(heli, battle, controls, layer, cam, marine_wing, audio, night, mrc.hud if mrc else null)
 	elif not coop and not MissionDirector.training():
+		if not MissionDirector.active() and not campaign:
+			_free_flight_marine(heli, battle, controls, layer, cam, audio, night)
 		var evade := EvadeDirector.new()
 		evade.name = "Evade"
 		add_child(evade)
@@ -335,6 +337,33 @@ func _ready() -> void:
 		net.name = "Coop"
 		add_child(net)
 		net.setup(self, heli, battle, bullets, air_defense, audio, controls)
+
+
+## FREE FLIGHT: MENU > CREW > PLAY AS MARINE hands the aircraft to an AI crew and puts the
+## player in the back as a Marine (MarineDirector asleep until then); the radio's TAKE THE
+## CONTROLS hands it back.
+func _free_flight_marine(heli: Helicopter, battle: Battlefield, controls: TouchControls, layer: CanvasLayer,
+		heli_cam: Camera3D, game_audio: GameAudio, night_world: NightWorld) -> void:
+	var md := MarineDirector.new()
+	md.name = "Marine"
+	md.free_flight = true
+	add_child(md)
+	md.obstacle_index = obstacle_index
+	var rc := get_node_or_null("RadioCalls") as RadioCalls
+	md.setup(heli, battle, controls, layer, heli_cam, get_node_or_null("Wingmen") as Wingmen, game_audio, night_world, rc.hud if rc else null)
+	var show := func() -> void:
+		if heli.def.seats.is_empty():
+			controls.hidden_buttons["marine"] = true
+		else:
+			controls.hidden_buttons.erase("marine")
+	show.call()
+	heli.aircraft_changed.connect(show)
+	controls.action.connect(func(id: String) -> void:
+		if id != "marine" or md.active:
+			return
+		var why := md.resume()
+		if why != "":
+			controls.show_message(why, 2.5))
 
 
 ## Load everything the current camera wants now (screenshots, tests, after jumping somewhere).

@@ -19,6 +19,10 @@ extends Node3D
 ## Hit hard, the transport goes home for repairs; shot down, it comes down where it is and a new
 ## one comes from the base when called. Killed, the panel offers a restart.
 ## Not in co-op, missions or training.
+## FREE FLIGHT: the same, as a swap the pilot makes in game (MENU > CREW > PLAY AS MARINE, on the
+## ground): `free_flight` is set, the director stays asleep until resume(), and the radio's TAKE
+## THE CONTROLS (or getting killed) hands the aircraft back to the player: release(). The Marine
+## stays aboard as a passenger in between, and comes back with the next swap.
 
 signal ended(result: String)
 
@@ -46,6 +50,7 @@ const LAUNCH_AFTER := 14.0                  # s at the base before the first lif
 const DAMAGED_RTB := 0.5
 const MARK_REACH := 1500.0
 const SMOKES := 6
+const KIA_BACK := 4.0                       # free flight: s after a KIA before the pilot's seat
 
 var heli: Helicopter
 var battle: Battlefield
@@ -94,6 +99,13 @@ var _seat := 0
 var _lz_moved := false
 var _ask_t := 0.0
 var _repaired := false
+## Free flight: a swap the pilot makes, not the whole game (see the top).
+var free_flight := false
+## Free flight: the Marine has the game now (false: the player flies, the Marine sleeps).
+var active := true
+var _hidden_tops := {}
+var _kia_t := -1.0
+var _hud: RadioMarkHud
 
 
 func setup(h: Helicopter, b: Battlefield, c: TouchControls, p_layer: CanvasLayer, p_cam: Camera3D,
@@ -112,20 +124,108 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, p_layer: CanvasLayer
 	_home.y = float(ground.call(_home))
 	var f := -heli.global_transform.basis.z
 	_home_yaw = atan2(-f.x, -f.z)
-	door_side = -1.0 if heli.def.id == "mi8" else 1.0
-	pilot.configure(heli.def.flight)
-	pilot.reset(_home, _home_yaw)
-	pilot.engine_on = true
-	heli.autopilot = _autopilot
 	controls.action.connect(_on_action)
 	battle.site_captured.connect(_on_site_captured)
-	if hud:
-		hud.sources.append(hud_marks)
-	_make_marine()
-	_take_view()
-	_pick_objective(_home)
+	_hud = hud
+	if free_flight:
+		active = false                       # asleep until the pilot swaps (resume)
+		return
+	_begin()
 	var site := battle.site_name(objective).to_upper() if objective >= 0 else "THE ENEMY"
 	_say("%s: MARINES, WE LIFT IN %d SECONDS FOR %s" % [CALLSIGN, int(LAUNCH_AFTER), site], 6.0)
+
+
+## The AI crew take the aircraft where it is, the Marine gets his view and buttons.
+func _begin() -> void:
+	active = true
+	door_side = -1.0 if heli.def.id == "mi8" else 1.0
+	pilot.configure(heli.def.flight)
+	var f := -heli.global_transform.basis.z
+	pilot.reset(heli.global_position if free_flight else _home, atan2(-f.x, -f.z) if free_flight else _home_yaw)
+	if free_flight:
+		pilot.pos.y = float(ground.call(pilot.pos))
+		pilot.rpm = heli.fm.rpm
+	pilot.engine_on = true
+	_set_state("base")
+	heli.autopilot = _autopilot
+	if _hud and not _hud.sources.has(hud_marks):
+		_hud.sources.append(hud_marks)
+	if marine == null or marine.is_dead():
+		_make_marine()
+	else:
+		battle.keep_aboard.erase(marine.id)
+		if stay_aboard:
+			battle.keep_aboard[marine.id] = true
+		_place_marine_in_cabin()
+	_take_view()
+	_pick_objective(heli.global_position)
+
+
+## FREE FLIGHT: PLAY AS MARINE. Only on the ground, in an aircraft with a cabin. Returns why not
+## ("" when it worked).
+func resume() -> String:
+	if active:
+		return ""
+	if heli.def.seats.is_empty():
+		return "NO CABIN: TAKE A TRANSPORT FROM THE HANGAR"
+	if heli.fm.crashed:
+		return ""
+	if not heli.is_landed():
+		return "LAND FIRST, THEN THE CREW TAKE OVER"
+	result = ""
+	_kia_t = -1.0
+	_said.clear()
+	_begin()
+	time = 0.0
+	var site := battle.site_name(objective).to_upper() if objective >= 0 else "THE ENEMY"
+	_say("%s: WE HAVE THE CONTROLS. MARINE, WE LIFT IN %d SECONDS FOR %s" % [CALLSIGN, int(LAUNCH_AFTER), site], 5.0)
+	return ""
+
+
+## FREE FLIGHT: TAKE THE CONTROLS (or killed): the player is the pilot again, where the aircraft
+## is. In the air the hover hold catches it; the Marine stays aboard as a passenger.
+func release() -> void:
+	if not active:
+		return
+	active = false
+	leave_gun()
+	heli.autopilot = Callable()
+	heli.guns.trigger = false
+	controls.on_foot = false
+	controls.crash_dialog = {}
+	for b in TouchControls.TOP_BUTTONS:
+		if _hidden_tops.get(b[0], false):
+			controls.hidden_buttons[b[0]] = true
+		else:
+			controls.hidden_buttons.erase(b[0])
+	controls.hidden_buttons.erase("replay")
+	controls.collective = clampf(heli.fm.collective, 0.0, 1.0)
+	if ui:
+		ui.queue_free()
+		ui = null
+	if cam:
+		cam.current = false
+		cam.queue_free()
+		cam = null
+	heli_cam.set_process(true)
+	heli_cam.current = true
+	for n in _hidden_ui:
+		if is_instance_valid(n):
+			n.visible = true
+			n.set_process_input(true)
+			n.set_process(true)
+	_hidden_ui.clear()
+	if battle._label:
+		battle._label.visible = true
+	if _hud:
+		_hud.sources.erase(hud_marks)
+	if marine and aboard():
+		battle.keep_aboard[marine.id] = true      # rides along until the next swap
+	if heli.fm.crashed:
+		heli._show_crash("SHOT DOWN", "Your transport went down", false)
+	elif not heli.fm.on_ground:
+		heli._hover_on()
+	controls.show_message("YOU HAVE THE CONTROLS", 2.5)
 
 
 ## The Marine: one of squad 0, in the seat by his door.
@@ -162,7 +262,9 @@ func _make_marine() -> void:
 func _take_view() -> void:
 	controls.on_foot = true
 	controls.menu_open = false
+	_hidden_tops.clear()
 	for b in TouchControls.TOP_BUTTONS:
+		_hidden_tops[b[0]] = controls.hidden_buttons.get(b[0], false)
 		controls.hidden_buttons[b[0]] = true
 	cam = MarineCamera.new()
 	cam.name = "MarineCamera"
@@ -190,6 +292,8 @@ func _take_view() -> void:
 
 
 func _on_action(id: String) -> void:
+	if not active:
+		return
 	match id:
 		"crash_ok", "reset":
 			if result != "":
@@ -197,7 +301,7 @@ func _on_action(id: String) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if heli == null or get_tree().paused:
+	if heli == null or get_tree().paused or not active:
 		return
 	step(dt)
 
@@ -207,6 +311,11 @@ func _physics_process(dt: float) -> void:
 func step(dt: float) -> void:
 	time += dt
 	if marine == null:
+		return
+	if _kia_t >= 0.0:
+		_kia_t += dt
+		if _kia_t > KIA_BACK:
+			release()
 		return
 	if aboard():
 		_place_marine_in_cabin()
@@ -375,6 +484,11 @@ func _check_marine() -> void:
 func _end(r: String) -> void:
 	result = r
 	leave_gun()
+	if free_flight:
+		# free flight: the pilot's seat again in a moment (the crew fly on till then)
+		_kia_t = 0.0
+		_say("KILLED IN ACTION. %d ENEMY DOWN BY YOU. BACK IN THE PILOT'S SEAT" % _kills(), KIA_BACK)
+		return
 	controls.on_foot = false
 	if ui:
 		ui.queue_free()
@@ -543,9 +657,11 @@ func _fly(dt: float) -> void:
 
 ## The base: repairs, ammunition, the wounded treated, replacements walk out; then the next lift.
 func _at_base(_dt: float) -> void:
-	if state_t < 0.05:
+	# free flight: the swap can happen out in the field; only the base repairs and rearms
+	var home := not free_flight or Vector2(heli.global_position.x - _home.x, heli.global_position.z - _home.z).length() < 200.0
+	if state_t < 0.05 and home:
 		_rearm()
-	if state_t > 3.0 and state_t - _dt <= 3.0:
+	if home and state_t > 3.0 and state_t - _dt <= 3.0:
 		battle.replenish_squad(_home, 200.0)
 		if aboard():
 			marine.resupply()
@@ -824,6 +940,10 @@ func radio_items() -> Array:
 	var out := []
 	var flying := state in ["inbound", "overwatch", "gun_run", "approach", "rope_in", "roping", "pickup_in", "rtb", "repair"]
 	var down := state in ["down", "wreck"]
+	if free_flight and aboard() and state not in ["down", "wreck"]:
+		out.append(["pilot", "TAKE THE CONTROLS"])
+	if free_flight and aboard() and state == "base":
+		out.append(["class", "CLASS: %s" % String(MarineClass.get_class_def(class_id)["name"])])
 	if aboard():
 		out.append(["stay", "STAY ABOARD: %s" % ("ON" if stay_aboard else "OFF")])
 		out.append(["insert", "INSERT: %s" % ("FAST-ROPE" if insert_mode == "rope" else "LAND")])
@@ -869,6 +989,23 @@ func _gunship_up() -> bool:
 
 func radio(id: String) -> void:
 	match id:
+		"pilot":
+			release()
+		"class":
+			# free flight has no MARINE screen: change kit on the pad
+			class_id = MarineClass.ORDER[(MarineClass.ORDER.find(class_id) + 1) % MarineClass.ORDER.size()]
+			marine.set_class(class_id)
+			marine.resupply()
+			var old: Node = battle.nodes.get(marine.id)
+			var body := Soldier.new(marine)      # his kit is built with the body
+			battle.add_child(body)
+			battle.nodes[marine.id] = body
+			if old:
+				old.queue_free()
+			if cam:
+				cam.follow(marine, body)
+				cam.rel_yaw = -PI * 0.5 * door_side
+			_say("YOU'RE THE %s NOW" % String(MarineClass.get_class_def(class_id)["name"]), 2.0)
 		"stay":
 			set_stay_aboard(not stay_aboard)
 		"insert":
@@ -1067,6 +1204,8 @@ func _pickup_squad(after: String) -> void:
 
 
 func _on_site_captured(i: int) -> void:
+	if not active:
+		return
 	captured += 1
 	_say("%s SECURED. RADIO FOR A PICKUP AND THE NEXT OBJECTIVE" % battle.site_name(i).to_upper(), 5.0)
 

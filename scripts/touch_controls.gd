@@ -65,6 +65,7 @@ const MENU_ITEMS := [
 	["wingmen", "WINGMEN", "crew"],
 	["hangar", "SWAP AIRCRAFT", "crew"],
 	["troops", "REQUEST TROOPS", "crew"],
+	["marine", "PLAY AS MARINE", "crew"],
 	["station", "GUNNER SIGHT", "sensors"],
 	["flir", "FLIR", "sensors"],
 	["fcr", "FCR RADAR", "sensors"],
@@ -88,7 +89,7 @@ const MENU_HINTS := {
 	"engine": "start / shut down", "hover": "hold height and spot", "tilt": "fly by tilting the phone",
 	"fire_ext": "pull the fire handle", "tilt_setup": "sensitivity, curve, centre", "fine_aim": "FIRE steadies the nose",
 	"doors_all": "open / close every door", "hoist": "rescue winch", "drop": "squad out at the LZ",
-	"hangar": "at the base", "troops": "at the base", "station": "gunner's seat and screen",
+	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
 	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
 	"replay": "watch the last minute", "reset": "back to the base",
@@ -201,7 +202,7 @@ var lit := {}
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 ## SWAP AIRCRAFT and REQUEST TROOPS show only while landed at the base; the night items only at dusk and night.
-var hidden_buttons := {"hangar": true, "troops": true, "nvg": true, "landing_light": true, "illum": true}
+var hidden_buttons := {"hangar": true, "troops": true, "marine": true, "nvg": true, "landing_light": true, "illum": true}
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0
