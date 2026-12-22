@@ -44,4 +44,15 @@ func _main() -> void:
 			controls.call("set_menu_tab", t)
 			await _wait(5)
 			await _save("tab_" + t)
+	# free flight: PLAY AS MARINE, then the Marine's radio with TAKE THE CONTROLS
+	controls.menu_open = false
+	controls.action.emit("marine")
+	for i in 90:
+		await physics_frame
+	await _save("marine")
+	var ui := world.find_children("*", "MarineControls", true, false)
+	if not ui.is_empty():
+		(ui[0] as MarineControls).radio_open = true
+		await _wait(5)
+		await _save("marine_radio")
 	quit()
