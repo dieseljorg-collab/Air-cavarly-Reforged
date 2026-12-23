@@ -19,7 +19,7 @@ const MODES := [
 	["training", "TRAINING", "Learn to fly in five lessons"],
 ]
 ## Along the top right.
-const TOOLS := [["jet", "A-10 COCKPIT"], ["tilt", "TILT SETUP"], ["settings", "SETTINGS"], ["credits", "CREDITS"]]
+const TOOLS := [["jet", "A-10 WARTHOG"], ["tilt", "TILT SETUP"], ["settings", "SETTINGS"], ["credits", "CREDITS"]]
 
 const CREDITS := [
 	["AERIAL ASSAULT", "An original helicopter game for Android."],

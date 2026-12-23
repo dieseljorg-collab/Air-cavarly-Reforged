@@ -39,13 +39,21 @@ func _layout() -> void:
 	var m := maxf(size.x * 0.03, 40.0)
 	var h := 56.0
 	buttons.append(["back", "BACK", Rect2(m, 22, 110, h), false])
+	if scene.out:
+		var y0 := 100.0
+		for v: Array in [["all", "WHOLE"], ["nose", "NOSE"], ["gear", "GEAR"], ["load", "WEAPONS"], ["engine", "ENGINE"], ["tail", "TAIL"]]:
+			buttons.append(["out_" + v[0], v[1], Rect2(m, y0, 130, 52), false])
+			y0 += 62.0
+		buttons.append(["outside", "COCKPIT", Rect2(size.x - m - 144.0, 22, 144, h), true])
+		buttons.append(["night", "NIGHT", Rect2(size.x - m - 144.0, 88, 144, 52), scene.ramp.night])
+		return
 	var y := 100.0
 	for v: Array in [["front", "FRONT"], ["left", "LEFT"], ["right", "RIGHT"], ["middle", "CENTRE"]]:
 		buttons.append(["see_" + v[0], v[1], Rect2(m, y, 110, 52), false])
 		y += 62.0
 	var x := size.x - m - 124.0
 	y = 22.0
-	for v: Array in [["names", "NAMES", names], ["night", "NIGHT", scene.ramp.night], ["link", "THR LINK", link], ["stick", "STICK", show_stick], ["reset", "RESET", false]]:
+	for v: Array in [["names", "NAMES", names], ["night", "NIGHT", scene.ramp.night], ["outside", "OUTSIDE", false], ["link", "THR LINK", link], ["stick", "STICK", show_stick], ["reset", "RESET", false]]:
 		buttons.append([v[0], v[1], Rect2(x, y, 124, 52), v[2]])
 		y += 62.0
 	var c := _card_rect()
@@ -68,6 +76,16 @@ func _on_pressed(id: String) -> void:
 	Haptics.buzz(12, 0.3)
 	match id:
 		"back": scene.leave()
+		"outside":
+			scene.go_outside(not scene.out)
+			_fingers.clear()
+			_picked_t = 0.0
+		"out_all": _walk(Vector3(35, 12, 21), Vector3(0, -0.2, 4.6))
+		"out_nose": _walk(Vector3(48, 8, 7.0), Vector3(0, 0.1, -0.2))
+		"out_gear": _walk(Vector3(60, -3, 5.0), Vector3(-2.6, -1.3, 5.6))
+		"out_load": _walk(Vector3(28, 2, 8.0), Vector3(-3.6, -0.8, 5.0))
+		"out_engine": _walk(Vector3(32, 10, 6.5), Vector3(-1.4, 0.8, 8.2))
+		"out_tail": _walk(Vector3(140, 12, 11.0), Vector3(0, 0.6, 11.5))
 		"see_front": _go(0, -24, 58)
 		"see_left": _go(48, -50, 58)
 		"see_right": _go(-48, -50, 58)
@@ -90,6 +108,13 @@ func _on_pressed(id: String) -> void:
 			scene.s.warm_start()
 			scene.steps.at = A10Checklist.count()
 			say("Everything is started for you")
+
+
+## From outside: where to stand, and what to look at.
+func _walk(orbit: Vector3, aim: Vector3) -> void:
+	orbit.x += roundf((scene.orbit.x - orbit.x) / 360.0) * 360.0      # the short way round
+	scene.orbit = orbit
+	scene.aim = aim
 
 
 func _go(yaw: float, pitch: float, fov: float) -> void:
@@ -169,7 +194,7 @@ func find(at: Vector2) -> String:
 
 
 func _press(finger: int, at: Vector2) -> void:
-	var id := find(at)
+	var id := find(at) if not scene.out else ""
 	if id == "" or names:
 		if id != "": _pick(id)
 		_fingers[finger] = {"look": true, "at": at}
@@ -227,9 +252,14 @@ func _look_by(finger: int, at: Vector2, by: Vector2) -> void:
 	var others: Array = _fingers.values().filter(func(f: Dictionary) -> bool: return f.has("look"))
 	if others.size() >= 2:
 		var gap: float = (others[0]["at"] as Vector2).distance_to(others[1]["at"])
-		if _pinch > 10.0: scene.fov *= _pinch / maxf(gap, 10.0)
+		if _pinch > 10.0:
+			if scene.out: scene.orbit.z *= _pinch / maxf(gap, 10.0)
+			else: scene.fov *= _pinch / maxf(gap, 10.0)
 		_pinch = gap
 		by *= 0.5
+	if scene.out:
+		scene.orbit += Vector3(-by.x, by.y, 0) * (150.0 / size.y)
+		return
 	var k := scene.cam.fov / size.y
 	scene.look += Vector2(by.x * k, by.y * k)
 
@@ -376,7 +406,7 @@ func _pedals() -> void:
 # --- drawing -----------------------------------------------------------------------------------------------
 func _paint() -> void:
 	var cx := size.x * 0.5
-	if _picked_t > 0.0 and picked != "":
+	if not scene.out and _picked_t > 0.0 and picked != "":
 		var it := _item(picked)
 		var state := A10Effects.place(it, scene.s.sw.get(picked, 0.0))
 		var title: String = it["name"]
@@ -399,7 +429,7 @@ func _paint() -> void:
 		var a := minf(1.0, _note_t)
 		var fs := fit_size(_note, 27, size.x - 420.0)
 		text_centered(cx, 134.0, _note, fs, Color(1, 1, 1, a), 7)
-	if card:
+	if card and not scene.out:
 		var c := _card_rect()
 		box(self, c, Color(0.04, 0.05, 0.05, 0.86), Color(1, 1, 1, 0.18), 2, 14)
 		var room := c.size.x - (420.0 if not scene.steps.over() else 100.0)

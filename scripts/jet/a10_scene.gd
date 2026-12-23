@@ -1,7 +1,7 @@
 class_name A10Scene
 extends Node3D
-## The A-10 cockpit to sit in: the aircraft on its ramp, the systems running, the four displays,
-## the sounds and the touch controls. It cannot fly yet.
+## The A-10 to sit in and to walk around: the aircraft on its ramp, the systems running, the four
+## displays, the sounds and the touch controls. It cannot fly yet.
 
 const SCENE := "res://scenes/a10_cockpit.tscn"
 const TICK := 1.0 / 30.0
@@ -10,6 +10,12 @@ var s: A10Systems
 var pit: A10Cockpit
 var screens: A10Screens
 var ramp: A10Ramp
+var outside: A10Outside
+var out := false                          # looking from outside
+var orbit := Vector3(35, 12, 21)          # degrees round, degrees up, metres away
+var aim := Vector3(0, -0.2, 4.6)          # the point looked at from outside
+var _orbit_now := orbit
+var _aim_now := aim
 var sound: A10Sound
 var touch: A10Touch
 var cam: Camera3D
@@ -28,6 +34,8 @@ func _ready() -> void:
 	add_child(ramp)
 	pit = A10Cockpit.new()
 	add_child(pit)
+	outside = A10Outside.new()
+	add_child(outside)
 	sound = A10Sound.new()
 	add_child(sound)
 	cam = Camera3D.new()
@@ -61,7 +69,7 @@ func reset() -> void:
 		add_child(screens)
 		screens.build(s, pit)
 		# the left Maverick, looking at the target tank
-		screens.tv_cam.look_at_from_position(Vector3(-4.8, -1.0, 0.5), Vector3(26.0, -1.0, -940.0))
+		screens.tv_cam.look_at_from_position(Vector3(-3.63, -1.05, 3.6), Vector3(26.0, -1.0, -940.0))
 		screens.tv_cam.fov = 1.6
 	screens.s = s
 	pit.stick = Vector2.ZERO
@@ -85,8 +93,10 @@ func _process(dt: float) -> void:
 		pit.circuits = s.circuits()
 		pit.body.set_shader_parameter("flood", Vector3(1.0, 0.86, 0.62) * s.flood() * 0.4)
 		pit.pose(s.sw, s.val, s.lit, TICK)
-		ramp.show_lights(A10Effects.lights(s))
-		sound.step(A10Effects.hum(s), s.firing, 1.0 - s.canopy)
+		var lights := A10Effects.lights(s)
+		ramp.show_lights(lights)
+		outside.step(s, pit.stick, pit.pedals, lights, TICK)
+		sound.step(A10Effects.hum(s), s.firing, 0.0 if out else 1.0 - s.canopy)
 	screens.step(dt)
 	_view(dt)
 
@@ -104,7 +114,35 @@ func _react() -> void:
 		Haptics.buzz(40, 0.7)
 
 
+## In the seat, or outside.
+func go_outside(on: bool) -> void:
+	out = on
+	outside.view(not on)
+	pit.visible = not on
+	cam.near = 0.1 if on else 0.03
+	_orbit_now = orbit
+	_aim_now = aim
+	if ramp.sun.shadow_enabled:
+		ramp.sun.directional_shadow_max_distance = 45.0 if on else 6.0
+
+
+func _view_outside(dt: float) -> void:
+	orbit.y = clampf(orbit.y, -8.0, 80.0)
+	orbit.z = clampf(orbit.z, 2.2, 60.0)
+	var k := 1.0 - exp(-dt * 10.0)
+	_orbit_now = _orbit_now.lerp(orbit, k)
+	_aim_now = _aim_now.lerp(aim, k)
+	var a := Vector2(deg_to_rad(_orbit_now.x), deg_to_rad(_orbit_now.y))
+	var at := _aim_now + Vector3(-sin(a.x) * cos(a.y), sin(a.y), -cos(a.x) * cos(a.y)) * _orbit_now.z
+	at.y = maxf(at.y, A10Ramp.GROUND + 0.25)
+	cam.look_at_from_position(at, _aim_now)
+	cam.fov = 50.0
+
+
 func _view(dt: float) -> void:
+	if out and not s.ejected:
+		_view_outside(dt)
+		return
 	var lean := 34.0 if s.on("harness") else 18.0      # a locked harness keeps you back in the seat
 	fov = clampf(fov, lean, 82.0)
 	look.x = clampf(look.x, -165.0, 165.0)
