@@ -197,6 +197,7 @@ func release() -> void:
 		return
 	active = false
 	coax_held = false
+	view().set_inside(TankView.Inside.NONE)
 	_stand_down()
 	controls.on_foot = false
 	for b in TouchControls.TOP_BUTTONS:
@@ -241,6 +242,7 @@ func step(dt: float) -> void:
 		return
 	if tank.destroyed:
 		if _ko_t < 0.0:
+			cam.take_seat(0)
 			_ko_t = 0.0
 			coax_held = false
 			_stand_down()
@@ -269,16 +271,19 @@ func step(dt: float) -> void:
 ## target's movement while it flies.
 func _aim(dt: float) -> void:
 	_laser_t -= dt
-	if _laser_t <= 0.0:
+	if _laser_t <= 0.0 and cam.laying():
 		_laser_t = LASER_EVERY
 		var dir := cam.line()
-		var from := cam.global_position + dir * (3.0 if cam.sight else TankCamera.BACK)
+		var from := cam.global_position + dir * (TankCamera.BACK if cam.seat == 0 and not cam.sight else 3.0)
 		battle.motor_pool.firing = tank
 		var hit := _laser.cast(from, dir, MAX_RANGE)
 		battle.motor_pool.firing = null
 		aim_point = hit[0]
 		_aim_vehicle = hit[2] as VehicleBrain
 		range_m = tank.gun_xf().origin.distance_to(aim_point) if aim_point != Vector3.INF else 0.0
+	if not cam.laying():
+		range_m = 0.0
+		return
 	var at := tank.gun_xf() * TankBrain.MUZZLE
 	var id: String = TankBrain.ROUND[tank.loaded if tank.loaded != "" else tank.wanted]
 	var to := aim_point if aim_point != Vector3.INF else cam.global_position + cam.line() * FAR_POINT

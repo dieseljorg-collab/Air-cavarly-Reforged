@@ -43,13 +43,13 @@ const COAX_GAP := 0.08
 const M2_GAP := 0.11
 
 ## Where the moving parts are, each from the one it sits on (Godot frame, as in m1a1.glb).
-const RING := Vector3(0.0, 1.70, 0.22)
-const TRUNNION := Vector3(0.0, 0.42, -1.62)
-const MUZZLE := Vector3(0.0, 0.0, -4.24)
-const COAX := Vector3(0.305, 0.055, -0.92)
-const CUPOLA := Vector3(0.555, 0.90, 0.57)
-const M2_AT := Vector3(0.015, 0.37, -0.77)
-const M2_MUZZLE := Vector3(-0.01, 0.045, -1.22)
+const RING := Vector3(0.0, 1.53, -0.12)
+const TRUNNION := Vector3(0.0, 0.37, -1.38)
+const MUZZLE := Vector3(0.0, 0.0, -4.46)
+const COAX := Vector3(0.313, 0.145, -1.25)
+const CUPOLA := Vector3(0.48, 0.86, 0.42)
+const M2_AT := Vector3(-0.04, 0.325, -0.42)
+const M2_MUZZLE := Vector3(0.0, 0.08, -1.47)
 
 ## What the player asks for: -1..1.
 var throttle := 0.0

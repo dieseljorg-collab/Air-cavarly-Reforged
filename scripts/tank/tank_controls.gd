@@ -4,10 +4,11 @@ extends Control
 ##   DRIVE stick (bottom left): up drives, down reverses, sideways turns (on the spot at rest)
 ##   FIRE (red, right): the main gun; COAX beside it, held, for the machine gun
 ##   SABOT / HEAT: what the loader puts in next; SIGHT: the gunner's sight; ZOOM in it
+##   VIEW (top right): the next seat: outside, hatch, commander, gunner, loader, driver
 ##   GET OUT (top right): back to the pilot's seat
 ## Drag anywhere else to aim: the gun swings round to the middle of the view, and the small
 ## circle shows where it points now.
-## Desktop keys: WASD drive, F fire, Space coax, G ammunition, Q sight, Z zoom.
+## Desktop keys: WASD drive, F fire, Space coax, G ammunition, Q sight, Z zoom, V view.
 
 const LAID := 0.003                  # rad: near enough to fire
 
@@ -62,6 +63,11 @@ func exit_rect() -> Rect2:
 	return Rect2(size.x - w - h - 24.0, 12.0, w, h)
 
 
+func view_rect() -> Rect2:
+	var r := exit_rect()
+	return Rect2(r.position - Vector2(r.size.x + 12.0, 0), r.size)
+
+
 func _process(_dt: float) -> void:
 	var vs := get_viewport_rect().size
 	if size != vs:
@@ -91,6 +97,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_G: press("ammo")
 		KEY_Q: press("sight")
 		KEY_Z: press("zoom")
+		KEY_V: press("view")
 
 
 func press(id: String) -> void:
@@ -99,6 +106,8 @@ func press(id: String) -> void:
 			director.tank.choose("sabot" if director.tank.wanted == "heat" else "heat")
 		"sight":
 			director.cam.toggle_sight()
+		"view":
+			director.cam.next_seat()
 		"zoom":
 			director.cam.zoom = (director.cam.zoom + 1) % TankCamera.SIGHT_FOVS.size()
 
@@ -124,6 +133,9 @@ func _input(event: InputEvent) -> void:
 func _down(index: int, p: Vector2) -> bool:
 	if exit_rect().grow(5.0).has_point(p):
 		director.get_out()
+		return true
+	if view_rect().grow(5.0).has_point(p):
+		press("view")
 		return true
 	if p.distance_to(_fire_center()) < _fire_radius() * 1.15:
 		_fire_touch = index
@@ -169,7 +181,7 @@ func _draw() -> void:
 	var t := director.tank
 	if director.cam.sight:
 		_draw_sight()
-	else:
+	elif director.cam.laying():
 		_draw_aim()
 	var sc := _stick_center()
 	var sr := _stick_radius()
@@ -196,10 +208,12 @@ func _draw() -> void:
 		draw_arc(smalls[id], _small_radius(), 0, TAU, 32, Color(1, 1, 1, 0.5), 2.0)
 		_centered(smalls[id] + Vector2(0, 0 if words[id][1] != "" else 6), words[id][0], 16, Color.WHITE)
 		_centered(smalls[id] + Vector2(0, 19), words[id][1], 13, Color(1, 1, 1, 0.8))
-	var ex := exit_rect()
-	draw_rect(ex, Color(0, 0, 0, 0.45))
-	draw_rect(ex, Color(1, 1, 1, 0.4), false, 2.0)
-	_centered(ex.get_center() + Vector2(0, 6), "GET OUT", 17, Color.WHITE)
+	for b: Array in [[exit_rect(), "GET OUT", ""], [view_rect(), "VIEW", director.cam.seat_name()]]:
+		var r: Rect2 = b[0]
+		draw_rect(r, Color(0, 0, 0, 0.45))
+		draw_rect(r, Color(1, 1, 1, 0.4), false, 2.0)
+		_centered(r.get_center() + Vector2(0, 6 if b[2] == "" else -2), b[1], 17, Color.WHITE)
+		_centered(r.get_center() + Vector2(0, 16), b[2], 13, Color(1.0, 0.75, 0.3))
 	_draw_state(t)
 
 
@@ -214,7 +228,7 @@ func _draw_state(t: TankBrain) -> void:
 	_text(Vector2(18, 98), why if why != "" else director.objective_line(), 16, Color(1.0, 0.75, 0.3))
 	var c := Vector2(size.x * 0.5, size.y - 58.0)
 	# the hull as seen from above, the view straight up
-	var hull := director.cam.yaw - t.heading
+	var hull := (director.cam.yaw if director.cam.laying() else t.heading + t.turret) - t.heading
 	draw_set_transform(c, hull)
 	draw_rect(Rect2(-13, -24, 26, 48), Color(0, 0, 0, 0.4))
 	draw_rect(Rect2(-13, -24, 26, 48), Color(1, 1, 1, 0.6), false, 2.0)

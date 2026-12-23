@@ -95,6 +95,15 @@ def hull():
     b.box((0, -3.91, 0.84), (0.09, 0.16, 0.12), PAINT, 0.02)
     b.lathe([(0.055, -0.03), (0.055, 0.03)], (0, -4.0, 0.82), (1, 0, 0), PAINT, 10)
     b.pipe([(0.02, -3.88, 1.03), (0.02, -3.94, 1.20), (0.02, -3.88, 1.58)], 0.012, PAINT, 5)
+    # turret race: what shows of it under the turret
+    b.lathe([(1.22, 0), (1.22, 0.05), (1.10, 0.05)], (0, RING.y, 1.49), (0, 0, 1), DARK, 32)
+    skirts(b)
+    suspension(b)
+    return b
+
+
+def driver_hatch():
+    b = Part("DriverHatch")
     # driver: the hatch under the gun, his three periscopes
     b.lathe([(0.40, 0), (0.40, 0.025), (0.36, 0.045), (0.0, 0.05)], (0, 1.72, 1.475), (0, 0.105, 1), PAINT, 20)
     for a in (-38, 0, 38):
@@ -103,10 +112,6 @@ def hull():
         b.box((c.x, c.y, 1.525), (0.24, 0.11, 0.10), PAINT, 0.012, r)
         c2 = c + r @ Vector((0, 0.052, 0))
         b.box((c2.x, c2.y, 1.535), (0.19, 0.015, 0.055), GLASS, 0, r)
-    # turret race: what shows of it under the turret
-    b.lathe([(1.22, 0), (1.22, 0.05), (1.10, 0.05)], (0, RING.y, 1.49), (0, 0, 1), DARK, 32)
-    skirts(b)
-    suspension(b)
     return b
 
 
@@ -474,7 +479,7 @@ def m2hb():
 
 def all_parts():
     """[(Part, parent part name or None)]"""
-    out = [(hull(), None)]
+    out = [(hull(), None), (driver_hatch(), None)]
     for s, side in ((-1, 'L'), (1, 'R')):
         x = s * TRACK_X
         for k, y in enumerate(WHEEL_Y):

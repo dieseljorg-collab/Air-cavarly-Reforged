@@ -560,6 +560,16 @@ def breech_block():
     return p
 
 
+def shell_round():
+    """The 120 mm round the loader is handling: steel base, olive combustible case, dark nose."""
+    p = Part("Round", (0, 0, 0))
+    p.lathe([(0, -.40), (.074, -.40), (.078, -.395), (.078, -.385), (.074, -.38), (.074, -.30)], (0, 0, 0), Y, BRASS, 16, cap=False)
+    p.lathe([(.074, -.30), (.074, .06), (.060, .13)], (0, 0, 0), Y, OLIVE, 16, cap=False)
+    p.lathe([(.060, .13), (.059, .28), (.056, .33), (.022, .40), (.020, .47), (0, .475)], (0, 0, 0), Y, BLACK, 16, cap=False)
+    p.lathe([(.0605, .17), (.0605, .185)], (0, 0, 0), Y, "InRed", 16, cap=False)
+    return p
+
+
 # --- driver --------------------------------------------------------------------------------------
 def driver():
     d = Part("DriverInside")
@@ -667,4 +677,4 @@ def bar(d):
 
 
 def all_parts():
-    return [(turret_inside(), None), (ready_door(), "TurretInside"), (breech(), "TurretInside"), (breech_block(), "Breech"), (driver(), None)]
+    return [(turret_inside(), None), (ready_door(), "TurretInside"), (breech(), "TurretInside"), (breech_block(), "Breech"), (shell_round(), None), (driver(), None)]
