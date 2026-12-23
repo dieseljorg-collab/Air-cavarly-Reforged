@@ -435,6 +435,7 @@ def paint_flat(ob, atlas, final, keep=("PIT_GaugeFace", "PIT_ScreenMFD")):
         me.materials.append(m)
     me.polygons.foreach_set("material_index", idx)
     me.update()
+    me.validate()
 
 
 # --- lifting surfaces and blades ----------------------------------------------------------------------
@@ -498,6 +499,155 @@ def bevel_auto(ob, deg=35):
     return ob
 
 
+# --- parts in drawing coordinates ------------------------------------------------------------------
+def xs(a, b, step):
+    n = max(1, int(round((b - a) / step)))
+    return [a + (b - a) * i / n for i in range(n + 1)]
+
+
+class Build:
+    """Collects the parts of each node; finish() paints and joins them."""
+
+    def __init__(self, m):
+        self.m = m
+        self.nodes = {}
+
+    def add(self, node, *obs):
+        self.nodes.setdefault(node, []).extend(o for o in obs if o is not None)
+        return obs[0] if len(obs) == 1 else obs
+
+
+def half_of(prof, x, y):
+    """A section's half width at (x, y), for things that stand off it."""
+    pts = prof.side(x, 40)
+    for (y0, s0), (y1, s1) in zip(pts, pts[1:]):
+        if y0 <= y <= y1:
+            return s0 + (s1 - s0) * (y - y0) / max(y1 - y0, 1e-6)
+    return 0.0
+
+
+class Kit:
+    """Simple parts placed in the drawing frame F."""
+
+    def __init__(self, F):
+        self.F, self.D = F, F.D
+
+    def tube(self, name, pts, r, mat, seg=8, radii=None):
+        return S.tube(name, [self.D(*p) for p in pts], r, seg, mat, True, radii)
+
+    def box(self, name, c, size, mat, bevel=0.0, tilt=0.0):
+        """Drawing-frame box: size along (x, y, s)."""
+        return S.box(name, self.D(*c), (size[2], size[0], size[1]), mat, rot=(self.F.p + math.radians(tilt), 0, 0), bevel=bevel)
+
+    def shell(self, name, secs, mat, r=.10, sharp=.6):
+        """A box-like body through rounded rectangles (x, s0, s1, y0, y1)."""
+        vs, fs = [], []
+        for x, s0, s1, y0, y1 in secs:
+            rr = min(r, abs(s1 - s0) * .45, (y1 - y0) * .45)
+            ring = round_poly([(s0, y0), (s1, y0), (s1, y1), (s0, y1)], rr * 1.6, 3)
+            n = len(ring)
+            vs += [self.D(x, y, s) for s, y in ring]
+        for k in range(len(secs) - 1):
+            for i in range(n):
+                j = (i + 1) % n
+                fs.append((k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i))
+        fs += [tuple(range(n))[::-1], tuple(range((len(secs) - 1) * n, len(secs) * n))]
+        ob = S.mesh_object(name, vs, fs, mat, True)
+        S.fix_normals(ob)
+        ob.data.set_sharp_from_angle(angle=sharp)
+        return ob
+
+    def beside(self, prof, name, secs, gap, mat, r=.10, sharp=.6):
+        """A box-like body whose inboard side follows the cowling `prof` at `gap`: sections (x, outer s, y0, y1),
+        `gap` a number or one per section. Built to starboard; mirrored() makes the port one."""
+        vs, fs, k = [], [], 5
+        for i, (x, s1, y0, y1) in enumerate(secs):
+            g = gap[i] if isinstance(gap, (list, tuple)) else gap
+            inner = [(min(half_of(prof, x, y) + g, s1 - .06), y) for y in (y1 + (y0 - y1) * t / (k - 1) for t in range(k))]
+            rr = min(r, (y1 - y0) * .4, (s1 - inner[0][0]) * .4, (s1 - inner[-1][0]) * .4)
+            outer = []
+            for cy, a0 in ((y0 + rr, -90), (y1 - rr, 0)):
+                outer += [(s1 - rr + rr * math.cos(math.radians(a0 + 30 * q)), cy + rr * math.sin(math.radians(a0 + 30 * q))) for q in range(4)]
+            ring = inner + outer
+            n = len(ring)
+            vs += [self.D(x, y, s) for s, y in ring]
+        for q in range(len(secs) - 1):
+            for i in range(n):
+                j = (i + 1) % n
+                fs.append((q * n + i, q * n + j, (q + 1) * n + j, (q + 1) * n + i))
+        fs += [tuple(range(n))[::-1], tuple(range((len(secs) - 1) * n, len(secs) * n))]
+        ob = S.mesh_object(name, vs, fs, mat, True)
+        S.fix_normals(ob)
+        ob.data.set_sharp_from_angle(angle=sharp)
+        return ob
+
+
+def mirrored(ob):
+    """The port side's copy of a part built to starboard, in place."""
+    ob.data.transform(Matrix.Scale(-1, 4, (1, 0, 0)))
+    ob.data.flip_normals()
+    return ob
+
+
+def wheel(name, c, r, w, m, hub_r=.5):
+    c = Vector(c)
+    t = lathe(name, [(r * hub_r, -w * .36), (r * .78, -w * .5), (r * .93, -w * .43), (r * .985, -w * .25), (r, 0), (r * .985, w * .25), (r * .93, w * .43), (r * .78, w * .5), (r * hub_r, w * .36)],
+                (0, 0, 0), (1, 0, 0), m["tyre"], 26, caps=False)
+    h = lathe(name + "h", [(0, -w * .30), (r * .16, -w * .30), (r * .2, -w * .2), (r * .42, -w * .22), (r * .5, -w * .40), (r * .54, -w * .36), (r * .54, w * .36), (r * .5, w * .40), (r * .42, w * .22), (r * .2, w * .2), (r * .16, w * .30), (0, w * .30)],
+                (0, 0, 0), (1, 0, 0), m["olive"], 20, caps=False)
+    ob = S.join(name, [t, h])
+    ob.location = c
+    return ob
+
+
+# --- joining and painting -----------------------------------------------------------------------
+def join(b, name, keys, parent):
+    obs = [o for k in keys for o in b.nodes.get(k, [])]
+    if not obs:
+        return None
+    bpy.context.view_layer.update()
+    for o in obs:
+        S.apply_mods(o)
+        if not o.data.uv_layers.get("UVMap"):
+            o.data.uv_layers.new(name="UVMap")
+    if os.environ.get("MIL_COUNT"):
+        n = {}
+        for o in obs:
+            k = o.name.split(".")[0]
+            n[k] = n.get(k, 0) + sum(len(p.vertices) - 2 for p in o.data.polygons)
+        print("COUNT", name, sorted(n.items(), key=lambda t: -t[1])[:14])
+    ob = S.join(name, obs)
+    S.parent_keep(ob, parent)
+    return ob
+
+
+def finish_paint(a, root, name):
+    """Every plain colour gets its swatch, then all opaque parts share one material."""
+    obs = [o for o in root.children_recursive if o.type == 'MESH']
+    for o in obs:
+        if o.data.users > 1:
+            o.data = o.data.copy()
+        for mt in o.data.materials:
+            if mt.name != SKIN and not own_material(mt):
+                a.swatch(mt)
+    mat = a.material(name)
+    a.img.save("/tmp/%s_atlas.png" % name.lower())
+    for o in obs:
+        paint_flat(o, a, mat)
+    return mat
+
+
+def stats(root):
+    tot = surf = 0
+    for o in root.children_recursive:
+        if o.type == 'MESH':
+            t = sum(len(p.vertices) - 2 for p in o.data.polygons)
+            n = len({p.material_index for p in o.data.polygons})
+            tot, surf = tot + t, surf + n
+            print("  %-28s %6d tris %d" % (o.name, t, n))
+    print("TOTAL", tot, "tris", surf, "surfaces")
+
+
 # --- looking at it ------------------------------------------------------------------------------------
 def ortho(path, fr, kind, ppm, size, origin):
     """Workbench render lined up pixel for pixel with a drawing crop. origin: the pixel of the
@@ -536,6 +686,17 @@ def ortho(path, fr, kind, ppm, size, origin):
     sc.camera = cam
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
+
+
+def overlay(fr, ref, out, box, org, ppm, kind):
+    """The model over a sheet, lined up pixel for pixel: crop box in sheet pixels, where the
+    drawing's (0, 0) sits, pixels per metre."""
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    ortho(out, fr, kind, ppm, (box[2] - box[0], box[3] - box[1]), (org[0] - box[0], org[1] - box[1]))
+    im = Image.open(ref).convert("RGB").crop(box)
+    r = Image.open(out).convert("RGB")
+    Image.composite(Image.new("RGB", im.size, (230, 0, 0)), r, im.convert("L").point(lambda v: 255 if v < 128 else 0)).save(out)
 
 
 def quick(path, eye, target, lens=24, res=(960, 540)):

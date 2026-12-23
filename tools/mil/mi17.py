@@ -71,26 +71,6 @@ def build(inside=True):
     return b
 
 
-def join(b, name, keys, parent):
-    obs = [o for k in keys for o in b.nodes.get(k, [])]
-    if not obs:
-        return None
-    bpy.context.view_layer.update()
-    for o in obs:
-        S.apply_mods(o)
-        if not o.data.uv_layers.get("UVMap"):
-            o.data.uv_layers.new(name="UVMap")
-    if os.environ.get("MIL_COUNT"):
-        n = {}
-        for o in obs:
-            k = o.name.split(".")[0]
-            n[k] = n.get(k, 0) + sum(len(p.vertices) - 2 for p in o.data.polygons)
-        print("COUNT", name, sorted(n.items(), key=lambda t: -t[1])[:14])
-    ob = S.join(name, obs)
-    S.parent_keep(ob, parent)
-    return ob
-
-
 def assemble(b):
     """Join the parts per moving node, hang them on their pivots, key the clips, bake the paint."""
     root = b.root
@@ -98,12 +78,12 @@ def assemble(b):
     spin = S.empty("Mi17_Rotor_Spin", H.HUB, rot, .8)
     thub = S.axis_empty("Mi17_TailRotor_Hub", b.tail_hub, Vector((-1, 0, 0)), root, .5)
     tspin = S.empty("Mi17_TailRotor_Spin", b.tail_hub, thub, .4)
-    join(b, "Mi17_Body", ("body", "cowl", "boom", "fin", "stab", "tank"), root)
-    join(b, "Mi17_Glass", ("glass",), root)
-    join(b, "Mi17_Cockpit", ("pit",), root)
-    join(b, "Mi17_Cabin", ("cabin",), root)
-    join(b, "Mi17_MainRotor", ("rotor",), spin)
-    join(b, "Mi17_TailRotor", ("tail",), tspin)
+    K.join(b, "Mi17_Body", ("body", "cowl", "boom", "fin", "stab", "tank"), root)
+    K.join(b, "Mi17_Glass", ("glass",), root)
+    K.join(b, "Mi17_Cockpit", ("pit",), root)
+    K.join(b, "Mi17_Cabin", ("cabin",), root)
+    K.join(b, "Mi17_MainRotor", ("rotor",), spin)
+    K.join(b, "Mi17_TailRotor", ("tail",), tspin)
     sc = bpy.context.scene
     sc.render.fps = 30
     sc.frame_start, sc.frame_end = 1, 61
@@ -112,31 +92,15 @@ def assemble(b):
     S.clip(tspin, "TailRotor_Spin", [(1, 0.0), (61, -4 * 6 * 2 * math.pi)], index=2)
     aft = H.F.dir(1, 0, 0) * (H.DOOR_X[1] - H.DOOR_X[0] + .03)
     for sg, nm in ((-1, "L"), (1, "R")):
-        d = join(b, "Mi17_CabinDoor_" + nm, ("door_" + nm, "doorglass_" + nm), root)
+        d = K.join(b, "Mi17_CabinDoor_" + nm, ("door_" + nm, "doorglass_" + nm), root)
         p0 = d.location.copy()
         out = Vector((sg * .075, 0, 0))
         S.clip(d, "CabinDoor_%s_Open" % nm, [(1, tuple(p0)), (12, tuple(p0 + out + aft * .04)), (61, tuple(p0 + out + aft))], path="location", interp='BEZIER')
     piv = S.empty("Mi17_RampHinge", H.D(*H.RAMP_HINGE), root, .2)
-    join(b, "Mi17_Ramp", ("ramp",), piv)
+    K.join(b, "Mi17_Ramp", ("ramp",), piv)
     S.clip(piv, "Ramp_Open", [(1, 0.0), (61, math.radians(H.RAMP_OPEN))], index=0, interp="BEZIER")
     sc.frame_set(1)
-    b.mat = finish_paint(b.atlas, root, "Mi17_Paint")
-
-
-def finish_paint(a, root, name):
-    """Every plain colour gets its swatch, then all opaque parts share one material."""
-    obs = [o for o in root.children_recursive if o.type == 'MESH']
-    for o in obs:
-        if o.data.users > 1:
-            o.data = o.data.copy()
-        for mt in o.data.materials:
-            if mt.name != K.SKIN and not K.own_material(mt):
-                a.swatch(mt)
-    mat = a.material(name)
-    a.img.save("/tmp/%s_atlas.png" % name.lower())
-    for o in obs:
-        K.paint_flat(o, a, mat)
-    return mat
+    b.mat = K.finish_paint(b.atlas, root, "Mi17_Paint")
 
 
 REF = "/mnt/project-files/mil/ref/mi8_hip_ch.png"
@@ -144,17 +108,9 @@ REF = "/mnt/project-files/mil/ref/mi8_hip_ch.png"
 
 def overlay(b, out, kind):
     """The model over the sheet, lined up pixel for pixel."""
-    from PIL import Image, ImageChops
-    Image.MAX_IMAGE_PIXELS = None
-    # crop box in sheet pixels, where the drawing's (0, 0) sits, pixels per metre
     box, org, ppm, kd = {"side": ((100, 150, 3500, 1150), (172, 734.5), 163.0, "side"), "front": ((4560, 200, 5480, 1100), (4980, 733), 162.0, "front"),
                          "belly": ((100, 3250, 3500, 4150), (117, 3692), 162.0, "belly"), "plan": ((100, 1200, 3500, 2100), (172, 1637), 163.0, "plan")}[kind]
-    p = os.path.join(out, "o_%s.png" % kind)
-    K.ortho(p, H.F, kd, ppm, (box[2] - box[0], box[3] - box[1]), (org[0] - box[0], org[1] - box[1]))
-    ref = Image.open(REF).convert("RGB").crop(box)
-    r = Image.open(p).convert("RGB")
-    red = Image.composite(Image.new("RGB", ref.size, (230, 0, 0)), r, ref.convert("L").point(lambda v: 255 if v < 128 else 0))
-    red.save(p)
+    K.overlay(H.F, REF, os.path.join(out, "o_%s.png" % kind), box, org, ppm, kd)
 
 
 def _eye(b, to, lens=16, off=(0, 0, 0)):
@@ -217,15 +173,6 @@ def export(b, path):
     print("HUB", g(H.HUB), "TAIL", g(b.tail_hub), "EYE", g(P.eye_of(b.pans["L"])), "FLOOR", g(H.D(I.GUN_X, I.CAB_Y, 0)), g(H.D(I.CAB_X1, I.CAB_Y, 0)))
     for x in I.BENCH:
         print("SEAT", g(H.D(x, I.BENCH_Y, I.BENCH_S)))
-    stats(b.root)
+    K.stats(b.root)
 
 
-def stats(root):
-    tot = surf = 0
-    for o in root.children_recursive:
-        if o.type == 'MESH':
-            t = sum(len(p.vertices) - 2 for p in o.data.polygons)
-            n = len({p.material_index for p in o.data.polygons})
-            tot, surf = tot + t, surf + n
-            print("  %-28s %6d tris %d" % (o.name, t, n))
-    print("TOTAL", tot, "tris", surf, "surfaces")

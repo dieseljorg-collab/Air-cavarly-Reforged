@@ -7,9 +7,10 @@ Drawing frame: x aft of the nose glass, y above the datum line through the cabin
 s starboard, metres. In brackets: where a number was read.
 """
 import math
+from functools import partial
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 import heli_lib as S
 import mil_lib as K
@@ -138,37 +139,15 @@ CONE = K.Loft([
 ARMOUR = [(.64, -.47), (.98, -.43), (1.74, -.455), (1.74, -.93), (.76, -.93), (.60, -.72)]
 QUILT_X = 2.30                 # the soundproofing's 0.6 m squares start here
 N = 22
-
-
-def xs(a, b, step):
-    n = max(1, int(round((b - a) / step)))
-    return [a + (b - a) * i / n for i in range(n + 1)]
+kit = K.Kit(F)
+tube, box, shell, wheel, xs, Build = kit.tube, kit.box, kit.shell, K.wheel, K.xs, K.Build
+beside_cowl = partial(kit.beside, HOUSING)
+cowl_half = partial(K.half_of, HOUSING)
 
 
 def pod_xs():
     return [0.0, .012, .03, .055, .09, .13, .18, .24, .31, .39, .48, .58, .69, .81, .95, 1.1, 1.28, 1.5, 1.75, 2.0, 2.3, 2.6] + \
         xs(3.4, 7.4, .8) + [7.54, 7.62, 7.70, 7.80, 7.95, 8.27, 8.55, 8.83, 9.12, 9.4, 9.63, 9.85, 9.98, 10.08, 10.15, 10.20, 10.24, 10.27]
-
-
-class Build:
-    """Collects the parts of each node; finish() paints and joins them."""
-
-    def __init__(self, m):
-        self.m = m
-        self.nodes = {}
-
-    def add(self, node, *obs):
-        self.nodes.setdefault(node, []).extend(o for o in obs if o is not None)
-        return obs[0] if len(obs) == 1 else obs
-
-
-def tube(name, pts, r, mat, seg=8, radii=None):
-    return S.tube(name, [D(*p) for p in pts], r, seg, mat, True, radii)
-
-
-def box(name, c, size, mat, bevel=0.0, tilt=0.0):
-    """Drawing-frame box: size along (x, y, s)."""
-    return S.box(name, D(*c), (size[2], size[0], size[1]), mat, rot=(math.radians(PITCH + tilt), 0, 0), bevel=bevel)
 
 
 # --- the pod: shell, openings, doors ------------------------------------------------------------------
@@ -322,59 +301,6 @@ def build_engines(b):
     b.add("cowl", tube("gen", [(3.80, 1.88, 0), (3.95, 1.88, 0)], .02, m["metal"], 6))
 
 
-def shell(name, secs, mat, r=.10, sharp=.6):
-    """A box-like body through rounded rectangles (x, s0, s1, y0, y1)."""
-    vs, fs = [], []
-    for x, s0, s1, y0, y1 in secs:
-        rr = min(r, abs(s1 - s0) * .45, (y1 - y0) * .45)
-        ring = K.round_poly([(s0, y0), (s1, y0), (s1, y1), (s0, y1)], rr * 1.6, 3)
-        n = len(ring)
-        vs += [D(x, y, s) for s, y in ring]
-    for k in range(len(secs) - 1):
-        for i in range(n):
-            j = (i + 1) % n
-            fs.append((k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i))
-    fs += [tuple(range(n))[::-1], tuple(range((len(secs) - 1) * n, len(secs) * n))]
-    ob = S.mesh_object(name, vs, fs, mat, True)
-    S.fix_normals(ob)
-    ob.data.set_sharp_from_angle(angle=sharp)
-    return ob
-
-
-def cowl_half(x, y):
-    """The housing's half width at (x, y), for things that stand off it."""
-    pts = HOUSING.side(x, 40)
-    for (y0, s0), (y1, s1) in zip(pts, pts[1:]):
-        if y0 <= y <= y1:
-            return s0 + (s1 - s0) * (y - y0) / max(y1 - y0, 1e-6)
-    return 0.0
-
-
-def beside_cowl(name, secs, gap, mat, r=.10, sharp=.6):
-    """A box-like body whose inboard side follows the housing at `gap`: sections (x, outer s, y0, y1),
-    `gap` a number or one per section. Built to starboard; mirror() makes the port one."""
-    vs, fs, k = [], [], 5
-    for i, (x, s1, y0, y1) in enumerate(secs):
-        g = gap[i] if isinstance(gap, (list, tuple)) else gap
-        inner = [(min(cowl_half(x, y) + g, s1 - .06), y) for y in (y1 + (y0 - y1) * t / (k - 1) for t in range(k))]
-        rr = min(r, (y1 - y0) * .4, (s1 - inner[0][0]) * .4, (s1 - inner[-1][0]) * .4)
-        outer = []
-        for cy, a0 in ((y0 + rr, -90), (y1 - rr, 0)):
-            outer += [(s1 - rr + rr * math.cos(math.radians(a0 + 30 * q)), cy + rr * math.sin(math.radians(a0 + 30 * q))) for q in range(4)]
-        ring = inner + outer
-        n = len(ring)
-        vs += [D(x, y, s) for s, y in ring]
-    for q in range(len(secs) - 1):
-        for i in range(n):
-            j = (i + 1) % n
-            fs.append((q * n + i, q * n + j, (q + 1) * n + j, (q + 1) * n + i))
-    fs += [tuple(range(n))[::-1], tuple(range((len(secs) - 1) * n, len(secs) * n))]
-    ob = S.mesh_object(name, vs, fs, mat, True)
-    S.fix_normals(ob)
-    ob.data.set_sharp_from_angle(angle=sharp)
-    return ob
-
-
 def suppressor(b, sd):
     """EVU exhaust mixer beside each engine's pipe, as on 742 black: a louvred, ribbed, boat-shaped
     box standing a hand's width off the cowling, on a dark bolted duct with a flange on the skin."""
@@ -402,8 +328,7 @@ def suppressor(b, sd):
         A(tube("evub", [(x, .985, 1.12), (x, .83, 1.00)], .018, m["steel"], 6))
     ob = S.join("evu", parts)
     if sd < 0:
-        ob.data.transform(Matrix.Scale(-1, 4, (1, 0, 0)))
-        ob.data.flip_normals()
+        K.mirrored(ob)
     b.add("cowl", ob)
 
 
@@ -449,17 +374,6 @@ def ribbon(name, pts, w, mat):
     ob = S.mesh_object(name, verts, faces, mat, True)
     S.solidify(ob, .012)
     S.fix_normals(ob)
-    return ob
-
-
-def wheel(name, c, r, w, m, hub_r=.5):
-    c = Vector(c)
-    t = K.lathe(name, [(r * hub_r, -w * .36), (r * .78, -w * .5), (r * .93, -w * .43), (r * .985, -w * .25), (r, 0), (r * .985, w * .25), (r * .93, w * .43), (r * .78, w * .5), (r * hub_r, w * .36)],
-                (0, 0, 0), (1, 0, 0), m["tyre"], 26, caps=False)
-    h = K.lathe(name + "h", [(0, -w * .30), (r * .16, -w * .30), (r * .2, -w * .2), (r * .42, -w * .22), (r * .5, -w * .40), (r * .54, -w * .36), (r * .54, w * .36), (r * .5, w * .40), (r * .42, w * .22), (r * .2, w * .2), (r * .16, w * .30), (0, w * .30)],
-                (0, 0, 0), (1, 0, 0), m["olive"], 20, caps=False)
-    ob = S.join(name, [t, h])
-    ob.location = c
     return ob
 
 
