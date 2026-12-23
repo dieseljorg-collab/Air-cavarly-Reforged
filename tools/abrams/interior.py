@@ -142,29 +142,28 @@ def shell(t):
         a, b = i, i + 1
         if WALL[a][1] == REAR and WALL[b][1] == REAR:
             continue
-        t.add([low[a], low[b], top[b], top[a]], [(3, 2, 1, 0)], CREAM)
+        t.add([low[a], low[b], top[b], top[a]], [(0, 1, 2, 3)], CREAM)
     # ceiling: the flat part with both hatches, then the slope to the front
     z = 2.345
     hatch = [ring(CUPOLA.x, CUPOLA.y, z, .40), ring(LOADER.x, LOADER.y, z, .345)]
     t.sheet([top[3:9]] + hatch, CREAM, -Z)
     t.sheet([top[8:] + top[:4]], CREAM, (0, -.08, -1))
     # hatch openings
-    t.lathe([(.40, 0), (.40, .19)], (CUPOLA.x, CUPOLA.y, z), Z, CREAM, 24, cap=False)
+    t.facing(t.lathe([(.40, 0), (.40, .24)], (CUPOLA.x, CUPOLA.y, z), Z, CREAM, 24, cap=False), (CUPOLA.x, CUPOLA.y, z + .1))
     t.lathe([(.43, 0), (.43, .022), (.395, .022), (.395, 0)], (CUPOLA.x, CUPOLA.y, z - .022), Z, STEEL, 24, cap=False)
-    t.lathe([(.345, 0), (.345, .07)], (LOADER.x, LOADER.y, z), Z, CREAM, 24, cap=False)
-    t.lathe([(.345, .07), (0, .075)], (LOADER.x, LOADER.y, z), Z, CREAM, 24, cap=False)
+    t.facing(t.lathe([(.345, 0), (.345, .07), (0, .075)], (LOADER.x, LOADER.y, z), Z, CREAM, 24, cap=False), (LOADER.x, LOADER.y, z - .1))
     t.lathe([(.37, 0), (.37, .02), (.342, .02), (.342, 0)], (LOADER.x, LOADER.y, z - .02), Z, RUBBER, 24, cap=False)
     # gun opening: rotor shield behind the breech, dark
     t.add([(.42, 1.26, 1.50), (-.30, 1.26, 1.50), (-.30, 1.26, 2.28), (.42, 1.26, 2.28), (.42, 1.62, 1.50), (-.30, 1.62, 1.50), (-.30, 1.62, 2.24), (.42, 1.62, 2.24)],
-          [(4, 5, 6, 7), (0, 4, 7, 3), (5, 1, 2, 6), (7, 6, 2, 3), (5, 4, 0, 1)], CREAM)
+          [(7, 6, 5, 4), (3, 7, 4, 0), (6, 2, 1, 5), (3, 2, 6, 7), (1, 0, 4, 5)], CREAM)
     # ledge from the walls in to the race, the race with its ring gear, the basket below
     t.sheet([low, ring(0, RING.y, RING.z, 1.02, 40)], CREAM, Z)
     prof = [(1.02, RING.z), (1.02, 1.47), (1.045, 1.47), (1.045, 1.40), (1.01, 1.40), (1.01, 1.36)]
     for (r0, z0), (r1, z1), m in zip(prof, prof[1:], (CREAM, STEEL, STEEL, STEEL, CREAM)):
         a, b = ring(0, RING.y, z0, r0, 40), ring(0, RING.y, z1, r1, 40)
-        t.loft([b, a], m, True, cap=False)
+        t.facing(t.loft([b, a], m, True, cap=False), (0, RING.y, 1.435))
     a, b = ring(0, RING.y, FLOOR_Z, 1.01, 40), ring(0, RING.y, 1.36, 1.01, 40)
-    t.loft([a, b], "InMesh", True, cap=False)
+    t.facing(t.loft([a, b], "InMesh", True, cap=False), (0, RING.y, 1.0))
     for k in range(40):                       # teeth of the ring gear
         if k % 2 == 0:
             q = math.tau * (k + .5) / 40
@@ -193,7 +192,7 @@ def bulkhead(t):
         t.add([(x0, y, a), (x1, y, a), (x1, y, b), (x0, y, b)], [(3, 2, 1, 0)], CREAM)
     d = .16
     t.add([(xa, y, z1), (xb, y, z1), (xb, y, z2), (xa, y, z2), (xa, y - d, z1), (xb, y - d, z1), (xb, y - d, z2), (xa, y - d, z2)],
-          [(4, 5, 6, 7)[::-1], (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], BLACK)
+          [(7, 6, 5, 4), (4, 5, 1, 0), (5, 6, 2, 1), (6, 7, 3, 2), (7, 4, 0, 3)], BLACK)
     # seventeen round bases in three offset rows
     for row in range(3):
         k = 6 if row != 1 else 5
@@ -340,8 +339,8 @@ def commander(t):
         t.add([q(-.115, .392, -.03), q(.115, .392, -.03), q(.115, .392, .035), q(-.115, .392, .035)], [(3, 2, 1, 0)], WINDOW)
     o = Vector((CUPOLA.x, CUPOLA.y, 2.585))
     t.sheet([ring(o.x, o.y, o.z, .40), ring(o.x, o.y, o.z, .29)], CREAM, -Z)
-    t.lathe([(.29, 0), (.29, .03), (0, .035)], o, Z, CREAM, 24, cap=False)
-    t.lathe([(.20, 0), (.18, -.035), (0, -.04)], o + Z * .03, Z, SEAT, 18, cap=False)      # head pad in the hatch
+    t.facing(t.lathe([(.29, 0), (.29, .03), (0, .035)], o, Z, CREAM, 24, cap=False), o - Z * .1)
+    t.facing(t.lathe([(.20, 0), (.18, -.035), (0, -.04)], o + Z * .03, Z, SEAT, 18, cap=False), o - Z * .8)      # head pad in the hatch
     t.pipe([o + Vector((-.12, -.24, .02)), o + Vector((-.12, -.24, -.03)), o + Vector((.12, -.24, -.03)), o + Vector((.12, -.24, .02))], .010, STEEL, 6)
     # his panel on the right wall and the power control handle under it
     panel(t, (1.075, -.02, 2.06), (-1, -.12, -.10), "tcp", .33, .23, .07, BLACK,
@@ -575,29 +574,38 @@ def driver():
     d = Part("DriverInside")
     w = .58
     # tunnel section: rear bulkhead (open under the turret), sides, floor, roof falling with the glacis
-    prof = [(.98, .50, 1.455), (2.10, .50, 1.40), (2.32, .50, 1.375), (3.02, .50, 1.29), (3.42, .84, 1.22)]
+    # his head is up among the periscopes: the roof there is drawn a little higher than the deck, so
+    # that he looks straight out through them (the hull's outside is not drawn in this view)
+    prof = [(.98, .50, 1.50), (2.14, .50, 1.50), (2.15, .50, 1.335), (3.02, .50, 1.27), (3.42, .84, 1.22)]
     for (y0, f0, r0), (y1, f1, r1) in zip(prof, prof[1:]):
         d.add([(-w, y0, f0), (-w, y1, f1), (-w, y1, r1), (-w, y0, r0)], [(0, 1, 2, 3)], CREAM)
         d.add([(w, y0, f0), (w, y1, f1), (w, y1, r1), (w, y0, r0)], [(3, 2, 1, 0)], CREAM)
         d.add([(-w, y0, f0), (w, y0, f0), (w, y1, f1), (-w, y1, f1)], [(0, 1, 2, 3)], FLOOR)
-        if y0 > 2.0:
+        if y0 > 2.145:
             d.add([(-w, y0, r0), (w, y0, r0), (w, y1, r1), (-w, y1, r1)], [(3, 2, 1, 0)], CREAM)
     d.add([(-w, 3.42, .84), (w, 3.42, .84), (w, 3.42, 1.22), (-w, 3.42, 1.22)], [(0, 1, 2, 3)], CREAM)
-    d.add([(-w, .98, .50), (w, .98, .50), (w, .98, 1.455), (-w, .98, 1.455)], [(3, 2, 1, 0)], "InVoid")
+    d.add([(-w, .98, .50), (w, .98, .50), (w, .98, 1.50), (-w, .98, 1.50)], [(3, 2, 1, 0)], "InVoid")
     # roof with the hatch hole; the periscopes stand in its front edge
-    zz = lambda y: 1.455 - (y - .98) * .0491
+    zz = lambda y: 1.50
     hole = [(x, y, zz(y)) for x, y, _ in ring(0, 1.72, 0, .36, 28)]
-    d.sheet([[(-w, .98, zz(.98)), (w, .98, zz(.98)), (w, 2.10, zz(2.10)), (-w, 2.10, zz(2.10))], hole], CREAM, -Z)
-    d.loft([hole, [(x, y, 1.60) for x, y, _ in hole]], CREAM, True, cap=False)
+    d.sheet([[(-w, .98, zz(.98)), (w, .98, zz(.98)), (w, 2.15, zz(2.15)), (-w, 2.15, zz(2.15))], hole], CREAM, -Z)
+    d.facing(d.loft([hole, [(x, y, 1.60) for x, y, _ in hole]], CREAM, True, cap=False), (0, 1.72, 1.55))
     d.sheet([[(x, y, 1.60) for x, y, _ in hole]], CREAM, -Z)
-    d.lathe([(.22, 0), (.20, -.03), (0, -.035)], (0, 1.68, 1.60), Z, SEAT, 18, cap=False)
+    d.facing(d.lathe([(.22, 0), (.20, -.03), (0, -.035)], (0, 1.68, 1.60), Z, SEAT, 18, cap=False), (0, 1.68, .8))
     for a in (-38, 0, 38):
         m = Matrix.Rotation(math.radians(-a), 3, 'Z')
-        o = Vector((0, 1.72, 1.505))
+        o = Vector((0, 1.72, 1.42))
         q = lambda x, y, z: o + m @ Vector((x, y, z))
-        for lo, hi in (((-.115, .30, .035), (.115, .36, .09)), ((-.115, .30, -.09), (.115, .36, -.035)), ((-.115, .30, -.04), (-.095, .36, .04)), ((.095, .30, -.04), (.115, .36, .04))):
+        for lo, hi in (((-.165, .37, .052), (.165, .43, .085)), ((-.165, .35, -.095), (.165, .43, -.048)), ((-.165, .37, -.05), (-.125, .43, .055)), ((.125, .37, -.05), (.165, .43, .055))):
             d.box(q(*[(lo[i] + hi[i]) / 2 for i in range(3)]), [abs(lo[i] - hi[i]) for i in range(3)], BLACK, .004, m)
-        d.add([q(-.095, .345, -.035), q(.095, .345, -.035), q(.095, .345, .035), q(-.095, .345, .035)], [(0, 1, 2, 3)], WINDOW)
+        d.add([q(-.125, .415, -.048), q(.125, .415, -.048), q(.125, .415, .052), q(-.125, .415, .052)], [(0, 1, 2, 3)], WINDOW)
+        for x in (-.10, .10):
+            d.lathe([(.012, 0), (.012, .012), (0, .014)], q(x, .35, -.072), m @ -Y, STEEL, 6)
+    for s in (-1, 1):       # the roof's front edge either side of them, and the shelf under them
+        edge = [(.34, 1.93), (.60, 1.86), (.60, 1.92), (.36, 1.99)]
+        shelf = [(0, 2.06), (.60, 1.86), (.60, 2.16), (0, 2.16)]
+        for poly, z0, z1 in ((edge, 1.325, 1.505), (shelf, 1.325, 1.337)):
+            d.prism([(s * x, y) for x, y in poly], 'z', z0, z1, CREAM)
     bar(d)
     # gauges to the left of the bar, master panel on the right
     panel(d, (-.40, 2.36, 1.12), (.55, -1, .15), "driver_gauges", .29, .207, .10, BLACK)

@@ -162,6 +162,34 @@ func _main() -> void:
 	td.cam.step(DT)
 	_check("the sight at 10x sits on the turret", is_equal_approx(td.cam.fov, 6.5) and td.cam.global_position.distance_to(td.tank.turret_xf().origin) < 2.0)
 
+	# --- the seats inside -------------------------------------------------------------------------
+	td.ui.press("sight")
+	if TankDirector.available():
+		var seen := PackedStringArray()
+		var view := td.view()
+		var fits := true
+		for i in TankCamera.SEATS.size():
+			seen.append(td.cam.seat_name())
+			td.cam.step(DT)
+			view.sync(DT)
+			var where: int = TankCamera.SEATS[i]["inside"]
+			fits = fits and (view._basket != null and view._basket.visible) == (where == TankView.Inside.TURRET) \
+				and (view._driver != null and view._driver.visible) == (where == TankView.Inside.HULL)
+			td.ui.press("view")
+		_check("VIEW goes round every seat (%s)" % ", ".join(seen), seen.size() == 6 and seen[0] != seen[5] and td.cam.seat_name() == seen[0])
+		_check("each seat shows its own inside", fits)
+		td.cam.take_seat(4)
+		td.tank.loaded = ""
+		td.tank.load_left = TankBrain.LOAD_TIME * 0.75
+		view.sync(DT)
+		_check("loading: the ready rack is open and the breech is down", view._door.position.x > view._door_at.x + 0.9 and view._block.position.y < view._block_at.y - 0.15)
+		var laid := td.tank.aim_yaw
+		td.cam.look.x = 1.0
+		_run(0.5)
+		_check("looking round inside leaves the gun alone", is_equal_approx(td.tank.aim_yaw, laid))
+		td.cam.take_seat(0)
+		_check("two tracks of %d shoes" % TankTrack.LINKS, view._tracks.size() == 2 and absf(TankTrack.length() / TankTrack.LINKS - 0.1937) < 0.006)
+
 	# --- back at the base ------------------------------------------------------------------------
 	td.tank.pos = TankDirector.HOME
 	td.tank.health = 500.0

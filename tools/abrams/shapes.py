@@ -105,6 +105,13 @@ class Part:
                           for a in [math.tau * (i + 0.5) / seg for i in range(seg)]])
         return self.loft(rings, mat, smooth, cap)
 
+    def facing(self, made, point):
+        """Turn the faces of a loft or lathe to look at a point: for walls seen from inside."""
+        for f in made[1]:
+            f.normal_update()
+            if f.normal.dot(self.mx @ Vector(point) - f.calc_center_median()) < 0:
+                f.normal_flip()
+
     def cyl(self, a, b, r, mat, seg=10, smooth=True, r2=None):
         a, b = Vector(a), Vector(b)
         self.lathe([(r, 0), (r if r2 is None else r2, (b - a).length)], a, b - a, mat, seg, smooth)

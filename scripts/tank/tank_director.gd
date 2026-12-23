@@ -42,6 +42,7 @@ var _hidden_ui: Array[CanvasItem] = []
 var _ko_t := -1.0
 var _service_t := 0.0
 var _tracer := 0
+var _loading := false
 var _engine: AudioStreamPlayer3D
 var _rng := RandomNumberGenerator.new()
 
@@ -252,6 +253,9 @@ func step(dt: float) -> void:
 			release()
 		return
 	_aim(dt)
+	if audio and _loading and tank.loaded != "":
+		audio.play_at("bh_door_close", tank.gun_xf().origin, -5.0, 1.25)      # the breech slams shut
+	_loading = tank.load_left > 0.0
 	if coax_held and tank.fire_coax():
 		_tracer += 1
 		var at := tank.gun_xf() * TankBrain.COAX

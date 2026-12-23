@@ -10,6 +10,7 @@ extends VehicleView
 const INTERIOR := "res://models/vehicles/m1a1_interior.glb"
 const RECOIL := 0.33                 # m the gun runs back
 const TRACK_X := 1.4225
+const LAMPS := 0.5                   # brightness inside
 ## The loader at work, in shares of LOAD_TIME: ready-rack door open, round carried, rammed home.
 const DOOR_OPEN := Vector2(0.04, 0.46)
 const DOOR_RUN := 1.04               # m the blast door slides
@@ -25,6 +26,7 @@ enum Inside { NONE, TURRET, HULL }
 var tank: TankBrain
 var _cupola: Node3D
 var _m2: Node3D
+var _body: Node3D
 var _hatch: Node3D
 var _breech: Node3D
 var _block: Node3D
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_m2 = _model.find_child("M2", true, false) as Node3D
 	if _gun:
 		_gun_at = _gun.position
+	_body = _model.find_child("Body", true, false) as Node3D
 	_hatch = _model.find_child("DriverHatch", true, false) as Node3D
 	var link := _model.find_child("TrackLink", true, false) as MeshInstance3D
 	if link:
@@ -184,9 +187,10 @@ func set_inside(where: Inside) -> void:
 		_basket.visible = where == Inside.TURRET
 		_driver.visible = where == Inside.HULL
 	# only the picture goes; the shadow and whatever sits on it stay
+	for n: Node3D in [_body, _hatch]:
+		_picture(n, where == Inside.NONE)
 	for n: Node3D in [_turret, _cupola]:
 		_picture(n, where != Inside.TURRET)
-	_picture(_hatch, where != Inside.HULL)
 
 
 static func _picture(n: Node3D, on: bool) -> void:
@@ -203,8 +207,15 @@ func _load_inside() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
-			if m and m.resource_name == "M1A1_Window":
+			if m == null:
+				continue
+			if m.resource_name == "M1A1_Window":
 				mi.set_surface_override_material(i, _glass())
+				continue
+			# the sky doesn't light the inside: the lamps are in the picture
+			m.emission_energy_multiplier = LAMPS
+			m.disable_ambient_light = true
+			m.disable_fog = true
 	for n: Node3D in [_basket, _driver, _round]:
 		n.owner = null
 		n.get_parent().remove_child(n)

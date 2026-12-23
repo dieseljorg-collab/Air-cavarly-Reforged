@@ -20,11 +20,11 @@ const SIGHT_AT := Vector3(0.80, 0.89, -0.98)
 ## faces at first (yaw, pitch), field of view. The first two lay the gun.
 const SEATS := [
 	{"name": "OUTSIDE", "inside": TankView.Inside.NONE},
-	{"name": "HATCH", "inside": TankView.Inside.NONE, "eye": Vector3(0.48, 1.44, 0.46), "fov": 66.0},
+	{"name": "HATCH", "inside": TankView.Inside.NONE, "eye": Vector3(0.62, 1.56, 0.55), "fov": 66.0},
 	{"name": "COMMANDER", "inside": TankView.Inside.TURRET, "eye": Vector3(0.50, 0.64, 0.50), "face": Vector2(0.0, -0.20), "fov": 74.0},
 	{"name": "GUNNER", "inside": TankView.Inside.TURRET, "eye": Vector3(0.70, 0.35, 0.02), "face": Vector2(-0.05, -0.12), "fov": 74.0},
-	{"name": "LOADER", "inside": TankView.Inside.TURRET, "eye": Vector3(-0.74, 0.66, 0.66), "face": Vector2(-0.75, -0.30), "fov": 78.0},
-	{"name": "DRIVER", "inside": TankView.Inside.HULL, "eye": Vector3(0.0, 1.455, -1.72), "face": Vector2(0.0, -0.10), "fov": 74.0},
+	{"name": "LOADER", "inside": TankView.Inside.TURRET, "eye": Vector3(-0.72, 0.66, 0.50), "face": Vector2(-0.70, -0.30), "fov": 78.0},
+	{"name": "DRIVER", "inside": TankView.Inside.HULL, "eye": Vector3(0.0, 1.415, -1.52), "face": Vector2(0.0, -0.16), "fov": 74.0},
 ]
 
 var director: TankDirector
@@ -113,6 +113,11 @@ func seat_name() -> String:
 
 
 func _show_inside() -> void:
+	# the map's floating names don't belong inside the tank or in its optics
+	if sight or not laying():
+		cull_mask &= ~SightDisplay.MAP_LABEL_LAYER
+	else:
+		cull_mask |= SightDisplay.MAP_LABEL_LAYER
 	director.view().set_inside(TankView.Inside.NONE if sight else SEATS[seat]["inside"])
 
 

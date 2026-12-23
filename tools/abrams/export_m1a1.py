@@ -17,6 +17,10 @@ def fetch(cache, group, names):
         if o.name.split(".")[0] in names:
             bpy.context.scene.collection.objects.link(o)
             out[o.name.split(".")[0]] = o
+        else:
+            bpy.data.objects.remove(o)
+    for n, o in out.items():      # another group's leftovers may have pushed the name to "Turret.001"
+        o.name = n
     return out
 
 

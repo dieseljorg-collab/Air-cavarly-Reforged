@@ -32,6 +32,7 @@ LOOK = dict(
 GLOW = dict(InLamp=((1, .92, .76), 9), InLampBlue=((.25, .45, 1), 3), InAmber=((1, .5, .05), 2))
 GROUPS = dict(hull=["Body", "DriverHatch", "Wheel_R0", "Wheel_R8", "TrackLink"], turret=["Turret", "Gun", "Cupola", "M2"],
               crew=["TurretInside", "ReadyDoor", "Breech", "BreechBlock", "Round"], driver=["DriverInside"])
+SUNLIT = np.array([.66, .62, .56], np.float32)       # the game's sun is bright: keeps the tan from bleaching
 SIZE = dict(hull=2048, turret=2048, crew=2048, driver=1024)
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 UV = "UVMap"
@@ -352,6 +353,7 @@ def bake(group, cache):
     colour = run('EMIT', 10).copy()
     emit("orm")
     orm = run('EMIT', 4).copy()
+    orm = orm.reshape(size // 2, 2, size // 2, 2, 3).mean((1, 3))         # half size is plenty for this one
     save(orm, os.path.join(cache, group + "_orm.jpg"), 88)
     for s in sets.values():
         s["n"].link(s["bsdf"].outputs[0], s["out"].inputs[0])
@@ -371,6 +373,8 @@ def bake(group, cache):
         np.save(os.path.join(cache, group + "_colour.npy"), colour)
         np.save(os.path.join(cache, group + "_light.npy"), light)
         colour = lit(colour, light)
+    else:
+        colour = colour * SUNLIT
     save(srgb(colour), os.path.join(cache, group + "_colour.jpg"))
 
 
