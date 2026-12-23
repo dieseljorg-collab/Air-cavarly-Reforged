@@ -8,7 +8,7 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 5
+const VERSION := 7
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
@@ -52,8 +52,8 @@ const ACT_LAND := 3              # landing: `act_a` = seconds left
 const ACT_GRAB := 4              # swinging out onto the rope: `act_a` = how far (0..1)
 const ACT_ROPE := 5              # sliding down it
 
-const ROLES := ["rifleman", "machine_gunner", "rpg", "sniper", "medic"]
-const KINDS := ["gun_truck", "technical", "matv", "brdm2", "btr70", "zu23"]   # only ever append
+const ROLES := ["rifleman", "machine_gunner", "rpg", "sniper", "medic", "cannon"]     # "cannon": a tank gun, for E_SHOT only
+const KINDS := ["gun_truck", "technical", "matv", "brdm2", "btr70", "zu23", "humvee", "t72", "scud", "m1a1"]   # only ever append (64 fit)
 
 # aircraft flag bits
 const F_ENGINE := 1
@@ -185,7 +185,7 @@ static func write_vehicles(list: Array) -> PackedByteArray:
 	b.put_u8(list.size())
 	for d: Dictionary in list:
 		b.put_u8(d["id"])
-		b.put_u8((int(d["team"]) & 1) | (maxi(KINDS.find(d["kind"]), 0) << 1) | (int(d["destroyed"]) << 4))
+		b.put_u8((int(d["team"]) & 1) | (int(d["destroyed"]) << 1) | (maxi(KINDS.find(d["kind"]), 0) << 2))
 		_v3(b, d["pos"])
 		b.put_float(d["heading"])
 		b.put_float(d["speed"])
@@ -206,8 +206,8 @@ static func read_vehicles(bytes: PackedByteArray) -> Array:
 		d["id"] = b.get_u8()
 		var f := b.get_u8()
 		d["team"] = f & 1
-		d["kind"] = KINDS[clampi((f >> 1) & 7, 0, KINDS.size() - 1)]
-		d["destroyed"] = f & 16 != 0
+		d["kind"] = KINDS[clampi(f >> 2, 0, KINDS.size() - 1)]
+		d["destroyed"] = f & 2 != 0
 		d["pos"] = _rv3(b)
 		d["heading"] = b.get_float()
 		d["speed"] = b.get_float()
