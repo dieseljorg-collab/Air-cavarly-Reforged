@@ -190,12 +190,11 @@ def skin_paint(a):
             c.ring(3.40, 90); c.ring(3.96, 170)
             for x in (3.1, 3.7):
                 c.poly([(x - .07, 1.45), (x + .07, 1.45), (x + .07, 1.52), (x - .07, 1.52)], r=.02)
-            c.disc(4.0, 1.2, .06)
         else:
             c.ring(4.71, 100); c.ring(5.13); c.ring(6.27); c.ring(6.33, 120); c.ring(6.86)
             c.line((4.0, 1.81), (6.27, 1.81), k=160, rivets=.05)
             c.line((4.0, .95), (6.3, .95), k=140, rivets=.05)
-            c.disc(4.22, 1.21, .065, fill=(30, 30, 28)); c.disc(5.98, 1.53, .11)
+            c.disc(5.98, 1.53, .11)
             c.poly(K.disc_poly(5.65, 1.33, .36, 24, .16), k=140, rivets=.06)
             # louvred panel, fairing line down to the deck
             c.poly([(6.63, 1.60), (6.82, 1.60), (6.82, 1.92), (6.63, 1.92)], k=170, fill=(40, 42, 34))

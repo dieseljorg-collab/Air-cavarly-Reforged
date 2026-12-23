@@ -9,7 +9,7 @@ s starboard, metres. In brackets: where a number was read.
 import math
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 import heli_lib as S
 import mil_lib as K
@@ -69,6 +69,8 @@ ENGINE = K.Profile([
     (2.95, [(.79, .86), (.755, 1.06), (.725, 1.25), (.665, 1.41), (.565, 1.53), (.43, 1.59), (.22, 1.585), (0, 1.545)]),
     (3.40, [(.85, .86), (.80, 1.07), (.765, 1.27), (.70, 1.46), (.60, 1.59), (.45, 1.655), (.23, 1.67), (0, 1.65)]),
     (4.10, [(.91, .86), (.84, 1.07), (.78, 1.28), (.71, 1.47), (.62, 1.60), (.47, 1.67), (.25, 1.69), (0, 1.68)]),
+    # the edge rolls in onto the housing behind
+    (4.125, [(.88, .86), (.79, 1.06), (.725, 1.265), (.655, 1.44), (.57, 1.56), (.44, 1.63), (.24, 1.65), (0, 1.64)]),
 ])
 # gearbox and fan housing; sections 5, 6 and 7
 HOUSING = K.Profile([
@@ -82,6 +84,24 @@ HOUSING = K.Profile([
     (7.70, [(.700, .86), (.60, 1.03), (.480, 1.19), (.380, 1.33), (.330, 1.43), (.300, 1.52), (.265, 1.60), (.205, 1.67), (.105, 1.72), (0, 1.735)]),
     (7.86, [(.550, .86), (.47, 1.00), (.360, 1.12), (.260, 1.22), (.210, 1.30), (.170, 1.38), (.140, 1.44), (.110, 1.49), (.060, 1.53), (0, 1.54)]),
 ])
+
+
+
+def roof_y(x, s):
+    """Height of the cabin roof's skin at half width s."""
+    lo, hi = 0.0, 1.0
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if POD.half(x, mid) > s else (lo, mid)
+    return lo
+
+
+def seated(prof):
+    """The cowling's bottom edge follows the roof's curve and sinks 25 mm into it: no gap under it."""
+    return K.Profile([(x, [(k[0][0], roof_y(x, k[0][0]) - .025)] + k[1:]) for x, k in prof.st])
+
+
+ENGINE, HOUSING = seated(ENGINE), seated(HOUSING)
 
 # --- openings -------------------------------------------------------------------------------------
 FLOOR_Y = -1.03
@@ -321,26 +341,70 @@ def shell(name, secs, mat, r=.10, sharp=.6):
     return ob
 
 
+def cowl_half(x, y):
+    """The housing's half width at (x, y), for things that stand off it."""
+    pts = HOUSING.side(x, 40)
+    for (y0, s0), (y1, s1) in zip(pts, pts[1:]):
+        if y0 <= y <= y1:
+            return s0 + (s1 - s0) * (y - y0) / max(y1 - y0, 1e-6)
+    return 0.0
+
+
+def beside_cowl(name, secs, gap, mat, r=.10, sharp=.6):
+    """A box-like body whose inboard side follows the housing at `gap`: sections (x, outer s, y0, y1),
+    `gap` a number or one per section. Built to starboard; mirror() makes the port one."""
+    vs, fs, k = [], [], 5
+    for i, (x, s1, y0, y1) in enumerate(secs):
+        g = gap[i] if isinstance(gap, (list, tuple)) else gap
+        inner = [(min(cowl_half(x, y) + g, s1 - .06), y) for y in (y1 + (y0 - y1) * t / (k - 1) for t in range(k))]
+        rr = min(r, (y1 - y0) * .4, (s1 - inner[0][0]) * .4, (s1 - inner[-1][0]) * .4)
+        outer = []
+        for cy, a0 in ((y0 + rr, -90), (y1 - rr, 0)):
+            outer += [(s1 - rr + rr * math.cos(math.radians(a0 + 30 * q)), cy + rr * math.sin(math.radians(a0 + 30 * q))) for q in range(4)]
+        ring = inner + outer
+        n = len(ring)
+        vs += [D(x, y, s) for s, y in ring]
+    for q in range(len(secs) - 1):
+        for i in range(n):
+            j = (i + 1) % n
+            fs.append((q * n + i, q * n + j, (q + 1) * n + j, (q + 1) * n + i))
+    fs += [tuple(range(n))[::-1], tuple(range((len(secs) - 1) * n, len(secs) * n))]
+    ob = S.mesh_object(name, vs, fs, mat, True)
+    S.fix_normals(ob)
+    ob.data.set_sharp_from_angle(angle=sharp)
+    return ob
+
+
 def suppressor(b, sd):
-    """EVU exhaust mixer over each engine's pipe: louvred front and cheek, ribbed boat-shaped body."""
+    """EVU exhaust mixer beside each engine's pipe, as on 742 black: a louvred, ribbed, boat-shaped
+    box standing a hand's width off the cowling, on a dark bolted duct with a flange on the skin."""
     m = b.m
-    b.add("cowl", shell("evu", [(x, sd * a, sd * c, y0, y1) for x, a, c, y0, y1 in (
-        (4.26, .72, 1.36, .97, 1.74), (4.70, .70, 1.40, .96, 1.76), (5.15, .70, 1.37, .97, 1.74), (5.55, .68, 1.24, .99, 1.64), (5.85, .66, 1.05, 1.03, 1.49), (6.05, .64, .86, 1.10, 1.34))], m["olive"], .13))
+    parts = []
+    A = parts.append
+    A(beside_cowl("evu", [(4.40, 1.33, 1.00, 1.71), (4.43, 1.36, .98, 1.73), (4.80, 1.40, .97, 1.75), (5.20, 1.38, .97, 1.74), (5.60, 1.27, .99, 1.66), (5.92, 1.11, 1.02, 1.52), (6.12, .99, 1.07, 1.38)], .075, m["olive"], .09))
+    # the duct from the engine's pipe, smaller all round than the box, and its flange on the cowling
+    A(beside_cowl("evud", [(4.56, 1.10, 1.09, 1.62), (5.50, 1.10, 1.09, 1.56)], -.03, m["steel_d"], .03))
+    ring = [(4.50, 1.05), (4.50, 1.36), (4.50, 1.66), (5.03, 1.63), (5.56, 1.60), (5.56, 1.33), (5.56, 1.05), (5.03, 1.05), (4.50, 1.05)]
+    A(tube("evuf", [(x, y, cowl_half(x, y) + .004) for x, y in ring], .018, m["steel"], 6))
     # intake grille in front, louvres on the forward cheek
-    b.add("cowl", box("evug", (4.255, 1.36, sd * 1.05), (.012, .60, .46), m["black"]))
+    A(box("evug", (4.398, 1.36, 1.135), (.012, .54, .29), m["black"]))
+    for k in range(6):
+        A(box("evul", (4.390, 1.36, 1.01 + k * .05), (.02, .56, .014), m["olive"]))
+    A(box("evus", (4.63, 1.36, 1.386), (.24, .52, .012), m["black"]))
     for k in range(7):
-        b.add("cowl", box("evul", (4.246, 1.36, sd * (.86 + k * .063)), (.02, .60, .014), m["olive"]))
-    b.add("cowl", box("evus", (4.52, 1.38, sd * 1.391), (.26, .52, .012), m["black"]))
-    for k in range(7):
-        b.add("cowl", box("evut", (4.52, 1.155 + k * .075, sd * 1.402), (.27, .018, .022), m["olive"]))
-    # stiffening ribs, the outlet slot at the back
-    for y in (1.16, 1.31, 1.46, 1.60):
-        t = (y - 1.36) / .4
-        b.add("cowl", tube("evur", [(4.72, y, sd * 1.402), (5.15, y, sd * 1.375), (5.52, 1.33 + t * .29, sd * 1.255), (5.80, 1.28 + t * .20, sd * 1.085)], .012, m["olive"], 5))
-    b.add("cowl", box("evuo", (5.72, 1.565, sd * .90), (.36, .012, .20), m["black"], tilt=0))
-    # its struts down to the deck
-    for x in (4.5, 5.2):
-        b.add("cowl", tube("evub", [(x, .99, sd * 1.10), (x, .84, sd * .98)], .018, m["steel"], 6))
+        A(box("evut", (4.63, 1.135 + k * .075, 1.395), (.25, .018, .022), m["olive"]))
+    # stiffening ribs wrap over the top and round the side of the body
+    for y in (1.13, 1.28, 1.43, 1.58):
+        t = (y - 1.355) / .4
+        A(tube("evur", [(4.80, y, 1.398), (5.20, y, 1.379), (5.60, 1.325 + t * .33, 1.268), (5.92, 1.27 + t * .25, 1.108)], .011, m["olive"], 5))
+    # two struts down to the deck
+    for x in (4.62, 5.30):
+        A(tube("evub", [(x, .985, 1.12), (x, .83, 1.00)], .018, m["steel"], 6))
+    ob = S.join("evu", parts)
+    if sd < 0:
+        ob.data.transform(Matrix.Scale(-1, 4, (1, 0, 0)))
+        ob.data.flip_normals()
+    b.add("cowl", ob)
 
 
 def build_tanks(b):
@@ -432,7 +496,7 @@ def build_small(b):
     m = b.m
     # DISS-15 Doppler box under the boom
     dop = []
-    for x0, x1, y, w in ((11.32, 12.38, .66, .27), (11.35, 12.35, .30, .24)):
+    for x0, x1, y, w in ((11.31, 12.39, .84, .275), (11.35, 12.35, .30, .24)):
         dop.append([(x, s, y) for x, s in K.round_poly([(x0, -w), (x1, -w), (x1, w), (x0, w)], .16, 4)])
     n = len(dop[0])
     vs = [D(x, y, s) for r in dop for x, s, y in r]
@@ -441,12 +505,20 @@ def build_small(b):
     S.fix_normals(d)
     d.data.set_sharp_from_angle(angle=.6)
     b.add("body", d)
+    # its mounting rim on the boom's skin and the joint of the antenna tray
+    def under(x, sx):
+        yb, yc, yt, w, nt, nb = BOOM.sec(x)
+        return yc - (yc - yb) * max(1 - min(abs(sx) / w, .999) ** nb, 0) ** (1 / nb)
+    rim = [(x, under(x, sx), sx) for x, sx in K.round_poly([(11.27, -.285), (12.43, -.285), (12.43, .285), (11.27, .285)], .26, 5)]
+    b.add("body", tube("doprim", rim + rim[:1], .016, m["olive"], 6))
+    tray = [(x, .365, sx) for x, sx in K.round_poly([(11.335, -.252), (12.365, -.252), (12.365, .252), (11.335, .252)], .16, 4)]
+    b.add("body", tube("doptray", tray + tray[:1], .008, m["steel_d"], 5))
     for x in (11.62, 12.08):
         b.add("body", K.lathe("dopl", [(.17, 0), (.165, .02), (0, .035)], D(x, .30, 0), F.dir(0, -1), m["radome"], 18, caps=False))
     # blade aerials, anti-collision beacons, strobes on the boom
     for x0, y0 in ((9.24, 1.55), (11.20, 1.49)):
         b.add("body", K.foil("ant", [(D(x0, y0), D(x0 + .22, y0), F.dir(0, 0, 1), .035), (D(x0 + .19, y0 + .30), D(x0 + .33, y0 + .30), F.dir(0, 0, 1), .02)], m["olive"], 4))
-    b.add("body", K.lathe("bcn", [(.075, 0), (.07, .05), (.05, .09), (0, .105)], D(12.75, 1.47), F.dir(0, 1), m["red_lamp"], 14, caps=False))
+    b.add("body", K.lathe("bcn", [(.075, 0), (.07, .05), (.05, .09), (0, .105)], D(12.75, 1.445), F.dir(0, 1), m["red_lamp"], 14, caps=False))
     b.add("body", K.lathe("bcn2", [(.07, 0), (.065, .05), (.05, .08), (0, .09)], D(4.55, -1.21), F.dir(0, -1), m["red_lamp"], 14, caps=False))
     for x in (11.0, 13.9, 15.0):
         b.add("body", K.lathe("fl", [(.055, -.01), (.05, .025), (.02, .04), (0, .042)], D(x, 1.507 - (x - 10.9) * .0189), F.dir(0, 1), m["radome"], 10, caps=False))
@@ -485,11 +557,6 @@ def build_small(b):
         b.add("body", tube("nav", [(1.0, -.70, sd * (POD.half(1.0, -.70) + .01)), (1.0, -.70, sd * (POD.half(1.0, -.70) + .05))], .04, m["red_lamp" if sd < 0 else "green_lamp"], 10))
     for s in (.27, -.27):
         b.add("body", K.lathe("ll", [(.095, -.03), (.10, .025), (.085, .03), (.08, .01), (0, .0)], D(1.42, -1.165, s), F.dir(-.35, -1), m["lamp"], 14, caps=False))
-    # ASO-2V flare blocks under the boom
-    for sd in (1, -1):
-        for x in (13.05, 13.42):
-            b.add("body", box("aso", (x, .62, sd * .16), (.32, .13, .13), m["olive"], .01))
-            b.add("body", box("asof", (x, .55, sd * .165), (.28, .012, .10), m["black"]))
     # roof hatch rims, cowl latches and hand grips
     for sd in (1, -1):
         for x in (3.14, 3.74, 6.26):

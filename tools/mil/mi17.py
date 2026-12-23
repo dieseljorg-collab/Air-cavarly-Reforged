@@ -165,6 +165,9 @@ def _eye(b, to, lens=16, off=(0, 0, 0)):
 _G = ("Mi17_Glass", "BeautyCam")
 _GP = _G + ("Mi17_Pilot_L",)
 VIEWS = {
+    "dop": lambda b: ((-2.4, -5.0, 1.9), (0, -6.6, 2.45), 45, 1, ()),
+    "evu_l": lambda b: ((-3.6, 4.2, 4.0), (-1.0, 1.2, 3.35), 60, 61, ()), "evu_r": lambda b: ((3.6, 4.2, 4.0), (1.0, 1.2, 3.35), 60, 61, ()),
+    "evu_t": lambda b: ((-1.6, 1.9, 4.15), (-1.0, 1.0, 3.35), 60, 61, ("Mi17_Rotor",)), "evu_b": lambda b: ((-3.0, -1.6, 3.7), (-1.0, .8, 3.35), 60, 61, ()),
     "eye": lambda b: _eye(b, (0, 1, -.28)) + (1, _G), "eye_r": lambda b: _eye(b, (.9, 1, -.3)) + (1, _G), "eye_up": lambda b: _eye(b, (.5, 1, .55)) + (1, _G),
     "eye_dn": lambda b: _eye(b, (0, .75, -1)) + (1, _G), "eye_l": lambda b: _eye(b, (-1, .3, -.5)) + (1, _G), "eye_c": lambda b: _eye(b, (.8, .7, -.9)) + (1, _G),
     "pit_back": lambda b: (H.D(2.1, .30, 0), H.D(.5, -.35, 0), 17, 1, _G), "pit_rear": lambda b: (H.D(.30, .15, 0), H.D(2.2, -.35, 0), 16, 1, _G),
