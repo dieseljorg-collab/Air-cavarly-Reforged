@@ -11,7 +11,7 @@ extends Node3D
 ## wheels, all sharing one small palette texture, so a vehicle costs ~10-20 draw calls.
 
 const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36,
-	"humvee": 0.45, "t72": 0.38, "scud": 0.8}
+	"humvee": 0.45, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175}
 
 var v: VehicleBrain
 var _model: Node3D

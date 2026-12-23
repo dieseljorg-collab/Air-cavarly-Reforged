@@ -1082,6 +1082,10 @@ func _update_active() -> void:
 					garrison_at.append(s.pos)
 			else:
 				centres.append(s.pos)
+	if motor_pool:
+		for v in motor_pool.vehicles:
+			if v.player and not v.destroyed and not v.occupants().is_empty():
+				centres.append(v.pos)       # the player out in the tank
 	_wake_sites(centres)
 	centres.append_array(garrison_at)
 	var r2 := ACTIVE_RADIUS * ACTIVE_RADIUS
@@ -2357,7 +2361,7 @@ func _update_flags(dt: float) -> void:
 		if not site_open(i) or left[i] > 0:
 			continue
 		var fp := flag_position(i)
-		var someone := false
+		var someone := motor_pool != null and motor_pool.player_near(fp, FLAG_RADIUS)
 		for s in soldiers:
 			if s.team == SoldierBrain.FRIENDLY and s.alive() and s.on_ground() \
 					and Vector2(s.pos.x - fp.x, s.pos.z - fp.z).length() < FLAG_RADIUS:
@@ -2388,7 +2392,7 @@ func _update_flags(dt: float) -> void:
 ## fighting near it pull the flag down; ours coming back run it up again.
 func _update_hold(i: int, dt: float) -> void:
 	var fp := flag_position(i)
-	var ours := 0
+	var ours := 1 if motor_pool and motor_pool.player_near(fp, HOLD_RADIUS) else 0
 	var theirs := 0
 	for s in soldiers:
 		if not s.fighting() or not s.on_ground():

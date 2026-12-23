@@ -64,6 +64,13 @@ const KINDS := {
 		"max_speed": 14.0, "accel": 2.2, "length": 7.535, "width": 2.8, "height": 2.32,
 		"gun_height": 0.75, "gun_z": -0.95, "enclosed": true, "gun_round": "145x114",
 		"gun_view": 200.0, "gun_falloff": 550.0, "aa_fire": "kpvt"},
+	# M1A1 Abrams: 7.92 x 3.66 x 2.44 m (hull and turret roof), 57 t. The player's tank (TankBrain).
+	# Turret front ~600 mm against long rods, flank and rear only stop autocannon fire.
+	"m1a1": {"name": "M1A1 ABRAMS", "seats": 4, "health": 1800.0, "blast": 0.06,
+		"armour": {"front": 600.0, "side": 60.0, "rear": 35.0, "top": 30.0},
+		"max_speed": 18.5, "accel": 2.6, "length": 7.92, "width": 3.66, "height": 2.44,
+		"gun_height": 1.2, "gun_z": -0.2, "enclosed": true, "gun_round": "762x51",
+		"gun_view": 0.0, "gun_falloff": 800.0, "aa_fire": "dshk", "splinter_proof": true},
 	# ZU-23-2 twin 23 mm anti-aircraft gun dug in on its firing base (wheels off the ground): no
 	# armour at all, the gunner sits out in the open. 4.57 x 1.83 m, barrels 1.22 m up at rest.
 	# Seat 0 is the loader (the "driver" seat), seat 1 the gunner. It never moves.
@@ -115,6 +122,8 @@ var home := Vector3.ZERO
 var speed_cap := INF             # set by whoever leads a convoy, to keep this one behind
 var last_hit_face := ""          # the face the last round struck (take_round)
 var last_hit_through := false    # whether it got through
+var last_blast_at := Vector3.INF # where the last explosion went off (MotorPool.blast)
+var player := false              # the player drives it: the squad leaves it alone (TankBrain)
 
 var _goal := Vector3.ZERO
 var _has_goal := false
