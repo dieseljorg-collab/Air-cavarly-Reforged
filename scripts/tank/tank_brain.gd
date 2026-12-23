@@ -149,6 +149,11 @@ func lay_error() -> float:
 	return bore().angle_to(direction(aim_yaw, aim_pitch))
 
 
+## With a crew it is never parked: standing still, the turret turns and the loader works.
+func parked() -> bool:
+	return speed == 0.0 and not crewed() and recoil <= 0.0
+
+
 func crewed() -> bool:
 	return not destroyed and driver() != null and driver().state == SoldierBrain.State.IN_VEHICLE
 

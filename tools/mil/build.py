@@ -4,6 +4,8 @@ import os
 import sys
 _H = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [_H, os.path.join(_H, "..", "heli")]
+import heli_lib
+heli_lib.BEVEL_SEGS = 1         # small boxes: a plain chamfer is enough on a phone
 A = sys.argv[1:]
 mod = importlib.import_module(A[0])
 b = mod.build()

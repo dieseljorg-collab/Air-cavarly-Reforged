@@ -2,25 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://xt3mb3457fgp"
-path.s3tc="res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.s3tc.ctex"
-path.etc2="res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.etc2.ctex"
+uid="uid://rofbexqb0v0p"
+path="res://.godot/imported/mi17_mi17_paint_orm.png-60a1e7956120a0540405c9c8e9f2f852.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "a44b5e37647cdd8a81434a80f86c76fc"
+"md5": "55b84d863b5a181565a8b619d79c27ac"
 }
 
 [deps]
 
-source_file="res://models/mi35_chassis_4.png"
-dest_files=["res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.s3tc.ctex", "res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.etc2.ctex"]
+source_file="res://models/mi17_mi17_paint_orm.png"
+dest_files=["res://.godot/imported/mi17_mi17_paint_orm.png-60a1e7956120a0540405c9c8e9f2f852.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

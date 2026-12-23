@@ -2,21 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ds2r6wj8t2k8h"
-path.s3tc="res://.godot/imported/mi35_kokon.png-2d10aa6084b49697b3ab3bcafaa28821.s3tc.ctex"
-path.etc2="res://.godot/imported/mi35_kokon.png-2d10aa6084b49697b3ab3bcafaa28821.etc2.ctex"
+uid="uid://hs3mqxmmyvss"
+path="res://.godot/imported/mi8_mi17_paint_paint.png-370267f56c45c2bd930f7bec24424cf6.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "6dd6d0dabbafa6971158b2b6774186ce"
+"md5": "ed8a8c74d63f777b46d3ef0de6e1349b"
 }
 
 [deps]
 
-source_file="res://models/mi35_kokon.png"
-dest_files=["res://.godot/imported/mi35_kokon.png-2d10aa6084b49697b3ab3bcafaa28821.s3tc.ctex", "res://.godot/imported/mi35_kokon.png-2d10aa6084b49697b3ab3bcafaa28821.etc2.ctex"]
+source_file="res://models/mi8_mi17_paint_paint.png"
+dest_files=["res://.godot/imported/mi8_mi17_paint_paint.png-370267f56c45c2bd930f7bec24424cf6.ctex"]
 
 [params]
 

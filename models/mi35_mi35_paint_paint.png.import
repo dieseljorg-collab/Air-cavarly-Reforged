@@ -2,21 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bqneb6n86agda"
-path.s3tc="res://.godot/imported/mi8_Material_1470_normal.png-8b805554b283213be980a09279c8d4bc.s3tc.ctex"
-path.etc2="res://.godot/imported/mi8_Material_1470_normal.png-8b805554b283213be980a09279c8d4bc.etc2.ctex"
+uid="uid://ctjqdvi2n7pen"
+path="res://.godot/imported/mi35_mi35_paint_paint.png-922cd7be2ec0c776082ab127cba81db8.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "8b825f354f588eec2cfbb40ec531edac"
+"md5": "ca0fe8d3603e428e6b69acf803e19129"
 }
 
 [deps]
 
-source_file="res://models/mi8_Material_1470_normal.png"
-dest_files=["res://.godot/imported/mi8_Material_1470_normal.png-8b805554b283213be980a09279c8d4bc.s3tc.ctex", "res://.godot/imported/mi8_Material_1470_normal.png-8b805554b283213be980a09279c8d4bc.etc2.ctex"]
+source_file="res://models/mi35_mi35_paint_paint.png"
+dest_files=["res://.godot/imported/mi35_mi35_paint_paint.png-922cd7be2ec0c776082ab127cba81db8.ctex"]
 
 [params]
 
@@ -26,7 +24,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -41,5 +39,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=1024
+process/size_limit=0
 detect_3d/compress_to=1

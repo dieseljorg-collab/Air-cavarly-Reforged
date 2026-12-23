@@ -18,11 +18,7 @@
    "name": "FUSELAGE",
    "system": "structure",
    "shape": "box",
-   "center": [
-    0.0,
-    2.0,
-    -0.7
-   ],
+   "center": [0, 1.9, -0.9],
    "size": [
     2.5,
     2.1,
@@ -39,11 +35,7 @@
    "name": "TAIL BOOM",
    "system": "tail_boom",
    "shape": "box",
-   "center": [
-    0.0,
-    3.1,
-    8.5
-   ],
+   "center": [0, 2.2, 8.0],
    "size": [
     0.9,
     1.6,
@@ -64,11 +56,7 @@
    "name": "TAIL FIN",
    "system": "structure",
    "shape": "box",
-   "center": [
-    0.0,
-    4.2,
-    12.6
-   ],
+   "center": [0, 3.0, 12.4],
    "size": [
     0.3,
     2.0,
@@ -86,11 +74,7 @@
    "name": "PILOT",
    "system": "crew",
    "shape": "box",
-   "center": [
-    -0.5,
-    1.9,
-    -4.05
-   ],
+   "center": [-0.56, 1.95, -4.15],
    "size": [
     0.5,
     1.0,
@@ -117,11 +101,7 @@
    "name": "COPILOT",
    "system": "crew",
    "shape": "box",
-   "center": [
-    0.5,
-    1.9,
-    -4.05
-   ],
+   "center": [0.56, 1.95, -4.15],
    "size": [
     0.5,
     1.0,
@@ -148,11 +128,7 @@
    "name": "NO 1 ENGINE",
    "system": "engine",
    "shape": "box",
-   "center": [
-    -0.33,
-    3.45,
-    -1.9
-   ],
+   "center": [-0.4, 3.25, -2.0],
    "size": [
     0.65,
     0.65,
@@ -180,11 +156,7 @@
    "name": "NO 2 ENGINE",
    "system": "engine",
    "shape": "box",
-   "center": [
-    0.33,
-    3.45,
-    -1.9
-   ],
+   "center": [0.4, 3.25, -2.0],
    "size": [
     0.65,
     0.65,
@@ -212,11 +184,7 @@
    "name": "MAIN XMSN",
    "system": "transmission",
    "shape": "box",
-   "center": [
-    0.0,
-    3.65,
-    0.4
-   ],
+   "center": [0, 3.45, 0.3],
    "size": [
     1.2,
     0.8,
@@ -242,11 +210,7 @@
    "name": "MAIN HYD",
    "system": "hydraulics",
    "shape": "box",
-   "center": [
-    -0.8,
-    3.55,
-    0.6
-   ],
+   "center": [-0.75, 3.35, 0.6],
    "size": [
     0.45,
     0.5,
@@ -270,11 +234,7 @@
    "name": "BACKUP HYD",
    "system": "hydraulics",
    "shape": "box",
-   "center": [
-    0.8,
-    3.55,
-    0.6
-   ],
+   "center": [0.75, 3.35, 0.6],
    "size": [
     0.45,
     0.5,
@@ -298,11 +258,7 @@
    "name": "MAIN ROTOR",
    "system": "main_rotor",
    "shape": "disc",
-   "center": [
-    0.0,
-    4.45,
-    0.0
-   ],
+   "center": [0, 4.435, 0],
    "axis": [
     0.0,
     1.0,
@@ -326,11 +282,7 @@
    "name": "ROTOR HEAD",
    "system": "main_rotor",
    "shape": "box",
-   "center": [
-    0.0,
-    4.35,
-    0.0
-   ],
+   "center": [0, 4.35, 0],
    "size": [
     1.1,
     0.8,
@@ -346,11 +298,7 @@
    "name": "TAIL ROTOR",
    "system": "tail_rotor",
    "shape": "disc",
-   "center": [
-    -0.69,
-    4.81,
-    12.72
-   ],
+   "center": [-0.7, 3.52, 12.717],
    "axis": [
     1.0,
     0.0,
@@ -374,11 +322,7 @@
    "name": "FUEL CELLS",
    "system": "fuel",
    "shape": "box",
-   "center": [
-    0.0,
-    1.1,
-    0.0
-   ],
+   "center": [0, 0.95, 0],
    "size": [
     2.8,
     0.7,
@@ -400,11 +344,7 @@
    "name": "CABIN",
    "system": "cabin",
    "shape": "box",
-   "center": [
-    0.0,
-    2.0,
-    0.0
-   ],
+   "center": [0, 1.75, -0.4],
    "size": [
     2.3,
     1.8,

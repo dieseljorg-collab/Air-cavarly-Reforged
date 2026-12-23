@@ -1,6 +1,5 @@
 """Mi-17 Hip-H (game id mi17), our own model: tools/mil/mi17_hull.py outside, mi17_in.py inside,
 mi17_paint.py the paint."""
-import json
 import math
 import os
 
@@ -184,26 +183,17 @@ DIALS = {"pX": {0: "airspeed", 1: "vsi", 2: "altitude", 3: "rpm", 4: "radalt", 6
          "pXII": {0: "vsi", 1: "altitude", 2: "airspeed", 3: "fuel", 5: "attitude", 6: "torque", 10: "heading", 11: "clock", 12: "rpm"}}
 
 
-def live_dials(b):
-    """data/cockpits entry: which painted dials the game draws live, and where (Godot frame)."""
-    g = lambda v: [round(v.x, 4), round(v.z, 4), round(-v.y, 4)]       # noqa: E731
-    out = []
-    for rg, f, w, h in b.live:
-        for i, kind in DIALS.get(rg, {}).items():
-            u, v, r, _ = b.atlas.dials[rg][i]
-            out.append({"center": g(f.p(u - w / 2, v - h / 2, .0025)), "normal": g(f.n), "up": g(f.up), "radius": round(r, 4), "kind": kind})
-    return out
-
-
 def export(b, path):
     S.export(path, b.root)
-    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "cockpits", b.root.name.lower() + ".json")
-    with open(here, "w") as f:
-        f.write('{\n "screens": [],\n "dials": [\n  ' + ",\n  ".join(json.dumps(d) for d in live_dials(b)) + "]\n}\n")
+    K.write_dials("mi8" if H.MT else "mi17", b, DIALS)
     g = lambda v: tuple(round(x, 3) for x in (v.x, v.z, -v.y))      # noqa: E731
     print("HUB", g(H.HUB), "TAIL", g(b.tail_hub), "EYE", g(P.eye_of(b.pans["L"])), "FLOOR", g(H.D(I.GUN_X, I.CAB_Y, 0)), g(H.D(I.CAB_X1, I.CAB_Y, 0)))
     for x in I.BENCH:
         print("SEAT", g(H.D(x, I.BENCH_Y, I.BENCH_S)))
+    if H.MT:
+        for s in H.PYLON_S:
+            print("PYLON", g(H.D(3.99, H.POD_Y, s)), "foot", g(H.D(5.15, -.705, s)))
+        print("SILL", g(H.D(7.52, I.CAB_Y, 0)))
     K.stats(b.root)
 
 

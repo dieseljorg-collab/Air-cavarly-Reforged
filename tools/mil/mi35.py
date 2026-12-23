@@ -179,6 +179,23 @@ def previews(b, out, views):
             K.beauty(os.path.join(out, v + ".png"), *VIEWS[v](b)[:3])
 
 
+DIALS = {"pPil": {0: "attitude", 1: "airspeed", 2: "altitude", 3: "heading", 4: "vsi", 5: "rpm", 6: "torque", 7: "fuel", 8: "radalt", 10: "clock"},
+         "pGun": {0: "airspeed", 1: "attitude", 2: "altitude", 3: "heading"}}
+
+
 def export(b, path):
     S.export(path, b.root)
+    K.write_dials("mi35", b, DIALS)
+    g = lambda v: tuple(round(x, 3) for x in (v.x, v.z, -v.y))      # noqa: E731
+    D = H.D
+    print("HUB", g(H.HUB), "TAIL", g(b.tail_hub), "PILOT", g(P.eye_of(b.pans["R"])), "GUNNER", g(P.eye_of(b.pans["F"])))
+    f = b.screen
+    print("SCREEN", g(f.p(0, 0, .004)), "N", g(f.n), "UP", g(f.up))
+    print("SIGHT", g(D(1.03, -.80, .375)), "FLOOR", g(D(4.5, 0, 0)), "DOOR", g(D(sum(H.DOOR_X) / 2, 0, 0)))
+    for x in I.SEAT_X:
+        print("SEAT", g(D(x, I.SEAT_Y, I.SEAT_S)))
+    print("POD", g(D(H.POD_X[0], H.POD_Y, H.POD_S)))
+    print("ATAKA", [g(D(H.ATAKA_X[0], y, s)) for s, y in H.ATAKA_AT], "MUZZLE", g(b.muzzle), "GUN", g(D(H.GUN_AT[0], H.GUN_AT[1], 0)))
+    for n, p in (("nosew", (H.NOSE_W[0], H.NOSE_W[1] - .24, 0)), ("mainw", (H.MAIN_W[0], H.MAIN_W[1] - .43, H.MAIN_W[2])), ("nose", (.0, -.06, 0)), ("wing", (6.9, .8, 2.4)), ("skid", (15.24, .33, 0)), ("fin", (16.9, 3.6, 0)), ("stab", (15, 1.62, 1.6)), ("roof", (6, 2.52, 0)), ("canopy", (2.2, 1.49, 0)), ("side", (3.5, .5, .85)), ("sider", (6.5, .5, .85))):
+        print(n, g(D(*p)))
     K.stats(b.root)

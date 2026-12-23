@@ -1,5 +1,5 @@
 extends SceneTree
-## The Hips' squad uses the rear clamshells, clear of the door guns:
+## The Hips' squad uses the clamshells or the ramp at the back, clear of the door guns:
 ## godot --headless --path . --script res://tests/rear_jump_test.gd
 ## For the Mi-8 and the Mi-17: DROP opens the clamshells (the side doors stay open for the guns),
 ## everyone walks aft and jumps off the rear sill; PICK UP brings them back in the same way; and
@@ -55,12 +55,13 @@ func _aircraft(id: String) -> void:
 	battle.request_drop()
 	_run(20.0, false, func() -> bool: return _count(SoldierBrain.State.DISMOUNT) == 0 and battle.aboard() == 0)
 	_check("all %d got out" % n, n == 8 and battle.aboard() == 0 and _count(SoldierBrain.State.DISMOUNT) == 0)
-	_check("clamshells open", heli.anim.get_value("RearDoors_Open") > 0.99)
+	_check("clamshells open", heli.anim.get_value(heli.def.troop_doors[0]) > 0.99)
 	_check("side doors still open for the guns", heli.anim.get_value("CabinDoor_L_Open") > 0.99 and heli.anim.get_value("CabinDoor_R_Open") > 0.99)
-	var ok := hops.size() == n
+	var ramp := heli.def.troop_doors[0] == "Ramp_Open"
+	var ok := hops.size() == (0 if ramp else n)
 	for z: float in hops.values():
 		ok = ok and z > heli.def.ramp_hinge.z - 0.1
-	_check("each jumped off the rear sill (%s)" % str(hops.values()), ok)
+	_check("%s (%s)" % ["all walked down the ramp" if ramp else "each jumped off the rear sill", str(hops.values())], ok)
 	_run(4.0)
 	_check("nobody near a door gun getting out (closest %.1f m)" % near_gun, near_gun > 1.0)
 	_check("nobody through the hull getting out", in_hull == 0)
@@ -79,9 +80,9 @@ func _aircraft(id: String) -> void:
 	_check("PICK UP: all %d back aboard" % battle.aboard(), battle.aboard() == n)
 	_check("clear of the guns getting in (closest %.1f m)" % near_gun, near_gun > 1.0)
 	_check("nobody through the hull getting in (%d)" % in_hull, in_hull == 0)
-	_check("doors wait for the last man", heli.anim.get_value("RearDoors_Open") > 0.99)
+	_check("doors wait for the last man", heli.anim.get_value(heli.def.troop_doors[0]) > 0.99)
 	_run(8.0)
-	_check("then the clamshells shut", heli.anim.get_value("RearDoors_Open") < 0.01)
+	_check("then the clamshells shut", heli.anim.get_value(heli.def.troop_doors[0]) < 0.01)
 	var seated := true
 	for s in battle.soldiers:
 		if s.state == SoldierBrain.State.RIDING:
@@ -129,7 +130,7 @@ func _watch() -> void:
 			near_gun = minf(near_gun, Vector2(p.x - side * d.cabin_half_width, p.z - d.door_z).length())
 		if s.hop >= 0.0 and not hops.has(s.id):
 			hops[s.id] = snappedf(p.z, 0.01)
-		if heli.is_landed() and p.y < 0.3 and absf(p.x) < d.cabin_half_width + 0.2 and p.z > -5.0 and p.z < d.ramp_hinge.z:
+		if heli.is_landed() and p.y < 0.3 and absf(p.x) < d.cabin_half_width + 0.2 and p.z > -5.0 and p.z < minf(d.ramp_hinge.z, d.aisle.back().z + 0.5):
 			in_hull += 1
 
 

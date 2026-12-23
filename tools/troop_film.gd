@@ -101,7 +101,7 @@ func _main(what: Array) -> void:
 		heli.fm.vel = Vector3.ZERO
 		_run(0.1, true)
 		battle.request_drop()
-		_run(1.8, true)
+		_run(6.0 if d.rear_jump else 1.8, true)     # a long walk aft first
 		cam.fov = 60.0
 		var man: SoldierBrain
 		for i in 22:

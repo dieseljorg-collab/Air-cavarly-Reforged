@@ -33,12 +33,12 @@ const SITES := [
 		"roles": ["machine_gunner", "rpg", "rifleman", "rifleman", "sniper"], "armour": "btr70"},
 	{"name": "Al Jahra", "center": Vector2(2250, -2050), "kind": "village",
 		"roles": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper", "machine_gunner"],
-		"armour": "btr70", "zu23": 1, "manpads": 1},
+		"armour": ["t72", "btr70"], "zu23": 1, "manpads": 1},
 	{"name": "Mutla Ridge", "center": Vector2(1330, -3420), "kind": "outpost", "look": "ridge",
 		"roles": ["machine_gunner", "rpg", "sniper", "rifleman", "machine_gunner"], "armour": "brdm2", "zu23": 1, "manpads": 1},
 	{"name": "Kuwait City", "center": Vector2(4350, -100), "kind": "village",
 		"roles": ["rifleman", "machine_gunner", "rifleman", "rpg", "sniper", "rifleman", "rpg", "machine_gunner"],
-		"armour": "btr70", "zu23": 2, "manpads": 2},
+		"armour": ["t72", "btr70"], "zu23": 2, "manpads": 2},
 	{"name": "Burgan", "center": Vector2(2550, 2350), "kind": "outpost", "look": "oil",
 		"roles": ["rifleman", "machine_gunner", "rpg", "rifleman"], "armour": "brdm2", "manpads": 1},
 	{"name": "Al Ahmadi", "center": Vector2(4350, 2700), "kind": "village",
@@ -48,16 +48,19 @@ const SITES := [
 	{"name": "Ali Al Salem", "center": Vector2(-2300, -2350), "kind": "outpost", "look": "airfield",
 		"roles": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "machine_gunner"], "armour": "btr70", "zu23": 2, "manpads": 1},
 	{"name": "Safwan", "center": Vector2(-200, -5050), "kind": "village",
-		"roles": ["rifleman", "machine_gunner", "rpg", "rifleman"], "armour": "btr70", "zu23": 1},
+		"roles": ["rifleman", "machine_gunner", "rpg", "rifleman"], "armour": ["t72", "t72"], "zu23": 1},
 	{"name": "Al Abraq", "center": Vector2(-3300, -500), "kind": "village",
-		"roles": ["rifleman", "rifleman", "machine_gunner", "sniper"]},
+		"roles": ["rifleman", "rifleman", "machine_gunner", "sniper"], "armour": "scud"},
 	{"name": "Fort 7", "center": Vector2(-3900, 2050), "kind": "outpost", "look": "fort",
-		"roles": ["machine_gunner", "rifleman", "rpg", "rifleman"], "armour": "btr70", "manpads": 1},
+		"roles": ["machine_gunner", "rifleman", "rpg", "rifleman"], "armour": ["t72", "btr70"], "manpads": 1},
 	{"name": "Fort 12", "center": Vector2(-1500, 3450), "kind": "outpost", "look": "fort",
 		"roles": ["machine_gunner", "rpg", "sniper", "rifleman"], "armour": "brdm2", "zu23": 1},
 	{"name": "Fort 19", "center": Vector2(3300, 4600), "kind": "outpost", "look": "fort",
-		"roles": ["machine_gunner", "rifleman", "rpg"], "manpads": 1},
+		"roles": ["machine_gunner", "rifleman", "rpg"], "manpads": 1, "armour": "t72"},
 ]
+
+## What stands on the FOB's vehicle park: the M-ATV of the valley came twenty years later.
+const FRIENDLY_VEHICLES := [["gun_truck", Vector3(30, 0, 14)], ["humvee", Vector3(30, 0, 24)], ["gun_truck", Vector3(30, 0, 34)]]
 
 const CAPITALS := [
 	{"name": "Kuwait City", "title": "occupied capital", "site": "Kuwait City", "center": Vector2(4350, -100),
