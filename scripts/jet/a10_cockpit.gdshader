@@ -52,5 +52,5 @@ void fragment() {
 	EMISSION += col * flood;
 	ROUGHNESS = r;
 	METALLIC = COLOR.a;
-	SPECULAR = 0.4;
+	SPECULAR = 0.2;                        // deep in the cockpit little sky is mirrored
 }

@@ -725,7 +725,7 @@ func _cabin(dt: float) -> void:
 	var pack: bool = on("main_air") and on("bleed") and at("ac_mode") > 0 and (apu_rpm > 88.0 or core[0] > 50.0 or core[1] > 50.0)
 	var wish: float = [lerpf(8.0, 40.0, knob("cabin_temp")), lerpf(16.0, 30.0, knob("cabin_temp")), 9.0, 45.0][at("ac_mode")]
 	pack = pack and at("temp_press") == 0
-	cabin_c = lag(cabin_c, wish if pack and canopy < 0.1 else 41.0, dt, 25.0 - 12.0 * knob("air_flow"))
+	cabin_c = lag(cabin_c, wish if pack and canopy < 0.1 else 41.0, dt, 27.0 - 8.0 * knob("air_flow") - 8.0 * knob("flow_lvl"))
 	shield_c = lag(shield_c, 125.0 if on("defog") and ac else 38.0, dt, 30.0)
 	o2_psi = lag(o2_psi, (4.2 if at("oxy_emer") != 1 else 3.0) if on("oxy_sup") and oxygen > 0.1 else 0.0, dt, 0.8)
 	if on("oxy_sup"):
@@ -806,8 +806,8 @@ func _lamps() -> void:
 	var all := held("arm_test")
 	for n in range(1, 12):
 		var sel := selected.has(n)
-		lit["STA_%d_SEL" % n] = pl if sel or all else 0.0
-		lit["STA_%d" % n] = pl if all or sel and has_store(n) and at("master_arm") == 0 else (0.0)
+		lit["STA_%d_SEL" % n] = pl * knob("wpn_lt") if sel or all else 0.0
+		lit["STA_%d" % n] = pl * knob("wpn_lt") if all or sel and has_store(n) and at("master_arm") == 0 else (0.0)
 	lit["AIM9_READY"] = pl if all or aim9 >= SETTLE["aim9"] else 0.0
 	if ac_ess:
 		lit["NAV_" + nav.to_upper()] = bright
@@ -831,12 +831,18 @@ func _lamps() -> void:
 			lit["TISL_TEMP"] = bright if held("tisl_bite") or held("tisl_temp") else 0.0
 			lit["TISL_TRACK"] = bright if held("tisl_bite") or held("tisl_track") else 0.0
 		if iff_works():
-			lit["IFF_REPLY"] = bright if at("iff_m4") == 0 and iff_code_loaded and at("ant_iff") != 2 and fposmod(t, 5.0) < 0.25 else 0.0
-			lit["IFF_TEST"] = bright if at("iff_m0") == 0 or at("iff_m1") == 0 or at("iff_m2") == 0 or at("iff_m3") == 0 else 0.0
+			lit["IFF_REPLY"] = bright if at("iff_m4") == 0 and at("iff_audio") != 1 and iff_code_loaded and at("ant_iff") != 2 and fposmod(t, 5.0) < 0.25 else 0.0
+			lit["IFF_TEST"] = bright if at("iff_m0") == 0 or at("iff_m1") == 0 or at("iff_m2") == 0 or at("iff_m3") == 0 or at("iff_rad") != 1 else 0.0
 		if at("ins_mode") > 0:
 			lit["INS_READY"] = bright if ins_ready() and (at("ins_mode") == 3 or _blink < 1.0) else 0.0
 			lit["INS_WARN"] = bright if at("ins_mode") == 3 and not ins_ready() else 0.0
-		lit["TCN_TEST"] = bright if tacan > 0.0 and tacan < SETTLE["tacan"] else 0.0
+		lit["TCN_TEST"] = bright if held("tcn_test") or tacan > 0.0 and tacan < SETTLE["tacan"] else 0.0
+		if ecm_ready():
+			var e := bright * (0.2 + 0.8 * knob("ecm_dim"))
+			var bit := held("ecm_bit")
+			lit["ECM_STBY"] = e if bit or at("ecm_mode") == 1 else 0.0
+			lit["ECM_XMIT"] = e if bit or at("ecm_mode") == 2 else 0.0
+			lit["ECM_FAIL"] = e if bit else 0.0
 		var ix := knob("refuel_lt")
 		if test:
 			for k: String in ["AOA_HIGH", "AOA_OK", "AOA_LOW", "AAR_READY", "AAR_LATCHED", "AAR_DISC"]: lit[k] = ix
@@ -846,6 +852,10 @@ func _lamps() -> void:
 
 
 ## The aileron or elevator disconnect has been fired (each side has its own circuit breaker).
+func ecm_ready() -> bool:
+	return ac and has_store(1)
+
+
 func jammed(which: String) -> bool:
 	var side := at(which + "_jam")
 	return side != 1 and dc_ess and cb({"ail": "aileron", "elev": "elevator"}[which] + "_disc_" + ("l" if side == 0 else "r"))
@@ -889,7 +899,9 @@ func _readings() -> void:
 	val["slip"] = 0.0
 	val["adi_off"] = 0.0 if hars >= SETTLE["hars"] else 1.0
 	var good := hars >= SETTLE["hars"]
-	var hdg := fposmod(heading + gyro_drift + (1 - at("hars_var")) * 15.0, 360.0) if good else fposmod(heading - 75.0 + hars * 1.2, 360.0)
+	var hand := (knob("hars_hdg") - 0.5) * 60.0 if at("hars_mode") == 1 else 0.0     # turned in by the pilot
+	val["hars_syn"] = clampf(gyro_drift + hand, -15.0, 15.0) if good else -15.0
+	var hdg := fposmod(heading + gyro_drift + hand + (1 - at("hars_var")) * 15.0, 360.0) if good else fposmod(heading - 75.0 + hars * 1.2, 360.0)
 	val["ball_hdg"] = hdg; val["hsi_card"] = hdg; val["mag_hdg"] = heading
 	val["hsi_off"] = 0.0 if ac_ess else 1.0
 	var course := fposmod(knob("hsi_crs_set") * 360.0, 360.0)
@@ -933,6 +945,8 @@ func _readings() -> void:
 	val["rounds"] = ceilf(rounds)
 	val["chaff"] = chaff if at("ale_mode") > 0 and dc else 0
 	val["flare"] = flare if at("ale_mode") > 0 and dc else 0
+	val["tv_bright"] = [0.35, 1.0, 0.0][at("tv_pwr")] * (0.3 + knob("tv_brt"))
+	val["tv_contrast"] = 0.4 + 1.2 * knob("tv_con"); val["tv_bars"] = float(at("tv_test"))
 	val["cabin_alt"] = FIELD_ELEV / 1000.0
 	val["oxy_qty"] = (0.0 if held("oxy_test") else oxygen) if ac_ess else 0.0
 	val["oxy_psi"] = o2_psi
