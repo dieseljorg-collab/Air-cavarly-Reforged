@@ -19,6 +19,9 @@ from mathutils import Matrix, Vector
 
 # --- scene ---------------------------------------------------------------------------------------
 
+BEVEL_SEGS = 2          # the Mil builds set 1: a plain chamfer, a third of the triangles
+
+
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -657,7 +660,7 @@ def box(name, center, size, mat=None, rot=None, bevel=0.0):
     if bevel > 0:
         b = ob.modifiers.new("bev", 'BEVEL')
         b.width = bevel
-        b.segments = 2
+        b.segments = BEVEL_SEGS
         apply_mods(ob)
     return ob
 
