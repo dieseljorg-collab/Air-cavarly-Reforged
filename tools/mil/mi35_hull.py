@@ -12,6 +12,7 @@ import math
 from mathutils import Vector
 
 import heli_lib as S
+import mil_ball
 import mil_lib as K
 
 PITCH = 4.42
@@ -39,19 +40,30 @@ _ST = [
 BODY = K.Loft(_ST)
 SPLIT = 8.62                   # hull and tail are separate skins meeting at this frame
 # gunner's and pilot's canopies: they stand on the hull, which is cut away under them
+# (round bubbles, as in the front view: the sections are near circles behind the windscreens)
 GUN = K.Loft([
-    (.15, -.10, .06, .11, .34, 2.4, 2.0), (.20, -.05, .10, .31, .40, 2.6, 2.0), (.25, .00, .12, .50, .43, 2.7, 2.0), (.31, .05, .145, .70, .455, 2.7, 2.0),
-    (.45, .10, .20, .77, .48, 2.6, 2.0), (.70, .18, .30, .83, .515, 2.4, 2.0), (.91, .25, .387, .865, .54, 2.3, 2.0), (1.20, .35, .505, .90, .545, 2.3, 2.0),
-    (1.415, .45, .59, .912, .53, 2.3, 2.0), (1.625, .50, .64, .70, .47, 2.2, 2.0)])
+    (.13, -.10, .04, .08, .30, 2.4, 2.0), (.20, -.05, .10, .30, .40, 2.6, 2.0), (.25, .00, .13, .48, .435, 2.6, 2.0), (.30, .05, .16, .645, .46, 2.5, 2.0),
+    (.345, .07, .18, .695, .475, 2.35, 2.0), (.45, .10, .22, .745, .495, 2.2, 2.0), (.70, .18, .30, .828, .525, 2.08, 2.0), (.95, .26, .37, .877, .54, 2.05, 2.0),
+    (1.20, .35, .44, .902, .535, 2.05, 2.0), (1.415, .45, .50, .905, .50, 2.1, 2.0), (1.625, .50, .60, .70, .45, 2.1, 2.0)])
 PIL = K.Loft([
-    (1.44, .35, .62, .90, .40, 2.4, 2.0), (1.55, .40, .65, 1.05, .43, 2.5, 2.0), (1.70, .45, .70, 1.25, .46, 2.6, 2.0), (1.85, .50, .74, 1.43, .485, 2.6, 2.0),
-    (2.00, .55, .79, 1.475, .495, 2.5, 2.0), (2.22, .60, .85, 1.496, .50, 2.3, 2.0), (2.50, .65, .92, 1.47, .505, 2.3, 2.0), (2.82, .75, 1.01, 1.40, .51, 2.3, 2.0),
-    (3.05, .80, 1.08, 1.36, .52, 2.3, 2.0)])
+    (1.42, .35, .66, .885, .40, 2.3, 2.0), (1.55, .40, .70, 1.05, .435, 2.3, 2.0), (1.70, .45, .76, 1.245, .465, 2.25, 2.0), (1.84, .50, .82, 1.41, .485, 2.2, 2.0),
+    (1.90, .52, .85, 1.44, .49, 2.15, 2.0), (2.05, .55, .90, 1.475, .495, 2.1, 2.0), (2.22, .60, .94, 1.496, .50, 2.05, 2.0), (2.50, .65, .98, 1.47, .505, 2.05, 2.0),
+    (2.82, .75, 1.01, 1.40, .51, 2.15, 2.0), (3.05, .80, 1.08, 1.36, .52, 2.3, 2.0)])
 HULL_X = [0, .012, .03, .06, .10, .16, .25, .38, .55, .72, .91, 1.1, 1.3, 1.5, 1.72, 1.95, 2.17, 2.4, 2.6, 2.79, 2.95, 3.12, 3.29, 3.8, 4.32, 5.0, 5.7, 6.43, 6.6, 6.8, 7.0, 7.22, 7.44, 7.66, 7.86, 8.06, 8.34, SPLIT]
 TAIL_X = [SPLIT, 8.94, 9.27, 9.59, 10.4, 11.3, 12.2, 13.1, 14.05, 14.5, 14.8, 15.15, 15.5, 15.72, 15.9]
-GUN_X = [.15, .17, .20, .225, .25, .28, .31, .37, .45, .57, .70, .80, .91, 1.05, 1.20, 1.31, 1.415, 1.50, 1.625]
-PIL_X = [1.44, 1.49, 1.55, 1.62, 1.70, 1.78, 1.85, 1.92, 2.0, 2.1, 2.22, 2.36, 2.5, 2.66, 2.82, 2.94, 3.05]
+GUN_X = [.13, .15, .175, .20, .225, .25, .275, .30, .32, .345, .39, .45, .53, .62, .72, .83, .95, 1.07, 1.20, 1.31, 1.415, 1.50, 1.625]
+PIL_X = [1.42, 1.485, 1.55, 1.625, 1.70, 1.77, 1.84, 1.87, 1.90, 1.97, 2.05, 2.13, 2.22, 2.35, 2.5, 2.66, 2.82, 2.94, 3.05]
 N = 22
+NC = 30                         # the canopies' finer sections
+
+
+def front_x(loft, y, s):
+    """Where a canopy's front surface is at height y, s off the middle."""
+    lo, hi = loft.x0, loft.x0 + .5
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if loft.half(mid, y) > s else (mid, hi)
+    return hi
 
 
 def roof_y(x, s):
@@ -80,15 +92,26 @@ HOUSING = seated([
     (8.33, [(.42, 1.80), (.40, 1.86), (.37, 1.92), (.33, 1.97), (.28, 2.02), (.21, 2.07), (.12, 2.115), (0, 2.14)]),
     (8.82, [(.10, 1.86), (.09, 1.88), (.08, 1.90), (.065, 1.91), (.05, 1.92), (.035, 1.93), (.02, 1.94), (0, 1.945)])])
 
+def _c(deg):
+    """A slightly squared cosine for round window outlines."""
+    v = math.cos(math.radians(deg))
+    return math.copysign(abs(v) ** .85, v)
+
+
 # --- openings ------------------------------------------------------------------------------------
 WIN = [4.23, 4.80, 5.48, 6.04]                # cabin windows' middles; the first two are in the door
 WIN_Y, WIN_R = .74, .145
 DOOR_X, DOOR_Y, DOOR_SPLIT = (3.88, 5.15), (.02, 1.13), .53
-P_WIND = [(-.30, .155), (.30, .155), (.27, .665), (-.27, .665)]                                   # gunner's windscreen (s, y)
-P_GSIDE = [(.43, .235), (.80, .385), (1.41, .635), (1.405, 1.2), (.86, 1.2), (.56, 1.2), (.42, .60)]    # his side panes, up to the spine (x, y)
-P_PWIND = [(-.285, .93), (.285, .93), (.25, 1.385), (-.25, 1.385)]                                # pilot's windscreen
-P_PQ = [(1.66, .80), (2.10, .93), (2.10, 1.39), (1.93, 1.36)]                                     # his quarter light
-P_PDOOR = [(2.19, .955), (2.86, 1.13), (2.84, 1.27), (2.62, 1.36), (2.19, 1.395)]                 # the door's window (port)
+# canopy panes from the sheet's side and front views; port is the hatch side, starboard the pilot's door
+P_WIND = [(-.33, .115), (.33, .115)] + [(.332 * _c(q), .22 + .44 * _c(q - 90)) for q in range(0, 181, 10)]
+P_GTRI = [(.20, .10), (.55, .21), (.345, .62), (.28, .62)]                                        # port quarter light
+P_GHATCH = [(.40, .675), (.585, .35), (.66, .31), (.75, .335), (.84, .425), (1.24, .545), (1.22, 1.2), (.40, 1.2)]
+P_GSIDE = [(.20, .10), (.50, .19), (.82, .325), (1.24, .545), (1.22, 1.2), (.30, 1.2), (.28, .62)]                  # starboard, one pane
+SPINE_S = (.17, .25)                                                                             # the hatch's hinge beam
+P_PWIND = [(.31 * _c(q), 1.142 + .216 * _c(q - 90)) for q in range(0, 360, 10)]
+P_PORT = [(1.44, .88), (1.63, .715), (2.78, 1.035), (2.79, 1.12), (2.73, 1.23), (2.55, 1.35), (2.48, 1.43), (2.47, 1.7), (1.5, 1.7)]   # one blown pane over the top
+P_PQ = [(1.44, .88), (1.63, .715), (1.99, .82), (1.99, 1.7), (1.5, 1.7)]
+P_PDOOR = [(2.10, .93), (2.76, 1.105), (2.76, 1.17), (2.66, 1.27), (2.50, 1.345), (2.10, 1.385)]
 
 
 def win_poly(x, g=0.0):
@@ -138,39 +161,42 @@ def build_hull(b):
 def canopies(b):
     m = b.m
     sk = m["skin"]
-    cuts = {"g": [], "p": []}
-    side = lambda poly, sd, s0, r=.05: K.prism_side("c", F, K.round_poly(poly, r), sd * s0, sd * 1.0, m["rubber"])       # noqa: E731
-    cuts["g"].append(K.prism_front("c", F, K.round_poly(P_WIND, .05), -.1, .43, m["rubber"]))
-    cuts["p"].append(K.prism_front("c", F, K.round_poly(P_PWIND, .06), 1.35, 2.02, m["rubber"]))
-    for sd in (1, -1):
-        cuts["g"].append(side(P_GSIDE, sd, .035))
-        cuts["p"].append(side(P_PQ, sd, .10))
-        cuts["p"].append(side(P_PDOOR, sd, .20, .06))
-    # the side panes stop short of the windscreens' frames
-    pillar = K.prism_front("c", F, [(-.325, -.2), (.325, -.2), (.30, .70), (-.30, .70)], -.1, .335, m["rubber"])
-    for c in cuts["g"][1:]:
-        K.boolean(c, pillar, keep=True)
-    S.delete([pillar])
-    pillar = K.prism_front("c", F, [(-.325, .5), (.325, .5), (.29, 1.42), (-.29, 1.42)], 1.3, 2.06, m["rubber"])
-    for c in cuts["p"][1:]:
-        if c is not None:
-            K.boolean(c, pillar, keep=True)
-    S.delete([pillar])
+    ru = m["rubber"]
+
+    def pane(poly, s0, s1, frame, r=.05, top=None):
+        """A side-view window from s0 to s1, clear of the windscreen's frame, its corners on the roof rounded."""
+        c = K.prism_side("c", F, K.round_poly(poly, r), s0, s1, ru)
+        if top:
+            K.boolean(c, K.prism_top("c", F, K.round_poly([(top[0], s0), (top[1], s0), (top[1], s1), (top[0], s1)], .07), -1, 2, ru), 'INTERSECT')
+        K.boolean(c, frame, keep=True)
+        return c
+
+    grow = lambda poly, cy, k: [(q * (1 + k / .33), cy + (y - cy) * (1 + k / .27)) for q, y in poly]      # noqa: E731
+    fg = K.prism_front("c", F, grow(P_WIND, .39, .042), -.1, .52, ru)
+    fp = K.prism_front("c", F, grow(P_PWIND, 1.142, .042), 1.3, 2.10, ru)
+    lo, hi = SPINE_S
+    cuts = {"g": [K.prism_front("c", F, P_WIND, -.1, .43, ru), pane(P_GTRI, -1, -.1, fg, .035), pane(P_GHATCH, -1, lo, fg, .05, (.40, 1.24)), pane(P_GSIDE, hi, 1, fg, .05, (.10, 1.24))],
+            "p": [K.prism_front("c", F, P_PWIND, 1.35, 2.02, ru), pane(P_PORT, -1, .28, fp, .05), pane(P_PQ, .34, 1, fp, .05), pane(P_PDOOR, .2, 1, fp, .06)]}
+    S.delete([fg, fp])
     for key, loft, ax, other in (("g", GUN, GUN_X, PIL), ("p", PIL, PIL_X, GUN)):
         nm = "Gunner" if key == "g" else "Pilot"
-        o = K.skin("Mi35_Canopy" + nm, F, loft, ax, N, sk)
+        # finer stations round the windscreen's frame, whose edges would wander over coarse facets
+        fine = xs(.13, .56, .02) if key == "g" else xs(1.42, 2.0, .03)
+        ax = fine + [x for x in ax if x > fine[-1] + .02]
+        o = K.skin("Mi35_Canopy" + nm, F, loft, ax, NC, sk)
         ix = [ax[0] + .03] + [x for x in ax if ax[0] + .05 < x < ax[-1] - .06] + [ax[-1] + (.05 if key == "g" else -.05)]
-        cin = K.skin("c", F, K.Loft(loft.st, .028), ix, N, m["cabin"])
+        cin = K.skin("c", F, K.Loft(loft.st, .028), ix, NC, m["cabin"])
         K.boolean(o, cin)
         # nothing of it below the hull's skin or inside the neighbour
         K.boolean(o, K.skin("c", F, K.Loft(_ST, .02), HULL_X, N, m["cabin"]))
         ox = GUN_X if key == "p" else PIL_X
-        K.boolean(o, K.skin("c", F, K.Loft(other.st, .012), ox, N, m["cabin"]))
-        gl = K.skin("Mi35_Glass", F, K.Loft(loft.st, .010), ax, N, m["glass"])
+        K.boolean(o, K.skin("c", F, K.Loft(other.st, .012), ox, NC, m["cabin"]))
+        gl = K.skin("Mi35_Glass", F, K.Loft(loft.st, .010), ax, NC, m["glass"])
         gl.data.materials.append(m["rubber"])
         allc = K.cutters(cuts[key], "panes")
         K.boolean(o, allc, keep=True)
         K.boolean(gl, allc, 'INTERSECT')
+        K.boolean(gl, K.skin("c", F, K.Loft(_ST, .012), HULL_X, N, ru))
         K.drop_faces(gl, lambda f, n: "Glass" not in n)
         b.add("glass", gl)
         b.add("canopy", o)
@@ -200,10 +226,12 @@ def build_top(b):
         b.add("cowl", K.lathe("mouth", [(.17, .46), (.225, .37), (.258, .295), (.275, .30), (.283, .335), (.285, .42), (.28, .60)], c, ax, m["olive"], 24, caps=False))
         b.add("cowl", tube("bleed", [(2.60, 1.86, sd * .555), (2.56, 1.70, sd * .60), (2.62, 1.45, sd * .63), (2.82, 1.24, sd * .66), (3.05, 1.12, sd * .74)], .042, m["olive"], 8))
         suppressor(b, sd)
-    # APU exhaust on the port shoulder, its intake to starboard; mast fairing
-    b.add("cowl", K.lathe("apu", [(.095, -.18), (.095, .08), (.083, .08), (.08, -.10)], D(7.86, 2.06, -.40), F.dir(.1, .2, -1), m["exhaust"], 16, caps=False), K.lathe("apub", [(.08, 0), (0, .01)], D(7.86, 2.06, -.40), F.dir(.1, .2, -1), m["black"], 14, caps=False))
-    b.add("cowl", S.uv_sphere("apui", D(7.62, 2.08, .44), 1.0, 14, 8, m["olive"], (.10, .24, .12)))
-    b.add("cowl", K.lathe("mastf", [(.46, -.10), (.42, .02), (.30, .09), (.22, .13)], D(5.70, 2.47), F.dir(-.077, 1), m["olive"], 24))
+    # APU: its open exhaust pipe on the port shoulder in a heat shield, a blister over the intake to starboard
+    pa, pd = D(7.51, 2.10, -(K.half_of(HOUSING, 7.51, 2.10) - .02)), F.dir(.25, .45, -1)
+    b.add("cowl", K.lathe("apuf", [(.175, -.06), (.17, .035), (.15, .05), (.118, .05)], pa, pd, m["steel"], 22, caps=False))
+    b.add("cowl", K.lathe("apu", [(.118, -.05), (.118, .16), (.112, .168), (.102, .16), (.099, .03)], pa, pd, m["exhaust"], 20, caps=False), K.lathe("apub", [(.10, .035), (0, .03)], pa, pd, m["black"], 16, caps=False))
+    b.add("cowl", S.uv_sphere("apui", D(7.55, 2.10, .46), 1.0, 16, 9, m["olive"], (.11, .26, .13)))
+    mast_pan(b)
     for x in (4.75, 5.05, 6.7, 7.0):
         for sd in (1, -1):
             b.add("cowl", tube("grip", [(x, 2.30, sd * .30), (x + .02, 2.33, sd * .325), (x + .13, 2.33, sd * .325), (x + .15, 2.30, sd * .30)], .009, m["steel"], 5))
@@ -238,26 +266,79 @@ def build_top(b):
     b.add("body", tube("ts", [(15.42, 1.42, 0), (15.24, .37, 0)], .032, m["olive"], 8), box("tsp", (15.24, .345, 0), (.20, .03, .09), m["steel"], .008))
 
 
+def mast_pan(b):
+    """The dished collar where the mast comes through the roof: its skirt sits on the housing all the way
+    round, its rim rises ahead of and behind the swashplate."""
+    m, n = b.m, 32
+    x0, rx, rs = 5.77, .58, .37
+
+    def roof(x, s):
+        pts = HOUSING.side(x, 60)
+        for (y1, s1), (y2, s2) in zip(pts, pts[1:]):
+            if s1 >= s >= s2 and y1 > 1.9:
+                return y1 + (y2 - y1) * (s1 - s) / max(s1 - s2, 1e-6)
+        return pts[-1][0]
+    rows = [[] for _ in range(6)]
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        ca, sa = math.cos(a), math.sin(a)
+        q = ca * ca
+        rim = 2.495 + (.135 if ca > 0 else .10) * q * q
+        for r, (k, y) in zip(rows, ((1.12, None), (1.03, None), (.97, rim), (.93, rim + .006), (.89, rim - .01), (.80, 2.45))):
+            x, s = x0 + rx * k * ca, rs * k * sa
+            yy = y if y is not None else roof(x, abs(s)) + (-.02 if k > 1.05 else .02)
+            r.append(D(x, yy, s))
+    vs = [v for r in rows for v in r] + [D(x0, 2.45, 0)]
+    fs = [(r * n + i, r * n + (i + 1) % n, (r + 1) * n + (i + 1) % n, (r + 1) * n + i) for r in range(5) for i in range(n)]
+    fs += [(5 * n + i, 5 * n + (i + 1) % n, 6 * n) for i in range(n)]
+    ob = S.mesh_object("mastpan", vs, fs, m["olive"], True)
+    ob.data.materials.append(m["steel_d"])
+    for p in ob.data.polygons:
+        p.material_index = 1 if p.index >= 4 * n else 0
+    if ob.data.polygons[0].normal.dot(ob.data.polygons[0].center - D(x0, 2.45, 0)) < 0:
+        ob.data.flip_normals()
+    ob.data.set_sharp_from_angle(angle=.7)
+    b.add("cowl", ob)
+
+
 def suppressor(b, sd):
-    """EVU exhaust box: a boat-shaped, ribbed body on a short neck, grille ahead, open behind."""
+    """EVU exhaust box as on the sheet: deep and round in front with a louvred cold air intake in its cheek,
+    its top sloping away behind into one long open outlet, stiffening ribs along the side."""
     m = b.m
     parts = []
     A = parts.append
-    A(kit.beside(HOUSING, "evu", [(4.66, 1.36, 1.37, 2.02), (4.69, 1.40, 1.34, 2.05), (5.02, 1.45, 1.31, 2.09), (5.40, 1.43, 1.30, 2.09), (5.78, 1.30, 1.31, 2.01), (6.08, 1.12, 1.33, 1.88), (6.25, 1.00, 1.36, 1.76)], .075, m["olive"], .10))
-    A(kit.beside(HOUSING, "evud", [(4.82, 1.10, 1.45, 1.95), (5.70, 1.10, 1.45, 1.88)], -.03, m["steel_d"], .03))
-    ring = [(4.76, 1.42), (4.76, 1.70), (4.76, 1.98), (5.26, 1.95), (5.76, 1.91), (5.76, 1.66), (5.76, 1.42), (5.26, 1.42), (4.76, 1.42)]
+    # x, outer s, bottom y, top y
+    sec = [(4.615, 1.24, 1.62, 1.98), (4.64, 1.34, 1.52, 2.07), (4.70, 1.40, 1.45, 2.12), (4.80, 1.435, 1.415, 2.15), (5.0, 1.45, 1.40, 2.165), (5.37, 1.45, 1.385, 2.17),
+           (5.50, 1.44, 1.38, 2.12), (5.70, 1.40, 1.385, 2.045), (5.92, 1.32, 1.46, 1.94), (6.08, 1.22, 1.57, 1.84), (6.22, 1.10, 1.70, 1.745)]
+    box_ = kit.beside(HOUSING, "evu", sec, .075, m["olive"], .13)
+    # the outlet: hollow behind, open along the whole slope
+    hollow = [(x, s - .035, y0 + .035, y1 + .25) for x, s, y0, y1 in [(5.44, 1.445, 1.383, 2.145)] + sec[6:10]] + [(6.15, 1.14, 1.66, 2.0)]
+    K.boolean(box_, kit.beside(HOUSING, "c", hollow, .11, m["exhaust"], .06))
+    A(box_)
+    # its deflector vanes, and the glowing-dark duct mouth at the front of the hollow
+    A(box("evum", (5.452, 1.74, 1.16), (.006, .60, .44), m["black"], 0))
+    for x in (5.62, 5.80, 5.97):
+        k = next(i for i in range(len(sec) - 1) if sec[i][0] <= x <= sec[i + 1][0])
+        t = (x - sec[k][0]) / (sec[k + 1][0] - sec[k][0])
+        s1, y0, y1 = (sec[k][q] + (sec[k + 1][q] - sec[k][q]) * t for q in (1, 2, 3))
+        s0 = K.half_of(HOUSING, x, y1 - .06) + .10
+        A(box("evuv", (x, (y0 + y1) / 2 - .02, (s0 + s1 - .03) / 2), (.014, y1 - y0 - .07, s1 - .03 - s0), m["steel_d"], 0))
+    # duct from the engine's exhaust port, its bolted flange on the cowling
+    A(kit.beside(HOUSING, "evud", [(4.82, 1.10, 1.45, 1.95), (5.40, 1.10, 1.45, 1.93)], -.03, m["steel_d"], .03))
+    ring = [(4.76, 1.42), (4.76, 1.70), (4.76, 1.98), (5.11, 1.965), (5.46, 1.94), (5.46, 1.68), (5.46, 1.42), (5.11, 1.42), (4.76, 1.42)]
     A(tube("evuf", [(x, y, K.half_of(HOUSING, x, y) + .004) for x, y in ring], .018, m["steel"], 6))
-    A(box("evug", (4.658, 1.70, 1.155), (.012, .46, .30), m["black"]))
+    # louvred intake on the front cheek
+    A(box("evus", (4.86, 1.76, 1.436), (.15, .42, .014), m["black"], 0))
+    A(tube("evur", [(4.775, 1.545, 1.436), (4.945, 1.545, 1.448), (4.945, 1.975, 1.448), (4.775, 1.975, 1.436), (4.775, 1.545, 1.436)], .014, m["olive"], 6))
     for k in range(6):
-        A(box("evul", (4.650, 1.70, 1.03 + k * .05), (.02, .48, .014), m["olive"]))
-    A(box("evus", (4.87, 1.70, 1.427), (.20, .46, .014), m["black"], 0))
-    for k in range(6):
-        A(box("evut", (4.87, 1.505 + k * .078, 1.436), (.21, .018, .024), m["olive"]))
-    for y in (1.44, 1.57, 1.70, 1.83, 1.95):
-        t = (y - 1.70) / .4
-        A(tube("evur", [(5.02, y, 1.448), (5.40, y, 1.428), (5.78, 1.66 + t * .34, 1.298), (6.08, 1.60 + t * .26, 1.118)], .011, m["olive"], 5))
-    for x in (5.32, 5.78):
-        A(tube("evub", [(x, 1.33, .98), (x, 1.19, .80)], .018, m["steel"], 6))
+        A(box("evut", (4.795 + k * .026, 1.76, 1.446), (.008, .42, .020), m["olive"], 0))
+    for y, xe in ((1.49, 5.62), (1.62, 5.86), (1.755, 5.92), (1.89, 5.74), (2.03, 5.52)):
+        pts = [(5.03, y, 1.452), (5.33, y, 1.452)]
+        A(tube("evur", pts, .012, m["olive"], 5))
+        xs_ = [5.43, (5.43 + xe) / 2, xe]
+        A(tube("evur", [(x, y, 1.447 - max(0, x - 5.5) * .27 + .004 - max(0, x - 5.7) * .08) for x in xs_], .012, m["olive"], 5))
+    for x in (5.10, 5.62):
+        A(tube("evub", [(x, 1.42, .98), (x, 1.22, .80)], .018, m["steel"], 6))
     ob = S.join("evu", parts)
     b.add("cowl", ob if sd > 0 else K.mirrored(ob))
 
@@ -295,23 +376,20 @@ def build_gear(b):
 def build_small(b):
     m = b.m
     # --- sensors under the nose: the stabilised ball on its box to starboard, the sight pod to port
-    b.add("body", shell("ballbox", [(.74, .20, .56, -.47, -.28), (.82, .16, .60, -.52, -.22), (1.22, .16, .60, -.52, -.22), (1.34, .22, .54, -.46, -.28)], m["ball"], .05))
-    c = D(1.02, -.70, .38)
-    b.add("body", K.lathe("balln", [(.17, .06), (.19, .16), (.18, .22)], c, F.dir(0, 1), m["ball"], 20, caps=False), S.uv_sphere("ball", c, .235, 22, 14, m["ball"]))
-    for u, v, r in ((-.07, .05, .075), (.085, .06, .05), (.01, -.085, .04)):
-        n = (F.dir(-1, 0) * .2 + F.dir(0, 1) * v + F.dir(0, 0, 1) * u).normalized()
-        b.add("body", K.lathe("balle", [(r * 1.18, -.012), (r * 1.12, .008), (r, .006), (0, .004)], c + n * (.235 ** 2 - r ** 2) ** .5, n, m["lens"], 14, caps=False))
+    b.add("body", shell("ballbox", [(.66, .22, .52, -.42, -.20), (.72, .14, .60, -.46, -.18), (.84, .12, .63, -.475, -.16), (1.24, .12, .63, -.475, -.16), (1.36, .16, .58, -.45, -.18), (1.42, .24, .50, -.42, -.22)], m["olive"], .07))
+    b.add("body", *mil_ball.ball(F, m, D(1.03, -.80, .375), .235))
     p0, ax = D(.44, -.60, -.33), F.dir(1, 0)
-    b.add("body", K.lathe("pod", [(0, .012), (.105, .0), (.125, .01), (.15, .05), (.158, .16), (.158, .50), (.14, .72), (.10, .86), (0, .92)], p0, ax, m["olive"], 20))
-    b.add("body", K.lathe("podl", [(0, -.016), (.09, -.012), (.105, -.004)], p0, ax, m["lens"], 18, caps=False))
+    b.add("body", K.lathe("podd", [(0, 0), (.07, .012), (.118, .05), (.15, .105), (.166, .18), (.17, .25)], p0, ax, m["lens"], 22, caps=False))
+    b.add("body", K.lathe("pod", [(.174, .245), (.176, .27), (.172, .30), (.168, .50), (.150, .72), (.11, .88), (.05, .96), (0, .975)], p0, ax, m["olive"], 22, caps=False))
     b.add("body", shell("podm", [(.62, -.42, -.24, -.50, -.30), (.70, -.45, -.21, -.52, -.28), (1.08, -.45, -.21, -.52, -.28), (1.18, -.42, -.24, -.50, -.30)], m["olive"], .04))
     b.sight = D(.42, -.60, -.33)
     # air data boom over the gunner's canopy (starboard), its vanes
     b.add("body", tube("boom", [(.42, .785, .15), (.05, .775, .15), (-1.15, .75, .15)], .022, m["olive"], 8, [.028, .024, .014]))
     b.add("body", tube("vane", [(-.98, .67, .15), (-.98, .83, .15)], .007, m["steel"], 5), tube("vane", [(-.90, .755, .06), (-.90, .755, .24)], .007, m["steel"], 5))
-    b.add("body", box("boomb", (.41, .762, .15), (.08, .05, .05), m["olive"], .01))
+    b.add("body", box("boomb", (.42, .738, .15), (.12, .075, .05), m["olive"], .01))
     # wire cutter ahead of the pilot's windscreen, wipers, mirror
-    b.add("body", tube("wip", [(.20, .16, .12), (.27, .55, .20)], .008, m["black"], 5), tube("wip", [(1.50, .93, .10), (1.72, 1.24, .17)], .008, m["black"], 5))
+    b.add("body", *[tube("wip", [(front_x(loft, y, s) - .012, y, s) for y, s in pts], .007, m["black"], 5) for loft, pts in (
+        (GUN, [(.135, .02), (.25, .09), (.36, .15), (.46, .19)]), (PIL, [(.94, .03), (1.05, .09), (1.16, .14), (1.27, .17)]))])
     # flare blocks: three a side on the rear flanks
     for sd in (1, -1):
         for i in range(3):

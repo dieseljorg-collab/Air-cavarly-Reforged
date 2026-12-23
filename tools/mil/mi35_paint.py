@@ -84,13 +84,13 @@ def stencils(c, items):
             u = x
             for _ in range(n):
                 w = float(rng.uniform(.006, .016))
-                rect(c, u + w / 2, y - j * .032, w, .014, 0, k=0, fill=col)
+                rect(c, u + w / 2, y - j * .026, w, .008, 0, k=0, fill=col)
                 u += w + .007
 
 
 def skin_paint(a):
     camo = P.Camo(OLIVE, OLIVE2, OLIVE, 19, 2.6, .5)
-    WHITE, YEL = (190, 190, 178), (196, 158, 40)
+    WHITE, YEL = (140, 141, 124), (196, 158, 40)
     # --- hull ---
     c = P.Canvas(a, "hull", H.BODY)
     c.rgb = camo.paint(c.X, c.Y, None)
@@ -158,9 +158,6 @@ def skin_paint(a):
             c.ring(4.62, 110); c.ring(5.10, 90); c.ring(6.43); c.ring(7.0, 100); c.ring(7.66)
             c.line((4.2, 1.50), (7.7, 1.50), k=140, rivets=.05); c.line((4.2, 2.10), (7.7, 2.14), k=150, rivets=.05)
             c.poly([(6.55, 1.62), (6.95, 1.62), (7.3, 1.80), (6.95, 2.02), (6.55, 2.02)], r=.04, k=140, rivets=.05)
-            rect(c, 7.35, 1.95, .22, .20, .02, fill=(40, 42, 32))
-            for i in range(5):
-                c.line((7.26, 1.88 + i * .036), (7.44, 1.88 + i * .036), k=230)
             c.smoke(5.9, 1.62, 3.0, .24, .85, power=.8)
         c.finish(23 if loft is H.ENGINE else 24, .12)
     # --- canopies: frames, black anti-glare around the glass ---
@@ -168,7 +165,7 @@ def skin_paint(a):
         c = P.Canvas(a, nm, loft)
         c.rgb = camo.paint(c.X, c.Y, None)
         if nm == "canopyp":
-            c.line((2.145, .9), (2.145, 1.46), k=200, rivets=.04); c.line((2.93, 1.0), (2.93, 1.36), k=160, rivets=.04)
+            c.line((2.93, 1.0), (2.93, 1.36), k=160, rivets=.04)
         c.finish(sd, .10)
     # --- wings, fin, stabiliser ---
     c = P.Canvas(a, "wing", Flat(.68, 2.48, 6.05, 7.72))

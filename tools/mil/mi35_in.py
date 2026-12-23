@@ -134,7 +134,7 @@ def pilot(b):
     w, h = panel(b, "pPil", f)
     for k, pg in ((-1, 0), (1, 1)):
         b.add("pit", *P.mfd("eng" if k > 0 else "flt", f, k * .235, .035, .25, .215, m, -.004, pg))
-    b.add("pit", box("hood", (1.755, .995, 0), (.20, .014, .80), m["pdark"], .005, 4))
+    b.add("pit", box("hood", (1.765, .995, 0), (.18, .014, .70), m["pdark"], .005, 4))
     b.add("pit", box("ped", (1.80, .46, 0), (.10, .36, .20), m["pit"], .01))
     console(b, 2.03, 2.80, .60, PIL_FLOOR, .40, .545)
     # breaker panel on the port wall behind him, oxygen bottle, first aid tin

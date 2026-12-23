@@ -26,7 +26,7 @@ def mats():
         "tyre": f("Tyre", (.022, .022, .022), .9), "radome": f("Radome", (.20, .20, .16), .6), "cabin": f("Cabin", (.17, .33, .36), .8),
         "red_lamp": f("RedLamp", (.45, .02, .015), .25), "green_lamp": f("GreenLamp", (.02, .30, .06), .25), "lamp": f("Lamp", (.55, .55, .5), .15, .5),
         "blade": f("Blade", (.040, .043, .036), .6), "blade_t": f("BladeT", (.050, .053, .045), .6), "tipred": f("TipRed", (.35, .03, .02), .6),
-        "ball": f("Ball", (.36, .43, .46), .45), "lens": f("Lens", (.012, .016, .03), .12, .3), "gunmetal": f("GunMetal", (.035, .036, .038), .35, .8),
+        "ball": f("Ball", (.36, .43, .46), .45), "ball_w": f("BallWin", (.62, .66, .68), .5), "lens": f("Lens", (.012, .016, .03), .12, .3), "gunmetal": f("GunMetal", (.035, .036, .038), .35, .8),
         "pod": f("Pod", (.075, .085, .045), .6), "pod_d": f("PodFace", (.045, .048, .030), .7), "tube": f("Tube", (.085, .10, .040), .6), "tcap": f("TubeCap", (.35, .33, .18), .7),
         "tan": f("Number", (.60, .42, .06), .6),
         "glass": S.glass_material("Mi35_Glass", (0.10, 0.13, 0.15), 0.24),
@@ -150,6 +150,8 @@ def _eye(pan, to, lens=16, off=(0, 0, 0)):
 _G = ("Mi35_Glass", "BeautyCam")
 _GP, _GG = _G + ("Mi35_Pilot",), _G + ("DoorGunner_L",)
 VIEWS = {
+    "evu": lambda b: ((-3.6, 2.4, 4.0), (-1.1, .2, 3.0), 50, 1, ()), "evu_b": lambda b: ((-3.4, -3.4, 4.6), (-.9, -.6, 3.0), 45, 1, ()), "apu": lambda b: ((-2.6, -3.6, 3.9), (-.5, -1.9, 3.3), 50, 1, ()), "mast": lambda b: ((-2.2, 1.6, 4.4), (0, -.1, 3.55), 50, 1, ()),
+    "ball": lambda b: ((2.3, 7.0, .8), (.3, 4.9, .5), 60, 1, ()), "ball_b": lambda b: ((-1.8, 6.9, .8), (0, 4.9, .55), 50, 1, ()),
     "pil": lambda b: _eye(b.pans["R"], (0, 1, -.35)) + (1, _GP), "pil_f": lambda b: _eye(b.pans["R"], (0, 1, -.05), 20) + (1, _GP), "pil_r": lambda b: _eye(b.pans["R"], (.9, .8, -.4)) + (1, _GP), "pil_l": lambda b: _eye(b.pans["R"], (-.9, .5, -.4)) + (1, _GP),
     "gun": lambda b: _eye(b.pans["F"], (0, 1, -.35)) + (1, _GG), "gun_f": lambda b: _eye(b.pans["F"], (0, 1, -.05), 20) + (1, _GG), "gun_r": lambda b: _eye(b.pans["F"], (.9, .8, -.4)) + (1, _GG), "gun_l": lambda b: _eye(b.pans["F"], (-.9, .5, -.4)) + (1, _GG),
     "crew": lambda b: ((-3.6, 4.6, 2.5), (0, 3.9, 1.9), 60, 1, _G), "crew_r": lambda b: ((2.6, 6.2, 3.0), (0, 4.0, 1.8), 50, 1, _G), "crew_cut": lambda b: ((-3.6, 4.2, 1.7), (0, 4.0, 1.6), 45, 1, _G + ("Mi35_Body",)),

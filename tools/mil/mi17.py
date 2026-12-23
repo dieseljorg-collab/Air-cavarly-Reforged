@@ -27,7 +27,7 @@ def mats():
         "tyre": f("Tyre", (.022, .022, .022), .9), "radome": f("Radome", (.24, .24, .20), .6), "cabin": f("Cabin", (.30, .36, .33), .8),
         "red_lamp": f("RedLamp", (.45, .02, .015), .25), "green_lamp": f("GreenLamp", (.02, .30, .06), .25), "lamp": f("Lamp", (.55, .55, .5), .15, .5),
         "blade": f("Blade", (.045, .048, .045), .6), "blade_t": f("BladeT", (.06, .064, .058), .6),
-        "cone": f("Cone", (.070, .087, .036), .75), "flir": f("Flir", (.20, .24, .27), .45),
+        "cone": f("Cone", (.070, .087, .036), .75), "ball": f("Ball", (.36, .43, .46), .45), "ball_w": f("BallWin", (.62, .66, .68), .5), "lens": f("Lens", (.012, .016, .03), .12, .3),
         "glass": S.glass_material("Mi17_Glass", (0.10, 0.13, 0.15), 0.24),
     }
     m.update({k: v for k, v in P.mats(soviet=True).items() if k not in m})
@@ -121,6 +121,7 @@ def _eye(b, to, lens=16, off=(0, 0, 0)):
 _G = ("Mi17_Glass", "BeautyCam")
 _GP = _G + ("Mi17_Pilot_L",)
 VIEWS = {
+    "ball": lambda b: ((-1.9, 7.6, 1.0), (0, 4.7, .98), 45, 1, ()), "ball_b": lambda b: ((1.6, 3.6, 1.0), (0, 4.6, .92), 60, 1, ()),
     "dop": lambda b: ((-2.4, -5.0, 1.9), (0, -6.6, 2.45), 45, 1, ()),
     "evu_l": lambda b: ((-3.6, 4.2, 4.0), (-1.0, 1.2, 3.35), 60, 61, ()), "evu_r": lambda b: ((3.6, 4.2, 4.0), (1.0, 1.2, 3.35), 60, 61, ()),
     "evu_t": lambda b: ((-1.6, 1.9, 4.15), (-1.0, 1.0, 3.35), 60, 61, ("Mi17_Rotor",)), "evu_b": lambda b: ((-3.0, -1.6, 3.7), (-1.0, .8, 3.35), 60, 61, ()),

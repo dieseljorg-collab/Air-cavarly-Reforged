@@ -13,6 +13,7 @@ import bpy
 from mathutils import Vector
 
 import heli_lib as S
+import mil_ball
 import mil_lib as K
 from mil_lib import SKIN
 
@@ -449,13 +450,9 @@ def build_small(b):
     b.add("body", K.lathe("heati", [(.115, -.03), (.10, -.045), (.085, -.02), (.08, .10), (0, .10)], D(1.97, .66, 1.30), F.dir(1, 0), m["duct"], 16, caps=False))
     for x in (2.55, 3.35):
         K.boolean(b.add("body", box("heats", (x, .66, 1.27), (.03, .50, .58), m["olive"], .008)), b.solid, keep=True)
-    # GOES FLIR ball under the chin
-    fc = D(1.02, -1.46, 0)
-    b.add("body", K.lathe("flirn", [(.15, 0), (.155, .06), (.14, .16)], D(1.02, -1.32, 0), F.dir(0, 1), m["olive"], 18, caps=False))
-    b.add("body", S.uv_sphere("flir", fc, .185, 18, 12, m["flir"]))
-    for u, v, r in ((-.055, .03, .055), (.06, .035, .04), (.01, -.06, .032)):
-        n = (F.dir(-1, 0) * .165 + F.dir(0, 1) * v + F.dir(0, 0, 1) * u).normalized()
-        b.add("body", K.lathe("fle", [(r * 1.15, -.012), (r * 1.1, .006), (r, .004), (0, .004)], fc + n * (.185 ** 2 - r ** 2) ** .5, n, m["black"], 12, caps=False))
+    # stabilised camera ball under the chin on its faired mount
+    b.add("body", shell("ballbox", [(.66, -.19, .19, -1.13, -.95), (.74, -.27, .27, -1.19, -.92), (.86, -.29, .29, -1.215, -.92), (1.24, -.29, .29, -1.225, -.95), (1.42, -.22, .22, -1.19, -.98), (1.56, -.12, .12, -1.16, -1.0)], m["olive"], .07))
+    b.add("body", *mil_ball.ball(F, m, D(1.04, -1.535, 0), .235))
     # UV-26 flare blocks on the flanks ahead of the boom
     for sd in (1, -1):
         for i in range(3):
