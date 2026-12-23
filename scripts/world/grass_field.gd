@@ -105,7 +105,7 @@ func _compute(at: Vector3, store: Array) -> PackedFloat32Array:
 			var x := (cx + rng.randf()) * SPACING
 			var z := (cz + rng.randf()) * SPACING
 			var d := Vector2(x - at.x, z - at.z).length()
-			if d > RADIUS or rng.randf() < 0.12:
+			if d > RADIUS or rng.randf() < (0.90 if terrain.desert else 0.12):     # the desert has a dry tuft here and there
 				continue
 			var h := terrain.height_in(store, x, z)
 			if h < Terrain.WATER_LEVEL + 1.2:

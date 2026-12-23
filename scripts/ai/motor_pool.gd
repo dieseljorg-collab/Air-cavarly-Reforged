@@ -13,7 +13,8 @@ extends Node3D
 ##
 ## Enemy: technicals (pickups with a DShK in the bed) sit at the villages with a gunner and a
 ## driver from the garrison. Some positions also keep light armour (ARMOUR_AT): a BRDM-2 scout car
-## or a BTR-70 with its own crew, the BTR with a section of riflemen in the back. When the squad
+## or a BTR-70 with its own crew, the BTR with a section of riflemen in the back; a site's "armour"
+## key can also name a T-72 or a Scud launcher (which has no gun and never drives off). When the squad
 ## attacks another enemy position within QRF_RANGE, they drive over as a quick reaction force: the
 ## technical's driver jumps out and the gun keeps firing; the BTR drops its section and both
 ## armoured cars stay buttoned up with the KPVT firing.
@@ -28,7 +29,7 @@ const MOUNT_REACH := 250.0           # trucks this close to the squad leader get
 const MAX_DRIVE := 2500.0            # enemy positions further than this are not driven to
 const MOUNT_TIMEOUT := 60.0
 const DISMOUNT_SHORT := 220.0        # stop this far short of the enemy position
-const VEHICLE_REACH := 6.0           # m: no vehicle reaches further than this from its pos (half a BTR-70 diagonal + height)
+const VEHICLE_REACH := 8.0           # m: no vehicle reaches further than this from its pos (half a Scud launcher diagonal + height)
 const CONTACT_STOP := 260.0          # friendly contact this close to a truck: stop and get out
 const QRF_RANGE := 1300.0
 const QRF_SHORT := 90.0
@@ -66,19 +67,21 @@ func setup(p_bf: Battlefield) -> void:
 		return
 	_rng.seed = 4242
 	router = RoadRouter.from_layout()
-	for t in FRIENDLY_TRUCKS:
+	for t in bf.friendly_vehicles:
 		var at: Vector3 = t[1]
 		at.y = bf.ground_y(at)
-		_add(VehicleBrain.new(vehicles.size(), SoldierBrain.FRIENDLY, t[0], at, 0.0))
+		_add(VehicleBrain.new(vehicles.size(), SoldierBrain.FRIENDLY, t[0], at, float(t[2]) if t.size() > 2 else 0.0))
 	for i in range(1, bf._site_pos.size()):
 		var st: Dictionary = bf.sites[i - 1]
 		if bf.captured.has(i):
 			continue      # campaign: a coalition position
 		if st.get("kind", "") == "village" or st.get("technical", false):
 			_spawn_technical(i)
-		var armour: String = "" if st.get("no_armour", false) else st.get("armour", ARMOUR_AT.get(st.get("name", ""), ""))
-		if armour != "":
-			_spawn_armour(i, armour)
+		# "armour": one kind, or a list of them
+		var armour: Variant = "" if st.get("no_armour", false) else st.get("armour", ARMOUR_AT.get(st.get("name", ""), ""))
+		var kinds: Array = armour if armour is Array else ([armour] if armour != "" else [])
+		for k in kinds.size():
+			_spawn_armour(i, kinds[k], k)
 		if bf.air_defence:
 			for k in int(st.get("zu23", 0)):
 				_spawn_zu23(i, k)
@@ -115,40 +118,47 @@ func _spawn_technical(index: int) -> void:
 	_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}
 
 
-## A BRDM-2 or BTR-70 parked at site `index` with a crew of its own (and the BTR's section).
-func _spawn_armour(index: int, kind: String) -> void:
+## A BRDM-2, BTR-70, T-72 or Scud launcher parked at site `index` with a crew of its own (and the
+## BTR's section); the `k`-th one there.
+func _spawn_armour(index: int, kind: String, k := 0) -> void:
 	var c: Vector3 = bf._site_pos[index]
 	var to_base := Vector3(-c.x, 0, -c.z).normalized()
-	var at := c + to_base * 26.0 - Vector3(to_base.z, 0, -to_base.x) * 8.0
-	at = CombatMath.push_out(at, bf.all_obstacles, 4.0)
-	at = CombatMath.push_out(at, bf.all_obstacles, 4.0)
+	# the first one toward our base, the others round the position from there
+	var off := (to_base * 26.0 - Vector3(to_base.z, 0, -to_base.x) * 8.0).rotated(Vector3.UP, k * 1.25)
+	var room := maxf(4.0, float(VehicleBrain.KINDS[kind]["length"]) * 0.5)
+	var at := c + off
+	at = CombatMath.push_out(at, bf.all_obstacles, room)
+	at = CombatMath.push_out(at, bf.all_obstacles, room)
 	at.y = bf.ground_y(at)
 	if bf._too_close_to_base(at):
 		return
 	var v := VehicleBrain.new(vehicles.size(), SoldierBrain.ENEMY, kind, at, atan2(-to_base.x, -to_base.z))
 	_add(v)
 	var roles := ["rifleman", "machine_gunner"]           # driver, gunner
+	if not v.armed():
+		roles = ["rifleman", "rifleman"]
 	if kind == "btr70":
 		roles.append_array(BTR_SECTION)
 	var site_name: String = bf._site_names[index] if index < bf._site_names.size() else "Armour"
-	for k in roles.size():
+	for i in roles.size():
 		var b := SoldierBrain.new(bf.soldiers.size(), SoldierBrain.ENEMY, at)
-		b.callsign = "%s %s %d" % [site_name, v.display_name(), k + 1]
-		b.set_role(roles[k])
-		b.slot = 20 + k
+		b.callsign = "%s %s %d" % [site_name, v.display_name(), i + 1]
+		b.set_role(roles[i])
+		b.slot = 20 + k * 10 + i
 		bf.group_of[b.id] = "enemy"
 		b.state = SoldierBrain.State.GUARD
 		b.guard_facing = v.heading
 		b.facing = v.heading
 		bf._site_of[b.id] = index
 		bf._add(b)
-		var seat := VehicleBrain.DRIVER if k == 0 else (VehicleBrain.GUNNER if k == 1 else k)
+		var seat := VehicleBrain.DRIVER if i == 0 else (VehicleBrain.GUNNER if i == 1 else i)
 		b.vehicle = v
 		b.vehicle_seat = seat
 		v.seats[seat] = b
 		b.enter_vehicle()
 		b.pos = v.seat_point(seat)
-	_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}
+	if v.armed():
+		_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}      # a Scud launcher stays put
 
 
 ## A ZU-23-2 dug in at site `index` (the `k`-th one there): out on the edge of the position where
@@ -240,10 +250,10 @@ func mirror_vehicle(d: Dictionary) -> void:
 	v.destroyed = d["destroyed"]
 
 
-## A blast at `at` (RPG, rocket): damages vehicles close to it.
-func blast(at: Vector3, radius: float, damage: float) -> void:
+## A blast at `at` (RPG, rocket): damages vehicles close to it. `small`: a 20-30 mm cannon shell.
+func blast(at: Vector3, radius: float, damage: float, small := false) -> void:
 	for v in vehicles:
-		if v.destroyed:
+		if v.destroyed or (small and bool(VehicleBrain.KINDS[v.kind].get("splinter_proof", false))):
 			continue
 		var d := maxf(0.0, v.pos.distance_to(at) - float(v.stat("length")) * 0.4)
 		if d < radius:
@@ -534,7 +544,7 @@ func _assign_seats(trucks: Array) -> int:
 	people.sort_custom(func(a, b): return (a.role == "machine_gunner") and not (b.role == "machine_gunner"))
 	var n := 0
 	for v in trucks:
-		var order := [VehicleBrain.GUNNER, VehicleBrain.DRIVER]
+		var order := [VehicleBrain.GUNNER, VehicleBrain.DRIVER] if v.armed() else [VehicleBrain.DRIVER, VehicleBrain.GUNNER]
 		for k in range(2, v.seats.size()):
 			order.append(k)
 		for seat in order:
@@ -587,7 +597,7 @@ func _dismount_all(msg: String) -> void:
 	for v in _friendly_trucks():
 		for seat in v.seats.size():
 			var s: SoldierBrain = v.seats[seat]
-			if s == null or seat == VehicleBrain.GUNNER or s.state != SoldierBrain.State.IN_VEHICLE:
+			if s == null or (seat == VehicleBrain.GUNNER and v.armed()) or s.state != SoldierBrain.State.IN_VEHICLE:
 				continue
 			v.seats[seat] = null
 			s.leave_vehicle(_ground_at(v.door_point(seat)))

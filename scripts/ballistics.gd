@@ -49,6 +49,8 @@ const ROUNDS := {
 	# slows and drops quickly (~420 m/s at 1000 m); bursts on impact
 	"23x115": {"velocity": 690.0, "k": 0.00068, "tracer": 1500.0, "colour": Color(0.45, 1.0, 0.35),
 		"he": 2.5, "he_damage": 80.0},
+	# 125 mm 2A46 (T-72), HEAT-FS: 905 m/s
+	"125mm": {"velocity": 905.0, "k": 0.00025, "tracer": 3000.0, "colour": Color(0.45, 1.0, 0.35)},
 	# 23x152B OFZT / BZT (ZU-23-2 anti-aircraft gun): ~970 m/s, a heavy 190 g shell that keeps
 	# its speed well (~690 m/s at 1000 m); the HE shells burst on impact, every few a tracer
 	"23x152": {"velocity": 970.0, "k": 0.00034, "tracer": 2000.0, "colour": Color(0.45, 1.0, 0.35),
@@ -82,6 +84,7 @@ const TERMINAL := {
 	"20x102": {"cal": 20.0, "pen": 15.0, "kind": "api"},
 	"30x113": {"cal": 30.0, "pen": 50.0, "kind": "api"},
 	"23x115": {"cal": 23.0, "pen": 18.0, "kind": "api"},
+	"125mm": {"cal": 125.0, "pen": 450.0, "kind": "heat", "blast": 6.0},
 	"23x152": {"cal": 23.0, "pen": 25.0, "kind": "api"},
 	# a MANPADS warhead (9M32M Strela-2M 1.15 kg, 9M39 Igla 1.17 kg HE-frag) going off against the
 	# airframe: the "heat" kind makes it burst on the zones round the point it strikes
@@ -94,7 +97,7 @@ const TERMINAL := {
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm"]
 
 
 static func round_data(id: String) -> Dictionary:

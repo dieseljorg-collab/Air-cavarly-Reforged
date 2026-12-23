@@ -75,7 +75,7 @@ func pick_spot() -> Vector2:
 		var p := MapLayout.FOB + Vector2(cos(a), sin(a)) * r
 		if absf(p.x) > 5500.0 or absf(p.y) > 5500.0:
 			continue
-		var ok := true
+		var ok := not (MapLayout.desert() and GulfLayout.near_fire(p))
 		for s in MapLayout.SITES:
 			if (s["center"] as Vector2).distance_to(p) < CLEAR_OF_SITES:
 				ok = false

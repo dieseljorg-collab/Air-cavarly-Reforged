@@ -11,6 +11,7 @@ extends Node3D
 
 const CHUNK_CELLS := Terrain.SECTION_CELLS
 const LOD_STEPS := [1, 2, 8]
+const HIGHWAY_HALF := 8.5                  # metres from an asphalt road's middle to its shoulder
 const SKIRT := 10.0                        # metres the chunk edges hang down, hides LOD cracks
 
 var terrain: Terrain
@@ -213,6 +214,8 @@ func chunk_arrays(store: Array, s: Vector2i, lod: int) -> Dictionary:
 ## a green, field-patched belt along the river and round the villages (irrigated); scree and
 ## banded rock on the steep slopes, grey rock high up, snow on the peaks.
 func _color(x: float, z: float, h: float, up: float, zl: PackedInt32Array) -> Color:
+	if terrain.desert:
+		return _desert_color(x, z, h, up, zl)
 	var grass := Color(0.30, 0.40, 0.17)
 	var lush := Color(0.22, 0.36, 0.12)
 	var grass_dry := Color(0.55, 0.49, 0.30)
@@ -273,8 +276,77 @@ func _color(x: float, z: float, h: float, up: float, zl: PackedInt32Array) -> Co
 	return c
 
 
+## The Gulf War desert: tan gravel plains with darker stony patches, pale dune sand, a white salt
+## crust (sabkha) behind the beaches, banded rock on the ridge's face, and ground black with
+## crude and soot in the burning oil field.
+func _desert_color(x: float, z: float, h: float, up: float, zl: PackedInt32Array) -> Color:
+	var tan := Color(0.47, 0.40, 0.305)
+	var gravel := Color(0.35, 0.31, 0.25)
+	var dune := Color(0.56, 0.45, 0.31)
+	var salt := Color(0.58, 0.56, 0.51)
+	var beach := Color(0.57, 0.51, 0.41)
+	var bed := Color(0.30, 0.34, 0.29)
+	var town := Color(0.41, 0.37, 0.31)
+	var d := _dry.get_noise_2d(x, z) * 0.5 + 0.5
+	var fine := _patch.get_noise_2d(x, z)
+	var c := tan.lerp(gravel, clampf((d - 0.38) * 1.9 + fine * 0.35, 0.0, 0.85))
+	c = c.lerp(dune, GulfLayout.dunes_at(x, z) * 0.9)
+	# the wadi's pale gravel bed, streaked along its length
+	var wd := absf(x - GulfLayout.wadi_x(z))
+	c = c.lerp(Color(0.55, 0.50, 0.41), (1.0 - smoothstep(60.0, 260.0, wd + fine * 60.0)) * 0.7)
+	# salt flats and the beach
+	var sea := GulfLayout.sea(x, z)
+	if sea > -900.0:
+		c = c.lerp(salt, smoothstep(-900.0, -350.0, sea + fine * 160.0) * clampf(0.35 + d, 0.0, 1.0) * 0.8)
+		c = c.lerp(beach, smoothstep(-260.0, -90.0, sea))
+		if h < Terrain.WATER_LEVEL + 0.6:
+			c = c.lerp(Color(0.45, 0.39, 0.29), 0.8)            # wet sand
+		c = c.lerp(bed, smoothstep(0.5, 5.0, Terrain.WATER_LEVEL - h))
+	# farm plots: watered by wells, so only right round the farms
+	for v: Vector3 in _villages:
+		var dv := Vector2(x - v.x, z - v.y).length()
+		if dv < v.z + 260.0:
+			c = c.lerp(Color(0.40, 0.41, 0.24), (1.0 - smoothstep(v.z, v.z + 260.0, dv + fine * 90.0)) * 0.35)
+	for k in zl:
+		var zn: Dictionary = terrain.zones[k]
+		var inner: float = zn["inner"]
+		var dist := Vector2(x, z).distance_to(zn["center"])
+		if dist < inner + 30.0:
+			c = c.lerp(town, (1.0 - smoothstep(inner * 0.6, inner + 30.0, dist)) * 0.6)
+	# bulldozed sand: the berms and forts are darker, damp earth from below
+	if absf(x) < terrain.size * 0.5 and absf(z) < terrain.size * 0.5:
+		var s := terrain.section_of(x, z)
+		var pieces: Array = terrain._berms_of_section[s.y * terrain.sections + s.x]
+		if not pieces.is_empty():
+			c = c.lerp(Color(0.32, 0.26, 0.19), clampf(absf(terrain._berm(pieces, x, z)) * 0.35, 0.0, 0.75))
+	# crude oil and soot: round every burning well, and drifting down the north-west wind
+	var soot := 0.0
+	for w: Vector2 in GulfLayout.WELLS:
+		var q := Vector2(x, z) - w
+		if absf(q.x) > 900.0 or absf(q.y) > 900.0:
+			continue
+		var down := (q.x + q.y) * 0.7071
+		var across := absf(q.x - q.y) * 0.7071
+		soot = maxf(soot, 1.0 - smoothstep(40.0, 260.0, q.length() + fine * 60.0))
+		if down > 0.0:
+			soot = maxf(soot, 0.75 * (1.0 - smoothstep(200.0, 880.0, down)) * (1.0 - smoothstep(50.0, 130.0 + down * 0.25, across)))
+	c = c.lerp(Color(0.09, 0.08, 0.07), soot * 0.88)
+	# loose stones on the slopes and rock on the ridge's face
+	var strata := 0.5 + 0.5 * sin(h * 0.55 + fine * 1.5)
+	var cliff := Color(0.50, 0.41, 0.30).lerp(Color(0.35, 0.28, 0.21), strata * 0.8)
+	var sandy := GulfLayout.dunes_at(x, z)
+	if sandy > 0.3:
+		c = c.lerp(Color(0.37, 0.28, 0.18), 1.0 - smoothstep(0.90, 0.985, up))      # the steep lee of a dune
+	else:
+		c = c.lerp(cliff, 1.0 - smoothstep(0.86, 0.965, up))
+	return c
+
+
 # --- water --------------------------------------------------------------------------------
 func _build_water() -> void:
+	if terrain.desert:
+		_build_sea()
+		return
 	if not terrain.has_river:
 		return
 	var verts := PackedVector3Array()
@@ -312,6 +384,77 @@ func _build_water() -> void:
 	add_child(mi)
 
 
+## The Gulf and Kuwait Bay: one flat sheet under the whole east of the map and out to the
+## horizon (the land stands above it).
+func _build_sea() -> void:
+	var x0 := 2300.0
+	var x1 := Horizon.REACH + 1500.0
+	var z1 := Horizon.REACH
+	var y := Terrain.WATER_LEVEL
+	var cells := 12
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for j in cells + 1:
+		for i in cells + 1:
+			var x := lerpf(x0, x1, float(i) / cells)
+			var z := lerpf(-z1, z1, float(j) / cells)
+			verts.append(Vector3(x, y, z))
+			uvs.append(Vector2(x, z))
+	for j in cells:
+		for i in cells:
+			var a := j * (cells + 1) + i
+			idx.append_array([a, a + 1, a + cells + 1, a + 1, a + cells + 2, a + cells + 1])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var sh := Shader.new()
+	sh.code = SEA_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	m.surface_set_material(0, mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "Sea"
+	mi.mesh = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+const SEA_SHADER := """
+shader_type spatial;
+render_mode specular_schlick_ggx, cull_disabled;
+
+varying vec2 wpos;
+
+void vertex() {
+	wpos = UV;
+}
+
+void fragment() {
+	float t = TIME * 0.7;
+	float dist = length(VERTEX);
+	vec2 p = wpos * 0.12;
+	float w1 = sin(p.x * 1.3 + t * 1.1) * cos(p.y * 0.9 - t);
+	float w2 = sin(p.x * 0.4 - p.y * 1.7 + t * 1.6);
+	float w3 = sin(wpos.x * 0.021 + wpos.y * 0.034 + t * 0.3);
+	// the small waves melt into a sheen far off (they would only sparkle)
+	float near = 1.0 / (1.0 + dist * 0.006);
+	vec3 n = normalize(vec3((w1 * 0.09 + w2 * 0.05) * near + w3 * 0.01, 1.0, (w2 * 0.07 - w1 * 0.05) * near));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	vec3 deep = vec3(0.03, 0.17, 0.19);
+	vec3 sky = vec3(0.36, 0.47, 0.50);
+	ALBEDO = mix(deep, sky, fres * 0.55) + w3 * 0.008;
+	ROUGHNESS = mix(0.32, 0.12, near);
+	METALLIC = 0.0;
+	SPECULAR = 0.55;
+}
+"""
+
 const WATER_SHADER := """
 shader_type spatial;
 render_mode specular_schlick_ggx, cull_disabled;
@@ -347,10 +490,13 @@ func _road_arrays(store: Array, s: Vector2i) -> Array:
 	if items.is_empty():
 		return []
 	var batch := MeshBatch.new()
-	var road_col := Color(0.47, 0.40, 0.30)
-	var rut_col := Color(0.40, 0.34, 0.25)
+	var road_col := Color(0.47, 0.40, 0.30) if not terrain.desert else Color(0.42, 0.36, 0.275)
+	var rut_col := Color(0.40, 0.34, 0.25) if not terrain.desert else Color(0.35, 0.30, 0.225)
 	var deck_y := Terrain.WATER_LEVEL + 3.2
 	for it in items:
+		if terrain.desert and GulfLayout.PAVED.has(it >> 16):
+			_highway(batch, store, terrain.roads[it >> 16], it & 0xFFFF)
+			continue
 		var road: PackedVector2Array = terrain.roads[it >> 16]
 		var j := it & 0xFFFF
 		var p := road[j]
@@ -381,11 +527,39 @@ func _road_arrays(store: Array, s: Vector2i) -> Array:
 	return arr
 
 
+## A piece of asphalt highway (Gulf War map) from sample j - 1 to j: sandy shoulders, two lanes each
+## way, white edge lines and a dashed centre line.
+func _highway(batch: MeshBatch, store: Array, road: PackedVector2Array, j: int) -> void:
+	if j == 0:
+		return
+	var asphalt := Color(0.17, 0.17, 0.17) if j % 5 != 0 else Color(0.19, 0.185, 0.18)
+	var line := Color(0.80, 0.78, 0.70)
+	var a := _across(store, road, j - 1)
+	var b := _across(store, road, j)
+	var strip := func(u0: float, u1: float, col: Color) -> void:
+		var up := Vector3(0, 0.1, 0)
+		batch.quad((a[0] as Vector3).lerp(a[1], u1) + up, (a[0] as Vector3).lerp(a[1], u0) + up,
+			(b[0] as Vector3).lerp(b[1], u0) + up, (b[0] as Vector3).lerp(b[1], u1) + up, col)
+	# side by side, not on top of one another: stacked strips would flicker from the air
+	for half: Array in [[0.0, 1.0], [1.0, -1.0]]:
+		var o: float = half[0]
+		var d: float = half[1]
+		for e: Array in [[0.0, 0.12, Color(0.40, 0.345, 0.265)], [0.12, 0.145, asphalt], [0.145, 0.16, line],
+				[0.16, 0.49, asphalt], [0.49, 0.5, line if j % 2 == 0 else asphalt]]:
+			var u0 := o + d * float(e[0])
+			var u1 := o + d * float(e[1])
+			strip.call(minf(u0, u1), maxf(u0, u1), e[2])
+
+
+func _across(store: Array, road: PackedVector2Array, j: int) -> Array:
+	return _road_edge(store, road, j, 0.0, HIGHWAY_HALF)
+
+
 ## Left and right edge of the road at sample j.
-func _road_edge(store: Array, road: PackedVector2Array, j: int, deck_y: float) -> Array:
+func _road_edge(store: Array, road: PackedVector2Array, j: int, deck_y: float, half := 2.9) -> Array:
 	var p := road[j]
 	var dir := (road[mini(j + 1, road.size() - 1)] - road[maxi(j - 1, 0)]).normalized()
-	var side := Vector2(-dir.y, dir.x) * 2.9
+	var side := Vector2(-dir.y, dir.x) * half
 	var l2 := p + side
 	var r2 := p - side
 	var yl := terrain.height_in(store, l2.x, l2.y) + 0.3

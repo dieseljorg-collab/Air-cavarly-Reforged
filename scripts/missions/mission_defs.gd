@@ -10,7 +10,7 @@ extends RefCounted
 ##   MapLayout.SITES that have fighters; all of them if missing), friendly_groups (teams on the
 ##   ground waiting for pickup, see Battlefield.friendly_groups), par_time (seconds, for the
 ##   time bonus), objectives, time (optional TimeOfDay id the mission is always flown at, e.g.
-##   "night"; otherwise the player's TIME setting).
+##   "night"; otherwise the player's TIME setting), map (MapLayout.MAPS id; "zarghun" if missing).
 ##
 ## Objective types (all take `text`; `at` is a Vector2 and `radius` metres around it):
 ##   insert    `count` fit squad members on the ground within `radius` of `at`
@@ -36,12 +36,14 @@ const CSAR_CRASH := Vector2(650, -1650)
 ## Mission Golden Hour: the convoy hit on the Shahkot road, the patrol in contact west of Kotal.
 const MEDEVAC_CONVOY := Vector2(-1800, -650)
 const MEDEVAC_PATROL := Vector2(-1250, -1500)
+## Mission Burning Sky (Gulf War): where the Black Hawk came down among the burning wells.
+const BURGAN_CRASH := Vector2(2130, 2200)
 ## Mission Danger Close: SABRE 1-5 pinned down in the open east of the base.
 const HOT_LZ := Vector2(1280, 515)
 
 
 static func lz(name: String) -> Vector2:
-	for z in MapLayout.LANDING_ZONES:
+	for z in MapLayout.ZARGHUN_LANDING_ZONES + GulfLayout.LANDING_ZONES:
 		if z["name"] == name:
 			return z["center"]
 	push_error("no landing zone " + name)
@@ -49,7 +51,7 @@ static func lz(name: String) -> Vector2:
 
 
 static func site(name: String) -> Vector2:
-	for s in MapLayout.SITES:
+	for s in MapLayout.ZARGHUN_SITES + GulfLayout.SITES:
 		if s["name"] == name:
 			return s["center"]
 	push_error("no site " + name)
@@ -161,6 +163,37 @@ static func all() -> Array:
 			"objectives": [
 				{"type": "evac", "text": "Fly SABRE 1-5's wounded to the aid station", "group": "Sabre", "count": 2, "at": HOT_LZ},
 				{"type": "evac", "text": "Bonus: save all three", "group": "Sabre", "count": 3, "at": MapLayout.FOB, "optional": true},
+			],
+		},
+		{
+			"id": "desert_sabre", "name": "Desert Sabre", "kind": "Gulf War: air assault", "map": "gulf",
+			"briefing": "Kuwait, February 1991. The ground war has begun. An Iraqi battery, Battery 23, is dug in 1.5 km north-west of the base and shelling the breach. Fly the squad to LZ JACKAL, short of the gun pits, and put them down. Cover them while they take the guns. There is a BTR on the position and nowhere to hide on the gravel plain: stay low and keep moving.",
+			"squad": 8, "default_enemies": false, "sites": ["Battery 23"], "par_time": 660.0,
+			"objectives": [
+				{"type": "insert", "text": "Insert the squad at LZ JACKAL", "at": lz("LZ JACKAL"), "radius": 90.0, "count": 6},
+				{"type": "clear", "text": "Clear Battery 23", "site": "Battery 23", "at": site("Battery 23")},
+				{"type": "extract", "text": "Pick up the squad and return to base", "at": MapLayout.FOB},
+			],
+		},
+		{
+			"id": "highway_80", "name": "Highway 80", "kind": "Gulf War: deep air assault", "map": "gulf",
+			"briefing": "The Iraqi army is pulling out of Kuwait City up Highway 80, and the police post on the Mutla Ridge commands the only way over. Follow the highway past Al Jahra to the wrecked convoy at the foot of the ridge, put the squad down at LZ MUSTANG and cover them while they climb to the post and take it. The post has a ZU-23 and a missile team: keep the ridge between you and them for as long as you can, and have flares ready.",
+			"squad": 8, "default_enemies": false, "sites": ["Mutla Ridge"], "par_time": 1000.0,
+			"objectives": [
+				{"type": "insert", "text": "Insert the squad at LZ MUSTANG", "at": lz("LZ MUSTANG"), "radius": 90.0, "count": 6},
+				{"type": "clear", "text": "Clear the Mutla Ridge", "site": "Mutla Ridge", "at": site("Mutla Ridge")},
+				{"type": "extract", "text": "Bring the squad home", "at": MapLayout.FOB},
+			],
+		},
+		{
+			"id": "burning_sky", "name": "Burning Sky", "kind": "Gulf War: combat search and rescue", "map": "gulf",
+			"briefing": "The Iraqis have set the Burgan oil field on fire. REAPER 2-2 lost an engine in the smoke and is down among the burning wells, 3 km south-east of the base. The crew of four are alive, two of them hurt, and troops from the gathering centre are walking towards them. Use the smoke columns to find the field, stay out of the flames, look for violet smoke, land close and press PICK UP. Then fly them to the aid station on the pad.",
+			"squad": 0, "default_enemies": false, "sites": ["Burgan"], "par_time": 540.0,
+			"csar": {"at": BURGAN_CRASH, "callsign": "REAPER 2-2", "crew": 4, "wounded": 2, "hunters": 7, "from": 700.0, "bleed": 540.0},
+			"friendly_groups": [],
+			"objectives": [
+				{"type": "pickup", "text": "Pick up the crew of REAPER 2-2", "group": "Crew", "at": BURGAN_CRASH},
+				{"type": "rescue", "text": "Fly the crew to the aid station", "group": "Crew", "at": MapLayout.FOB},
 			],
 		},
 	]

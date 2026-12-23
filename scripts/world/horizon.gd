@@ -10,7 +10,8 @@ const REACH := 10500.0          # metres from the middle of the map
 const OVERLAP := 320.0          # reaches this far in over the map's edge
 
 
-func build(t: Terrain) -> void:
+## `view` colours the desert map's land (its salt flats and dunes run on past the edge).
+func build(t: Terrain, view: TerrainView) -> void:
 	name = "Horizon"
 	var half := t.size * 0.5
 	var mid := t.origin + Vector2(half, half)
@@ -46,7 +47,8 @@ func build(t: Terrain) -> void:
 			if nrm.y < 0.0:
 				nrm = -nrm
 			norms[j * n + i] = nrm
-			cols[j * n + i] = _color(verts[j * n + i].y, nrm.y)
+			var v := verts[j * n + i]
+			cols[j * n + i] = view._desert_color(v.x, v.z, v.y, nrm.y, PackedInt32Array()) if t.desert else _color(v.y, nrm.y)
 	var idx := PackedInt32Array()
 	for j in n - 1:
 		for i in n - 1:

@@ -68,7 +68,7 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls) -> void:
 		var a := state.attack
 		var msg := "CAMPAIGN: holding %d of %d positions. Open the MAP from the pause menu." % [state.held(), state.total()]
 		if not a.is_empty():
-			msg = "HQ: insurgents are about to hit %s. Get there!" % a["target"]
+			msg = "HQ: %s are about to hit %s. Get there!" % [MapLayout.enemy(), a["target"]]
 		controls.show_message(msg, 6.0)
 
 
@@ -129,7 +129,7 @@ func _on_event(e: Dictionary) -> void:
 	match e["type"]:
 		"massing":
 			var from: String = e.get("from", "")
-			_radio("HQ: insurgents massing %s to hit %s. ETA %s" % ["near " + from if from != "" else "in the hills",
+			_radio("HQ: enemy massing %s to hit %s. ETA %s" % ["near " + from if from != "" else "in " + str(MapLayout.INFO[MapLayout.current]["hills"]),
 				t, MenuCanvas.clock(CampaignState.WARNING)], 7.0)
 		"assault":
 			_radio("HQ: %s is under attack!" % t, 6.0)
@@ -144,7 +144,7 @@ func _on_event(e: Dictionary) -> void:
 				battle.captured.erase(i)
 				battle._flag_t[i] = 0.0
 				battle.garrisons.erase(i)
-			_radio("HQ: we lost %s. Insurgents pulled the flag down." % t, 6.0)
+			_radio("HQ: we lost %s. The enemy pulled the flag down." % t, 6.0)
 			state.save()
 
 
@@ -227,7 +227,7 @@ func _on_captured(i: int) -> void:
 	battle.spawn_garrison(i, CampaignState.garrison_roles(CampaignState.GARRISON), _towards_fob(i))
 	_radio("HQ: good job. A garrison is moving into %s. %d of %d positions held." % [name, state.held(), state.total()], 6.0)
 	if state.won:
-		_radio("HQ: every position flies our flag. Zarghun Province is secure!", 8.0)
+		_radio("HQ: every position flies our flag. %s is secure!" % MapLayout.title(), 8.0)
 	state.save()
 
 

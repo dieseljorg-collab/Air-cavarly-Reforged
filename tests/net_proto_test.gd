@@ -67,6 +67,8 @@ func _vehicles() -> void:
 	var list := [{"id": 0, "team": 0, "kind": "gun_truck", "pos": Vector3(30, 1, 14), "heading": 1.5, "speed": 12.0, "destroyed": false},
 		{"id": 3, "team": 1, "kind": "technical", "pos": Vector3(-800, 5, 200), "heading": -2.0, "speed": 0.0, "destroyed": true}]
 	var back := NetProto.read_vehicles(NetProto.write_vehicles(list))
+	var kinds := NetProto.KINDS.map(func(k): return {"id": 1, "team": 1, "kind": k, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0, "destroyed": true})
+	_check("every kind of vehicle comes back", NetProto.read_vehicles(NetProto.write_vehicles(kinds)).map(func(d): return d["kind"]) == NetProto.KINDS)
 	_check("vehicles come back", back.size() == 2 and back[1]["kind"] == "technical" and back[1]["destroyed"]
 		and back[0]["pos"] == list[0]["pos"] and absf(back[0]["speed"] - 12.0) < 1e-4)
 

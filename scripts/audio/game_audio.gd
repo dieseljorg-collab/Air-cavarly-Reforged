@@ -420,6 +420,7 @@ func _on_shot(at: Vector3, role: String, team: int) -> void:
 	match role:
 		"machine_gunner": play_at("mg_shot", at, 0.0, pitch)
 		"sniper": play_at("sniper_shot", at, 2.0, pitch)
+		"cannon": play_at("explosion_%d" % _rng.randi_range(0, 1), at, 3.0, pitch * 1.35)      # a tank gun
 		_: play_at("rifle_%d" % _rng.randi_range(0, 2), at, -2.0, pitch)
 	if team == SoldierBrain.ENEMY:
 		_contact(at)

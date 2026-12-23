@@ -92,6 +92,8 @@ static func look_for(b: SoldierBrain) -> String:
 		return "E_Rocket"
 	if ENEMY_ROLE_LOOKS.has(b.role):
 		return ENEMY_ROLE_LOOKS[b.role]
+	if MapLayout.desert():
+		return "E_Shemagh"            # Iraqi soldiers: no turbans or pakols here
 	return ENEMY_LOOKS[b.id % ENEMY_LOOKS.size()]
 
 

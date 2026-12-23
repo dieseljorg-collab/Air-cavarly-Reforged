@@ -39,13 +39,21 @@ func build(t: Terrain) -> void:
 	add_child(destructibles)
 	_place = destructibles.begin_place()
 	_build_fob()
+	var gulf: GulfScenery = GulfScenery.new(self) if t.desert else null
 	for v in MapLayout.VILLAGES:
-		_build_village(v)
+		if gulf:
+			gulf.town(v)
+		else:
+			_build_village(v)
 	for s in MapLayout.SITES:
-		if s["kind"] == "outpost":
+		if gulf and s["kind"] == "outpost":
+			gulf.outpost(s)
+		elif s["kind"] == "outpost":
 			_build_outpost(s["center"])
 	for lz in MapLayout.LANDING_ZONES:
 		_build_lz(lz)
+	if gulf:
+		gulf.countryside()
 	_build_fields()
 	destructibles.register_rest(obstacles)      # the base and wrecks: never fall, stop rockets
 
@@ -424,9 +432,11 @@ func _build_fields() -> void:
 	var crops := [Color(0.33, 0.45, 0.16), Color(0.42, 0.50, 0.18), Color(0.62, 0.56, 0.28), Color(0.45, 0.36, 0.25), Color(0.28, 0.40, 0.17)]
 	var centres := []
 	for v in MapLayout.VILLAGES:
+		if terrain.desert and v["style"] != "farm":
+			continue
 		centres.append([v["center"], float(v["radius"]) + 40.0, float(v["radius"]) + 220.0, 26])
 	# along the river flats near the bridges
-	for x in [-900.0, -560.0, -250.0, 300.0, 700.0]:
+	for x in [] if terrain.desert else [-900.0, -560.0, -250.0, 300.0, 700.0]:
 		centres.append([Vector2(x, Terrain.river_z(x)), 70.0, 230.0, 10])
 	var keep_out := MapLayout.clearings()
 	for c in centres:
@@ -455,7 +465,8 @@ func _build_fields() -> void:
 				continue
 			placed.append(rect)
 			fields.append(rect)
-			_field(b, rect, crops[_rng.randi() % crops.size()])
+			var crop: Color = crops[_rng.randi() % crops.size()]
+			_field(b, rect, crop.darkened(0.3) if terrain.desert else crop)
 		if b.is_empty():
 			continue
 		var mi := MeshInstance3D.new()
