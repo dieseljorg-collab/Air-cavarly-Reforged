@@ -8,6 +8,8 @@ extends Node3D
 ## Y replay.
 
 const MODEL_PATH := "res://models/uh60.glb"
+## Every aircraft in the world (BatterySaver moves them between two simulation steps).
+const GROUP := "helicopters"
 
 ## Which aircraft this is. Set before adding to the tree; null = the one chosen in the menu.
 var def: AircraftDef
@@ -160,6 +162,7 @@ signal missile_warned
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	if def == null:
 		def = AircraftDef.by_id(GameSettings.aircraft())
 	if not def.available():
@@ -1070,11 +1073,38 @@ func _release_sight_gun() -> void:
 		guns.sight_trigger = false
 
 
+## With a simulation slower than the screen (BatterySaver.glides): between two steps the aircraft
+## carries on at its speed and turn rate, so it and the view from it move every frame. `ahead` =
+## seconds since the last step. unglide() puts it back before the next one: nothing that is
+## worked out in a step ever sees the drawn position.
+func glide(ahead: float) -> void:
+	if dormant or resting or remote or fm.crashed or not can_process():
+		return
+	var r := fm.ang_vel * ahead
+	var b := fm.basis * Basis(Vector3.RIGHT, r.x) * Basis(Vector3.UP, r.y) * Basis(Vector3.BACK, r.z)
+	global_transform = Transform3D(b, fm.pos + fm.vel * ahead)
+	_glided = true
+
+
+func unglide() -> void:
+	if _glided:
+		_glided = false
+		global_transform = Transform3D(fm.basis, fm.pos)
+
+
+var _glided := false
+var _hud_t := 0.0
+
 func _process(dt: float) -> void:
 	if dormant or (remote and not is_visible_in_tree()):
 		return      # an AI or other player's aircraft that is not drawn (parked far away)
 	_animate(dt)
-	_update_hud()
+	# the display is drawn about 30 times a second (TouchControls.REDRAW_EVERY): no use working
+	# it out more often
+	_hud_t -= dt
+	if _hud_t <= 0.0:
+		_hud_t = TouchControls.REDRAW_EVERY
+		_update_hud()
 
 
 func _animate(dt: float) -> void:

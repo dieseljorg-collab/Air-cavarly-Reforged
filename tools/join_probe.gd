@@ -12,9 +12,13 @@ var cockpit := false
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
 	GameSettings.wingmen = 0
+	FramePace.hold = true
+	FramePace.level = 0
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out = a.substr(4)
+		elif a.begins_with("shadow="):
+			AircraftJoin.SHADOW_DETAIL = float(a.substr(7))
 		elif a == "cockpit":
 			cockpit = true
 		else:

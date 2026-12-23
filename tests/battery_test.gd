@@ -47,7 +47,8 @@ func _init() -> void:
 	for i in 160:
 		pace.frame(1.0 / 40.0, 60)
 	_check("40 fps for a few seconds: shadows off, smaller 3D view", FramePace.now() == 1 and not FramePace.shadows() and FramePace.scale() < 1.0)
-	_check("still 60 Hz", BatterySaver.target_ticks(true) == 60)
+	_check("on foot or in the tank still 60 Hz", BatterySaver.target_ticks(true) == 60)
+	_check("from a helicopter 30 Hz, up to 60 frames", BatterySaver.target_ticks(true, true) == 30 and BatterySaver.target_fps(true, false, true) == 60)
 	for i in 125:
 		pace.frame(1.0 / 40.0, 60)
 	_check("still 40 fps: steady 30 fps and 30 Hz", BatterySaver.target_fps(true, false, true) == 30 and BatterySaver.target_ticks(true) == 30)
@@ -61,6 +62,13 @@ func _init() -> void:
 	FramePace.level = 0
 	GameSettings.load_settings()
 	_check("saved for the next flight", FramePace.level == 2)
+	var old := ConfigFile.new()
+	old.load(GameSettings.file)
+	old.set_value("game", "pace_tuning", FramePace.TUNING - 1)
+	old.save(GameSettings.file)
+	GameSettings.load_settings()
+	_check("a lighter version of the game tries in full again", FramePace.level == 0)
+	FramePace.level = 2
 	GraphicsQuality.current = "high"
 	_check("HIGH is left alone", FramePace.now() == 0 and BatterySaver.target_fps(true, false, true) == 60)
 	GameSettings.set_graphics("medium")

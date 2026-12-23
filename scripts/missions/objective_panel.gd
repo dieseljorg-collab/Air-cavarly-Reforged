@@ -16,12 +16,18 @@ func _ready() -> void:
 	_font = MenuCanvas.ui_font()
 
 
-func _process(_dt: float) -> void:
+const REDRAW_EVERY := 0.1            # s: a few lines of text that change now and then
+var _redraw_t := 0.0
+
+func _process(dt: float) -> void:
 	var vs := get_viewport_rect().size
 	if size != vs:
 		position = Vector2.ZERO
 		size = vs
-	queue_redraw()
+	_redraw_t -= dt
+	if _redraw_t <= 0.0:
+		_redraw_t = REDRAW_EVERY
+		queue_redraw()
 
 
 func _pause_rect() -> Rect2:

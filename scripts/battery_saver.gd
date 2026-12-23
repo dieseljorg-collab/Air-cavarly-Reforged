@@ -42,6 +42,9 @@ var _pm: Variant = null
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_read_phone()
+	# before anything else of a frame and of a step
+	get_tree().process_frame.connect(_glide)
+	get_tree().physics_frame.connect(_unglide)
 
 
 func _notification(what: int) -> void:
@@ -65,7 +68,7 @@ func _process(dt: float) -> void:
 	var fps := target_fps(in_game, get_tree().paused and not replay, _focused)
 	if Engine.max_fps != fps:
 		Engine.max_fps = fps
-	var ticks := target_ticks(in_game)
+	var ticks := target_ticks(in_game, _in_helicopter() and not replay)
 	if Engine.physics_ticks_per_second != ticks:
 		Engine.physics_ticks_per_second = ticks
 	# A slow frame may catch up a step or two, no more: with Godot's 8, a phone that needs longer
@@ -111,9 +114,44 @@ static func target_fps(in_game: bool, paused: bool, focused: bool) -> int:
 	return mini(cap, SAVER_FPS) if active() or FramePace.half_rate() else cap
 
 
-## Simulation steps a second: 30 with the saver on while flying, 60 otherwise.
-static func target_ticks(in_game: bool) -> int:
-	return SAVER_TICKS if in_game and (active() or FramePace.half_rate()) else NORMAL_TICKS
+## Simulation steps a second: 30 with the saver on while flying, 60 otherwise. On a phone that
+## can't keep up also 30 when looking from or at a helicopter, which then glides between the steps
+## (the tank and the men on foot are moved by the steps alone).
+static func target_ticks(in_game: bool, in_helicopter := false) -> int:
+	var light := active() or FramePace.half_rate() or (in_helicopter and FramePace.light_simulation())
+	return SAVER_TICKS if in_game and light else NORMAL_TICKS
+
+
+func _in_helicopter() -> bool:
+	return get_viewport().get_camera_3d() is HeliCamera
+
+
+## Whether helicopters are moved on between two steps: when more frames are drawn than simulated.
+static func glides() -> bool:
+	return Engine.physics_ticks_per_second < Engine.max_fps
+
+
+const GLIDE_RANGE := 700.0           # m: further off, a step at a time is not seen
+var _gliding: Array = []
+
+func _glide() -> void:
+	if not glides() or get_tree().paused or not is_instance_valid(game_scene) or _replay_playing():
+		return
+	var ahead := Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for h: Helicopter in get_tree().get_nodes_in_group(Helicopter.GROUP):
+		if cam.global_position.distance_squared_to(h.fm.pos) < GLIDE_RANGE * GLIDE_RANGE:
+			h.glide(ahead)
+			_gliding.append(h)
+
+
+func _unglide() -> void:
+	for h: Variant in _gliding:
+		if is_instance_valid(h):
+			(h as Helicopter).unglide()
+	_gliding.clear()
 
 
 func _replay_playing() -> bool:

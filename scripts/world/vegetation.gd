@@ -2,7 +2,7 @@ class_name Vegetation
 extends Node3D
 ## Trees, bushes and rocks as MultiMeshes (one draw call per kind per patch of ground).
 ## Close by: full low-poly pines, broadleaf trees, bushes and rocks in 384 m patches that are
-## hidden past a few hundred metres. Far away: one 8-triangle stand-in per tree, one patch per
+## hidden past a few hundred metres. Far away: one 6-triangle stand-in per tree, one patch per
 ## map section, which also fills in under the near trees (it is smaller, so it stays hidden
 ## inside them). Pines grow on the hills, broadleaf trees along the river and in the lowlands,
 ## nothing above the tree line, and nothing on roads, in the base, villages, positions, landing
@@ -379,7 +379,7 @@ func _palm_mesh(mat: Material) -> ArrayMesh:
 func _far_palm_mesh(mat: Material) -> ArrayMesh:
 	var b := MeshBatch.new()
 	b.cone(Vector3.ZERO, 0.05, 0.8, 3, Color(0.42, 0.34, 0.24) * 1.6, 0.04)
-	b.blob(Vector3(0, 0.72, 0), 0.5, 0.26, 5, Color.WHITE, 0.55)
+	b.blob(Vector3(0, 0.72, 0), 0.5, 0.26, 4, Color.WHITE, 0.55)
 	return b.commit(mat)
 
 
@@ -391,9 +391,9 @@ func _scrub_mesh(mat: Material) -> ArrayMesh:
 	return b.commit(mat)
 
 
-## Distant tree: a unit-sized diamond, scaled per instance; colour comes from the instance.
+## Distant tree: a unit-sized three-sided diamond, scaled per instance; colour comes from the instance.
 func _far_mesh_make(mat: Material) -> ArrayMesh:
 	var b := MeshBatch.new()
-	b.cone(Vector3.ZERO, 0.08, 0.3, 3, Color(0.35, 0.27, 0.19), 0.05)
-	b.blob(Vector3(0, 0.22, 0), 0.5, 0.78, 4, Color.WHITE, 0.3)
+	# six triangles: there are thousands of these in view, and past 330 m nobody sees a trunk
+	b.blob(Vector3(0, 0.18, 0), 0.5, 0.82, 3, Color.WHITE, 0.3)
 	return b.commit(mat)

@@ -361,7 +361,10 @@ func _climbing(dt: float, seat: Transform3D) -> bool:
 	return true
 
 
-## Called every frame by the battlefield. `seat` is the cabin seat transform while riding.
+var owed_draw := 0.0                 # time and frames since the last sync (far soldiers skip some)
+var skipped := 1
+
+## Called every frame by the battlefield, every third one far away. `seat` is the cabin seat transform while riding.
 func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 	# out of sight (past DRAW_RANGE nothing of him is drawn): only follow the brain now and then
 	if not riding and is_inside_tree():
@@ -503,6 +506,7 @@ func _animate(dt: float) -> void:
 				break
 	else:
 		every = 1
+	every = maxi(every / maxi(skipped, 1), 1)      # already placed less often
 	if (_frame + brain.id) % every != 0:
 		return
 	_anim.advance(_anim_dt)

@@ -48,7 +48,13 @@ func _process(_dt: float) -> void:
 			if guns.station != "" and a.length() > 0.05:
 				var px := a * absf(a.length()) * AIM_STICK_RATE * _dt / DoorGuns.AIM_SENSITIVITY
 				guns.aim(Vector2(px.x, -px.y))
-	queue_redraw()
+	_redraw_t -= _dt
+	if _redraw_t <= 0.0 or _fire_touch != -1:
+		_redraw_t = TouchControls.REDRAW_EVERY
+		queue_redraw()
+
+
+var _redraw_t := 0.0
 
 
 func _input(event: InputEvent) -> void:

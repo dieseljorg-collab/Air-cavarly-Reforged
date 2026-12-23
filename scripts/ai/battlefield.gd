@@ -2961,22 +2961,36 @@ func _hold(at: Vector3, sq: Squad = null) -> void:
 	sq.regroup_time = 0.0
 
 
+const DRAW_FAR_EVERY := 3
+var _draw_n := 0
+
 func _process(dt: float) -> void:
 	if heli == null:
 		return
 	if mirror:
 		mirror_smooth(dt)
+	_draw_n += 1
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var eye := cam.global_position if cam else Vector3.ZERO
 	for s in soldiers:
 		var node: Soldier = nodes[s.id]
-		if s.state == SoldierBrain.State.RIDING and mirror:
+		if s.state != SoldierBrain.State.RIDING:
+			# men further off are placed every third frame (a step of a few centimetres)
+			node.owed_draw += dt
+			node.skipped += 1
+			if cam and (_draw_n + s.id) % DRAW_FAR_EVERY != 0 and eye.distance_squared_to(s.pos) > STEP_NEAR * STEP_NEAR:
+				continue
+			node.sync(node.owed_draw, Transform3D.IDENTITY, false)
+			node.owed_draw = 0.0
+			node.skipped = 0
+			continue
+		if mirror:
 			# in a player's cabin: the host sends the seat in that aircraft's frame
 			var h: Helicopter = mirror_aircraft.call(int(s.get_meta("net_slot", 0))) if mirror_aircraft.is_valid() else null
 			var frame := h.global_transform if h else Transform3D.IDENTITY
 			node.sync(dt, frame * Transform3D(Basis(Vector3.UP, s.facing), s.pos), true)
-		elif s.state == SoldierBrain.State.RIDING:
-			node.sync(dt, _seat_xf(s, squad_for(s)), true)
 		else:
-			node.sync(dt, Transform3D.IDENTITY, false)
+			node.sync(dt, _seat_xf(s, squad_for(s)), true)
 	if mirror:
 		_mirror_draw_ropes()
 	_update_tracers(dt)
