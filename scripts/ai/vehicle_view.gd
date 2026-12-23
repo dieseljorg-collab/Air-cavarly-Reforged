@@ -11,7 +11,7 @@ extends Node3D
 ## wheels, all sharing one small palette texture, so a vehicle costs ~10-20 draw calls.
 
 const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36,
-	"humvee": 0.45, "t72": 0.38, "scud": 0.8}
+	"humvee": 0.45, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175}
 
 var v: VehicleBrain
 var _model: Node3D
@@ -105,7 +105,29 @@ func _placeholder() -> Node3D:
 	return root
 
 
+## A vehicle standing still keeps its place on the slope; beyond this from the camera its gun
+## is too small to see it turn.
+const IDLE_RANGE := 1200.0
+var _placed := Vector4(INF, INF, INF, INF)      # position and heading as last laid on the ground
+
+
 func sync(dt: float) -> void:
+	var here := Vector4(v.pos.x, v.pos.y, v.pos.z, v.heading)
+	if here == _placed:
+		if _wrecked:
+			return
+		if not v.destroyed:
+			var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+			if cam and cam.global_position.distance_squared_to(v.pos) > IDLE_RANGE * IDLE_RANGE:
+				_flash.visible = false
+				return
+	else:
+		_placed = here
+		_lay_on_slope()
+	_sync_parts(dt)
+
+
+func _lay_on_slope() -> void:
 	# sit on the slope: pitch and roll from the ground under the wheels
 	var f := v.forward()
 	var r := v.right()
@@ -118,11 +140,15 @@ func sync(dt: float) -> void:
 	var pitch := atan2(front - back, L * 2.0)
 	var roll := atan2(left - rt, W * 2.0)
 	global_transform = Transform3D(Basis(Vector3.UP, v.heading) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.FORWARD, roll), v.pos)
+
+
+func _sync_parts(dt: float) -> void:
 	if _wrecked:
 		return
 	_wheel_angle = wrapf(_wheel_angle - v.speed * dt / _wheel_r, -TAU, TAU)
-	for w in _wheels:
-		w.rotation.x = _wheel_angle
+	if v.speed != 0.0:
+		for w in _wheels:
+			w.rotation.x = _wheel_angle
 	var g := v.gunner()
 	if g and g.state == SoldierBrain.State.IN_VEHICLE:
 		var k := 1.0 - exp(-dt * (4.0 if v.enclosed() else 8.0))     # a hand-cranked turret is slower

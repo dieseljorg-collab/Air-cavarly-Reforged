@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d12dw2vr7ax1r"
-path="res://.godot/imported/mi35_PIT_GaugeFace.png-73b412189649185a11e38e655802c4b4.ctex"
+path.s3tc="res://.godot/imported/mi35_PIT_GaugeFace.png-73b412189649185a11e38e655802c4b4.s3tc.ctex"
+path.etc2="res://.godot/imported/mi35_PIT_GaugeFace.png-73b412189649185a11e38e655802c4b4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0414e4f25243c0f12fae1376a4809d5b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/mi35_PIT_GaugeFace.png"
-dest_files=["res://.godot/imported/mi35_PIT_GaugeFace.png-73b412189649185a11e38e655802c4b4.ctex"]
+dest_files=["res://.godot/imported/mi35_PIT_GaugeFace.png-73b412189649185a11e38e655802c4b4.s3tc.ctex", "res://.godot/imported/mi35_PIT_GaugeFace.png-73b412189649185a11e38e655802c4b4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

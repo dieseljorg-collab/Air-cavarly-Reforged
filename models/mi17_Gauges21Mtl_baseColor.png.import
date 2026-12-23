@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dgck4waben2s4"
-path="res://.godot/imported/mi17_Gauges21Mtl_baseColor.png-175787e77e3fdae90611a8a9ff38efc8.ctex"
+path.s3tc="res://.godot/imported/mi17_Gauges21Mtl_baseColor.png-175787e77e3fdae90611a8a9ff38efc8.s3tc.ctex"
+path.etc2="res://.godot/imported/mi17_Gauges21Mtl_baseColor.png-175787e77e3fdae90611a8a9ff38efc8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0015713ce3602c6185b056fde7eb569b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/mi17_Gauges21Mtl_baseColor.png"
-dest_files=["res://.godot/imported/mi17_Gauges21Mtl_baseColor.png-175787e77e3fdae90611a8a9ff38efc8.ctex"]
+dest_files=["res://.godot/imported/mi17_Gauges21Mtl_baseColor.png-175787e77e3fdae90611a8a9ff38efc8.s3tc.ctex", "res://.godot/imported/mi17_Gauges21Mtl_baseColor.png-175787e77e3fdae90611a8a9ff38efc8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

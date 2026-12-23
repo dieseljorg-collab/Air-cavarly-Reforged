@@ -95,7 +95,7 @@ func setup(tod: Dictionary, environment: Environment, sun_light: DirectionalLigh
 		sun.rotation_degrees = Vector3(-float(t["sun_pitch"]), float(t["sun_yaw"]), 0.0)
 		sun.light_energy *= float(t["sun"])
 		sun.light_color = sun.light_color * Color(t["sun_colour"])
-		sun.shadow_enabled = bool(t["shadows"]) and bool(GraphicsQuality.preset()["shadows"])   # LOW: never
+		sun.shadow_enabled = bool(t["shadows"]) and bool(GraphicsQuality.preset()["shadows"]) and FramePace.shadows()   # LOW: never
 	if env:
 		var k := float(t["sky_k"])
 		var tint: Color = t["sky_tint"]

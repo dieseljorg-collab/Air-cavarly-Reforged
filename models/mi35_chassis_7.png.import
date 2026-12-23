@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bomoanhkwhmla"
-path="res://.godot/imported/mi35_chassis_7.png-8c942dabaab59e339af26ab12aba38fe.ctex"
+path.s3tc="res://.godot/imported/mi35_chassis_7.png-8c942dabaab59e339af26ab12aba38fe.s3tc.ctex"
+path.etc2="res://.godot/imported/mi35_chassis_7.png-8c942dabaab59e339af26ab12aba38fe.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ce99bf0ebcbc65526e53ba13d9896499"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/mi35_chassis_7.png"
-dest_files=["res://.godot/imported/mi35_chassis_7.png-8c942dabaab59e339af26ab12aba38fe.ctex"]
+dest_files=["res://.godot/imported/mi35_chassis_7.png-8c942dabaab59e339af26ab12aba38fe.s3tc.ctex", "res://.godot/imported/mi35_chassis_7.png-8c942dabaab59e339af26ab12aba38fe.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

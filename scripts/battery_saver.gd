@@ -11,6 +11,8 @@ extends Node
 ##  - title screen, menus, pause menu, debrief, campaign map: 30 frames (still UI, a 3D backdrop).
 ##  - the game out of focus (notification shade pulled down, a call or dialog on top): 10 frames.
 ##
+## FramePace steps the same two down by itself on a phone that can't keep up.
+##
 ## SETTINGS > BATTERY SAVER is AUTO (the default: on while the phone's own battery saver is on),
 ## ON or OFF. The phone's setting is read through Android's PowerManager every few seconds.
 
@@ -31,6 +33,7 @@ static var game_scene: Node = null
 ## The phone's own battery saver, as last read (false off Android).
 static var phone_saver := false
 
+var pace := FramePace.new()
 var _focused := true
 var _phone_t := 0.0
 var _pm: Variant = null
@@ -65,8 +68,27 @@ func _process(dt: float) -> void:
 	var ticks := target_ticks(in_game)
 	if Engine.physics_ticks_per_second != ticks:
 		Engine.physics_ticks_per_second = ticks
-		# a 30 Hz step must still be allowed to catch up a slow frame
-		Engine.max_physics_steps_per_frame = 8
+	# A slow frame may catch up a step or two, no more: with Godot's 8, a phone that needs longer
+	# for a step than the step is long runs more and more of them every frame and grinds down to a
+	# few frames a second. Below 20 fps the game now slows down a little instead.
+	var steps := max_steps(ticks)
+	if Engine.max_physics_steps_per_frame != steps:
+		Engine.max_physics_steps_per_frame = steps
+	_pace(dt, in_game and not replay and not get_tree().paused and _focused, fps)
+
+
+func _pace(dt: float, flying: bool, cap: int) -> void:
+	if not flying:
+		pace.restart()
+		return
+	if pace.frame(dt, cap):
+		GameSettings.save_settings()
+		GraphicsQuality.apply_pace(get_viewport(), game_scene.get_node_or_null("Sun") as DirectionalLight3D)
+
+
+## Simulation steps one frame may run to catch up.
+static func max_steps(ticks: int) -> int:
+	return 3 if ticks > SAVER_TICKS else 2
 
 
 ## Whether the saver is in force now (SETTINGS > BATTERY SAVER, AUTO following the phone).
@@ -86,12 +108,12 @@ static func target_fps(in_game: bool, paused: bool, focused: bool) -> int:
 	if not in_game or paused:
 		return MENU_FPS
 	var cap := int(GraphicsQuality.preset()["max_fps"])
-	return mini(cap, SAVER_FPS) if active() else cap
+	return mini(cap, SAVER_FPS) if active() or FramePace.half_rate() else cap
 
 
 ## Simulation steps a second: 30 with the saver on while flying, 60 otherwise.
 static func target_ticks(in_game: bool) -> int:
-	return SAVER_TICKS if in_game and active() else NORMAL_TICKS
+	return SAVER_TICKS if in_game and (active() or FramePace.half_rate()) else NORMAL_TICKS
 
 
 func _replay_playing() -> bool:

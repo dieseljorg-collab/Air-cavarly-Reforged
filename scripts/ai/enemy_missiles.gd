@@ -12,6 +12,7 @@ extends Node3D
 const PUFF_EVERY := 0.04
 const PUFF_LIFE := 5.0
 const MAX_PUFFS := 400
+const TRAIL_RATE := 20.0
 
 var battle: Battlefield
 var logic := Manpads.new()
@@ -156,6 +157,8 @@ func mirror_step(dt: float) -> void:
 	_draw(dt)
 
 
+var _trail_owed := 0.0
+
 func _draw(dt: float) -> void:
 	if not is_inside_tree():
 		return
@@ -183,6 +186,12 @@ func _draw(dt: float) -> void:
 				var from: Vector3 = m.get("last_puff", m["pos"])
 				_puffs.append({"pos": m["pos"], "from": from, "age": 0.0})
 				m["last_puff"] = m["pos"]
+	# up to MAX_PUFFS of them, changing slowly: laid out again TRAIL_RATE times a second
+	_trail_owed += dt
+	if _trail_owed < 1.0 / TRAIL_RATE:
+		return
+	dt = _trail_owed
+	_trail_owed = 0.0
 	var i := 0
 	while i < _puffs.size():
 		_puffs[i]["age"] = float(_puffs[i]["age"]) + dt

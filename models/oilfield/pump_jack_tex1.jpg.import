@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b33jifm3fcraf"
-path="res://.godot/imported/pump_jack_tex1.jpg-55f4d646c18898dcb850bfa6fb86a360.ctex"
+path.s3tc="res://.godot/imported/pump_jack_tex1.jpg-55f4d646c18898dcb850bfa6fb86a360.s3tc.ctex"
+path.etc2="res://.godot/imported/pump_jack_tex1.jpg-55f4d646c18898dcb850bfa6fb86a360.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "554f4d2af1964dc8d3556f9936e697fa"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/oilfield/pump_jack_tex1.jpg"
-dest_files=["res://.godot/imported/pump_jack_tex1.jpg-55f4d646c18898dcb850bfa6fb86a360.ctex"]
+dest_files=["res://.godot/imported/pump_jack_tex1.jpg-55f4d646c18898dcb850bfa6fb86a360.s3tc.ctex", "res://.godot/imported/pump_jack_tex1.jpg-55f4d646c18898dcb850bfa6fb86a360.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

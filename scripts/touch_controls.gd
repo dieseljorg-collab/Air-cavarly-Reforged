@@ -66,6 +66,7 @@ const MENU_ITEMS := [
 	["hangar", "SWAP AIRCRAFT", "crew"],
 	["troops", "REQUEST TROOPS", "crew"],
 	["marine", "PLAY AS MARINE", "crew"],
+	["tank", "DRIVE THE ABRAMS", "crew"],
 	["station", "GUNNER SIGHT", "sensors"],
 	["flir", "FLIR", "sensors"],
 	["fcr", "FCR RADAR", "sensors"],
@@ -90,7 +91,7 @@ const MENU_HINTS := {
 	"engine": "start / shut down", "hover": "hold height and spot", "tilt": "fly by tilting the phone",
 	"fire_ext": "pull the fire handle", "tilt_setup": "sensitivity, curve, centre", "fine_aim": "FIRE steadies the nose",
 	"doors_all": "open / close every door", "hoist": "rescue winch", "drop": "squad out at the LZ",
-	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "station": "gunner's seat and screen",
+	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "tank": "M1A1 at the base", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
 	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
 	"flares_auto": "missile warner throws flares", "replay": "watch the last minute", "reset": "back to the base",
@@ -203,7 +204,7 @@ var lit := {}
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 ## SWAP AIRCRAFT and REQUEST TROOPS show only while landed at the base; the night items only at dusk and night.
-var hidden_buttons := {"hangar": true, "troops": true, "marine": true, "nvg": true, "landing_light": true, "illum": true}
+var hidden_buttons := {"hangar": true, "troops": true, "marine": true, "tank": true, "nvg": true, "landing_light": true, "illum": true}
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0
@@ -465,7 +466,20 @@ func _process(delta: float) -> void:
 		_message_time -= delta
 		if _message_time <= 0.0:
 			message = ""
-	queue_redraw()
+	# text and outlines are the dearest part of the screen: 30 times a second is plenty, unless
+	# a finger is on a control
+	_redraw_t -= delta
+	if _redraw_t <= 0.0 or _touched():
+		_redraw_t = REDRAW_EVERY
+		queue_redraw()
+
+
+const REDRAW_EVERY := 1.0 / 31.0
+var _redraw_t := 0.0
+
+
+func _touched() -> bool:
+	return _slider_touch != -1 or _pedal_touch != -1 or _right_touch != -1 or not _pressed_button.is_empty()
 
 
 # --- layout ------------------------------------------------------------------------------

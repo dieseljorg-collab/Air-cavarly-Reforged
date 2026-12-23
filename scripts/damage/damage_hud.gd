@@ -24,7 +24,13 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	_flash = maxf(0.0, _flash - dt)
-	queue_redraw()
+	_redraw_t -= dt
+	if _redraw_t <= 0.0:
+		_redraw_t = 1.0 / 16.0
+		queue_redraw()
+
+
+var _redraw_t := 0.0
 
 
 func _draw() -> void:

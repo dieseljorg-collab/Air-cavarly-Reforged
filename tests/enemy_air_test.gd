@@ -46,6 +46,9 @@ func _main() -> void:
 	_run(5.0)
 	_check("nothing near: all parked, engines off", wing.crews.all(func(c: EnemyHeli) -> bool: return c.state == "parked" and not c.heli.fm.engine_on))
 
+	_check("parked ones rest where they stand", wing.crews.all(func(c: EnemyHeli) -> bool:
+		return c.heli.resting and c.heli.global_position.distance_to(c.home) < 3.0))
+
 	# a Black Hawk hovering 2 km south of Nawabad
 	_hold_player(Vector3(3500, 90, -1300), false)
 	_run(1.0)
@@ -54,6 +57,7 @@ func _main() -> void:
 	var up := naw.filter(func(c: EnemyHeli) -> bool: return c.airborne())
 	print("  Nawabad states: ", naw.map(func(c: EnemyHeli) -> String: return "%s %.0fm agl" % [c.state, c.heli.fm.pos.y]))
 	_check("both Nawabad Mi-8s took off within a minute (%d)" % up.size(), up.size() == 2)
+	_check("and run again", naw.all(func(c: EnemyHeli) -> bool: return not c.heli.resting and c.heli.can_process()))
 	_check("Mirzakhel's stays parked", mir[0].state == "parked")
 	var t := 0.0
 	var hits0 := player.damage.rounds_hit
