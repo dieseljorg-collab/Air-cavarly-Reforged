@@ -155,6 +155,8 @@ func _ready() -> void:
 	var battle := Battlefield.new()
 	battle.name = "Battlefield"
 	battle.sites = MapLayout.SITES.duplicate(true)
+	if MapLayout.desert():
+		battle.friendly_vehicles = GulfLayout.FRIENDLY_VEHICLES
 	battle.world_obstacles = settlements.obstacles
 	battle.destructibles = settlements.destructibles
 	battle.roofs = settlements.roofs_near      # where enemy snipers climb up in the villages

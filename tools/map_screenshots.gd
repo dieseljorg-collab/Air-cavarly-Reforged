@@ -83,6 +83,12 @@ func _main() -> void:
 			["gulf_farm", Vector3(900, 60, -150), Vector3(1200, 5, -420)],
 			["gulf_wafra_ground", Vector3(1330, t.height(1330, 4150) + 2.0, 4150), Vector3(1500, t.height(1500, 4350) + 4, 4350)],
 		]
+	if t.desert:
+		for v: VehicleBrain in (world.get_node("Battlefield") as Battlefield).motor_pool.vehicles:
+			if v.kind in ["t72", "scud", "humvee"]:
+				var eye := v.pos + v.forward() * 13.0 + v.right() * 11.0
+				views.append(["gulf_%s_%d" % [v.kind, v.id], Vector3(eye.x, t.height(eye.x, eye.z) + 3.5, eye.z), v.pos + Vector3(0, 1.2, 0)])
+				print("vehicle view ", views[-1][0])
 	for v in views:
 		if only.is_empty() or v[0] in only:
 			await _view(v[0], v[1], v[2])
