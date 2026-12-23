@@ -326,7 +326,7 @@ func on_ground() -> bool:
 
 ## Manning a vehicle's gun: exposed in the hatch, so enemies can shoot at us.
 func is_vehicle_gunner() -> bool:
-	return state == State.IN_VEHICLE and vehicle_seat == VehicleBrain.GUNNER
+	return state == State.IN_VEHICLE and vehicle_seat == VehicleBrain.GUNNER and vehicle != null and vehicle.armed()
 
 
 ## Time since his last step (Battlefield steps soldiers far from the camera less often).
@@ -369,7 +369,7 @@ func update(dt: float, world) -> void:
 	if state == State.IN_VEHICLE:
 		moving = false
 		crouched = false
-		if vehicle_seat == VehicleBrain.GUNNER:
+		if is_vehicle_gunner():
 			_think -= dt
 			if _think <= 0.0:
 				_think = float(team_trait("think"))
@@ -869,7 +869,8 @@ func _blind_fire(world) -> void:
 	_shot_cd = float(stat("gap"))
 
 
-## On a vehicle's gun: no ducking, just traverse onto the target and fire long bursts.
+## On a vehicle's gun: no ducking, just traverse onto the target and fire long bursts (a tank gun:
+## one shell, then the loader needs his time).
 func _vehicle_gun(dt: float, world) -> void:
 	var aim_at: Variant = target.pos if target else null
 	if aim_at != null:
@@ -878,6 +879,16 @@ func _vehicle_gun(dt: float, world) -> void:
 	if mag <= 0 and _reload <= 0.0:
 		_reload = 5.0
 	if target == null or _reload > 0.0 or _shot_cd > 0.0:
+		return
+	var cannon := vehicle.cannon()
+	if not cannon.is_empty():
+		# the turret has to be on the target before a tank gun fires
+		if absf(angle_difference(facing, atan2(pos.x - target.pos.x, pos.z - target.pos.z))) > 0.06:
+			return
+		_burst_n = 0
+		world.fire(self, target)
+		_flash = 0.12
+		_shot_cd = _rng.randf_range(cannon["rest"].x, cannon["rest"].y)
 		return
 	if _burst_left <= 0:
 		_burst_left = _rng.randi_range(6, 12)

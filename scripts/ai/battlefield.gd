@@ -225,6 +225,9 @@ var heli_hunters := hunters_default
 ## `air_defence_default` = false before the world is built.
 static var air_defence_default := true
 var air_defence := air_defence_default
+## The vehicles waiting at the FOB: [kind, place, yaw (optional)] each. A map sets its own before
+## `setup`. The squad drives itself in them.
+var friendly_vehicles: Array = MotorPool.FRIENDLY_TRUCKS
 var hunters := HeliHunters.new()
 ## (centre: Vector3, radius) -> Array of roof AABBs (Settlements.roofs_near); empty = no roofs.
 var roofs: Callable
@@ -638,7 +641,7 @@ func _spawn_heli_hunters(index: int, st: Dictionary) -> void:
 ## MANPADS teams of position `index` (site key "manpads": how many): a gunner with the launcher
 ## and a loader carrying the spare, out on the high ground round the position where they see the
 ## sky. The capitals have the newer missile (Manpads.TYPES "igla"), the rest the older one.
-const MANPADS_IGLA_AT := ["Nawabad", "Mirzakhel"]
+const MANPADS_IGLA_AT := ["Nawabad", "Mirzakhel", "Kuwait City", "Ali Al Salem"]
 
 func _spawn_manpads(index: int, st: Dictionary) -> void:
 	var n := int(st.get("manpads", 0))
@@ -845,6 +848,10 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var blast := float(shooter.stat("blast"))
 	var sup := float(shooter.stat("suppress"))
 	var rid := shooter.round_id()
+	var cannon := shooter.vehicle.cannon() if shooter.is_vehicle_gunner() else {}
+	if not cannon.is_empty() and not turret:
+		_fire_shell(shooter, target, eye, dist, maxf(expo, 0.6), skill, cannon)
+		return
 	if blast > 0.0:
 		_fire_rocket(shooter, target, eye, dist, maxf(expo, 0.6), skill, blast)
 		return
@@ -857,7 +864,7 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 		_count(_tk(shooter.team) + " blind shots")
 	var hit := _rng.randf() < p
 	_count(_tk(shooter.team) + " shots")
-	shot.emit(eye, shooter.role, shooter.team)
+	shot.emit(eye, shooter.role if cannon.is_empty() else "cannon", shooter.team)
 	# the shooter gives away where they are
 	report_contact(target.team, shooter)
 	var amount := _rng.randf_range(dmg[0], dmg[1])
@@ -913,6 +920,26 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 	var who := _tk(shooter.team) + " rpg"
 	_in_flight.append([Ballistics.flight_time(rid, dist), func() -> void: blast_at(impact, radius, full, from_pos, who)])
 	_spawn_tracer(eye + Basis(Vector3.UP, shooter.facing) * Vector3(0.14, 0.0, -0.9), impact + Vector3(0, 0.5, 0), rid)
+
+
+## A tank gun's shell at men in the open or behind a wall: bursts close to them, closer the better
+## the shot. (At an armoured vehicle it goes through `fire` and meets the plate.)
+func _fire_shell(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dist: float, expo: float, skill: float, cannon: Dictionary) -> void:
+	var rid := shooter.round_id()
+	var p := CombatMath.hit_chance(dist, expo, shooter.moving, shooter.suppression, skill, float(shooter.vehicle.stat("gun_falloff")))
+	p *= CombatMath.ballistic_factor(dist, rid, skill, 3.0 if target.moving else 0.0)
+	var miss := 1.0 if _rng.randf() < p else _rng.randf_range(3.0, 5.0 + dist * 0.03)
+	var a := _rng.randf() * TAU
+	var impact := target.pos + Vector3(cos(a), 0, sin(a)) * miss
+	impact.y = ground_y(impact)
+	shot.emit(eye, "cannon", shooter.team)
+	_count(_tk(shooter.team) + " tank shells")
+	report_contact(target.team, shooter)
+	var from_pos := shooter.pos
+	var who := _tk(shooter.team) + " tank gun"
+	_in_flight.append([Ballistics.flight_time(rid, dist), func() -> void: blast_at(impact, float(cannon["blast"]), float(cannon["damage"]), from_pos, who)])
+	var barrel := Basis(Vector3.UP, shooter.facing) * Vector3(0, 0, -6.0)
+	_spawn_tracer(eye + barrel, impact + Vector3(0, 0.5, 0), rid)
 
 
 ## Rounds and rockets in flight arrive.
@@ -975,7 +1002,7 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "
 func small_blast(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
 	if not mirror:
 		if motor_pool:
-			motor_pool.blast(at, radius, damage * 0.5)
+			motor_pool.blast(at, radius, damage * 0.5, true)
 		if destructibles:
 			destructibles.blast(at, radius * 1.4, damage * 0.6)
 		for s in soldiers:
@@ -2376,7 +2403,7 @@ func _update_hold(i: int, dt: float) -> void:
 	if theirs > 0 and ours == 0:
 		if not _lowering.has(i):
 			_lowering[i] = true
-			_say("%s: INSURGENTS AT THE FLAG" % _site_names[i].to_upper(), 3.0)
+			_say("%s: %s AT THE FLAG" % [_site_names[i].to_upper(), MapLayout.enemy().to_upper()], 3.0)
 		t -= dt
 		if t <= 0.0:
 			_flag_t[i] = 0.0
@@ -2392,7 +2419,7 @@ func _update_hold(i: int, dt: float) -> void:
 					s.guard_post = s.pos
 					survivors += 1
 			_count("sites lost")
-			_say("%s LOST: insurgents pulled the coalition flag down" % _site_names[i].to_upper(), 5.0)
+			_say("%s LOST: %s pulled the coalition flag down" % [_site_names[i].to_upper(), MapLayout.enemy()], 5.0)
 			site_lost.emit(i, survivors)
 			return
 	elif ours > 0 and _lowering.has(i):

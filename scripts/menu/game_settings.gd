@@ -25,6 +25,8 @@ static var aircraft_id := ""
 static var weather_id := ""
 ## The time of day picked on the main menu (TimeOfDay.ORDER id).
 static var time_id := ""
+## The map picked on the main menu (MapLayout.MAPS id).
+static var map_id := ""
 ## How fast the engines drink (FuelPlan.ORDER id): game (default), realistic, off.
 static var fuel_id := ""
 ## How many AI wingmen fly with the player in free flight and the campaign (0-3, Wingmen.FLEET).
@@ -52,6 +54,7 @@ static func load_settings(path: String = "") -> void:
 	aircraft_id = str(cfg.get_value("game", "aircraft", ""))
 	weather_id = str(cfg.get_value("game", "weather", ""))
 	time_id = str(cfg.get_value("game", "time", ""))
+	map_id = str(cfg.get_value("game", "map", ""))
 	fuel_id = str(cfg.get_value("game", "fuel", ""))
 	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
 	wingman_ids = PackedStringArray(cfg.get_value("game", "wingman_fleet", PackedStringArray()))
@@ -71,6 +74,7 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "aircraft", aircraft_id)
 	cfg.set_value("game", "weather", weather_id)
 	cfg.set_value("game", "time", time_id)
+	cfg.set_value("game", "map", map_id)
 	cfg.set_value("game", "fuel", fuel_id)
 	cfg.set_value("game", "wingmen", wingmen)
 	cfg.set_value("game", "wingman_fleet", wingman_ids)
@@ -144,6 +148,18 @@ static func time_of_day() -> String:
 static func set_time_of_day(id: String) -> void:
 	ensure_loaded()
 	time_id = id
+	save_settings()
+
+
+## The chosen map (MapLayout.MAPS id), for free flight, MARINE, the campaign and co-op.
+static func map() -> String:
+	ensure_loaded()
+	return map_id if MapLayout.MAPS.has(map_id) else MapLayout.DEFAULT
+
+
+static func set_map(id: String) -> void:
+	ensure_loaded()
+	map_id = id
 	save_settings()
 
 

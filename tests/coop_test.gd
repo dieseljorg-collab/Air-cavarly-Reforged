@@ -149,6 +149,11 @@ func _host_checks() -> void:
 		fails += _check("it is a Venom", other.def.id == "uh1y")
 		fails += _check("enemies target it too", (world.get_node("AirDefense") as AirDefense).targets.has(other))
 	_hold = HOLD_HOST + Vector3(0, 40.0 + world.call("ground_height", HOLD_HOST), 0)
+	# counted now: by the time its shooting is checked below, the client may have landed and let them out
+	var riding := func() -> int: return battle.aboard(battle.squads[1]) if battle.squads.get(1) else 0
+	await _until(func() -> bool: return riding.call() >= 6, 15.0)
+	var in_cabin: int = riding.call()
+	var ours: int = battle.aboard()
 	var enemies_before := _count_down(battle)
 	# the client does its part; we wait and watch
 	var killed := await _until(func() -> bool: return _count_down(battle) > enemies_before, 40.0)
@@ -159,15 +164,14 @@ func _host_checks() -> void:
 	var sq: Squad = battle.squads.get(1)
 	fails += _check("the client has its own squad here", sq != null and other != null and sq.heli == other)
 	if sq:
-		var n := battle.aboard(sq)
-		fails += _check("%d of them in the client's cabin, ours still 8" % n, n >= 6 and battle.aboard() == 8)
+		fails += _check("%d of them in the client's cabin, ours still 8" % in_cabin, in_cabin >= 6 and ours == 8 and battle.aboard() == 8)
 		fails += _check("the client's DROP put them down here", await _until(func() -> bool: return battle.aboard(sq) == 0, 40.0))
 		await _until(func() -> bool: return battle.leader_of(sq) != null, 10.0)
 		var lead := battle.leader_of(sq)
 		fails += _check("they rally by the client's aircraft (%.0f m)" % (lead.pos.distance_to(other.global_position) if lead else -1.0),
 			lead != null and lead.pos.distance_to(other.global_position) < 30.0)
 		fails += _check("our own squad stayed aboard", battle.aboard() == 8)
-		var back := await _until(func() -> bool: return battle.aboard(sq) == n, 40.0)
+		var back := await _until(func() -> bool: return battle.aboard(sq) == in_cabin, 40.0)
 		fails += _check("the client's PICK UP brought them back (%d)" % battle.aboard(sq), back)
 		if not back:
 			for s in battle.soldiers:

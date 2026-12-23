@@ -48,6 +48,12 @@ func setup(t: Terrain, clearings: Array, open_rects: Array[Rect2] = []) -> void:
 	var mat := MeshBatch.vertex_color_material(1.0)
 	_meshes = {"pine": _pine_mesh(mat), "broad": _broad_mesh(mat), "bush": _bush_mesh(mat), "rock": _rock_mesh(mat)}
 	_far_mesh = _far_mesh_make(mat)
+	if t.desert:
+		# date palms on the farms, thorn scrub elsewhere
+		_meshes["broad"] = _palm_mesh(MeshBatch.vertex_color_material(1.0, true))
+		_meshes["bush"] = _scrub_mesh(mat)
+		_meshes["rock"] = _rock_mesh(mat, Color(0.62, 0.53, 0.40))
+		_far_mesh = _far_palm_mesh(mat)
 
 
 ## Keep trees off a spot from now on (a crash site or a medevac pickup, so there is room to
@@ -170,6 +176,11 @@ func section_buffers(store: Array, s: Vector2i) -> Dictionary:
 			tree_p *= lerpf(0.35, 1.0, smoothstep(250.0, 700.0, r))        # open country round the base
 			var bush_p := (0.07 + 0.12 * smoothstep(-0.3, 0.2, f)) * (1.0 - smoothstep(380.0, 470.0, h))
 			var rock_p := 0.012 + 0.03 * smoothstep(250.0, 420.0, h)
+			if t.desert:
+				tree_p = _palms_at(px, pz)
+				bush_p = 0.035 + 0.07 * smoothstep(0.0, 0.4, f) + 0.10 * (1.0 - smoothstep(60.0, 220.0, absf(px - GulfLayout.wadi_x(pz))))
+				bush_p *= 1.0 - GulfLayout.dunes_at(px, pz) * 0.8
+				rock_p = 0.006 * (1.0 - GulfLayout.dunes_at(px, pz))
 			var kind := ""
 			if roll < tree_p:
 				kind = "tree"
@@ -180,7 +191,9 @@ func section_buffers(store: Array, s: Vector2i) -> Dictionary:
 			if kind == "":
 				continue
 			var nrm := t.normal_in(store, px, pz)
-			if kind == "tree" and nrm.y < 0.8:
+			if t.desert and nrm.y < 0.9 and rng.randf() < 0.35:
+				kind = "rock"                    # fallen stones on the ridge's face
+			elif kind == "tree" and nrm.y < 0.8:
 				kind = "rock" if rng.randf() < 0.3 else ""
 			elif kind == "bush" and nrm.y < 0.72:
 				kind = ""
@@ -202,18 +215,21 @@ func section_buffers(store: Array, s: Vector2i) -> Dictionary:
 					var pine := h > 60.0 or f > 0.25 and river_d > 200.0
 					if rng.randf() < 0.25:
 						pine = not pine
+					pine = pine and not t.desert
 					var sc := rng.randf_range(0.75, 1.35)
 					var tint := Color(rng.randf_range(0.85, 1.1), rng.randf_range(0.88, 1.08), rng.randf_range(0.8, 1.0))
 					var ys := sc * rng.randf_range(0.9, 1.15)
 					var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, ys, sc)), Vector3(px, h - 0.3, pz))
 					# what the aircraft can hit (see _pine_mesh / _broad_mesh): a pine's cones
 					# from 2 m to 10.6 m, 2.6 m round at the bottom; a broadleaf's blobs 2.4-8.4 m
-					if pine:
+					if t.desert:             # a palm: the crown sits on a bare trunk
+						trees.append_array([px, h - 0.3, pz, 2.2 * sc, 7.0 * ys, 9.6 * ys, 0.35 * sc])
+					elif pine:
 						trees.append_array([px, h - 0.3, pz, 1.9 * sc, 2.2 * ys, 10.0 * ys, 0.3 * sc])
 					else:
 						trees.append_array([px, h - 0.3, pz, 2.5 * sc, 2.6 * ys, 8.0 * ys, 0.35 * sc])
 					_add(near["pine" if pine else "broad"], nk, xf, tint)
-					var fs := Vector3(sc * (2.3 if pine else 3.4), sc * (10.0 if pine else 8.0), sc * (2.3 if pine else 3.4))
+					var fs := Vector3(sc * 5.6, sc * 9.6, sc * 5.6) if t.desert else Vector3(sc * (2.3 if pine else 3.4), sc * (10.0 if pine else 8.0), sc * (2.3 if pine else 3.4))
 					var fcol := Color(0.17, 0.27, 0.14) if pine else Color(0.24, 0.33, 0.15)
 					far.append_array(_floats(Transform3D(Basis(Vector3.UP, yaw).scaled(fs), Vector3(px, h - 0.3, pz)), fcol * Color(tint.r, tint.g, tint.b)))
 					counts.x += 1
@@ -233,6 +249,18 @@ func section_buffers(store: Array, s: Vector2i) -> Dictionary:
 		for key in near[kind]:
 			near[kind][key] = PackedFloat32Array(near[kind][key])
 	return {"near": near, "far": far, "counts": counts, "trees": trees}
+
+
+## Desert map: how likely a date palm is here. Groves round the farms, a few in the towns' outskirts.
+func _palms_at(x: float, z: float) -> float:
+	var best := 0.0
+	for v in GulfLayout.VILLAGES:
+		var d := Vector2(x, z).distance_to(v["center"]) - float(v["radius"])
+		if d > 270.0:
+			continue
+		var grove := smoothstep(-0.1, 0.35, _forest.get_noise_2d(x * 5.0, z * 5.0))
+		best = maxf(best, (0.55 if v["style"] == "farm" else 0.12) * grove * (1.0 - smoothstep(130.0, 270.0, d)))
+	return best
 
 
 func _add(group: Dictionary, key: Vector2i, xf: Transform3D, col: Color) -> void:
@@ -323,10 +351,43 @@ func _bush_mesh(mat: Material) -> ArrayMesh:
 	return b.commit(mat)
 
 
-func _rock_mesh(mat: Material) -> ArrayMesh:
+func _rock_mesh(mat: Material, grey := Color(0.5, 0.48, 0.44)) -> ArrayMesh:
 	var b := MeshBatch.new()
-	var grey := Color(0.5, 0.48, 0.44)
 	b.blob(Vector3(0, -0.2, 0), 1.0, 1.4, 5, grey, 0.35, 0.3)
+	return b.commit(mat)
+
+
+## A date palm: a bare trunk 8 m tall and a crown of eleven drooping fronds (two-sided material).
+func _palm_mesh(mat: Material) -> ArrayMesh:
+	var b := MeshBatch.new()
+	b.cone(Vector3.ZERO, 0.34, 8.0, 5, Color(0.42, 0.34, 0.24), 0.24)
+	var top := Vector3(0, 7.9, 0)
+	for k in 11:
+		var a := TAU * k / 11.0
+		var out := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-out.z, 0, out.x) * 0.42
+		var lift := 1.5 if k % 2 == 0 else 0.5
+		var mid := top + out * 1.7 + Vector3(0, lift, 0)
+		var tip := top + out * 3.3 + Vector3(0, lift - 1.9, 0)
+		var green := Color(0.27, 0.36, 0.16).lightened(0.06 * (k % 3))
+		b.tri(top, mid + side, mid - side, green)
+		b.tri(mid - side, mid + side, tip, green.darkened(0.08))
+	b.blob(top - Vector3(0, 0.7, 0), 0.5, 0.9, 5, Color(0.52, 0.36, 0.16))      # dates
+	return b.commit(mat)
+
+
+func _far_palm_mesh(mat: Material) -> ArrayMesh:
+	var b := MeshBatch.new()
+	b.cone(Vector3.ZERO, 0.05, 0.8, 3, Color(0.42, 0.34, 0.24) * 1.6, 0.04)
+	b.blob(Vector3(0, 0.72, 0), 0.5, 0.26, 5, Color.WHITE, 0.55)
+	return b.commit(mat)
+
+
+## A low thorn bush (arfaj): grey-green and mostly twigs.
+func _scrub_mesh(mat: Material) -> ArrayMesh:
+	var b := MeshBatch.new()
+	b.blob(Vector3(0, -0.1, 0), 0.75, 0.7, 5, Color(0.47, 0.45, 0.28), 0.5)
+	b.blob(Vector3(0.6, -0.1, 0.35), 0.5, 0.5, 5, Color(0.52, 0.48, 0.32), 0.5, 0.5)
 	return b.commit(mat)
 
 

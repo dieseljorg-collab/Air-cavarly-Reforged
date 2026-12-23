@@ -92,6 +92,18 @@ static func resolve(id: String, seed: int) -> Dictionary:
 	return w
 
 
+## The same weather over the Gulf War desert: fine dust always hangs in the air there, so the
+## horizon and the haze turn sandy, and the ground gives up more dust under the rotor.
+static func over_desert(w: Dictionary) -> Dictionary:
+	var out := w.duplicate()
+	out["visibility"] = minf(float(w["visibility"]), 13000.0)
+	out["dust"] = minf(1.0, float(w["dust"]) * 1.35)
+	out["sky_horizon"] = (w["sky_horizon"] as Color).lerp(Color(0.72, 0.65, 0.54), 0.75)
+	out["sky_top"] = (w["sky_top"] as Color).lerp(Color(0.42, 0.53, 0.68), 0.5)
+	out["fog"] = (w["fog"] as Color).lerp(Color(0.68, 0.60, 0.49), 0.85)
+	return out
+
+
 ## Steady wind as a world vector (m/s): -Z is north, +X east. Wind FROM the north-west
 ## blows towards the south-east (+X, +Z).
 static func wind_vector(w: Dictionary) -> Vector3:

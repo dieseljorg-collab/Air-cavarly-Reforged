@@ -11,10 +11,10 @@ const LOGO_PATH := "res://assets/ui/logo.png"
 
 ## The game modes, as cards: id, name, what it is. The first is the big amber one.
 const MODES := [
-	["campaign", "CAMPAIGN", "Take Zarghun Province back, village by village"],
+	["campaign", "CAMPAIGN", "Take the map back, town by town"],
 	["missions", "MISSIONS", "Air assaults, rescues and raids"],
 	["marine", "MARINE", "Ride in the back and fight on foot"],
-	["free", "FREE FLIGHT", "The whole valley, no orders"],
+	["free", "FREE FLIGHT", "The whole map, no orders"],
 	["coop", "CO-OP", "Fly with friends, Wi-Fi or online"],
 	["training", "TRAINING", "Learn to fly in five lessons"],
 ]
@@ -33,7 +33,12 @@ const CREDITS := [
 	["MI-17 MODEL", "Based on \"Mil Mi-17\" by 42manako (sketchfab.com/42manako), CC BY 4.0. Rebuilt for the game: moving rotors, new sliding doors and rear doors, pilots, door guns."],
 	["GAZELLE MODEL", "Based on \"SA.342M Gazelle\" by Jeyhun1985 (sketchfab.com/Jeyhun1985), CC BY 4.0. Rotors, doors and cockpit reworked for the game."],
 	["UH-60 MODEL", "Based on \"Sikorsky UH-60M Blackhawk\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Rebuilt for the game: moving rotors, sliding cabin doors and cockpit doors cut from the skin, M134 door guns, troop benches."],
+	["OIL PUMP MODEL", "Based on \"Oil Pump Jack\" by Machine Meza (sketchfab.com/maurib98), CC BY 4.0. Split into moving parts and textures reduced for the game."],
+	["OIL TANK MODELS", "Based on \"Large Industrial Storage Tanks\" by Duane's Mind (sketchfab.com/duanesmind), CC BY 4.0. Regrouped and textures reduced for the game."],
 	["LITTLE BIRD MODEL", "Based on \"MH-6 Little Bird [Low Poly]\" by Muhamad Mirza Arrafi (sketchfab.com/MirzaArrafiERV_45), CC BY 4.0. Rebuilt for the game: rotors split and animated, the model's own cockpit with new pilots, AH-6 weapons and MH-6 benches added."],
+	["T-72 MODEL", "Based on \"T-72M1\" by ballbusta (sketchfab.com/ballbusta), CC BY 4.0. Reduced for phones, painted, turret, gun and wheels split off."],
+	["SCUD MODEL", "Based on \"Textured Scud Launcher\" by Stellarstro (sketchfab.com/stellarstro), CC BY 4.0. Reduced for phones, repainted, wheels and missile cradle split off."],
+	["HUMVEE MODEL", "Based on \"Humvee Transport\" by karmy2k (sketchfab.com/karmy2k), CC BY 4.0. Reduced for phones, repainted, wheels split off."],
 	["HUEY MODEL", "Based on \"Bell UH-1D HUEY Vietnam 1st Cavalry\" by eiji-kun (cgtrader.com/designers/eiji-kun), royalty free. Rebuilt for the game: rotors split and animated, the model's own sliding cabin doors and pilot doors made to move, new pilots, M60 door guns and XM-3 rocket pods. The model may not be extracted from the game or reused on its own."],
 	["MI-2 MODEL", "Based on \"Mil Mi 2 Hopelite\" by helijah, Emmanuel Barangeur (sketchfab.com/helijah), Sketchfab Standard licence. Armed as the Mi-2URN for the game. The model may not be extracted from the game or reused on its own."],
 	["LOGO", "Original artwork for this game. It is not the insignia of any real military unit, and the game is not affiliated with any armed force or aircraft maker."],
@@ -76,9 +81,7 @@ func _ready() -> void:
 		start_at_menu = false
 		screen = "main"
 		_anim = 1.0
-	var saved := CampaignState.load_or_null(MapLayout.SITES)
-	if saved and saved.clock > 0.0:
-		_campaign_line = "Won: the province is yours" if saved.won else "Continue: %d of %d positions held" % [saved.held(), saved.total()]
+	_read_campaign()
 	setup = TouchControls.new()
 	setup.setup_only = true
 	setup.visible = false
@@ -118,6 +121,16 @@ func _ready() -> void:
 		screen = "coop"
 		_anim = 1.0
 		coop.open.call_deferred()
+
+
+## How the chosen map's saved campaign stands, for its card.
+func _read_campaign() -> void:
+	MapLayout.use(GameSettings.map())
+	_campaign_line = "Take %s back, town by town" % MapLayout.INFO[MapLayout.current]["land"]
+	var saved := CampaignState.load_or_null(MapLayout.SITES)
+	if saved and saved.clock > 0.0:
+		_campaign_line = ("Won: %s is yours" % MapLayout.title()) if saved.won \
+			else "%s: %d of %d positions held" % [MapLayout.title(), saved.held(), saved.total()]
 
 
 func _process(dt: float) -> void:
@@ -278,6 +291,8 @@ func _layout_main() -> void:
 	var h := 92.0
 	var y := c.end.y - h
 	var side := (w - gap * 2.0) * 0.26
+	# the map sits in its own row over them
+	buttons.append(["map", "", Rect2(x, y - h - gap, w, h), false, true])
 	buttons.append(["aircraft", "", Rect2(x, y, w - (side + gap) * 2.0, h), false, true])
 	buttons.append(["weather", "", Rect2(x + w - side * 2.0 - gap, y, side, h), false, true])
 	buttons.append(["time", "", Rect2(x + w - side, y, side, h), false, true])
@@ -392,7 +407,7 @@ func _on_pressed(id: String) -> void:
 			CampaignDirector.on = false
 			MarineDirector.on = false
 			_loading = true
-			await get_tree().process_frame    # show LOADING before the valley is built
+			await get_tree().process_frame    # show LOADING before the map is built
 			await get_tree().process_frame
 			get_tree().change_scene_to_file(GAME_SCENE)
 		"tilt":
@@ -417,6 +432,9 @@ func _on_pressed(id: String) -> void:
 		"aircraft":
 			screen = "aircraft"
 			picker.open()
+		"map":
+			GameSettings.set_map(MapLayout.next(GameSettings.map()))
+			_read_campaign()
 		"weather":
 			GameSettings.set_weather(WeatherDef.next(GameSettings.weather()))
 		"time":
@@ -503,6 +521,7 @@ func _paint_main(k: float) -> void:
 				text(Vector2(r.position.x + 56.0, r.get_center().y + fs * 0.35), t[1], fs)
 		match id:
 			"aircraft": _paint_cell(r, "YOUR HELICOPTER", AircraftDef.display_name_of(GameSettings.aircraft()), held, true)
+			"map": _paint_cell(r, "MAP", "%s: %s" % [MapLayout.INFO[GameSettings.map()]["name"], str(MapLayout.INFO[GameSettings.map()]["title"]).to_upper()], held, false)
 			"weather": _paint_cell(r, "WEATHER", WeatherDef.display_name(GameSettings.weather()), held, false)
 			"time": _paint_cell(r, "TIME", TimeOfDay.display_name(GameSettings.time_of_day()), held, false)
 

@@ -1,7 +1,8 @@
 class_name VehicleView
 extends Node3D
 ## Draws a VehicleBrain with its model (models/vehicles/<kind>.glb, built by
-## tools/vehicles/build_vehicles.gd): Humvee, M-ATV, pickup technical, BRDM-2 or BTR-70.
+## tools/vehicles/build_vehicles.gd): Humvee, M-ATV, pickup technical, BRDM-2 or BTR-70; or by
+## tools/vehicles/import_sketchfab.py: the 1991 Humvee, T-72M1 and Scud launcher.
 ## The body follows the slope, the wheels turn, the turret follows the gunner and the gun lifts
 ## toward his target, a muzzle flash shows while he fires, and a destroyed vehicle becomes a
 ## burnt-out wreck.
@@ -9,7 +10,8 @@ extends Node3D
 ## Each model is about 3-5k triangles in one body mesh (2 materials) plus the turret, gun and
 ## wheels, all sharing one small palette texture, so a vehicle costs ~10-20 draw calls.
 
-const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36}
+const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36,
+	"humvee": 0.45, "t72": 0.38, "scud": 0.8}
 
 var v: VehicleBrain
 var _model: Node3D
@@ -70,6 +72,8 @@ func _ready() -> void:
 	_flash.material_override = _mat("vflash", Color(1.0, 0.8, 0.35), true)
 	_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flash.visible = false
+	if not v.cannon().is_empty():
+		_flash.scale = Vector3.ONE * 5.0      # a tank gun
 	var muzzle := _model.find_child("Muzzle", true, false) as Node3D
 	(muzzle if muzzle else self).add_child(_flash)
 
