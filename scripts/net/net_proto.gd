@@ -8,13 +8,13 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 5
+const VERSION := 6
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
 const REJECT := "reject"         # host -> client: [REJECT, reason]
 const PLAYERS := "players"       # host -> all: [PLAYERS, {peer id: {name, aircraft, slot}}]
-const START := "start"           # host -> all: [START, weather id, weather seed, time of day]
+const START := "start"           # host -> all: [START, weather id, weather seed, time of day, map id]
 const AIRCRAFT := "aircraft"     # client -> host: [AIRCRAFT, id] (changed in the lobby)
 # in the game (CoopWorld)
 const AC := "ac"                 # anyone: [AC, peer id, sender time, bytes] an aircraft's state

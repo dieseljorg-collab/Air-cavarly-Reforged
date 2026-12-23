@@ -184,6 +184,8 @@ func pick_road_spot() -> Vector2:
 func _usable(p: Vector2) -> bool:
 	if absf(p.x) > 5500.0 or absf(p.y) > 5500.0:
 		return false
+	if MapLayout.desert() and GulfLayout.near_fire(p):
+		return false
 	for s in MapLayout.SITES:
 		if (s["center"] as Vector2).distance_to(p) < CLEAR_OF_SITES:
 			return false

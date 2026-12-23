@@ -30,6 +30,12 @@ var roads: Array = []            # Array of PackedVector2Array (smoothed centre 
 ## Lines the big valleys follow through the mountains (usually the roads).
 var valley_lines: Array = []
 var has_river := true            # the river runs west to east along river_z(x)
+## The Gulf War map: a flat gravel desert with a ridge, a wadi, dunes and the sea (see _desert)
+## in place of the mountains.
+var desert := false
+## Sand banks and ditches: {points: PackedVector2Array, height (negative = ditch), width}. Roads cut
+## through them.
+var berms: Array = []
 
 ## Section heights: index sz * sections + sx -> PackedFloat32Array (row * row), empty until made.
 var _sec: Array = []
@@ -37,8 +43,10 @@ var _prepared := false
 var _zone_target := PackedFloat32Array()
 var _road_pts := PackedVector2Array()       # every road sample that flattens the ground, in order
 var _road_h := PackedFloat32Array()         # the road's smoothed height there
+var _road_reach := PackedFloat32Array()     # how far out from each sample the ground is levelled
 var _road_of_section: Array = []            # section -> PackedInt32Array of _road_pts indices
 var _zones_of_section: Array = []           # section -> PackedInt32Array of zone indices
+var _berms_of_section: Array = []           # section -> Array of [a, b, height, width] pieces
 var _valley := PackedFloat32Array()         # 0..1, how much a valley floor is here
 var _vn := 0
 
@@ -233,6 +241,7 @@ func prepare() -> void:
 			var zl: PackedInt32Array = _zones_of_section[s]
 			zl.append(k)
 			_zones_of_section[s] = zl          # packed arrays are values: put it back
+	_prepare_berms()
 	_prepare_roads()
 	_prepared = true
 
@@ -274,6 +283,7 @@ func make_section(sx: int, sz: int) -> PackedFloat32Array:
 	var gx0 := sx * SECTION_CELLS
 	var gz0 := sz * SECTION_CELLS
 	var zl: PackedInt32Array = _zones_of_section[sz * sections + sx]
+	var bl: Array = _berms_of_section[sz * sections + sx]
 	for j in row:
 		var z := origin.y + (gz0 + j) * cell
 		for i in row:
@@ -282,11 +292,13 @@ func make_section(sx: int, sz: int) -> PackedFloat32Array:
 			for k in zl:
 				h = _zone(k, x, z, h)
 			out[j * row + i] = h
+	if not bl.is_empty():
+		_add_berms(bl, gx0, gz0, out)
 	# roads: each sample pulls the ground near it towards the road's height, in road order
-	var r := 14.0
 	for k in _road_of_section[sz * sections + sx]:
 		var p := _road_pts[k]
 		var ph := _road_h[k]
+		var r := _road_reach[k]
 		var ix0 := maxi(int(floor((p.x - r - origin.x) / cell)), gx0)
 		var ix1 := mini(int(ceil((p.x + r - origin.x) / cell)), gx0 + SECTION_CELLS)
 		var iz0 := maxi(int(floor((p.y - r - origin.y) / cell)), gz0)
@@ -297,7 +309,7 @@ func make_section(sx: int, sz: int) -> PackedFloat32Array:
 				var d := q.distance_to(p)
 				if d >= r:
 					continue
-				var w := 1.0 - smoothstep(5.0, r, d)
+				var w := 1.0 - smoothstep(5.0 if r < 15.0 else 11.0, r, d)
 				var i := (iz - gz0) * row + ix - gx0
 				out[i] = lerpf(out[i], ph, w)
 	return out
@@ -305,11 +317,82 @@ func make_section(sx: int, sz: int) -> PackedFloat32Array:
 
 ## The ground at one point without the road cuttings (far terrain, fallbacks). Thread-safe.
 func point_height(x: float, z: float) -> float:
-	var h := _river(x, z, _natural(x, z))
 	var s := section_of(x, z)
+	var h := _unbermed(x, z, s)
+	var bl: Array = _berms_of_section[s.y * sections + s.x]
+	return h if bl.is_empty() else h + _berm(bl, x, z)
+
+
+func _unbermed(x: float, z: float, s: Vector2i) -> float:
+	var h := _river(x, z, _natural(x, z))
 	for k in _zones_of_section[s.y * sections + s.x]:
 		h = _zone(k, x, z, h)
 	return h
+
+
+## Sort the berms' pieces into the sections they touch.
+func _prepare_berms() -> void:
+	_berms_of_section.clear()
+	for k in sections * sections:
+		_berms_of_section.append([])
+	for b: Dictionary in berms:
+		var pts: PackedVector2Array = b["points"]
+		var w: float = b["width"]
+		for i in pts.size() - 1:
+			var mid := (pts[i] + pts[i + 1]) * 0.5
+			for s in _sections_touching(mid, pts[i].distance_to(pts[i + 1]) * 0.5 + w + cell):
+				(_berms_of_section[s] as Array).append([pts[i], pts[i + 1], float(b["height"]), w])
+
+
+## How much the sand banks (or ditches) raise the ground at (x, z). The highest bank and the deepest
+## ditch win where pieces meet.
+func _berm(pieces: Array, x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	var up := 0.0
+	var down := 0.0
+	for e: Array in pieces:
+		var a: Vector2 = e[0]
+		var ab: Vector2 = e[1] - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		var d := p.distance_to(a + ab * t)
+		var w: float = e[3]
+		if d >= w:
+			continue
+		var k := float(e[2]) * (1.0 - smoothstep(w * 0.15, w, d))
+		up = maxf(up, k)
+		down = minf(down, k)
+	return up + down
+
+
+## _berm() for a whole section, piece by piece: only the samples near a piece are looked at.
+func _add_berms(pieces: Array, gx0: int, gz0: int, out: PackedFloat32Array) -> void:
+	var up := PackedFloat32Array()
+	var down := PackedFloat32Array()
+	up.resize(row * row)
+	down.resize(row * row)
+	for e: Array in pieces:
+		var a: Vector2 = e[0]
+		var b: Vector2 = e[1]
+		var ab := b - a
+		var w: float = e[3]
+		var height: float = e[2]
+		var inv := 1.0 / maxf(ab.length_squared(), 1e-6)
+		var i0 := maxi(int(floor((minf(a.x, b.x) - w - origin.x) / cell)) - gx0, 0)
+		var i1 := mini(int(ceil((maxf(a.x, b.x) + w - origin.x) / cell)) - gx0, SECTION_CELLS)
+		var j0 := maxi(int(floor((minf(a.y, b.y) - w - origin.y) / cell)) - gz0, 0)
+		var j1 := mini(int(ceil((maxf(a.y, b.y) + w - origin.y) / cell)) - gz0, SECTION_CELLS)
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1):
+				var p := Vector2(origin.x + (gx0 + i) * cell, origin.y + (gz0 + j) * cell)
+				var d := p.distance_to(a + ab * clampf((p - a).dot(ab) * inv, 0.0, 1.0))
+				if d >= w:
+					continue
+				var k := height * (1.0 - smoothstep(w * 0.15, w, d))
+				var n := j * row + i
+				up[n] = maxf(up[n], k)
+				down[n] = minf(down[n], k)
+	for n in row * row:
+		out[n] += up[n] + down[n]
 
 
 func _zone(k: int, x: float, z: float, h: float) -> float:
@@ -325,6 +408,8 @@ func _zone(k: int, x: float, z: float, h: float) -> float:
 ## mountain ranges beyond the old valley with valleys along the roads and the river, and high
 ## mountains round the edge. Inside 1.7 km it is exactly the old 6 km map.
 func _natural(x: float, z: float) -> float:
+	if desert:
+		return _desert(x, z)
 	var r := Vector2(x, z).length()
 	var hill_amount := lerpf(0.12, 1.0, smoothstep(300.0, 1100.0, r))
 	var base := pow(_relief.get_noise_2d(x, z) * 0.5 + 0.5, 1.5) * 95.0 * hill_amount
@@ -342,6 +427,42 @@ func _natural(x: float, z: float) -> float:
 	m = maxf(m, smoothstep(5000.0, 5900.0, maxf(absf(x), absf(z))))
 	base += m * (260.0 + 160.0 * _relief.get_noise_2d(z * 1.7, x * 1.7))
 	return base
+
+
+## The Gulf War map's ground: a gravel plain that climbs slowly to the west, the Mutla Ridge
+## with its steep face to the south across the north, the wide shallow Wadi al-Batin in the
+## west, dunes in the south-west, and the beaches of Kuwait Bay and the Gulf in the east.
+func _desert(x: float, z: float) -> float:
+	var r := Vector2(x, z).length()
+	var out := smoothstep(200.0, 1200.0, r)
+	var h := 3.0 + 34.0 * smoothstep(-200.0, -6500.0, x)
+	h += _relief.get_noise_2d(x * 0.7, z * 0.7) * 9.0 * out
+	h += _detail.get_noise_2d(x, z) * lerpf(0.4, 1.1, out)
+	# dunes: long crests across the north-west wind, gentle upwind and steep on the lee side
+	var sand := GulfLayout.dunes_at(x, z)
+	if sand > 0.0:
+		var along := (x + z) * 0.7071 + _relief.get_noise_2d(z, x) * 260.0
+		var crest := fposmod(along, 210.0) / 210.0
+		var shape := smoothstep(0.0, 0.72, crest) * (1.0 - smoothstep(0.72, 1.0, crest))
+		h += sand * shape * (14.0 + 9.0 * _detail.get_noise_2d(x * 0.4, z * 0.4))
+	# the ridge: a cliff-like face looking south, a long back slope to the north
+	var d := GulfLayout.ridge_z(x) - z                     # metres north of the foot of the face
+	if d > -60.0 and d < 2600.0:
+		var gullies := _ridge.get_noise_2d(x * 1.6, z * 1.6) * 45.0
+		var face := smoothstep(-40.0, 210.0, d + gullies * (1.0 - smoothstep(200.0, 400.0, d)))
+		var back := 1.0 - smoothstep(500.0, 2600.0, d)
+		h += 78.0 * face * back * GulfLayout.ridge_at(x)
+	# the wadi: a broad dry valley with a flat gravel bed
+	var wd := absf(x - GulfLayout.wadi_x(z))
+	if wd < 700.0:
+		h -= 17.0 * (1.0 - smoothstep(130.0, 700.0, wd))
+	h = maxf(h, WATER_LEVEL + 3.0)                          # no puddles inland
+	# down the beach and out to sea
+	var sea := GulfLayout.sea(x, z)
+	if sea > -420.0:
+		h = lerpf(h, WATER_LEVEL + 1.6, smoothstep(-420.0, -40.0, sea))
+		h = lerpf(h, WATER_LEVEL - 14.0, smoothstep(-40.0, 420.0, sea))
+	return h
 
 
 ## 0..1: how far into a valley floor (x, z) is (1 on a valley road or the river).
@@ -416,24 +537,37 @@ func _river(x: float, z: float, h: float) -> float:
 func _prepare_roads() -> void:
 	_road_pts = PackedVector2Array()
 	_road_h = PackedFloat32Array()
-	for road: PackedVector2Array in roads:
+	_road_reach = PackedFloat32Array()
+	var order := range(roads.size())
+	if desert:                       # highways last, so a track joining one leaves no step across it
+		order = order.filter(func(i: int) -> bool: return not GulfLayout.PAVED.has(i)) + GulfLayout.PAVED
+	for ri: int in order:
+		var road: PackedVector2Array = roads[ri]
+		var reach := 26.0 if desert and GulfLayout.PAVED.has(ri) else 14.0       # the highways are wider
 		# the road's own height profile, smoothed along its length
 		var prof := PackedFloat32Array()
 		for p in road:
-			prof.append(point_height(p.x, p.y))
+			prof.append(_unbermed(p.x, p.y, section_of(p.x, p.y)))
 		for pass_i in 6:
 			var sm := prof.duplicate()
 			for j in range(1, prof.size() - 1):
 				sm[j] = (prof[j - 1] + prof[j] * 2.0 + prof[j + 1]) * 0.25
 			prof = sm
+		if reach > 20.0:                 # a highway climbs the ridge on an even grade, through a cutting
+			for pass_i in 14:
+				var sm := prof.duplicate()
+				for j in range(4, prof.size() - 4):
+					sm[j] = (prof[j - 4] + prof[j] * 2.0 + prof[j + 4]) * 0.25
+				prof = sm
 		for j in road.size():
 			var p := road[j]
 			if distance_to_river(p) < 45.0:
 				continue          # the bridge carries it here; leave the river alone
 			var k := _road_pts.size()
 			_road_pts.append(p)
+			_road_reach.append(reach)
 			_road_h.append(maxf(prof[j], WATER_LEVEL + 1.5))
-			for s in _sections_touching(p, 14.0 + cell):
+			for s in _sections_touching(p, reach + cell):
 				var rl: PackedInt32Array = _road_of_section[s]
 				rl.append(k)
 				_road_of_section[s] = rl

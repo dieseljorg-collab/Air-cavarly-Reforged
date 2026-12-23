@@ -20,6 +20,7 @@ func _ready() -> void:
 	GameSettings.ensure_loaded()
 	GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), get_node("Sun") as DirectionalLight3D, env)
 	BatterySaver.game_scene = self       # frame cap / sim rate while flying (SETTINGS > BATTERY SAVER)
+	MapLayout.use(MapLayout.choose())    # which map: mission, co-op host or the MAP setting
 	terrain = Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.prepare()                    # sections are made as they are needed
@@ -43,7 +44,7 @@ func _ready() -> void:
 	add_child(view)
 	view.setup(terrain)
 	var horizon := Horizon.new()           # the mountains beyond the map's edge
-	horizon.build(terrain)
+	horizon.build(terrain, view)
 	add_child(horizon)
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
@@ -62,6 +63,10 @@ func _ready() -> void:
 	var grass := GrassField.new()          # tufts round the camera, close up
 	add_child(grass)
 	grass.setup(terrain, view, veg)
+	if terrain.desert:
+		var fires := OilFires.new()        # the burning wells of the Burgan field
+		add_child(fires)
+		fires.setup(terrain)
 	streamer = MapStreamer.new()
 	streamer.name = "MapStreamer"
 	add_child(streamer)
