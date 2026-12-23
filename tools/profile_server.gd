@@ -10,6 +10,7 @@ var server := TCPServer.new()
 var peer: StreamPeerTCP
 var sigs := {}
 var top := 40
+var by := "total" if "total" in OS.get_cmdline_user_args() else "self"  # after "--": "total" sorts by inclusive time
 
 
 func _initialize() -> void:
@@ -58,7 +59,7 @@ func _report(d: Array) -> void:
 		rows.append({"sig": sigs.get(int(d[i]), "?%d" % int(d[i])), "calls": int(d[i + 1]),
 			"self": float(d[i + 2]), "total": float(d[i + 3])})
 		i += 5
-	rows.sort_custom(func(a, b): return a["self"] > b["self"])
+	rows.sort_custom(func(a, b): return a[by] > b[by])
 	var all_self := 0.0
 	for r in rows:
 		all_self += r["self"]

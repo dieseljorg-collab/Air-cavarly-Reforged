@@ -53,6 +53,8 @@ var remote_blades_broken := Vector2i.ZERO
 var remote_bullets: Bullets
 ## Parked far out of sight (EnemyAirWing): neither simulated nor animated until it is needed.
 var dormant := false
+## Parked with everything stopped (EnemyAirWing): drawn and can be hit, but nothing in it runs.
+var resting := false
 ## Flown by an AI pilot instead of the player (MarineDirector: the Marine rides in the back).
 ## Called every physics frame with dt in place of the player's controls and the flight model;
 ## it must set fm.pos / basis / vel / rpm / on_ground (and fm.crashed when it comes down). The
@@ -695,6 +697,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
 		controls.action.emit(map[k.physical_keycode])
+
+
+## Stop or restart everything in this aircraft (its own steps and all its parts').
+func set_resting(on: bool) -> void:
+	if on == resting:
+		return
+	resting = on
+	global_transform = Transform3D(fm.basis, fm.pos)
+	process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
 
 func _physics_process(dt: float) -> void:

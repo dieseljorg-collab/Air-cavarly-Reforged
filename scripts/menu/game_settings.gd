@@ -61,6 +61,7 @@ static func load_settings(path: String = "") -> void:
 	graphics_id = str(cfg.get_value("game", "graphics", ""))
 	show_fps = bool(cfg.get_value("game", "show_fps", false))
 	battery_id = str(cfg.get_value("game", "battery", ""))
+	FramePace.level = clampi(int(cfg.get_value("game", "pace", 0)), 0, FramePace.MAX_LEVEL)
 
 
 static func save_settings(path: String = "") -> void:
@@ -80,6 +81,7 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "graphics", graphics_id)
 	cfg.set_value("game", "show_fps", show_fps)
 	cfg.set_value("game", "battery", battery_id)
+	cfg.set_value("game", "pace", FramePace.level)
 	cfg.save(path)
 
 
@@ -186,6 +188,7 @@ static func graphics() -> String:
 static func set_graphics(id: String) -> void:
 	ensure_loaded()
 	graphics_id = id
+	FramePace.level = 0            # a new choice: try it in full
 	save_settings()
 
 

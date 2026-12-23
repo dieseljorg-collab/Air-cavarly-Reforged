@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xt3mb3457fgp"
-path="res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.ctex"
+path.s3tc="res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.s3tc.ctex"
+path.etc2="res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a44b5e37647cdd8a81434a80f86c76fc"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/mi35_chassis_4.png"
-dest_files=["res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.ctex"]
+dest_files=["res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.s3tc.ctex", "res://.godot/imported/mi35_chassis_4.png-8e1481335402f4c1a7dee36d474c4fdf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

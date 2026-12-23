@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://4iffvpyej5b8"
-path="res://.godot/imported/uh60_mat_8-fuselage.jpg-371377c9a33edd65c2a3a431a319dfe9.ctex"
+path.s3tc="res://.godot/imported/uh60_mat_8-fuselage.jpg-371377c9a33edd65c2a3a431a319dfe9.s3tc.ctex"
+path.etc2="res://.godot/imported/uh60_mat_8-fuselage.jpg-371377c9a33edd65c2a3a431a319dfe9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "83dbe108df3f7a0bdf3a07fb006075f8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/uh60_mat_8-fuselage.jpg"
-dest_files=["res://.godot/imported/uh60_mat_8-fuselage.jpg-371377c9a33edd65c2a3a431a319dfe9.ctex"]
+dest_files=["res://.godot/imported/uh60_mat_8-fuselage.jpg-371377c9a33edd65c2a3a431a319dfe9.s3tc.ctex", "res://.godot/imported/uh60_mat_8-fuselage.jpg-371377c9a33edd65c2a3a431a319dfe9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

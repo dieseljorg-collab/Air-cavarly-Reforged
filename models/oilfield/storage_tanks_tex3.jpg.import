@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cmcl6quaijvgn"
-path="res://.godot/imported/storage_tanks_tex3.jpg-495d5c8a8e7e94d09271a5184f81ba94.ctex"
+path.s3tc="res://.godot/imported/storage_tanks_tex3.jpg-495d5c8a8e7e94d09271a5184f81ba94.s3tc.ctex"
+path.etc2="res://.godot/imported/storage_tanks_tex3.jpg-495d5c8a8e7e94d09271a5184f81ba94.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1d09d285f0da182cabb72cdd7012b0b9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/oilfield/storage_tanks_tex3.jpg"
-dest_files=["res://.godot/imported/storage_tanks_tex3.jpg-495d5c8a8e7e94d09271a5184f81ba94.ctex"]
+dest_files=["res://.godot/imported/storage_tanks_tex3.jpg-495d5c8a8e7e94d09271a5184f81ba94.s3tc.ctex", "res://.godot/imported/storage_tanks_tex3.jpg-495d5c8a8e7e94d09271a5184f81ba94.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -147,6 +147,7 @@ func _spawn(cap: Dictionary, pad: int) -> EnemyHeli:
 	h.fm.reset(crew.home, float(cap["heading"]))
 	h.fm.engine_on = false
 	h.fm.rpm = 0.0
+	h.global_transform = Transform3D(h.fm.basis, h.fm.pos)
 	h.fm.wind = player.fm.wind if player else Vector3.ZERO
 	# its own rounds: they hit coalition aircraft through their hit zones, and troops and walls
 	var bullets := Bullets.new()
@@ -261,12 +262,9 @@ func _physics_process(dt: float) -> void:
 			continue
 		var was_alive := c.state != "dead"
 		c.think(self, dt)
-		c.pilot.step(c.heli.fm, dt)
-		# parked far away: not drawn, and (once its rotor has stopped) not simulated either
-		c.heli.visible = c.state != "parked" or c.heli.global_position.distance_to(pp) < SHOW
-		var fm := c.heli.fm
-		c.heli.dormant = not c.heli.visible and fm.on_ground and not fm.engine_on and fm.rpm < 0.001 \
-				and fm.vel.length_squared() < 0.0025 and not fm.crashed and not c.heli.damage.any_fire()
+		if not c.heli.resting:
+			c.pilot.step(c.heli.fm, dt)
+		_rest(c, pp)
 		if was_alive and c.state == "dead":
 			_shot_down(c)
 			crews.remove_at(i)
@@ -295,6 +293,21 @@ func _physics_process(dt: float) -> void:
 			wrecks.remove_at(j)
 			continue
 		j += 1
+
+
+## Parked aircraft cost as little as they can. Out past SHOW they are dormant (not drawn, nothing
+## can hit them); nearer, once the rotor has stopped, they still stand there to be seen and shot
+## at, but nothing in them runs until they are hit or start up.
+func _rest(c: EnemyHeli, player_pos: Vector3) -> void:
+	var h := c.heli
+	var fm := h.fm
+	var d := h.global_position.distance_to(player_pos)
+	h.visible = c.state != "parked" or d < SHOW
+	# (a new one first runs for a moment, to settle on its wheels and pose its parts)
+	var still := c.state == "parked" and c._t > 1.0 and fm.on_ground and not fm.engine_on and fm.rpm < 0.001 \
+			and fm.vel.length_squared() < 0.0025 and not fm.crashed and h.damage.rounds_hit == 0 and not h.damage.any_fire()
+	h.dormant = not h.visible and still
+	h.set_resting(still)
 
 
 func _pad_free(cap: Dictionary, pad: int) -> bool:

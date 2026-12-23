@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dad7m2motqg2p"
-path="res://.godot/imported/mi35_salon.png-bdf47d2fcfb6eb15055b289de1eada6f.ctex"
+path.s3tc="res://.godot/imported/mi35_salon.png-bdf47d2fcfb6eb15055b289de1eada6f.s3tc.ctex"
+path.etc2="res://.godot/imported/mi35_salon.png-bdf47d2fcfb6eb15055b289de1eada6f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b98c8f7c92aac24fad7182c35c98c13d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/mi35_salon.png"
-dest_files=["res://.godot/imported/mi35_salon.png-bdf47d2fcfb6eb15055b289de1eada6f.ctex"]
+dest_files=["res://.godot/imported/mi35_salon.png-bdf47d2fcfb6eb15055b289de1eada6f.s3tc.ctex", "res://.godot/imported/mi35_salon.png-bdf47d2fcfb6eb15055b289de1eada6f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

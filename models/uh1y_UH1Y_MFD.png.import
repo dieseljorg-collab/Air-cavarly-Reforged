@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dd1mjlabeyve4"
-path="res://.godot/imported/uh1y_UH1Y_MFD.png-51bc6681d7e923d650b2f8fc1b193777.ctex"
+path.s3tc="res://.godot/imported/uh1y_UH1Y_MFD.png-51bc6681d7e923d650b2f8fc1b193777.s3tc.ctex"
+path.etc2="res://.godot/imported/uh1y_UH1Y_MFD.png-51bc6681d7e923d650b2f8fc1b193777.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d49e8e668122da05a1461ae88b6dd671"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/uh1y_UH1Y_MFD.png"
-dest_files=["res://.godot/imported/uh1y_UH1Y_MFD.png-51bc6681d7e923d650b2f8fc1b193777.ctex"]
+dest_files=["res://.godot/imported/uh1y_UH1Y_MFD.png-51bc6681d7e923d650b2f8fc1b193777.s3tc.ctex", "res://.godot/imported/uh1y_UH1Y_MFD.png-51bc6681d7e923d650b2f8fc1b193777.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

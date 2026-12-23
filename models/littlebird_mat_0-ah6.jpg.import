@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bv46x27w1myhp"
-path="res://.godot/imported/littlebird_mat_0-ah6.jpg-cd5482f79e33cb86880af51b5498c0a6.ctex"
+path.s3tc="res://.godot/imported/littlebird_mat_0-ah6.jpg-cd5482f79e33cb86880af51b5498c0a6.s3tc.ctex"
+path.etc2="res://.godot/imported/littlebird_mat_0-ah6.jpg-cd5482f79e33cb86880af51b5498c0a6.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8ac4e3161cf76198f0dd8f9054bccc00"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/littlebird_mat_0-ah6.jpg"
-dest_files=["res://.godot/imported/littlebird_mat_0-ah6.jpg-cd5482f79e33cb86880af51b5498c0a6.ctex"]
+dest_files=["res://.godot/imported/littlebird_mat_0-ah6.jpg-cd5482f79e33cb86880af51b5498c0a6.s3tc.ctex", "res://.godot/imported/littlebird_mat_0-ah6.jpg-cd5482f79e33cb86880af51b5498c0a6.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
