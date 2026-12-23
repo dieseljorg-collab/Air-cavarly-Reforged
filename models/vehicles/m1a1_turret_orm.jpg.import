@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://jxmbmyf7sd0n"
-path="res://.godot/imported/m1a1_turret_orm.jpg-6665f4f133d432cce8a1be7c7cc1185a.ctex"
+path.s3tc="res://.godot/imported/m1a1_turret_orm.jpg-6665f4f133d432cce8a1be7c7cc1185a.s3tc.ctex"
+path.etc2="res://.godot/imported/m1a1_turret_orm.jpg-6665f4f133d432cce8a1be7c7cc1185a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f64064f50227d0a96a108073c8b8771e"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://models/vehicles/m1a1_turret_orm.jpg"
-dest_files=["res://.godot/imported/m1a1_turret_orm.jpg-6665f4f133d432cce8a1be7c7cc1185a.ctex"]
+dest_files=["res://.godot/imported/m1a1_turret_orm.jpg-6665f4f133d432cce8a1be7c7cc1185a.s3tc.ctex", "res://.godot/imported/m1a1_turret_orm.jpg-6665f4f133d432cce8a1be7c7cc1185a.etc2.ctex"]
 
 [params]
 

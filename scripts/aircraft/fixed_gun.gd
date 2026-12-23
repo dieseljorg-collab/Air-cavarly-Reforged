@@ -61,6 +61,14 @@ func _init(m: Node3D, d: AircraftDef) -> void:
 				_spinners.append(b)
 
 
+## The parts that spin, move or flash.
+func moving_nodes() -> Array:
+	var out: Array = [_flash]
+	out.append_array(_flashes)
+	out.append_array(_spinners)
+	return out
+
+
 func fitted() -> bool:
 	return rounds > 0
 

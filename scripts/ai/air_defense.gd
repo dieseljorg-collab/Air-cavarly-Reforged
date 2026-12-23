@@ -54,6 +54,10 @@ func _aircraft() -> Array:
 	return out
 
 
+const AIM_STEP := 1.0 / 30.0
+var _owed := 0.0
+
+
 func _physics_process(dt: float) -> void:
 	if heli == null or battle == null:
 		return
@@ -66,6 +70,13 @@ func _physics_process(dt: float) -> void:
 	missiles.step(dt, aircraft)
 	if aircraft.is_empty():
 		return
+	# who shoots at whom: 30 times a second is enough (the rounds and missiles in the air fly on
+	# at every step)
+	_owed += dt
+	if _owed < AIM_STEP * 0.99:
+		return
+	dt = _owed
+	_owed = 0.0
 	_update_hunters(dt, aircraft)
 	# each enemy picks the nearest aircraft. Most of them are far out of range of all of them:
 	# those only look again every FAR_LOOK seconds, spread out so they don't all look at once.
