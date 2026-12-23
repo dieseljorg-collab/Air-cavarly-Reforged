@@ -1,6 +1,6 @@
 class_name CampaignMap
 extends MenuCanvas
-## The campaign map: Zarghun Province from above, every village and outpost in the colour of
+## The campaign map: the map in use from above, every village and outpost in the colour of
 ## whoever holds it (coalition blue, insurgent red), the counterattack in progress, the FOB and
 ## (in the game) the aircraft, with the latest news beside it.
 ## From the main menu: CONTINUE / NEW CAMPAIGN / BACK. In the game: BACK.
@@ -82,6 +82,8 @@ func _paint() -> void:
 		a = _to_map(Vector2(-HALF, k * 1000.0))
 		b = _to_map(Vector2(HALF, k * 1000.0))
 		draw_line(a, b, Color(1, 1, 1, 0.06), 1.0)
+	if MapLayout.desert():
+		_paint_sea(mr)
 	# roads
 	for road in MapLayout.ROADS:
 		var pts: Array = road["points"] if road is Dictionary else road
@@ -129,7 +131,7 @@ func _paint() -> void:
 	var x0 := size.x * 0.03
 	var w := mr.position.x - x0 - size.x * 0.03
 	var y := size.y * 0.1
-	text(Vector2(x0, y), "CAMPAIGN: ZARGHUN PROVINCE", 30, AMBER)
+	text(Vector2(x0, y), "CAMPAIGN: " + MapLayout.title().to_upper(), 30, AMBER)
 	y += 40.0
 	text(Vector2(x0, y), "Held %d of %d positions" % [state.held(), state.total()], 22, BLUE if state.held() > 0 else INK)
 	y += 28.0
@@ -142,7 +144,7 @@ func _paint() -> void:
 		text(Vector2(x0, y), s, 20, RED)
 		y += 28.0
 	if state.won:
-		text(Vector2(x0, y), "THE PROVINCE IS SECURE", 22, GOOD)
+		text(Vector2(x0, y), MapLayout.title().to_upper() + " IS SECURE", 22, GOOD)
 		y += 28.0
 	y += 10.0
 	var bottom := (buttons[buttons.size() - 1][2] as Rect2).position.y - 12.0 if not buttons.is_empty() else size.y * 0.8
@@ -153,7 +155,19 @@ func _paint() -> void:
 			break
 		y = y2 + 6.0
 	if not in_game:
-		text(Vector2(x0, bottom - 4.0), "Take positions by raising the coalition flag. Insurgents strike back.", 15, DIM)
+		text(Vector2(x0, bottom - 4.0), "Take positions by raising the coalition flag. The enemy strikes back.", 15, DIM)
+
+
+## Kuwait Bay and the Gulf, in strips.
+func _paint_sea(mr: Rect2) -> void:
+	var n := 60
+	var step := HALF * 2.0 / n
+	for j in n:
+		var z := -HALF + (j + 0.5) * step
+		for i in range(n / 2, n):
+			var x := -HALF + (i + 0.5) * step
+			if GulfLayout.sea(x, z) > 0.0:
+				draw_rect(Rect2(_to_map(Vector2(x, z) - Vector2(step, step) * 0.5), mr.size / n + Vector2.ONE), Color(0.12, 0.25, 0.31))
 
 
 func _arrow(from: Vector2, to: Vector2, c: Color) -> void:

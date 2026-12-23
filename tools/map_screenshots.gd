@@ -1,12 +1,15 @@
 extends SceneTree
 ## Screenshots of the 12 x 12 km map (writes /tmp/shots/map_*.png) and a top-down map image:
 ## VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a godot --path . --resolution 1600x720 --script res://tools/map_screenshots.gd
+## With "gulf" among the arguments: the Gulf War map and its own views (map_gulf_*.png).
 ## Each view moves the camera, lets MapStreamer load what it wants (settle) and saves.
 var world: Node3D
 var cam: Camera3D
 
 
 func _initialize() -> void:
+	GameSettings.ensure_loaded()
+	GameSettings.map_id = "gulf" if "gulf" in OS.get_cmdline_user_args() else ""     # not saved
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	_main.call_deferred()
@@ -42,7 +45,8 @@ func _main() -> void:
 		if c is CanvasLayer:
 			c.visible = false
 	var t: Terrain = world.terrain
-	var only := OS.get_cmdline_user_args()
+	var only := Array(OS.get_cmdline_user_args())
+	only.erase("gulf")
 	var views := [
 		["overview_north", Vector3(0, 900, 2600), Vector3(0, 0, -2500)],
 		["basin_to_mountains", Vector3(-300, 260, 600), Vector3(2500, 120, -2600)],
@@ -55,6 +59,30 @@ func _main() -> void:
 		["ground_qalat", Vector3(1000, t.height(1000, -200) + 1.7, -200), Vector3(1150, t.height(1150, -420) + 3.0, -420)],
 		["ground_river", Vector3(600, t.height(600, 520) + 1.7, 520), Vector3(1100, t.height(1100, 760) + 2.0, 760)],
 	]
+	if t.desert:
+		views = [
+			["gulf_overview", Vector3(-1200, 900, 3600), Vector3(2300, 0, -700)],
+			["gulf_base", Vector3(-260, 70, 330), Vector3(300, 5, -400)],
+			["gulf_burgan", Vector3(1500, 130, 1100), Vector3(2700, 60, 2500)],
+			["gulf_burgan_low", Vector3(2130, t.height(2130, 2200) + 9, 2200), Vector3(2050, 25, 1500)],
+			["gulf_kuwait_city", Vector3(3900, 120, 330), Vector3(4450, 20, -400)],
+			["gulf_kuwait_towers", Vector3(4290, 45, -540), Vector3(4480, 50, -735)],
+			["gulf_city_street", Vector3(4337, t.height(4337, 60) + 2.4, 60), Vector3(4352, t.height(4350, -100) + 8, -120)],
+			["gulf_jahra", Vector3(1750, 150, -1500), Vector3(2300, 10, -2100)],
+			["gulf_highway", Vector3(2080, 60, -2480), Vector3(1500, 25, -3200)],
+			["gulf_highway_low", Vector3(1690, t.height(1690, -2960) + 6, -2960), Vector3(1450, t.height(1450, -3280) + 4, -3280)],
+			["gulf_mutla", Vector3(700, 70, -2500), Vector3(1330, 60, -3420)],
+			["gulf_airbase", Vector3(-1850, 110, -2250), Vector3(-2500, 10, -2560)],
+			["gulf_fort", Vector3(-1250, 150, 3750), Vector3(-1500, 5, 3450)],
+			["gulf_berm", Vector3(-450, 60, 4950), Vector3(-1700, 5, 4150)],
+			["gulf_dunes", Vector3(-3300, 75, 5300), Vector3(-2300, 10, 4500)],
+			["gulf_battery", Vector3(-450, 90, -1180), Vector3(-660, 5, -1400)],
+			["gulf_pump", Vector3(2338, t.height(2338, 2312) + 5, 2312), Vector3(2310, t.height(2310, 2290) + 4, 2290)],
+			["gulf_centre", Vector3(2480, 40, 2460), Vector3(2550, 6, 2395)],
+			["gulf_tanks", Vector3(3930, 60, 2950), Vector3(4070, 8, 2850)],
+			["gulf_farm", Vector3(900, 60, -150), Vector3(1200, 5, -420)],
+			["gulf_wafra_ground", Vector3(1330, t.height(1330, 4150) + 2.0, 4150), Vector3(1500, t.height(1500, 4350) + 4, 4350)],
+		]
 	for v in views:
 		if only.is_empty() or v[0] in only:
 			await _view(v[0], v[1], v[2])
@@ -79,6 +107,8 @@ func _topdown(t: Terrain) -> void:
 			var shade := clampf(nrm.dot(sun) * 1.1, 0.35, 1.15)
 			var c := Color(0.36, 0.45, 0.24).lerp(Color(0.66, 0.6, 0.45), smoothstep(40.0, 260.0, h))
 			c = c.lerp(Color(0.85, 0.85, 0.86), smoothstep(380.0, 520.0, h))
+			if t.desert:
+				c = world.get_node("Terrain")._desert_color(x, z, h, nrm.y, PackedInt32Array())
 			c = c * shade
 			if h < Terrain.WATER_LEVEL:
 				c = Color(0.22, 0.38, 0.55)
@@ -99,5 +129,5 @@ func _topdown(t: Terrain) -> void:
 	for lz in MapLayout.LANDING_ZONES:
 		mark.call(lz["center"], 3, Color(0.2, 0.9, 0.3))
 	mark.call(MapLayout.FOB, 6, Color(0.2, 0.45, 1.0))
-	img.save_png("/tmp/shots/map_topdown.png")
+	img.save_png("/tmp/shots/map_%stopdown.png" % ("gulf_" if t.desert else ""))
 	print("saved topdown")

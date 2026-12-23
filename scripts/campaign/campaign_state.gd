@@ -1,7 +1,7 @@
 class_name CampaignState
 extends RefCounted
 ## The dynamic campaign, as plain data and rules (no engine nodes, so a Unity port can reuse it):
-## who holds each village and outpost of Zarghun Province, how many insurgents are left in each,
+## who holds each village and outpost of the map in use, how many insurgents are left in each,
 ## the coalition garrison in the ones that were taken, and the counterattacks the insurgents
 ## mount on them. Saved as JSON between sessions.
 ##
@@ -43,6 +43,11 @@ var news: Array = []                 # [clock, text], newest last, the last few
 var rng := RandomNumberGenerator.new()
 
 
+## Each map has its own saved campaign.
+static func save_path() -> String:
+	return SAVE_PATH if MapLayout.current == MapLayout.DEFAULT else "user://campaign_%s.json" % MapLayout.current
+
+
 static func fresh(layout_sites: Array) -> CampaignState:
 	var c := CampaignState.new()
 	c.rng.randomize()
@@ -50,7 +55,7 @@ static func fresh(layout_sites: Array) -> CampaignState:
 	for s in layout_sites:
 		var n: int = (s["roles"] as Array).size()
 		c.sites[s["name"]] = {"owner": "ins", "fighters": n, "full": n, "garrison": 0, "refill": 0.0}
-	c.add_news("Zarghun Province: every village and outpost is in insurgent hands.")
+	c.add_news("%s: %s hold every town and outpost." % [MapLayout.title(), MapLayout.enemy()])
 	return c
 
 
@@ -116,7 +121,7 @@ func capture(name: String, garrison_n := GARRISON) -> void:
 		next_attack = clock + ATTACK_FIRST
 	if held() == total() and not won:
 		won = true
-		add_news("Zarghun Province is secure. Every position flies the coalition flag.")
+		add_news("%s is secure. Every position flies the coalition flag." % MapLayout.title())
 
 
 ## Insurgents pulled the flag down at `name`; `survivors` of them stay there.
@@ -129,7 +134,7 @@ func lose(name: String, survivors: int) -> void:
 	if under_attack(name):
 		attack = {}
 	won = false
-	add_news("%s lost: insurgents pulled the flag down." % name)
+	add_news("%s lost: %s pulled the flag down." % [name, MapLayout.enemy()])
 
 
 ## A counterattack fought on the battlefield is over and the garrison held.
@@ -181,7 +186,7 @@ func tick(dt: float, live: Callable) -> Array:
 			if not a.is_empty():
 				attack = a
 				var from: String = a["from"]
-				add_news("Insurgents massing near %s to hit %s." % [from if from != "" else "the hills", a["target"]])
+				add_news("Enemy massing near %s to hit %s." % [from if from != "" else str(MapLayout.INFO[MapLayout.current]["hills"]), a["target"]])
 				out.append({"type": "massing", "site": a["target"], "from": from, "fighters": a["fighters"]})
 		return out
 	var t: String = attack["target"]
@@ -306,7 +311,9 @@ static func from_dict(d: Dictionary, layout_sites: Array) -> CampaignState:
 	return c
 
 
-func save(path := SAVE_PATH) -> bool:
+func save(path := "") -> bool:
+	if path == "":
+		path = save_path()
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false
@@ -314,7 +321,9 @@ func save(path := SAVE_PATH) -> bool:
 	return true
 
 
-static func load_or_null(layout_sites: Array, path := SAVE_PATH) -> CampaignState:
+static func load_or_null(layout_sites: Array, path := "") -> CampaignState:
+	if path == "":
+		path = save_path()
 	if not FileAccess.file_exists(path):
 		return null
 	var txt := FileAccess.get_file_as_string(path)
@@ -324,6 +333,8 @@ static func load_or_null(layout_sites: Array, path := SAVE_PATH) -> CampaignStat
 	return from_dict(d, layout_sites)
 
 
-static func erase_save(path := SAVE_PATH) -> void:
+static func erase_save(path := "") -> void:
+	if path == "":
+		path = save_path()
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

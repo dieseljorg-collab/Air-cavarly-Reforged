@@ -4,10 +4,33 @@ extends RefCounted
 ## roads between them. Plain data (world x/z, -Z is north), so the same layout can drive a
 ## Unity scene later.
 ##
-## The area of operations is Zarghun Province, a made-up mountain province 12 x 12 km: the FOB
-## sits in the middle of a farmed river basin (the old 6 km map, unchanged); round it mountain
+## There are two maps (MAPS), picked with use(): the province below, and the Gulf War desert
+## (GulfLayout). The base (FOB, its wall and gates) is the same on both; everything else is read
+## through the static variables OBJECTIVE, VILLAGES, SITES, ..., which hold the map in use.
+##
+## Zarghun Province is a made-up mountain province 12 x 12 km: the FOB sits in the middle of a farmed river basin (the old 6 km map, unchanged); round it mountain
 ## ranges with valleys that the roads follow out to the towns and outposts beyond, and high
 ## mountains along the edge of the map.
+
+## The maps to choose from, in menu order. `enemy`: what the radio and the news call them.
+const MAPS := ["zarghun", "gulf"]
+const DEFAULT := "zarghun"
+const INFO := {
+	"zarghun": {"name": "MOUNTAINS", "title": "Zarghun Province", "land": "Zarghun", "enemy": "insurgents", "hills": "the hills"},
+	"gulf": {"name": "GULF WAR", "title": "Kuwait 1991", "land": "Kuwait", "enemy": "Iraqi troops", "hills": "the desert"},
+}
+
+## The map in use (a MAPS id). Set with use(), never directly.
+static var current := DEFAULT
+## Co-op: the host's map for this game ("" = the player's own setting).
+static var forced_id := ""
+## The layout in use; plain data like the ZARGHUN_ tables, which say what the keys mean.
+static var OBJECTIVE: Vector2 = ZARGHUN_OBJECTIVE
+static var VILLAGES: Array = ZARGHUN_VILLAGES
+static var SITES: Array = ZARGHUN_SITES
+static var CAPITALS: Array = ZARGHUN_CAPITALS
+static var LANDING_ZONES: Array = ZARGHUN_LANDING_ZONES
+static var ROADS: Array = ZARGHUN_ROADS
 
 ## The forward operating base around the helipad at the origin (the aid station).
 const FOB := Vector2(0, 0)
@@ -26,10 +49,10 @@ const FOB_GATES := [
 
 ## The firing position the squad is dropped against in free flight (Battlefield.enemy_position),
 ## north of the base beyond the safe radius, with LZ VIPER and an open field south of it.
-const OBJECTIVE := Vector2(60, -1130)
+const ZARGHUN_OBJECTIVE := Vector2(60, -1130)
 
 ## Villages: name, centre, radius of the built-up area, number of walled compounds.
-const VILLAGES := [
+const ZARGHUN_VILLAGES := [
 	{"name": "Qalat", "center": Vector2(1150, -420), "radius": 75.0, "compounds": 7},
 	{"name": "Darra", "center": Vector2(-750, 950), "radius": 65.0, "compounds": 5},
 	{"name": "Kotal", "center": Vector2(-400, -1300), "radius": 85.0, "compounds": 8},
@@ -46,7 +69,7 @@ const VILLAGES := [
 
 ## Enemy positions in the world besides the default objective. kind: "village" (fighters among
 ## the compounds) or "outpost" (a sandbagged hilltop). Roles: see SoldierBrain.ROLES.
-const SITES := [
+const ZARGHUN_SITES := [
 	{"name": "Qalat", "center": Vector2(1150, -420), "kind": "village",
 		"roles": ["rifleman", "machine_gunner", "rifleman", "rpg", "sniper"]},
 	{"name": "Kotal", "center": Vector2(-400, -1300), "kind": "village",
@@ -84,7 +107,7 @@ const SITES := [
 ## heliport just outside the town with Mi-8s parked on it (EnemyAirWing). `site` is the Battlefield
 ## site of the town (taking the town grounds them for good), `pads` the parking spots (x, z) and
 ## `heading` which way they face (degrees, 0 = north).
-const CAPITALS := [
+const ZARGHUN_CAPITALS := [
 	{"name": "Nawabad", "title": "provincial capital", "site": "Nawabad", "center": Vector2(3500, -3300),
 		"heliport": Vector2(3500, -3520), "pads": [Vector2(3470, -3520), Vector2(3530, -3520)], "heading": 0.0,
 		"lift_pad": Vector2(3500, -3560), "gunship_pad": Vector2(3500, -3480)},
@@ -94,7 +117,7 @@ const CAPITALS := [
 ]
 
 ## Cleared landing zones, a few hundred metres short of each enemy position.
-const LANDING_ZONES := [
+const ZARGHUN_LANDING_ZONES := [
 	{"name": "LZ FALCON", "center": Vector2(880, -360)},
 	{"name": "LZ HAWK", "center": Vector2(-430, -1040)},
 	{"name": "LZ RAVEN", "center": Vector2(1120, -1000)},
@@ -113,7 +136,7 @@ const LANDING_ZONES := [
 
 ## Dirt roads, as control points (smoothed when built). The first starts at the truck park in the
 ## base and leaves by the east gate for Qalat.
-const ROADS := [
+const ZARGHUN_ROADS := [
 	[Vector2(42, 12), Vector2(90, 8), Vector2(130, 5), Vector2(260, -40), Vector2(480, -160), Vector2(700, -300), Vector2(930, -380),
 		Vector2(1150, -420), Vector2(1200, -650), Vector2(1170, -900), Vector2(1250, -1150), Vector2(1300, -1250)],
 	[Vector2(0, 150), Vector2(-120, 280), Vector2(-330, 420), Vector2(-500, 560), Vector2(-560, 700),
@@ -143,6 +166,45 @@ const ROADS := [
 ]
 
 
+## Switch every table above to map `id`.
+static func use(id: String) -> void:
+	current = id if INFO.has(id) else DEFAULT
+	var gulf := current == "gulf"
+	OBJECTIVE = GulfLayout.OBJECTIVE if gulf else ZARGHUN_OBJECTIVE
+	VILLAGES = GulfLayout.VILLAGES if gulf else ZARGHUN_VILLAGES
+	SITES = GulfLayout.SITES if gulf else ZARGHUN_SITES
+	CAPITALS = GulfLayout.CAPITALS if gulf else ZARGHUN_CAPITALS
+	LANDING_ZONES = GulfLayout.LANDING_ZONES if gulf else ZARGHUN_LANDING_ZONES
+	ROADS = GulfLayout.ROADS if gulf else ZARGHUN_ROADS
+
+
+## The map the next game is played on: co-op's forced one, else the mission's own, else the
+## player's MAP setting.
+static func choose() -> String:
+	var s := NetSession.session()
+	if s != null and s.active and forced_id != "":
+		return forced_id
+	if MissionDirector.active():
+		return str(MissionDefs.find(MissionDirector.selected).get("map", DEFAULT))
+	return GameSettings.map()
+
+
+static func next(id: String) -> String:
+	return MAPS[(MAPS.find(id) + 1) % MAPS.size()]
+
+
+static func desert() -> bool:
+	return current == "gulf"
+
+
+static func title() -> String:
+	return INFO[current]["title"]
+
+
+static func enemy() -> String:
+	return INFO[current]["enemy"]
+
+
 ## Feed the terrain everything that shapes it.
 static func apply(t: Terrain) -> void:
 	t.zones.clear()
@@ -162,6 +224,13 @@ static func apply(t: Terrain) -> void:
 	for r in ROADS:
 		t.roads.append(smooth_path(r, 8.0))
 	t.valley_lines = t.roads.duplicate()
+	t.desert = desert()
+	t.has_river = not t.desert
+	t.berms.clear()
+	if t.desert:
+		t.valley_lines = []
+		t.zones.append_array(GulfLayout.flat_zones())
+		t.berms = GulfLayout.berms()
 
 
 ## Catmull-Rom through the control points, one point every `step` metres.
@@ -205,4 +274,7 @@ static func clearings() -> Array:
 		out.append({"center": lz["center"], "radius": 40.0})
 	for c in CAPITALS:
 		out.append({"center": c["heliport"], "radius": 75.0})
+	if desert():
+		for z in GulfLayout.flat_zones():
+			out.append({"center": z["center"], "radius": float(z["inner"])})
 	return out

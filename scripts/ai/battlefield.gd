@@ -638,7 +638,7 @@ func _spawn_heli_hunters(index: int, st: Dictionary) -> void:
 ## MANPADS teams of position `index` (site key "manpads": how many): a gunner with the launcher
 ## and a loader carrying the spare, out on the high ground round the position where they see the
 ## sky. The capitals have the newer missile (Manpads.TYPES "igla"), the rest the older one.
-const MANPADS_IGLA_AT := ["Nawabad", "Mirzakhel"]
+const MANPADS_IGLA_AT := ["Nawabad", "Mirzakhel", "Kuwait City", "Ali Al Salem"]
 
 func _spawn_manpads(index: int, st: Dictionary) -> void:
 	var n := int(st.get("manpads", 0))
@@ -2376,7 +2376,7 @@ func _update_hold(i: int, dt: float) -> void:
 	if theirs > 0 and ours == 0:
 		if not _lowering.has(i):
 			_lowering[i] = true
-			_say("%s: INSURGENTS AT THE FLAG" % _site_names[i].to_upper(), 3.0)
+			_say("%s: %s AT THE FLAG" % [_site_names[i].to_upper(), MapLayout.enemy().to_upper()], 3.0)
 		t -= dt
 		if t <= 0.0:
 			_flag_t[i] = 0.0
@@ -2392,7 +2392,7 @@ func _update_hold(i: int, dt: float) -> void:
 					s.guard_post = s.pos
 					survivors += 1
 			_count("sites lost")
-			_say("%s LOST: insurgents pulled the coalition flag down" % _site_names[i].to_upper(), 5.0)
+			_say("%s LOST: %s pulled the coalition flag down" % [_site_names[i].to_upper(), MapLayout.enemy()], 5.0)
 			site_lost.emit(i, survivors)
 			return
 	elif ours > 0 and _lowering.has(i):
