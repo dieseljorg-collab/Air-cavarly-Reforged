@@ -13,7 +13,7 @@ var _font: Font
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = MenuCanvas.ui_font()
 
 
 func _process(_dt: float) -> void:
@@ -76,12 +76,12 @@ func _draw() -> void:
 		if o["state"] == MissionLogic.ObjState.ACTIVE:
 			lines += 1
 			if o.has("tip"):
-				tip_lines = _wrap(o["tip"], w - 66.0, 15)
+				tip_lines = _wrap(o["tip"], w - 66.0, 18)
 	var h := 34.0 + lines * 26.0 + tip_lines.size() * 19.0
-	draw_rect(Rect2(x, y, w, h), Color(0, 0, 0, 0.42))
-	draw_rect(Rect2(x, y, 4, h), MenuCanvas.AMBER)
-	_text(Vector2(x + 14, y + 26), director.mission["name"].to_upper(), 19, MenuCanvas.AMBER)
-	_text_right(Vector2(x + w - 12, y + 26), MenuCanvas.clock(logic.time), 18, MenuCanvas.DIM)
+	MenuCanvas.box(self, Rect2(x, y, w, h), Color(0.05, 0.065, 0.065, 0.55), Color(1, 1, 1, 0.16), 2, 10)
+	draw_rect(Rect2(x, y + 9, 4, h - 18), MenuCanvas.AMBER)
+	_text(Vector2(x + 14, y + 26), director.mission["name"].to_upper(), 22, MenuCanvas.AMBER)
+	_text_right(Vector2(x + w - 12, y + 26), MenuCanvas.clock(logic.time), 21, MenuCanvas.DIM)
 	y += 38.0
 	var hp := director.heli.global_position
 	for o in logic.objectives:
@@ -99,7 +99,7 @@ func _draw() -> void:
 				mark = "[-]"
 				c = MenuCanvas.BAD
 		var label: String = o["text"]
-		_text(Vector2(x + 14, y + 18), mark + " " + label, 18, c)
+		_text(Vector2(x + 14, y + 18), mark + " " + label, 21, c)
 		y += 26.0
 		if st == MissionLogic.ObjState.ACTIVE:
 			var info := PackedStringArray()
@@ -110,14 +110,14 @@ func _draw() -> void:
 				info.append("%s m  %03d°" % [_dist(d.length()), int(round(deg))])
 			if o["note"] != "":
 				info.append(o["note"])
-			_text(Vector2(x + 52, y + 16), "   ".join(info), 16, MenuCanvas.AMBER)
+			_text(Vector2(x + 52, y + 16), "   ".join(info), 19, MenuCanvas.AMBER)
 			var pw := w - 66.0
 			draw_rect(Rect2(x + 52, y + 21, pw, 3), Color(1, 1, 1, 0.15))
 			draw_rect(Rect2(x + 52, y + 21, pw * float(o["progress"]), 3), MenuCanvas.AMBER)
 			y += 26.0
 			# training: the instructor's tip for this step
 			for line in tip_lines:
-				_text(Vector2(x + 52, y + 12), line, 15, Color(1, 1, 1, 0.8))
+				_text(Vector2(x + 52, y + 12), line, 18, Color(1, 1, 1, 0.8))
 				y += 19.0
 
 

@@ -21,7 +21,7 @@ var _font: Font
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = MenuCanvas.ui_font()
 
 
 func _fire_center() -> Vector2:
@@ -126,7 +126,7 @@ func _draw() -> void:
 	if controls and controls.menu_open:
 		x = controls.menu_rect().position.x - 150.0
 	for line in lines:
-		_text(Vector2(x, y), line, 17, Color(1, 0.85, 0.3) if line.ends_with(" 0") else Color.WHITE)
+		_text(Vector2(x, y), line, 20, Color(1, 0.85, 0.3) if line.ends_with(" 0") else Color.WHITE)
 		y += 22.0
 
 	if at_gun and not _menu_covers_fire():

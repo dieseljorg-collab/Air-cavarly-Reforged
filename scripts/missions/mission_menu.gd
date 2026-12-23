@@ -23,20 +23,36 @@ func _ready() -> void:
 		_missions = MissionDefs.all()
 		_missions.append({"id": "", "name": "Free flight", "kind": "Sandbox",
 			"briefing": "The whole valley with no mission: the squad rides in the cabin, every enemy position is manned, and the training position 150 m north of the pad is there to practise drops and door-gun runs on."})
+	list_fades = false
 	for i in _missions.size():
 		if _missions[i]["id"] == MissionDirector.selected:
 			_pick = i
+	_process(0.0)
+	scroll_to_show(_pick * ROW_H, (_pick + 1) * ROW_H)
+
+
+const ROW_H := 84.0
 
 
 func _layout() -> void:
-	var left := size.x * 0.05
-	var top := size.y * 0.2
-	var w := size.x * 0.3
-	var h := minf(72.0, (size.y * 0.72) / _missions.size() - 10.0)
+	var mx := maxf(size.x * 0.035, 44.0)
+	var top := 128.0
+	list_rect = Rect2(mx, top, size.x * 0.33, size.y - top - 32.0)
+	list_height = _missions.size() * ROW_H
 	for i in _missions.size():
-		buttons.append(["m%d" % i, "", Rect2(left, top + i * (h + 10.0), w, h), false])
-	buttons.append(["start", "LOADING..." if _loading else "START", Rect2(size.x - 60.0 - 260.0, size.y - 60.0 - 70.0, 260.0, 70.0), true])
-	buttons.append(["back", "BACK", Rect2(size.x - 60.0 - 180.0, size.y * 0.05, 180.0, 60.0), false])
+		list_button("m%d" % i, _row_rect(i))
+	buttons.append(["back", "BACK", Rect2(size.x - mx - 180.0, 28.0, 180.0, 58.0), false])
+	var b := _brief_rect()
+	buttons.append(["start", "LOADING..." if _loading else "START", Rect2(b.end.x - 24.0 - 280.0, b.end.y - 22.0 - 72.0, 280.0, 72.0), true])
+
+
+func _row_rect(i: int) -> Rect2:
+	return Rect2(list_rect.position.x, list_top() + i * ROW_H, list_rect.size.x - 16.0, ROW_H - 10.0)
+
+
+func _brief_rect() -> Rect2:
+	var x := list_rect.end.x + 28.0
+	return Rect2(x, list_rect.position.y, size.x - maxf(size.x * 0.035, 44.0) - x, list_rect.size.y)
 
 
 func _on_pressed(id: String) -> void:
@@ -66,48 +82,50 @@ func _notification(what: int) -> void:
 		_back()
 
 
-func _paint() -> void:
-	# backdrop: dusk sky over dark ridges
-	var sky_top := Color(0.1, 0.14, 0.22)
-	var sky_low := Color(0.55, 0.42, 0.3)
-	for i in 24:
-		var y0 := size.y * i / 24.0
-		draw_rect(Rect2(0, y0, size.x, size.y / 24.0 + 1.0), sky_top.lerp(sky_low, float(i) / 23.0))
-	var ridge := PackedVector2Array([Vector2(0, size.y)])
-	for k in 33:
-		var x := size.x * k / 32.0
-		ridge.append(Vector2(x, size.y * (0.72 + 0.08 * sin(k * 0.9) + 0.05 * sin(k * 2.3 + 1.0))))
-	ridge.append(Vector2(size.x, size.y))
-	draw_colored_polygon(ridge, Color(0.07, 0.08, 0.09))
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.35))
-
-	text(Vector2(size.x * 0.05, size.y * 0.1), "AERIAL ASSAULT", 44, AMBER)
-	text(Vector2(size.x * 0.05, size.y * 0.1 + 34), "Select a lesson" if training else "Select a mission", 22, DIM)
-
+func _paint_list(ci: Control) -> void:
 	for i in _missions.size():
-		var r: Rect2 = buttons[i][2]
+		var r := _row_rect(i)
+		if r.end.y < list_rect.position.y or r.position.y > list_rect.end.y:
+			continue
 		var m: Dictionary = _missions[i]
-		if i == _pick:
-			draw_rect(r, Color(AMBER, 0.25))
-			draw_rect(Rect2(r.position, Vector2(6, r.size.y)), AMBER)
-		text(r.position + Vector2(20, r.size.y * 0.45), m["name"].to_upper(), 24, AMBER if i == _pick else INK)
-		text(r.position + Vector2(20, r.size.y * 0.45 + 24), m["kind"], 17, DIM)
+		var on := i == _pick
+		var bg := Color(0.98, 0.72, 0.24, 0.97) if on else Color(0.06, 0.075, 0.075, 0.8)
+		box(ci, r, bg.lightened(0.15) if _down == "m%d" % i else bg, Color(1.0, 0.9, 0.6) if on else Color(1, 1, 1, 0.18), 2, 12)
+		var ink := Color(0.09, 0.07, 0.04) if on else INK
+		var title: String = m["name"].to_upper()
+		ci.draw_string(font, r.position + Vector2(20, 35), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fit_size(title, 28, r.size.x - 40.0), ink)
+		ci.draw_string(font, r.position + Vector2(20, 61), m["kind"], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(ink, 0.75) if on else DIM)
 
-	# briefing
-	var m2: Dictionary = _missions[_pick]
-	var bx := size.x * 0.4
-	var bw := size.x * 0.55
-	var by := size.y * 0.2
-	draw_rect(Rect2(bx - 24, by - 10, bw + 48, size.y * 0.62), Color(0, 0, 0, 0.45))
-	text(Vector2(bx, by + 30), "BRIEFING", 18, DIM)
-	text(Vector2(bx, by + 68), m2["name"].to_upper(), 34, AMBER)
-	var y := paragraph(Vector2(bx, by + 110), m2["briefing"], bw, 21)
-	if m2.has("objectives"):
-		y += 18
-		text(Vector2(bx, y), "OBJECTIVES", 18, DIM)
-		y += 30
-		var room := (by - 10 + size.y * 0.62 - 12) - y
-		var step := minf(30.0, room / maxf(1.0, m2["objectives"].size()))
-		for o in m2["objectives"]:
-			text(Vector2(bx, y), ("+  " if o.get("optional", false) else "-  ") + o["text"], 21 if step >= 26.0 else 18, DIM if o.get("optional", false) else INK)
-			y += step
+
+func _paint() -> void:
+	paint_dusk()
+	text(Vector2(list_rect.position.x, 76.0), "TRAINING" if training else "MISSIONS", 52, INK)
+	text(Vector2(list_rect.position.x + 2.0, 108.0), "Pick a lesson" if training else "Pick a mission", 22, AMBER)
+
+	var m: Dictionary = _missions[_pick]
+	var b := _brief_rect()
+	panel(b)
+	var x := b.position.x + 28.0
+	var w := b.size.x - 56.0
+	text(Vector2(x, b.position.y + 40.0), m["kind"].to_upper(), 20, AMBER)
+	text(Vector2(x, b.position.y + 84.0), m["name"].to_upper(), 42, INK)
+	var foot := b.end.y - 108.0      # START sits below
+	var fs := 23
+	var lines: Array = m.get("objectives", [])
+	while fs > 17 and _brief_h(m["briefing"], lines.size(), w, fs) > foot - b.position.y - 100.0:
+		fs -= 1
+	var y := paragraph(Vector2(x, b.position.y + 124.0), m["briefing"], w, fs)
+	if lines.is_empty():
+		return
+	y += 8.0
+	text(Vector2(x, y), "OBJECTIVES", 20, AMBER)
+	y += fs + 9.0
+	for o in lines:
+		var extra: bool = o.get("optional", false)
+		draw_circle(Vector2(x + 6.0, y - fs * 0.33), 5.0, Color(DIM, 0.6) if extra else AMBER, true, -1.0, true)
+		text(Vector2(x + 24.0, y), o["text"] + ("  (extra)" if extra else ""), fs, DIM if extra else INK)
+		y += fs + 9.0
+
+
+func _brief_h(s: String, n: int, w: float, fs: int) -> float:
+	return 24.0 + font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y + (0.0 if n == 0 else 30.0 + (n + 1) * (fs + 9.0))

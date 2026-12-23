@@ -28,7 +28,7 @@ var _range := -1.0
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = MenuCanvas.ui_font()
 	_box = SubViewportContainer.new()
 	_box.stretch = true
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE

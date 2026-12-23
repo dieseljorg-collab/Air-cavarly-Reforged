@@ -352,8 +352,7 @@ func _draw() -> void:
 	if radio_open:
 		for b: Array in _radio_rects():
 			var r: Rect2 = b[2]
-			draw_rect(r, Color(0.06, 0.12, 0.08, 0.85))
-			draw_rect(r, Color(0.55, 1.0, 0.6, 0.55), false, 2.0)
+			MenuCanvas.box(self, r, Color(0.06, 0.12, 0.08, 0.85), Color(0.55, 1.0, 0.6, 0.55), 2, 12)
 			_text(Vector2(r.position.x + 14.0, r.get_center().y + 6.0), b[1], 17, Color(0.85, 1.0, 0.85))
 	# status, top left (under the radio messages' line)
 	var x := 18.0
@@ -411,8 +410,7 @@ func _draw() -> void:
 func _draw_top_row() -> void:
 	for b: Array in _top_rects():
 		var r: Rect2 = b[3]
-		draw_rect(r, Color(0.95, 0.65, 0.15, 0.85) if b[2] else Color(0.08, 0.1, 0.09, 0.62))
-		draw_rect(r, Color(1, 1, 1, 0.4), false, 2.0)
+		MenuCanvas.box(self, r, Color(0.95, 0.65, 0.15, 0.9) if b[2] else Color(0.08, 0.1, 0.09, 0.62), Color(1, 1, 1, 0.35), 2, 12)
 		_centered(Vector2(r.get_center().x, r.get_center().y + 6.0), b[1], 16, Color.WHITE)
 
 

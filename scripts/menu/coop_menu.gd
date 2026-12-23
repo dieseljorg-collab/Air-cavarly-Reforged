@@ -210,11 +210,8 @@ static func _spaced(c: String) -> String:
 
 func _paint() -> void:
 	var p := _panel()
-	draw_rect(p, Color(0.06, 0.08, 0.07, 0.95))
-	draw_rect(p, Color(AMBER, 0.6), false, 2.0)
-	draw_rect(Rect2(p.position, Vector2(p.size.x, 6.0)), AMBER)
 	var title: String = {"choose": "CO-OP", "join": "JOIN A GAME", "code": "JOIN AN ONLINE GAME", "lobby": "CO-OP LOBBY"}[screen]
-	text(p.position + Vector2(28.0, 66.0), title, 40, AMBER)
+	panel(p, title)
 	var x := p.position.x + 28.0
 	match screen:
 		"choose":
@@ -228,7 +225,7 @@ func _paint() -> void:
 			paragraph(Vector2(x, p.position.y + 128.0), "Type the 6-digit game code shown in the host's lobby. Works on mobile data or any Wi-Fi.",
 				p.size.x * 0.48, 22, DIM)
 			var pad := _pad_rect()
-			draw_rect(Rect2(pad.position.x, pad.position.y - 62.0, pad.size.x, 52.0), Color(0, 0, 0, 0.5))
+			box(self, Rect2(pad.position.x, pad.position.y - 62.0, pad.size.x, 52.0), Color(0, 0, 0, 0.5), Color(1, 1, 1, 0.2))
 			text(Vector2(pad.position.x + 14.0, pad.position.y - 22.0), _spaced(code_text) if code_text != "" else "game code", 34, INK if code_text != "" else DIM)
 		"join":
 			text(Vector2(x, p.position.y + 128.0), "GAMES ON THIS NETWORK", 22, AMBER)
@@ -236,7 +233,7 @@ func _paint() -> void:
 				paragraph(Vector2(x, p.position.y + 170.0), "Looking... If nothing shows up, type the IP address the host's lobby shows.",
 					p.size.x * 0.48, 22, DIM)
 			var pad := _pad_rect()
-			draw_rect(Rect2(pad.position.x, pad.position.y - 62.0, pad.size.x, 52.0), Color(0, 0, 0, 0.5))
+			box(self, Rect2(pad.position.x, pad.position.y - 62.0, pad.size.x, 52.0), Color(0, 0, 0, 0.5), Color(1, 1, 1, 0.2))
 			text(Vector2(pad.position.x + 14.0, pad.position.y - 24.0), ip_text if ip_text != "" else "host IP address", 30, INK if ip_text != "" else DIM)
 		"lobby":
 			var y := p.position.y + 130.0
@@ -263,7 +260,7 @@ func _paint() -> void:
 			for id in ids:
 				var pl: Dictionary = NetSession.session().players[id]
 				var me: bool = id == NetSession.session().my_id()
-				draw_rect(Rect2(x, y - 30.0, p.size.x - 56.0, 44.0), Color(1, 1, 1, 0.08 if not me else 0.16))
+				box(self, Rect2(x, y - 30.0, p.size.x - 56.0, 44.0), Color(1, 1, 1, 0.08 if not me else 0.16))
 				text(Vector2(x + 12.0, y), "%s%s" % [pl["name"], "  (you)" if me else ""], 26, INK)
 				text(Vector2(x + 300.0, y), AircraftDef.display_name_of(str(pl["aircraft"])), 26, AMBER)
 				text(Vector2(x + 600.0, y), "HOST" if id == 1 else "", 22, DIM)

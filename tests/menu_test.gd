@@ -51,7 +51,11 @@ func _run() -> void:
 	var ids := []
 	for b in ui.buttons:
 		ids.append(b[0])
-	_check("main menu has every item", ids == ["campaign", "marine", "missions", "training", "free", "coop", "aircraft", "weather", "time", "tilt", "settings", "credits"])
+	_check("main menu has every item", ids == ["campaign", "missions", "marine", "free", "coop", "training", "aircraft", "weather", "time", "credits", "settings", "tilt"])
+	for a in ui.buttons.size():
+		for b in a:
+			if (ui.buttons[a][2] as Rect2).intersects(ui.buttons[b][2]):
+				_check("%s and %s apart" % [ui.buttons[a][0], ui.buttons[b][0]], false)
 	for b in ui.buttons:
 		if not Rect2(Vector2.ZERO, ui.size).encloses(b[2]):
 			_check("%s on screen" % b[0], false)
@@ -70,9 +74,39 @@ func _run() -> void:
 	t.position = bar.position + Vector2(bar.size.x * 0.3, bar.size.y * 0.5)
 	ui._input(t)
 	_check("tapping a bar sets that volume", is_equal_approx(GameSettings.volume["combat"], 0.3))
+	var dr := InputEventScreenDrag.new()
+	dr.position = bar.position + Vector2(bar.size.x * 0.8, bar.size.y * 3.0)
+	ui._input(dr)
+	_check("dragging on moves it along", is_equal_approx(GameSettings.volume["combat"], 0.8))
+	t.pressed = false
+	ui._input(t)
+	dr.position = bar.position
+	ui._input(dr)
+	_check("lifted, the bar stays put", is_equal_approx(GameSettings.volume["combat"], 0.8))
 	GameSettings.set_volume("combat", 1.0)
 	ui.go_back()
 	_check("back from settings to the menu", ui.screen == "main")
+
+	# credits scroll inside their panel; missions are a list with thumb-sized rows
+	root.size = Vector2i(1600, 720)
+	ui._on_pressed("credits")
+	await process_frame
+	await process_frame
+	_check("credits scroll inside the panel", ui.max_scroll() > 0.0 and ui._panel_rect().encloses(ui.list_rect))
+	ui.go_back()
+	await process_frame
+	_check("no list left on the main menu", ui.max_scroll() == 0.0)
+	var mm := MissionMenu.new()
+	root.add_child(mm)
+	await process_frame
+	await process_frame
+	var fits := true
+	for b in mm.buttons:
+		var r: Rect2 = b[2]
+		fits = fits and r.size.y >= 58.0 and r.position.x >= 0.0 and r.end.x <= mm.size.x
+	_check("mission rows are big enough and on screen", fits and mm.max_scroll() > 0.0)
+	_check("START is on screen", Rect2(Vector2.ZERO, mm.size).encloses(_button(mm, "start")))
+	mm.queue_free()
 
 	# helicopter list: every aircraft reachable by dragging the list on a phone-sized screen
 	var was := GameSettings.aircraft()
