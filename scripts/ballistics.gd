@@ -55,6 +55,11 @@ const ROUNDS := {
 	# its speed well (~690 m/s at 1000 m); the HE shells burst on impact, every few a tracer
 	"23x152": {"velocity": 970.0, "k": 0.00034, "tracer": 2000.0, "colour": Color(0.45, 1.0, 0.35),
 		"he": 2.5, "he_damage": 80.0, "life": 7.0},
+	# 120x570 M829A1 (M256 on the M1A1): a long-rod sabot at ~1575 m/s that loses only ~65 m/s a
+	# kilometre. Flown by TankShells, single player only (not in ORDER).
+	"120x570": {"velocity": 1575.0, "k": 0.00004, "tracer": 3500.0, "colour": Color(1.0, 0.55, 0.3)},
+	# 120x570 M830 HEAT-MP-T: ~1140 m/s, blunt, so it slows quickly; shaped charge and fragments
+	"120heat": {"velocity": 1140.0, "k": 0.0002, "tracer": 3500.0, "colour": Color(1.0, 0.45, 0.2)},
 }
 
 ## What a round does when it strikes (armour and hit damage): cal = calibre (mm), pen = steel
@@ -85,6 +90,9 @@ const TERMINAL := {
 	# airframe: the "heat" kind makes it burst on the zones round the point it strikes
 	"manpads": {"cal": 72.0, "pen": 20.0, "kind": "heat", "blast": 3.0},
 	# an anti-tank missile's warhead (HOT, Falanga, Hellfire) striking an aircraft
+	# M829A1 ~570 mm at 2 km, M830 ~600 mm at any range (published estimates)
+	"120x570": {"cal": 120.0, "pen": 600.0, "kind": "ap"},
+	"120heat": {"cal": 120.0, "pen": 600.0, "kind": "heat", "blast": 6.0},
 	"atgm": {"cal": 130.0, "pen": 700.0, "kind": "heat", "blast": 6.0},
 }
 

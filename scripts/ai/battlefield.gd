@@ -1082,6 +1082,10 @@ func _update_active() -> void:
 					garrison_at.append(s.pos)
 			else:
 				centres.append(s.pos)
+	if motor_pool:
+		for v in motor_pool.vehicles:
+			if v.player and not v.destroyed and not v.occupants().is_empty():
+				centres.append(v.pos)       # the player out in the tank
 	_wake_sites(centres)
 	centres.append_array(garrison_at)
 	var r2 := ACTIVE_RADIUS * ACTIVE_RADIUS
@@ -2357,7 +2361,7 @@ func _update_flags(dt: float) -> void:
 		if not site_open(i) or left[i] > 0:
 			continue
 		var fp := flag_position(i)
-		var someone := false
+		var someone := motor_pool != null and motor_pool.player_near(fp, FLAG_RADIUS)
 		for s in soldiers:
 			if s.team == SoldierBrain.FRIENDLY and s.alive() and s.on_ground() \
 					and Vector2(s.pos.x - fp.x, s.pos.z - fp.z).length() < FLAG_RADIUS:
@@ -2388,7 +2392,7 @@ func _update_flags(dt: float) -> void:
 ## fighting near it pull the flag down; ours coming back run it up again.
 func _update_hold(i: int, dt: float) -> void:
 	var fp := flag_position(i)
-	var ours := 0
+	var ours := 1 if motor_pool and motor_pool.player_near(fp, HOLD_RADIUS) else 0
 	var theirs := 0
 	for s in soldiers:
 		if not s.fighting() or not s.on_ground():
@@ -2628,6 +2632,16 @@ func site_position(i: int) -> Vector3:
 	return _site_pos[i]
 
 
+## Soldiers step every physics frame within STEP_NEAR metres of the camera, every second one out
+## to STEP_FAR and every third beyond it.
+const STEP_NEAR := 180.0
+const STEP_FAR := 900.0
+var _step_n := 0
+var _flags_owed := 0.0
+var _orders_owed := 0.0
+var _label_t := 0.0
+
+
 # --- frame update ------------------------------------------------------------------------
 func _physics_process(dt: float) -> void:
 	if heli == null:
@@ -2654,18 +2668,40 @@ func _physics_process(dt: float) -> void:
 			sq.crash_still = 0.0
 			sq.crash_note = ""
 	_update_in_flight(dt)
-	_update_flags(dt)
+	# flags and the squad line at the top change slowly: ten and five times a second
+	_flags_owed += dt
+	if _flags_owed >= 0.1:
+		_update_flags(_flags_owed)
+		_flags_owed = 0.0
+	# the squads' orders (who is where, is the position clear) go over every soldier: ten a second
+	_orders_owed += dt
+	var orders := _orders_owed >= 0.1
 	for sq: Squad in squads.values():
 		if not is_instance_valid(sq.heli):
 			continue
 		_update_boarding(sq, dt)
 		_update_fast_rope(sq, dt)
 		_treat_wounded(sq)
-		_update_orders(sq, dt)
+		if orders:
+			_update_orders(sq, _orders_owed)
+	if orders:
+		_orders_owed = 0.0
 	if motor_pool:
 		motor_pool.update(dt)
+	_step_n += 1
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var eye := cam.global_position if cam else Vector3.INF
 	for s in soldiers:
-		s.update(dt, self)
+		# far from the camera his step comes every 2nd or 3rd time, as long as the ones it covers
+		var every := 1
+		if cam and s.state != SoldierBrain.State.RIDING and not s is PilotBrain:      # (the player on foot: always)
+			var d2 := s.pos.distance_squared_to(eye)
+			every = 1 if d2 < STEP_NEAR * STEP_NEAR else 2 if d2 < STEP_FAR * STEP_FAR else 3
+		s.owed += dt
+		if every > 1 and (_step_n + s.id) % every != 0:
+			continue
+		s.update(s.owed, self)
+		s.owed = 0.0
 		if not s.alive():
 			release_cover(s)
 		if s.news != "":
@@ -2870,7 +2906,8 @@ func _update_orders(sq: Squad, dt: float) -> void:
 			n += 1
 			if s.state != SoldierBrain.State.REGROUP or s.pos.distance_to(formation_anchor(s)) > 2.5:
 				all_there = false
-		if n > 0 and sq.has_objective and _enemies_left(sq.site) > 0 and (all_there or sq.regroup_time > 15.0) and sq.regroup_time > 3.0:
+		# (counting the enemy goes over every soldier: last)
+		if n > 0 and sq.has_objective and (all_there or sq.regroup_time > 15.0) and sq.regroup_time > 3.0 and _enemies_left(sq.site) > 0:
 			sq.order = "advance"
 			_say("SQUAD MOVING OUT", 2.0, sq)
 	elif sq.order == "advance":
@@ -2885,7 +2922,7 @@ func _update_orders(sq: Squad, dt: float) -> void:
 				_hold(flag_position(sq.site), sq)       # to the flagpole
 			else:
 				_hold(lead.pos, sq)
-	if _enemies_left(sq.site) == 0 and not sq.secured_said and _alive_on_ground(sq) > 0:
+	if not sq.secured_said and _alive_on_ground(sq) > 0 and _enemies_left(sq.site) == 0:
 		var lead2 := leader_of(sq)
 		var fp := flag_position(sq.site)
 		if lead2 and site_open(sq.site) and lead2.on_ground() and lead2.pos.distance_to(fp) < objective_max_walk:
@@ -2944,7 +2981,10 @@ func _process(dt: float) -> void:
 		_mirror_draw_ropes()
 	_update_tracers(dt)
 	_update_blasts(dt)
-	_update_label()
+	_label_t -= dt
+	if _label_t <= 0.0:
+		_label_t = 0.2
+		_update_label()
 
 
 ## A tracer of `round_id` from `from` to `to`, flown for real: fired a little high so the drop

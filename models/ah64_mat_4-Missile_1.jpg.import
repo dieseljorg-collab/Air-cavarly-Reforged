@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://jay80jlni7cx"
-path="res://.godot/imported/ah64_mat_4-Missile_1.jpg-2536b07fb8559ad3d9998fe863e2a247.ctex"
+path.s3tc="res://.godot/imported/ah64_mat_4-Missile_1.jpg-2536b07fb8559ad3d9998fe863e2a247.s3tc.ctex"
+path.etc2="res://.godot/imported/ah64_mat_4-Missile_1.jpg-2536b07fb8559ad3d9998fe863e2a247.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d0c59cc4dfcfae72f2ba72fa95d37ad9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/ah64_mat_4-Missile_1.jpg"
-dest_files=["res://.godot/imported/ah64_mat_4-Missile_1.jpg-2536b07fb8559ad3d9998fe863e2a247.ctex"]
+dest_files=["res://.godot/imported/ah64_mat_4-Missile_1.jpg-2536b07fb8559ad3d9998fe863e2a247.s3tc.ctex", "res://.godot/imported/ah64_mat_4-Missile_1.jpg-2536b07fb8559ad3d9998fe863e2a247.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -35,6 +35,9 @@ export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
 sed -i -E "s/^version\/code=.*/version\/code=${VERSION_CODE}/; s/^version\/name=.*/version\/name=\"${VERSION_NAME}\"/" export_presets.cfg
 grep -E '^version/' export_presets.cfg
 
+# Textures of newly added models: compressed for phone GPUs.
+python3 tools/perf/phone_textures.py
+
 # The import pass can crash on exit after finishing; the export below still works.
 "$GODOT" --headless --import || echo "import exited with $? (known harmless crash at exit)"
 

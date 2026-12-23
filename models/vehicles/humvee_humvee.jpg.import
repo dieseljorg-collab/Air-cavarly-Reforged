@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0tcd5sf11g1a"
-path="res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.ctex"
+path.s3tc="res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.s3tc.ctex"
+path.etc2="res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "22dc463cee6fde7317520b4d6988d683"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/vehicles/humvee_humvee.jpg"
-dest_files=["res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.ctex"]
+dest_files=["res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.s3tc.ctex", "res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bve6x7fhu4qls"
-path="res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.ctex"
+path.s3tc="res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.s3tc.ctex"
+path.etc2="res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1410325d741bbcd93ad7f70dda5054ab"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/uh60_mat_0-Plt.jpg"
-dest_files=["res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.ctex"]
+dest_files=["res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.s3tc.ctex", "res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

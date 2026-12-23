@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfpkg2g5lv0jg"
-path="res://.godot/imported/ah64_mat_1-Glass.png-92c72cd70bc62ac1228629b8416edc85.ctex"
+path.s3tc="res://.godot/imported/ah64_mat_1-Glass.png-92c72cd70bc62ac1228629b8416edc85.s3tc.ctex"
+path.etc2="res://.godot/imported/ah64_mat_1-Glass.png-92c72cd70bc62ac1228629b8416edc85.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ffc4a26737f78f7d17b158ba5bc08b3d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/ah64_mat_1-Glass.png"
-dest_files=["res://.godot/imported/ah64_mat_1-Glass.png-92c72cd70bc62ac1228629b8416edc85.ctex"]
+dest_files=["res://.godot/imported/ah64_mat_1-Glass.png-92c72cd70bc62ac1228629b8416edc85.s3tc.ctex", "res://.godot/imported/ah64_mat_1-Glass.png-92c72cd70bc62ac1228629b8416edc85.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

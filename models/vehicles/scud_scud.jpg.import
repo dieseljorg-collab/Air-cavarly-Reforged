@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dknimn570fic0"
-path="res://.godot/imported/scud_scud.jpg-24f5c76184d394725e62c9b27292567c.ctex"
+path.s3tc="res://.godot/imported/scud_scud.jpg-24f5c76184d394725e62c9b27292567c.s3tc.ctex"
+path.etc2="res://.godot/imported/scud_scud.jpg-24f5c76184d394725e62c9b27292567c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e42e5b31856ff3c6d5f0247e42871626"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/vehicles/scud_scud.jpg"
-dest_files=["res://.godot/imported/scud_scud.jpg-24f5c76184d394725e62c9b27292567c.ctex"]
+dest_files=["res://.godot/imported/scud_scud.jpg-24f5c76184d394725e62c9b27292567c.s3tc.ctex", "res://.godot/imported/scud_scud.jpg-24f5c76184d394725e62c9b27292567c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

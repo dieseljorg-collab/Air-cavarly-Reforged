@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c232ltsbvbg4m"
-path="res://.godot/imported/mi8_Material_1468_baseColor.png-fef088cf06de977d9ff53894687cf51b.ctex"
+path.s3tc="res://.godot/imported/mi8_Material_1468_baseColor.png-fef088cf06de977d9ff53894687cf51b.s3tc.ctex"
+path.etc2="res://.godot/imported/mi8_Material_1468_baseColor.png-fef088cf06de977d9ff53894687cf51b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b08d12b07ecefb590bcde5c5278d35d4"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/mi8_Material_1468_baseColor.png"
-dest_files=["res://.godot/imported/mi8_Material_1468_baseColor.png-fef088cf06de977d9ff53894687cf51b.ctex"]
+dest_files=["res://.godot/imported/mi8_Material_1468_baseColor.png-fef088cf06de977d9ff53894687cf51b.s3tc.ctex", "res://.godot/imported/mi8_Material_1468_baseColor.png-fef088cf06de977d9ff53894687cf51b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

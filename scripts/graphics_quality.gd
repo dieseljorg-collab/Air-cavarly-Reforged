@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## HIGH is how the game looked before the setting existed. MEDIUM (the default) keeps the look
 ## but draws shadows from one cascade over a shorter distance, skips MSAA and renders the 3D view
-## at 85 % size. LOW is for older phones: no shadows, a smaller 3D view, trees and small aircraft
+## at 85 % size (760 lines at most). LOW is for older phones: no shadows, a smaller 3D view, trees and small aircraft
 ## parts drawn less far, and 30 frames a second, which also keeps the phone cooler.
 
 const ORDER := ["low", "medium", "high"]
@@ -15,11 +15,11 @@ const NAMES := {"low": "LOW", "medium": "MEDIUM", "high": "HIGH"}
 const HINTS := {"low": "30 fps, no shadows", "medium": "most phones", "high": "newer phones"}
 
 const PRESETS := {
-	"low": {"shadows": false, "shadow_distance": 0.0, "shadow_splits": 1, "msaa": Viewport.MSAA_DISABLED,
+	"low": {"max_lines": 540, "shadows": false, "shadow_distance": 0.0, "shadow_splits": 1, "msaa": Viewport.MSAA_DISABLED,
 		"scale": 0.7, "veg_range": 0.6, "detail_range": 0.6, "part_shadow_min": 1.5, "max_fps": 30, "sky_radiance": Sky.RADIANCE_SIZE_32},
-	"medium": {"shadows": true, "shadow_distance": 140.0, "shadow_splits": 1, "msaa": Viewport.MSAA_DISABLED,
+	"medium": {"max_lines": 760, "shadows": true, "shadow_distance": 140.0, "shadow_splits": 1, "msaa": Viewport.MSAA_DISABLED,
 		"scale": 0.85, "veg_range": 0.85, "detail_range": 0.85, "part_shadow_min": 1.5, "max_fps": 60, "sky_radiance": Sky.RADIANCE_SIZE_64},
-	"high": {"shadows": true, "shadow_distance": 220.0, "shadow_splits": 2, "msaa": Viewport.MSAA_2X,
+	"high": {"max_lines": 0, "shadows": true, "shadow_distance": 220.0, "shadow_splits": 2, "msaa": Viewport.MSAA_2X,
 		"scale": 1.0, "veg_range": 1.0, "detail_range": 1.0, "part_shadow_min": 0.0, "max_fps": 60, "sky_radiance": Sky.RADIANCE_SIZE_64},
 }
 
@@ -59,7 +59,6 @@ static func apply(id: String, viewport: Viewport, sun: DirectionalLight3D, env: 
 	var p := preset()
 	if viewport:
 		viewport.msaa_3d = p["msaa"]
-		viewport.scaling_3d_scale = p["scale"]
 		# bilinear is the cheapest upscale and the only one every renderer has
 		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	if sun:
@@ -70,3 +69,26 @@ static func apply(id: String, viewport: Viewport, sun: DirectionalLight3D, env: 
 	if env and env.sky:
 		env.sky.radiance_size = p["sky_radiance"]
 	Engine.max_fps = p["max_fps"]
+	apply_pace(viewport, sun)
+
+
+## What FramePace has taken off the preset on a phone that can't keep up (nothing, normally).
+static func apply_pace(viewport: Viewport, sun: DirectionalLight3D) -> void:
+	var p := preset()
+	if viewport:
+		viewport.scaling_3d_scale = scale_3d(DisplayServer.window_get_size()) * FramePace.scale()
+	if sun:
+		sun.shadow_enabled = p["shadows"] and FramePace.shadows()
+
+
+## The 3D view's share of the screen's resolution: the preset's scale, and never more than its
+## max_lines from top to bottom. A mid-range phone often has a very sharp screen (1080 x 2520)
+## in front of a small graphics chip; the buttons and text stay at the full resolution.
+static func scale_3d(window: Vector2i) -> float:
+	var p := preset()
+	var s := float(p["scale"])
+	var lines := int(p["max_lines"])
+	var short := mini(window.x, window.y)
+	if lines > 0 and short > 0:
+		s = minf(s, float(lines) / short)
+	return s

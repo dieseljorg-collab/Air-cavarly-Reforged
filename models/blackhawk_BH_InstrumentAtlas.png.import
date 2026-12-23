@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://hom0d0eagi7s"
-path="res://.godot/imported/blackhawk_BH_InstrumentAtlas.png-2578aa951cf626f12ecd5c6fb4933f44.ctex"
+path.s3tc="res://.godot/imported/blackhawk_BH_InstrumentAtlas.png-2578aa951cf626f12ecd5c6fb4933f44.s3tc.ctex"
+path.etc2="res://.godot/imported/blackhawk_BH_InstrumentAtlas.png-2578aa951cf626f12ecd5c6fb4933f44.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "29e999cd41da115a4281da474a850721"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/blackhawk_BH_InstrumentAtlas.png"
-dest_files=["res://.godot/imported/blackhawk_BH_InstrumentAtlas.png-2578aa951cf626f12ecd5c6fb4933f44.ctex"]
+dest_files=["res://.godot/imported/blackhawk_BH_InstrumentAtlas.png-2578aa951cf626f12ecd5c6fb4933f44.s3tc.ctex", "res://.godot/imported/blackhawk_BH_InstrumentAtlas.png-2578aa951cf626f12ecd5c6fb4933f44.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

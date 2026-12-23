@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://5f0gwvbkpg1q"
-path="res://.godot/imported/ah64_mat_5-Main_Body_1_4.jpg-6b7cf2d583f036ba77efceb997415f97.ctex"
+path.s3tc="res://.godot/imported/ah64_mat_5-Main_Body_1_4.jpg-6b7cf2d583f036ba77efceb997415f97.s3tc.ctex"
+path.etc2="res://.godot/imported/ah64_mat_5-Main_Body_1_4.jpg-6b7cf2d583f036ba77efceb997415f97.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d2fb2e23b5f2a05d95dc91110b1ffdc7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/ah64_mat_5-Main_Body_1_4.jpg"
-dest_files=["res://.godot/imported/ah64_mat_5-Main_Body_1_4.jpg-6b7cf2d583f036ba77efceb997415f97.ctex"]
+dest_files=["res://.godot/imported/ah64_mat_5-Main_Body_1_4.jpg-6b7cf2d583f036ba77efceb997415f97.s3tc.ctex", "res://.godot/imported/ah64_mat_5-Main_Body_1_4.jpg-6b7cf2d583f036ba77efceb997415f97.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

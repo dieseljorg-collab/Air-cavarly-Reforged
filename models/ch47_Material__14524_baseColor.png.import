@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dive54y7gvkip"
-path="res://.godot/imported/ch47_Material__14524_baseColor.png-05fc982429756e5598e2063db063bebb.ctex"
+path.s3tc="res://.godot/imported/ch47_Material__14524_baseColor.png-05fc982429756e5598e2063db063bebb.s3tc.ctex"
+path.etc2="res://.godot/imported/ch47_Material__14524_baseColor.png-05fc982429756e5598e2063db063bebb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "649e451473505f0e1fc101a048240925"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/ch47_Material__14524_baseColor.png"
-dest_files=["res://.godot/imported/ch47_Material__14524_baseColor.png-05fc982429756e5598e2063db063bebb.ctex"]
+dest_files=["res://.godot/imported/ch47_Material__14524_baseColor.png-05fc982429756e5598e2063db063bebb.s3tc.ctex", "res://.godot/imported/ch47_Material__14524_baseColor.png-05fc982429756e5598e2063db063bebb.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

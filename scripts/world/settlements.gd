@@ -26,6 +26,11 @@ var _roofs := {}                     # Vector2i (32 m cell) -> Array of AABB
 var _rng := RandomNumberGenerator.new()
 ## What heavy weapons can knock down (and what rockets burst on).
 var destructibles: Destructibles
+## Landing zone smoke is drawn this far out. Beyond it the particles are switched off: a particle
+## system goes on simulating every frame even where its visibility range hides it.
+const SMOKE_RANGE := 2500.0
+var _smokes: Array[CPUParticles3D] = []
+var _smoke_t := 0.0
 var _place := -1                     # the Destructibles place the batch being built goes to
 
 
@@ -569,8 +574,9 @@ func _build_lz(lz: Dictionary) -> void:
 	qm.material = sm
 	smoke.mesh = qm
 	smoke.position = Vector3(c.x + 14.0, g + 0.5, c.y + 14.0)
-	smoke.visibility_range_end = 2500.0
+	smoke.visibility_range_end = SMOKE_RANGE
 	add_child(smoke)
+	_smokes.append(smoke)
 	var label := Label3D.new()
 	label.text = lz["name"]
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -585,3 +591,15 @@ func _build_lz(lz: Dictionary) -> void:
 	label.visibility_range_end = 4000.0
 	label.layers = SightDisplay.MAP_LABEL_LAYER     # not on the gunner's sight screen
 	add_child(label)
+
+
+func _process(dt: float) -> void:
+	_smoke_t -= dt
+	if _smoke_t > 0.0:
+		return
+	_smoke_t = 0.5
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for s in _smokes:
+		s.visible = cam.global_position.distance_to(s.global_position) < SMOKE_RANGE
