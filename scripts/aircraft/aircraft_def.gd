@@ -109,6 +109,11 @@ var rope_anchors: Array[Vector3] = [Vector3(-1.45, 1.95, 0.0), Vector3(1.45, 1.9
 ## on the ground, on the centreline. ZERO: troops use the side doors.
 var ramp_hinge := Vector3.ZERO
 var ramp_exit := Vector3.ZERO
+## No ramp at the back, only a sill (the Hips' rear clamshells: a gun fills each side door): the
+## troops jump off it at ramp_hinge, down to ramp_exit (x = how far to his own side he goes).
+var rear_jump := false
+## The aisle to that sill, front to back: points on the cabin floor, x = as above.
+var aisle: Array[Vector3] = []
 ## Model nodes hidden in the game (the AI squad rides in the seats instead of these statues).
 var hide_nodes: Array[String] = []
 ## Full-scale value of each gauge clip (the clip's frame 61). VSI, pitch and roll are centred
@@ -193,6 +198,26 @@ var blade_hz_real := 17.2        # at 100 % rotor RPM
 var turbine_pitch_idle := 0.55   # turbine loop pitch at zero RPM, rising to 1.0 at 100 %
 var rotor_sound_at := Vector3(0, 3.4, 0)
 var engine_sound_at := Vector3(0, 2.3, 0.9)
+
+
+## The way down the aisle from a seat at `z` to the rear sill, on `side` (-1 left, 1 right), in
+## the aircraft's frame (rear_jump aircraft).
+func way_aft(z: float, side: float) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var pts := aisle + ([ramp_hinge] as Array[Vector3])
+	for i in pts.size():
+		var p := pts[i]
+		if p.z <= z:
+			continue
+		if out.is_empty() and i > 0:
+			var q := pts[i - 1]
+			out.append(q.lerp(p, clampf((z - q.z) / (p.z - q.z), 0.0, 1.0)))     # off the seat into the aisle
+		out.append(p)
+	if out.is_empty():
+		out.append(ramp_hinge)
+	for i in out.size():
+		out[i].x *= side
+	return out
 
 
 static func by_id(aircraft_id: String) -> AircraftDef:
@@ -650,13 +675,19 @@ func _mi8() -> void:
 	cabin_floor = 0.87
 	# sixteen troops on the two wall benches, eight a side
 	seats = []
-	for z in [3.55, 2.75, 1.95, 1.15, 0.35, -0.45, -1.25, -2.05]:
+	for z in [1.95, 1.38, 0.81, 0.24, -0.34, -0.91, -1.48, -2.05]:
 		seats.append(Vector3(-0.63, 0.80, z))
 		seats.append(Vector3(0.63, 0.80, z))
 	door_z = -3.0
 	door_half = 0.42
 	cabin_half_width = 1.18
-	rope_anchors = [Vector3(-1.5, 2.3, -3.0), Vector3(1.5, 2.3, -3.0)]
+	# a DShK and its gunner fill both side doors: the squad uses the clamshells at the back
+	troop_doors = ["RearDoors_Open"]
+	rear_jump = true
+	aisle = [Vector3(0.25, 0.87, -3.0), Vector3(0.25, 0.55, 1.5), Vector3(0.2, 0.48, 2.6)]
+	ramp_hinge = Vector3(0.15, 0.76, 3.65)
+	ramp_exit = Vector3(1.1, 0.0, 4.95)
+	rope_anchors = [Vector3(-0.62, 2.45, 4.25), Vector3(0.62, 2.45, 4.25)]
 	hide_nodes = []
 	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
 	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
@@ -746,7 +777,13 @@ func _mi17() -> void:
 	door_z = -2.575
 	door_half = 0.5
 	cabin_half_width = 1.10
-	rope_anchors = [Vector3(-1.5, 2.6, -2.575), Vector3(1.5, 2.6, -2.575)]
+	# a DShK and its gunner fill both side doors: the squad uses the clamshells at the back
+	troop_doors = ["RearDoors_Open"]
+	rear_jump = true
+	aisle = [Vector3(0.25, 1.07, -2.6), Vector3(0.25, 1.07, 1.6)]
+	ramp_hinge = Vector3(0.15, 1.07, 2.15)
+	ramp_exit = Vector3(0.45, 0.0, 3.7)
+	rope_anchors = [Vector3(-0.42, 2.55, 2.9), Vector3(0.42, 2.55, 2.9)]
 	hide_nodes = []
 	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
 	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}

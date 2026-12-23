@@ -27,6 +27,7 @@ OLD_GLB = "/tmp/sk/old/mi8_gunship.glb"   # previous game model (git show 5bfd1e
 OLD_MOUNT_Y = 2.74                      # its door-gun mounts (Blender frame)
 OLD_MOUNT = {"L": Vector((-1.2, 2.74, 1.63)), "R": Vector((1.2, 2.74, 1.63))}
 OLD_FLOOR = 0.80
+REAR_CUT = -3.60                        # the clamshells' front edge
 
 # measured on the import in the game frame
 PILOT_SEATS = (Vector((-0.63, 4.20, 1.50)), Vector((0.54, 4.20, 1.50)))      # pans: commander left, co-pilot right
@@ -126,9 +127,11 @@ def build(src_path, old_glb=None):
     # --- troop benches down both walls ------------------------------------------------------------------
     parts = []
     seats = []
-    y_back, y_front = -3.9, db[0].y - 0.15
+    # the pod narrows aft of y -2.4 and its walls lean in: further back or out the benches' backs
+    # stuck out through the skin
+    y_back, y_front = -2.3, db[0].y - 0.15
     for side in (-1, 1):
-        x = side * (hw - 0.30)
+        x = side * (hw - 0.36)
         fl = lambda y: ins.floor(y, 0.0, 1.8)
         zs = [fl(y) for y in (y_back, y_front)]
         z = max(zs) + 0.42
@@ -148,10 +151,12 @@ def build(src_path, old_glb=None):
         probe[zz] = round(p_.y, 2) if p_ is not None else None
     info["rear_probe"] = probe
     rear = {}
+    # cut along the edges first: whole big triangles left the doors and the opening jagged
+    S.bisect(body, [((0, REAR_CUT, 0), (0, 1, 0)), ((0, 0, 0.62), (0, 0, 1)), ((0, 0, 2.25), (0, 0, 1)), ((0, 0, 0), (1, 0, 0))])
     for side, nm in ((-1, "L"), (1, "R")):
         def t(c, f, side=side):
-            return (-4.90 < c.y < -3.60 and 0.55 < c.z < 2.25 and side * c.x > 0.0 and abs(c.x) < hw + 0.10
-                    and abs(f.normal.y) > 0.15)
+            return (-4.90 < c.y < REAR_CUT and 0.62 < c.z < 2.25 and side * c.x > 0.0 and abs(c.x) < hw + 0.10
+                    and abs(f.normal.z) < 0.9)
         d_ = S.split_faces(body, t, "Mi8_RearDoor_" + nm)
         if d_ is not None:
             S.parent_keep(d_, root)

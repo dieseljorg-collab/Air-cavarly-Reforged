@@ -35,6 +35,9 @@ signal impact(event: Dictionary)
 ## Co-op: an enemy round crossed this aircraft while it is another player's (`remote`). In the
 ## aircraft's own frame, so the owner can trace it through their real damage model.
 signal remote_round(local_from: Vector3, local_dir: Vector3, damage: float, round_id: String, speed: float)
+## Co-op host: a homing missile was fired at this aircraft while it is another player's; their game
+## gives the warning (and their AUTO flares).
+signal remote_missile(from: Vector3)
 ## Co-op host: our squad logic opened or closed this (`remote`) aircraft's cabin doors; its pilot's
 ## game has to do it, since the doors come back in its state.
 signal cabin_doors_requested(open: bool)
@@ -1432,6 +1435,9 @@ func is_landed() -> bool:
 ## warner the call comes at once (and AUTO throws flares); without one the crew may spot the
 ## smoke trail a moment later, or not at all.
 func missile_launched(from: Vector3) -> void:
+	if remote_missile.has_connections():
+		remote_missile.emit(from)
+		return
 	var d := from - global_position
 	var local := global_transform.basis.inverse() * d
 	var clock := int(round(fposmod(rad_to_deg(atan2(local.x, -local.z)), 360.0) / 30.0))

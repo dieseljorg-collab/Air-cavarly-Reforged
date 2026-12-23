@@ -13,7 +13,7 @@ extends RefCounted
 ##   obstacles: Array[AABB], enemies_of(team), report_contact(team, brain), contacts(team),
 ##   find_cover(brain, threat, max_travel, want_closer), release_cover(brain), fire(brain, target),
 ##   order(team), formation_anchor(brain), movers(team), team_size(team), door_point(brain),
-##   ground_y(pos), wounded_near(brain, radius).
+##   board_point(brain), ground_y(pos), wounded_near(brain, radius).
 ##
 ## Roles (ROLES): rifleman, machine gunner (long bursts, keeps heads down), RPG gunner
 ## (one rocket at a time, blast hurts everyone near the impact, also fires at the helicopter),
@@ -170,6 +170,8 @@ var hop_time := 0.5
 ## Seconds left bending his knees after a jump or the bottom of the rope.
 var land_left := 0.0
 var exit_jump := false
+## PICK UP was pressed while he was still on his way out: he turns round once he is on the ground.
+var called_back := false
 var low_seat := false           # no room to stand up in this cabin: he slides off the seat
 var _hop_from := Vector3.ZERO
 var _hop_to := Vector3.ZERO
@@ -489,6 +491,7 @@ func patch_up() -> void:
 ## door to the ground is a jump off the sill (off for a ramp, or climbing out of a wreck).
 func start_dismount(path: Array[Vector3], delay: float, jump := false) -> void:
 	exit_jump = jump
+	called_back = false
 	exit_path = path
 	exit_delay = delay
 	exit_local = false
@@ -516,6 +519,7 @@ func can_cancel_exit() -> bool:
 func start_board() -> void:
 	if not on_ground() or not alive():
 		return
+	called_back = false
 	_set_state(State.BOARD)
 	has_cover = false
 	target = null
@@ -692,7 +696,7 @@ func _decide(world) -> void:
 					return
 			elif carrying and carrying.state != State.WOUNDED:
 				carrying = null       # died meanwhile
-			var door: Vector3 = world.door_point(self)
+			var door: Vector3 = world.board_point(self)
 			_go(door, WALK if carrying else SPRINT)
 
 
@@ -988,7 +992,7 @@ func _dismount(dt: float, world) -> void:
 	var to := p - pos
 	if to.length() > 0.05 and Vector2(to.x, to.z).length() > 0.05:
 		facing = lerp_angle(facing, atan2(-to.x, -to.z), minf(1.0, dt * 12.0))
-	if exit_jump and not exit_local and to.y < -0.2:
+	if exit_jump and not exit_local and to.y < -0.2 and p.y < world.ground_y(p) + 0.15:
 		# the last step is down out of the door: jump it
 		_hop_from = pos
 		_hop_to = p
@@ -1007,6 +1011,45 @@ func _dismount(dt: float, world) -> void:
 		pos += to.normalized() * step
 	moving = true
 	crouched = inside
+
+
+## What he is doing on his way out of an aircraft, for the other players' screens (co-op):
+## [act, a, b], see the ACT_ constants of NetProto.
+func exit_act() -> Array:
+	if state != State.DISMOUNT:
+		return [NetProto.ACT_NONE, 0.0, 0.0]
+	if on_rope:
+		return [NetProto.ACT_GRAB, rope_grab, 0.0] if rope_grab < 1.0 else [NetProto.ACT_ROPE, 0.0, 0.0]
+	if exit_delay > 0.0:
+		return [NetProto.ACT_SEAT, exit_delay, 0.0]
+	if hop >= 0.0:
+		return [NetProto.ACT_HOP, hop, hop_time]
+	if land_left > 0.0:
+		return [NetProto.ACT_LAND, land_left, 0.0]
+	return [NetProto.ACT_NONE, 0.0, 0.0]
+
+
+## Co-op client: take over the host's exit_act.
+func mirror_act(act: int, a: float, b: float) -> void:
+	exit_delay = a if act == NetProto.ACT_SEAT else 0.0
+	hop = a if act == NetProto.ACT_HOP else -1.0
+	hop_time = maxf(b, 0.1) if act == NetProto.ACT_HOP else hop_time
+	land_left = a if act == NetProto.ACT_LAND else 0.0
+	on_rope = act == NetProto.ACT_GRAB or act == NetProto.ACT_ROPE
+	rope_grab = a if act == NetProto.ACT_GRAB else 1.0
+
+
+## Co-op client: carry on with it until the host's next word (snapshots come 10 times a second).
+func mirror_act_step(dt: float) -> void:
+	exit_delay = maxf(0.0, exit_delay - dt)
+	rope_grab = minf(1.0, rope_grab + dt / ROPE_REACH)
+	if hop >= 0.0:
+		hop += dt
+		if hop >= hop_time:
+			hop = -1.0
+			land_left = LAND_TIME
+	else:
+		land_left = maxf(0.0, land_left - dt)
 
 
 ## Off to `p` (an order from outside the brain, like an RPG team going after a helicopter).

@@ -392,7 +392,11 @@ func _update_on_foot(_dt: float) -> void:
 
 func _door_distance() -> float:
 	var dp := heli.global_transform * Vector3(door_side * (heli.def.cabin_half_width + 1.2), 0.0, heli.def.door_z)
-	return Vector2(marine.pos.x - dp.x, marine.pos.z - dp.z).length()
+	var dist := Vector2(marine.pos.x - dp.x, marine.pos.z - dp.z).length()
+	if heli.def.rear_jump:
+		dp = heli.global_transform * Vector3(0.0, 0.0, heli.def.ramp_exit.z)
+		dist = minf(dist, Vector2(marine.pos.x - dp.x, marine.pos.z - dp.z).length())
+	return dist
 
 
 ## In through the door (or carried in by the crew): back in his seat.
@@ -420,6 +424,14 @@ func get_out() -> void:
 	var d := heli.def
 	var x := heli.global_transform
 	var s := door_side
+	if d.rear_jump:
+		# the gun fills his door: out over the rear sill like the others
+		heli.set_cabin_doors(true)
+		battle.send_out_back(marine, battle.local_squad(), 0.2)
+		battle.keep_aboard.erase(marine.id)
+		if cam:
+			cam.leave_aircraft()
+		return
 	var path: Array[Vector3] = [
 		x * Vector3(s * d.cabin_half_width, d.cabin_floor, d.door_z),
 		x * Vector3(s * (d.cabin_half_width + 1.6), 0.0, d.door_z + 0.1),

@@ -256,7 +256,8 @@ def build_clips(doors, rear):
         ax = ((ht - hb).normalized() + Vector((0, 0, 1))).normalized()
         piv = S.axis_empty("Mi17_RearDoorHinge_" + nm, (hb + ht) * 0.5, ax, S.obj("Mi17"), 0.1)
         S.parent_keep(d_, piv)
-        S.clip(piv, "RearDoors_Open", [(1, 0.0), (61, math.radians(100) * sg)], index=2, interp="BEZIER")
+        # right round, back along the pod: at 100 deg their lower tips still stood in the way out
+        S.clip(piv, "RearDoors_Open", [(1, 0.0), (61, math.radians(160) * sg)], index=2, interp="BEZIER")
     sc.frame_set(1)
 
 

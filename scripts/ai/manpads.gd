@@ -34,6 +34,7 @@ const MISSILES_PER_TEAM := 2
 var _gunners := {}                # brain id -> {lock (s), target key, left, cd}
 var missiles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
+var _next_id := 1
 
 
 func _init(seed_value: int = 321) -> void:
@@ -91,7 +92,8 @@ func update_gunners(dt: float, gunners: Array, aircraft: Array, can_see: Callabl
 		# fire: the tube is pointed a little above the aircraft
 		var dir := ((best["pos"] as Vector3) + Vector3(0, 6, 0) - eye).normalized()
 		missiles.append({"pos": eye + dir * 1.0, "vel": dir * EJECT_SPEED, "age": 0.0, "kind": b.manpads,
-			"target": best["key"], "decoyed": false, "tried": {}, "from": eye, "shooter": b.id})
+			"target": best["key"], "decoyed": false, "tried": {}, "from": eye, "shooter": b.id, "id": _next_id})
+		_next_id = _next_id % 60000 + 1
 		out.append({"shooter": b, "from": eye, "target": best["key"], "kind": b.manpads})
 		g["left"] = int(g["left"]) - 1
 		g["lock"] = 0.0

@@ -8,7 +8,7 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 4
+const VERSION := 5
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
@@ -29,6 +29,11 @@ const SAY := "say"               # host -> owner: [SAY, text, seconds] a message
 const DOORS := "doors"           # host -> owner: [DOORS, open] open / close your cabin doors for the troops
 const REPLENISH := "replenish"   # client -> host: [REPLENISH, base, radius] landed at the FOB
 const PAX_HIT := "pax"           # client -> host: [PAX_HIT] a round came through your cabin
+# homing missiles and flares
+const FLARES := "flares"         # anyone: [FLARES, peer id] one flare salvo thrown
+const LAUNCH := "launch"         # host -> owner: [LAUNCH, from] a missile was fired at you
+const THREAT := "threat"         # host -> owner: [THREAT, metres] the nearest one still homing on you (-1 = none)
+const MISSILES := "mis"          # host -> clients: [MISSILES, [id, ...], [pos, velocity, ...]] all in the air (empty: none left)
 
 # events inside EVENTS
 const E_SHOT := 0                # [E_SHOT, at, role index, team]
@@ -38,6 +43,14 @@ const E_SAID := 3                # [E_SAID, text]
 const E_TRACER := 4              # [E_TRACER, from, to, round index] an infantry round's arc
 const E_ROUND := 5               # [E_ROUND, from, launch vel, round index] an enemy round fired at an aircraft
 const E_BUILDING := 6            # [E_BUILDING, structure id, hit points per bay] a wall or building hit (Destructibles)
+
+# what a soldier is doing on his way out of an aircraft (SoldierBrain.exit_act), for the clip to play
+const ACT_NONE := 0
+const ACT_SEAT := 1              # waiting in his seat: `act_a` = seconds until he gets up
+const ACT_HOP := 2               # jumping out: `act_a` = seconds in the air so far, `act_b` = the whole jump
+const ACT_LAND := 3              # landing: `act_a` = seconds left
+const ACT_GRAB := 4              # swinging out onto the rope: `act_a` = how far (0..1)
+const ACT_ROPE := 5              # sliding down it
 
 const ROLES := ["rifleman", "machine_gunner", "rpg", "sniper", "medic"]
 const KINDS := ["gun_truck", "technical", "matv", "brdm2", "btr70", "zu23"]   # only ever append
@@ -102,9 +115,12 @@ static func read_aircraft(bytes: PackedByteArray) -> Dictionary:
 
 
 # --- soldiers --------------------------------------------------------------------------------
-## Soldiers, 21 bytes each: id, team, role, state, pos, facing, flags, vehicle, seat and squad.
+const SOLDIER_BYTES := 24
+
+## Soldiers, 24 bytes each: id, team, role, state, pos, facing, flags, vehicle, seat, squad and act.
 ## `list`: Dictionaries {id, team, role, state, pos, facing, crouched, moving, firing, wounded,
-## carried, replaced, vehicle (-1 none), seat, squad (the owning pilot's slot, -1 none)}.
+## carried, replaced, low_seat, vehicle (-1 none), seat, squad (the owning pilot's slot, -1 none),
+## act (ACT_), act_a, act_b (seconds, up to 12.7)}.
 static func write_soldiers(list: Array) -> PackedByteArray:
 	var b := StreamPeerBuffer.new()
 	b.put_u16(list.size())
@@ -115,11 +131,14 @@ static func write_soldiers(list: Array) -> PackedByteArray:
 		_v3(b, d["pos"])
 		b.put_u8(int(round(fposmod(float(d["facing"]), TAU) / TAU * 256.0)) % 256)
 		var f := int(d["crouched"]) | int(d["moving"]) << 1 | int(d["firing"]) << 2 | int(d["wounded"]) << 3 | int(d["carried"]) << 4 \
-			| int(d.get("replaced", false)) << 5
+			| int(d.get("replaced", false)) << 5 | int(d.get("low_seat", false)) << 6
 		b.put_u8(f)
 		b.put_u8(int(d["vehicle"]) + 1)
 		b.put_u8(int(d["seat"]) + 1)
 		b.put_u8(int(d.get("squad", -1)) + 1)
+		b.put_u8(int(d.get("act", ACT_NONE)))
+		b.put_u8(clampi(roundi(float(d.get("act_a", 0.0)) * 20.0), 0, 255))
+		b.put_u8(clampi(roundi(float(d.get("act_b", 0.0)) * 20.0), 0, 255))
 	return b.data_array
 
 
@@ -130,7 +149,7 @@ static func read_soldiers(bytes: PackedByteArray) -> Array:
 	if bytes.size() < 2:
 		return out
 	var n := b.get_u16()
-	if bytes.size() < 2 + n * 21:
+	if bytes.size() < 2 + n * SOLDIER_BYTES:
 		return out
 	for i in n:
 		var d := {}
@@ -148,9 +167,13 @@ static func read_soldiers(bytes: PackedByteArray) -> Array:
 		d["wounded"] = f & 8 != 0
 		d["carried"] = f & 16 != 0
 		d["replaced"] = f & 32 != 0
+		d["low_seat"] = f & 64 != 0
 		d["vehicle"] = b.get_u8() - 1
 		d["seat"] = b.get_u8() - 1
 		d["squad"] = b.get_u8() - 1
+		d["act"] = b.get_u8()
+		d["act_a"] = b.get_u8() / 20.0
+		d["act_b"] = b.get_u8() / 20.0
 		out.append(d)
 	return out
 

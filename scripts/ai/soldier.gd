@@ -26,8 +26,10 @@ const LOOPED := ["Idle", "Aim", "Walk", "Run", "Crouch", "CrouchWalk", "Sit", "W
 ## One-shot clips drawn while getting in: the jump from the ground to the sill, and sitting down.
 const JUMP_IN := 0.45
 const SIT_DOWN := 0.57
-## Longest a man takes from the ground to his seat (the doors wait for him).
+## Longest a man takes from the ground to his seat through a side door.
 const CLIMB_TIME := 1.6
+## Where he stands before he sits down, in the seat's own frame.
+const SEAT_FRONT := Vector3(0, 0, -0.25)
 ## How far in front of him the rope hangs in the "Rope" clip.
 const ROPE_AHEAD := 0.20
 
@@ -62,6 +64,7 @@ var _climb_sill := Vector3.ZERO
 var _climb_jump := true
 var _climb_short := false
 var _climb_t := [0.0, 0.0]        # time to the sill, and from there to the seat
+var _climb_way: Array[Vector3] = []    # corners between the sill and the seat (the aisle)
 
 static var _scene: PackedScene
 static var _weapons: Script
@@ -267,8 +270,9 @@ func _sit_clip() -> String:
 
 
 ## Just got aboard from the ground: from where he stands, up onto `sill` (a jump, or running up the
-## ramp), stooped across the cabin and down into `seat`. Drawing only.
-func climb_in(seat: Transform3D, sill: Vector3, jump: bool) -> void:
+## ramp), stooped across the cabin and down into `seat`. `way`: the corners he walks round on the
+## way from the sill (a long cabin's aisle). Drawing only.
+func climb_in(seat: Transform3D, sill: Vector3, jump: bool, way: Array[Vector3] = []) -> void:
 	var to_seat := seat.affine_inverse()
 	_climb_from = to_seat * brain.pos
 	_climb_sill = to_seat * sill
@@ -276,7 +280,38 @@ func climb_in(seat: Transform3D, sill: Vector3, jump: bool) -> void:
 	_climb_t[0] = JUMP_IN if jump else clampf(_climb_from.distance_to(_climb_sill) / 4.0, 0.2, 1.4)
 	_climb_t[1] = clampf(_climb_sill.length() / 3.0, 0.15, CLIMB_TIME - JUMP_IN - SIT_DOWN if jump else 1.6)
 	_climb_short = _climb_sill.length() < 0.05      # straight into the seat, no room to walk
+	_climb_way.clear()
+	if not way.is_empty():
+		_climb_way.append(_climb_sill)
+		for p in way:
+			_climb_way.append(to_seat * p)
+		_climb_way.append(SEAT_FRONT)
+		_climb_t[1] = _way_length() / 3.0
 	_climb = 0.0
+
+
+## Seconds until he sits (0 = seated).
+func climb_left() -> float:
+	return maxf(0.0, _climb_t[0] + _climb_t[1] + SIT_DOWN - _climb) if _climb >= 0.0 else 0.0
+
+
+func _way_length() -> float:
+	var l := 0.0
+	for i in _climb_way.size() - 1:
+		l += _climb_way[i].distance_to(_climb_way[i + 1])
+	return l
+
+
+## Where he is after `m` metres of the way from the sill to the seat: [point, direction].
+func _along_way(m: float) -> Array:
+	for i in _climb_way.size() - 1:
+		var a := _climb_way[i]
+		var b := _climb_way[i + 1]
+		var l := a.distance_to(b)
+		if m <= l or i == _climb_way.size() - 2:
+			return [a.lerp(b, clampf(m / maxf(l, 0.01), 0.0, 1.0)), b - a]
+		m -= l
+	return [SEAT_FRONT, Vector3.FORWARD]
 
 
 ## Poses him on his way from the ground to the seat; false once he is sitting.
@@ -284,7 +319,7 @@ func _climbing(dt: float, seat: Transform3D) -> bool:
 	_climb += dt
 	var t0: float = _climb_t[0]
 	var t1: float = _climb_t[1]
-	var stand := Vector3(0, 0, -0.25)
+	var stand := SEAT_FRONT
 	var p := Vector3.ZERO
 	var yaw := 0.0
 	if _climb < t0:
@@ -305,11 +340,15 @@ func _climbing(dt: float, seat: Transform3D) -> bool:
 	elif _climb < t0 + t1:
 		p = _climb_sill.lerp(stand, (_climb - t0) / t1)
 		var d := stand - _climb_sill
+		if not _climb_way.is_empty():
+			var w := _along_way((_climb - t0) * 3.0)
+			p = w[0]
+			d = w[1]
 		yaw = atan2(-d.x, -d.z)
 		_play("CrouchWalk", 0.12)
 	elif _climb < t0 + t1 + SIT_DOWN:
 		var k := smoothstep(0.0, 0.55, (_climb - t0 - t1) / SIT_DOWN)
-		var d := stand - _climb_sill
+		var d := stand - (_climb_sill if _climb_way.is_empty() else _climb_way[_climb_way.size() - 2])
 		p = stand.lerp(Vector3.ZERO, k)
 		yaw = lerp_angle(atan2(-d.x, -d.z), 0.0, k)
 		_play("SitDown", 0.12)

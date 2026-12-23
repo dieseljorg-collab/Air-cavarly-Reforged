@@ -77,8 +77,8 @@ func _main(what: Array) -> void:
 	if "out" in what:
 		battle.request_drop()
 		_look(from, at)
-		for i in 12:
-			_run(0.5 if i == 0 else 0.15, false)
+		for i in 18 if d.rear_jump else 12:      # a long way aft from the front seats
+			_run(0.5 if i == 0 else 0.3 if d.rear_jump else 0.15, false)
 			await _save("out_%02d" % i)
 	_run(9.0, false)
 	if "in" in what:

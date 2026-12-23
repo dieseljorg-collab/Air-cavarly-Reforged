@@ -5,7 +5,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/coop_test.gd -- client
 ## Add "relay" after the role to play through the internet relay (AA_RELAY_URL, e.g. a local
 ## relay/node_server.js) with a game code instead of ENet; tools/coop_test.sh relay does.
-## Host flies the Black Hawk, client the Huey. Checks:
+## Host flies the Black Hawk, client the Venom. Checks:
 ##  1. The client joins the lobby, the host starts, both load the valley.
 ##  2. Each sees the other's helicopter, where the other one put it.
 ##  3. The client sees the host's battle: soldiers, vehicles, enemies left per site.
@@ -16,6 +16,9 @@ extends SceneTree
 ##  6. The client's rockets explode on the host (as the client's blast).
 ##  7. The client has its own squad in its cabin. Landed, its DROP puts them down (the host runs
 ##     them, the client's doors open, the client is told), and PICK UP brings them back aboard.
+##     The client's screen plays the clips for it: up from the seat, the jump, the landing, the jump in.
+##  8. A homing missile at the client: the client's warner calls it and AUTO throws its flares, those
+##     flares burn on the host too and draw the missile off, and the client sees the missile fly.
 
 const HOLD_HOST := Vector3(140, 0, -220)     # the host parks its aircraft here (+ ground, 40 m up)
 const CLIENT_LZ := Vector3(-260, 0, 190)     # the client lands here to drop its squad (safe, off the FOB)
@@ -83,19 +86,19 @@ func _main() -> void:
 		_load_world()
 		await _host_checks()
 	else:
-		GameSettings.set_aircraft("uh1b")
+		GameSettings.set_aircraft("uh1y")
 		await _wait(1.0)
 		if relay:
 			await _until(func() -> bool: return FileAccess.file_exists(CODE_FILE), PORT_WAIT)
 			var c := FileAccess.get_file_as_string(CODE_FILE)
 			DirAccess.remove_absolute(CODE_FILE)
-			fails += _check("wrong code is refused", net.join_code("000000" if c != "000000" else "111111", "uh1b") == "")
+			fails += _check("wrong code is refused", net.join_code("000000" if c != "000000" else "111111", "uh1y") == "")
 			await _until(func() -> bool: return not net.active, PORT_WAIT)
 			print("[client] refusal: ", net.notice)
 			fails += _check("refusal says why", net.notice.contains("No game with that code"))
-			fails += _check("client connects with the code", net.join_code(c, "uh1b") == "")
+			fails += _check("client connects with the code", net.join_code(c, "uh1y") == "")
 		else:
-			fails += _check("client connects", net.join("127.0.0.1", "uh1b") == "")
+			fails += _check("client connects", net.join("127.0.0.1", "uh1y") == "")
 		fails += _check("client is in the lobby (2 players)", await _until(func() -> bool: return net.players.size() == 2, PORT_WAIT))
 		fails += _check("host starts the game", await _until(func() -> bool: return net.in_game, PORT_WAIT))
 		_load_world()
@@ -143,7 +146,7 @@ func _host_checks() -> void:
 	fails += _check("host sees the client's helicopter", await _until(func() -> bool: return _other() != null and _other().visible, 15.0))
 	var other := _other()
 	if other:
-		fails += _check("it is a Huey", other.def.id == "uh1b")
+		fails += _check("it is a Venom", other.def.id == "uh1y")
 		fails += _check("enemies target it too", (world.get_node("AirDefense") as AirDefense).targets.has(other))
 	_hold = HOLD_HOST + Vector3(0, 40.0 + world.call("ground_height", HOLD_HOST), 0)
 	var enemies_before := _count_down(battle)
@@ -166,8 +169,38 @@ func _host_checks() -> void:
 		fails += _check("our own squad stayed aboard", battle.aboard() == 8)
 		var back := await _until(func() -> bool: return battle.aboard(sq) == n, 40.0)
 		fails += _check("the client's PICK UP brought them back (%d)" % battle.aboard(sq), back)
+		if not back:
+			for s in battle.soldiers:
+				if battle.squad_of.get(s.id, -1) == 1 and s.state != SoldierBrain.State.RIDING:
+					print("[host] not aboard: %s %s, %.1f m from its door point" % [s.callsign, s.state_name(), s.pos.distance_to(battle.door_point(s))])
+	if other:
+		await _host_missile(other)
 	fails += _check("the client is still connected", net.players.size() == 2)
 	await _wait(1.0)
+
+
+## 8. Missiles at the client's aircraft, hovering by its landing spot (not at ours: they are put in
+## the air by hand). Flares pull off most, not all, so up to four are fired.
+func _host_missile(other: Helicopter) -> void:
+	var air := world.get_node("AirDefense") as AirDefense
+	fails += _check("the client is airborne again", await _until(func() -> bool:
+		return other.global_position.y - float(world.call("ground_height", other.global_position)) > 50.0, 30.0))
+	var seen := {"flares": false, "decoyed": false}
+	for k in 4:
+		var from := other.global_position + Vector3(1300, 100, 300)
+		var m := {"pos": from, "vel": (other.global_position - from).normalized() * 300.0, "age": 1.0, "kind": "strela",
+			"target": other.get_instance_id(), "decoyed": false, "tried": {}, "from": from, "shooter": -1, "id": 50000 + k}
+		air.missiles.logic.missiles.append(m)
+		other.missile_launched(from)
+		await _until(func() -> bool:
+			seen["flares"] = seen["flares"] or not other.flares.active_salvos().is_empty()
+			seen["decoyed"] = seen["decoyed"] or m["decoyed"]
+			return m not in air.missiles.logic.missiles, 14.0)
+		if seen["decoyed"]:
+			break
+	fails += _check("the client's flares burn here too", seen["flares"])
+	fails += _check("and they drew a missile off", seen["decoyed"])
+	fails += _check("we got no warning for it ourselves", heli.incoming_missile_m == INF)
 
 
 func _count_down(battle: Battlefield) -> int:
@@ -234,6 +267,7 @@ func _client_checks() -> void:
 		# 6. rockets
 		heli.rockets.fire_pair()
 	await _client_squad(battle)
+	await _client_missile(coop)
 	fails += _check("the host is still there", _net().active and _net().players.size() == 2)
 	# stay until the host has finished its checks and leaves
 	fails += _check("the host ends the session", await _until(func() -> bool: return not _net().active, 40.0))
@@ -264,6 +298,11 @@ func _client_squad(battle: Battlefield) -> void:
 	await _wait(1.5)
 	fails += _check("landed", heli.is_landed())
 	fails += _check("the DROP button is ours now", not heli.controls.hidden_buttons.get("drop", false) and heli.controls.labels.get("drop", "") == "DROP TROOPS")
+	var clips := {}
+	var watch := func() -> void:
+		for s: SoldierBrain in mine.call():
+			clips[(battle.nodes[s.id] as Soldier)._clip] = true
+	process_frame.connect(watch)
 	heli.controls.action.emit("drop")
 	fails += _check("the host opens our cabin doors", await _until(func() -> bool: return heli.cabin_doors_open() > 0.85, 10.0))
 	var out := await _until(func() -> bool: return aboard.call() == 0, 30.0)
@@ -277,4 +316,25 @@ func _client_squad(battle: Battlefield) -> void:
 	heli.controls.action.emit("drop")          # PICK UP
 	var back := await _until(func() -> bool: return aboard.call() == n, 30.0)
 	fails += _check("PICK UP brings them back aboard (%d)" % aboard.call(), back)
+	await _wait(2.5)
+	process_frame.disconnect(watch)
+	for clip in ["StandUp", "JumpOut", "Land", "Run", "JumpIn", "SitDown"]:
+		fails += _check("our screen plays %s" % clip, clips.has(clip))
 	_landed = false
+
+
+## 8. The host fires missiles at us: AUTO flares are on (the Venom has a warner).
+func _client_missile(coop: CoopWorld) -> void:
+	var got := {"warned": 0, "drawn": false, "near": INF}
+	heli.missile_warned.connect(func() -> void: got["warned"] += 1)
+	var had := heli.flares.left
+	_hold = CLIENT_LZ + Vector3(0, 80.0 + float(world.call("ground_height", CLIENT_LZ)), 0)
+	fails += _check("our missile warner calls the launch", await _until(func() -> bool: return got["warned"] > 0, 30.0))
+	await _until(func() -> bool:
+		got["drawn"] = got["drawn"] or not coop._seen_missiles.logic.missiles.is_empty()
+		got["near"] = minf(got["near"], heli.incoming_missile_m)
+		return heli.flares.left < had, 12.0)
+	fails += _check("it counts the distance down (%.0f m)" % got["near"], got["near"] < 700.0)
+	fails += _check("AUTO throws our flares (%d of %d left)" % [heli.flares.left, had], heli.flares.left < had)
+	fails += _check("we see the missile", got["drawn"])
+	fails += _check("the warning ends", await _until(func() -> bool: return heli.incoming_missile_m == INF, 60.0))
