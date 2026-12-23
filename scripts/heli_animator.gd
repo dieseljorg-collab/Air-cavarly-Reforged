@@ -278,3 +278,8 @@ func apply() -> void:
 			part.node.position = p
 	for ch: Channel in channels.values():
 		ch.dirty = false
+
+
+## Every node some animation moves.
+func moving_nodes() -> Array:
+	return _parts.keys()

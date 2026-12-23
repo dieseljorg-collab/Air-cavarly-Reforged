@@ -49,6 +49,9 @@ func attach(h: Helicopter) -> void:
 	heli = h
 	if h == null or h.model == null:
 		return
+	var join := AircraftJoin.of(h.model)
+	if join:
+		join.undo(false)             # its screens get new materials: joined again after
 	var mats := {}                   # material name -> live material
 	var dial_meshes: Array = []
 	for mi: MeshInstance3D in h.model.find_children("*", "MeshInstance3D", true, false):

@@ -224,6 +224,8 @@ func setup() -> void:
 				break
 		if body and fp_arms == null:
 			fp_arms = _arms_only_mesh(body)
+		if body and body.mesh is ArrayMesh:
+			body.mesh = AircraftJoin.one_piece(body.mesh)     # eight materials, one draw call
 	if body == null and get_parent():
 		# a static (unrigged) gunner mesh beside the gun, like the Gazelle's: still hide it in
 		# first person so his head doesn't fill the view

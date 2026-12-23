@@ -249,6 +249,7 @@ func _build() -> void:
 	fx.velocity = func() -> Vector3: return fm.vel
 	fx.ground = func(p: Vector3) -> float: return float(fm.ground_height.call(p))
 	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
+	AircraftJoin.attach(model, def.model_path, _moving_parts(), _own_layer_parts())
 
 
 ## Swap to another aircraft where this one stands (landed at the base): the old model, guns
@@ -436,6 +437,33 @@ func _main_rotor_nodes() -> Array[Node]:
 	var blur := model.find_child("RotorBlur", true, false)
 	if blur:
 		out.append(blur)
+	return out
+
+
+## Everything that moves, or is shown and hidden, on its own (AircraftJoin keeps it apart from
+## the rest of the airframe).
+func _moving_parts() -> Array:
+	var out: Array = anim.moving_nodes()
+	out.append_array(_blades)
+	out.append(_blur_node)
+	for g: DoorGunner in guns.guns.values():
+		out.append_array([g, g.yaw_node, g.pitch_node, g.barrels, g.flash])
+	out.append_array(missiles.rail_nodes())
+	out.append_array(cannon.moving_nodes())
+	for n in def.cockpit_hide:
+		out.append(model.find_child(n, true, false))
+	out.append_array(model.find_children("*Troop*", "Node3D", true, false))
+	if def.hoist_node != "":
+		out.append(model.find_child(def.hoist_node, true, false))
+	return out
+
+
+## Parts whose render layer is switched (a gunner hides his own body in first person).
+func _own_layer_parts() -> Array:
+	var out := []
+	for g: DoorGunner in guns.guns.values():
+		if g.body:
+			out.append(g.body)
 	return out
 
 
@@ -1380,6 +1408,28 @@ func autorotation_cue() -> String:
 	return "CUSHION: level, pull collective"
 
 
+## The rounds and rockets are flown to the ground for the pippers this often (each flight is up to a
+## hundred look-ups of the ground); in between the spot turns with the nose.
+const SIGHT_EVERY := 1.0 / 15.0
+var _sight_t := 0.0
+var _gun_spot := Vector3.INF         # in the aircraft's frame; INF = out of range
+var _rocket_spot := Vector3.INF
+
+
+func _fly_sights() -> void:
+	_sight_t -= get_process_delta_time()
+	if _sight_t > 0.0:
+		return
+	_sight_t = SIGHT_EVERY
+	var inv := global_transform.affine_inverse()
+	if cannon.fitted() and cannon.ammo > 0:
+		var p := cannon.impact_point(fm.vel, fm.ground_height)
+		_gun_spot = inv * p if p != Vector3.INF else p
+	if rockets.has_rockets() and rockets.left > 0 and not controls.gunner_mode and not fm.on_ground:
+		var q: Vector3 = rockets.impact_point(fm.vel)["point"]
+		_rocket_spot = inv * q if q != Vector3.INF else q
+
+
 ## Gunsight pipper (where the cannon's rounds land now) and the HOT sight, on screen.
 func _update_sights() -> void:
 	controls.gunsight = Vector2.INF
@@ -1388,9 +1438,10 @@ func _update_sights() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or fm.crashed:
 		return
+	_fly_sights()
 	if cannon.fitted() and cannon.ammo > 0:
-		var p := cannon.impact_point(fm.vel, fm.ground_height)
-		var far := p == Vector3.INF
+		var far := _gun_spot == Vector3.INF
+		var p := _gun_spot if far else global_transform * _gun_spot
 		if far:
 			var xf := cannon.muzzle_transform()
 			p = xf.origin - xf.basis.z * 1500.0      # no impact within range: the bore line
@@ -1398,9 +1449,8 @@ func _update_sights() -> void:
 			controls.gunsight = cam.unproject_position(p)
 			controls.gunsight_range = -1.0 if far else global_position.distance_to(p)
 	if rockets.has_rockets() and rockets.left > 0 and not controls.gunner_mode and not fm.on_ground:
-		var hit := rockets.impact_point(fm.vel)
-		var q: Vector3 = hit["point"]
-		var far := q == Vector3.INF
+		var far := _rocket_spot == Vector3.INF
+		var q := _rocket_spot if far else global_transform * _rocket_spot
 		if far:
 			q = global_position - global_transform.basis.z * 2500.0    # too high to come down: the nose line
 		if not cam.is_position_behind(q):
