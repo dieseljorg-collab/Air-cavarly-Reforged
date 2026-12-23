@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bykkcs11ljxkx"
-path="res://.godot/imported/zu23_0.png-b1f83ec01531a555ad35af8c582a0a96.ctex"
+path.s3tc="res://.godot/imported/zu23_0.png-b1f83ec01531a555ad35af8c582a0a96.s3tc.ctex"
+path.etc2="res://.godot/imported/zu23_0.png-b1f83ec01531a555ad35af8c582a0a96.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "17ff603d09639c46aece3151d65363d4"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/vehicles/zu23_0.png"
-dest_files=["res://.godot/imported/zu23_0.png-b1f83ec01531a555ad35af8c582a0a96.ctex"]
+dest_files=["res://.godot/imported/zu23_0.png-b1f83ec01531a555ad35af8c582a0a96.s3tc.ctex", "res://.godot/imported/zu23_0.png-b1f83ec01531a555ad35af8c582a0a96.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -7,7 +7,7 @@ VRAM compression keeps it at half a byte or a byte a pixel on the GPU. The edito
 texture over by itself when it is used in 3D, but only when somebody opens it in the editor,
 which a headless build never does.
 
-Sets compress/mode=2 in every models/*.import texture, normal maps marked as such, and caps
+Sets compress/mode=2 in every texture under models/, normal maps marked as such, and caps
 normal / roughness maps at 1024 px (the colour maps keep their size). Safe to run again; the
 APK build runs it so newly added models are covered:
     python3 tools/perf/phone_textures.py [--check]
@@ -38,7 +38,7 @@ def fixed(text: str, name: str) -> str:
 def main() -> int:
     check = "--check" in sys.argv[1:]
     changed = []
-    for f in sorted((ROOT / "models").glob("*.import")):
+    for f in sorted((ROOT / "models").rglob("*.import")):
         text = f.read_text()
         if 'importer="texture"' not in text:
             continue
