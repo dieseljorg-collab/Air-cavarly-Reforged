@@ -169,9 +169,11 @@ func _troops_near(wing: EnemyAirWing, p: Vector3, r: float) -> Variant:
 
 var _cabin_troops: Array = []
 var _troops_shown := -1
+const CABIN_FIGURES := 4             # soldiers drawn in the seats by the doors (of the TROOPS aboard)
 
 
-## The fighters sitting in the cabin (the model's UH_Troop_* figures) are shown while aboard.
+## The fighters sitting in the cabin are shown while aboard: the model's own figures if it has
+## them (the old Huey's UH_Troop_*), else soldiers put in the outer seats, sitting still.
 func _show_troops() -> void:
 	if heli == null or heli.model == null:
 		return
@@ -181,6 +183,24 @@ func _show_troops() -> void:
 	_troops_shown = on
 	if _cabin_troops.is_empty():
 		_cabin_troops = heli.model.find_children("*Troop*", "Node3D", true, false)
+		if _cabin_troops.is_empty():
+			_seat_figures()
 	for n in _cabin_troops:
 		if is_instance_valid(n):
 			(n as Node3D).visible = on == 1
+
+
+func _seat_figures() -> void:
+	var seats := heli.def.seats.duplicate()
+	seats.sort_custom(func(a: Vector3, b: Vector3) -> bool: return absf(a.x) > absf(b.x))
+	for i in mini(CABIN_FIGURES, seats.size()):
+		var at: Vector3 = seats[i]
+		var b := SoldierBrain.new(900 + i, SoldierBrain.ENEMY, at)
+		b.set_riding()
+		var figure := Soldier.new(b)
+		figure.name = "Cabin_Troop_%d" % (i + 1)
+		heli.add_child(figure)
+		# facing out of his door
+		figure.transform = Transform3D(Basis(Vector3.UP, PI * 0.5 if at.x < 0.0 else -PI * 0.5), at)
+		figure.sit_still()
+		_cabin_troops.append(figure)

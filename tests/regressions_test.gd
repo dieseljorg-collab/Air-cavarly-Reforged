@@ -1,0 +1,125 @@
+extends SceneTree
+## Bugs found in the 2026-12-23 pass, kept from coming back:
+##   godot --headless --path . --script res://tests/regressions_test.gd
+## 1. DROP, then lifting off before the doors are open: nobody jumps out in the air.
+## 2. A crew that spots a missile by eye calls it and throws flares with an AI pilot too.
+## 3. An enemy aircraft due back while a wreck is on its pad waits for it instead of never coming.
+## 4. The hoist is in again after a change of aircraft; ropes reach the ground where it is not at 0.
+## 5. A finger lifted while the game is paused doesn't leave a pedal or a trigger held.
+
+const DT := 1.0 / 60.0
+
+var fails := 0
+
+
+func _initialize() -> void:
+	GameSettings.file = "user://regressions_test_settings.cfg"
+	GameSettings.set_aircraft("uh60")
+	GameSettings.wingmen = 1
+	_main.call_deferred()
+
+
+func _check(what: String, ok: bool) -> void:
+	print(("PASS  " if ok else "FAIL  ") + what)
+	if not ok:
+		fails += 1
+
+
+func _main() -> void:
+	var world: Node3D = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	for i in 30:
+		await physics_frame
+	var heli: Helicopter = world.get_node("BlackHawk")
+	var battle: Battlefield = world.get_node("Battlefield")
+
+	# 1. the squad stays in
+	var aboard := battle.aboard()
+	heli.set_cabin_doors(false)
+	for i in 180:
+		await physics_frame
+	battle.request_drop()
+	_check("DROP on the pad: waiting for the doors", battle.local_squad().drop_pending)
+	for i in 240:
+		_hover(heli, 60.0)
+		await physics_frame
+	_check("lifted off first: the squad stays aboard (%d of %d)" % [battle.aboard(), aboard],
+		battle.aboard() == aboard and not battle.local_squad().drop_pending)
+
+	# 4a. ropes down to the ground (a spot well above or below sea level)
+	var spot := heli.fm.pos
+	for r in 40:
+		var q := Vector3(600.0 + 60.0 * r, 0, 900.0)
+		if absf(battle.ground_y(q)) > 15.0:
+			spot = Vector3(q.x, battle.ground_y(q), q.z)
+			break
+	heli.global_position = spot + Vector3(0, 12, 0)
+	var ropes: Array = []
+	battle._draw_ropes(ropes, heli, true)
+	var foot: Vector3 = (ropes[0] as Node3D).global_transform * Vector3(0, -0.5, 0)
+	_check("the rope ends on the ground at %.0f m (%.2f m off)" % [spot.y, foot.y - battle.ground_y(foot)],
+		absf(foot.y - battle.ground_y(foot)) < 0.3)
+	for r: Node in ropes:
+		r.queue_free()
+
+	# 2. the wingman's crew: no missile warner, they saw the smoke
+	var wing: Wingmen = world.get_node("Wingmen")
+	var w: Helicopter = wing.wingmen[0].heli
+	w.def.missile_warner = false
+	w._launch_call = {}
+	for i in 40:
+		w.missile_launched(w.global_position + Vector3(300, -50, 0))
+		if not w._launch_call.is_empty():
+			break
+	for i in 120:
+		w._physics_process(DT)
+	_check("the wingman's crew call the missile and get the flares ready", w._launch_call.is_empty() and w.flares._auto_armed)
+
+	# 3. a replacement for a capital whose pad has a wreck on it
+	var air: EnemyAirWing = null
+	for n in world.find_children("*", "", true, false):
+		if n is EnemyAirWing:
+			air = n
+	var cap: Dictionary = air.crews[0].capital
+	var wreck := Helicopter.new()
+	world.add_child(wreck)
+	wreck.global_position = air._pad_point(cap, 0)
+	air.wrecks.append([wreck, Time.get_ticks_msec() / 1000.0 + 1e6])
+	air._respawn = [[cap, 0, 0.01]]
+	var before := air.crews.size()
+	air._physics_process(DT)
+	_check("pad blocked by a wreck: the replacement waits", air._respawn.size() == 1 and air.crews.size() == before)
+	air.wrecks.pop_back()
+	wreck.queue_free()
+	air._respawn[0][2] = 0.01
+	air._physics_process(DT)
+	_check("pad clear: it comes", air._respawn.is_empty() and air.crews.size() == before + 1)
+
+	# 5. pedals and rockets held, the pause menu, fingers off, and on
+	var c := heli.controls
+	c.rockets_fitted = true
+	c._touch_down(1, c._pedal_center() + Vector2(c._pedal_half() * 0.9, 0))
+	c._touch_down(2, c.rocket_center())
+	_check("pedal and ROCKETS held (%.1f)" % c.pedals, c.pedals > 0.5 and c.rocket_trigger)
+	paused = true
+	await process_frame
+	paused = false
+	await process_frame
+	_check("after a pause: let go", c.pedals == 0.0 and not c.rocket_trigger and c._pedal_touch == -1 and c._rocket_touch == -1)
+
+	# 4b. hoist
+	heli.hoist_target = 1.0
+	(world.get_node("FobService") as FobService).swap_to.call("ah6")
+	_check("the hoist is in after a change of aircraft", heli.hoist_target == 0.0)
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.file))
+	print("regressions test: %s" % ("PASS" if fails == 0 else "%d FAILED" % fails))
+	quit(1 if fails else 0)
+
+
+func _hover(heli: Helicopter, up: float) -> void:
+	heli.fm.pos = Vector3(0, up, 0)
+	heli.fm.vel = Vector3.ZERO
+	heli.fm.basis = Basis.IDENTITY
+	heli.fm.on_ground = false
+	heli.global_transform = Transform3D(heli.fm.basis, heli.fm.pos)

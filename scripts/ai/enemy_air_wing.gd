@@ -22,6 +22,7 @@ extends Node3D
 const SCRAMBLE := 3600.0             # coalition this close to a capital sounds the alarm
 const SHOW := 6500.0                 # parked aircraft further than this from the player are hidden
 const RESPAWN := 540.0               # seconds before a replacement arrives
+const PAD_BLOCKED := 15.0           # and looks again this often while a wreck is on its pad
 const WRECK_CLEAR := 2500.0          # an old wreck is removed once the player is this far away
 const LIFT_DELAY := 180.0            # seconds after a capture before fighters are flown in
 const LIFT_AGAIN := 300.0            # and at least this long between lifts to the same position
@@ -276,10 +277,12 @@ func _physics_process(dt: float) -> void:
 		var r: Array = _respawn[j]
 		r[2] = float(r[2]) - dt
 		if float(r[2]) <= 0.0:
-			_respawn.remove_at(j)
-			if not captured(r[0]) and _pad_free(r[0], r[1]):
-				_spawn(r[0], r[1])
-			continue
+			if captured(r[0]) or _pad_free(r[0], r[1]):
+				_respawn.remove_at(j)
+				if not captured(r[0]):
+					_spawn(r[0], r[1])
+				continue
+			r[2] = PAD_BLOCKED          # a wreck on its pad: it comes once that is cleared
 		j += 1
 	j = 0
 	while j < wrecks.size():

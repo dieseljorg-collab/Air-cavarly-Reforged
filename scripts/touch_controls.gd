@@ -698,6 +698,13 @@ func _menu_buttons() -> Array:
 	return out
 
 # --- input -------------------------------------------------------------------------------
+## The game stops (pause menu, replay, another app in front): fingers lifted meanwhile are never
+## reported here, so let go of everything now.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_DISABLED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		release_all()
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
@@ -811,6 +818,25 @@ func _touch_up(index: int) -> void:
 		aim_stick = Vector2.ZERO
 	_look_touches.erase(index)
 	_pressed_button.erase(index)
+
+
+## Every finger off: sticks and pedals centred, triggers let go (the collective stays where it is).
+func release_all() -> void:
+	for wid: String in _weapon_touch:
+		weapon_trigger[wid] = false
+	_weapon_touch.clear()
+	_rocket_touch = -1
+	rocket_trigger = false
+	_slider_touch = -1
+	if _pedal_touch != -1:
+		_pedal_touch = -1
+		pedals = 0.0
+	if _right_touch != -1:
+		_right_touch = -1
+		cyclic = Vector2.ZERO
+		aim_stick = Vector2.ZERO
+	_look_touches.clear()
+	_pressed_button.clear()
 
 
 func take_look_delta() -> Vector2:

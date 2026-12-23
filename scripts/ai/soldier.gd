@@ -487,6 +487,13 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 	_animate(dt * speed_scale)
 
 
+## Sit where he is and hold it: a passenger nobody calls sync() for.
+func sit_still() -> void:
+	_play(_sit_clip(), 0.0)
+	_anim.advance(brain.id * 1.37)
+	_flash.visible = false
+
+
 ## Steps the animation, less often for soldiers far from the camera.
 func _animate(dt: float) -> void:
 	_anim_dt += dt

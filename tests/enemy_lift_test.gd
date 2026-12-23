@@ -33,8 +33,8 @@ func _main() -> void:
 	var naw: EnemyTroopLift = lifts.filter(func(c: EnemyHeli) -> bool: return c.capital["name"] == "Nawabad")[0]
 	_check("Hueys are air targets", battle.air_targets.has(naw.heli))
 	_check("parked with eight fighters aboard", naw.state == "parked" and naw.troops == 8)
-	var shown := naw.heli.model.find_child("UH_Troop_1", true, false) as Node3D
 	_run(1.0)
+	var shown := naw.heli.find_children("*Troop_1*", "Node3D", true, false).front() as Node3D
 	_check("fighters visible in the cabin", shown != null and shown.visible)
 
 	# two of ours hold Qalat

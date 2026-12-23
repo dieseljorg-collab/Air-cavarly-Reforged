@@ -34,6 +34,8 @@ func _main() -> void:
 	var riding := 0
 	var boarding := 0
 	for s in battle.soldiers:
+		if battle.squad_of.get(s.id, -1) != 0:
+			continue          # the wingmen's own troops
 		if s.state == SoldierBrain.State.RIDING:
 			riding += 1
 		elif s.state == SoldierBrain.State.BOARD:
@@ -47,8 +49,15 @@ func _main() -> void:
 			target = s
 			break
 	var at := target.pos + Vector3(0, 30, 60)
+	# aimed so that the rockets come down on him (they drop a little on the way)
 	var dir := (target.pos - at).normalized()
+	for i in 6:
+		_hold(heli, at, dir)
+		var lands: Vector3 = heli.rockets.impact_point(Vector3.ZERO)["point"]
+		if lands != Vector3.INF:
+			dir = (dir * at.distance_to(target.pos) + (target.pos - lands) * 0.7).normalized()
 	_hold(heli, at, dir)
+	print("  lands %.1f m from him" % (heli.rockets.impact_point(Vector3.ZERO)["point"] as Vector3).distance_to(target.pos))
 	_check("rockets away", heli.rockets.fire_pair() == "")
 	var peak := 0
 	for i in 60:

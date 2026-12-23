@@ -2021,8 +2021,8 @@ func _draw_ropes(ropes: Array, h: Helicopter, show: bool) -> void:
 		if not r.visible:
 			continue
 		var top: Vector3 = h.global_transform * d.rope_anchors[i]
-		var len := maxf(top.y, 0.1)
-		r.global_transform = Transform3D(Basis().scaled(Vector3(1, len, 1)), Vector3(top.x, top.y * 0.5, top.z))
+		var len := maxf(top.y - ground_y(top), 0.1)
+		r.global_transform = Transform3D(Basis().scaled(Vector3(1, len, 1)), Vector3(top.x, top.y - len * 0.5, top.z))
 
 
 ## Friendlies in state `st` (in squad `sq` if given).
@@ -2659,7 +2659,11 @@ func _physics_process(dt: float) -> void:
 			continue
 		if sq.drop_pending and sq.heli.cabin_doors_open() > 0.85:
 			sq.drop_pending = false
-			_start_dismount(sq)
+			if sq.heli.is_landed():
+				_start_dismount(sq)
+			else:
+				# lifted off again before the doors were open: nobody jumps out up here
+				_say("BACK IN THE AIR: TROOPS STAY ABOARD", 2.5, sq)
 		if sq.heli.fm.crashed:
 			_crash_aboard(sq, dt)
 		elif sq.crash_rolled:
