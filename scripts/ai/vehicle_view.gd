@@ -9,7 +9,7 @@ extends Node3D
 ## Each model is about 3-5k triangles in one body mesh (2 materials) plus the turret, gun and
 ## wheels, all sharing one small palette texture, so a vehicle costs ~10-20 draw calls.
 
-const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36}
+const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36, "m1a1": 0.36}
 
 var v: VehicleBrain
 var _model: Node3D

@@ -55,6 +55,8 @@ var _qrf := {}                       # technical id -> {"state": "waiting"|"driv
 var _near := {}                      # vehicle id -> obstacles near it
 var _near_t := 0.0
 var _rng := RandomNumberGenerator.new()
+## The vehicle whose own rounds (or sight) are being traced now: they don't strike it.
+var firing: VehicleBrain = null
 var router: RoadRouter
 
 
@@ -85,7 +87,7 @@ func setup(p_bf: Battlefield) -> void:
 
 func _add(v: VehicleBrain) -> void:
 	vehicles.append(v)
-	var view := VehicleView.new(v)
+	var view: VehicleView = TankView.new(v) if v is TankBrain else VehicleView.new(v)
 	add_child(view)
 	views[v.id] = view
 
@@ -203,7 +205,7 @@ func bullet_step(a: Vector3, b: Vector3) -> bool:
 	var reach := a.distance_to(b) * 0.5 + VEHICLE_REACH
 	var reach2 := reach * reach
 	for v in vehicles:
-		if v.pos.distance_squared_to(mid) > reach2:
+		if v == firing or v.pos.distance_squared_to(mid) > reach2:
 			continue
 		if _segment_hits_vehicle(v, a, b):
 			if not mirror:
@@ -248,6 +250,7 @@ func blast(at: Vector3, radius: float, damage: float) -> void:
 			# a burst on the vehicle itself (an RPG's shaped charge) gets through any of these
 			# armours and wrecks the inside: a Humvee or BRDM goes in one hit, a BTR in two
 			var direct := d < 0.6
+			v.last_blast_at = at
 			if v.take_damage(damage * 1.6 * (1.0 - d / radius) * (DIRECT_HIT if direct else 1.0), true, direct):
 				_destroyed(v)
 
@@ -281,7 +284,7 @@ func vehicle_ray(a: Vector3, b: Vector3) -> Array:
 	var best := INF
 	var out := [Vector3.INF, null]
 	for v in vehicles:
-		if v.destroyed:
+		if v.destroyed or v == firing:
 			continue
 		var rot := Basis(Vector3.UP, v.heading)
 		var inv := rot.inverse()
@@ -507,7 +510,16 @@ func _squad() -> Squad:
 
 
 func _friendly_trucks() -> Array:
-	return vehicles.filter(func(v): return v.team == SoldierBrain.FRIENDLY)
+	return vehicles.filter(func(v): return v.team == SoldierBrain.FRIENDLY and not v.player)
+
+
+## The player's tank within `radius` of `at` (it holds ground like men on foot do).
+func player_near(at: Vector3, radius: float) -> bool:
+	for v in vehicles:
+		if v.player and not v.destroyed and not v.occupants().is_empty() \
+				and Vector2(v.pos.x - at.x, v.pos.z - at.z).length() < radius:
+			return true
+	return false
 
 
 func _trucks_near(p: Vector3) -> Array:
