@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://hs3mqxmmyvss"
-path="res://.godot/imported/mi8_mi17_paint_paint.png-370267f56c45c2bd930f7bec24424cf6.ctex"
+path.s3tc="res://.godot/imported/mi8_mi17_paint_paint.png-370267f56c45c2bd930f7bec24424cf6.s3tc.ctex"
+path.etc2="res://.godot/imported/mi8_mi17_paint_paint.png-370267f56c45c2bd930f7bec24424cf6.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ed8a8c74d63f777b46d3ef0de6e1349b"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://models/mi8_mi17_paint_paint.png"
-dest_files=["res://.godot/imported/mi8_mi17_paint_paint.png-370267f56c45c2bd930f7bec24424cf6.ctex"]
+dest_files=["res://.godot/imported/mi8_mi17_paint_paint.png-370267f56c45c2bd930f7bec24424cf6.s3tc.ctex", "res://.godot/imported/mi8_mi17_paint_paint.png-370267f56c45c2bd930f7bec24424cf6.etc2.ctex"]
 
 [params]
 

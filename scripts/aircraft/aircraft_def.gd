@@ -1132,7 +1132,6 @@ func _ah1z() -> void:
 ## Mi-35M Hind-E: the export Mi-24VM. Gunner in the nose laying the GSh-23V in its NPPU-23 chin
 ## mount from his sight, pilot behind and higher, eight troops in the cabin behind them, fixed gear,
 ## two B-8V20 rocket pods and eight 9M120 Ataka in tubes on the stub wings. Model: tools/mil/mi35.py
-## (42manako's Sketchfab Mi-35M with new cockpits, split rotors, doors, gun and missiles).
 func _mi35() -> void:
 	id = "mi35"
 	display_name = "MI-35M HIND"

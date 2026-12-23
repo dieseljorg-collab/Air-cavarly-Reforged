@@ -448,6 +448,8 @@ func _moving_parts() -> Array:
 	out.append(_blur_node)
 	for g: DoorGunner in guns.guns.values():
 		out.append_array([g, g.yaw_node, g.pitch_node, g.barrels, g.flash])
+		if g.stow_in > 0.0:              # the whole mount slides in from the sill
+			out.append(g.yaw_node.get_parent())
 	out.append_array(missiles.rail_nodes())
 	out.append_array(cannon.moving_nodes())
 	for n in def.cockpit_hide:
