@@ -13,7 +13,7 @@ extends RefCounted
 ##   obstacles: Array[AABB], enemies_of(team), report_contact(team, brain), contacts(team),
 ##   find_cover(brain, threat, max_travel, want_closer), release_cover(brain), fire(brain, target),
 ##   order(team), formation_anchor(brain), movers(team), team_size(team), door_point(brain),
-##   ground_y(pos), wounded_near(brain, radius).
+##   board_point(brain), ground_y(pos), wounded_near(brain, radius).
 ##
 ## Roles (ROLES): rifleman, machine gunner (long bursts, keeps heads down), RPG gunner
 ## (one rocket at a time, blast hurts everyone near the impact, also fires at the helicopter),
@@ -692,7 +692,7 @@ func _decide(world) -> void:
 					return
 			elif carrying and carrying.state != State.WOUNDED:
 				carrying = null       # died meanwhile
-			var door: Vector3 = world.door_point(self)
+			var door: Vector3 = world.board_point(self)
 			_go(door, WALK if carrying else SPRINT)
 
 
@@ -988,7 +988,7 @@ func _dismount(dt: float, world) -> void:
 	var to := p - pos
 	if to.length() > 0.05 and Vector2(to.x, to.z).length() > 0.05:
 		facing = lerp_angle(facing, atan2(-to.x, -to.z), minf(1.0, dt * 12.0))
-	if exit_jump and not exit_local and to.y < -0.2:
+	if exit_jump and not exit_local and to.y < -0.2 and p.y < world.ground_y(p) + 0.15:
 		# the last step is down out of the door: jump it
 		_hop_from = pos
 		_hop_to = p

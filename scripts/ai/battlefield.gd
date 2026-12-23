@@ -14,6 +14,8 @@ extends Node3D
 
 const SQUAD_SIZE := 8
 const PICKUP_RANGE := 400.0          # metres: soldiers this close run back when you press PICK UP
+## How far out from the centreline men run past an aircraft to its rear sill (hull, wheels, pylons, open doors).
+const REAR_BERTH := 4.6
 const ROPE_MIN_HEIGHT := 2.0         # fast-rope hover window, metres above the ground
 const ROPE_MAX_HEIGHT := 25.0
 const ROPE_MAX_DRIFT := 4.0          # m/s over the ground; more than this and nobody else goes
@@ -1529,6 +1531,33 @@ func door_point(b: SoldierBrain) -> Vector3:
 	var p := sq.heli.global_transform * Vector3(side * (d.cabin_half_width + 1.35), 0, d.door_z)
 	if d.ramp_exit != Vector3.ZERO:       # rear-loader: up the ramp
 		p = sq.heli.global_transform * (d.ramp_exit + Vector3(side * 0.5, 0, 1.2))
+	if d.rear_jump:                       # where he jumps up onto the rear sill from
+		p = sq.heli.global_transform * (d.ramp_exit * Vector3(side, 1, 1))
+	p.y = ground_y(p)
+	return p
+
+
+## Where a soldier on his way aboard runs to next: door_point, but round the tail end of an
+## aircraft with a rear sill instead of through its hull and its open clamshells.
+func board_point(b: SoldierBrain) -> Vector3:
+	var door := door_point(b)
+	var sq := squad_for(b)
+	var d := sq.def()
+	if not d.rear_jump:
+		return door
+	var x := sq.heli.global_transform
+	var at := x.affine_inverse() * b.pos
+	var lane := (x.affine_inverse() * door).x
+	var behind := d.ramp_exit.z + 1.6     # clear of the open doors
+	var side := -1.0 if at.x < 0.0 else 1.0
+	var p := Vector3(lane, 0.0, behind)
+	if at.z > d.ramp_exit.z - 1.0 and absf(at.x - lane) < 0.6:
+		return door                          # lined up: straight in
+	if at.z < behind - 0.7:
+		p = Vector3(side * REAR_BERTH, 0.0, behind)
+		if at.z < -4.0 and absf(at.x) < REAR_BERTH - 1.0:
+			p.z = -2.0                       # from ahead: round the nose first
+	p = x * p
 	p.y = ground_y(p)
 	return p
 
@@ -1885,11 +1914,14 @@ func _start_fast_rope(sq: Squad) -> void:
 		var path: Array[Vector3] = [Vector3(side * d.cabin_half_width, d.cabin_floor, _door_z_clamp(seat.z, d)), Vector3(side * (d.cabin_half_width + 0.45), d.cabin_floor, d.door_z)]
 		if d.ramp_exit != Vector3.ZERO:       # rear-loader: the ropes hang off the ramp
 			path = [Vector3(side * 0.35, d.cabin_floor, seat.z), Vector3(side * 0.35, d.ramp_hinge.y, d.ramp_hinge.z + 0.8)]
+		if d.rear_jump:
+			path = d.way_aft(seat.z, side)
 		s.pos = x * seat
 		s.exit_frame = x
 		s.facing = _yaw_of(_seat_xf(s, sq))
 		s.low_seat = d.low_cabin
-		s.start_fast_rope(path, d.rope_anchors[i], 0.5 + per_side[i] * 1.4)
+		# one sill for both ropes: the two sides take turns
+		s.start_fast_rope(path, d.rope_anchors[i], 0.5 + per_side[i] * 1.4 + (0.7 * i if d.rear_jump else 0.0))
 		per_side[i] += 1
 	sq.roping = true
 	_set_rally(sq)
@@ -1969,6 +2001,10 @@ func _count_state(st: int, sq: Squad = null) -> int:
 func _start_dismount(sq: Squad) -> void:
 	var d := sq.def()
 	var x := sq.heli.global_transform
+	if d.rear_jump:
+		_start_rear_jump(sq)
+		_set_rally(sq)
+		return
 	var per_side := [0, 0]
 	for s in soldiers:
 		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING or s.wounded or keep_aboard.has(s.id):
@@ -2002,6 +2038,43 @@ func _start_dismount(sq: Squad) -> void:
 		s.low_seat = d.low_cabin
 		s.start_dismount(path, 0.5 + k * 0.6, d.ramp_exit == Vector3.ZERO)
 	_set_rally(sq)
+
+
+## Out of the back of an aircraft whose side doors are full of guns: the men nearest the sill go
+## first, one behind the other down the aisle, jump off to their own side and run clear.
+func _start_rear_jump(sq: Squad) -> void:
+	var seats := sq.def().seats
+	var going: Array[SoldierBrain] = []
+	for s in soldiers:
+		if _in_squad(s, sq) and s.state == SoldierBrain.State.RIDING and not s.wounded and not keep_aboard.has(s.id):
+			going.append(s)
+	going.sort_custom(func(a: SoldierBrain, b: SoldierBrain) -> bool:
+		var za := seats[_seat_of[a.id]].z
+		var zb := seats[_seat_of[b.id]].z
+		return za > zb if za != zb else a.id < b.id)
+	for k in going.size():
+		send_out_back(going[k], sq, 0.5 + k * 0.4, k)
+
+
+## `s` gets up from his seat after `delay` and jumps out over the rear sill (rear_jump aircraft).
+## `k` fans the men out on the ground.
+func send_out_back(s: SoldierBrain, sq: Squad, delay: float, k := 0) -> void:
+	var d := sq.def()
+	var x := sq.heli.global_transform
+	var seat: Vector3 = d.seats[_seat_of[s.id]]
+	var side := -1.0 if seat.x < 0.0 else 1.0
+	var path: Array[Vector3] = []
+	for p in d.way_aft(seat.z, side):
+		path.append(x * p)
+	var out := d.ramp_exit * Vector3(side, 1, 1)
+	for p: Vector3 in [out, out + Vector3(0, 0, 1.3), out + Vector3(side * (1.6 + 0.8 * ((k / 2) % 3)), 0, 5.0)]:
+		p = x * p
+		p.y = ground_y(p)
+		path.append(p)
+	s.pos = x * seat
+	s.facing = _yaw_of(_seat_xf(s, sq))
+	s.low_seat = false
+	s.start_dismount(path, delay, true)
 
 
 ## The aircraft crashed with the squad aboard. How hard it hit decides who lives: a crashworthy
@@ -2145,7 +2218,7 @@ func _set_rally(sq: Squad) -> void:
 		# off the ramp: gather behind and out to the side the objective is on, so the walk
 		# on from there passes the aircraft instead of going through it
 		var lx := (h.global_transform.basis.inverse() * away).x
-		sq.rally = h.global_transform * (adef.ramp_exit + Vector3(9.0 if lx >= 0.0 else -9.0, 0.0, 6.0))
+		sq.rally = h.global_transform * (Vector3(0, 0, adef.ramp_exit.z) + Vector3(9.0 if lx >= 0.0 else -9.0, 0.0, 6.0))
 	sq.rally.y = ground_y(sq.rally)
 	sq.rally = CombatMath.push_out(sq.rally, obstacles, 1.0)
 	sq.order = "regroup"
@@ -2619,7 +2692,8 @@ func _update_boarding(sq: Squad, dt: float) -> void:
 			s.set_riding()
 			_take_seat(s, sq)
 			_climb_in(s, sq)
-			sq.climbing = Soldier.CLIMB_TIME
+			var node: Soldier = nodes.get(s.id)
+			sq.climbing = maxf(sq.climbing, node.climb_left() if node else 0.0)
 	if left_behind > 0:
 		var lead := leader_of(sq)
 		if lead:
@@ -2668,14 +2742,25 @@ func _yaw_of(x: Transform3D) -> float:
 
 ## He counts as aboard at once; his body still has to jump up through the door and sit down.
 func _climb_in(s: SoldierBrain, sq: Squad) -> void:
+	if not s is PilotBrain:
+		_draw_climb(s, sq.heli, sq.def(), _seat_xf(s, sq))
+
+
+## `s`, standing at the door of `h`, is drawn getting in and sitting down on `seat` (world).
+func _draw_climb(s: SoldierBrain, h: Helicopter, d: AircraftDef, seat: Transform3D) -> void:
 	var node: Soldier = nodes.get(s.id)
-	if node == null or s is PilotBrain:
+	if node == null:
 		return
-	var d := sq.def()
-	var seat := _seat_xf(s, sq)
-	var x := sq.heli.global_transform
+	var x := h.global_transform
 	var at := x.affine_inverse() * s.pos
-	if d.ramp_exit != Vector3.ZERO:
+	if d.rear_jump:
+		# up over the rear sill and forward down the aisle to his place
+		var to := x.affine_inverse() * seat.origin
+		var way: Array[Vector3] = []
+		for p in d.way_aft(to.z, -1.0 if to.x < 0.0 else 1.0):
+			way.push_front(x * p)
+		node.climb_in(seat, way[0], true, way.slice(1))
+	elif d.ramp_exit != Vector3.ZERO:
 		node.climb_in(seat, x * Vector3(clampf(at.x, -0.5, 0.5), d.ramp_hinge.y, d.ramp_hinge.z), false)
 	elif d.low_cabin:
 		node.climb_in(seat, seat.origin, true)
