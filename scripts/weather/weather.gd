@@ -336,7 +336,8 @@ func _update_rotor_dust(dt: float) -> void:
 	var ratio := clampf(brownout * 1.3, 0.0, 1.0)
 	if camera and Vector2(camera.global_position.x - p.x, camera.global_position.z - p.z).length() < fm.rotor_diameter * 1.6:
 		ratio *= 0.35
-	_rotor_dust.amount_ratio = ratio
+	# big soft puffs are what a small graphics chip is slowest at: half of them once the pace dropped
+	_rotor_dust.amount_ratio = ratio * (0.5 if FramePace.now() > 0 else 1.0)
 	_rotor_dust.global_position = Vector3(p.x, gh + 0.3, p.z)
 	var r := fm.rotor_diameter * 0.5
 	_rotor_mat.emission_ring_radius = r * 0.9

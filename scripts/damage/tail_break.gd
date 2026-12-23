@@ -33,6 +33,9 @@ func is_broken() -> bool:
 func tear(world_parent: Node, vel: Vector3, ground: Callable) -> TailDebris:
 	if debris != null:
 		return debris
+	var join := AircraftJoin.of(model)
+	if join:
+		join.undo()                  # the parts are cut one by one
 	var pieces: Array = []          # [mesh, materials, transform in the model frame]
 	var to_model := model.global_transform.affine_inverse()
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -81,6 +84,9 @@ func restore() -> void:
 	if debris and is_instance_valid(debris):
 		debris.queue_free()
 	debris = null
+	var join := AircraftJoin.of(model)
+	if join:
+		join.again()
 
 
 func _kept(n: Node) -> bool:

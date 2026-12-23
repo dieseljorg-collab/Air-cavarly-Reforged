@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Builds the signed debug APK headlessly. Used by .github/workflows/build-apk.yml,
+# Builds the signed APK headlessly: Godot's release form, whose scripts run up to twice as fast
+# as the debug form's, signed with the same key as every build so far so it installs over them.
+# Used by .github/workflows/build-apk.yml,
 # and works the same in a cloud container.
 #
 # Needs these environment variables:
@@ -31,6 +33,9 @@ TRES
 export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$KEYSTORE"
 export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
 export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
+export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYSTORE"
+export GODOT_ANDROID_KEYSTORE_RELEASE_USER="androiddebugkey"
+export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="android"
 
 sed -i -E "s/^version\/code=.*/version\/code=${VERSION_CODE}/; s/^version\/name=.*/version\/name=\"${VERSION_NAME}\"/" export_presets.cfg
 grep -E '^version/' export_presets.cfg
@@ -43,6 +48,6 @@ python3 tools/perf/phone_textures.py
 
 mkdir -p "$(dirname "$OUT")"
 rm -f "$OUT"
-"$GODOT" --headless --export-debug "Android" "$OUT"
+"$GODOT" --headless --export-release "Android" "$OUT"
 test -s "$OUT" || { echo "Export produced no APK"; exit 1; }
 ls -l "$OUT"

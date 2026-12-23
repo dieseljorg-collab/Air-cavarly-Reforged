@@ -300,3 +300,8 @@ func step(dt: float) -> void:
 			x = x.normalized()
 			n.global_basis = Basis(x, y, x.cross(y))
 		i += 1
+
+
+## The missiles on the rails: each disappears when it is fired.
+func rail_nodes() -> Array:
+	return _rail_nodes

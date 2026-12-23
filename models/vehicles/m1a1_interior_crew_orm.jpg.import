@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dwadn8epxam0v"
-path="res://.godot/imported/m1a1_interior_crew_orm.jpg-d4c51c709f3cee73068d6543c868cfd0.ctex"
+path.s3tc="res://.godot/imported/m1a1_interior_crew_orm.jpg-d4c51c709f3cee73068d6543c868cfd0.s3tc.ctex"
+path.etc2="res://.godot/imported/m1a1_interior_crew_orm.jpg-d4c51c709f3cee73068d6543c868cfd0.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ed00513788a5653b436d8eb2fd3fe6de"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://models/vehicles/m1a1_interior_crew_orm.jpg"
-dest_files=["res://.godot/imported/m1a1_interior_crew_orm.jpg-d4c51c709f3cee73068d6543c868cfd0.ctex"]
+dest_files=["res://.godot/imported/m1a1_interior_crew_orm.jpg-d4c51c709f3cee73068d6543c868cfd0.s3tc.ctex", "res://.godot/imported/m1a1_interior_crew_orm.jpg-d4c51c709f3cee73068d6543c868cfd0.etc2.ctex"]
 
 [params]
 
