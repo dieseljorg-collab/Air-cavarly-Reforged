@@ -33,14 +33,14 @@ static func hum(s: A10Systems) -> Dictionary:
 	var ils: bool = s.at("ils_pwr") == 0 and s.ac and int(s.val.get("ils_f", 0)) == A10Systems.ILS_FREQ
 	var air: float = 0.0
 	if s.on("main_air") and s.on("bleed") and s.at("ac_mode") > 0 and s.at("temp_press") == 0 and (s.apu_rpm > 88.0 or s.core[0] > 50.0 or s.core[1] > 50.0):
-		air = 0.35 + 0.65 * s.knob("air_flow")
+		air = 0.25 + 0.25 * s.knob("air_flow") + 0.5 * s.knob("flow_lvl")
 	return {
 		"static": noise * head,
 		"growl": s.knob("ic_aim") * head if s.at("aim9_mode") == 2 and s.aim9 >= A10Systems.SETTLE["aim9"] else 0.0,
 		"morse_tcn": s.knob("tcn_vol") * s.knob("ic_tcn") * head if s.tacan >= A10Systems.SETTLE["tacan"] else 0.0,
 		"morse_ils": s.knob("ils_vol") * s.knob("ic_ils") * head if ils else 0.0,
 		"rwr": s.knob("rwr_audio") * head if s.rwr_on and s.rwr >= A10Systems.SETTLE["rwr"] and (s.held("rwr_test") or s.held("rwr_launch")) else 0.0,
-		"iff": s.knob("ic_iff") * head if s.lit.get("IFF_REPLY", 0.0) > 0.0 else 0.0,
+		"iff": s.knob("ic_iff") * head if s.at("iff_audio") == 0 and s.lit.get("IFF_REPLY", 0.0) > 0.0 else 0.0,
 		"breath": (0.8 if s.at("ic_hm") == 0 and s.at("oxy_sup") == 0 else 0.0) * s.knob("ic_int") * head,
 		"horn": (head * 0.5 + 0.5) if s.horn else 0.0,
 		"stall": s.knob("stall_vol" if s.at("sas_test") == 0 else "peak_vol") * head if s.at("sas_test") != 1 and s.ac and s.cb("sps_and_rudder_auth_limit") else 0.0,
@@ -160,11 +160,19 @@ static func note(s: A10Systems, id: String) -> String:
 		"defog": return "Windshield at %d °C%s" % [roundi(s.shield_c), _pw(s)]
 		"rain": return ["Hot air blows along the windshield", "", "Washer fluid on the windshield"][s.at(id)]
 		"bleed": return "Engine and APU air is let in" if s.on(id) else "Engine air is shut off"
-		"main_air", "temp_press", "ac_mode", "cabin_temp", "air_flow": return "Cockpit at %d °C" % roundi(s.cabin_c)
+		"main_air", "temp_press", "ac_mode", "cabin_temp", "air_flow", "flow_lvl": return "Cockpit at %d °C" % roundi(s.cabin_c)
 		"oxy_sup", "oxy_emer", "oxy_dil": return "%.1f litres, mask pressure %.1f, %s" % [s.oxygen, s.o2_psi, "pure oxygen" if s.on("oxy_dil") else "mixed with cabin air"]
 		"ant_uhf", "ant_egi", "ant_iff": return "The lower antenna is masked on the ground" if s.at(id) == 2 else "Good reception"
 		"iff_master": return "Answers radars" if s.iff_works() else ("Warming" if s.at(id) == 1 else "Silent")
 		"iff_code": return "Mode 4 keys " + ("loaded" if s.iff_code_loaded else "erased")
+		"iff_audio": return ["A tone and the REPLY light when a radar asks", "Answers in silence", "Only the REPLY light when a radar asks"][s.at(id)]
+		"iff_rad": return "The TEST light shows that it transmits" if s.iff_works() else "The IFF is off"
+		"ecm_mode", "ecm_bit", "ecm_dim": return "No power or no pod" if not s.ecm_ready() else ["The jamming pod is off", "Pod warm, silent", "Pod jams enemy radars"][s.at("ecm_mode")]
+		"tv_brt", "tv_con", "tv_pwr", "tv_test": return "TV picture off" if s.at("tv_pwr") == 2 else "Test bars" if s.at("tv_test") == 1 else "Brightness %s, contrast %s" % [_pct(s.knob("tv_brt")), _pct(s.knob("tv_con"))]
+		"wpn_lt": return "Station lights at " + _pct(s.knob(id))
+		"pedal_adj": return "Pedals close to you" if s.pulled(id) else "Pedals far away"
+		"hars_hdg": return "Heading turned by %+d°" % roundi((s.knob(id) - 0.5) * 60.0) if s.at("hars_mode") == 1 else "Follows the compass: only turns in DG"
+		"tcn_test": return "TACAN lamp and receiver checked" if s.ac else "No AC power"
 		"iff_ident": return "Marks you on the tower's radar while held"
 		"ky_mode", "ky_pwr", "ky_fill": return ("Cipher " if s.at("ky_mode") == 1 and s.on("ky_pwr") else "Plain voice, ") + ("key loaded" if s.keys_loaded else "keys erased")
 		"hars_mode", "hars_hem", "hars_lat": return "Free gyro, %+.1f° of drift" % s.gyro_drift if s.at("hars_mode") == 1 else "Follows the magnetic compass"

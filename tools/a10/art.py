@@ -79,7 +79,7 @@ def draw_panel(p):
             col = (30, 30, 30)
         f = font(size * K * (1.12 if dialface else 1.36))
         for k, t in enumerate(s.split("\n")):
-            vv = v + (k - s.count("\n") / 2) * size * 1.12
+            vv = v + (k - s.count("\n") / 2) * size * (1.12 if len(s) > 2 * s.count("\n") + 1 else 1.45)     # words set letter under letter need air
             if bg:
                 b = d.textbbox(px(u, vv), t, font=f, anchor=anchor)
                 g = .5 * K
@@ -237,6 +237,18 @@ def fire_handle(w, h):
     f = font(8.5 * K)
     d.text((im.size[0] * .26, H / 2), "FIRE", font=f, fill=(24, 24, 24), anchor="mm"); d.text((im.size[0] * .76, H / 2), "PULL", font=f, fill=(24, 24, 24), anchor="mm")
     return small(im)
+
+
+def hazard_tag(w, h, s, res=4.0):
+    """Yellow and black slanted stripes with a word on a black patch."""
+    im = Image.new("RGB", (int(w * res), int(h * res)), (232, 176, 24)); d = ImageDraw.Draw(im)
+    H, t = im.size[1], 5 * res
+    for k in range(-8, int(w / 5) + 2, 2):
+        d.polygon([(k * t, H), ((k + 1) * t, H), ((k + 1) * t + H, 0), (k * t + H, 0)], fill=(20, 20, 20))
+    if s:
+        f = font(h * .5 * res); c = (im.size[0] / 2, H / 2); b = d.textbbox(c, s, font=f, anchor="mm")
+        d.rectangle((b[0] - 6, b[1] - 4, b[2] + 6, b[3] + 4), fill=(20, 20, 20)); d.text(c, s, font=f, fill=(240, 236, 220), anchor="mm")
+    return im
 
 
 def tag(w, h, rows, bg, ink, res=4.0, size=None):

@@ -185,7 +185,7 @@ func _sweep() -> void:
 		"downlock": {"gear": 1}, "lg_silence": {"downlock": 1, "gear": 0}, "rds_reset": {"gun_rate": 0, "trigger": 1}, "nav_tcn": {"_press": "nav_crs"},
 		"sb_emer": {"speedbrake": 2}, "trim_ovrd": {"trim_emer": 1}, "trim_emer": {"trim_ovrd": 1}, "flap_emer": {"flap_lever": 2},
 		"iff_ident": {"mic": 0}, "ky_mode": {"ky_pwr": 0}, "ky_pwr": {"ky_mode": 1}, "ins_kclr": {"_press": "ins_k4"}, "ins_kent": {"_press": "ins_k4"},
-		"hars_hem": {"hars_mode": 1}, "hars_lat": {"hars_mode": 1}, "cabin_temp": {"canopy": 2}, "trigger": {"gun_rate": 0}, "tisl_temp": {}, "tisl_track": {},
+		"hars_hem": {"hars_mode": 1}, "hars_lat": {"hars_mode": 1}, "hars_hdg": {"hars_mode": 1}, "ecm_dim": {"ecm_mode": 1}, "wpn_lt": {"arm_test": 1}, "cabin_temp": {"canopy": 2}, "trigger": {"gun_rate": 0}, "tisl_temp": {}, "tisl_track": {},
 		"cb_aileron_disc_l": {"ail_jam": 0}, "cb_aileron_disc_r": {"ail_jam": 2}, "cb_elevator_disc_l": {"elev_jam": 0}, "cb_elevator_disc_r": {"elev_jam": 2},
 		"cb_aileron_tab_l": {"mrfcs": 1}, "cb_aileron_tab_r": {"mrfcs": 1}, "cb_emer_trim": {"trim_ovrd": 1, "trim_emer": 1}, "uhf_vol": {"uhf_sq": 1}, "ic_uhf": {"uhf_sq": 1},
 		"uhf_mode": {"uhf_sq": 1}, "cb_uhf_comm": {"uhf_sq": 1}, "ic_int": {"ic_hm": 0}, "stall_vol": {"sas_test": 0}, "peak_vol": {"sas_test": 2}, "hars_ovrd": {}, "rwr_audio": {"rwr_test": 1},
@@ -241,6 +241,7 @@ func _sweep() -> void:
 			else: dead.append(id)
 	_check("%d controls, %d change an instrument, lamp, light, sound or message" % [n, n - only_words.size() - dead.size()], true)
 	print("        seen only in the line under the name (%d): %s" % [only_words.size(), ", ".join(only_words)])
+	_check("the parts fit in the table the shader reads", items.size() < A10Cockpit.COLS)
 	_check("none is dead: %s" % ", ".join(dead), dead.is_empty())
 
 

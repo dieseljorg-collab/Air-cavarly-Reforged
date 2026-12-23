@@ -105,11 +105,14 @@ uniform sampler2D pic : source_color, filter_linear, repeat_disable;
 uniform float power = 0.0;
 uniform bool grey = false;
 uniform bool cross_hair = false;
+uniform bool bars = false;
+uniform float contrast = 1.0;
 void fragment() {
 	vec3 c = texture(pic, UV).rgb;
 	if (grey) {
 		float g = dot(c, vec3(0.3, 0.6, 0.1));
-		g = smoothstep(0.12, 0.9, g) * (0.86 + 0.14 * sin(UV.y * 700.0));
+		if (bars) g = floor(UV.x * 8.0) / 7.0;
+		g = clamp((smoothstep(0.12, 0.9, g) - 0.5) * contrast + 0.5, 0.0, 1.0) * (0.86 + 0.14 * sin(UV.y * 700.0));
 		vec2 d = abs(UV - 0.5);
 		if (cross_hair && min(d.x, d.y) < 0.004 && max(d.x, d.y) > 0.05) g = 1.0 - step(0.5, g);
 		c = vec3(0.80, 1.0, 0.86) * g;
@@ -132,8 +135,11 @@ func step(dt: float) -> void:
 	_mats["rwr"].set_shader_parameter("power", (0.3 + 1.3 * s.knob("rwr_int")) if s.rwr > 0.0 else 0.0)
 	_mats["ins"].set_shader_parameter("power", 1.3 if s.at("ins_mode") > 0 and s.ac_ess else 0.0)
 	var tv := tv_live()
-	_mats["tvm"].set_shader_parameter("power", 1.0 if tv else (0.05 if s.eo > 3.0 else 0.0))
-	_mats["tvm"].set_shader_parameter("cross_hair", tv)
+	var bars: bool = s.val.get("tv_bars", 0.0) > 0.5 and s.ac
+	_mats["tvm"].set_shader_parameter("power", (1.0 if tv or bars else (0.05 if s.eo > 3.0 else 0.0)) * s.val.get("tv_bright", 1.0))
+	_mats["tvm"].set_shader_parameter("contrast", s.val.get("tv_contrast", 1.0))
+	_mats["tvm"].set_shader_parameter("bars", bars)
+	_mats["tvm"].set_shader_parameter("cross_hair", tv and not bars)
 	var due: Array = []                       # the one that has waited longest for its turn
 	for id: String in _views:
 		var v: Array = _views[id]

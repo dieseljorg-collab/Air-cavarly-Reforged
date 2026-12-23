@@ -22,13 +22,13 @@ from geo import Geo, circle, move, split_long, turn, write_glb
 
 LAMP, SHELL = 7, 8
 C = layout.LIGHTS.index
-GREY, DARK = (124, 130, 132), (26, 27, 29)
+GREY, DARK = (124, 130, 132), (50, 51, 52)
 # name: surface, colour, roughness, metal, class
 MATS = dict(
-    Skin=("body", GREY, .62, 0, SHELL), SkinDark=("body", (62, 67, 72), .7, 0, SHELL), Black=("body", (24, 25, 27), .55, 0, SHELL), Coaming=("body", (19, 19, 20), .95, 0, SHELL),
-    Floor=("body", (104, 112, 118), .6, .2, SHELL), Quilt=("body", (92, 95, 88), .95, 0, SHELL), Cloth=("body", (78, 80, 66), .97, 0, SHELL), Frame=("body", (74, 84, 80), .6, 0, SHELL), Void=("body", (6, 6, 7), .95, 0, 0),
-    Plate=("body", DARK, .55, 0, 0), Steel=("body", (176, 172, 160), .34, .85, 0), DarkSteel=("body", (84, 82, 78), .42, .8, 0), KnobGrey=("body", (150, 162, 172), .5, 0, 0), KnobBlack=("body", (20, 20, 21), .42, 0, 0),
-    White=("body", (232, 230, 218), .5, 0, 0), Red=("body", (176, 26, 22), .42, 0, 0), Green=("body", (40, 120, 60), .45, 0, 0), Yellow=("body", (236, 172, 18), .5, 0, SHELL), Bezel=("body", (22, 22, 23), .38, .2, 0), Bezel2=("body", (150, 156, 160), .42, .5, 0),
+    Skin=("body", GREY, .62, 0, SHELL), SkinDark=("body", (62, 67, 72), .7, 0, SHELL), Black=("body", (42, 42, 43), .55, 0, SHELL), Coaming=("body", (19, 19, 20), .95, 0, SHELL),
+    Floor=("body", (104, 112, 118), .6, .2, SHELL), Quilt=("body", (158, 158, 146), .95, 0, SHELL), Cloth=("body", (78, 80, 66), .97, 0, SHELL), Frame=("body", (74, 84, 80), .6, 0, SHELL), Void=("body", (6, 6, 7), .95, 0, 0),
+    Plate=("body", DARK, .55, 0, 0), Steel=("body", (176, 172, 160), .34, .85, 0), DarkSteel=("body", (84, 82, 78), .42, .8, 0), KnobGrey=("body", (150, 162, 172), .5, 0, 0), KnobBlack=("body", (38, 38, 38), .42, 0, 0),
+    White=("body", (232, 230, 218), .5, 0, 0), Red=("body", (176, 26, 22), .42, 0, 0), Green=("body", (40, 120, 60), .45, 0, 0), Yellow=("body", (250, 206, 24), .5, 0, SHELL), Bezel=("body", (22, 22, 23), .38, .2, 0), Bezel2=("body", (150, 156, 160), .42, .5, 0),
     Rubber=("body", (20, 20, 21), .9, 0, 0), Picture=("body", (255, 255, 255), .6, 0, 0), Lit=("body", (255, 255, 255), .35, 0, LAMP), Clear=("body", (196, 200, 196), .18, 0, 0), Ivory=("body", (206, 200, 178), .4, 0, 0), Brass=("body", (150, 120, 70), .4, .8, 0),
     Glass=("glass", (190, 215, 205), .05, 0, 0), Combiner=("hud", (120, 200, 150), .03, 0, 0), Rwr=("scr_rwr", (255, 255, 255), .2, 0, 0), Tvm=("scr_tvm", (255, 255, 255), .2, 0, 0), Ins=("scr_ins", (255, 255, 255), .2, 0, 0))
 for _n, _s in enumerate(layout.LIGHTS):
@@ -68,6 +68,7 @@ def artwork():
     picture("white", art.small(art.sprite(6, 6, 4, (255, 255, 255))), 8)
     picture("ball", art.ball()); picture("card", art.compass_card()); picture("band", art.compass_band())
     picture("eject", art.tag(86, 14, ["PULL TO EJECT"], (24, 24, 24), (240, 236, 220), size=6.5))
+    picture("bar_tag", art.hazard_tag(96, 14, "EMER BRAKE")); picture("jett_tag", art.hazard_tag(96, 14, "CANOPY JETT"))
     picture("canopy_tag", art.tag(30, 10, ["CANOPY"], (20, 20, 20), (230, 228, 210), size=6)); picture("arm_tag", art.tag(26, 60, ["EJECTION", "CONTROLS"], (24, 24, 24), (240, 236, 220), size=4))
     picture("gear_tag", art.tag(16, 16, ["LG"], (190, 196, 190), (80, 20, 20), size=8))
     atlas.pack()
@@ -381,6 +382,11 @@ def pull(g, p, i, m):
         g.item = record(i, p, m, (0, 0, 0), 24 * s + 3, slide_out=i["travel"])
         g.tube([(0, 0, -45 * s), (0, 0, 22 * s)], 3 * s, "Steel", 8)
         g.box((0, 0, 24 * s), (13 * s, 60 * s, 13 * s), "KnobGrey", 4 * s)
+    elif look == "bar":                                  # emergency brake: a flat striped bar lying in its slot
+        g.box((0, 0, .5), (12, 100, 1), "Void")
+        g.item = record(i, p, m, (0, 0, 0), 30, slide_out=i["travel"])
+        left = i["id"] == "emer_brake"; g.box((0, 0, 9), (15, 92, 12), "Black", 2); g.quad((0, 0, 15.05), 90, 13, "Picture", UV["bar_tag" if left else "jett_tag"], up=(-1 if left else 1, 0, 0), right=(0, 1 if left else -1, 0))
+        g.box((0, -30, -14), (6, 10, 34), "Steel"); g.box((0, 30, -14), (6, 10, 34), "Steel")
 
 
 THR = 165.0                                              # depth of the throttle hinge under the panel, mm
@@ -408,6 +414,17 @@ def throttle(g, p, i, m):
 
 
 # --- the airframe round the pilot ------------------------------------------------------------------------
+def blank(g, at, w, h, tilt=0.0):
+    """A plain black plate with its four screws; it costs no room in the artwork."""
+    keep = g.mx
+    g.mx = move(*at) @ turn((1, 0, 0), tilt)
+    g.box((w / 2, -h / 2, -.002), (w - .001, h - .001, .004), "Plate", .0006)
+    for x in (.007, w - .007):
+        for y in (.007, h - .007):
+            g.lathe([(.0034, 0), (.0028, .0010)], "DarkSteel", (x, -y, 0), 8)
+    g.mx = keep
+
+
 def shell(g):
     g.mx, g.item = np.eye(4), 0
     # main board behind the instruments
@@ -483,6 +500,18 @@ def shell(g):
         g.add([(s * .604, .03, 0), (s * .50, .34, 0), (s * .50, .34, .71), (s * .604, .03, .70), (s * .604, -.02, .70), (s * .604, -.02, 0)], [(0, 1, 2, 3), (5, 0, 3, 4)] if s < 0 else [(3, 2, 1, 0), (4, 3, 0, 5)], "SkinDark", 0)
         g.add([(s * .604, -.13, .703), (s * .40, .12, .808), (s * .205, .30, .94), (s * .15, .28, .93), (s * .36, .02, .80), (s * .56, -.10, .690)], [(0, 1, 4, 5), (1, 2, 3, 4)] if s > 0 else [(5, 4, 1, 0), (4, 3, 2, 1)], "Coaming", 50)
         g.add([(s * .47, .024, .45), (s * .604, .024, .45), (s * .604, .024, .70), (s * .43, .024, .80), (s * .36, .024, .80)], [(0, 1, 2, 3, 4)] if s < 0 else [(4, 3, 2, 1, 0)], "SkinDark", 0)
+    # knee guard ahead of the left ejection handle, and the stowage box at the end of the right console
+    g.mx = move(-.2755, 0, 0) @ np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])
+    g.prism([(-.435, .24), (-.325, .24), (-.325, .355), (-.335, .378), (-.355, .388), (-.385, .385), (-.435, .345)], 0, .004, "SkinDark", bottom=True)
+    g.mx = np.eye(4)
+    for x0, x1, y1, y0 in ((layout.LOX, layout.LOX + .130, -.981, -1.105), (layout.LX, layout.LX + .146, -.811, -.955), (layout.LX, layout.LX + .146, -.957, -1.105), (layout.RX, layout.RX + .146, -.735, -.897), (layout.ROX, layout.ROX + .130, -.825, -.897)):
+        blank(g, (x0, y1, layout.ZC), x1 - x0, y1 - y0)      # blank plates where nothing is fitted
+    g.lathe([(.020, 0), (.020, .008), (.013, .010), (.013, .030), (.010, .032)], "DarkSteel", (.515, -.861, layout.ZC), 18)     # oxygen hose socket
+    blank(g, (layout.LOX, -.1146, .4097), .130, .122, layout.SL)
+    B((.290, -1.20, .305), (.574, -.905, .352), "Frame", .004); B((.286, -1.204, .354), (.578, -.901, .368), "Frame", .005)
+    for x in (.35, .51):
+        B((x - .012, -.905, .335), (x + .012, -.897, .365), "Steel", .002)
+    g.tube([(.40, -.98, .368), (.40, -.98, .385), (.40, -1.10, .385), (.40, -1.10, .368)], .004, "DarkSteel", 6)
     # pilot's side of the pedestal
     front = [(-.0135, .481), (-.0505, .3665), (-.053, .3625), (-.1375, .104), (-.138, 0), (.10, 0), (.10, .481)]
     for s in (-1, 1):
@@ -613,14 +642,14 @@ def seat(g):
         g.tube([(s * .07, -1.045, .95), (s * .09, -1.00, .80), (s * .11, -.965, .55), (s * .15, -.90, .33)], .020, "Quilt", 8, flat=.16)
         g.tube([(s * .19, -.90, .29), (s * .10, -.80, .285), (s * .03, -.74, .285)], .019, "Quilt", 8, flat=.16); g.box((s * .03, -.735, .29), (.045, .05, .014), "Steel", .004)
     for s, nm in ((-1, "eject_l"), (1, "eject_r")):      # ejection handles
-        m = move(s * .222, -.440, .30) @ turn((1, 0, 0), 14)
+        m = move(s * .222, -.440, .295) @ turn((1, 0, 0), 30) @ np.diag([.001, .001, .001, 1])
         i = dict(id=nm, kind="pull", name="EJECTION HANDLE: pull twice to eject", start=0, pos=["IN", "PULLED"], look="eject")
-        g.item = record(i, None, m @ np.diag([.001, .001, .001, 1]), (0, 0, 0), 48, slide_out=.05, grab=[0, 0, 75])
-        g.mx = m @ turn((0, 0, 1), 90)
-        pts = [(-.014, 0, 0), (-.030, 0, .035), (-.036, 0, .085), (-.024, 0, .125), (.004, 0, .140), (.030, 0, .128), (.038, 0, .09), (.034, 0, .045), (.018, 0, .004)]
-        pts = [(-.012, 0, 0), (-.026, 0, .012), (-.033, 0, .035), (-.036, 0, .065), (-.035, 0, .095), (-.028, 0, .118), (-.014, 0, .132), (.004, 0, .136), (.022, 0, .131), (.034, 0, .117), (.040, 0, .095), (.038, 0, .068), (.033, 0, .040), (.024, 0, .014), (.012, 0, 0)]
-        g.tube(pts, .0092, "Yellow", 10, close=True, flat=1.3)
-        g.quad((-.0365, -s * .0125, .062), .056, .010, "Picture", UV["eject"], up=(1, 0, 0), right=(0, 0, -s))
+        g.item = record(i, None, m, (0, 0, 0), 48, slide_out=.05, grab=[0, 0, 85])
+        g.mx = m @ np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])     # flat loop, standing fore and aft
+        loop = lambda w, lo, hi, rt, rb: [(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))) for cx, cy, r, a0 in ((w - rt, hi - rt, rt, 0), (-w + rt, hi - rt, rt, 90), (-w + rb, lo + rb, rb, 180), (w - rb, lo + rb, rb, 270)) for a in range(a0, a0 + 91, 15)]
+        g.prism(loop(43, 0, 168, 40, 20), -6.5, 6.5, "Yellow", [loop(24, 24, 146, 22, 10)], bevel=2.5, bottom=True)
+        g.mx = m
+        g.quad((-s * 6.6, -33.5, 84), 62, 11, "Picture", UV["eject"], up=(0, s, 0), right=(0, 0, 1))
         g.mx, g.item = np.eye(4), 0
 
 

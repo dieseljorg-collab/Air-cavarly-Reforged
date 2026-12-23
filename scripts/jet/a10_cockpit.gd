@@ -10,7 +10,7 @@ const MODEL := "res://models/a10/a10_cockpit.glb"
 const ART := "res://models/a10/a10_cockpit.png"
 const DATA := "res://data/cockpits/a10.json"
 const SHADER := "res://scripts/jet/a10_cockpit.gdshader"
-const COLS := 520
+const COLS := 600
 
 var items: Array = []                     # the build script's records, in part order (part 1 = items[0])
 var index := {}                           # id -> place in items
@@ -224,7 +224,7 @@ func pose(sw: Dictionary, val: Dictionary, lit: Dictionary, dt: float) -> void:
 				q = Quaternion(Vector3(0, 0, 1), -stick.x * 0.16) * Quaternion(Vector3(1, 0, 0), stick.y * 0.17)
 				if not stick_shown: mv = Vector3(0, -9, 0)
 			"pedal":
-				mv = it["ahead"] * 0.0 + Vector3(0, 0, -0.045 if id == "pedal_r" else 0.045) * pedals
+				mv = Vector3(0, 0, (-0.045 if id == "pedal_r" else 0.045) * pedals + 0.04 * shown.get("pedal_adj", 0.0))
 		if id == "canopy_shell" and canopy_lost: mv = Vector3(0, -60, 0)
 		_put(k + 1, pivot, shift, q, mv, lamp)
 	_img.set_data(COLS, 3, false, Image.FORMAT_RGBAF, _data.to_byte_array())
