@@ -19,6 +19,7 @@ const TACAN_CH := 25
 const ILS_FREQ := 10930
 ## Places in the inertial computer: destination number -> bearing and nautical miles from the ramp.
 const DEST := [[0, 0.0], [318, 41.6], [341, 63.0], [12, 88.4], [355, 104.7], [290, 77.2], [268, 52.1], [301, 120.5], [170, 34.9], [138, 21.3]]
+const HERE := Vector2(28.94, 47.7917)      # the ramp: degrees north, degrees east
 const STATION := {"brg": 318.0, "nm": 41.6}
 
 ## station -> [what hangs there, how many]
@@ -102,7 +103,24 @@ var discharged := [false, false]
 var chaff := 60
 var flare := 30
 var ripple: Array = []                    # [seconds to go, station] still to be released
+var chaff_count := 60                     # what the counters on the panel say
+var flare_count := 30
+var salvo: Array = []                     # [seconds to go, "chaff" or "flare"] still to be thrown out
 var keys_loaded := true                   # secure voice
+var presets := {"uhf": {}, "vhf": {}, "fm": {}}      # channel -> kHz kept with the LOAD button
+var ecm_on := {}                          # jamming programs chosen
+var tape := 0.0                           # seconds on the video recorder's cassette
+var film := 0.0                           # seconds of gun camera film used
+# inertial computer: places 0-9 and the mark points A-F
+var places: Array = []                    # [bearing from the ramp, nautical miles, name]
+var ins_dest := 0                         # place shown on the DEST page
+var ins_str := 1                          # place steered to
+var ins_letters := false                  # LTR: the keys give letters
+var ins_fault := ""
+var ins_km := false
+var _marks := 0
+var _last_key := ""
+var _springs := {}
 var iff_code_loaded := true
 var _cautions := {}
 var _master := false
@@ -123,6 +141,9 @@ var clock_s := 7.0 * 3600.0 + 24.0 * 60.0
 
 
 func setup(items: Array) -> void:
+	places.clear()
+	for k in 16:
+		places.append([DEST[k][0], DEST[k][1], ["BASE", "TACAN"][k] if k < 2 else "POINT %d" % k] if k < 10 else [0.0, 0.0, "EMPTY"])
 	for it: Dictionary in items:
 		if it.has("start") and it["kind"] in ["toggle", "rotary", "knob", "knob_pull", "lever", "breaker", "pull", "throttle", "wheel", "spot", "hat", "pedal"]:
 			sw[it["id"]] = it["start"]
@@ -223,6 +244,21 @@ func press(id: String) -> void:
 	if id.begins_with("ins_k"):
 		_ins_key(id.substr(5))
 		return
+	if id.begins_with("ins_l"):
+		_ins_line(id.substr(5))
+		return
+	if id.ends_with("_load"):
+		var radio := id.get_slice("_", 0)
+		if radio_on(radio):
+			presets[radio][at(radio + "_preset")] = int(val.get(radio + "_khz", 0))
+			sound("tone"); say("%s channel %d is now %.3f" % [{"uhf": "UHF", "vhf": "VHF/AM", "fm": "VHF/FM"}[radio], at(radio + "_preset") + 1, val.get(radio + "_khz", 0) / 1000.0])
+		return
+	if id.begins_with("ecm_") and id.length() == 5:
+		var k := int(id.substr(4))
+		if ecm_ready():
+			if ecm_on.has(k): ecm_on.erase(k)
+			else: ecm_on[k] = true
+		return
 	match id:
 		"master_caution":
 			_master = false
@@ -239,6 +275,20 @@ func press(id: String) -> void:
 			if not canopy_lost:
 				canopy_lost = true
 				sound("eject"); say("The canopy is blown off. RESET puts it back")
+		"ecm_reset":
+			ecm_on.clear()
+		"ky_zero":
+			if dc and keys_loaded:
+				keys_loaded = false; say("The secure voice keys are wiped. The crew chief can load new ones")
+		"dispense":
+			_dispense()
+		"ale_stop":
+			if not salvo.is_empty(): say("Program stopped")
+			salvo.clear()
+		"chaff_reset":
+			if dc: chaff_count = 60
+		"flare_reset":
+			if dc: flare_count = 30
 		"g_suit":
 			if _bleeding(): sound("hiss"); say("The G suit squeezes your legs")
 			else: say("No air for the G suit: start an engine or the APU")
@@ -336,6 +386,8 @@ func _let_go(n: int) -> void:
 
 ## The frequency a radio really uses: the dials, the preset channel or the guard channel.
 func freq(radio: String) -> int:
+	if at(radio + "_sel") == (1 if radio == "uhf" else 2) and presets[radio].has(at(radio + "_preset")):
+		return presets[radio][at(radio + "_preset")]
 	if radio == "uhf":
 		if at("uhf_sel") == 2: return 243000
 		if at("uhf_sel") == 1: return 289400 if at("uhf_preset") == 0 else 225000 + at("uhf_preset") * 7350
@@ -356,19 +408,23 @@ func _transmit() -> void:
 	var sel := at("ic_sel")
 	if not dc_ess or not cb("inter_comm"):
 		return
-	if sel == 0:
+	if sel == 1:
+		if not keys_loaded and dc:
+			keys_loaded = true
+			say("CREW CHIEF: \"New voice keys are in, sir.\"")
+			return
 		say("CREW CHIEF: \"" + _chief() + "\"")
 		return
-	if sel == 3:
+	if sel == 4:
 		say("No HF radio is fitted to this aircraft")
 		return
-	var radio: String = ["", "fm", "vhf", "", "uhf"][sel]
+	var radio: String = ["uhf", "", "vhf", "fm", ""][sel]
 	if not radio_on(radio):
 		say("The %s radio has no power" % radio.to_upper())
 		return
 	var f := freq(radio)
 	var who: String = {TOWER_KHZ: "TOWER", 243000: "GUARD", 124000: "AWACS", 121500: "GUARD", 36000: "BULLDOG 6"}.get(f, "")
-	if at("ky_pwr") == 0 and at("ky_mode") == 1 and radio != "vhf":
+	if cipher() == radio and at(radio + "_sel") != (2 if radio == "uhf" else 0):
 		say("Sent in cipher on %.3f: nobody here has your key" % (f / 1000.0) if keys_loaded else "Secure voice has no key loaded")
 	elif who == "TOWER":
 		var id := ""
@@ -384,6 +440,11 @@ func _transmit() -> void:
 		say("No answer on %.3f %s" % [f / 1000.0, radio.to_upper()])
 
 
+## The radio that talks in cipher: "uhf", "fm" or none.
+func cipher() -> String:
+	return ["uhf", "", "fm"][at("ky_mode")] if on("ky_pwr") and dc else ""
+
+
 func iff_works() -> bool:
 	return at("iff_master") >= 2 and ac and cb("iff")
 
@@ -396,14 +457,118 @@ func _chief() -> String:
 	return "Chocks in, ground's clear. Start the APU when you're ready."
 
 
+## The keyboard of the inertial computer fills the bottom line of its display.
 func _ins_key(k: String) -> void:
 	if at("ins_mode") == 0 or not ac_ess:
 		return
-	if k == "clr": ins_entry = ""
-	elif k == "ent":
-		if ins_entry != "": say("INS destination %d set to %s" % [at("ins_dest_0"), ins_entry])
-		ins_entry = ""
-	elif ins_entry.length() < 8: ins_entry += k
+	var again := k == _last_key
+	_last_key = k
+	match k:
+		"clr":                                # once: the last character. Twice: the whole line
+			ins_entry = "" if again else ins_entry.left(-1)
+		"use":
+			ins_letters = not ins_letters
+		"fack":
+			ins_fault = ""
+		"mrk":
+			if at("ins_mode") == 4: ins = ins_need; say("INS position updated over this point")
+			else:
+				var n := 10 + _marks % 6
+				_marks += 1
+				places[n] = [0.0, 0.0, "MARK " + "ABCDEF"[n - 10]]
+				say("This place is kept as mark point " + "ABCDEF"[n - 10])
+		"dot":
+			if ins_entry.length() < 14: ins_entry += "."
+		_:
+			var letters: String = ["", "", "ABC", "DEF", "GHJ", "KLM", "NPQ", "RST", "UVW", "XYZ"][int(k)]
+			if ins_letters and letters != "":
+				var was := letters.find(ins_entry.right(1)) if ins_entry != "" and again else -1
+				if was >= 0: ins_entry = ins_entry.left(-1) + letters[(was + 1) % 3]      # the same key again: its next letter
+				elif ins_entry.length() < 14: ins_entry += letters[0]
+			elif ins_entry == "" and at("ins_disp") in [0, 2] and k in ["2", "4", "6", "8"]:
+				ins_entry = {"2": "N", "4": "W", "6": "E", "8": "S"}[k]
+			elif ins_entry.length() < 14:
+				ins_entry += k
+
+
+## A key beside the display puts the bottom line into the line it points at.
+func _ins_line(k: String) -> void:
+	if at("ins_mode") == 0 or not ac_ess:
+		return
+	var page := at("ins_disp")
+	if page == 4 and k == "l1":
+		ins_km = not ins_km
+		return
+	if ins_entry == "":
+		return
+	var good := false
+	match [page, k]:
+		[3, "l1"]:
+			var n := "0123456789ABCDEF".find(ins_entry)
+			good = n >= 0 and ins_entry.length() == 1
+			if good: ins_str = n
+		[2, "l1"]:
+			var n := "0123456789ABCDEF".find(ins_entry)
+			good = n >= 0 and ins_entry.length() == 1
+			if good: ins_dest = n
+		[2, "r1"]:
+			good = true
+			places[ins_dest][2] = ins_entry.left(8)
+		[2, "l2"], [2, "l3"]:
+			var x := _angle(ins_entry, "NS" if k == "l2" else "EW")
+			good = not is_nan(x)
+			if good:
+				var c := place_at(ins_dest)
+				if k == "l2": c.x = x
+				else: c.y = x
+				_put_place(ins_dest, c)
+		[0, "l2"], [0, "l3"]:                 # the present position: the computer checks it against its own
+			var x := _angle(ins_entry, "NS" if k == "l2" else "EW")
+			good = not is_nan(x)
+			if good and absf(x - (HERE.x if k == "l2" else HERE.y)) > 0.05: ins_fault = "CHECK POSITION"
+	if good: ins_entry = ""
+	else: ins_fault = "FORMAT ERROR"
+
+
+## "N2912.5" -> 29.208 degrees. Not a number when it makes no sense.
+static func _angle(t: String, sides: String) -> float:
+	if t.length() < 4 or not t[0] in sides: return NAN
+	var n := t.substr(1)
+	if not n.is_valid_float(): return NAN
+	var x := n.to_float()
+	var d := floorf(x / 100.0)
+	var m := x - d * 100.0
+	if m >= 60.0 or d > (90.0 if sides == "NS" else 180.0): return NAN
+	return (d + m / 60.0) * (1.0 if t[0] == sides[0] else -1.0)
+
+
+## A place of the inertial computer in degrees north and east.
+func place_at(n: int) -> Vector2:
+	var b := deg_to_rad(places[n][0])
+	return HERE + Vector2(cos(b) * places[n][1] / 60.0, sin(b) * places[n][1] / (60.0 * cos(deg_to_rad(HERE.x))))
+
+
+func _put_place(n: int, c: Vector2) -> void:
+	var d := Vector2((c.x - HERE.x) * 60.0, (c.y - HERE.y) * 60.0 * cos(deg_to_rad(HERE.x)))
+	places[n] = [fposmod(rad_to_deg(atan2(d.y, d.x)), 360.0), d.length(), places[n][2]]
+
+
+## A spring-loaded switch was just moved off its middle: -1, 1, or 0 when it was not.
+func _nudge(id: String) -> int:
+	var now := at(id) - 1
+	var was: int = _springs.get(id, 0)
+	_springs[id] = now
+	return now if now != was else 0
+
+
+## The chaff and flare button: what comes out follows the two knobs of the ALE-40.
+func _dispense() -> void:
+	if not ale_ready():
+		say("The dispensers are blocked by the weight on the wheels" if dc and (at("ale_chaff") > 0 or at("ale_flare") > 0) else "The chaff and flare dispenser is off")
+		return
+	for k: int in [0, 1, 4, 8][at("ale_chaff")]: salvo.append([k * (0.25 if at("ale_chaff") == 2 else 0.6), "chaff"])
+	for k: int in [0, 1, 4][at("ale_flare")]: salvo.append([k * 1.2, "flare"])
+	salvo.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
 # --- the clock ticks -------------------------------------------------------------------------------------
@@ -588,7 +753,7 @@ func _hydraulics(dt: float) -> void:
 
 func _controls(dt: float) -> void:
 	# switches held by a magnet fall back to OFF when what holds them goes away
-	var sas_ok: bool = ac and dc and hyd[0] > 900.0 and hyd[1] > 900.0 and (hars >= SETTLE["hars"] or at("hars_ovrd") == 1)
+	var sas_ok: bool = ac and dc and hyd[0] > 900.0 and hyd[1] > 900.0 and (hars >= SETTLE["hars"] or at("hars_ovrd") == 0)
 	for id: String in ["sas_yaw_l", "sas_yaw_r", "sas_pit_l", "sas_pit_r"]:
 		if on(id) and not sas_ok:
 			sw[id] = 1
@@ -651,8 +816,6 @@ func _avionics(dt: float) -> void:
 		gyro_drift += (sin(deg_to_rad(set_lat)) - sin(deg_to_rad(29.0))) * dt * 0.25
 	else:
 		gyro_drift = near(gyro_drift, 0.0, dt * 3.0)
-	if at("ky_fill") == 0: keys_loaded = false
-	elif at("ky_pwr") == 0 and at("ky_mode") == 2 and dc: keys_loaded = true
 	if at("iff_code") == 0 and iff_works(): iff_code_loaded = false
 	pitot_c = lag(pitot_c, 92.0 if on("pitot") and ac and cb("pitot_heat_ac") else 38.0, dt, 12.0)
 	var m := at("ins_mode")
@@ -667,14 +830,31 @@ func _avionics(dt: float) -> void:
 	if not ac: rwr_on = false
 	tisl = minf(tisl + dt, SETTLE["tisl"]) if at("tisl_mode") > 0 and ac else 0.0
 	hud_t = minf(hud_t + dt, SETTLE["hud"]) if at("hud_mode") > 0 and ac else 0.0
-	if ale_ready() and at("ale_mode") == 4 and held("rwr_launch") and rwr >= SETTLE["rwr"] and not _said.has("ale%d" % int(t)):
-		_said["ale%d" % int(t)] = t
-		if on("ale_chaff") and chaff > 0: chaff -= 1
-		if on("ale_flare") and flare > 0: flare -= 1
-		sound("pop")
+	if at("flare_jett") == 0 and not _said.has("jett"):
+		_said["jett"] = t
+		if dc and (not ground or on("gnd_safety")):
+			salvo.clear()
+			for k in flare: salvo.append([k * 0.08, "flare"])
+		else: say("The flares stay in: weight on the wheels")
+	elif at("flare_jett") == 1: _said.erase("jett")
+	for q: Array in salvo: q[0] -= dt
+	while not salvo.is_empty() and salvo[0][0] <= 0.0:
+		if salvo.pop_front()[1] == "chaff":
+			if chaff > 0: chaff -= 1; chaff_count = maxi(0, chaff_count - 1); sound("pop")
+		elif flare > 0: flare -= 1; flare_count = maxi(0, flare_count - 1); sound("pop")
+	var turn := _nudge("ins_dest")
+	if turn != 0 and at("ins_mode") > 0 and ac_ess: ins_dest = posmod(ins_dest + turn, 16)
+	turn = _nudge("ins_str")
+	if turn != 0 and at("ins_mode") > 0 and ac_ess: ins_str = posmod(ins_str - turn, 16)
+	if m in [3, 4] and not ins_ready() and ac_ess: ins_fault = "NOT ALIGNED"
+	elif ins_fault == "NOT ALIGNED": ins_fault = ""
+	if m == 0: ins_fault = ""; ins_entry = ""
+	if recording(): tape = minf(tape + dt, 1800.0)
+	elif at("avtr_pwr") == 2: tape = 0.0
+	if on("gun_cam") and dc and held("trigger"): film = minf(film + dt, 95.0)
 	aim9 = minf(aim9 + dt, SETTLE["aim9"]) if at("aim9_mode") > 0 and dc and has_store(11) else maxf(0.0, aim9 - dt)
 	var ch: int = at("tcn_tens") * 10 + at("tcn_ones")
-	tacan = minf(tacan + dt, SETTLE["tacan"]) if at("tcn_mode") in [1, 2] and ac and ch == TACAN_CH and on("tcn_xy") and (at("ant_egi") != 2 or not ground) else 0.0
+	tacan = minf(tacan + dt, SETTLE["tacan"]) if at("tcn_mode") in [1, 2] and ac and ch == TACAN_CH and on("tcn_xy") else 0.0
 
 
 func ins_ready() -> bool:
@@ -683,7 +863,12 @@ func ins_ready() -> bool:
 
 ## The flare and chaff dispenser is live: on, and the ground safety overridden.
 func ale_ready() -> bool:
-	return dc and at("ale_mode") > 1 and (not ground or on("gnd_safety"))
+	return dc and (at("ale_chaff") > 0 or at("ale_flare") > 0) and (not ground or on("gnd_safety"))
+
+
+## The video recorder runs: all the time in RECORD, only while a weapon is used in STBY.
+func recording() -> bool:
+	return ac and dc and at("avtr_src") > 0 and tape < 1800.0 and (at("avtr_pwr") == 0 or at("avtr_pwr") == 1 and (held("trigger") or held("pickle")))
 
 
 func gun_ready() -> bool:
@@ -766,7 +951,7 @@ func _lamps() -> void:
 	c["C_INU_AIR_HOT"] = at("ins_mode") > 0 and ac_ess and cabin_c > 40.5 and not on("main_air")
 	c["C_HARS"] = hars < SETTLE["hars"]
 	c["C_IFF_MODE_4"] = at("iff_m4") == 0 and iff_works() and not iff_code_loaded
-	c["C_INERTIAL_NAV"] = not ins_ready() or at("ins_mode") != 3
+	c["C_INERTIAL_NAV"] = not ins_ready() or not at("ins_mode") in [3, 4]
 	c["C_STALL_SYS"] = not ac or not cb("sps_and_rudder_auth_limit")
 	c["C_CADC"] = not ac
 	c["C_APU_GEN"] = apu_rpm > 90.0 and not on("apu_gen")
@@ -833,16 +1018,23 @@ func _lamps() -> void:
 		if iff_works():
 			lit["IFF_REPLY"] = bright if at("iff_m4") == 0 and at("iff_audio") != 1 and iff_code_loaded and at("ant_iff") != 2 and fposmod(t, 5.0) < 0.25 else 0.0
 			lit["IFF_TEST"] = bright if at("iff_m0") == 0 or at("iff_m1") == 0 or at("iff_m2") == 0 or at("iff_m3") == 0 or at("iff_rad") != 1 else 0.0
-		if at("ins_mode") > 0:
-			lit["INS_READY"] = bright if ins_ready() and (at("ins_mode") == 3 or _blink < 1.0) else 0.0
-			lit["INS_WARN"] = bright if at("ins_mode") == 3 and not ins_ready() else 0.0
+		if at("ins_mode") > 0: lit["INS_BIT"] = 0.8 if ins_fault != "" or test else 0.0
 		lit["TCN_TEST"] = bright if held("tcn_test") or tacan > 0.0 and tacan < SETTLE["tacan"] else 0.0
 		if ecm_ready():
 			var e := bright * (0.2 + 0.8 * knob("ecm_dim"))
 			var bit := held("ecm_bit")
-			lit["ECM_STBY"] = e if bit or at("ecm_mode") == 1 else 0.0
-			lit["ECM_XMIT"] = e if bit or at("ecm_mode") == 2 else 0.0
-			lit["ECM_FAIL"] = e if bit else 0.0
+			for k in range(1, 9):
+				lit["ECM_%d" % k] = e * (1.0 if bit or at("ecm_mode") == 0 else 0.45) if bit or test or ecm_on.has(k) else 0.0
+		if dc and on("ky_pwr"):
+			for k in 3: lit[["KY_CR1", "KY_PLAIN", "KY_CR2"][k]] = bright if at("ky_mode") == k or test else 0.0
+		if dc and at("avtr_pwr") < 2:
+			lit["AVTR_REC"] = bright if recording() or test else 0.0
+			lit["AVTR_STBY"] = bright if at("avtr_pwr") == 1 and not recording() or test else 0.0
+			lit["AVTR_END"] = bright if tape >= 1800.0 or test else 0.0
+		if ale_ready() or test:
+			lit["ALE_CHAFF"] = bright if at("ale_chaff") > 0 and chaff > 0 or test else 0.0
+			lit["ALE_FLARE"] = bright if at("ale_flare") > 0 and flare > 0 or test else 0.0
+		lit["TV_BIT"] = 0.7 if on("tv_pwr") and on("tv_test") else 0.0
 		var ix := knob("refuel_lt")
 		if test:
 			for k: String in ["AOA_HIGH", "AOA_OK", "AOA_LOW", "AAR_READY", "AAR_LATCHED", "AAR_DISC"]: lit[k] = ix
@@ -917,9 +1109,9 @@ func _readings() -> void:
 				to = STATION["brg"]
 				miles = STATION["nm"] if at("tcn_mode") == 2 else 0.0
 		"crs":
-			if ins_ready() and at("ins_mode") == 3:
-				to = DEST[at("ins_dest_0")][0]
-				miles = DEST[at("ins_dest_0")][1]
+			if ins_ready() and at("ins_mode") in [3, 4]:
+				to = places[ins_str][0]
+				miles = places[ins_str][1]
 		"man":
 			to = bug
 		"fm":
@@ -929,7 +1121,7 @@ func _readings() -> void:
 			if tisl >= SETTLE["tisl"]: to = heading
 	val["hsi_brg"] = fposmod(to - hdg, 360.0)
 	val["dme"] = miles * 10.0
-	var ils := at("ils_pwr") == 0 and ac and int(val.get("ils_f", 0)) == ILS_FREQ
+	var ils := at("ils_pwr") == 1 and ac and int(val.get("ils_f", 0)) == ILS_FREQ
 	val["adi_crs_off"] = 1.0 if nav == "ils" and not ils else 0.0
 	var bars := on("nav_ptr") and ac_ess
 	val["adi_gs"] = 0.35 if bars and nav == "ils" and ils else 1.0
@@ -943,10 +1135,13 @@ func _readings() -> void:
 	val["ils_f"] = (108 + at("ils_mhz")) * 100 + [10, 15, 30, 35, 50, 55, 70, 75, 90, 95][at("ils_khz")]
 	val["tcn_ch"] = at("tcn_tens") * 10 + at("tcn_ones")
 	val["rounds"] = ceilf(rounds)
-	val["chaff"] = chaff if at("ale_mode") > 0 and dc else 0
-	val["flare"] = flare if at("ale_mode") > 0 and dc else 0
-	val["tv_bright"] = [0.35, 1.0, 0.0][at("tv_pwr")] * (0.3 + knob("tv_brt"))
-	val["tv_contrast"] = 0.4 + 1.2 * knob("tv_con"); val["tv_bars"] = float(at("tv_test"))
+	val["tcn_band"] = at("tcn_xy")
+	val["chaff"] = chaff_count if dc else 0
+	val["flare"] = flare_count if dc else 0
+	val["avtr_min"] = tape / 6.0
+	val["jam"] = [1.0, 0.7, 0.4][at("ecm_xmit")] if ecm_ready() and at("ecm_mode") == 0 and not ecm_on.is_empty() else 0.0
+	val["tv_bright"] = (0.3 + knob("tv_brt")) if on("tv_pwr") else 0.0
+	val["tv_contrast"] = 0.4 + 1.2 * knob("tv_con"); val["tv_bars"] = float(on("tv_test"))
 	val["cabin_alt"] = FIELD_ELEV / 1000.0
 	val["oxy_qty"] = (0.0 if held("oxy_test") else oxygen) if ac_ess else 0.0
 	val["oxy_psi"] = o2_psi

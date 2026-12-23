@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_cold_start()
 	_mistakes()
 	_weapons()
+	_boxes()
 	_sweep()
 	print("A-10: %s" % ("ALL OK" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails else 0)
@@ -149,6 +150,56 @@ func _weapons() -> void:
 	_check("jettison clears every pylon but the outer ones", s.fired_off.size() == 6 and s.has_store(1) and s.has_store(11))
 
 
+## The navigation computer, radios, jammer, dispensers and recorder.
+func _boxes() -> void:
+	print("Computer, radios, dispensers")
+	var s := _new()
+	_start(s)
+	s.sw["ins_mode"] = 1; _run(s, 40); s.sw["ins_mode"] = 3
+	s.sw["ins_disp"] = 2
+	for n in 3:
+		s.sw["ins_dest"] = 2; _run(s, 0.1); s.sw["ins_dest"] = 1; _run(s, 0.1)
+	_check("DEST toggle steps to place 3", s.ins_dest == 3)
+	for k: String in ["2", "2", "9", "3", "0", "dot", "0"]: s.press("ins_k" + k)
+	_check("the first key gives the letter: %s" % s.ins_entry, s.ins_entry == "N2930.0")
+	s.press("ins_ll2")
+	for k: String in ["6", "4", "7", "4", "5"]: s.press("ins_k" + k)
+	s.press("ins_ll3")
+	var c := s.place_at(3)
+	_check("place 3 is now N%.3f E%.3f" % [c.x, c.y], c.distance_to(Vector2(29.5, 47.75)) < 0.002)
+	s.sw["ins_disp"] = 3; s.press("ins_k3"); s.press("ins_ll1")
+	_check("steering to place 3, %.1f nm" % s.places[3][1], s.ins_str == 3 and absf(s.places[3][1] - 33.7) < 0.3)
+	s.press("ins_k9"); s.press("ins_k9"); s.press("ins_ll1")
+	_check("nonsense is refused", s.ins_fault == "FORMAT ERROR" and s.ins_str == 3)
+	s.press("ins_kfack"); s.press("ins_kclr"); s.press("ins_kclr")
+	_check("FACK and CLR clean up", s.ins_fault == "" and s.ins_entry == "")
+	s.press("ins_kmrk")
+	_check("MRK keeps this place as A", s.places[10][2] == "MARK A")
+	s.sw["uhf_mode"] = 1; s.sw["uhf_sel"] = 0; _run(s, 2)
+	var f: int = s.val["uhf_khz"]
+	s.sw["uhf_preset"] = 4; s.press("uhf_load"); s.sw["uhf_sel"] = 1; _run(s, 0.2)
+	_check("UHF channel 5 keeps %.3f" % (f / 1000.0), s.freq("uhf") == f)
+	s.sw["ky_pwr"] = 0; s.sw["ky_mode"] = 0
+	_check("KY-58 on C/RAD 1 ciphers the UHF", s.cipher() == "uhf")
+	s.press("ky_zero"); _check("ZERO wipes the keys", not s.keys_loaded)
+	s.sw["ic_sel"] = 1; s.press("mic"); _check("the crew chief loads new ones", s.keys_loaded)
+	s.sw["ale_chaff"] = 3; s.sw["ale_flare"] = 1; s.press("dispense"); _run(s, 1)
+	_check("the dispensers are safe on the ground", s.chaff == 60 and s.flare == 30)
+	s.sw["gnd_safety"] = 0; s.press("dispense"); _run(s, 1.5)
+	var part := s.chaff
+	s.press("ale_stop"); _run(s, 5)
+	_check("chaff program stopped at %d, one flare out" % part, s.chaff == part and part == 57 and s.flare == 29)
+	s.press("chaff_reset"); _check("RESET is only the counter", s.chaff_count == 60 and s.chaff == 57)
+	s.sw["flare_jett"] = 0; _run(s, 4)
+	_check("FLARE JETT empties the flares", s.flare == 0)
+	s.sw["ecm_mode"] = 0; _run(s, 200); s.press("ecm_2"); _run(s, 0.1)
+	_check("jammer program 2 on air", s.val["jam"] > 0.0 and s.lit.get("ECM_2", 0.0) > 0.0)
+	s.sw["ecm_mode"] = 1; _run(s, 0.1); _check("STBY silences it", s.val["jam"] == 0.0)
+	s.sw["avtr_src"] = 2; s.sw["avtr_pwr"] = 1; _run(s, 5)
+	_check("recorder waits for a weapon", s.tape == 0.0 and s.lit.get("AVTR_STBY", 0.0) > 0.0)
+	s.sw["avtr_pwr"] = 0; _run(s, 5); _check("and records", s.tape > 4.0 and s.lit.get("AVTR_REC", 0.0) > 0.0)
+
+
 ## Everything the outside can see or hear of the systems, as text.
 func _look(s: A10Systems, id: String) -> Array:
 	var v := {}
@@ -161,7 +212,7 @@ func _look(s: A10Systems, id: String) -> Array:
 	var x := A10Effects.lights(s)
 	x.erase("anti"); x["anti"] = s.on("lt_anti") and s.on("master_ext") and s.ac
 	x["position"] = str(s.at("lt_pos")) if s.ac and s.on("master_ext") else ""
-	return [v, l, h, x, s.circuits(), s.flood(), s.seat, s.canopy, s.selected.duplicate(), s.fired_off.duplicate(), s.ejected, s._master, s.events.duplicate(), A10Effects.note(s, id)]
+	return [v, l, h, x, s.circuits(), s.flood(), s.seat, s.canopy, s.selected.duplicate(), s.fired_off.duplicate(), s.ejected, s._master, [s.ins_dest, s.ins_str, s.ins_entry, s.places, s.presets, s.ins_fault, s.ins_km, s.ins_letters], s.events.duplicate(), A10Effects.note(s, id)]
 
 
 ## Two identical aircraft, one control changed in one of them: whatever then differs is its effect.
@@ -176,7 +227,7 @@ func _sweep() -> void:
 	_run(cold, 2)
 	var warm := _new()
 	_start(warm)
-	for kv: Array in [["gnd_safety", 0], ["master_arm", 0], ["rcvr_door", 0], ["ins_mode", 1], ["aim9_mode", 2], ["uhf_mode", 1], ["vhf_mode", 1], ["fm_mode", 1], ["tcn_mode", 2], ["iff_master", 3], ["oxy_sup", 0], ["ils_pwr", 0], ["tisl_mode", 1], ["ale_mode", 4], ["thr_l", 0.6], ["thr_r", 0.6], ["lt_aux", 0.5], ["ic_sel", 4], ["iff_m4", 0], ["master_ext", 0]]:
+	for kv: Array in [["gnd_safety", 0], ["master_arm", 0], ["rcvr_door", 0], ["ins_mode", 1], ["aim9_mode", 2], ["uhf_mode", 1], ["vhf_mode", 1], ["fm_mode", 1], ["tcn_mode", 2], ["iff_master", 3], ["oxy_sup", 0], ["ils_pwr", 1], ["tisl_mode", 1], ["ale_chaff", 1], ["ale_flare", 1], ["ecm_mode", 0], ["thr_l", 0.6], ["thr_r", 0.6], ["lt_aux", 0.5], ["ic_sel", 0], ["iff_m4", 0], ["master_ext", 0]]:
 		warm.sw[kv[0]] = kv[1]
 	warm.press("rwr_power"); warm.press("sta_4"); warm.sw["release"] = 2
 	_run(warm, 45)
@@ -184,11 +235,11 @@ func _sweep() -> void:
 	var when := {
 		"downlock": {"gear": 1}, "lg_silence": {"downlock": 1, "gear": 0}, "rds_reset": {"gun_rate": 0, "trigger": 1}, "nav_tcn": {"_press": "nav_crs"},
 		"sb_emer": {"speedbrake": 2}, "trim_ovrd": {"trim_emer": 1}, "trim_emer": {"trim_ovrd": 1}, "flap_emer": {"flap_lever": 2},
-		"iff_ident": {"mic": 0}, "ky_mode": {"ky_pwr": 0}, "ky_pwr": {"ky_mode": 1}, "ins_kclr": {"_press": "ins_k4"}, "ins_kent": {"_press": "ins_k4"},
-		"hars_hem": {"hars_mode": 1}, "hars_lat": {"hars_mode": 1}, "hars_hdg": {"hars_mode": 1}, "ecm_dim": {"ecm_mode": 1}, "wpn_lt": {"arm_test": 1}, "cabin_temp": {"canopy": 2}, "trigger": {"gun_rate": 0}, "tisl_temp": {}, "tisl_track": {},
+		"iff_ident": {"mic": 0}, "ky_mode": {"ky_pwr": 0}, "ky_pwr": {"ky_mode": 0}, "ins_kuse": {"ins_disp": 2}, "ins_kfack": {"ins_mode": 3, "_press": ["ins_k9", "ins_ll2"]}, "ins_ll1": {"_press": "ins_k3"}, "ins_ll2": {"_press": "ins_k3"}, "ins_ll3": {"_press": "ins_k3"}, "ins_ll4": {"_press": "ins_k3"}, "ins_lr1": {"_press": "ins_k3"}, "ins_lr2": {"_press": "ins_k3"}, "ins_lr3": {"_press": "ins_k3"}, "ins_lr4": {"_press": "ins_k3"}, "ins_kclr": {"_press": "ins_k4"}, "ale_stop": {"ale_chaff": 3, "_press": "dispense"}, "chaff_reset": {"_press": "dispense"}, "flare_reset": {"_press": "dispense"}, "ecm_reset": {"_press": "ecm_1"}, "ecm_xmit": {"_press": "ecm_1"}, "avtr_src": {"avtr_pwr": 0}, "avtr_pwr": {"avtr_src": 2}, "tv_test": {"tv_pwr": 0},
+		"hars_hem": {"hars_mode": 1}, "hars_lat": {"hars_mode": 1}, "hars_hdg": {"hars_mode": 1}, "ecm_dim": {"_press": "ecm_1"}, "wpn_lt": {"arm_test": 1}, "cabin_temp": {"canopy": 2}, "trigger": {"gun_rate": 0}, "tisl_temp": {}, "tisl_track": {},
 		"cb_aileron_disc_l": {"ail_jam": 0}, "cb_aileron_disc_r": {"ail_jam": 2}, "cb_elevator_disc_l": {"elev_jam": 0}, "cb_elevator_disc_r": {"elev_jam": 2},
-		"cb_aileron_tab_l": {"mrfcs": 1}, "cb_aileron_tab_r": {"mrfcs": 1}, "cb_emer_trim": {"trim_ovrd": 1, "trim_emer": 1}, "uhf_vol": {"uhf_sq": 1}, "ic_uhf": {"uhf_sq": 1},
-		"uhf_mode": {"uhf_sq": 1}, "cb_uhf_comm": {"uhf_sq": 1}, "ic_int": {"ic_hm": 0}, "stall_vol": {"sas_test": 0}, "peak_vol": {"sas_test": 2}, "hars_ovrd": {}, "rwr_audio": {"rwr_test": 1},
+		"cb_aileron_tab_l": {"mrfcs": 1}, "cb_aileron_tab_r": {"mrfcs": 1}, "cb_emer_trim": {"trim_ovrd": 1, "trim_emer": 1}, "uhf_vol": {"uhf_sq": 0}, "ic_uhf": {"uhf_sq": 0},
+		"uhf_mode": {"uhf_sq": 0}, "cb_uhf_comm": {"uhf_sq": 0}, "ic_int": {"ic_hm": 0}, "stall_vol": {"sas_test": 0}, "peak_vol": {"sas_test": 2}, "hars_ovrd": {}, "rwr_audio": {"rwr_test": 1},
 		"cb_apu_cont": {"apu": 0}, "cb_dc_fuel_pump": {"apu": 0}, "fire_apu": {"apu": 0}, "crossfeed": {"boost_main_l": 1, "boost_wing_l": 1}, "apu_gen": {"apu": 0},
 		"cb_aux_ess_bus_tie": {"emer_flood": 0}, "cb_aux_ess_bus_0a": {"emer_flood": 0, "cb_aux_ess_bus_0b": 0}, "cb_aux_ess_bus_0b": {"emer_flood": 0, "cb_aux_ess_bus_0a": 0},
 		"cb_fuel_shutoff_l": {"fire_l": 1}, "cb_fuel_shutoff_r": {"fire_r": 1}, "cb_eng_start_l": {"thr_l": -0.2, "eng_l": 2}, "cb_eng_start_r": {"thr_r": -0.2, "eng_r": 2},
@@ -216,7 +267,8 @@ func _sweep() -> void:
 			ready = _twin(warm)
 			var w: Dictionary = when[id]
 			for k: String in w:
-				if k == "_press": ready.press(w[k])
+				if k == "_press":
+					for one_id: String in (w[k] if w[k] is Array else [w[k]]): ready.press(one_id)
 				else: ready.sw[k] = w[k]
 			_run(ready, 3 if not id in ["cb_apu_cont", "cb_dc_fuel_pump", "fire_apu", "apu_gen", "cabin_temp", "cb_eng_start_l", "cb_eng_start_r"] else 25)
 			ready.events.clear()

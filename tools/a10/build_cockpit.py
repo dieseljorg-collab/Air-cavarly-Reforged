@@ -29,7 +29,7 @@ MATS = dict(
     Floor=("body", (104, 112, 118), .6, .2, SHELL), Quilt=("body", (158, 158, 146), .95, 0, SHELL), Cloth=("body", (78, 80, 66), .97, 0, SHELL), Frame=("body", (74, 84, 80), .6, 0, SHELL), Void=("body", (6, 6, 7), .95, 0, 0),
     Plate=("body", DARK, .55, 0, 0), Steel=("body", (176, 172, 160), .34, .85, 0), DarkSteel=("body", (84, 82, 78), .42, .8, 0), KnobGrey=("body", (150, 162, 172), .5, 0, 0), KnobBlack=("body", (38, 38, 38), .42, 0, 0),
     White=("body", (232, 230, 218), .5, 0, 0), Red=("body", (176, 26, 22), .42, 0, 0), Green=("body", (40, 120, 60), .45, 0, 0), Yellow=("body", (250, 206, 24), .5, 0, SHELL), Bezel=("body", (22, 22, 23), .38, .2, 0), Bezel2=("body", (150, 156, 160), .42, .5, 0),
-    Rubber=("body", (20, 20, 21), .9, 0, 0), Picture=("body", (255, 255, 255), .6, 0, 0), Lit=("body", (255, 255, 255), .35, 0, LAMP), Clear=("body", (196, 200, 196), .18, 0, 0), Ivory=("body", (206, 200, 178), .4, 0, 0), Brass=("body", (150, 120, 70), .4, .8, 0),
+    Rubber=("body", (20, 20, 21), .9, 0, 0), Picture=("body", (255, 255, 255), .6, 0, 0), Lit=("body", (255, 255, 255), .35, 0, LAMP), Clear=("body", (196, 200, 196), .18, 0, 0), Mirror=("body", (205, 214, 222), .05, 1.0, 0), Ivory=("body", (206, 200, 178), .4, 0, 0), Brass=("body", (150, 120, 70), .4, .8, 0),
     Glass=("glass", (190, 215, 205), .05, 0, 0), Combiner=("hud", (120, 200, 150), .03, 0, 0), Rwr=("scr_rwr", (255, 255, 255), .2, 0, 0), Tvm=("scr_tvm", (255, 255, 255), .2, 0, 0), Ins=("scr_ins", (255, 255, 255), .2, 0, 0))
 for _n, _s in enumerate(layout.LIGHTS):
     if _s:
@@ -61,6 +61,8 @@ def artwork():
                 if s not in UV:
                     UV[s] = None
                     picture(s, art.strip(i["w"], i["h"], i.get("chars", "0123456789")))
+            elif i.get("words"):
+                picture("words:" + i["id"], art.legend(9, 64, "\n".join(i["words"]), 4.0, (38, 38, 40), (236, 234, 220)))
             elif k == "pull" and i["look"] == "fire":
                 if "fire" not in UV:
                     UV["fire"] = None
@@ -80,7 +82,7 @@ RECORDS, COUNT = [], {}
 
 def frame(p):
     """Panel space (mm; x right, y up the panel, z out of its face) into the aircraft (m)."""
-    m = move(*p["at"]) @ turn((0, 0, 1), p["turn"]) @ turn((1, 0, 0), p["tilt"]) @ turn((0, 1, 0), p["lean"])
+    m = move(*p["at"]) @ turn((0, 0, 1), p["turn"]) @ turn((1, 0, 0), p["tilt"]) @ turn((0, 1, 0), p["lean"]) @ turn((0, 0, 1), p["spin"])
     s = np.eye(4); s[0, 0] = s[1, 1] = s[2, 2] = .001
     return m @ s
 
@@ -97,6 +99,8 @@ def record(i, p, m, pivot=(0, 0, 0), reach=8.0, **kw):
     for k in ("pos", "start", "spring", "drive", "place", "wrap", "lamp", "latch", "chars", "slide", "look"):
         if i.get(k) is not None:
             d[k] = i[k]
+    if i.get("grab"):
+        d["grab"] = list(i["grab"])
     if i.get("cal"):
         d["cal"] = [list(c) for c in i["cal"]]
     d.update(kw)
@@ -140,6 +144,8 @@ def controls(g):
 
 
 def one(g, p, i, m, pic, ink, k, sp):
+    if i.get("z"):                                       # stands on top of another knob
+        m = m @ move(0, 0, i["z"])
     g.mx, g.item = m, 0
     if k == "toggle":
         side, tip = i["side"], i["tip"]
@@ -161,8 +167,24 @@ def one(g, p, i, m, pic, ink, k, sp):
     elif k == "rotary":
         r, look = i["r"], i["look"]
         g.lathe([(r * .45, 0), (r * .45, 2)], "DarkSteel", seg=12)
-        deg = [i["a0"] + i["step"] * n for n in range(len(i["pos"]))]
+        deg = list(i["degs"])
+        if look == "roller":                             # a long thumbwheel lying across the panel
+            for q in (-1, 1):
+                g.box((q * 23, 0, .8), (2, 11, 1.6), "Bezel"); g.box((0, q * 5.2, .8), (46, 1.2, 1.6), "Bezel")
+            g.item = record(i, p, m, (0, 0, -3), 9, deg=deg, ax="x")
+            cog = lambda x: [(x, (r - (.7 if q % 2 else 0)) * math.cos(q * math.tau / 28), -3 + (r - (.7 if q % 2 else 0)) * math.sin(q * math.tau / 28)) for q in range(28)]
+            g.loft([cog(-21), cog(21)], "KnobGrey", 20)
+            return
         g.item = record(i, p, m, (0, 0, 0), r + 3, deg=deg, ax="z")
+        if look == "ring":                               # the outer of two knobs on one shaft
+            ring = lambda rr, z: [((rr - (.6 if q % 2 else 0)) * math.cos(q * math.tau / 32), (rr - (.6 if q % 2 else 0)) * math.sin(q * math.tau / 32), z) for q in range(32)]
+            g.loft([ring(r, 1), ring(r, 7), ring(r * .92, 8)], "KnobGrey", 20); g.box((0, r * .8, 8.05), (1.0, r * .3, .2), "KnobBlack")
+            return
+        if look == "bat":                                # a lever that leans towards its setting
+            g.mx = m @ turn((1, 0, 0), -24)
+            g.lathe([(1.35, 0), (1.6, 7), (2.3, 13.5), (2.35, 15.2), (1.6, 16.6), (.4, 17.1)], "Steel", seg=10, smooth=50)
+            g.mx = m
+            return
         if look in ("pointer", "release"):
             g.lathe([(r * .98, 1), (r, 1.6), (r * .96, 5), (r * .86, 6.2)], "KnobGrey", seg=20)
             b = r * .36
@@ -176,11 +198,23 @@ def one(g, p, i, m, pic, ink, k, sp):
             g.box((0, r * .5, 10.65), (1.0, r * .85, .3), "White")
     elif k in ("knob", "knob_pull"):
         r, look = i["r"], i.get("look", "black")
+        if look == "thumb":                              # the edge of a wheel, turned with a finger
+            for q in (-1, 1):
+                g.box((q * 7, 0, .8), (1.6, 44, 1.6), "Bezel"); g.box((0, q * 21.5, .8), (15, 1.6, 1.6), "Bezel")
+            g.item = record(i, p, m, (0, 0, 7 - r), 13, ax="x", deg=[60, -60], grab=[0, 0, r - 1])
+            cog = lambda x: [(x, (r - (1.2 if q % 2 else 0)) * math.cos(q * math.tau / 40), 7 - r + (r - (1.2 if q % 2 else 0)) * math.sin(q * math.tau / 40)) for q in range(40)]
+            g.loft([cog(-5), cog(5)], "KnobGrey", 20)
+            return
         g.lathe([(r * .5, 0), (r * .5, 2)], "DarkSteel", seg=12)
         kw = dict(slide_out=.008, deg=[0, 0], pos=["RELEASED", "CAGED"]) if k == "knob_pull" else dict(deg=[-135, 135])
         hgt = 17 if look == "tall" else 12
         g.item = record(i, p, m, (0, 0, 0), max(r + 3, 7), ax="z", **kw)
         mt = "KnobBlack" if look == "black" else "KnobGrey"
+        if look == "bar":                                # a big round knob with a finger bar across it
+            g.lathe([(r * 1.05, 1), (r * 1.05, 3), (r * .95, 5.5), (r * .85, 6.2)], mt, seg=22, smooth=35)
+            b = r * .30
+            g.prism([(-b, -r * .95), (b, -r * .95), (b, r * .8), (b * .3, r * 1.2), (-b * .3, r * 1.2), (-b, r * .8)], 5.5, 15, mt, bevel=1); g.box((0, r * .75, 15.05), (1, r * .6, .2), "KnobBlack")
+            return
         g.lathe([(r * 1.05, 1), (r * 1.05, 2.4), (r * .88, 3), (r * .84, hgt - 1), (r * .7, hgt)], mt, seg=18, smooth=35)
         g.box((0, r * .45, hgt + .02), (.9, r * .7, .2), "White"); g.box((0, r * .86, hgt / 2 + 1), (.9, r * .1, hgt - 4), "White")
     elif k == "button":
@@ -343,6 +377,21 @@ def lever(g, p, i, m):
         g.item = record(i, p, m, (0, 0, 0), 20, deg=sw, ax="z", grab=[0, -18, 10])
         g.lathe([(11, 3), (11, 9), (9, 11)], "KnobGrey", seg=18)
         g.loft([[(x * a, y, z0 + z * b) for x, z in ((-1, 0), (1, 0), (1, 1), (0, 1.35), (-1, 1))] for y, a, z0, b in ((4, 4, 6, 6), (-10, 5, 7, 7), (-24, 8, 7, 7), (-34, 7, 7, 6), (-40, 2.5, 8, 3))], "Ivory", 50, flip=True)
+    elif look == "receiver":                             # air refuelling door lever: an ivory grip that slides along its slot
+        g.box((0, 0, .5), (6, 92, 1), "Void")
+        for q in (-1, 1):
+            g.box((q * 4, 0, .8), (1.6, 94, 1.6), "Bezel2")
+        g.item = record(i, p, m, (0, 0, -52), 22, deg=[-a for a in sw], ax="x", grab=[0, 0, 70])
+        g.box((0, 0, -20), (3, 8, 72), "Steel", 1)
+        g.loft([[(x * a, y, 12 + z * b) for x, z in ((-1, 0), (1, 0), (1.1, .7), (.6, 1.15), (-.6, 1.15), (-1.1, .7))] for y, a, b in ((21, 4, 7), (17, 7, 10), (4, 7.5, 11), (-10, 6, 10), (-20, 4.5, 8), (-23, 2.5, 5))], "Ivory", 50, flip=True)
+    elif look == "side":
+        g.item = record(i, p, m, (0, -46, 0), 30, deg=[-a for a in sw], ax="x", grab=[0, 46, 12])
+        side(g, i)
+    elif look == "diseng":                               # canopy actuator lever on the wall, a ball on a cranked arm
+        g.box((0, 0, .5), (96, 7, 1), "Void")
+        g.item = record(i, p, m, (0, -14, 0), 20, deg=sw, ax="z", grab=[0, 66, 22])
+        g.tube([(0, -14, 1), (0, 14, 5), (0, 40, 20), (0, 52, 22)], [3.5, 3.5, 3.2, 3], "Steel", 8)
+        g.lathe([(2, -13), (9, -9.5), (13, 0), (9, 9.5), (2, 13)], "KnobGrey", (0, 64, 23), seg=18, smooth=70)
     elif look == "flap":
         g.box((0, 0, .5), (6, 42, 1), "Void")
         g.item = record(i, p, m, (0, 0, -14), 14, deg=[-a for a in sw], ax="x", grab=[0, 0, 34])
@@ -362,6 +411,14 @@ def lever(g, p, i, m):
         g.lathe([(3, 34), (9, 38), (11.5, 45), (9, 52), (3, 56)], "KnobBlack", seg=16, smooth=60)
 
 
+def side(g, i):
+    """A flat handle standing against the edge of the pedestal, with its name down the front."""
+    g.box((0, 0, 7), (12, 94, 10), "KnobBlack", 2.5)
+    g.quad((0, 0, 12.05), 9, 64, "Picture", UV["words:" + i["id"]])
+    if i["id"] == "aux_gear":                            # the button that frees it
+        g.lathe([(5, 0), (5, 6), (3.5, 8)], "KnobGrey", (0, 53, 3), seg=14)
+
+
 def pull(g, p, i, m):
     look = i["look"]
     if look == "fire":
@@ -371,6 +428,9 @@ def pull(g, p, i, m):
         g.box((-26, 0, -8), (5, 10, 20), "DarkSteel"); g.box((26, 0, -8), (5, 10, 20), "DarkSteel")
         g.mats["FireLit"] = ("body", (255, 26, 12), .3, 0, LAMP)
         g.lathe([(5, 17), (5, 19.6), (3.5, 20.6)], "FireLit", seg=14)
+    elif look == "side":
+        g.item = record(i, p, m, (0, 0, 0), 30, slide_out=i["travel"], grab=[0, 0, 12])
+        side(g, i); g.box((0, 30, -18), (4, 8, 40), "Steel"); g.box((0, -30, -18), (4, 8, 40), "Steel")
     elif look == "loop":
         g.item = record(i, p, m, (0, 0, 0), 20, slide_out=i["travel"])
         pts = [(-13, 0, 2), (-15, 2, 26), (-10, 3, 36), (0, 3, 39), (10, 3, 36), (15, 2, 26), (13, 0, 2)]
@@ -414,6 +474,18 @@ def throttle(g, p, i, m):
 
 
 # --- the airframe round the pilot ------------------------------------------------------------------------
+def ribbed(g, pts, r):
+    """A breathing hose: rings along a smooth curve."""
+    P = [np.array(q) for q in pts]; fine = []
+    for k in range(len(P) - 1):
+        a, b, c, d = P[max(0, k - 1)], P[k], P[k + 1], P[min(len(P) - 1, k + 2)]
+        for q in range(8):
+            t = q / 8
+            fine.append(tuple(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)))
+    fine.append(tuple(P[-1]))
+    g.tube(fine, [r if k % 2 else r * .84 for k in range(len(fine))], "Rubber", 10)
+
+
 def blank(g, at, w, h, tilt=0.0):
     """A plain black plate with its four screws; it costs no room in the artwork."""
     keep = g.mx
@@ -504,10 +576,22 @@ def shell(g):
     g.mx = move(-.2755, 0, 0) @ np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])
     g.prism([(-.435, .24), (-.325, .24), (-.325, .355), (-.335, .378), (-.355, .388), (-.385, .385), (-.435, .345)], 0, .004, "SkinDark", bottom=True)
     g.mx = np.eye(4)
-    for x0, x1, y1, y0 in ((layout.LOX, layout.LOX + .130, -.981, -1.105), (layout.LX, layout.LX + .146, -.811, -.955), (layout.LX, layout.LX + .146, -.957, -1.105), (layout.RX, layout.RX + .146, -.735, -.897), (layout.ROX, layout.ROX + .130, -.825, -.897)):
-        blank(g, (x0, y1, layout.ZC), x1 - x0, y1 - y0)      # blank plates where nothing is fitted
-    g.lathe([(.020, 0), (.020, .008), (.013, .010), (.013, .030), (.010, .032)], "DarkSteel", (.515, -.861, layout.ZC), 18)     # oxygen hose socket
-    blank(g, (layout.LOX, -.1146, .4097), .130, .122, layout.SL)
+    LI, LO, RI, RO = (layout.LX, .146), (layout.LOX, .130), (layout.RX, .146), (layout.ROX, .130)
+    for (x0, w), y1, h in ((LI, -.757, .088), (LI, -.846, .087), (LO, -.906, .015), (RI, -.2625, .0365), (RI, -.723, .040), (RI, -.805, .046), (RI, -.852, .046), (RO, -.8215, .037), (RO, -.8595, .0375)):
+        blank(g, (x0, y1, layout.ZC), w, h)              # blank plates where nothing is fitted
+    ribbed(g, [(-.310, -.967, .312), (-.310, -.968, .345), (-.300, -.965, .368), (-.280, -.950, .372), (-.262, -.925, .345), (-.255, -.90, .30)], .013)      # to the anti-G suit
+    g.lathe([(.020, 0), (.020, .004), (.016, .006)], "DarkSteel", (-.310, -.967, layout.ZC), 18)
+    ribbed(g, [(.322, -.784, .312), (.322, -.785, .345), (.312, -.790, .370), (.290, -.800, .376), (.268, -.820, .350), (.256, -.85, .30)], .013)              # oxygen
+    g.lathe([(.020, 0), (.020, .004), (.016, .006)], "DarkSteel", (.322, -.784, layout.ZC), 18)
+    g.lathe([(.013, 0), (.013, .003), (.008, .005), (.008, .009), (.005, .009), (.005, .003)], "DarkSteel", (.372, -.784, layout.ZC), 16)                      # intercom plug
+    # utility light on its clip, with a coiled lead
+    at = (-.532, -.952, .3475)
+    g.lathe([(.004, -.030), (.013, -.029), (.0145, -.026), (.0145, .016), (.017, .018), (.017, .034), (.0145, .036)], "KnobBlack", at, 20, axis="x"); g.lathe([(.0145, .0345), (.004, .0350)], "Glass", at, 20, axis="x")
+    g.lathe([(.015, 0), (.015, .005), (.006, .008), (.006, .022)], "DarkSteel", (at[0], at[1], layout.ZC), 14); B((at[0] - .008, at[1] - .016, .332), (at[0] + .008, at[1] + .016, .337), "Steel", .001)
+    turns = 11
+    g.tube([(-.560 - .0015 * q / 8 + .006 * math.cos(q * math.tau / 8), -.958 - .034 * q / (turns * 8), .328 + .006 * math.sin(q * math.tau / 8)) for q in range(turns * 8 + 1)], .0016, "Rubber", 5)
+    # the lidded box at the end of the left console
+    B((-.572, -1.103, .305), (-.284, -1.006, .322), "Frame", .004); B((-.576, -1.106, .322), (-.281, -1.003, .336), "Frame", .005); B((-.47, -1.006, .328), (-.38, -1.000, .342), "Steel", .002)
     B((.290, -1.20, .305), (.574, -.905, .352), "Frame", .004); B((.286, -1.204, .354), (.578, -.901, .368), "Frame", .005)
     for x in (.35, .51):
         B((x - .012, -.905, .335), (x + .012, -.897, .365), "Steel", .002)
@@ -686,6 +770,8 @@ def stick(g):
     fm = frame(pn) @ move(ti["u"], -ti["v"], 0)
     for nm, lab, at_, pos in (("speedbrake", "SPEED BRAKES: IN / HOLD / OUT", (24, -38, 101), ["IN", "HOLD", "OUT"]), ("mic", "MIC switch: transmit", (24, -38, 84), ["OFF", "ON"]), ("master_ext", "MASTER EXTERIOR LIGHTS", (10, -34, 112), ["ON", "OFF"])):
         record(dict(id=nm, kind="spot", name=lab, start={"speedbrake": 0, "mic": 0, "master_ext": 1}[nm], pos=pos), None, fm, at_, 11, on="thr_r")
+    pn_l = next(i for i in pn["items"] if i["id"] == "thr_l")
+    record(dict(id="dispense", kind="spot", name="CHAFF and FLARE button: throws them out", start=0, pos=["OFF", "ON"]), None, frame(pn) @ move(pn_l["u"], -pn_l["v"], 0), (-24, 4, 121), 11, on="thr_l")
     g.mx = np.eye(4)
 
 
@@ -707,6 +793,12 @@ def canopy(g):
         g.tube([(q[s][0] * .985, q[s][1], .728) for q in secs], .019, "Skin", 8, flat=1.2)
     for s in (-1, 1):                                    # grab handles at the front frame
         g.tube([(s * .50, -.205, 1.05), (s * .475, -.225, 1.045), (s * .40, -.215, 1.155), (s * .415, -.195, 1.175)], .008, "Skin", 8)
+    # rear view mirrors: one at the top of the frame, one on each side
+    for c, a in (((0, -.150, 1.386), 0), ((.468, -.166, 1.148), -56), ((-.468, -.166, 1.148), 56)):
+        g.mx = move(*c) @ turn((0, 1, 0), -a) @ turn((1, 0, 0), 84)
+        g.box((0, 0, 0), (.176, .056, .012), "KnobBlack", .006); g.quad((0, 0, .0062), .164, .046, "Mirror")
+        g.box((0, .024, -.014), (.05, .014, .030), "DarkSteel", .002)
+        g.mx = np.eye(4)
     g.item = 0
 
 

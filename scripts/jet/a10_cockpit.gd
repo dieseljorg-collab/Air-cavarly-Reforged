@@ -10,7 +10,7 @@ const MODEL := "res://models/a10/a10_cockpit.glb"
 const ART := "res://models/a10/a10_cockpit.png"
 const DATA := "res://data/cockpits/a10.json"
 const SHADER := "res://scripts/jet/a10_cockpit.gdshader"
-const COLS := 600
+const COLS := 700
 
 var items: Array = []                     # the build script's records, in part order (part 1 = items[0])
 var index := {}                           # id -> place in items

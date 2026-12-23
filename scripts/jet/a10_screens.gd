@@ -34,7 +34,7 @@ func build(systems: A10Systems, cockpit: A10Cockpit) -> void:
 	_tilt = rad_to_deg(atan2(c[1] - pit.eye.y, pit.eye.z - c[2]))
 	_view("hud", Vector2i(HUD_PX, HUD_PX), 0.05, _paint_hud)
 	_view("rwr", Vector2i(256, 256), 0.12, _paint_rwr)
-	_view("ins", Vector2i(280, 60), 0.2, _paint_ins)
+	_view("ins", Vector2i(320, 248), 0.3, _paint_ins)
 	hud_view = _views["hud"][0]
 	tv_view = SubViewport.new()
 	tv_view.size = Vector2i(224, 208)
@@ -133,7 +133,7 @@ void fragment() {
 ## Redraw what is due. One picture a frame at most, so the cost is spread out.
 func step(dt: float) -> void:
 	_mats["rwr"].set_shader_parameter("power", (0.3 + 1.3 * s.knob("rwr_int")) if s.rwr > 0.0 else 0.0)
-	_mats["ins"].set_shader_parameter("power", 1.3 if s.at("ins_mode") > 0 and s.ac_ess else 0.0)
+	_mats["ins"].set_shader_parameter("power", 0.15 + 1.5 * s.knob("ins_brt") if s.at("ins_mode") > 0 and s.ac_ess else 0.0)
 	var tv := tv_live()
 	var bars: bool = s.val.get("tv_bars", 0.0) > 0.5 and s.ac
 	_mats["tvm"].set_shader_parameter("power", (1.0 if tv or bars else (0.05 if s.eo > 3.0 else 0.0)) * s.val.get("tv_bright", 1.0))
@@ -306,28 +306,57 @@ func _paint_rwr(c: CanvasItem) -> void:
 
 
 # --- inertial navigation window ------------------------------------------------------------------------
+## Degrees as the computer writes them: N28 56.4
+static func _deg_min(x: float, sides: String, digits: int) -> String:
+	var m := roundf(absf(x) * 600.0) / 10.0
+	return "%s%0*d %04.1f" % [sides[0 if x >= 0.0 else 1], digits, int(m / 60.0), fmod(m, 60.0)]
+
+
+## Seven lines of the chosen page, and the line you type in.
 func ins_lines() -> Array[String]:
 	var m := s.at("ins_mode")
-	if s.ins_entry != "": return ["ENTRY", s.ins_entry]
-	if m in [1, 2]:
-		if s.ins_ready(): return ["ALIGNED", "TURN TO NAV"]
-		return ["ALIGN %s" % ("FAST" if m == 1 else "NORM"), "%d SEC" % ceili(s.ins_need - s.ins)]
-	if m == 3 and not s.ins_ready(): return ["NO ALIGN", "SET FAST"]
-	if m == 4: return ["ATTITUDE", "%+.1f %+.1f" % [s.pitch, s.roll]]
-	var d := s.at("ins_dest_0")
+	var state: String = ["", "FAST", "NORM", "NAV", "UPDT", "ATTD", "CAL", "TEST"][m]
+	var l: Array[String] = ["", "", "", "", "", "", ""]
+	if m == 7:
+		for k in 7: l[k] = "ABCDEFGHJKLMNPQRSTU" if k % 2 == 0 else "0123456789+-./*0123"
+		return l + ["DISPLAY TEST"] as Array[String]
+	var status := "ALIGNED, TURN TO NAV" if m in [1, 2] and s.ins_ready() else ("ALIGN %3d SEC" % ceili(s.ins_need - s.ins) if m in [1, 2] else ("ATTITUDE ONLY" if m == 5 else ("MAINTENANCE ONLY" if m == 6 else "")))
+	var unit := 1.852 if s.ins_km else 1.0
+	var u := "KM" if s.ins_km else "NM"
 	match s.at("ins_disp"):
-		0: return ["WIND", "315 / 08 KT"]
-		1: return ["N 28 56.4", "E 47 47.5"]
-		2: return ["DEST %d" % d, "%.1f NM" % A10Systems.DEST[d][1]]
+		0:
+			l[0] = "POS            %4s" % state
+			l[2] = _deg_min(A10Systems.HERE.x, "NS", 2); l[4] = _deg_min(A10Systems.HERE.y, "EW", 3)
+			l[5] = "HDG %03d   GS %3d" % [roundi(s.heading), roundi(s.ias)]
+		1:
+			l[0] = "INS            %4s" % state
+			l[2] = "PITCH %+5.1f" % s.pitch; l[3] = "ROLL  %+5.1f" % s.roll
+			l[4] = "HDG   %05.1f" % s.heading; l[5] = "WIND  315/08"
+		2:
+			var p := s.place_at(s.ins_dest)
+			l[0] = "DEST %s %12s" % ["0123456789ABCDEF"[s.ins_dest], s.places[s.ins_dest][2]]
+			l[2] = _deg_min(p.x, "NS", 2); l[4] = _deg_min(p.y, "EW", 3)
+			l[5] = "%03d / %.1f %s" % [roundi(s.places[s.ins_dest][0]), s.places[s.ins_dest][1] * unit, u]
 		3:
-			var turn := wrapf(A10Systems.DEST[d][0] - s.heading, -180.0, 180.0)
-			return ["DEST %d  %03d" % [d, A10Systems.DEST[d][0]], "%s %d" % ["R" if turn >= 0 else "L", roundi(absf(turn))]]
-	return ["88888888", "88888888"]
+			var to: Array = s.places[s.ins_str]
+			var turn := wrapf(to[0] - s.heading, -180.0, 180.0)
+			l[0] = "STR %s %13s" % ["0123456789ABCDEF"[s.ins_str], to[2]]
+			l[2] = "BRG %03d" % roundi(to[0]); l[3] = "RNG %.1f %s" % [to[1] * unit, u]
+			l[4] = "TURN %s %d" % ["R" if turn >= 0.0 else "L", roundi(absf(turn))]
+			l[5] = "TIME --:--" if s.ias < 40.0 else "TIME %02d:%02d" % [int(to[1] / s.ias * 60.0), int(to[1] / s.ias * 3600.0) % 60]
+		4:
+			l[0] = "MSN            %4s" % state
+			l[1] = "*UNITS " + u; l[3] = "MARKS USED %d" % mini(s._marks, 6); l[4] = "MAG VAR E 2.5"
+	if s.ins_fault != "": l[6] = s.ins_fault
+	elif status != "": l[6] = status
+	l.append(("(L)" if s.ins_letters else "") + "[%s]" % s.ins_entry)
+	return l
 
 
 func _paint_ins(c: CanvasItem) -> void:
-	c.draw_rect(Rect2(0, 0, 280, 60), Color(0.02, 0.004, 0.0))
+	c.draw_rect(Rect2(0, 0, 320, 248), Color(0.004, 0.02, 0.008))
 	var l := ins_lines()
-	var col := Color(1.0, 0.42, 0.12)
-	_txt(c, Vector2(10, 16), l[0], 28, col, false)
-	_txt(c, Vector2(10, 44), l[1], 28, col, false)
+	for k in l.size():
+		var y := 17.0 + k * 30.5
+		for q in mini(l[k].length(), 20):         # every character has its own place, as on the real tube
+			if l[k][q] != " ": _txt(c, Vector2(16.0 + q * 15.2, y), l[k][q], 23, GREEN)

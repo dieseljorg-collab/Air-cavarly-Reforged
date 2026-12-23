@@ -48,6 +48,9 @@ func _go() -> void:
 		n += 1
 		var id: String = it["id"]
 		sc.touch.show_stick = it.get("on", "") == "stick" or id == "stick"
+		# the throttles pulled right back to OFF lie over the TV monitor's controls, as in the real one
+		for lever: String in ["thr_l", "thr_r"]: sc.s.sw[lever] = 0.5 if id.begins_with("tv_") else -0.2
+		sc.pit.pose(sc.s.sw, sc.s.val, sc.s.lit, 0.0)
 		_face(id)
 		# the jettison button is in the middle of the RELEASE knob: that one is touched at its edge
 		# (the intercom behind the throttles and the grip behind its own buttons may be covered)

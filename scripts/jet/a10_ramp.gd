@@ -4,7 +4,7 @@ extends Node3D
 ## tank out on the range for the Maverick to look at, a sun and a sky. Light enough for a phone:
 ## one ground plane with its markings in the shader, and a few simple buildings.
 
-const GROUND := -2.1                      # metres below the cockpit floor
+const GROUND := -2.2                      # metres below the cockpit floor
 
 var sun: DirectionalLight3D
 var env: Environment
@@ -212,13 +212,13 @@ func _make_lamps() -> void:
 		l.light_specular = 0.0
 		return l
 	_lamps = {
-		"position": [omni.call(Vector3(-8.7, -1.0, 4.5), Color(1.0, 0.08, 0.04), 9.0, 2.0), omni.call(Vector3(8.7, -1.0, 4.5), Color(0.05, 1.0, 0.25), 9.0, 2.0)],
+		"position": [omni.call(Vector3(-8.9, 0.1, 5.7), Color(1.0, 0.08, 0.04), 9.0, 2.0), omni.call(Vector3(8.9, 0.1, 5.7), Color(0.05, 1.0, 0.25), 9.0, 2.0)],
 		"formation": [omni.call(Vector3(-4.0, -1.2, 1.0), Color(0.5, 1.0, 0.3), 5.0, 0.7), omni.call(Vector3(4.0, -1.2, 1.0), Color(0.5, 1.0, 0.3), 5.0, 0.7)],
-		"anti": [omni.call(Vector3(0, 1.8, 9.0), Color(1.0, 0.95, 0.9), 30.0, 5.0)],
+		"anti": [omni.call(Vector3(0, 1.8, 3.0), Color(1.0, 0.95, 0.9), 30.0, 5.0)],
 		"nose": [spot.call(Vector3(0.0, -1.0, -2.4), Vector3(-25, 0, 0), 30.0, 14.0, 4.0)],
-		"landing": [spot.call(Vector3(0.0, -1.0, -1.6), Vector3(-7, 0, 0), 22.0, 120.0, 70.0)],
-		"taxi": [spot.call(Vector3(0.0, -1.2, -1.6), Vector3(-13, 0, 0), 38.0, 60.0, 30.0)],
-		"receiver": [spot.call(Vector3(0.0, 0.5, -1.6), Vector3(-30, 0, 0), 40.0, 5.0, 2.0)],
+		"landing": [spot.call(Vector3(0.34, -0.87, 0.2), Vector3(-7, 0, 0), 22.0, 120.0, 70.0)],
+		"taxi": [spot.call(Vector3(0.34, -1.3, 0.2), Vector3(-13, 0, 0), 38.0, 60.0, 30.0)],
+		"receiver": [spot.call(Vector3(0.0, 0.9, -1.2), Vector3(-30, 0, 0), 40.0, 5.0, 2.0)],
 	}
 	for k: String in _lamps:
 		for l: Light3D in _lamps[k]:
