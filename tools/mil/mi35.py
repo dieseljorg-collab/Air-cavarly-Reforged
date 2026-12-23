@@ -54,6 +54,9 @@ def build(inside=True):
                 K.loft_normals(o, H.F, H.BODY)
     for o in b.nodes["canopy"]:
         K.loft_normals(o, H.F, H.GUN if "Gunner" in o.name else H.PIL)
+    for o in b.nodes["cowl"]:
+        if o.name.startswith("Mi35_Housing"):
+            K.loft_normals(o, H.F, H.HOUSING)
     a = b.atlas = K.Atlas()
     T.layout(a)
     T.panels(a)

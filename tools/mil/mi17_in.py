@@ -191,10 +191,10 @@ def cockpit(b):
             b.add("pit", tube("stay", [(.72, -.48, sd * .625 + t), (.70, PIT_Y, sd * .625 + t)], .014, m["pmetal"], 6))
     # between them the engine display, on a console down to the floor
     f = P.Face(D(.735, -.30, 0), math.radians(12))
-    b.add("pit", f.box("cen", 0, .0, 0, (.40, .33, .10), m["pit"], .008), box("cenb", (.70, -.71, 0), (.09, .50, .34), m["pit"], .008))
-    b.add("pit", *P.mfd("eng", f, 0, .035, .30, .235, m, -.008, 2))
-    b.add("pit", *P.switch_row("csw", f, -.14, .14, -.122, 8, m, -.018))
-    b.add("pit", box("hoodc", (.70, -.115, 0), (.15, .014, .42), m["pdark"], .005, 4))
+    if H.MT:
+        f = None                                # the Mi-8 has nothing between the panels: open to the chin glass
+    else:
+        centre_display(b, f)
     # XI: the pedestal between them
     r = a.regions["pXI"]
     w, h = r["w"] / r["ppm"], r["h"] / r["ppm"]
@@ -292,6 +292,15 @@ def cockpit(b):
     b.add("pit", box("aid", (2.10, .27, .50), (.10, .22, .22), m["pgrey"], .01), box("aidx", (2.047, .27, .50), (.004, .12, .035), m["pred"]), box("aidy", (2.047, .27, .50), (.004, .035, .12), m["pred"]))
 
 
+def centre_display(b, f):
+    """The V-5's engine display on its console."""
+    m = b.m
+    b.add("pit", f.box("cen", 0, .0, 0, (.40, .33, .10), m["pit"], .008), box("cenb", (.70, -.71, 0), (.09, .50, .34), m["pit"], .008))
+    b.add("pit", *P.mfd("eng", f, 0, .035, .30, .235, m, -.008, 2))
+    b.add("pit", *P.switch_row("csw", f, -.14, .14, -.122, 8, m, -.018))
+    b.add("pit", box("hoodc", (.70, -.115, 0), (.15, .014, .42), m["pdark"], .005, 4))
+
+
 def bench(b, sd):
     m = b.m
     n = Vector((0, 0, 0))
@@ -340,7 +349,7 @@ def cabin(b):
     for x in (3.6, 4.6, 5.6, 6.6):
         for s in (-.45, .45):
             b.add("cabin", K.lathe("tie", [(.045, 0), (.04, .008), (.02, .008), (.015, .002)], D(x, CAB_Y, s), F.dir(0, 1, 0), m["pmetal"], 10, caps=False))
-    ramp(b)
+    (tail_bay if H.MT else ramp)(b)
 
 
 def ramp(b):
@@ -367,6 +376,27 @@ def ramp(b):
         o = band(x, .045, .035, m["cabin"], 12)
         K.drop_faces(o, lambda f, n: F.inv(f.calc_center_median())[1] < POD.sec(x)[0] + .22)
         b.add("cabin", o)
+
+
+def tail_bay(b):
+    """Behind the cabin of the Mi-8: frames in the fixed roof, ribs and hold-open stays in the doors."""
+    m = b.m
+    b.add("cabin", box("sillr", (7.50, CAB_Y - .01, 0), (.10, .05, 2 * WALL.half(7.5, CAB_Y) - .02), m["pmetal"], .008))
+    line = lambda x: .36 + (x - 8.15) * .0482         # noqa: E731
+    for x in (7.95, 8.45, 9.0, 9.5):
+        o = band(x, .045, .035, m["cabin"], 16)
+        lim = line(x) if x > 8.15 else -1.06 + (x - 7.52) * 2.254
+        up = K.copy(o, "ribd")
+        K.drop_faces(o, lambda f, n: F.inv(f.calc_center_median())[1] < lim + .03)
+        b.add("cabin", o)
+        for sd, nm in ((1, "R"), (-1, "L")):
+            q = K.copy(up, "ribd")
+            K.drop_faces(q, lambda f, n, sd=sd: F.inv(f.calc_center_median())[1] > lim - .04 or F.inv(f.calc_center_median())[2] * sd < .05)
+            b.add("rear_" + nm, q)
+        S.delete([up])
+    # the port door carries the seal of the middle seam
+    mid = [(x, POD.sec(x)[0] + INSET + .004, 0) for x in (7.54, 7.9, 8.3, 8.7, 9.1, 9.4, 9.65, 9.85, 10.0, 10.09)]
+    b.add("rear_L", tube("seal", mid, .02, m["rubber"], 6))
 
 
 def crew(b, root):

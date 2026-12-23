@@ -65,6 +65,21 @@ BOOM = K.Loft([
     (17.300, 0.945, 1.12, 1.330, 0.170, 2.0, 2.0),
     (17.420, 1.000, 1.12, 1.240, 0.110, 2.0, 2.0),
 ])
+MT = False                     # True: the round-nosed Mi-8MT with clamshell doors (see use_mt)
+
+
+def use_mt():
+    """Turn this into the Mi-8MT of the sheet: glass nose, round exhausts, rounded clamshell tail,
+    weapon racks. Call it before mi17_in is imported, which takes the skin's shape from here."""
+    global MT, POD
+    MT = True
+    POD = K.Loft([r for r in POD.st if r[0] < 7.0] + [
+        (7.400, -1.215, -0.55, 0.900, 1.278, 3.9, 3.7), (7.800, -1.205, -0.53, 0.898, 1.268, 3.9, 3.4), (8.200, -1.170, -0.49, 0.893, 1.238, 3.8, 3.1),
+        (8.600, -1.090, -0.42, 0.880, 1.175, 3.5, 2.8), (9.000, -0.935, -0.31, 0.862, 1.065, 3.2, 2.5), (9.300, -0.760, -0.20, 0.840, 0.945, 3.0, 2.35),
+        (9.600, -0.505, -0.03, 0.800, 0.790, 2.8, 2.2), (9.850, -0.205, 0.15, 0.750, 0.615, 2.6, 2.1), (10.000, 0.035, 0.29, 0.700, 0.480, 2.4, 2.05),
+        (10.110, 0.250, 0.41, 0.640, 0.340, 2.2, 2.0), (10.180, 0.420, 0.50, 0.590, 0.190, 2.1, 2.0), (10.210, 0.505, 0.525, 0.545, 0.05, 2.0, 2.0)])
+
+
 # engine cowling: half sections from the deck to the top (s, y); section 4
 ENGINE = K.Profile([
     (2.72, [(.70, .86), (.69, 1.04), (.67, 1.20), (.61, 1.36), (.52, 1.47), (.39, 1.515), (.20, 1.50), (0, 1.44)]),
@@ -115,8 +130,6 @@ DOOR_YB, DOOR_YT = -1.075, 0.350
 PANE_C = [(-.285, -.205), (.285, -.205), (.215, .47), (-.215, .47)]
 PANE_2 = [(.335, -.205), (.715, -.265), (.625, .385), (.265, .465)]
 PANE_LC1 = [(-.275, -.635), (.275, -.635), (.275, -.265), (-.275, -.265)]
-PANE_LC2 = [(-.275, -1.13), (.275, -1.13), (.275, -.685), (-.275, -.685)]
-PANE_LS = [(.325, -1.03), (.60, -.955), (.715, -.76), (.735, -.315), (.325, -.275)]
 # side view panes (x, y)
 PANE_3 = [(.15, -.13), (.675, -.375), (.86, -.375), (1.117, .26), (.847, .375), (.40, .56)]
 PANE_3F = [(.775, -.33), (1.5, -.60), (1.5, .60), (.655, .60)]     # its inner edge, front view
@@ -125,6 +138,10 @@ PANE_P = [(1.015, -.40), (1.68, -.40), (1.68, .305), (1.245, .305)]
 RAMP_X, RAMP_S = (7.66, 9.90), 0.96
 RAMP_HINGE = (7.65, -1.185)
 RAMP_OPEN = 43.0               # degrees down to the ground
+# the Mi-8's clamshell doors: under this line, aft of the slanting frame; each turns on two hinges on that frame
+CLAM = [(8.15, .36), (10.6, .478), (10.6, -2.2), (7.52, -2.2), (7.52, -1.06)]
+CLAM_HINGE = ((7.66, -.80), (8.03, .12))
+CLAM_OPEN = 105.0
 # the solid nose: x, y_bottom, y_widest, y_top, half width, exponents (photo of 742 black)
 CONE = K.Loft([
     (-0.620, -0.52, -0.50, -0.48, 0.03, 2.0, 2.0),
@@ -147,6 +164,9 @@ cowl_half = partial(K.half_of, HOUSING)
 
 
 def pod_xs():
+    if MT:                     # finer where the chin panes' edges run round the nose
+        return [0.0, .012, .03, .055] + xs(.09, .54, .025) + [.60, .69, .81, .95, 1.1, 1.28, 1.5, 1.75, 2.0, 2.3, 2.6] + \
+            xs(3.4, 7.4, .8) + [7.54, 7.7, 7.9, 8.15, 8.4, 8.65, 8.9, 9.15, 9.4, 9.6, 9.75, 9.88, 9.98, 10.05, 10.11, 10.15, 10.18, 10.20, 10.21]
     return [0.0, .012, .03, .055, .09, .13, .18, .24, .31, .39, .48, .58, .69, .81, .95, 1.1, 1.28, 1.5, 1.75, 2.0, 2.3, 2.6] + \
         xs(3.4, 7.4, .8) + [7.54, 7.62, 7.70, 7.80, 7.95, 8.27, 8.55, 8.83, 9.12, 9.4, 9.63, 9.85, 9.98, 10.08, 10.15, 10.20, 10.24, 10.27]
 
@@ -171,12 +191,24 @@ def build_pod(b):
         K.boolean(d, K.prism_side("c", F, K.disc_poly(2.72, WINDOW_Y, WINDOW_R), sd * .8, sd * 1.6, m["rubber"]))
         b.add("door_" + nm, d)
         K.boolean(outer, K.prism_side("c", F, door_poly(0), sd * .8, sd * 1.6, m["edge"]))
+    if MT:
+        ln = lambda g: [(8.15 + g, .36 - g), (10.6, .478 - g), (10.6, -2.2), (7.52 + g, -2.2), (7.52 + g, -1.06)]      # noqa: E731
+        for sd, nm in ((1, "R"), (-1, "L")):
+            d = K.copy(outer, "Mi17_RearDoor_" + nm)
+            K.boolean(d, K.prism_side("c", F, ln(.006), sd * .003, sd * 1.7, m["edge"]), 'INTERSECT')
+            b.add("rear_" + nm, d)
+        K.boolean(outer, K.prism_side("c", F, CLAM, -1.7, 1.7, m["edge"]))
+        # rubber seals behind the doors' edges, on the fixed frame
+        for sd in (1, -1):
+            pts = [(7.525 + (8.155 - 7.525) * t, -1.05 + 1.415 * t) for t in (0, .25, .5, .75, 1)] + [(x, .365 + (x - 8.15) * .0482) for x in (8.5, 8.85, 9.2, 9.5, 9.75, 9.95, 10.08)]
+            b.add("body", tube("seal", [(x, y, sd * (POD.half(x, y) - .034)) for x, y in pts], .022, m["rubber"], 6))
     # the ramp
     rp = [(RAMP_X[0], -RAMP_S), (RAMP_X[1], -RAMP_S), (RAMP_X[1], RAMP_S), (RAMP_X[0], RAMP_S)]
-    d = K.copy(outer, "Mi17_Ramp")
-    K.boolean(d, K.prism_top("c", F, [(x + (.006 if x < 8 else -.006), s * .994) for x, s in rp], -2, .46, m["edge"]), 'INTERSECT')
-    b.add("ramp", d)
-    K.boolean(outer, K.prism_top("c", F, rp, -2, .46, m["edge"]))
+    if not MT:
+        d = K.copy(outer, "Mi17_Ramp")
+        K.boolean(d, K.prism_top("c", F, [(x + (.006 if x < 8 else -.006), s * .994) for x, s in rp], -2, .46, m["edge"]), 'INTERSECT')
+        b.add("ramp", d)
+        K.boolean(outer, K.prism_top("c", F, rp, -2, .46, m["edge"]))
     # windows and the nose glass
     cut = []
     for sd in (1, -1):
@@ -186,9 +218,17 @@ def build_pod(b):
         K.boolean(q, K.prism_front("c", F, [(sd * a, y) for a, y in K.round_poly(PANE_3F, .05)], -.3, 1.4, m["rubber"]), 'INTERSECT')
         cut.append(q)
         cut.append(K.prism_side("c", F, K.round_poly(PANE_P, .06), sd * .6, sd * 1.6, m["rubber"]))
+        if MT:
+            q = K.prism_front("c", F, [(sd * a, y) for a, y in K.round_poly([(.325, -1.4), (.66, -1.4), (.715, -.76), (.735, -.315), (.325, -.275)], .05)], -.3, 1.05, m["rubber"])
+            K.boolean(q, K.prism_top("c", F, [(x, sd * a) for x, a in K.round_poly([(-1, .2), (.49, .2), (.425, .80), (-1, .80)], .16, 5)], -2, 1, m["rubber"]), 'INTERSECT')
+            cut.append(q)
         for p in (PANE_2,):
             cut.append(K.prism_front("c", F, K.round_poly([(sd * s, y) for s, y in p], .05), -.3, 1.05, m["rubber"]))
-    for p in (PANE_C,):
+    if MT:
+        q = K.prism_front("c", F, K.round_poly([(-.275, -1.5), (.275, -1.5), (.275, -.685), (-.275, -.685)], .05), -.3, 1.05, m["rubber"])
+        K.boolean(q, K.prism_top("c", F, K.round_poly([(-1, -.275), (.50, -.275), (.50, .275), (-1, .275)], .05), -2, 1, m["rubber"]), 'INTERSECT')
+        cut.append(q)
+    for p in (PANE_C, PANE_LC1) if MT else (PANE_C,):
         cut.append(K.prism_front("c", F, K.round_poly(p, .05), -.3, 1.05, m["rubber"]))
     pane = K.cutters(cut, "panes")
     glass = K.copy(pane, "panes2")
@@ -205,16 +245,8 @@ def build_pod(b):
         K.boolean(w, K.prism_side("c", F, K.disc_poly(2.72, WINDOW_Y, WINDOW_R), sd * .8, sd * 1.6, m["rubber"]), 'INTERSECT')
         K.drop_faces(w, lambda f, n: "Glass" not in n)
         b.add("doorglass_" + nm, w)
-    # the solid nose over the front of the shell, and the armour plates on its cheeks
-    cone = K.skin("Mi17_Nose", F, CONE, [-.62, -.605, -.59, -.55, -.50, -.43, -.35, -.25, -.15, -.03, .08, .18, .28, .42, .56], N, m["cone"])
-    K.boolean(cone, solid, keep=True)
-    K.drop_faces(cone, lambda f, n: F.inv(f.calc_center_median())[0] > .02 and CONE.value(*F.inv(f.calc_center_median())) < .985)
-    b.add("body", cone)
-    for sd in (1, -1):
-        pl = K.skin("Mi17_HullPlate", F, K.Loft(POD.st, -.014), [x for x in ax if .3 < x < 2.4], N, sk)
-        K.boolean(pl, solid, keep=True)
-        K.boolean(pl, K.prism_side("c", F, K.round_poly(ARMOUR, .05), sd * .3, sd * 1.6, m["olive"]), 'INTERSECT')
-        b.add("body", pl)
+    if not MT:
+        solid_nose(b, solid, ax)
     b.solid = solid
     b.add("body", outer)
     # pressed frames round the pilots' sliding windows, the door rails, the rubbing strips
@@ -230,6 +262,21 @@ def build_pod(b):
         # door handle
         b.add("door_" + ("R" if sd > 0 else "L"), tube("dh", [o(2.40, -.30, .0), o(2.40, -.32, .035), o(2.40, -.46, .035), o(2.40, -.48, .0)], .012, m["steel"], 6))
     return outer
+
+
+def solid_nose(b, solid, ax):
+    """The "dolphin" nose over the front of the shell, and the armour plates on its cheeks."""
+    m = b.m
+    sk = m["skin"]
+    cone = K.skin("Mi17_Nose", F, CONE, [-.62, -.605, -.59, -.55, -.50, -.43, -.35, -.25, -.15, -.03, .08, .18, .28, .42, .56], N, m["cone"])
+    K.boolean(cone, solid, keep=True)
+    K.drop_faces(cone, lambda f, n: F.inv(f.calc_center_median())[0] > .02 and CONE.value(*F.inv(f.calc_center_median())) < .985)
+    b.add("body", cone)
+    for sd in (1, -1):
+        pl = K.skin("Mi17_HullPlate", F, K.Loft(POD.st, -.014), [x for x in ax if .3 < x < 2.4], N, sk)
+        K.boolean(pl, solid, keep=True)
+        K.boolean(pl, K.prism_side("c", F, K.round_poly(ARMOUR, .05), sd * .3, sd * 1.6, m["olive"]), 'INTERSECT')
+        b.add("body", pl)
 
 
 def ring_on(x, y, r, sd, mat, w=.016):
@@ -289,7 +336,7 @@ def build_engines(b):
         b.add("cowl", K.lathe("neck", [(.16, .28), (.15, .36), (.17, .46)], c, ax, m["duct"], 20, caps=False))
         b.add("cowl", K.lathe("mouth", [(.17, .46), (.225, .37), (.262, .295), (.285, .30), (.295, .335), (.30, .42), (.31, .48)], c, ax, m["blue"], 24, caps=False))
         b.add("cowl", tube("bleed", [(2.44, .985, sd * .52), (2.60, .965, sd * .55), (2.74, 1.0, sd * .56)], .036, m["metal"], 8))
-        suppressor(b, sd)
+        (pipe if MT else suppressor)(b, sd)
     # APU: exhaust pipe on the port side, louvred oval intake to starboard
     b.add("cowl", K.lathe("apu", [(.10, -.15), (.10, .10), (.088, .10), (.085, -.10)], D(7.14, 1.73, -.46), F.dir(.1, .15, -1), m["exhaust"], 16, caps=False),
           K.lathe("apub", [(.085, .0), (.0, .01)], D(7.14, 1.73, -.46), F.dir(.1, .15, -1), m["black"], 16, caps=False))
@@ -300,6 +347,51 @@ def build_engines(b):
     # raised mast fairing and the cover rails on the housing roof
     b.add("cowl", K.lathe("mastf", [(.42, -.12), (.40, .02), (.30, .06), (.24, .07)], D(5.49, 2.06), F.dir(-.077, 1), m["olive"], 24))
     b.add("cowl", tube("gen", [(3.80, 1.88, 0), (3.95, 1.88, 0)], .02, m["metal"], 6))
+
+
+def pipe(b, sd):
+    """The plain exhaust of the Mi-8MT: a wide round pipe cut off just outside the cowling, in an oval
+    collar that lies on the skin."""
+    m = b.m
+    parts = []
+    x, y = 4.80, 1.355
+    s0 = cowl_half(x, y)
+    lean = (cowl_half(x, y - .15) - cowl_half(x, y + .15)) / .30
+    c, ax = D(x, y, s0), F.dir(.10, lean, 1).normalized()
+    # the hole goes right through the housing's skin and the pipe comes out through it
+    K.boolean(b.nodes["cowl"][-1] if b.nodes["cowl"][-1].name.startswith("Mi17_Housing") else next(o for o in b.nodes["cowl"] if o.name.startswith("Mi17_Housing")),
+              K.lathe("c", [(.285, -.22), (.285, .20)], D(x, y, sd * s0), Vector((ax.x * sd, ax.y, ax.z)), m["duct"], 28))
+    A = parts.append
+    A(K.lathe("exh", [(.288, -.05), (.290, .085), (.283, .092), (.274, .085), (.262, -.16), (.13, -.17)], c, ax, m["exhaust"], 28, caps=False))
+    A(K.lathe("exc", [(.135, -.17), (.13, -.09), (.10, -.03), (.05, .0), (0, .008)], c, ax, m["steel_d"], 18, caps=False))
+    for k in range(4):
+        a = math.pi / 2 * k + .5
+        u = ax.orthogonal().normalized()
+        w = ax.cross(u)
+        d = u * math.cos(a) + w * math.sin(a)
+        A(K.foil("exv", [(c + d * r - ax * .15, c + d * r - ax * .05, d.cross(ax), .10) for r in (.10, .272)], m["steel_d"], 3))
+    # collar: an oval plate following the skin, wider ahead of the pipe
+    rows, tilt = [], 1 / math.hypot(1, lean)           # the pipe's round mouth seen square on
+    for kx, ky, e in ((.995, .985, .034), (1.07, 1.06, .028), (1.22, 1.13, .012), (1.27, 1.16, -.006)):
+        row = []
+        for i in range(28):
+            t = 2 * math.pi * i / 28
+            px = x + .285 * math.cos(t) * (kx + ((kx - 1) * .55 if math.cos(t) < 0 else 0))
+            py = y + .285 * math.sin(t) * ky * tilt
+            row.append(D(px, py, cowl_half(px, py) + e))
+        rows.append(row)
+    vs = [v for r in rows for v in r]
+    fs = [(r * 28 + i, r * 28 + (i + 1) % 28, (r + 1) * 28 + (i + 1) % 28, (r + 1) * 28 + i) for r in range(3) for i in range(28)]
+    o = S.mesh_object("exf", vs, fs, m["steel"], True)
+    if o.data.polygons[28].normal.x < 0:
+        o.data.flip_normals()
+    A(o)
+    # fire bottle vent ahead of it
+    A(K.lathe("vent", [(.075, -.02), (.072, .012), (.05, .014), (.046, .004), (0, .004)], D(4.30, 1.20, cowl_half(4.30, 1.20)), F.dir(0, .35, 1), m["steel_d"], 16, caps=False))
+    ob = S.join("exhaust", parts)
+    if sd < 0:
+        K.mirrored(ob)
+    b.add("cowl", ob)
 
 
 def suppressor(b, sd):
@@ -450,17 +542,7 @@ def build_small(b):
     b.add("body", K.lathe("heati", [(.115, -.03), (.10, -.045), (.085, -.02), (.08, .10), (0, .10)], D(1.97, .66, 1.30), F.dir(1, 0), m["duct"], 16, caps=False))
     for x in (2.55, 3.35):
         K.boolean(b.add("body", box("heats", (x, .66, 1.27), (.03, .50, .58), m["olive"], .008)), b.solid, keep=True)
-    # stabilised camera ball under the chin on its faired mount
-    b.add("body", shell("ballbox", [(.66, -.19, .19, -1.13, -.95), (.74, -.27, .27, -1.19, -.92), (.86, -.29, .29, -1.215, -.92), (1.24, -.29, .29, -1.225, -.95), (1.42, -.22, .22, -1.19, -.98), (1.56, -.12, .12, -1.16, -1.0)], m["olive"], .07))
-    b.add("body", *mil_ball.ball(F, m, D(1.04, -1.535, 0), .235))
-    # UV-26 flare blocks on the flanks ahead of the boom
-    for sd in (1, -1):
-        for i in range(3):
-            x = 7.45 + i * .30
-            sw = POD.half(x, .42)
-            b.add("body", box("uv", (x, .42, sd * (sw + .03)), (.27, .20, .12), m["olive"], .008), box("uvf", (x, .42, sd * (sw + .092)), (.23, .16, .006), m["black"]))
-            for k in range(3):
-                b.add("body", box("uvg", (x - .0575 + k * .0575, .42, sd * (sw + .095)), (.008, .16, .006), m["olive"]))
+    (mt_kit if MT else v5_kit)(b)
     # pitot masts under the nose, wipers, landing light, navigation lights
     for sd in (1, -1):
         b.add("body", tube("pit", [(.62, -.96, sd * .66), (.56, -1.21, sd * .74)], .018, m["olive"], 7), tube("pit2", [(.74, -1.225, sd * .745), (.33, -1.20, sd * .745)], .013, m["steel"], 7))
@@ -475,6 +557,104 @@ def build_small(b):
         for x in (4.95, 5.93):
             b.add("body", tube("grip", [(x, 1.86, sd * .50), (x + .02, 1.88, sd * .54), (x + .16, 1.88, sd * .54), (x + .18, 1.86, sd * .50)], .010, m["steel"], 5))
         b.add("body", K.foil("stp", [(D(1.98, -.50, sd * 1.262), D(2.24, -.50, sd * 1.27), F.dir(0, 1), .02), (D(1.98, -.50, sd * 1.30), D(2.24, -.50, sd * 1.30), F.dir(0, 1), .02)], m["olive"], 3))
+
+
+def v5_kit(b):
+    m = b.m
+    # stabilised camera ball under the chin on its faired mount
+    b.add("body", shell("ballbox", [(.66, -.19, .19, -1.13, -.95), (.74, -.27, .27, -1.19, -.92), (.86, -.29, .29, -1.215, -.92), (1.24, -.29, .29, -1.225, -.95), (1.42, -.22, .22, -1.19, -.98), (1.56, -.12, .12, -1.16, -1.0)], m["olive"], .07))
+    b.add("body", *mil_ball.ball(F, m, D(1.04, -1.535, 0), .235))
+    # UV-26 flare blocks on the flanks ahead of the boom
+    for sd in (1, -1):
+        for i in range(3):
+            x = 7.45 + i * .30
+            sw = POD.half(x, .42)
+            b.add("body", box("uv", (x, .42, sd * (sw + .03)), (.27, .20, .12), m["olive"], .008), box("uvf", (x, .42, sd * (sw + .092)), (.23, .16, .006), m["black"]))
+            for k in range(3):
+                b.add("body", box("uvg", (x - .0575 + k * .0575, .42, sd * (sw + .095)), (.008, .16, .006), m["olive"]))
+
+
+def flare_pack(b):
+    """ASO-2V flare blocks as fitted in Afghanistan: two layers under the boom, on two straps round it."""
+    m = b.m
+    bot = lambda x: BOOM.sec(x)[0]      # noqa: E731
+    for k, (w, h, x0, x1) in enumerate(((.225, .085, 13.12, 14.22), (.165, .080, 13.18, 14.12))):
+        dy = -.028 - .085 * k
+        # each layer is a flat tray whose ends slope up to the boom
+        secs = []
+        for x, t in ((x0, .35), (x0 + .09, 1), (x1 - .10, 1), (x1, .35)):
+            y1 = bot(x) + dy + (.03 if k == 0 else .0)
+            secs.append((x, -w * (.8 + .2 * t), w * (.8 + .2 * t), y1 - (h + (.03 if k == 0 else 0)) * t, y1))
+        b.add("body", shell("aso", secs, m["olive"], .012))
+        for sd in (1, -1):
+            xa, xb = x0 + .13, x1 - .14
+            ya, yb = bot(xa) + dy - h / 2 + .002, bot(xb) + dy - h / 2 + .002
+            vs = [D(xa, ya - h * .36, sd * (w + .003)), D(xb, yb - h * .36, sd * (w + .003)), D(xb, yb + h * .36, sd * (w + .003)), D(xa, ya + h * .36, sd * (w + .003))]
+            o = S.mesh_object("asof", vs, [(0, 1, 2, 3)], m["black"], False)
+            if o.data.polygons[0].normal.x * sd < 0:
+                o.data.flip_normals()
+            b.add("body", o)
+            for q in range(1, 12):
+                xx = xa + (xb - xa) * q / 12
+                b.add("body", box("asod", (xx, bot(xx) + dy - h / 2 + .002, sd * (w + .004)), (.014, h * .72, .008), m["olive"], 0))
+    for x in (13.34, 14.02):
+        yb, yc, yt, hw, nt, nb = BOOM.sec(x)
+        pts = [(x, bot(x) - .085, sq) for sq in (0,)]
+        ring = BOOM.side(x, 16)
+        pts = [(x, y + (.012 if y > yc else -.004), s * 1.03 + .004) for y, s in ring] + [(x, y + (.012 if y > yc else -.004), -s * 1.03 - .004) for y, s in reversed(ring[1:-1])]
+        pts = [p for p in pts if p[1] > bot(x) + .002]
+        b.add("body", ribbon("asos", pts, .05, m["olive"]))
+        for sd in (1, -1):
+            b.add("body", box("asob", (x, yc - .12, sd * (BOOM.half(x, yc - .12) + .018)), (.07, .05, .03), m["steel"], .004))
+
+
+PYLON_S, PYLON_X = (2.175, 2.83, 3.39), (4.52, 6.065)
+POD_Y = -.985
+
+
+def racks(b):
+    """The weapon trusses: two beams out over each tank, braced from the cabin roof, three pylons, and
+    UB-32 rocket pods on the inner two (the game hangs its gun pods on the outer ones)."""
+    m = b.m
+    for sd, nm in ((1, "R"), (-1, "L")):
+        for x in (4.82, 5.44):
+            b.add("body", tube("beam", [(x, -.425, sd * 1.24), (x, -.425, sd * 1.95), (x, -.425, sd * 3.60)], .036, m["olive"], 10), K.lathe("beamc", [(.05, 0), (.05, .03), (.03, .045), (0, .045)], D(x, -.425, sd * 3.60), (sd, 0, 0), m["steel"], 10, caps=False),
+                  box("beamf", (x, -.425, sd * 1.285), (.16, .14, .05), m["steel_d"], .01))
+        b.add("body", box("rootf", (4.95, .72, sd * (POD.half(4.95, .72) + .015)), (.22, .12, .10), m["steel_d"], .015))
+        s0 = POD.half(4.95, .72) + .05
+        for x, px in ((4.82, 4.92), (5.44, 4.99)):
+            b.add("body", tube("br1", [(px, .73, sd * s0), (x, -.38, sd * PYLON_S[1])], .024, m["olive"], 8), tube("br2", [(px, .68, sd * s0), (x, -.40, sd * 1.92)], .022, m["olive"], 8))
+        for s in PYLON_S:
+            b.add("body", shell("pyl", [(4.52, sd * (s - .045), sd * (s + .045), -.70, -.43), (4.60, sd * (s - .06), sd * (s + .06), -.705, -.40), (4.85, sd * (s - .06), sd * (s + .06), -.705, -.365), (5.45, sd * (s - .06), sd * (s + .06), -.70, -.365), (6.00, sd * (s - .06), sd * (s + .06), -.67, -.42), (6.065, sd * (s - .045), sd * (s + .045), -.66, -.44)], m["olive"], .02))
+        for s0_, s1_ in zip(PYLON_S, PYLON_S[1:]):
+            for x in (4.75, 5.60):
+                b.add("body", tube("tie", [(x, -.66, sd * s0_), (x, -.66, sd * s1_)], .016, m["steel"], 6))
+        for s in PYLON_S[:2]:
+            ub32(b, "pods_" + nm, s * sd)
+
+
+def ub32(b, node, s):
+    m = b.m
+    ax = F.dir(1, 0)
+    o = D(3.99, POD_Y, s)
+    b.add(node, K.lathe("ub", [(.0, .012), (.075, .012), (.083, .0), (.083, .20), (.10, .225), (.238, .75), (.242, .78), (.242, 1.54), (.225, 1.62), (.19, 1.98), (.17, 2.0), (.165, 1.93), (.0, 1.90)], o, ax, m["olive"], 20, caps=False))
+    up, rt = F.dir(0, 1), F.dir(0, 0, 1)
+    for n, r, z in ((12, .200, .60), (10, .142, .38), (5, .046, -.004)):
+        for k in range(n):
+            a = 2 * math.pi * (k + .5) / n
+            p = o + up * (r * math.sin(a)) + rt * (r * math.cos(a))
+            b.add(node, K.lathe("ubt", [(0, z + .010), (.029, z), (.029, z + .11)], p, ax, m["black"], 7, caps=False))
+    for x in (5.02, 5.27):
+        b.add(node, box("lug", (x, POD_Y + .262, s), (.05, .06, .03), m["steel"], .004))
+    for t in (-1, 1):
+        for x in (4.92, 5.36):
+            b.add(node, tube("sway", [(x, POD_Y + .29, s + t * .05), (x, POD_Y + .215, s + t * .125)], .012, m["steel"], 5))
+
+
+def mt_kit(b):
+    """What the armed Mi-8MT carries that the V-5 doesn't."""
+    flare_pack(b)
+    racks(b)
 
 
 # --- rotors --------------------------------------------------------------------------------------------

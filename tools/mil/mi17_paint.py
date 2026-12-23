@@ -112,7 +112,7 @@ def panels(a):
 
 
 def skin_paint(a):
-    camo = P.Camo((150, 128, 92), (70, 78, 48), (112, 126, 130), 7, 1.7, .49)
+    camo = P.Camo((158, 141, 98), (78, 88, 50), (122, 142, 152), 19, 1.6, .50) if H.MT else P.Camo((150, 128, 92), (70, 78, 48), (112, 126, 130), 7, 1.7, .49)
     # --- pod ---
     c = P.Canvas(a, "hull", H.POD)
     V = c.h - np.arange(c.h)
@@ -161,6 +161,7 @@ def skin_paint(a):
     c.rgb = c.rgb * (1 - dust) + np.array([140, 122, 94], np.float32) * dust
     rear = np.interp(c.Y, (-.45, .42), (.93, 1.235))
     mask = np.clip(np.minimum.reduce([(rear - c.X), (c.Y + .425), (.575 - .27 * np.clip(c.X - .4, 0, 2) - c.Y)]) * 90 + .5, 0, 1)[..., None]
+    mask = mask * (0 if H.MT else 1)
     c.rgb = c.rgb * (1 - mask) + np.array([27, 28, 30], np.float32) * mask
     c.finish(1)
     # --- boom ---
@@ -202,7 +203,7 @@ def skin_paint(a):
                 c.line((6.65, 1.63 + i * .042), (6.80, 1.63 + i * .042), k=230, w=2)
             c.line((6.28, .90), (7.10, 1.36), (7.80, 1.56), k=190, w=2)
             c.poly([(6.40, 1.32), (6.84, 1.32), (6.84, 1.96), (6.40, 1.96)], k=130, rivets=.05)
-            c.smoke(4.95, 1.34, 3.1, .22, .85, power=.8)
+            c.smoke(4.7 if H.MT else 4.95, 1.34, 3.3, .22, .85, power=.8)
         c.finish(3 if loft is H.ENGINE else 4)
     # --- tanks, fin, stabiliser: flat projections ---
     class Flat:
@@ -249,7 +250,7 @@ def unwrap_all(a, b):
         if abs(s) < 1.2:
             return a.uv("tank", x, .02 if y < -.815 else 1.36)
         return a.uv("tank", x, .69 + ang / (math.pi / 2) * .60)
-    fns = {"Mi17_Hull": on("hull", "hull"), "Mi17_CabinDoor": on("hull", "hull"), "Mi17_Ramp": on("hull", "hull"), "Mi17_Boom": on("boom", "boom"),
+    fns = {"Mi17_Hull": on("hull", "hull"), "Mi17_CabinDoor": on("hull", "hull"), "Mi17_Ramp": on("hull", "hull"), "Mi17_RearDoor": on("hull", "hull"), "Mi17_Boom": on("boom", "boom"),
            "Mi17_EngineCowl": on("eng", "cowl"), "Mi17_Housing": on("hous", "cowl"), "Mi17_Tank": tank,
            "Mi17_Stab": lambda v: a.uv("stab", abs(v[0]), H.F.inv(v)[0]), "Mi17_Fin": lambda v: a.uv("fin", *H.F.inv(v)[:2])}
     for obs in b.nodes.values():

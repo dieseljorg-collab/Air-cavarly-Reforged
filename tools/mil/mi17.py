@@ -49,10 +49,15 @@ def build(inside=True):
     H.build_small(b)
     H.build_rotors(b)
     S.delete([b.solid])
-    for n in ("body", "door_L", "door_R", "ramp"):
+    for n in ("body", "door_L", "door_R", "ramp", "rear_L", "rear_R"):
+        if n not in b.nodes:
+            continue
         for o in b.nodes[n]:
             if any(x and x.name == K.SKIN for x in o.data.materials):
                 K.loft_normals(o, H.F, H.POD)
+    for o in b.nodes["cowl"]:
+        if o.name.startswith("Mi17_Housing"):
+            K.loft_normals(o, H.F, H.HOUSING)
     a = b.atlas = K.Atlas()
     T.layout(a)
     T.panels(a)
@@ -96,11 +101,33 @@ def assemble(b):
         p0 = d.location.copy()
         out = Vector((sg * .075, 0, 0))
         S.clip(d, "CabinDoor_%s_Open" % nm, [(1, tuple(p0)), (12, tuple(p0 + out + aft * .04)), (61, tuple(p0 + out + aft))], path="location", interp='BEZIER')
-    piv = S.empty("Mi17_RampHinge", H.D(*H.RAMP_HINGE), root, .2)
-    K.join(b, "Mi17_Ramp", ("ramp",), piv)
-    S.clip(piv, "Ramp_Open", [(1, 0.0), (61, math.radians(H.RAMP_OPEN))], index=0, interp="BEZIER")
+    if H.MT:
+        rear_doors(b, root)
+    else:
+        piv = S.empty("Mi17_RampHinge", H.D(*H.RAMP_HINGE), root, .2)
+        K.join(b, "Mi17_Ramp", ("ramp",), piv)
+        S.clip(piv, "Ramp_Open", [(1, 0.0), (61, math.radians(H.RAMP_OPEN))], index=0, interp="BEZIER")
     sc.frame_set(1)
     b.mat = K.finish_paint(b.atlas, root, "Mi17_Paint")
+
+
+def rear_doors(b, root):
+    """The Mi-8's clamshells, each swinging out on its two hinges; its rocket pods."""
+    for sg, nm in ((-1, "L"), (1, "R")):
+        p, q = [H.D(x, y, sg * (H.POD.half(x, y) + .02)) for x, y in H.CLAM_HINGE]
+        ax = H.F.dir(H.CLAM_HINGE[1][0] - H.CLAM_HINGE[0][0], H.CLAM_HINGE[1][1] - H.CLAM_HINGE[0][1])
+        frame = S.axis_empty("Mi17_RearDoorFrame_" + nm, p.lerp(q, .5), ax, root, .3)
+        piv = S.empty("Mi17_RearDoorHinge_" + nm, p.lerp(q, .5), frame, .2)
+        piv.rotation_euler = (0, 0, 0)
+        piv.location = (0, 0, 0)
+        piv.matrix_parent_inverse.identity()
+        bpy.context.view_layer.update()
+        K.join(b, "Mi17_RearDoor_" + nm, ("rear_" + nm,), piv)
+        S.clip(piv, "RearDoors_Open", [(1, 0.0), (61, sg * math.radians(H.CLAM_OPEN))], index=2, interp="BEZIER")
+        for x, y in H.CLAM_HINGE:
+            b.add("body_h", K.lathe("hinge", [(.022, -.07), (.03, -.06), (.03, .06), (.022, .07)], H.D(x, y, sg * (H.POD.half(x, y) + .02)), ax, b.m["steel"], 8))
+        K.join(b, "Mi17_Weapons_" + nm, ("pods_" + nm,), root)
+    K.join(b, "Mi17_Hinges", ("body_h",), root)
 
 
 REF = "/mnt/project-files/mil/ref/mi8_hip_ch.png"
@@ -121,6 +148,9 @@ def _eye(b, to, lens=16, off=(0, 0, 0)):
 _G = ("Mi17_Glass", "BeautyCam")
 _GP = _G + ("Mi17_Pilot_L",)
 VIEWS = {
+    "mfront": lambda b: ((-5.5, 10.5, 1.7), (0, 3.4, 1.7), 45, 1, ()), "mexh": lambda b: ((-3.4, 3.2, 3.9), (-.7, .8, 3.3), 60, 1, ()), "mexh_b": lambda b: ((-3.2, -1.2, 3.8), (-.7, .7, 3.3), 60, 1, ()), "mflare": lambda b: ((-2.6, -6.2, 1.6), (0, -8.2, 2.25), 45, 1, ()),
+    "mrack": lambda b: ((-7, 4.2, 2.6), (-2.2, .4, 1.4), 45, 1, ()), "mrack_b": lambda b: ((-6.5, -4.5, 2.0), (-2.2, .2, 1.4), 45, 1, ()), "mclam": lambda b: ((-4.5, -9.0, 2.4), (0, -3.0, 1.8), 40, 61, ()), "mclam_s": lambda b: ((-4.5, -9.0, 2.0), (0, -3.0, 1.8), 40, 1, ()),
+    "mclam_in": lambda b: ((.6, -8.2, 1.9), (0, -1, 1.7), 30, 61, ()), "mbelow": lambda b: ((-3.5, 8.0, .5), (0, 3.6, 1.5), 40, 1, ()),
     "ball": lambda b: ((-1.9, 7.6, 1.0), (0, 4.7, .98), 45, 1, ()), "ball_b": lambda b: ((1.6, 3.6, 1.0), (0, 4.6, .92), 60, 1, ()),
     "dop": lambda b: ((-2.4, -5.0, 1.9), (0, -6.6, 2.45), 45, 1, ()),
     "evu_l": lambda b: ((-3.6, 4.2, 4.0), (-1.0, 1.2, 3.35), 60, 61, ()), "evu_r": lambda b: ((3.6, 4.2, 4.0), (1.0, 1.2, 3.35), 60, 61, ()),
@@ -167,7 +197,7 @@ def live_dials(b):
 
 def export(b, path):
     S.export(path, b.root)
-    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "cockpits", "mi17.json")
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "cockpits", b.root.name.lower() + ".json")
     with open(here, "w") as f:
         f.write('{\n "screens": [],\n "dials": [\n  ' + ",\n  ".join(json.dumps(d) for d in live_dials(b)) + "]\n}\n")
     g = lambda v: tuple(round(x, 3) for x in (v.x, v.z, -v.y))      # noqa: E731

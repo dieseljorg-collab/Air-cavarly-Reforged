@@ -149,6 +149,28 @@ class Profile:
         out[-1] = (out[-1][0], 0.0)
         return [(y, max(s, 0.0)) for y, s in out]
 
+    def _at(self, x, y, s, n=80):
+        """Index of the outline point nearest (y, |s|) at x, and its distance."""
+        pts = self.side(x, n)
+        i = min(range(len(pts)), key=lambda k: (pts[k][0] - y) ** 2 + (pts[k][1] - abs(s)) ** 2)
+        return pts, i, math.hypot(pts[i][0] - y, pts[i][1] - abs(s))
+
+    def value(self, x, y, s):
+        """1 on the surface (within half an outline step), else 0: all loft_normals asks."""
+        return 1.0 if self._at(x, y, s)[2] < .025 else 0.0
+
+    def normal(self, x, y, s, h=0.01):
+        pts, i, _ = self._at(x, y, s)
+        a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+        ny, ns = -(b[1] - a[1]), b[0] - a[0]                # square to the outline, outward
+        k = math.hypot(ny, ns) or 1.0
+        ny, ns = ny / k, ns / k
+        if i == len(pts) - 1:
+            ny, ns = 1.0, 0.0
+        p, q = self.side(min(x + h, self.x1), 80)[i], self.side(max(x - h, self.x0), 80)[i]
+        nx = -((p[0] - q[0]) * ny + (p[1] - q[1]) * ns) / (2 * h)
+        return Vector((nx, ny, ns if s >= 0 else -ns)).normalized()
+
 
 def skin(name, fr, loft, xs, n, mat, closed=True, smooth=True):
     """Mesh of a loft over stations xs with n steps per side. A Loft closes under the keel; a
