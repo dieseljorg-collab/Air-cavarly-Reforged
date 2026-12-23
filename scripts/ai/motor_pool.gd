@@ -14,7 +14,7 @@ extends Node3D
 ## Enemy: technicals (pickups with a DShK in the bed) sit at the villages with a gunner and a
 ## driver from the garrison. Some positions also keep light armour (ARMOUR_AT): a BRDM-2 scout car
 ## or a BTR-70 with its own crew, the BTR with a section of riflemen in the back; a site's "armour"
-## key can also name a T-72 or a Scud launcher (which has no gun and never drives off). When the squad
+## key can also name a T-72, a ZSU-23-4 Shilka or a Scud launcher (the last two never drive off). When the squad
 ## attacks another enemy position within QRF_RANGE, they drive over as a quick reaction force: the
 ## technical's driver jumps out and the gun keeps firing; the BTR drops its section and both
 ## armoured cars stay buttoned up with the KPVT firing.
@@ -80,6 +80,8 @@ func setup(p_bf: Battlefield) -> void:
 		# "armour": one kind, or a list of them
 		var armour: Variant = "" if st.get("no_armour", false) else st.get("armour", ARMOUR_AT.get(st.get("name", ""), ""))
 		var kinds: Array = armour if armour is Array else ([armour] if armour != "" else [])
+		if not bf.air_defence:
+			kinds = kinds.filter(func(kind: String) -> bool: return kind != "zsu234")
 		for k in kinds.size():
 			_spawn_armour(i, kinds[k], k)
 		if bf.air_defence:
@@ -118,7 +120,7 @@ func _spawn_technical(index: int) -> void:
 	_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}
 
 
-## A BRDM-2, BTR-70, T-72 or Scud launcher parked at site `index` with a crew of its own (and the
+## A BRDM-2, BTR-70, T-72, Shilka or Scud launcher parked at site `index` with a crew of its own (and the
 ## BTR's section); the `k`-th one there.
 func _spawn_armour(index: int, kind: String, k := 0) -> void:
 	var c: Vector3 = bf._site_pos[index]
@@ -164,8 +166,8 @@ func _spawn_armour(index: int, kind: String, k := 0) -> void:
 		v.seats[seat] = b
 		b.enter_vehicle()
 		b.pos = v.seat_point(seat)
-	if v.armed():
-		_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}      # a Scud launcher stays put
+	if v.armed() and not bool(VehicleBrain.KINDS[kind].get("stays", false)):      # a Scud launcher or a Shilka stays put
+		_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}
 
 
 ## Is there room to park a `kind` at `at`: no wall along its length and no other vehicle?

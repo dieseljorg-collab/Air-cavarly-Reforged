@@ -202,6 +202,7 @@ func _free_flight() -> void:
 	var kinds := pool.vehicles.map(func(v: VehicleBrain) -> String: return v.kind)
 	_check("T-72s, one Scud launcher and Humvees are out there (%d, %d, %d)" % [kinds.count("t72"), kinds.count("scud"), kinds.count("humvee")],
 		kinds.count("t72") == 6 and kinds.count("scud") == 1 and kinds.count("humvee") == 1 and not kinds.has("matv"))
+	_check("a Shilka at Al Jahra, Kuwait City and Ali Al Salem (%d)" % kinds.count("zsu234"), kinds.count("zsu234") == 3)
 	var stuck := []
 	for v: VehicleBrain in pool.vehicles:
 		var room := float(v.stat("width")) * 0.5
