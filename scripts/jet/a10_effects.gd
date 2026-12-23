@@ -12,7 +12,7 @@ static func lights(s: A10Systems) -> Dictionary:
 	var flash: bool = s.at("lt_pos") == 0 and fposmod(s.t, 1.5) < 0.75
 	return {
 		"position": p if steady or flash else 0.0,
-		"formation": p * maxf(s.knob("lt_form"), [0.25, 0.4, 0.0][s.at("nvis_lts")]),
+		"formation": p * s.knob("lt_form"),
 		"anti": p if s.on("lt_anti") and fposmod(s.t, 1.1) < 0.09 else 0.0,
 		"nose": p if s.on("lt_nose") else 0.0,
 		"landing": 1.0 if s.ac and s.at("ldg_lights") == 0 and s.cb("land_gear") else 0.0,
@@ -27,10 +27,10 @@ static func hum(s: A10Systems) -> Dictionary:
 	if s.dc_ess and s.cb("inter_comm"):
 		head = 1.0 if s.at("ic_call") == 0 else s.knob("ic_vol")
 	var noise := 0.0
-	if s.radio_on("uhf") and s.at("uhf_sq") == 1: noise += s.knob("uhf_vol") * s.knob("ic_uhf")
-	if s.radio_on("vhf"): noise += 0.25 * s.knob("vhf_vol") * s.knob("ic_vhf")
-	if s.radio_on("fm"): noise += 0.25 * s.knob("fm_vol") * s.knob("ic_fm")
-	var ils: bool = s.at("ils_pwr") == 0 and s.ac and int(s.val.get("ils_f", 0)) == A10Systems.ILS_FREQ
+	if s.radio_on("uhf") and s.at("uhf_sq") == 0: noise += s.knob("uhf_vol") * s.knob("ic_uhf")
+	if s.radio_on("vhf"): noise += [0.7, 0.25, 0.1][s.at("vhf_sq")] * s.knob("vhf_vol") * s.knob("ic_vhf")
+	if s.radio_on("fm"): noise += [0.7, 0.25, 0.1][s.at("fm_sq")] * s.knob("fm_vol") * s.knob("ic_fm")
+	var ils: bool = s.at("ils_pwr") == 1 and s.ac and int(s.val.get("ils_f", 0)) == A10Systems.ILS_FREQ
 	var air: float = 0.0
 	if s.on("main_air") and s.on("bleed") and s.at("ac_mode") > 0 and s.at("temp_press") == 0 and (s.apu_rpm > 88.0 or s.core[0] > 50.0 or s.core[1] > 50.0):
 		air = 0.25 + 0.25 * s.knob("air_flow") + 0.5 * s.knob("flow_lvl")
@@ -94,6 +94,11 @@ static func note(s: A10Systems, id: String) -> String:
 		return "This tank %s fill in the air" % ("will not" if s.on(id) else "will")
 	if id.begins_with("ins_k"):
 		return "Entry: " + (s.ins_entry if s.ins_entry != "" else "empty") if s.at("ins_mode") > 0 and s.ac_ess else "The INS is off"
+	if id.begins_with("ins_l"):
+		return ("Puts \"%s\" into this line" % s.ins_entry) if s.ins_entry != "" else "Type something first, then press the key beside its line"
+	if id.begins_with("ecm_"):
+		if not s.ecm_ready(): return "No power or no pod"
+		return ("The pod jams with %d program%s, power setting %d" % [s.ecm_on.size(), "" if s.ecm_on.size() == 1 else "s", s.at("ecm_xmit") + 1]) if s.val.get("jam", 0.0) > 0.0 else ("The pod is warm and silent" if s.at("ecm_mode") == 1 else "Pick a program to start jamming")
 	if id.begins_with("ic_") and id not in ["ic_sel", "ic_hm", "ic_call"]:
 		return "Volume " + _pct(s.knob(id))
 	if id.begins_with("tisl_code"):
@@ -113,6 +118,7 @@ static func note(s: A10Systems, id: String) -> String:
 		return "Mode %s %s" % [m, "answers radars" if s.at(id) < 2 and s.at(id) == (0 if id == "iff_m4" else s.at(id)) and s.iff_works() else ("is off" if s.at(id) > 0 else "waits for the IFF MASTER")]
 	for radio: String in ["uhf", "vhf", "fm"]:
 		if id.begins_with(radio + "_"):
+			if id.ends_with("load"): return "Channel %d: %.3f MHz" % [s.at(radio + "_preset") + 1, (s.presets[radio].get(s.at(radio + "_preset"), 0) if s.presets[radio].has(s.at(radio + "_preset")) else 0) / 1000.0] if s.presets[radio].has(s.at(radio + "_preset")) else "Dial a frequency, pick a channel, press LOAD"
 			if id.ends_with("vol"): return "Volume " + _pct(s.knob(id))
 			return ("%.3f MHz" % (s.freq(radio) / 1000.0)) + ("" if s.radio_on(radio) else ", radio off")
 	for k: String in ["thr_", "eng_", "eff_"]:
@@ -162,26 +168,30 @@ static func note(s: A10Systems, id: String) -> String:
 		"bleed": return "Engine and APU air is let in" if s.on(id) else "Engine air is shut off"
 		"main_air", "temp_press", "ac_mode", "cabin_temp", "air_flow", "flow_lvl": return "Cockpit at %d °C" % roundi(s.cabin_c)
 		"oxy_sup", "oxy_emer", "oxy_dil": return "%.1f litres, mask pressure %.1f, %s" % [s.oxygen, s.o2_psi, "pure oxygen" if s.on("oxy_dil") else "mixed with cabin air"]
-		"ant_uhf", "ant_egi", "ant_iff": return "The lower antenna is masked on the ground" if s.at(id) == 2 else "Good reception"
+		"ant_uhf", "ant_iff": return "The lower antenna is masked on the ground" if s.at(id) == 2 else "Good reception"
+		"beacon": return ["Answers a guiding radar with one pulse", "Radar beacon silent", "Answers a guiding radar with two pulses"][s.at(id)]
 		"iff_master": return "Answers radars" if s.iff_works() else ("Warming" if s.at(id) == 1 else "Silent")
 		"iff_code": return "Mode 4 keys " + ("loaded" if s.iff_code_loaded else "erased")
 		"iff_audio": return ["A tone and the REPLY light when a radar asks", "Answers in silence", "Only the REPLY light when a radar asks"][s.at(id)]
 		"iff_rad": return "The TEST light shows that it transmits" if s.iff_works() else "The IFF is off"
-		"ecm_mode", "ecm_bit", "ecm_dim": return "No power or no pod" if not s.ecm_ready() else ["The jamming pod is off", "Pod warm, silent", "Pod jams enemy radars"][s.at("ecm_mode")]
-		"tv_brt", "tv_con", "tv_pwr", "tv_test": return "TV picture off" if s.at("tv_pwr") == 2 else "Test bars" if s.at("tv_test") == 1 else "Brightness %s, contrast %s" % [_pct(s.knob("tv_brt")), _pct(s.knob("tv_con"))]
+		"tv_brt", "tv_con", "tv_pwr", "tv_test": return "TV picture off" if not s.on("tv_pwr") else "Test bars" if s.on("tv_test") else "Brightness %s, contrast %s" % [_pct(s.knob("tv_brt")), _pct(s.knob("tv_con"))]
 		"wpn_lt": return "Station lights at " + _pct(s.knob(id))
 		"pedal_adj": return "Pedals close to you" if s.pulled(id) else "Pedals far away"
 		"hars_hdg": return "Heading turned by %+d°" % roundi((s.knob(id) - 0.5) * 60.0) if s.at("hars_mode") == 1 else "Follows the compass: only turns in DG"
 		"tcn_test": return "TACAN lamp and receiver checked" if s.ac else "No AC power"
 		"iff_ident": return "Marks you on the tower's radar while held"
-		"ky_mode", "ky_pwr", "ky_fill": return ("Cipher " if s.at("ky_mode") == 1 and s.on("ky_pwr") else "Plain voice, ") + ("key loaded" if s.keys_loaded else "keys erased")
+		"ky_mode", "ky_pwr", "ky_zero", "ky_delay": return ("Cipher on the %s radio, " % s.cipher().to_upper() if s.cipher() != "" else "Plain voice, ") + ("keys loaded" if s.keys_loaded else "keys wiped: call the crew chief (INT)") + (", sends half a second later" if id == "ky_delay" and s.on(id) else "")
+		"avtr_pwr", "avtr_src": return ["Off", "Waiting for a weapon", "Recording the %s" % ["", "TV monitor", "head-up display"][s.at("avtr_src")]][0 if s.at("avtr_pwr") == 2 or s.at("avtr_src") == 0 or not s.dc else 2 if s.recording() else 1] + ", %.1f of 30 minutes used" % (s.tape / 60.0)
+		"gun_cam": return "Films while the trigger is held, %d s of film used" % int(s.film) if s.on(id) else "Gun camera off"
 		"hars_mode", "hars_hem", "hars_lat": return "Free gyro, %+.1f° of drift" % s.gyro_drift if s.at("hars_mode") == 1 else "Follows the magnetic compass"
 		"hars_var": return "Heading shown %03d" % roundi(s.val.get("hsi_card", 0.0))
 		"hars_erect": return "Gyro ready" if s.hars >= A10Systems.SETTLE["hars"] else "Gyro at %s" % _pct(s.hars / A10Systems.SETTLE["hars"])
 		"tcn_mode", "tcn_xy", "tcn_tens", "tcn_ones": return "Locked on the base beacon" if s.tacan >= A10Systems.SETTLE["tacan"] else "No beacon (base is channel 25X)"
-		"ils_pwr", "ils_mhz", "ils_khz": return "Localizer received" if hum(s)["morse_ils"] > 0.0 or s.val.get("ils_f", 0) == A10Systems.ILS_FREQ and s.on("ils_pwr") and s.ac else "No signal (runway 32 is 109.30)"
+		"ils_pwr", "ils_mhz", "ils_khz": return "Localizer received" if hum(s)["morse_ils"] > 0.0 or s.val.get("ils_f", 0) == A10Systems.ILS_FREQ and s.at("ils_pwr") == 1 and s.ac else "No signal (runway 32 is 109.30)"
 		"ins_mode": return "Aligned" if s.ins_ready() else ("Aligning, %s" % _pct(s.ins / s.ins_need) if s.ins_need > 0.0 and s.at(id) > 0 and s.ac_ess else "Off")
-		"ins_dest_0": return "Destination %d: %03d° for %.1f nm" % [s.at(id), A10Systems.DEST[s.at(id)][0], A10Systems.DEST[s.at(id)][1]]
+		"ins_dest", "ins_str": return "%s %s: %s, %03d° for %.1f nm" % ["Shows" if id == "ins_dest" else "Steers to", "0123456789ABCDEF"[s.ins_dest if id == "ins_dest" else s.ins_str], s.places[s.ins_dest if id == "ins_dest" else s.ins_str][2], roundi(s.places[s.ins_dest if id == "ins_dest" else s.ins_str][0]), s.places[s.ins_dest if id == "ins_dest" else s.ins_str][1]]
+		"ins_disp": return ["Where you are", "Alignment and attitude", "The stored places", "The way to the steer point", "Units and mark points"][s.at(id)]
+		"ins_brt": return "Brightness " + _pct(s.knob(id))
 		"tisl_mode": return "Ready" if s.tisl >= A10Systems.SETTLE["tisl"] else ("Cooling down the seeker, %s" % _pct(s.tisl / A10Systems.SETTLE["tisl"]) if s.at(id) > 0 and s.ac else "Off")
 		"tisl_rng", "tisl_src": return "Laser range %s" % ["over 10 miles", "5 to 10 miles", "under 5 miles"][s.at(id)] if id == "tisl_rng" else "Laser spot from the %s" % ["pod", "pod and the Maverick", "Maverick"][s.at(id)]
 		"tisl_temp": return "Lamp: the seeker is too hot"
@@ -192,7 +202,7 @@ static func note(s: A10Systems, id: String) -> String:
 		"rds_reset": return "%d rounds" % int(s.rounds)
 		"rwr_mode": return "Shows " + ("the five nearest threats" if s.rwr_set.get("mode", false) else "all threats")
 		"rwr_search": return "Search radars " + ("shown" if s.rwr_set.get("search", false) else "hidden")
-		"ale_mode", "ale_chaff", "ale_flare": return ("Dispenser live: %d chaff%s, %d flares%s" % [s.chaff, "" if s.on("ale_chaff") else " (off)", s.flare, "" if s.on("ale_flare") else " (off)"]) if s.ale_ready() else ("Blocked on the ground" if s.at("ale_mode") > 1 and s.dc else "Dispenser safe")
+		"ale_chaff", "ale_flare", "dispense", "ale_stop", "chaff_reset", "flare_reset", "flare_jett": return ("Ready: %d chaff, %d flares. The red button on the left throttle throws them out" % [s.chaff, s.flare]) if s.ale_ready() else ("Blocked on the ground" if (s.at("ale_chaff") > 0 or s.at("ale_flare") > 0) and s.dc else "Dispenser off")
 		"master_arm": return "Weapons have power" if s.on(id) and s.dc else ("Gun camera only" if s.at(id) == 2 else "")
 		"eo_pwr": return "Maverick ready" if s.eo >= A10Systems.SETTLE["eo"] else ("Gyros spinning up, %s" % _pct(s.eo / A10Systems.SETTLE["eo"]) if s.eo > 0.0 else "Maverick off")
 		"aim9_mode": return "Seeker cold" if s.aim9 >= A10Systems.SETTLE["aim9"] else ("Seeker cooling, %s" % _pct(s.aim9 / A10Systems.SETTLE["aim9"]) if s.aim9 > 0.0 else "Sidewinder off")
@@ -203,7 +213,7 @@ static func note(s: A10Systems, id: String) -> String:
 		"gnd_safety": return "WEAPONS LIVE ON THE GROUND" if s.on(id) else "Weapons blocked while on the wheels"
 		"fire_disch": return "Bottles: left %s, right %s" % ["empty" if s.discharged[0] else "full", "empty" if s.discharged[1] else "full"]
 		"fire_l", "fire_r", "fire_apu": return "Fuel cut, bottle aimed" if s.pulled(id) else "Fuel open"
-		"lt_pos", "lt_form", "lt_anti", "lt_nose", "nvis_lts", "ldg_lights", "master_ext":
+		"lt_pos", "lt_form", "lt_anti", "lt_nose", "ldg_lights", "master_ext":
 			var on_now: Array[String] = []
 			var l := lights(s)
 			for k: String in ["position", "formation", "nose", "landing", "taxi"]:
@@ -212,12 +222,12 @@ static func note(s: A10Systems, id: String) -> String:
 			return "Outside: " + (", ".join(on_now) if on_now.size() else "all dark" + _pw(s))
 		"lt_eng", "lt_flt", "lt_aux", "lt_con", "lt_flood", "lt_accel": return "" if s.ac else "No AC power"
 		"stall_vol", "peak_vol", "rwr_audio", "tcn_vol", "ils_vol": return "Volume " + _pct(s.knob(id))
-		"ic_sel": return "The MIC switch talks on: " + ["the crew chief's cable", "FM", "VHF", "HF (not fitted)", "UHF"][s.at(id)]
+		"ic_sel": return "The MIC switch talks on: " + ["UHF", "the crew chief's cable", "VHF", "FM", "HF (not fitted)"][s.at(id)]
 		"ic_hm": return "You hear your own breathing" if s.at(id) == 0 else ""
 		"ic_call": return "Full volume to the crew chief while held"
 		"ladder": return "Ladder down" if s.ladder else "Ladder stowed"
 		"canopy_jett": return "The canopy is gone" if s.canopy_lost else "Blows the canopy off"
-		"hars_ovrd": return "SAS works without the HARS gyro" if s.at(id) == 1 else "SAS lets go if the HARS gyro fails"
+		"hars_ovrd": return "SAS works without the HARS gyro" if s.at(id) == 0 else "SAS lets go if the HARS gyro fails"
 		"g_suit": return "Suit pressure " + ("on" if s.held(id) and s._bleeding() else "off")
 		"tems": return "Stores the engine readings"
 		"nav_ptr": return "Steering bar shown on the attitude ball" if s.on(id) else "Steering bars stowed"

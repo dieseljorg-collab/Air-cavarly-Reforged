@@ -280,7 +280,7 @@ static func _digits(it: Dictionary) -> float:
 
 ## Does this control spring back from that setting?
 static func _springy(it: Dictionary, goal: int) -> bool:
-	if it["kind"] in ["button", "pedal", "hat"] or it["id"] in ["pickle", "trim_hat", "trigger", "nws", "mic"]:
+	if it["kind"] in ["button", "pedal", "hat"] or it["id"] in ["pickle", "trim_hat", "trigger", "nws", "mic", "dispense"]:
 		return true
 	return it.has("spring") and it["spring"] != null and goal != 1 and it["spring"].has(float(goal))
 
@@ -359,7 +359,7 @@ func _work(it: Dictionary, x: float) -> void:
 		return
 	s.sw[id] = x
 	scene.steps.used(id)
-	if (it["kind"] == "button" or id in ["pickle", "nws", "mic"]) and x == 1.0:
+	if (it["kind"] == "button" or id in ["pickle", "nws", "mic", "dispense"]) and x == 1.0:
 		s.press(id)
 	if it["kind"] in ["knob", "throttle"]:
 		if floorf(was * 20.0) != floorf(x * 20.0): Haptics.buzz(8, 0.15)

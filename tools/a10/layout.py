@@ -8,22 +8,25 @@ its top left corner. The front panel was measured off the US Air Force museum ph
 (public domain, project files a10/ref/), straightened into a flat plan: F(px, py) turns a pixel of
 that plan (rect.png, 1600 px per metre) into the panel's millimetres.
 
-What is certain: front panel, centre pedestal, throttle and fuel panels, the caution lights' place,
-auxiliary lights - SAS - IFF and TV monitor - UHF behind the throttles (all in the photograph).
-The order of the side console panels follows the console pictures in the DCS A-10C flight manual
-where the museum photograph agrees with them (looked at only: nothing is copied). Less certain: the
-ECM, TV monitor, INS and ALE-40 panels, which later aircraft lost and our photograph hides.
+The side consoles, the pedestal and the order of everything on them follow the cockpit drawings of the
+aircraft's flight manual, T.O. 1A-10A-1 (1988), figures FO-1 to FO-3: the right console is the one
+after its reconfiguration, with the inertial navigation unit. Panel sizes were measured off those
+drawings with the 146 mm (5.75 inch) width of the standard panels as the scale; the outer column is a
+little narrower here, to clear the wall.
 """
+import math
+
 PANELS = []
 _p = None
 PX = .625                       # mm per pixel of rect.png
 
 
-def panel(id, w, h, at, tilt=0.0, turn=0.0, shape=None, name="", thick=4.0, base=(27, 28, 30), light="CONSOLE", lean=0.0):
+def panel(id, w, h, at, tilt=0.0, turn=0.0, shape=None, name="", thick=4.0, base=(27, 28, 30), light="CONSOLE", lean=0.0, spin=0.0):
     """at = the panel's top left corner in the aircraft: x right, y forward, z up, metres.
-    tilt: degrees the face leans back from flat (0 = console top, 90 = upright)."""
+    tilt: degrees the face leans back from flat (0 = console top, 90 = upright).
+    spin: degrees it is turned in its own plane."""
     global _p
-    _p = dict(id=id, w=w, h=h, at=at, tilt=tilt, turn=turn, lean=lean, shape=shape, name=name, thick=thick, base=base,
+    _p = dict(id=id, w=w, h=h, at=at, tilt=tilt, turn=turn, lean=lean, spin=spin, shape=shape, name=name, thick=thick, base=base,
               light=light, text=[], lines=[], items=[], dials=[], boxes=[], stripes=[], screws=None)
     PANELS.append(_p)
     return _p
@@ -66,13 +69,14 @@ def toggle(id, u, v, name, pos, start=None, lab=None, side=False, spring=None, g
             text(u, v - gap - 3.4 - k * 3.2, s, size)
 
 
-def rotary(id, u, v, name, pos, start=0, a0=-90, step=45, r=9, look="pointer", lab=None, rl=None, hide=False, size=2.5):
-    item("rotary", id, u, v, name, pos=pos, start=start, a0=a0, step=step, r=r, look=look)
-    import math
+def rotary(id, u, v, name, pos, start=0, a0=-90, step=45, r=9, look="pointer", lab=None, rl=None, hide=False, size=2.5, degs=None, z=0):
+    """degs: the angle of every setting, where they are not evenly spaced. z: stands on another knob."""
+    degs = degs or [a0 + step * k for k in range(len(pos))]
+    item("rotary", id, u, v, name, pos=pos, start=start, degs=degs, r=r, look=look, z=z, grab=(-r * .75, 0, 6) if look == "ring" else None)
     for k, s in enumerate(pos):
         if hide:
             break
-        a = math.radians(a0 + step * k)
+        a = math.radians(degs[k])
         ca, sa = math.sin(a), -math.cos(a)
         line((u + ca * (r + 1.5), v + sa * (r + 1.5)), (u + ca * (r + 3.6), v + sa * (r + 3.6)))
         q = (rl or r + 5.0)
@@ -83,9 +87,9 @@ def rotary(id, u, v, name, pos, start=0, a0=-90, step=45, r=9, look="pointer", l
         text(u, v - r - 9, lab, size)
 
 
-def knob(id, u, v, name, start=0.0, r=6, look="round", lab=None, ends=("OFF", "BRT"), size=2.4):
+def knob(id, u, v, name, start=0.0, r=6, look="round", lab=None, ends=("OFF", "BRT"), size=2.4, z=0):
     """A smooth knob, 0 to 1 over 270 degrees."""
-    item("knob", id, u, v, name, start=start, r=r, look=look)
+    item("knob", id, u, v, name, start=start, r=r, look=look, z=z)
     if ends:
         text(u - r - 1, v + r + 2.2, ends[0], size); text(u + r + 1, v + r + 2.2, ends[1], size)
     if lab:
@@ -108,6 +112,19 @@ def drum(id, u, v, n, name, drive, w=5.0, h=7.0, wheel=False, start="", chars="0
         item("wheel" if wheel else "drum", f"{id}_{k}", u + (k - (n - 1) / 2) * (w + .8), v, name, w=w, h=h, drive=drive, place=n - 1 - k,
              start=int(start[k]) if start else 0, chars=chars)
     _p["boxes"].append((u, v, n * (w + .8) + 3, h + 3))
+
+
+def window(id, u, v, places, drive, w=5.4, h=8.0):
+    """Number drums in a window of their own, for the digits given (0 = units)."""
+    for k, q in enumerate(places):
+        item("drum", f"{id}_{q}", u + (k - (len(places) - 1) / 2) * (w + .4), v, drive.replace("_khz", " frequency").upper(), w=w, h=h, drive=drive, place=q, start=0, chars="0123456789")
+    _p["boxes"].append((u, v, len(places) * (w + .4) + 3, h + 3))
+
+
+def onto(p, u, v, lift=0.0):
+    """The place of a point on panel p, for something mounted on top of it."""
+    a = math.radians(p["tilt"])
+    return (p["at"][0] + u / 1000, p["at"][1] - (v * math.cos(a) + lift * math.sin(a)) / 1000, p["at"][2] + (-v * math.sin(a) + lift * math.cos(a)) / 1000)
 
 
 def dial(id, u, v, r, name, cal, labels, minor=0, major=0, title=(), arcs=(), needle="white", length=.8, drive=None, sub=None, ring=None):
@@ -264,10 +281,6 @@ button("arm_test", *G(670, 703), "Armament LAMP TEST", 8, 8, None, None, "round"
 
 G = front("hars_fast", 322, 738, 396, 802, "HARS fast erect")
 text(*G(359, 750), "HARS FAST ERECT", 2.3); button("hars_erect", *G(352, 776), "HARS FAST ERECT", 9, 9, None, None, "round", (60, 60, 60))
-G = front("aux_gear", 398, 738, 470, 802, "", base=(120, 132, 144), lift=.002)
-text(*G(434, 794), "AUX LG EXT", 2.6, "dark")
-item("pull", "aux_gear", *G(434, 768), "AUX LANDING GEAR EXTENSION: pull", look="loop", travel=.05, start=0, pos=["IN", "PULLED"])
-
 G = front("nav_mode", 712, 681, 937, 770, "Navigation mode select")
 for i, s, x, y in (("hars", "HARS", 748, 703), ("fm", "FM", 832, 703), ("tisl", "TISL", 865, 703), ("crs", "NAV\nCRS", 763, 746), ("man", "MAN", 798, 746), ("ils", "ILS", 832, 746), ("tcn", "TCN", 866, 746)):
     button("nav_" + i, *G(x, y), "Navigation mode: " + s.replace("\n", " "), 18, 15, s, "NAV_" + i.upper(), col=(34, 36, 36), glow=(.25, 1, .35))
@@ -321,7 +334,7 @@ text(66, 13, "FIRE", 2.8); text(66, 17, "EXTING", 2.8); text(66, 21, "DISCH", 2.
 toggle("fire_disch", 29, 17, "FIRE EXTINGUISHER DISCHARGE: left / right bottle", ["LEFT", "OFF", "RIGHT"], 1, side=True, hide=True, spring=(0, 1, 2), tip="red")
 
 # --- PEDESTAL ----------------------------------------------------------------------------------------
-panel("tisl", 172, 118, (-.086, -.018, .477), 72, name="Pave Penny (TISL)")
+panel("tisl", 146, 118, (-.073, -.018, .477), 72, name="Pave Penny (TISL)")
 rotary("tisl_mode", 26, 30, "TISL MODE", ["OFF", "CAGE", "DIVE", "LVL\nNAR", "LVL\nWIDE"], 0, 0, 36, 10, lab="MODE", size=2.2)
 bracket(56, 88, 9, 3, "SLANT RNG", 2.3); toggle("tisl_rng", 72, 30, "SLANT RANGE, miles", ["OVER 10", "5-10", "UNDER 5"], 1, size=2.1, hide=True); text(72, 19, "OVER 10", 2.1); text(72, 41, "UNDER 5", 2.1); text(79, 30, "5-10", 2.1, anchor="lm")
 bracket(100, 148, 9, 3, "ALT ABV TGT", 2.3); drum("tisl_alt", 118, 27, 2, "ALTITUDE ABOVE TARGET, ft x1000", "tisl_alt", 7, 11, True, "10"); text(140, 27, "FTx\n1000", 2.2)
@@ -329,8 +342,10 @@ for _k, (_i, _s) in enumerate((("enter", "ENTER"), ("temp", "OVER\nTEMP"), ("bit
     button("tisl_" + _i, 30 + _k * 28, 59, "TISL " + _s.replace("\n", " "), 17, 16, _s, "TISL_" + _i.upper(), glow=(.3, 1, .4) if _i == "track" else (1, .7, .2), col=(190, 190, 176))
 text(56, 78, "CODE SELECT", 2.6); drum("tisl_code", 56, 91, 4, "LASER CODE", "tisl_code", 9, 13, True, "1688")
 toggle("tisl_src", 116, 90, "TISL source", ["TISL", "BOTH", "AUX"], 1, size=2.3)
-item("pull", "pedal_adj", 158, 52, "RUDDER PEDAL ADJUST: pull, the pedals come closer", look="tee", travel=.03, start=0, pos=["IN", "PULLED"])
-text(158, 88, "PEDAL", 2.4); text(158, 92, "ADJ", 2.4)
+panel("aux_gear_pl", 14, 112, (-.0885, -.019, .474), 72, base=(70, 76, 82))
+item("pull", "aux_gear", 7, 52, "AUX LANDING GEAR EXTENSION: press the knob and pull", look="side", travel=.045, start=0, pos=["IN", "PULLED"], words="AUX LG EXT")
+panel("pedal_adj_pl", 14, 112, (.0745, -.019, .474), 72, base=(70, 76, 82))
+item("lever", "pedal_adj", 7, 52, "RUDDER PEDAL ADJUST: raise it, the pedals come closer", look="side", swing=(0, -32), start=0, pos=["DOWN", "RAISED"], words="PEDAL ADJ")
 
 panel("cb", 150, 268, (-.075, -.0555, .3630), 72, name="Circuit breakers")
 CB = [("AILERON DISC L", "AILERON DISC R", "SPS & RUDDER\nAUTH LIMIT", "ELEVATOR DISC L", "ELEVATOR DISC R"), ("AILERON TAB L", "AILERON TAB R", "EMER\nFLAP", "EMER\nTRIM", "LAND\nGEAR"),
@@ -349,30 +364,36 @@ for _r_, _row in enumerate(CB):
 LX, LOX, RX, ROX = -.4285, -.574, .2845, .4505      # left edges of the four columns
 SL = 22.9
 panel("fuel", 146, 168, (LX, -.005, .456), SL, name="Fuel system")
-_q = lambda x, y: (x * .292, y * .338)
-text(*_q(118, 27), "EXT TKS", 2.5); toggle("ext_wing", *_q(75, 80), "External WING tanks", ["WING", "OFF"], hide=True); text(*_q(75, 50), "WING", 2.5); toggle("ext_fus", *_q(190, 80), "External FUSELAGE tank", ["FUS", "OFF"], hide=True); text(*_q(190, 50), "FUS", 2.5); text(*_q(132, 112), "OFF", 2.5)
-toggle("sig_ampl", *_q(300, 80), "Refuel SIGNAL AMPLIFIER", ["NORM", "OVERRIDE"], 0, lab="SIG AMPL", size=2.3)
-button("line_check", *_q(425, 78), "Refuel LINE CHECK", 9, 9, None, None, "round", (24, 24, 24)); text(*_q(425, 40), "LINE CHECK", 2.3)
-toggle("tk_gate", *_q(75, 200), "TANK GATE: joins the two main tanks", ["OPEN", "CLOSE"], lab="TK GATE", size=2.3); toggle("crossfeed", *_q(190, 200), "CROSSFEED", ["ON", "OFF"], lab="CROSSFEED", size=2.3)
-knob("rcvr_lt", *_q(300, 190), "Refuel receiver lights", 0, 6, "grey", "RCVR LT", ("OFF", "BRT"))
-for _i, _s, _y_ in (("wing", "WING", 317), ("main", "MAIN", 433)):
-    text(*_q(132, _y_ - 44), "BOOST PUMPS", 2.3); text(*_q(132, _y_ - 33), f"L - {_s} - R", 2.3); text(*_q(132, _y_ + 30), "OFF", 2.3)
-    toggle(f"boost_{_i}_l", *_q(75, _y_), f"Left {_s} boost pump", ["ON", "OFF"], hide=True); toggle(f"boost_{_i}_r", *_q(190, _y_), f"Right {_s} boost pump", ["ON", "OFF"], hide=True)
-    text(*_q(305, _y_ - 38), "FILL DISABLE", 2.3); text(*_q(305, _y_ - 27), f"L - {_s} - R", 2.3)
-    for _s2, _x_ in (("l", 272), ("r", 338)):
-        item("breaker", f"fill_{_i}_{_s2}", *_q(_x_, _y_), f"{'Left' if _s2 == 'l' else 'Right'} {_s} tank FILL DISABLE: pull", start=1, pos=["PULLED", "IN"], look="grey")
-item("lever", "rcvr_door", *_q(430, 265), "Air refuelling door", pos=["OPEN", "CLOSE"], start=1, look="spade", swing=(-32, 32), flat=True); text(*_q(470, 350), "OPEN", 2.3); text(*_q(470, 175), "CLOSE", 2.3); text(*_q(484, 265), "R\nC\nV\nR", 2.2)
+_q = lambda x, y: ((x - 640) * .2584, (y - 110) * .2383)          # pixels of the manual's drawing
+text(*_q(790, 158), "EXT TKS", 2.5)
+for _i, _s, _x_ in (("wing", "WING", 722), ("fus", "FUS", 855)):
+    toggle("ext_" + _i, *_q(_x_, 228), f"External {_s} tank" + ("s" if _i == "wing" else ""), [_s, "OFF"], hide=True); text(*_q(_x_, 180), _s, 2.5)
+bracket(*(_q(_x_, 0)[0] for _x_ in (722, 855)), _q(0, 282)[1], -2.5, "OFF", 2.3)
+toggle("sig_ampl", *_q(985, 228), "Refuel SIGNAL AMPLIFIER", ["NORM", "OVERRIDE"], 0, hide=True); text(*_q(985, 160), "SIG AMPL", 2.3); text(*_q(985, 180), "NORM", 2.3); text(*_q(985, 282), "OVERRIDE", 2.3)
+button("line_check", *_q(1113, 222), "Refuel LINE CHECK", 9, 9, None, None, "round", (24, 24, 24)); text(*_q(1113, 160), "LINE", 2.3); text(*_q(1113, 178), "CHECK", 2.3)
+toggle("tk_gate", *_q(722, 392), "TANK GATE: joins the two main tanks", ["OPEN", "CLOSE"], hide=True); text(*_q(722, 318), "TK GATE", 2.3); text(*_q(722, 336), "OPEN", 2.3); text(*_q(722, 446), "CLOSE", 2.3)
+toggle("crossfeed", *_q(852, 392), "CROSSFEED", ["ON", "OFF"], hide=True); text(*_q(852, 318), "CROSS", 2.3); text(*_q(852, 336), "FEED", 2.3); text(*_q(852, 446), "OFF", 2.3)
+knob("rcvr_lt", *_q(985, 375), "Refuel receiver lights", 0, 10, "bar", None, ("OFF", "BRT")); text(*_q(1092, 362), "RCVR", 2.2); text(*_q(1092, 380), "LT", 2.2)
+for _i, _s, _y_ in (("wing", "WING", 560), ("main", "MAIN", 728)):
+    text(*_q(787, _y_ - 68), "BOOST PUMPS", 2.3); bracket(*(_q(_x_, 0)[0] for _x_ in (722, 852)), _q(0, _y_ + 54)[1], -2.5, "OFF", 2.3); text(*_q(787, _y_ - 48), f"L - {_s} - R", 2.3)
+    toggle(f"boost_{_i}_l", *_q(722, _y_), f"Left {_s} boost pump", ["ON", "OFF"], hide=True); toggle(f"boost_{_i}_r", *_q(852, _y_), f"Right {_s} boost pump", ["ON", "OFF"], hide=True)
+    text(*_q(982, _y_ - 66), "FILL DISABLE", 2.3); text(*_q(982, _y_ - 46), f"L - {_s} - R", 2.3); line(*((_q(982, 0)[0] + a * 18, _q(0, _y_ - 2)[1] + b * 10.5) for a, b in ((-1, -1), (-1, 1), (1, 1), (1, -1))))
+    for _s2, _x_ in (("l", 941), ("r", 1023)):
+        item("breaker", f"fill_{_i}_{_s2}", *_q(_x_, _y_ - 2), f"{'Left' if _s2 == 'l' else 'Right'} {_s} tank FILL DISABLE: pull", start=1, pos=["PULLED", "IN"], look="grey")
+item("lever", "rcvr_door", 135, 98, "Air refuelling door", pos=["OPEN", "CLOSE"], start=1, look="receiver", swing=(-27, 27), flat=True)
+text(124, 88, "C\nL\nO\nS\nE", 2.2); text(124, 110, "RCVR", 2.2); text(124, 126, "O\nP\nE\nN", 2.2); text(135, 14, "F\nU\nE\nL", 2.6)
 
 panel("throttle", 146, 204, (LX, -.1605, .392), SL, name="Throttles")
-_q = lambda x, y: (x * .361, y * .40)
 _p["boxes"].append((55.5, 112, 34, 166))
-bracket(86, 130, 9, 3, "ENG FUEL FLOW", 2.3); toggle("eff_l", 95, 26, "LEFT engine fuel flow control", ["NORM", "OVERRIDE"], 0, hide=True); toggle("eff_r", 121, 26, "RIGHT engine fuel flow control", ["NORM", "OVERRIDE"], 0, hide=True); text(95, 15, "L", 2.4); text(121, 15, "R", 2.4); text(108, 15, "NORM", 2.4); text(108, 38, "OVERRIDE", 2.4)
-bracket(86, 130, 48, 3, "ENG OPER", 2.3); toggle("eng_l", 95, 67, "LEFT engine: IGNITION / NORM / MOTOR", ["IGN", "NORM", "MOTOR"], 1, hide=True, spring=(0, 1)); toggle("eng_r", 121, 67, "RIGHT engine: IGNITION / NORM / MOTOR", ["IGN", "NORM", "MOTOR"], 1, hide=True, spring=(0, 1)); text(95, 55, "L", 2.4); text(121, 55, "R", 2.4); text(108, 56, "IGN", 2.4); text(108, 67, "N\nO\nR\nM", 2); text(108, 79, "MOTOR", 2.4)
-toggle("apu", 108, 118, "APU", ["START", "OFF"], lab="APU", size=2.4)
-button("lg_silence", 108, 158, "L/G WARNING SILENCE", 9, 9, None, None, "round", (24, 24, 24)); text(108, 168, "L/G WRN", 2.4); text(108, 171.5, "SILENCE", 2.4)
-item("knob", "friction", 134, 140, "Throttle FRICTION", start=.4, r=6, look="black"); text(134, 124, "INCR", 2.2); text(134, 156, "DECR", 2.2)
-text(82, 98, "MAX", 2.4); text(82, 158, "IDLE", 2.4); text(82, 176, "OFF", 2.4); line((74, 103), (74, 152)); line((74, 170), (74, 158), (76, 158))
-item("lever", "flap_lever", 20, 140, "FLAPS lever", pos=["UP", "MVR", "DN"], start=0, look="flap", swing=(16, 0, -16), flat=True); text(8, 124, "UP", 2.4); text(8, 140, "MVR", 2.4); text(8, 156, "DN", 2.4); text(20, 172, "FLAPS", 2.4)
+bracket(88, 132, 9, 3, "ENG FUEL FLOW", 2.3); text(110, 16, "L - NORM - R", 2.2); text(110, 39, "OVERRIDE", 2.2)
+toggle("eff_l", 94, 27, "LEFT engine fuel flow control", ["NORM", "OVERRIDE"], 0, hide=True); toggle("eff_r", 126, 27, "RIGHT engine fuel flow control", ["NORM", "OVERRIDE"], 0, hide=True)
+bracket(88, 132, 51, 3, "ENG OPER", 2.3); text(110, 59, "L - IGN - R", 2.2); text(110, 73, "NORM", 2.2); text(110, 87, "MOTOR", 2.2)
+toggle("eng_l", 94, 73, "LEFT engine: IGNITION / NORM / MOTOR", ["IGN", "NORM", "MOTOR"], 1, hide=True, spring=(0, 1)); toggle("eng_r", 126, 73, "RIGHT engine: IGNITION / NORM / MOTOR", ["IGN", "NORM", "MOTOR"], 1, hide=True, spring=(0, 1))
+toggle("apu", 109, 124, "APU", ["START", "OFF"], lab="APU", size=2.4)
+button("lg_silence", 107, 170, "L/G WARNING SILENCE", 9, 9, None, None, "round", (24, 24, 24)); text(107, 181, "L/G WRN", 2.4); text(107, 185, "SILENCE", 2.4)
+item("knob", "friction", 135, 160, "Throttle FRICTION wheel", start=.4, r=26, look="thumb"); text(135, 129, "INCR", 2.2); text(135, 191, "DECR", 2.2); text(124, 160, "F\nR\nI\nC\nT\nI\nO\nN", 2.2)
+text(82, 98, "MAX", 2.4); text(82, 156, "IDLE", 2.4); text(82, 174, "OFF", 2.4); line((74, 103), (74, 150)); line((74, 168), (74, 156), (76, 156))
+item("lever", "flap_lever", 15, 172, "FLAPS lever", pos=["UP", "MVR", "DN"], start=0, look="flap", swing=(16, 0, -16), flat=True); text(30, 156, "UP", 2.4); text(30, 172, "MVR", 2.4); text(30, 188, "DN", 2.4); text(15, 200, "FLAPS", 2.4)
 item("throttle", "thr_l", 47.5, 118, "LEFT throttle (slide). OFF: hold back at idle", start=-.2)
 item("throttle", "thr_r", 63.5, 118, "RIGHT throttle (slide). OFF: hold back at idle", start=-.2)
 
@@ -390,46 +411,76 @@ def console(id, x, w, h, y, name, z=ZC, **kw):
 y = YC
 
 
-def arc186(id, s, khz, y):
-    console(id, LX, 146, 98, y, s)
-    drum(id, 73, 17, 6, s + " frequency, MHz", id + "_khz", 6, 9); text(14, 17, s, 2.8)
-    for k in range(4):
-        rotary(f"{id}_f{k}", 28 + k * 30, 38, f"{s} frequency: digit {k + 1}", [str(d) for d in ((3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15) if k == 0 else range(10) if k < 3 else (0, 25, 50, 75))], 0, 0, 27 if k < 3 else 90, 5.5, "grey", hide=True)
-    drum(id + "_ch", 128, 17, 2, s + " preset channel", id + "_chan", 5, 8); rotary(id + "_preset", 128, 74, s + " preset channel", [str(k + 1) for k in range(20)], 0, 0, 18, 7, "grey", hide=True); text(128, 86, "CHAN", 2.4)
-    rotary(id + "_mode", 22, 72, s + " mode", ["OFF", "TR", "DF"], 0, -45, 45, 7, size=2.3)
-    rotary(id + "_sel", 60, 72, s + " frequency select", ["EMER", "MAN", "PRE"], 1, -45, 45, 7, size=2.3)
-    knob(id + "_vol", 96, 72, s + " volume", .6, 6, "grey", ends=None); text(96, 83, "VOL", 2.4)
+def arc186(id, s, tag, y):
+    """AN/ARC-186 control: volume, squelch and mode at the left, a window and a knob for each digit."""
+    console(id, LX, 146, 57, y, s)
+    knob(id + "_vol", 24, 11, s + " volume", .6, 5.5, "grey", ends=None); text(13, 11, "V\nO\nL", 2)
+    toggle(id + "_sq", 24, 27, s + " SQUELCH: DIS / CARR / TONE", ["DIS", "CARR", "TONE"], 1, hide=True, size=2); text(12, 27, "SQ\nDIS", 2); text(34, 27, "TONE", 2)
+    rotary(id + "_sel", 24, 47, s + " frequency select", ["EMER", "MAN", "PRE"], 1, 0, 45, 6, "grey", size=2)
+    button(id + "_load", 47, 48, s + " LOAD: keeps the dialled frequency in this preset channel", 6, 6, None, None, "round", (24, 24, 24)); text(47, 40.5, "LOAD", 2)
+    for u, places in ((57, (5, 4)), (78, (3,)), (98, (2,)), (120, (1, 0))):
+        window(id + "_w", u, 9, places, id + "_khz")
+    for k, u in enumerate((57, 78, 98, 120)):
+        rotary(f"{id}_f{k}", u, 26, f"{s} frequency: knob {k + 1}", [str(d) for d in ((3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15) if k == 0 else range(10) if k < 3 else (0, 25, 50, 75))], 0, 0, 27 if k < 3 else 90, 5.5, "grey", hide=True)
+    text(86, 34.5, "PRESET", 2); window(id + "_ch", 86, 42, (1, 0), id + "_chan", 5, 7)
+    rotary(id + "_preset", 86, 52.5, s + " preset channel", [str(k + 1) for k in range(20)], 0, 0, 18, 7, "roller", hide=True)
+    rotary(id + "_mode", 124, 45, s + " mode", ["OFF", "TR", "DF"], 0, -90, 45, 6.5, "grey", size=2)
+    text(138, 22, "C\nO\nM\nM", 2.2); text(39, 11, "V\nH\nF", 2); text(142, 45, tag, 2.2)
 
 
-console("tv", LX, 146, 50, y, "TV monitor"); y -= .051
-knob("tv_brt", 22, 24, "TV monitor brightness", .7, 7, "grey", "BRT", ends=None); knob("tv_con", 134, 26, "TV monitor contrast", .5, 7, "grey", "CONT", ends=None)
-toggle("tv_pwr", 93, 29, "TV MONITOR power", ["NIGHT", "DAY", "OFF"], 1, size=2.3); toggle("tv_test", 113, 29, "TV MONITOR video", ["VIDEO", "TEST"], 0, size=2.3); text(30, 44, "TV MONITOR", 2.4)
-arc186("vhf", "VHF/AM", 124000, y); y -= .099
-console("uhf", LX, 146, 128, y, "UHF"); y -= .129
-drum("uhf", 60, 16, 6, "UHF frequency, MHz", "uhf_khz", 6.5, 10); text(12, 16, "UHF", 3)
+console("tv", LX, 146, 39, y, "TV monitor"); y -= .040
+knob("tv_con", 23, 21, "TV monitor CONTRAST", .5, 6.5, "grey", "CONTRAST", ends=None); toggle("tv_test", 50, 20, "TV monitor TEST", ["TEST", "OFF"], 1, size=2.4)
+text(73, 7, "BIT", 2.4); lamp("TV_BIT", 73, 14, 7, 7, "", (.95, .95, .9), "TV monitor BIT")
+toggle("tv_pwr", 95, 20, "TV monitor POWER", ["POWER", "OFF"], 0, size=2.4); knob("tv_brt", 122, 21, "TV monitor BRIGHTNESS", .7, 6.5, "grey", "BRIGHT", ends=None); text(139, 22, "T\nV", 2.8)
+arc186("vhf", "VHF/AM", "AM", y); y -= .058
+console("uhf", LX, 146, 122, y, "UHF"); y -= .123
+_p["boxes"].append((42, 24, 66, 38))                                                       # the card for the preset channels
+for _c in range(3):
+    for _r in range(7):
+        text(16 + _c * 22, 9.4 + _r * 5, str(_c * 7 + _r + 1) if _c * 7 + _r < 20 else "", 2.2); line((19.5 + _c * 22, 11.6 + _r * 5), (30 + _c * 22, 11.6 + _r * 5), w=.25)
+window("uhf_ch", 87, 24, (1, 0), "uhf_chan", 5.5, 8); text(87, 14, "CHAN", 2.3)
+button("uhf_load", 105, 24, "UHF LOAD: keeps the dialled frequency in this preset channel", 9, 9, None, None, "round", (60, 60, 60)); text(105, 14, "LOAD", 2.3)
+rotary("uhf_preset", 126, 24, "UHF preset channel", [str(k + 1) for k in range(20)], 0, 0, 18, 9, "pointer", hide=True)
 for _k in range(5):
-    rotary(f"uhf_f{_k}", 17 + _k * 23, 40, f"UHF frequency: digit {_k + 1}", ["2", "3"] if _k == 0 else [str(d) for d in range(10)] if _k < 4 else ["00", "25", "50", "75"], 0, -30 if _k == 0 else 0, 60 if _k == 0 else 36 if _k < 4 else 90, 6.5, "grey", hide=True)
-drum("uhf_ch", 128, 16, 2, "UHF preset channel", "uhf_chan", 6, 9); rotary("uhf_preset", 126, 72, "UHF preset channel", [str(k + 1) for k in range(20)], 0, 0, 18, 9, "grey", hide=True); text(126, 86, "PRESET", 2.4)
-rotary("uhf_mode", 24, 98, "UHF function", ["OFF", "MAIN", "BOTH", "ADF"], 0, -60, 40, 8, size=2.4); rotary("uhf_sel", 66, 98, "UHF mode", ["MNL", "PRESET", "GRD"], 0, -45, 45, 8, size=2.4)
-knob("uhf_vol", 100, 100, "UHF volume", .6, 6, "grey", ends=None); text(100, 111, "VOL", 2.4)
-toggle("uhf_sq", 126, 110, "UHF SQUELCH", ["ON", "OFF"], 0, lab="SQUELCH", size=2.2); button("uhf_tone", 88, 70, "UHF TONE", 8, 8, None, None, "round", (24, 24, 24), lab="TONE")
-arc186("fm", "VHF/FM", 36000, y); y -= .099
-console("ky58", LX, 146, 78, y, "Secure voice"); y -= .079
-rotary("ky_mode", 104, 26, "Secure voice mode", ["P", "C", "LD", "RV"], 0, -60, 40, 8, "black", size=2.3); rotary("ky_fill", 78, 54, "Secure voice key", ["Z", "1", "2", "3", "4", "5", "6"], 1, -120, 40, 8, "black", size=2.3)
-toggle("ky_pwr", 122, 58, "Secure voice power", ["ON", "OFF"], lab="POWER", size=2.3); text(40, 20, "TSEC/KY-58", 2.6)
+    window("uhf_w", 19 + _k * 26.5, 47, ((5,), (4,), (3,), (2,), (1, 0))[_k], "uhf_khz", 5.5, 7)
+    rotary(f"uhf_f{_k}", 19 + _k * 26.5, 63, f"UHF frequency: digit {_k + 1}", ["2", "3"] if _k == 0 else [str(d) for d in range(10)] if _k < 4 else ["00", "25", "50", "75"], 0, -30 if _k == 0 else 0, 60 if _k == 0 else 36 if _k < 4 else 90, 7.5, "grey", hide=True)
+rotary("uhf_mode", 30, 99, "UHF function", ["OFF", "MAIN", "BOTH", "ADF"], 0, -45, 40, 9, size=2.4); rotary("uhf_sel", 112, 99, "UHF mode", ["MANUAL", "PRESET", "GUARD"], 0, -45, 45, 9, size=2.3)
+knob("uhf_vol", 69, 94, "UHF volume", .6, 7, "grey", "VOL", ends=None)
+button("uhf_tone", 55, 111, "UHF TONE", 6, 6, None, None, "round", (24, 24, 24)); text(55, 118.5, "TONE", 2.2)
+toggle("uhf_sq", 85, 110, "UHF SQUELCH", ["OFF", "ON"], 1, side=True, hide=True); text(75, 110, "OFF", 2.2); text(95, 110, "ON", 2.2); text(85, 118.5, "SQUELCH", 2.2); text(9, 99, "U\nH\nF", 2.8)
+arc186("fm", "VHF/FM", "FM", y); y -= .058
+console("ky58", LX, 146, 67, y, "Secure voice"); y -= .068
+item("button", "ky_zero", 24, 34, "Secure voice ZEROIZE: wipes the code keys", w=9, h=34, legend="Z\nE\nR\nO\nI\nZ\nE", lamp=None, look="square", col=(150, 24, 20), latch=False, glow=(1, .9, .7))
+for _i, _s, _u, _v in (("KY_CR1", "C/RAD\n1", 67, 21), ("KY_PLAIN", "PLAIN", 87, 13), ("KY_CR2", "C/RAD\n2", 105, 21)):
+    lamp(_i, _u, _v, 8, 8, "", (.3, 1, .4), "Secure voice lamp: " + _s.replace("\n", " "))
+    for _j, _t in enumerate(_s.split("\n")): text(_u, _v + 7.5 + _j * 2.8, _t, 2.1)
+rotary("ky_mode", 87, 46, "Secure voice: cipher on UHF / plain / cipher on FM", ["C/RAD 1", "PLAIN", "C/RAD 2"], 1, -45, 45, 9, "pointer", hide=True)
+toggle("ky_delay", 48, 42, "Secure voice DELAY", ["DELAY", "OFF"], hide=True); text(48, 55, "DELAY", 2.3); toggle("ky_pwr", 125, 42, "Secure voice POWER", ["ON", "OFF"], hide=True); text(125, 55, "POWER", 2.3)
+text(139, 34, "C\nI\nP\nH\nO\nN\nY", 2.2)
+console("avtr", LX, 146, 57, y, "Video recorder"); y -= .058
+for _k, (_i, _s, _g) in enumerate((("AVTR_END", "END OF\nTAPE", (1, .75, .1)), ("AVTR_REC", "RECORD", (.25, 1, .35)), ("AVTR_STBY", "STANDBY", (.25, 1, .35)))):
+    lamp(_i, 48 + _k * 25, 9.5, 24, 10, _s, _g, "Video recorder: " + _s.replace("\n", " "), 3)
+window("avtr", 28, 27, (2, 1, 0), "avtr_min", 5.4, 8); text(28, 38, "MINUTES", 2.3); line((31, 30.6), (31.6, 30.6), w=.9)
+toggle("avtr_pwr", 64, 36, "Video recorder: RECORD / STBY / OFF", ["RECORD", "STBY", "OFF"], 2, hide=True); text(64, 23, "RECORD", 2.3); text(54, 36, "S\nT\nB\nY", 2.1); text(64, 50, "OFF", 2.3)
+rotary("avtr_src", 106, 37, "Video recorder films: nothing / TV monitor / head-up display camera", ["OFF", "TVM", "CTVS"], 0, -50, 50, 9, "pointer", size=2.4)
+y -= .177
+console("anti_g", LX, 146, 66, y, "Anti-G suit"); y -= .067
+text(38, 33, "ANTI-G\nSUIT\nVALVE\nTEST", 2.3); line((44, 23), (44, 27), (54, 33), (44, 39), (44, 43)); button("g_suit", 71, 33, "ANTI-G SUIT VALVE TEST: hold to inflate the suit", 16, 16, None, None, "round", (60, 60, 60))
 
 # outer column (order from the DCS A-10C manual and the museum photograph)
-panel("emer_brake_pl", 130, 118, (LOX, -.005, .456), SL, name="Emergency brake")
-text(94, 66, "EMER\nBRAKE", 3)
-item("pull", "emer_brake", 66, 66, "EMERGENCY BRAKE handle: pull", look="bar", travel=.05, start=0, pos=["IN", "PULLED"])
+_o = panel("brake_base", 130, 240, (LOX, -.005, .456), SL, name="", base=(56, 61, 65))
+panel("emer_brake_pl", 26, 116, onto(_o, 19, 38, 1), SL, name="Emergency brake", spin=15, base=(20, 20, 21))
+item("pull", "emer_brake", 13, 58, "EMERGENCY BRAKE handle: pull", look="bar", travel=.05, start=0, pos=["IN", "PULLED"])
+panel("seat_sw", 60, 70, (LOX + .062, -.0360, .5130), 58, name="Seat", thick=46, spin=12)
+text(30, 12, "SEAT", 2.8); line((14, 18), (14, 12), (22, 12)); line((46, 18), (46, 12), (38, 12)); toggle("seat_adj", 30, 34, "SEAT height", ["UP", "HOLD", "DOWN"], 1, spring=(0, 1, 2), size=2.6, tip="wide", gap=12, hide=True)
+text(30, 20, "UP", 2.6); text(30, 50, "DOWN", 2.6); text(43, 34, "H\nO\nL\nD", 2.4)
 panel("aux_light", 130, 124, (LOX, -.2297, .3611), SL, name="Auxiliary lights and tests")
-knob("refuel_lt", 24, 34, "Refuel status and indexer lights", .8, 8.5, "grey", None, ("DIM", "BRT")); text(24, 14, "REFUEL STATUS", 2.2); text(24, 17.5, "& INDEXER LTS", 2.2)
-toggle("nvis_lts", 62, 34, "Formation lights NVG", ["TOP", "ALL", "OFF"], 2, hide=True); text(62, 14, "NVIS", 2.3); text(62, 18, "LTS", 2.3); text(70, 28, "TOP", 2.2, anchor="lm"); text(70, 34, "ALL", 2.2, anchor="lm"); text(70, 40, "OFF", 2.2, anchor="lm")
-knob("wpn_lt", 102, 34, "WEAPON STATION status lights", .8, 8.5, "grey", None, ("OFF", "BRT")); text(102, 14, "WPN STA", 2.2); text(102, 17.5, "STATUS LTS", 2.2)
-line((6, 60), (42, 60), (42, 112), (6, 112), (6, 60)); toggle("hars_ovrd", 24, 86, "HARS / SAS override: SAS without the HARS", ["NORM", "OVERRIDE"], 0, hide=True); text(24, 66, "HARS / SAS", 2.3); text(24, 74, "OVERRIDE", 2.3); text(24, 99, "NORM", 2.3)
-button("lamp_test", 62, 86, "SIGNAL LIGHTS LAMP TEST: hold", 11, 11, None, None, "round", (60, 60, 60)); text(62, 69, "SIGNAL\nLIGHTS\nLAMP TEST", 2.3)
-button("fire_test", 102, 86, "FIRE DETECT / BLEED AIR LEAK TEST: hold", 11, 11, None, None, "round", (60, 60, 60)); text(102, 69, "FIRE DETECT\nBLEED AIR\nLEAK TEST", 2.3)
-text(123, 62, "A\nU\nX\n \nL\nT\nG", 2.4)
+knob("refuel_lt", 39, 34, "Refuel status and indexer lights", .8, 9, "grey", None, ("DIM", "BRT")); text(39, 14, "REFUEL STATUS", 2.3); text(39, 18, "& INDEXER LTS", 2.3)
+knob("wpn_lt", 92, 34, "WEAPON STATION status lights", .8, 9, "grey", None, ("OFF", "BRT")); text(92, 14, "WPN STA", 2.3); text(92, 18, "STATUS LTS", 2.3)
+line((58, 118), (58, 58), (20, 58), (20, 118)); toggle("hars_ovrd", 39, 89, "HARS / SAS override: SAS without the HARS", ["OVERRIDE", "NORM"], 1, hide=True); text(39, 64, "HARS / SAS", 2.3); text(39, 75, "OVERRIDE", 2.3); text(39, 106, "NORM", 2.3)
+button("lamp_test", 78, 86, "SIGNAL LIGHTS LAMP TEST: hold", 11, 11, None, None, "round", (60, 60, 60)); text(78, 69, "SIGNAL\nLIGHTS\nLAMP TEST", 2.3)
+button("fire_test", 106, 86, "FIRE DETECT / BLEED AIR LEAK TEST: hold", 11, 11, None, None, "round", (60, 60, 60)); text(106, 69, "FIRE DETECT\nBLEED AIR\nLEAK TEST", 2.3)
+text(124, 48, "A\nU\nX\n \nL\nT\nG", 2.4)
 y = YC
 console("sas", LOX, 130, 88, y, name="Stability augmentation"); y -= .089
 bracket(8, 56, 8, 3, "YAW SAS"); toggle("sas_yaw_l", 18, 24, "Left YAW SAS", ["ENGAGE", "OFF"], hide=True); toggle("sas_yaw_r", 46, 24, "Right YAW SAS", ["ENGAGE", "OFF"], hide=True); text(32, 15, "L-ENGAGE-R", 2.2); text(32, 34, "OFF", 2.3)
@@ -459,74 +510,94 @@ toggle("elev_jam", 95, 73, "ELEVATOR emergency disengage", ["LEFT", "OFF", "RIGH
 toggle("flap_emer", 30, 114, "FLAP emergency retract", ["EMER RETR", "NORM"], hide=True); text(30, 97, "FLAP", 2.3); text(30, 101, "EMER RETR", 2.3); line((44, 121), (44, 105), (42.6, 108)); line((44, 105), (45.4, 108))
 toggle("mrfcs", 92, 112, "FLIGHT CONTROL mode: manual reversion", ["NORM", "MAN REVERSION"], 0, hide=True); text(92, 97, "FLT CONT", 2.3); text(92, 101, "NORM", 2.3); text(92, 124, "MAN REVERSION", 2.2)
 console("intercom", LOX, 130, 96, y, "Intercom"); y -= .097
-for _k, (_i, _s) in enumerate((("int", "INT"), ("fm", "FM"), ("uhf", "UHF"), ("vhf", "VHF"), ("aim", "AIM"), ("iff", "IFF"), ("ils", "ILS"), ("tcn", "TCN"))):
-    _u, _v = (20 if _k < 4 else 31) + (_k % 4) * 23.5, 13 if _k < 4 else 37
-    knob("ic_" + _i, _u, _v, f"Intercom volume: {_s}", .7, 5.2, "black", ends=None); text(_u, _v + (10.5 if _k < 4 else -9), _s, 2.4)
+for _k, (_i, _s) in enumerate((("int", "INT"), ("fm", "FM"), ("vhf", "VHF"), ("uhf", "UHF"), ("aim", "HF"), ("iff", "IFF"), ("ils", "ILS"), ("tcn", "TCN"))):
+    _u, _v = (23 if _k < 4 else 35) + (_k % 4) * 22.5, 13 if _k < 4 else 37
+    knob("ic_" + _i, _u, _v, f"Intercom volume: {_s}" + (" (Sidewinder tone)" if _i == "aim" else ""), .7, 5.2, "black", ends=None); text(_u, _v + (10.5 if _k < 4 else -9), _s, 2.4)
 toggle("ic_hm", 12, 50, "HOT MIC", ["HM", "OFF"], size=2.3)
 knob("ic_vol", 24, 78, "Intercom master volume", .8, 8.5, "black", ends=None); text(24, 66, "VOL", 2.5)
-rotary("ic_sel", 62, 70, "Intercom: transmit on", ["INT", "FM", "VHF", "HF", ""], 2, 0, 32, 14, "black", size=2.7)
+rotary("ic_sel", 62, 70, "Intercom: transmit on", ["", "INT", "VHF", "FM", "HF"], 0, -36, 36, 14, "black", size=2.7)
 toggle("ic_call", 103, 70, "Intercom CALL", ["CALL", ""], 1, side=True, hide=True, spring=(0, 1)); text(103, 60, "CALL", 2.6); text(123, 48, "I\nN\nT\nE\nR", 2.6)
 console("stall", LOX, 130, 44, y, "Stall warning"); y -= .045
 knob("stall_vol", 42, 24, "Stall warning volume", .8, 7, "grey", None, None); knob("peak_vol", 86, 24, "Peak performance tone volume", .8, 7, "grey", None, None); text(40, 9, "STALL", 2.4); text(64, 9, "- VOL -", 2.4); text(90, 9, "PEAK PRFM", 2.4)
-console("antenna", LOX, 130, 60, y, name="Antenna select"); y -= .061
-text(65, 7, "ANTENNA SELECT", 2.6)
-toggle("ant_iff", 22, 33, "IFF antenna", ["UPPER", "BOTH", "LOWER"], 1, lab="IFF", size=2.2); toggle("ant_uhf", 65, 33, "UHF antenna", ["UPPER", "AUTO", "LOWER"], 1, lab="UHF", size=2.2); toggle("ant_egi", 106, 33, "TACAN antenna", ["UPPER", "BOTH", "LOWER"], 1, lab="TACAN", size=2.2)
-console("anti_g", LOX, 130, 60, y, "Ground safety and anti-G suit"); y -= .061
-toggle("gnd_safety", 96, 32, "ARMAMENT GROUND SAFETY OVERRIDE", ["O/RIDE", "SAFE"], lab="ARM GND SAFETY", size=2.2, tip="guard")
-button("g_suit", 34, 30, "ANTI-G SUIT TEST: hold to inflate the suit", 13, 13, None, None, "round", (60, 60, 60)); text(34, 16, "TEST", 2.3); text(34, 45, "ANTI-G SUIT", 2.4)
+console("antenna", LOX, 130, 48, y, name="Antenna select"); y -= .049
+toggle("ant_iff", 24, 26, "IFF antenna", ["UPPER", "BOTH", "LOWER"], 1, hide=True); toggle("ant_uhf", 58, 26, "UHF antenna", ["UPPER", "BOTH", "LOWER"], 1, hide=True)
+for _u, _s in ((24, "IFF ANT"), (58, "UHF ANT")): text(_u, 7, _s, 2.3); text(_u, 13, "UPPER", 2.3); text(_u, 39, "LOWER", 2.3)
+text(41, 26, "BOTH", 2.2); line((76, 6), (76, 42)); toggle("beacon", 97, 26, "RADAR BEACON", ["SINGLE", "OFF", "DOUBLE"], 1, hide=True); text(97, 7, "RADAR BEACON", 2.3); text(97, 13, "SINGLE", 2.3); text(97, 39, "DOUBLE", 2.3); text(109, 26, "OFF", 2.3)
+y -= .016
+console("gnd", LOX, 130, 78, y, "Utility light and ground safety"); y -= .079
+toggle("gnd_safety", 101, 40, "ARMAMENT GROUND SAFETY OVERRIDE", ["O/RIDE", "SAFE"], hide=True, tip="guard"); text(118, 18, "O/RIDE", 2.3); text(118, 36, "ARM\nGND\nSAFETY", 2.3); text(118, 62, "SAFE", 2.3)
 
 # --- RIGHT CONSOLE -----------------------------------------------------------------------------------
 CAUTION = [("ENG START\nCYCLE", "L-HYD\nPRESS", "R-HYD\nPRESS", "GUN\nUNSAFE"), ("ANTI-\nSKID", "L-HYD\nRES", "R-HYD\nRES", "OXY\nLOW"), ("ELEV\nDISENG", "", "SEAT NOT\nARMED", "BLEED AIR\nLEAK"),
            ("AIL\nDISENG", "L-AIL\nTAB", "R-AIL\nTAB", "SERVICE\nAIR HOT"), ("PITCH\nSAS", "L-ENG\nHOT", "R-ENG\nHOT", "WINDSHIELD\nHOT"), ("YAW\nSAS", "L-ENG\nOIL PRESS", "R-ENG\nOIL PRESS", ""),
            ("", "L-MAIN\nPUMP", "R-MAIN\nPUMP", "INU AIR\nHOT"), ("", "L-WING\nPUMP", "R-WING\nPUMP", "HARS"), ("IFF\nMODE-4", "L-MAIN\nFUEL LOW", "R-MAIN\nFUEL LOW", "L-R TKS\nUNEQUAL"),
            ("", "L-FUEL\nPRESS", "R-FUEL\nPRESS", "INERTIAL\nNAV"), ("STALL\nSYS", "L-CONV", "R-CONV", "CADC"), ("APU\nGEN", "L-GEN", "R-GEN", "INST\nINV")]
-panel("caution", 158, 212, (.2765, -.012, .454), 28.6, name="Caution lights", base=(33, 34, 36))
+panel("caution", 158, 164, (.2765, -.012, .454), 28.6, name="Caution lights", base=(33, 34, 36))
 for _r_, _row in enumerate(CAUTION):
     for _c_, _s in enumerate(_row):
-        lamp("C_" + (_s.replace("-\n", "_").replace("\n", "_").replace("-", "_").replace(" ", "_") or f"SPARE_{_r_}_{_c_}"), 33.5 + _c_ * 30.4, 22 + _r_ * 15.2, 29, 13.8, _s, (1, .5, .04), size=2.9)
-panel("blank_r", 158, 64, (.2765, -.2, .3515), 28.6)
-y = -.262
-console("ecm", RX, 146, 56, y, "ECM pod"); y -= .057
-rotary("ecm_mode", 26, 30, "ECM pod mode", ["OFF", "STBY", "OPR"], 0, -60, 60, 9, "black", size=2.4); text(12, 50, "ECM", 2.6)
-lamp("ECM_STBY", 66, 18, 19, 9, "STBY", (1, .6, .1)); lamp("ECM_XMIT", 92, 18, 19, 9, "XMIT", (.2, 1, .35)); lamp("ECM_FAIL", 118, 18, 19, 9, "FAIL", (1, .15, .08))
-button("ecm_bit", 79, 38, "ECM pod self test", 10, 8, "BIT", None); knob("ecm_dim", 118, 38, "ECM lamp brightness", .8, 5, "grey", ends=None); text(118, 49, "DIM", 2.2)
-console("ins", RX, 146, 152, y, "Inertial navigation"); y -= .153
-item("screen", "ins", 73, 20, "INS display", r=2, w=112, h=24, round=False)
-rotary("ins_mode", 28, 62, "INS mode", ["OFF", "FAST", "NORM", "NAV", "ATT"], 0, -90, 45, 9, lab="MODE", size=2.3)
-rotary("ins_disp", 28, 112, "INS display", ["WIND", "POS", "DEST", "STEER", "TEST"], 1, -90, 45, 9, lab="DISPLAY", size=2.3)
-for _k, _s in enumerate(("1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "ENT")):
-    button("ins_k" + _s.lower(), 72 + (_k % 3) * 18, 54 + (_k // 3) * 19, "INS key " + _s, 14, 14, _s, None, col=(44, 46, 48))
-drum("ins_dest", 73, 137, 1, "INS destination", "ins_dest_sel", 7, 10, True, "1"); text(88, 137, "DEST", 2.4)
-lamp("INS_READY", 130, 54, 16, 9, "READY", (.2, 1, .35)); lamp("INS_WARN", 130, 70, 16, 9, "WARN", (1, .15, .08))
-console("ale40", RX, 146, 62, y, "Chaff and flares (ALE-40)"); y -= .063
-drum("chaff", 24, 18, 2, "Chaff left", "chaff", 5.5, 8); text(24, 9, "CHAFF", 2.4); drum("flare", 58, 18, 2, "Flares left", "flare", 5.5, 8); text(58, 9, "FLARE", 2.4)
-rotary("ale_mode", 102, 32, "Dispenser mode", ["OFF", "STBY", "MAN", "SEMI", "AUTO"], 0, -90, 45, 8, "black", size=2.3)
-toggle("ale_chaff", 24, 42, "Chaff select", ["ON", "OFF"], size=2.2); toggle("ale_flare", 58, 42, "Flare select", ["ON", "OFF"], size=2.2)
-console("ils", RX, 146, 50, y, "ILS"); y -= .051
-drum("ils_f", 73, 25, 5, "ILS frequency, MHz x100", "ils_f", 6, 9); text(73, 11, "ILS", 3)
-rotary("ils_pwr", 20, 26, "ILS power", ["PWR", "OFF"], 1, 0, -50, 7, "black", size=2.3); rotary("ils_mhz", 44, 26, "ILS frequency: MHz", [str(108 + k) for k in range(4)], 0, -60, 40, 7, "grey", hide=True)
-rotary("ils_khz", 102, 26, "ILS frequency: kHz", ["10", "15", "30", "35", "50", "55", "70", "75", "90", "95"], 0, 0, 36, 7, "grey", hide=True); knob("ils_vol", 126, 26, "ILS volume", .6, 7, "black", ends=None); text(126, 13, "VOL", 2.3)
-console("tacan", RX, 146, 70, y, "TACAN"); y -= .071
-drum("tcn", 50, 19, 3, "TACAN channel", "tcn_ch", 7, 11); text(7, 34, "T\nA\nC\nA\nN", 2.4); text(50, 7.5, "CHANNEL", 2.4); toggle("tcn_xy", 74, 19, "TACAN X / Y", ["X", "Y"], 0, size=2.4, gap=8); line((40, 28), (27, 38)); line((57, 28), (69, 38))
-rotary("tcn_tens", 25, 49, "TACAN channel: tens", [str(k) for k in range(13)], 2, 0, 27, 8, "black", hide=True); rotary("tcn_ones", 73, 49, "TACAN channel: ones", [str(k) for k in range(10)], 5, 0, 36, 8, "black", hide=True)
-button("tcn_test", 49, 43, "TACAN TEST: hold", 7, 7, None, None, "round", (24, 24, 24)); text(49, 51, "TEST", 2.3); lamp("TCN_TEST", 49, 59, 7, 7, "", (1, .15, .08), "TACAN test")
-rotary("tcn_mode", 112, 46, "TACAN mode", ["OFF", "REC", "T/R", "AA REC", "AA TR"], 0, -72, 36, 9, "black", size=2.1); knob("tcn_vol", 100, 17, "TACAN volume", .6, 5.5, "black", ends=None); text(100, 7.5, "VOL", 2.3)
-console("hars", RX, 146, 74, y, "Heading and attitude (HARS)"); y -= .075
-text(7, 34, "C\nO\nM\nP", 2.4)
-knob("hars_hdg", 32, 50, "HARS heading: turn to set, in free gyro", .5, 8, "black", None, ("-", "+")); text(32, 36, "HDG", 2.4)
-dial("hars_syn", 56, 18, 11, "HARS compass match: middle is good", ((-15, -50), (15, 50)), {-15: "SYN", 15: "IND"}, 0, 15, ())
-toggle("hars_var", 66, 52, "Magnetic variation", ["+15", "0", "-15"], 1, lab="MAG VAR", size=2.1)
-toggle("hars_mode", 94, 21, "HARS mode", ["SLAVE", "DG"], 0, size=2.3); toggle("hars_hem", 94, 54, "HARS hemisphere", ["N", "S"], 0, size=2.3)
-rotary("hars_lat", 122, 34, "HARS latitude", ["0", "15", "30", "45", "60", "75", "90"], 2, -108, 36, 8, "black", size=2.1); text(122, 15, "LAT", 2.4)
+        lamp("C_" + (_s.replace("-\n", "_").replace("\n", "_").replace("-", "_").replace(" ", "_") or f"SPARE_{_r_}_{_c_}"), 33.5 + _c_ * 30.4, 17 + _r_ * 11.8, 29, 10.6, _s, (1, .5, .04), size=2.8)
+_c = PANELS[-1]
+panel("ecm", 146, 68, onto(_c, 6, 165), 28.6, name="ECM pod")
+toggle("ecm_mode", 21, 21, "ECM pod: OPR / STBY", ["OPR", "STBY"], 1, hide=True); text(21, 6, "OPR", 2.3); text(31, 21, "S\nT\nB\nY", 2.1); text(6, 34, "E\nC\nM", 2.8)
+knob("ecm_dim", 19, 39, "ECM lamp brightness", .8, 5.5, "grey", ends=None); text(19, 49, "DIM", 2.2); button("ecm_reset", 17, 57, "ECM RESET: puts out the warnings and clears the choice", 6, 6, None, None, "round", (60, 60, 60)); text(17, 64.5, "RESET", 2.1)
+toggle("ecm_xmit", 45, 24, "ECM: how strongly it transmits", ["1", "2", "3"], 1, hide=True); text(36.5, 24, "1\n2\n3", 2.2); text(45, 43, "XMIT", 2.3); button("ecm_bit", 46, 55, "ECM pod BIT: hold", 6, 6, None, None, "round", (60, 60, 60)); text(46, 63, "BIT", 2.1)
+for _k, _s in enumerate(("1", "2", "3", "4", "5", "6", "FRM", "SPL")):
+    button(f"ecm_{_k + 1}", 68 + _k % 4 * 19.5, 24 + _k // 4 * 20, f"ECM pod program {_s}", 16, 16, _s, f"ECM_{_k + 1}", glow=(.3, 1, .4), col=(44, 46, 48))
+panel("ils", 146, 39, onto(_c, 6, 234), 28.6, name="ILS")
+rotary("ils_pwr", 34, 21, "ILS power", ["OFF", "PWR"], 0, -45, 45, 6, "small", hide=True, z=9); rotary("ils_mhz", 34, 21, "ILS frequency: MHz (outer ring)", [str(108 + k) for k in range(4)], 0, -60, 40, 10, "ring", hide=True)
+text(21, 12, "OFF", 2.3); text(34, 6, "PWR", 2.3); drum("ils_f", 73, 21, 5, "ILS frequency, MHz x100", "ils_f", 6, 9); text(73, 7, "ILS", 3)
+knob("ils_vol", 112, 21, "ILS volume", .6, 6, "small", ends=None, z=9); rotary("ils_khz", 112, 21, "ILS frequency: kHz (outer ring)", ["10", "15", "30", "35", "50", "55", "70", "75", "90", "95"], 0, 0, 36, 10, "ring", hide=True); text(112, 6, "VOL", 2.3)
+y = -.300
+console("ins", RX, 146, 186, y, "Inertial navigation"); y -= .187
+item("screen", "ins", 71, 43, "INS display", r=2, w=80, h=62, round=False)
+for _k in range(4):
+    for _s, _u in (("l", 17), ("r", 125)):
+        button(f"ins_l{_s}{_k + 1}", _u, 20 + _k * 14.6, f"INS line key: {'left' if _s == 'l' else 'right'} {_k + 1}", 10, 8, "-", None, col=(44, 46, 48))
+button("ins_kmrk", 28, 101, "INS key MRK: keeps this place as a mark point", 11, 8, "MRK", None, col=(44, 46, 48))
+toggle("ins_str", 19, 124, "INS STR: steer point up / down", ["UP", "", "DOWN"], 1, hide=True, spring=(0, 1, 2)); text(19, 112, "STR", 2.4)
+lamp("INS_BIT", 17, 142, 7, 7, "", (.95, .95, .9), "INS BIT: white means a fault"); text(17, 135, "BIT", 2.4)
+toggle("ins_dest", 19, 165, "INS DEST: destination down / up", ["DOWN", "", "UP"], 1, side=True, hide=True, spring=(0, 1, 2)); text(19, 153, "DEST", 2.4)
+rotary("ins_disp", 53, 123, "INS page", ["POS", "INS", "DEST", "STR", "MSN"], 0, -70, 35, 9, size=2.3)
+rotary("ins_mode", 53, 164, "INS mode", ["OFF", "FAST", "NORM", "NAV", "UPDT", "ATTD", "CAL", "TEST"], 0, degs=(-85, -57, -28, 5, 40, 180, 222, 250), r=9, size=2.2)
+for _k, (_n, _s) in enumerate((("1", "1"), ("2", "N 2"), ("3", "3"), ("4", "W 4"), ("5", "5"), ("6", "E 6"), ("7", "7"), ("8", "S 8"), ("9", "9"), ("use", "LTR\nUSE"), ("0", "0"), ("clr", "CLR"), ("fack", "FACK"), ("dot", "."))):
+    button("ins_k" + _n, 86 + (_k % 3) * 20, 102 + (_k // 3) * 18, "INS key " + _s.replace("\n", " / "), 12, 9, _s, None, col=(44, 46, 48))
+for _k, _s in enumerate(("", "ABC", "DEF", "GHJ", "KLM", "NPQ", "RST", "UVW", "XYZ")): text(86 + _k % 3 * 20, 94.6 + _k // 3 * 18, _s, 2.1)
+knob("ins_brt", 126, 174, "INS display brightness", .8, 5.5, "grey", ends=None); text(126, 165, "BRT", 2.1); text(7, 134, "I\nN\nS", 2.8)
+console("tacan", RX, 146, 79, y, "TACAN"); y -= .080
+drum("tcn", 48, 26, 3, "TACAN channel", "tcn_ch", 7, 11); item("drum", "tcn_x", 65, 26, "TACAN X or Y", w=7, h=11, drive="tcn_band", place=0, start=0, chars="XYXYXYXYXY"); text(7, 34, "T\nA\nC\nA\nN", 2.4); text(55, 14, "CHANNEL", 2.4)
+line((36, 34), (29, 43)); line((66, 34), (74, 43))
+rotary("tcn_tens", 24, 54, "TACAN channel: tens", [str(k) for k in range(13)], 2, 0, 27, 9, "grey", hide=True); rotary("tcn_ones", 80, 54, "TACAN channel: ones", [str(k) for k in range(10)], 5, 0, 36, 7, "small", hide=True, z=9)
+rotary("tcn_xy", 80, 54, "TACAN X / Y (outer ring)", ["X", "Y"], 0, -20, 40, 11, "ring", hide=True)
+button("tcn_test", 52, 49, "TACAN TEST: hold", 7, 7, None, None, "round", (24, 24, 24)); text(52, 57.5, "TEST", 2.3); lamp("TCN_TEST", 52, 65, 6, 6, "", (1, .15, .08), "TACAN test")
+rotary("tcn_mode", 115, 56, "TACAN mode", ["OFF", "REC", "T/R", "A/A REC", "A/A T/R"], 0, -72, 36, 10, "pointer", size=2); knob("tcn_vol", 100, 22, "TACAN volume", .6, 6.5, "grey", "VOL", ends=None)
+console("ale40", RX, 146, 94, y, "Chaff and flares (ALE-40)"); y -= .095
+drum("chaff", 38, 24, 3, "Chaff left", "chaff", 5, 7); text(38, 13, "CHAFF", 2.5); drum("flare", 107, 24, 3, "Flares left", "flare", 5, 7); text(107, 13, "FLARE", 2.5)
+button("chaff_reset", 42, 36, "CHAFF counter RESET", 5, 5, None, None, "round", (24, 24, 24)); text(52, 36, "RESET", 2.1); button("flare_reset", 104, 36, "FLARE counter RESET", 5, 5, None, None, "round", (24, 24, 24)); text(94, 36, "RESET", 2.1)
+toggle("flare_jett", 72, 31, "FLARE JETTISON: every flare at once", ["JETT", "OFF"], hide=True, tip="guard"); text(72, 9, "FLARE", 2.4); text(72, 13.5, "JETTISON", 2.4)
+rotary("ale_chaff", 36, 65, "Chaff: OFF / one / several / program", ["OFF", "MAN\nSGL", "MAN\nMULT", "PGM"], 0, -90, 45, 10, "black", size=2.1); rotary("ale_flare", 108, 65, "Flares: OFF / one / program", ["OFF", "MAN\nSGL", "PGM"], 0, -90, 45, 10, "black", size=2.1)
+button("ale_stop", 72, 65, "STOP PROGRAM", 16, 16, None, None, "round", (60, 60, 60)); text(72, 51, "STOP PGM", 2.3)
+lamp("ALE_CHAFF", 57, 84, 9, 9, "", (.3, 1, .4), "Chaff ready"); lamp("ALE_FLARE", 88, 84, 9, 9, "", (.3, 1, .4), "Flares ready"); text(34, 86, "PULL TO\nTURN", 2.1); text(110, 86, "PULL TO\nTURN", 2.1)
+console("hars", RX, 146, 60, y, "Heading and attitude (HARS)"); y -= .061
+text(7, 28, "C\nO\nM\nP", 2.4)
+knob("hars_hdg", 28, 38, "HARS heading: turn to set, in free gyro", .5, 8, "grey", None, None); text(28, 25, "- HDG +", 2.4); text(28, 53, "PUSH TO SYNC", 2.1)
+dial("hars_syn", 50, 15, 10, "HARS compass match: middle is good", ((-15, -50), (15, 50)), {-15: "SYN", 15: "IND"}, 0, 15, ())
+toggle("hars_var", 62, 42, "Magnetic variation", ["+15", "0", "-15"], 1, lab=None, hide=True); text(62, 30, "MAG VAR", 2.2); text(52, 42, "+15\n0\n-15", 2.2)
+toggle("hars_mode", 88, 19, "HARS mode", ["SLAVE", "DG"], 0, size=2.3, gap=11); toggle("hars_hem", 88, 46, "HARS hemisphere", ["N", "S"], 0, hide=True); text(98, 40, "N", 2.3); text(98, 52, "S", 2.3)
+rotary("hars_lat", 120, 32, "HARS latitude", ["0", "15", "30", "45", "60", "75", "90"], 2, -108, 36, 9, "black", size=2.1); text(120, 9, "LAT", 2.4)
+y -= .041
+console("hose", RX, 146, 40, y, "Oxygen hose and intercom plug"); y -= .041
 
 # outer column
-panel("canopy", 130, 250, (ROX, -.005, .456), SL, name="Canopy")
-line((14, 14), (72, 14), (72, 88), (14, 88), (14, 14))
-item("lever", "canopy", 36, 54, "CANOPY switch: OPEN / HOLD / CLOSE", pos=["OPEN", "HOLD", "CLOSE"], start=0, look="canopy", swing=(24, 0, -24), flat=True)
-text(43, 21, "CANOPY", 2.8); text(62, 35, "OPEN", 2.5); text(62, 54, "HOLD", 2.5); text(62, 73, "CLOSE", 2.5)
-button("ladder", 28, 128, "BOARDING LADDER: let it down", 13, 13, None, None, "round", (190, 25, 25)); text(28, 113, "EXTEND BOARDING", 2.2); text(28, 116.5, "LADDER", 2.2)
-item("pull", "canopy_jett", 96, 128, "CANOPY JETTISON handle: pull twice", look="bar", travel=.03, start=0, pos=["IN", "PULLED"]); text(96, 182, "PULL TO JETTISON", 2.4)
-item("pull", "canopy_diseng", 65, 204, "CANOPY ACTUATOR DISENGAGE: pull", look="tee_s", travel=.03, start=0, pos=["ENGAGED", "DISENG"]); text(65, 226, "CANOPY ACTR DISENGAGE", 2.3)
+_o = panel("canopy_base", 130, 231, (ROX, -.005, .456), SL, name="", base=(56, 61, 65))
+panel("canopy", 60, 74, (ROX + .008, -.0225, .5130), 58, name="Canopy", thick=46, spin=-12)
+line((15, 18), (15, 12), (18, 12)); line((45, 18), (45, 12), (42, 12)); text(30, 12, "CANOPY", 2.7); text(30, 19, "OPEN", 2.5); text(15, 38, "H\nO\nL\nD", 2.4); text(30, 60, "CLOSE", 2.5)
+toggle("canopy", 30, 39, "CANOPY switch: OPEN / HOLD / CLOSE", ["OPEN", "HOLD", "CLOSE"], 0, hide=True)
+panel("canopy_jett_pl", 26, 116, onto(_o, 86, 32, 1), SL, name="Canopy jettison", spin=-15, base=(20, 20, 21))
+item("pull", "canopy_jett", 13, 58, "CANOPY JETTISON handle: pull twice", look="bar", travel=.03, start=0, pos=["IN", "PULLED"])
+panel("ladder_pl", 42, 46, onto(_o, 12, 122, 1), SL, name="Boarding ladder", base=(24, 24, 25))
+button("ladder", 21, 14, "BOARDING LADDER: let it down", 12, 12, None, None, "round", (60, 60, 60)); text(21, 27, "EXTEND", 2.4); text(21, 32, "BOARDING", 2.4); text(21, 37, "LADDER", 2.4)
+panel("diseng_pl", 190, 34, (.5815, -.470, .400), 90, turn=-90, name="Canopy disengage", base=(84, 92, 98))
+text(128, 28, "CANOPY DISENGAGE >", 3.2, "dark"); item("lever", "canopy_diseng", 60, 16, "CANOPY ACTUATOR DISENGAGE lever", look="diseng", swing=(38, -38), start=0, pos=["ENGAGED", "DISENG"])
 panel("elec", 130, 118, (ROX, -.2371, .3579), SL, name="Electrical power")
 text(7, 50, "E\nL\nE\nC\n \nP\nW\nR", 2.6)
 toggle("apu_gen", 30, 34, "APU GENERATOR", ["PWR", "OFF/RESET"], lab="APU GEN", size=2.3); toggle("inverter", 66, 34, "INVERTER", ["STBY", "OFF", "TEST"], 1, lab="INVERTER", size=2.3); toggle("emer_flood", 104, 34, "EMERGENCY FLOOD light", ["ON", "OFF"], lab="EMER FLOOD", size=2.3)
@@ -553,7 +624,7 @@ line((12, 196), (12, 124), (42, 124)); line((90, 124), (122, 124), (122, 196)); 
 toggle("temp_press", 25, 144, "TEMP / PRESS", ["NORM", "DUMP", "RAM"], 0, size=2.2); text(25, 130, "TEMP/PRESS", 2.2)
 toggle("main_air", 106, 144, "MAIN AIR SUPPLY", ["SUPPLY", "OFF"], 0, size=2.2); text(106, 130, "MAIN AIR", 2.2)
 knob("flow_lvl", 30, 179, "Cabin air FLOW LEVEL", .5, 8.5, "grey", None, ("LO", "MAX")); text(30, 165, "FLOW LEVEL", 2.2)
-rotary("ac_mode", 66, 178, "AIR CONDITIONER", ["MAN", "AUTO", "COLD", "HOT"], 1, -60, 40, 6, lab="OPER", size=2.1)
+rotary("ac_mode", 66, 179, "AIR CONDITIONER", ["MAN", "AUTO", "COLD", "HOT"], 1, degs=(180, 0, -90, 90), r=6, look="bat", hide=True); text(66, 162, "OPER", 2.2); text(66, 166, "AUTO", 2.2); text(66, 193, "MAN", 2.2); text(52, 189, "COLD", 2.2); text(80, 189, "HOT", 2.2)
 knob("cabin_temp", 102, 179, "Cabin TEMPERATURE LEVEL", .4, 8.5, "grey", None, ("C", "H")); text(102, 165, "TEMP LEVEL", 2.2)
 console("lighting", ROX, 130, 184, y, "Lighting"); y -= .185
 text(7, 22, "E\nX\nT", 2.4); text(7, 100, "I\nN\nT\nR", 2.4); line((12, 50), (124, 50))
@@ -563,9 +634,6 @@ toggle("lt_sig", 26, 114, "SIGNAL LIGHTS", ["BRT", "DIM"], 0, lab="SIG LTS", siz
 knob("lt_flood", 34, 152, "FLOOD lights", 0, 7, "grey", "FLOOD"); knob("lt_con", 94, 152, "CONSOLE lights", 0, 7, "grey", "CONSOLE"); text(65, 176, "LIGHTS", 2.8)
 
 # --- SEAT AND SIDEWALL ---------------------------------------------------------------------------------
-panel("seat_sw", 62, 58, (-.572, .012, .548), 80, name="Seat"); text(31, 10, "SEAT", 2.7)
-toggle("seat_adj", 31, 30, "SEAT height", ["UP", "OFF", "DOWN"], 1, spring=(0, 1, 2), size=2.5, tip="wide")
-
 panel("seat_l", 38, 170, (-.2715, -.455, .322), 0, base=(120, 132, 144), name="Seat")
 item("lever", "seat_arm", 19, 48, "EJECTION SEAT safety lever: ARMED / SAFE", pos=["ARMED", "SAFE"], start=1, look="seat_arm", swing=(0, 38), flat=True)
 item("lever", "harness", 19, 140, "SHOULDER HARNESS lever: LOCKED / AUTO", pos=["LOCKED", "AUTO"], start=1, look="ball", swing=(20, -20), flat=True); text(19, 112, "HARNESS", 2.4, "dark"); text(19, 164, "LOCK FWD", 2.2, "dark")
@@ -581,6 +649,9 @@ panel("compass_pl", 62, 58, (.143, .125, 1.150), 84, name="Standby compass", lig
 item("compass", "compass", 31, 27, "Standby compass", r=22, drive="hdg"); text(31, 53, "STBY COMPASS", 2.3)
 panel("aar", 50, 52, (.149, .150, 1.078), 84, name="Refuel status", base=(18, 18, 19))
 lamp("AAR_READY", 25, 11, 42, 12, "READY", (.2, 1, .35), size=4); lamp("AAR_LATCHED", 25, 26, 42, 12, "LATCHED", (1, .75, .1), size=4); lamp("AAR_DISC", 25, 41, 42, 12, "DISCONNECT", (1, .3, .08), size=4)
+
+panel("gun_cam_pl", 34, 54, (-.560, -.090, .965), 84, turn=22, name="Gun camera", thick=30, base=(24, 24, 25))
+text(17, 9, "GUN", 2.6); text(17, 13, "CAMERA", 2.6); toggle("gun_cam", 17, 28, "GUN CAMERA", ["ON", "OFF"], hide=True); text(17, 43, "OFF", 2.6)
 
 LIGHTS = ["", "ENG INST", "FLT INST", "AUX INST", "CONSOLE", "ARMT", "ACCEL"]
 

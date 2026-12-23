@@ -1,6 +1,7 @@
 extends SceneTree
 ## Pictures of the A-10 cockpit: xvfb-run godot --path . -s tools/a10_shots.gd -- [view ...]
 ## Views: name, or name=yaw,pitch,fov (degrees; yaw left positive). Saved to /tmp/shots/a10_<name>.png
+## plan_left, plan_right: a side console from straight above, to lay beside a drawing.
 
 const VIEWS := {
 	"front": Vector3(0, -22, 72), "panel": Vector3(0, -27, 46), "left": Vector3(52, -48, 62), "right": Vector3(-52, -48, 62),
@@ -55,7 +56,13 @@ func _run() -> void:
 			var n := w.get_slice("=", 1).split_floats(",")
 			v = Vector3(n[0], n[1], n[2])
 		cam.rotation_degrees = Vector3(v.y, v.x, 0)
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam.position = pit.eye
 		cam.fov = v.z
+		if w.begins_with("plan"):             # a console from straight above, the nose to the left
+			cam.set_orthogonal(0.74, 0.01, 3.0)
+			cam.position = Vector3(-0.43 if w == "plan_left" else 0.43, 0.64, 0.62)
+			cam.rotation_degrees = Vector3(-90, 0, -90)
 		for i in 8:
 			sys.step(1.0 / 60.0)
 			pit.circuits = sys.circuits()
