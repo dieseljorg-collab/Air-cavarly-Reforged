@@ -660,54 +660,56 @@ func _mi8() -> void:
 		"inertia": Vector3(100000.0, 95000.0, 16000.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
-		"main_rotor_center": Vector3(-0.07, 4.09, -0.05), "main_rotor_radius": 10.6,
-		"tail_rotor_center": Vector3(-0.66, 3.43, 12.68), "tail_rotor_radius": 1.94,
+		"main_rotor_center": Vector3(0.0, 4.435, 0.0), "main_rotor_radius": 10.6,
+		"tail_rotor_center": Vector3(-0.70, 3.52, 12.717), "tail_rotor_radius": 1.94,
 		"gear_count": 3,
-		"contacts": [],     # filled in by _mi8_contacts()
+		"contacts": [],     # filled in by _hip_contacts()
 	}, true)
-	flight["contacts"] = _mi8_contacts()
-	cockpit_eye = Vector3(-0.63, 2.30, -4.32)
+	flight["contacts"] = _hip_contacts()
+	cockpit_eye = Vector3(-0.56, 2.28, -4.19)
 	chase_distance = 22.0
 	chase_height = 6.5
 	chase_focus = 2.8
 	cockpit_hide = ["Mi8_Pilot_L"]
 	aim_point = Vector3(0, 1.7, -0.5)
-	cabin_floor = 0.87
-	# sixteen troops on the two wall benches, eight a side
+	cabin_floor = 1.0
+	# twelve troops on the folding seats along the walls (tools/mil), facing in
 	seats = []
-	for z in [1.95, 1.38, 0.81, 0.24, -0.34, -0.91, -1.48, -2.05]:
-		seats.append(Vector3(-0.63, 0.80, z))
-		seats.append(Vector3(0.63, 0.80, z))
-	door_z = -3.0
+	seat_yaws = []
+	for k in 6:
+		for side: float in [-1.0, 1.0]:
+			seats.append(Vector3(side * 0.78, 0.929 - 0.045 * k, -1.724 + 0.578 * k))
+			seat_yaws.append(side * PI * 0.5)
+	door_z = -2.984
 	door_half = 0.42
-	cabin_half_width = 1.18
+	cabin_half_width = 1.20
 	# a DShK and its gunner fill both side doors: the squad uses the clamshells at the back
 	troop_doors = ["RearDoors_Open"]
 	rear_jump = true
-	aisle = [Vector3(0.25, 0.87, -3.0), Vector3(0.25, 0.55, 1.5), Vector3(0.2, 0.48, 2.6)]
-	ramp_hinge = Vector3(0.15, 0.76, 3.65)
-	ramp_exit = Vector3(1.1, 0.0, 4.95)
-	rope_anchors = [Vector3(-0.62, 2.45, 4.25), Vector3(0.62, 2.45, 4.25)]
+	aisle = [Vector3(0.25, 1.0, -2.98), Vector3(0.25, 0.65, 1.4)]
+	ramp_hinge = Vector3(0.2, 0.64, 1.85)        # the sill between the clamshells
+	ramp_exit = Vector3(0.6, 0.0, 3.1)
+	rope_anchors = [Vector3(-0.45, 2.2, 2.5), Vector3(0.45, 2.2, 2.5)]
 	hide_nodes = []
 	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
 	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "dshk"
 	gun = {"fire_rate": 10.0, "rounds": 750, "muzzle": Vector3(0.0, 0.03, -1.21), "spread": 0.004, "spin_up": 0.0,
-		"round": "127x108", "velocity": 840.0}
-	rocket_muzzles = [Vector3(-2.55, 1.22, -1.52), Vector3(2.55, 1.22, -1.52)]
-	rockets_per_pod = 64            # two UB-32 a side once the outer pylons carry the gun pods
+		"round": "127x108", "velocity": 840.0,
+		# door shut: the mount is drawn in from the sill and the barrel laid down along the wall
+		"stow": {"in": 0.30, "aft": true, "pitch_deg": -38.0}}
+	rocket_muzzles = [Vector3(-2.5, 0.95, -1.72), Vector3(2.5, 0.95, -1.72)]
+	rockets_per_pod = 64            # two UB-32 a side on the inner pylons
 	rocket_kind = "s5"
-	# UPK-23-250 gun pods (twin-barrel GSh-23L, 250 rounds each) on the outer pylons, in place of the
-	# outer UB-32s; fired by the pilot with the nose like the Gazelle's cannon, the two pods in turn.
+	# UPK-23-250 gun pods (twin-barrel GSh-23L, 250 rounds each) on the outer pylons; fired by the pilot with the nose like the Gazelle's cannon, the two pods in turn.
 	# Rounds per second are a quarter of the real 3400 rpm per gun: enough tracer for the eye,
 	# without a thousand bullets in the air on a phone.
-	mesh_trim = {"Mi8_Weapons_L": {"min_abs_x": 2.8}, "Mi8_Weapons_R": {"min_abs_x": 2.8}}
 	attachments = [
-		{"scene": "res://models/upk23.glb", "name": "UPK_L", "pos": Vector3(-3.04, 1.2, -0.41)},
-		{"scene": "res://models/upk23.glb", "name": "UPK_R", "pos": Vector3(3.04, 1.2, -0.41)},
+		{"scene": "res://models/upk23.glb", "name": "UPK_L", "pos": Vector3(-3.39, 1.14, -0.54)},
+		{"scene": "res://models/upk23.glb", "name": "UPK_R", "pos": Vector3(3.39, 1.14, -0.54)},
 	]
 	fixed_gun = {"fire_rate": 40.0, "rounds": 500, "round": "23x115", "velocity": 715.0, "spread": 0.005,
-		"muzzle": Vector3(-3.04, 1.07, -2.49), "muzzle_nodes": ["UPK_L_Muzzle", "UPK_R_Muzzle"],
+		"muzzle": Vector3(-3.39, 1.01, -2.62), "muzzle_nodes": ["UPK_L_Muzzle", "UPK_R_Muzzle"],
 		"flash_nodes": ["UPK_L_Flash", "UPK_R_Flash"], "depression_deg": 1.0, "tracer_every": 4}
 	sounds = {
 		"rotor": "mi8_rotor_loop", "turbine": "mi8_turbine_loop", "start": "mi8_turbine_start",
@@ -718,13 +720,13 @@ func _mi8() -> void:
 	blade_hz_in_loop = 15.0
 	blade_hz_real = 16.0
 	turbine_pitch_idle = 0.5
-	rotor_sound_at = Vector3(0, 4.5, 0)
+	rotor_sound_at = Vector3(0, 4.4, 0)
 	engine_sound_at = Vector3(0, 3.2, -1.9)
 
 
 func _mi17() -> void:
 	id = "mi17"
-	display_name = "MI-17 HIP-H"
+	display_name = "MI-17V-5 HIP"
 	# two discharges ("1st" automatic on the fire signal, "2nd" by the crew), shared by both
 	# engine bays and the main gearbox compartment
 	fire_bottles = ["1ST SHOT", "2ND SHOT"]
@@ -737,7 +739,7 @@ func _mi17() -> void:
 	doors = {
 		"door_cabin_l": "CabinDoor_L_Open",
 		"door_cabin_r": "CabinDoor_R_Open",
-		"door_rear": "RearDoors_Open",
+		"door_rear": "Ramp_Open",
 	}
 	doors_open_at_start = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
 	gun_needs_door = true
@@ -753,43 +755,44 @@ func _mi17() -> void:
 		"inertia": Vector3(100000.0, 95000.0, 16000.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 25.0, "agile_bank": 45.0,
 		"max_ang_accel": Vector3(1.2, 0.9, 1.8), "flapback": 0.009, "gust_response": 0.65,
-		"main_rotor_center": Vector3(0.0, 4.45, 0.0), "main_rotor_radius": 10.65,
-		"tail_rotor_center": Vector3(-0.69, 4.81, 12.72), "tail_rotor_radius": 1.95,
+		"main_rotor_center": Vector3(0.0, 4.435, 0.0), "main_rotor_radius": 10.65,
+		"tail_rotor_center": Vector3(-0.70, 3.52, 12.717), "tail_rotor_radius": 1.95,
 		"gear_count": 3,
-		"contacts": [],     # filled in by _mi8_contacts()
+		"contacts": [],     # filled in by _hip_contacts()
 	}, true)
-	flight["contacts"] = _mi17_contacts()
-	cockpit_eye = Vector3(-0.53, 2.22, -4.17)
+	flight["contacts"] = _hip_contacts()
+	cockpit_eye = Vector3(-0.56, 2.28, -4.19)
 	chase_distance = 22.0
 	chase_height = 6.5
 	chase_focus = 2.8
 	cockpit_hide = ["Mi17_Pilot_L"]
 	aim_point = Vector3(0, 1.7, -0.5)
-	cabin_floor = 1.07
-	# twelve troops on the import's four benches along the walls (seat top 1.59), facing in
+	cabin_floor = 1.0
+	# twelve troops on the folding seats along the walls (tools/mil), facing in
 	seats = []
 	seat_yaws = []
-	for z in [1.20, 0.72, 0.24, -0.22, -0.78, -1.32]:
-		seats.append(Vector3(-0.80, 1.17, z))
-		seats.append(Vector3(0.80, 1.17, z))
-		seat_yaws.append(-PI * 0.5)
-		seat_yaws.append(PI * 0.5)
-	door_z = -2.575
+	for k in 6:
+		for side: float in [-1.0, 1.0]:
+			seats.append(Vector3(side * 0.78, 0.929 - 0.045 * k, -1.724 + 0.578 * k))
+			seat_yaws.append(side * PI * 0.5)
+	door_z = -2.984
 	door_half = 0.5
-	cabin_half_width = 1.10
-	# a DShK and its gunner fill both side doors: the squad uses the clamshells at the back
-	troop_doors = ["RearDoors_Open"]
+	cabin_half_width = 1.20
+	# a DShK and its gunner fill both side doors: the squad walks down the ramp at the back
+	troop_doors = ["Ramp_Open"]
 	rear_jump = true
-	aisle = [Vector3(0.25, 1.07, -2.6), Vector3(0.25, 1.07, 1.6)]
-	ramp_hinge = Vector3(0.15, 1.07, 2.15)
-	ramp_exit = Vector3(0.45, 0.0, 3.7)
-	rope_anchors = [Vector3(-0.42, 2.55, 2.9), Vector3(0.42, 2.55, 2.9)]
+	aisle = [Vector3(0.25, 1.0, -2.98), Vector3(0.25, 0.63, 1.9)]
+	ramp_hinge = Vector3(0.3, 0.18, 4.6)         # the lip of the lowered ramp: they walk off it
+	ramp_exit = Vector3(0.45, 0.0, 5.3)
+	rope_anchors = [Vector3(-0.42, 2.0, 4.95), Vector3(0.42, 2.0, 4.95)]
 	hide_nodes = []
 	# ANIMATIONS_MI8.md: 400 km/h, 3000 m, +-30 m/s, +-30 deg pitch, +-60 deg roll
 	gauges = {"airspeed_kt": 216.0, "altimeter_ft": 9843.0, "vsi_fpm": 5906.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	door_gun = "dshk"
 	gun = {"fire_rate": 10.0, "rounds": 750, "muzzle": Vector3(0.0, 0.03, -1.21), "spread": 0.004, "spin_up": 0.0,
-		"round": "127x108", "velocity": 840.0}
+		"round": "127x108", "velocity": 840.0,
+		# door shut: the mount is drawn in from the sill and the barrel laid down along the wall
+		"stow": {"in": 0.30, "aft": true, "pitch_deg": -38.0}}
 	sounds = {
 		"rotor": "mi8_rotor_loop", "turbine": "mi8_turbine_loop", "start": "mi8_turbine_start",
 		"gun_loop": "dshk_burst_loop", "gun_spinup": "", "gun_spindown": "",
@@ -799,35 +802,22 @@ func _mi17() -> void:
 	blade_hz_in_loop = 15.0
 	blade_hz_real = 16.0
 	turbine_pitch_idle = 0.5
-	rotor_sound_at = Vector3(0, 4.5, 0)
+	rotor_sound_at = Vector3(0, 4.4, 0)
 	engine_sound_at = Vector3(0, 3.2, -1.9)
 
 
-func _mi17_contacts() -> Array:
+## Both Hips are one airframe (tools/mil/mi17_hull.py).
+func _hip_contacts() -> Array:
 	return [
-		[Vector3(0.0, 0.0, -2.97), "gear"], [Vector3(-2.27, 0.0, 1.28), "gear"], [Vector3(2.27, 0.0, 1.28), "gear"],
-		[Vector3(0.0, 1.1, -5.7), "fuselage"],
-		[Vector3(-1.2, 0.9, -3.2), "fuselage"], [Vector3(1.2, 0.9, -3.2), "fuselage"],
-		[Vector3(-1.2, 0.9, 2.0), "fuselage"], [Vector3(1.2, 0.9, 2.0), "fuselage"],
-		[Vector3(-1.2, 2.8, -3.0), "fuselage"], [Vector3(1.2, 2.8, -3.0), "fuselage"],
-		[Vector3(-0.8, 3.9, 1.5), "fuselage"], [Vector3(0.8, 3.9, 1.5), "fuselage"],
-		[Vector3(0.0, 5.0, 0.0), "fuselage"],
-		[Vector3(0.0, 2.0, 11.1), "tail"], [Vector3(0.0, 5.5, 12.8), "tail"],
-		[Vector3(-1.6, 3.0, 10.45), "tail"], [Vector3(1.6, 3.0, 10.45), "tail"],
-	]
-
-
-func _mi8_contacts() -> Array:
-	return [
-		[Vector3(0.0, 0.0, -3.4), "gear"], [Vector3(-2.25, 0.0, 0.95), "gear"], [Vector3(2.25, 0.0, 0.95), "gear"],
+		[Vector3(0.0, 0.0, -3.35), "gear"], [Vector3(-2.25, 0.0, 0.89), "gear"], [Vector3(2.25, 0.0, 0.89), "gear"],
 		[Vector3(0.0, 1.1, -5.6), "fuselage"],
-		[Vector3(-1.2, 0.65, -3.2), "fuselage"], [Vector3(1.2, 0.65, -3.2), "fuselage"],
-		[Vector3(-1.2, 0.65, 2.0), "fuselage"], [Vector3(1.2, 0.65, 2.0), "fuselage"],
-		[Vector3(-1.2, 2.6, -3.0), "fuselage"], [Vector3(1.2, 2.6, -3.0), "fuselage"],
-		[Vector3(-0.8, 3.5, 1.5), "fuselage"], [Vector3(0.8, 3.5, 1.5), "fuselage"],
-		[Vector3(0.0, 4.6, 0.0), "fuselage"],
-		[Vector3(0.0, 1.8, 11.1), "tail"], [Vector3(0.0, 3.8, 12.7), "tail"],
-		[Vector3(-1.6, 2.95, 10.45), "tail"], [Vector3(1.6, 2.95, 10.45), "tail"],
+		[Vector3(-1.2, 1.0, -3.1), "fuselage"], [Vector3(1.2, 1.0, -3.1), "fuselage"],
+		[Vector3(-1.2, 0.75, 1.7), "fuselage"], [Vector3(1.2, 0.75, 1.7), "fuselage"],
+		[Vector3(-1.2, 2.8, -3.0), "fuselage"], [Vector3(1.2, 2.8, -3.0), "fuselage"],
+		[Vector3(-0.8, 3.8, 1.5), "fuselage"], [Vector3(0.8, 3.8, 1.5), "fuselage"],
+		[Vector3(0.0, 4.9, 0.0), "fuselage"],
+		[Vector3(0.0, 0.93, 10.61), "tail"], [Vector3(0.0, 4.3, 12.8), "tail"],
+		[Vector3(-1.8, 2.22, 9.93), "tail"], [Vector3(1.8, 2.22, 9.93), "tail"],
 	]
 
 
@@ -1141,8 +1131,7 @@ func _ah1z() -> void:
 
 ## Mi-35M Hind-E: the export Mi-24VM. Gunner in the nose laying the GSh-23V in its NPPU-23 chin
 ## mount from his sight, pilot behind and higher, eight troops in the cabin behind them, fixed gear,
-## two B-8V20 rocket pods and eight 9M120 Ataka in tubes on the stub wings. Model: tools/heli/mi35.py
-## (42manako's Sketchfab Mi-35M with new cockpits, split rotors, doors, gun and missiles).
+## two B-8V20 rocket pods and eight 9M120 Ataka in tubes on the stub wings. Model: tools/mil/mi35.py
 func _mi35() -> void:
 	id = "mi35"
 	display_name = "MI-35M HIND"
@@ -1172,29 +1161,28 @@ func _mi35() -> void:
 		"inertia": Vector3(92000.0, 87000.0, 14500.0),
 		"top_speed_kt": 165.0, "max_assist_pitch": 22.0, "max_assist_bank": 40.0, "agile_pitch": 35.0, "agile_bank": 60.0,
 		"max_ang_accel": Vector3(1.6, 1.0, 2.2), "flapback": 0.007, "gust_response": 0.7,
-		"main_rotor_center": Vector3(0.0, 3.94, 0.0), "main_rotor_radius": 8.65,
-		"tail_rotor_center": Vector3(-0.80, 4.33, 10.78), "tail_rotor_radius": 1.95,
+		"main_rotor_center": Vector3(0.0, 4.045, 0.0), "main_rotor_radius": 8.65,
+		"tail_rotor_center": Vector3(-0.62, 3.324, 10.626), "tail_rotor_radius": 1.95,
 		"gear_count": 3,
-		# the long nose leg holds it a little nose-up on the ground, as the real one sits
 		"contacts": [
-			[Vector3(0.0, 0.0, -3.02), "gear"], [Vector3(-1.40, 0.29, 1.28), "gear"], [Vector3(1.40, 0.29, 1.28), "gear"],
-			[Vector3(0.0, 1.25, -5.45), "fuselage"], [Vector3(0.0, 0.85, -4.8), "fuselage"],
+			[Vector3(0.0, 0.0, -3.57), "gear"], [Vector3(-1.47, -0.04, 0.75), "gear"], [Vector3(1.47, -0.04, 0.75), "gear"],
+			[Vector3(0.0, 1.31, -5.88), "fuselage"], [Vector3(0.0, 0.6, -4.9), "fuselage"],
 			[Vector3(-0.65, 1.3, -4.3), "fuselage"], [Vector3(0.65, 1.3, -4.3), "fuselage"],
 			[Vector3(-0.85, 0.95, 0.5), "fuselage"], [Vector3(0.85, 0.95, 0.5), "fuselage"],
 			[Vector3(-0.75, 2.4, -1.4), "fuselage"], [Vector3(0.75, 2.4, -1.4), "fuselage"],
-			[Vector3(0.0, 2.55, -4.3), "fuselage"], [Vector3(0.0, 3.6, 0.2), "fuselage"],
-			[Vector3(0.0, 4.15, 0.0), "fuselage"],
-			[Vector3(-2.75, 1.1, 0.25), "fuselage"], [Vector3(2.75, 1.1, 0.25), "fuselage"],
-			[Vector3(0.0, 1.58, 6.27), "tail"], [Vector3(0.0, 4.6, 11.4), "tail"],
-			[Vector3(-1.6, 2.4, 9.0), "tail"], [Vector3(1.6, 2.4, 9.0), "tail"],
+			[Vector3(0.0, 2.69, -3.57), "fuselage"], [Vector3(0.0, 3.42, 0.3), "fuselage"],
+			[Vector3(0.0, 4.35, 0.0), "fuselage"],
+			[Vector3(-2.4, 1.3, 1.07), "fuselage"], [Vector3(2.4, 1.3, 1.07), "fuselage"],
+			[Vector3(0.0, 0.52, 9.35), "tail"], [Vector3(0.0, 4.0, 11.25), "tail"],
+			[Vector3(-1.6, 1.83, 9.21), "tail"], [Vector3(1.6, 1.83, 9.21), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.0, 2.40, -3.24)
-	# the Raduga-Sh guidance sight: the ball under the nose, port side
-	sight_eye = Vector3(-0.51, 0.40, -5.15)
-	# the Mi-35M gunner's sight monitor on top of his sight column (tools/heli/mi35.py)
-	sight_display = {"center": Vector3(0.0, 1.6528, -4.7579), "normal": Vector3(0.0, 0.5, 0.866),
-		"up": Vector3(0.0, 0.866, -0.5), "size": Vector2(0.18, 0.165), "eye": Vector3(0.0, 1.90, -4.32), "sensor": "OPS-24"}
+	cockpit_eye = Vector3(0.0, 2.422, -3.547)
+	# the Raduga-Sh guidance sight: the ball under the nose, starboard side
+	sight_eye = Vector3(0.375, 0.49, -5.16)
+	# the Mi-35M gunner's sight monitor on top of his sight column (tools/mil/mi35.py)
+	sight_display = {"center": Vector3(0.0, 1.743, -5.104), "normal": Vector3(0.0, 0.375, 0.927),
+		"up": Vector3(0.0, 0.927, -0.375), "size": Vector2(0.25, 0.205), "eye": Vector3(0.0, 1.996, -4.783), "sensor": "OPS-24"}
 	# the sight also lays the nose gun on the target point (GUN button in the sight)
 	sight_gun = "L"
 	chase_distance = 21.0
@@ -1203,35 +1191,33 @@ func _mi35() -> void:
 	cockpit_hide = ["Mi35_Pilot"]
 	retractable_gear = false
 	aim_point = Vector3(0, 1.8, -1.0)
-	cabin_floor = 1.13
-	# eight troops on the two back-to-back benches, facing out of the doors
-	seats = [
-		Vector3(-0.45, 0.98, -1.15), Vector3(0.45, 0.98, -1.15),
-		Vector3(-0.45, 0.98, -0.69), Vector3(0.45, 0.98, -0.69),
-		Vector3(-0.45, 0.98, -0.02), Vector3(0.45, 0.98, -0.02),
-		Vector3(-0.45, 0.98, 0.48), Vector3(0.45, 0.98, 0.48),
-	]
-	door_z = -1.05
-	door_half = 0.6
+	cabin_floor = 1.02
+	# eight troops back to back on the bench down the middle, facing out of the doors
+	seats = []
+	for k in 4:
+		seats.append(Vector3(-0.26, 1.04 - 0.045 * k, -2.236 + 0.578 * k))
+		seats.append(Vector3(0.26, 1.04 - 0.045 * k, -2.236 + 0.578 * k))
+	door_z = -1.372
+	door_half = 0.4
 	cabin_half_width = 0.88
-	rope_anchors = [Vector3(-1.0, 2.4, -1.05), Vector3(1.0, 2.4, -1.05)]
+	rope_anchors = [Vector3(-1.0, 2.35, -1.37), Vector3(1.0, 2.35, -1.37)]
 	hide_nodes = []
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	# GSh-23V (23x115, twin barrels, ~3400 rpm) in the NPPU-23 chin mount, laid by the gunner from
 	# the front seat: the game's gun station "L" (labelled NOSE), the view from his eyes
 	door_gun = "gsh23"
-	gun = {"fire_rate": 50.0, "rounds": 470, "muzzle": Vector3(-0.011, -0.056, -1.554), "spread": 0.004, "spin_up": 0.0,
-		"round": "23x115", "velocity": 715.0, "eye": Vector3(0.0, 1.90, -4.32),
+	gun = {"fire_rate": 50.0, "rounds": 470, "muzzle": Vector3(0.0, 0.037, -1.452), "spread": 0.004, "spin_up": 0.0,
+		"round": "23x115", "velocity": 715.0, "eye": Vector3(0.0, 1.996, -4.783),
 		"yaw_limits": {"L": Vector2(-60.0, 60.0)}, "pitch_limits": Vector2(-40.0, 13.0),
 		"labels": {"L": "NOSE"}}
 	# two B-8V20 pods (20 x 80 mm S-8) on the inner pylons
-	rocket_muzzles = [Vector3(-1.78, 1.24, 0.50), Vector3(1.85, 1.23, 0.51)]
+	rocket_muzzles = [Vector3(-1.72, 1.33, -0.43), Vector3(1.72, 1.33, -0.43)]
 	rockets_per_pod = 20
 	rocket_kind = "s8"
 	# eight 9M120 Ataka in their tubes on the outer pylons, upper row first; each tube is its own
 	# model node, hidden once fired
-	missile_muzzles = [Vector3(-2.30, 1.29, 0.24), Vector3(2.39, 1.27, 0.26), Vector3(-2.59, 1.29, 0.24), Vector3(2.67, 1.27, 0.26),
-		Vector3(-2.30, 1.00, 0.25), Vector3(2.39, 0.98, 0.26), Vector3(-2.59, 1.00, 0.24), Vector3(2.68, 0.98, 0.26)]
+	missile_muzzles = [Vector3(-2.1, 1.413, 0.047), Vector3(2.1, 1.413, 0.047), Vector3(-2.3, 1.413, 0.047), Vector3(2.3, 1.413, 0.047),
+		Vector3(-2.1, 1.204, 0.031), Vector3(2.1, 1.204, 0.031), Vector3(-2.3, 1.204, 0.031), Vector3(2.3, 1.204, 0.031)]
 	missile_kind = "ataka"
 	missile_nodes = []
 	for i in missile_muzzles.size():

@@ -24,7 +24,8 @@ const LAYOUTS := {
 const PAGE_PX := 256
 const RATE := 0.1                    # seconds between redraws
 const NEAR := 8.0                    # metres: the camera this close draws them live
-const DIAL_KINDS := ["airspeed", "altitude", "vsi", "heading", "rpm", "torque", "fuel", "radalt", "clock"]
+const DIAL_KINDS := ["airspeed", "altitude", "vsi", "heading", "rpm", "torque", "fuel", "radalt", "clock", "attitude"]
+const NEEDLE_KINDS := ["airspeed", "altitude", "vsi", "heading", "rpm", "torque", "fuel", "radalt", "clock"]
 
 var heli: Helicopter
 var _screens: Array = []             # [{viewport, canvas}]
@@ -44,6 +45,7 @@ func attach(h: Helicopter) -> void:
 	_overlays.clear()
 	_screens.clear()
 	_needles.clear()
+	_horizon = null
 	heli = h
 	if h == null or h.model == null:
 		return
@@ -163,6 +165,9 @@ func _add_overlays(h: Helicopter) -> void:
 		var right := up.cross(n).normalized()
 		var xf := Transform3D(Basis(right, n.cross(right), n), (dl["center"] as Vector3) + n * 0.002)
 		var r: float = dl["radius"]
+		if dl["kind"] == "attitude":
+			_add_horizon(h.model, xf, r)
+			continue
 		var face := MeshInstance3D.new()
 		face.name = "LiveDial_" + String(dl["kind"])
 		var q := QuadMesh.new()
@@ -174,6 +179,50 @@ func _add_overlays(h: Helicopter) -> void:
 		h.model.add_child(face)
 		_overlays.append(face)
 		_make_needle(h.model, xf.translated_local(Vector3(0, 0, 0.001)), r, dl["kind"])
+
+
+const HORIZON_SHADER := """shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform float pitch_deg = 0.0;
+uniform float bank = 0.0;
+void fragment() {
+	vec2 p = (UV - vec2(0.5)) * vec2(2.0, -2.0);
+	float r = length(p);
+	if (r > 1.0) { discard; }
+	vec2 q = vec2(p.x * cos(bank) - p.y * sin(bank), p.x * sin(bank) + p.y * cos(bank));
+	float deg = q.y * 40.0 + pitch_deg;          // height on the ball, degrees over the horizon
+	vec3 c = deg > 0.0 ? vec3(0.10, 0.28, 0.46) : vec3(0.22, 0.12, 0.05);
+	float ten = abs(fract(deg / 10.0 + 0.5) - 0.5) * 10.0;
+	if (abs(deg) < 0.9 || (ten < 0.6 && abs(q.x) < 0.24)) { c = vec3(0.75); }
+	// the fixed aircraft: two wings and a dot
+	if ((abs(p.y) < 0.045 && abs(p.x) > 0.26 && abs(p.x) < 0.62) || r < 0.06) { c = vec3(0.85, 0.42, 0.05); }
+	if (r > 0.84) { c = vec3(0.03); }
+	if (r > 0.95) { c = vec3(0.10); }
+	ALBEDO = c * 0.8;
+}
+"""
+static var _horizon_shader: Shader
+var _horizon: ShaderMaterial          # shared by this aircraft's artificial horizons
+
+
+## A moving artificial horizon over a painted one.
+func _add_horizon(parent: Node3D, xf: Transform3D, r: float) -> void:
+	if _horizon_shader == null:
+		_horizon_shader = Shader.new()
+		_horizon_shader.code = HORIZON_SHADER
+	if _horizon == null:
+		_horizon = ShaderMaterial.new()
+		_horizon.shader = _horizon_shader
+	var mi := MeshInstance3D.new()
+	mi.name = "LiveDial_attitude"
+	var q := QuadMesh.new()
+	q.size = Vector2(r, r) * 2.0
+	q.material = _horizon
+	mi.mesh = q
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.transform = xf
+	parent.add_child(mi)
+	_overlays.append(mi)
 
 
 static var _overlay_mat: StandardMaterial3D
@@ -293,7 +342,7 @@ func _add_needles(mi: MeshInstance3D, si: int) -> void:
 		var x := right.normalized()
 		var z := x.cross(up.normalized()).normalized()
 		var y := z.cross(x).normalized()
-		_make_needle(mi, Transform3D(Basis(x, y, z), c + z * 0.0015), r, DIAL_KINDS[k % DIAL_KINDS.size()])
+		_make_needle(mi, Transform3D(Basis(x, y, z), c + z * 0.0015), r, NEEDLE_KINDS[k % NEEDLE_KINDS.size()])
 
 
 ## A needle turning in the plane of `xf` (x = 3 o'clock, z out of the dial) round its origin.
@@ -385,6 +434,10 @@ func _process(dt: float) -> void:
 		var arm: Node3D = n["arm"]
 		var want: float = dial_angle(n["kind"]) - PI / 2.0     # the needle mesh points up (12 o'clock)
 		arm.rotation.z = lerp_angle(arm.rotation.z, want, s)
+	if _horizon:
+		var b := heli.fm.basis
+		_horizon.set_shader_parameter("pitch_deg", rad_to_deg(asin(clampf(-b.z.y, -1.0, 1.0))))
+		_horizon.set_shader_parameter("bank", atan2(b.x.y, b.y.y))
 	_t -= dt
 	if _t > 0.0:
 		return
@@ -453,7 +506,7 @@ class Pages:
 		var w := Color(1, 1, 1)
 		# attitude: sky and ground split by the horizon, turned by the bank
 		var ai := Rect2(c - Vector2(78, 78), Vector2(156, 156))
-		draw_set_transform(c, deg_to_rad(bank), Vector2.ONE)
+		draw_set_transform(c, deg_to_rad(-bank), Vector2.ONE)
 		var off := pitch * ppd
 		var sky := Color(0.10, 0.35, 0.70) if not mono else Color(0, 0.05, 0.02)
 		var gnd := Color(0.45, 0.28, 0.12) if not mono else Color(0, 0.02, 0.01)

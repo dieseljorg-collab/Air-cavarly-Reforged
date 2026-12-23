@@ -67,10 +67,10 @@ func _run() -> void:
 	var e := d.cockpit_eye
 	_check("pilot eye in the cockpit (%s)" % e, e.y > 1.8 and e.y < 2.7 and e.z < -3.8 and e.x < 0.0)
 	# seats inside the cabin, between the door and the back
-	var ok := d.seats.size() == 16
+	var ok := d.seats.size() == 12
 	for s in d.seats:
 		ok = ok and absf(s.x) < d.cabin_half_width and s.z > d.door_z and s.z < 4.0
-	_check("16 seats inside the cabin", ok)
+	_check("12 seats inside the cabin", ok)
 	var gear := 0
 	for c in d.flight["contacts"]:
 		if c[1] == "gear":

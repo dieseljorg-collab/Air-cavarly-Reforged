@@ -351,7 +351,7 @@ func on_ground_marine() -> bool:
 ## clear of the seats and the men inside (the troop door's middle, just in from the sill).
 # per aircraft nudge of the cabin eye: x = further in from the sill, y = up, z = aft.
 # The Mi-8's door is a deep tunnel with the rocket pylon just aft of it. The Huey sits between its door gun (fwd) and door post (aft).
-const EYE_TWEAK := {"mi8": Vector3(0.45, 0.0, 0.25), "uh1b": Vector3(0.0, 0.0, 0.12)}
+const EYE_TWEAK := {"uh1b": Vector3(0.0, 0.0, 0.12)}
 
 
 func door_eye() -> Vector3:
