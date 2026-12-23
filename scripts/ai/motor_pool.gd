@@ -129,10 +129,17 @@ func _spawn_armour(index: int, kind: String, k := 0) -> void:
 	var at := c + off
 	at = CombatMath.push_out(at, bf.all_obstacles, room)
 	at = CombatMath.push_out(at, bf.all_obstacles, room)
+	var facing := atan2(-to_base.x, -to_base.z)
+	if not _parks_clear(kind, at, facing):       # a town street too narrow for it: look further out
+		for try in 60:
+			var p := c + off.rotated(Vector3.UP, try * 0.7) * (1.0 + try * 0.06)
+			if _parks_clear(kind, p, facing):
+				at = p
+				break
 	at.y = bf.ground_y(at)
 	if bf._too_close_to_base(at):
 		return
-	var v := VehicleBrain.new(vehicles.size(), SoldierBrain.ENEMY, kind, at, atan2(-to_base.x, -to_base.z))
+	var v := VehicleBrain.new(vehicles.size(), SoldierBrain.ENEMY, kind, at, facing)
 	_add(v)
 	var roles := ["rifleman", "machine_gunner"]           # driver, gunner
 	if not v.armed():
@@ -159,6 +166,25 @@ func _spawn_armour(index: int, kind: String, k := 0) -> void:
 		b.pos = v.seat_point(seat)
 	if v.armed():
 		_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}      # a Scud launcher stays put
+
+
+## Is there room to park a `kind` at `at`: no wall along its length and no other vehicle?
+func _parks_clear(kind: String, at: Vector3, facing: float) -> bool:
+	var length := float(VehicleBrain.KINDS[kind]["length"])
+	var half := float(VehicleBrain.KINDS[kind]["width"]) * 0.5
+	for v in vehicles:
+		if Vector2(v.pos.x - at.x, v.pos.z - at.z).length() < (length + float(v.stat("length"))) * 0.5 + 2.0:
+			return false
+	var ahead := Vector2(sin(facing), cos(facing)) * length * 0.25
+	var middle := Vector2(at.x, at.z)
+	for box: AABB in bf.all_obstacles:
+		if absf(box.get_center().x - at.x) > 60.0 or absf(box.get_center().z - at.z) > 60.0:
+			continue
+		var r := Rect2(box.position.x, box.position.z, box.size.x, box.size.z).grow(half + 0.3)
+		for k in 5:
+			if r.has_point(middle + ahead * (k - 2)):
+				return false
+	return true
 
 
 ## A ZU-23-2 dug in at site `index` (the `k`-th one there): out on the edge of the position where

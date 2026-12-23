@@ -198,6 +198,22 @@ func _free_flight() -> void:
 	_check("the oil wells burn", world.find_children("*", "OilFires", true, false).size() == 1 \
 		or world.get_children().any(func(n: Node) -> bool: return n is OilFires))
 	_check("%d positions to take" % battle._site_names.size(), battle._site_names.size() >= MapLayout.SITES.size())
+	var pool: MotorPool = battle.motor_pool
+	var kinds := pool.vehicles.map(func(v: VehicleBrain) -> String: return v.kind)
+	_check("T-72s, one Scud launcher and Humvees are out there (%d, %d, %d)" % [kinds.count("t72"), kinds.count("scud"), kinds.count("humvee")],
+		kinds.count("t72") == 6 and kinds.count("scud") == 1 and kinds.count("humvee") == 1 and not kinds.has("matv"))
+	var stuck := []
+	for v: VehicleBrain in pool.vehicles:
+		var room := float(v.stat("width")) * 0.5
+		for k in 5:           # along its length: not in a wall
+			var p := v.pos + v.forward() * float(v.stat("length")) * (k * 0.25 - 0.5) * 0.9 + Vector3(0, 1.2, 0)
+			if battle.world_obstacles.any(func(b: AABB) -> bool: return b.grow(room * 0.6).has_point(p)):
+				stuck.append([v.kind, v.pos])
+				break
+		for u: VehicleBrain in pool.vehicles:
+			if u.id > v.id and u.pos.distance_to(v.pos) < (float(u.stat("length")) + float(v.stat("width"))) * 0.5:
+				stuck.append([v.kind, u.kind, v.pos])
+	_check("no vehicle is parked in a wall or another vehicle %s" % [stuck], stuck.is_empty())
 	_check("the Black Hawk stands on the pad", absf(world.get_node("BlackHawk").global_position.y) < 6.0)
 	_check("buildings to hit (%d obstacles)" % battle.world_obstacles.size(), battle.world_obstacles.size() > 800)
 	var t: Terrain = world.terrain
