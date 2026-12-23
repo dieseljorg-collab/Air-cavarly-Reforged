@@ -60,6 +60,9 @@ var spread := 0.002
 ## Stowed: swung in along the cabin wall (the cabin door is shut). It cannot fire or aim.
 var stowed := false
 var stow_yaw := 0.0
+var stow_pitch := 0.0                # radians, for a gun too long to lie level
+var stow_in := 0.0                   # metres the whole mount is drawn in from the sill first
+var _mount_at := Vector3.INF
 var _stow_amount := 0.0
 @export var yaw_limits_deg := Vector2(-45.0, 45.0)
 @export var pitch_limits_deg := Vector2(-45.0, 15.0)
@@ -242,7 +245,7 @@ func _bone(base: String, hand: String) -> int:
 
 
 ## Use another weapon's numbers: {fire_rate, rounds, muzzle, spread, spin_up, round, velocity}. Works out which
-## way the gun swings in to stow along the cabin wall (toward the nose).
+## way the gun swings in to stow along the cabin wall (toward the nose; `stow` {"in", "aft", "pitch_deg"}).
 func configure(kind: String, g: Dictionary) -> void:
 	weapon = kind
 	fire_rate = g.get("fire_rate", fire_rate)
@@ -261,6 +264,9 @@ func configure(kind: String, g: Dictionary) -> void:
 		pitch_limits_deg = g["pitch_limits"]
 		pitch_limits = Vector2(deg_to_rad(pitch_limits_deg.x), deg_to_rad(pitch_limits_deg.y))
 	fixed_eye = g.get("eye", Vector3.INF)
+	var st: Dictionary = g.get("stow", {})
+	stow_pitch = deg_to_rad(st.get("pitch_deg", 0.0))
+	stow_in = st.get("in", 0.0)
 	barrel_revs = 0.0 if spin_up_time <= 0.0 else barrel_revs
 	ammo = rounds_per_gun
 	if yaw_node and is_inside_tree() and get_parent_node_3d():
@@ -273,6 +279,8 @@ func configure(kind: String, g: Dictionary) -> void:
 			if -tip.z > best:
 				best = -tip.z
 				stow_yaw = a
+		if st.get("aft", false):
+			stow_yaw = -stow_yaw
 
 
 func is_ready() -> bool:
@@ -377,7 +385,12 @@ func update(dt: float, trigger: bool, heli_vel: Vector3, bullets: Bullets) -> vo
 	_stow_amount = move_toward(_stow_amount, 1.0 if stowed else 0.0, dt / 1.2)
 	var k := smoothstep(0.0, 1.0, _stow_amount)
 	yaw_node.quaternion = yaw_base * Quaternion(Vector3.UP, lerpf(yaw, stow_yaw, k))
-	pitch_node.quaternion = pitch_base * Quaternion(Vector3.RIGHT, lerpf(pitch, 0.0, k))
+	pitch_node.quaternion = pitch_base * Quaternion(Vector3.RIGHT, lerpf(pitch, stow_pitch, k))
+	if stow_in > 0.0:
+		var mount := yaw_node.get_parent_node_3d()
+		if _mount_at == Vector3.INF:
+			_mount_at = mount.position
+		mount.position = _mount_at + mount.basis.z * stow_in * k
 	if barrels:
 		barrels.quaternion = barrel_base * Quaternion(Vector3.BACK, spin_phase * TAU)
 

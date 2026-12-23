@@ -441,6 +441,7 @@ def seat(name, s, floor, m, yaw=0.0, armour=True, width=0.46):
         for k in (1, -1):
             parts.append(box(name + "_Wing%d" % k, P(-0.08, 0.14, k * (width / 2 + 0.025)), (0.03, 0.40, 0.30), m["armour"], 0, 0.008, yaw))
     for k in (1, -1):
+        parts.append(tube(name + "_HeadPost%d" % k, [P(-0.33, 0.62, k * 0.07), P(-0.345, 0.76, k * 0.07), P(-0.27, 0.81, k * 0.07)], 0.013, 6, m["metal"]))
         parts.append(tube(name + "_Strap%d" % k, [P(-0.22, 0.66, k * 0.10), P(-0.12, 0.40, k * 0.12), P(-0.02, 0.10, k * 0.06)], 0.017, 5, m["strap"]))
     parts.append(tube(name + "_Lap", [P(-0.10, 0.02, -0.22), P(0.02, 0.10, 0), P(-0.10, 0.02, 0.22)], 0.017, 5, m["strap"]))
     return parts

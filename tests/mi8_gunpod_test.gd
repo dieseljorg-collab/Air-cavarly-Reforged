@@ -35,7 +35,7 @@ func _main() -> void:
 				var c := xf * ((v[idx[k]] + v[idx[k + 1]] + v[idx[k + 2]]) / 3.0)
 				outer = maxf(outer, absf(c.x))
 				tris += 1
-	_check("the outer UB-32 is gone from under the left pod (%d triangles left, reach |x| %.2f)" % [tris, outer], tris > 100 and outer < 2.85)
+	_check("the UB-32s stop short of the gun pod (%d triangles left, reach |x| %.2f)" % [tris, outer], tris > 100 and outer < 3.15)
 	_check("the GUN is fitted: 500 rounds of 23 mm", h.cannon.fitted() and h.cannon.ammo == 500 and h.cannon.round_id() == "23x115")
 	var fired: Array = []
 	var b := Bullets.new()

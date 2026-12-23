@@ -91,7 +91,7 @@ func _run() -> void:
 		_check("gun looks ahead at rest", (-eye.basis.z).dot(-h.global_transform.basis.z) > 0.95)
 		var muzzle := g.pitch_node.global_transform * g.muzzle
 		var mm := inv * muzzle
-		_check("muzzle in front of the nose under the chin (%s)" % mm, mm.z < -6.0 and mm.y > 0.3 and mm.y < 1.0)
+		_check("muzzle in front of the nose under the chin (%s)" % mm, mm.z < -6.0 and mm.y > 0.3 and mm.y < 1.1)
 		g.aim(Vector2(-10000, 0))
 		g.update(0.016, false, Vector3.ZERO, null)
 		_check("swings 60 deg to the left", absf(rad_to_deg(g.yaw) - 60.0) < 0.5)

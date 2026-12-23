@@ -1,6 +1,6 @@
 extends SceneTree
 ## The Mi-17 transport: godot --headless --path . --script res://tests/mi17_test.gd
-## Model and clips load (rotors, sliding doors both sides, rear clamshells (all added)), the rotor
+## Model and clips load (rotors, sliding doors both sides, the rear ramp), the rotor
 ## hubs sit at the preset's centres, both door guns work, the pilot's eye is inside the glass and
 ## clear of his own body, the squad seats are inside the cabin and the gear contacts touch the wheels.
 
@@ -29,7 +29,7 @@ func _run() -> void:
 	h.global_transform = Transform3D(h.fm.basis, h.fm.pos)
 	var inv := h.model.global_transform.affine_inverse()
 
-	for c in ["Rotor_Spin", "TailRotor_Spin", "CabinDoor_L_Open", "CabinDoor_R_Open", "RearDoors_Open"]:
+	for c in ["Rotor_Spin", "TailRotor_Spin", "CabinDoor_L_Open", "CabinDoor_R_Open", "Ramp_Open"]:
 		_check("clip %s" % c, h.anim.has(c))
 	var rs := h.model.find_child("Mi17_Rotor_Spin", true, false) as Node3D
 	_check("main rotor hub at the preset's centre", rs != null and absf((inv * rs.global_position).y - d.flight["main_rotor_center"].y) < 0.05)
@@ -40,7 +40,7 @@ func _run() -> void:
 	var th := h.model.find_child("Mi17_TailRotor_Spin", true, false) as Node3D
 	_check("tail rotor at the preset's centre (%s)" % (inv * th.global_position),
 		(inv * th.global_position).distance_to(d.flight["tail_rotor_center"]) < 0.1)
-	# the port door slides aft, the hatch swings out, the clamshells swing out
+	# the port door slides aft, the ramp comes down
 	var door := h.model.find_child("Mi17_CabinDoor_L", true, false) as Node3D
 	h.anim.set_value("CabinDoor_L_Open", 0.0)      # it starts open (doors_open_at_start)
 	h.anim.apply()
@@ -49,18 +49,22 @@ func _run() -> void:
 	h.anim.apply()
 	var p1 := inv * door.global_position
 	_check("port door slides aft (%.2f m)" % (p1.z - p0.z), p1.z - p0.z > 0.7)
-	for s in ["L", "R"]:
-		var rd := h.model.find_child("Mi17_RearDoor_" + s, true, false) as MeshInstance3D
-		_check("rear door %s" % s, rd != null)
-		if rd == null:
-			continue
-		var c0 := inv * (rd.global_transform * rd.get_aabb().get_center())
-		h.anim.set_value("RearDoors_Open", 1.0)
+	var ramp := h.model.find_child("Mi17_Ramp", true, false) as MeshInstance3D
+	_check("rear ramp", ramp != null)
+	if ramp:
+		h.anim.set_value("Ramp_Open", 1.0)
 		h.anim.apply()
-		var c1 := inv * (rd.global_transform * rd.get_aabb().get_center())
-		h.anim.set_value("RearDoors_Open", 0.0)
+		var low := INF
+		var back := -INF
+		var xf := inv * ramp.global_transform
+		for si in ramp.mesh.get_surface_count():
+			for v: Vector3 in ramp.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+				low = minf(low, (xf * v).y)
+				back = maxf(back, (xf * v).z)
+		_check("the open ramp's lip is at the ground (%.2f m)" % low, absf(low) < 0.25)
+		_check("and where the men step off it (%.2f)" % back, absf(back - d.ramp_hinge.z) < 0.5)
+		h.anim.set_value("Ramp_Open", 0.0)
 		h.anim.apply()
-		_check("rear door %s swings outward (%.2f m)" % [s, absf(c1.x) - absf(c0.x)], absf(c1.x) - absf(c0.x) > 0.3)
 	# guns
 	_check("the Mi-17 is in the menu, after the Mi-8", AircraftDef.ORDER.find("mi17") == AircraftDef.ORDER.find("mi8") + 1)
 	var rd2 := h.model.find_child("Mi17_CabinDoor_R", true, false) as Node3D
