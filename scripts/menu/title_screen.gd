@@ -581,7 +581,8 @@ func _paint_settings() -> void:
 	text(Vector2(wr.position.x + wr.size.x * 0.36 + 392.0, wr.get_center().y + 8.0), "pick their helicopters", 21, DIM)
 	var gr := _settings_row(8)
 	text(Vector2(gr.position.x, gr.get_center().y + 9.0), "GRAPHICS", 26)
-	text(Vector2(gr.position.x + gr.size.x * 0.36 + 382.0, gr.get_center().y + 8.0), GraphicsQuality.HINTS[GameSettings.graphics()], 21, DIM)
+	text(Vector2(gr.position.x + gr.size.x * 0.36 + 382.0, gr.get_center().y + 8.0), GraphicsQuality.HINTS[GameSettings.graphics()]
+			+ (", lowered to keep up" if FramePace.level > 0 and GameSettings.graphics() != "high" else ""), 21, DIM)
 	var sr := _settings_row(9)
 	text(Vector2(sr.position.x, sr.get_center().y + 9.0), "BATTERY SAVER", 26)
 	var hint: String = BatterySaver.HINTS[GameSettings.battery()]

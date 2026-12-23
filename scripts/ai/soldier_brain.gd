@@ -329,6 +329,10 @@ func is_vehicle_gunner() -> bool:
 	return state == State.IN_VEHICLE and vehicle_seat == VehicleBrain.GUNNER
 
 
+## Time since his last step (Battlefield steps soldiers far from the camera less often).
+var owed := 0.0
+
+
 # --- called by the battlefield ------------------------------------------------------------
 func update(dt: float, world) -> void:
 	if state == State.WOUNDED:

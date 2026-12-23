@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://tgc1xgjumldt"
-path="res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.ctex"
+path.s3tc="res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.s3tc.ctex"
+path.etc2="res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "948e9cecd322c9c06f841541cfd107c2"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/gazelle_gazelle_skin.png"
-dest_files=["res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.ctex"]
+dest_files=["res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.s3tc.ctex", "res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

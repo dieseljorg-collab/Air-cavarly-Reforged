@@ -350,6 +350,11 @@ func vehicle_ground(x: float, z: float) -> float:
 	return CombatMath.ground_y(x, z)
 
 
+const PARKED_EVERY := 15
+var _step_n := 0
+var _look_t := 0.0                   # until the parked trucks next look for a squad to carry
+
+
 # --- every physics frame -------------------------------------------------------------------
 func update(dt: float) -> void:
 	_near_t -= dt
@@ -361,10 +366,14 @@ func update(dt: float) -> void:
 	_update_qrf()
 	_keep_spacing()
 	var ground := Callable(self, "vehicle_ground")
+	_step_n += 1
 	for v in vehicles:
+		# one that is parked only settles on the ground again now and then
+		if v.parked() and (_step_n + v.id) % PARKED_EVERY != 0:
+			continue
 		var near: Array[AABB] = _near.get(v.id, [] as Array[AABB])
 		v.update(dt, near, ground)
-	_seat_people()
+		_seat_people_of(v)
 
 
 ## Trucks on the move keep CONVOY_GAP behind the one ahead instead of driving on top of it.
@@ -398,30 +407,34 @@ func _refresh_near() -> void:
 ## their door.
 func _seat_people() -> void:
 	for v in vehicles:
-		for seat in v.seats.size():
-			var s: SoldierBrain = v.seats[seat]
-			if s == null:
-				continue
-			if s.state == SoldierBrain.State.IN_VEHICLE:
+		_seat_people_of(v)
+
+
+func _seat_people_of(v: VehicleBrain) -> void:
+	for seat in v.seats.size():
+		var s: SoldierBrain = v.seats[seat]
+		if s == null:
+			continue
+		if s.state == SoldierBrain.State.IN_VEHICLE:
+			s.pos = v.seat_point(seat)
+			if seat != VehicleBrain.GUNNER:
+				s.facing = v.heading
+		elif s.state == SoldierBrain.State.MOUNT:
+			if s.pos.distance_to(v.door_point(seat)) < 1.6 and not v.destroyed:
+				s.enter_vehicle()
 				s.pos = v.seat_point(seat)
-				if seat != VehicleBrain.GUNNER:
-					s.facing = v.heading
-			elif s.state == SoldierBrain.State.MOUNT:
-				if s.pos.distance_to(v.door_point(seat)) < 1.6 and not v.destroyed:
-					s.enter_vehicle()
-					s.pos = v.seat_point(seat)
-			elif s.state == SoldierBrain.State.WOUNDED or s.state == SoldierBrain.State.DEAD:
-				# hit up on the gun or on the way in: falls off beside the vehicle
-				if s.vehicle == v:
-					s.pos = _ground_at(v.door_point(seat))
-					s.vehicle = null
-					s.vehicle_seat = -1
-				v.seats[seat] = null
-			else:
-				v.seats[seat] = null            # gave up getting in
-				if s.vehicle == v:
-					s.vehicle = null
-					s.vehicle_seat = -1
+		elif s.state == SoldierBrain.State.WOUNDED or s.state == SoldierBrain.State.DEAD:
+			# hit up on the gun or on the way in: falls off beside the vehicle
+			if s.vehicle == v:
+				s.pos = _ground_at(v.door_point(seat))
+				s.vehicle = null
+				s.vehicle_seat = -1
+			v.seats[seat] = null
+		else:
+			v.seats[seat] = null            # gave up getting in
+			if s.vehicle == v:
+				s.vehicle = null
+				s.vehicle_seat = -1
 
 
 # --- friendly convoy ----------------------------------------------------------------------
@@ -429,6 +442,10 @@ func _update_convoy(dt: float) -> void:
 	var f := SoldierBrain.FRIENDLY
 	match convoy:
 		"parked", "deployed":
+			_look_t -= dt
+			if _look_t > 0.0:
+				return
+			_look_t = 0.2
 			if not bf.contacts(f).is_empty():
 				return
 			# the first squad (co-op: any pilot's) standing by the trucks, far from the fight

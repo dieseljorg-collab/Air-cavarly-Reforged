@@ -465,7 +465,20 @@ func _process(delta: float) -> void:
 		_message_time -= delta
 		if _message_time <= 0.0:
 			message = ""
-	queue_redraw()
+	# text and outlines are the dearest part of the screen: 30 times a second is plenty, unless
+	# a finger is on a control
+	_redraw_t -= delta
+	if _redraw_t <= 0.0 or _touched():
+		_redraw_t = REDRAW_EVERY
+		queue_redraw()
+
+
+const REDRAW_EVERY := 1.0 / 31.0
+var _redraw_t := 0.0
+
+
+func _touched() -> bool:
+	return _slider_touch != -1 or _pedal_touch != -1 or _right_touch != -1 or not _pressed_button.is_empty()
 
 
 # --- layout ------------------------------------------------------------------------------

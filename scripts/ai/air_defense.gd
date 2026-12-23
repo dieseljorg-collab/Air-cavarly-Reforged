@@ -67,24 +67,41 @@ func _physics_process(dt: float) -> void:
 	if aircraft.is_empty():
 		return
 	_update_hunters(dt, aircraft)
-	# each enemy picks the nearest aircraft
+	# each enemy picks the nearest aircraft. Most of them are far out of range of all of them:
+	# those only look again every FAR_LOOK seconds, spread out so they don't all look at once.
 	var groups := {}
+	var far := logic.range_airborne * logic.longest_reach() + FAR_MARGIN
+	var far2 := far * far
 	for s in battle.soldiers:
-		if s.team != SoldierBrain.ENEMY or missiles.armed(s):
+		if s.team != SoldierBrain.ENEMY:
+			continue
+		if float(_far_until.get(s.id, 0.0)) > _time:
+			continue
+		if missiles.armed(s):
 			continue      # a MANPADS gunner with a missile left keeps his eye on the launcher
 		var best: Helicopter = aircraft[0]
-		if aircraft.size() > 1:
-			var bd := INF
-			for h: Helicopter in aircraft:
-				var d := s.pos.distance_squared_to(h.global_position)
-				if d < bd:
-					bd = d
-					best = h
+		var bd := INF
+		for h: Helicopter in aircraft:
+			var d := s.pos.distance_squared_to(h.global_position)
+			if d < bd:
+				bd = d
+				best = h
+		if bd > far2:
+			_far_until[s.id] = _time + FAR_LOOK * (0.75 + 0.5 * float(s.id % 8) / 7.0)
+			logic.forget(s.id)
+			continue
 		if not groups.has(best):
 			groups[best] = []
 		groups[best].append(s)
 	for h: Helicopter in groups:
 		_volley(dt, h, groups[h])
+
+
+## An enemy further than his longest reach plus FAR_MARGIN from every aircraft looks up again
+## after about FAR_LOOK seconds (no aircraft covers the margin in that time).
+const FAR_LOOK := 0.5
+const FAR_MARGIN := 150.0
+var _far_until := {}                 # soldier id -> _time he looks again
 
 
 func _volley(dt: float, target: Helicopter, shooters: Array) -> void:

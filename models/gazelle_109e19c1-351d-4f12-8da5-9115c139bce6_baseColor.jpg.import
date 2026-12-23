@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cmht0wxvvjyrs"
-path="res://.godot/imported/gazelle_109e19c1-351d-4f12-8da5-9115c139bce6_baseColor.jpg-dcbfe0f1189a002bb50adb5d83600b8e.ctex"
+path.s3tc="res://.godot/imported/gazelle_109e19c1-351d-4f12-8da5-9115c139bce6_baseColor.jpg-dcbfe0f1189a002bb50adb5d83600b8e.s3tc.ctex"
+path.etc2="res://.godot/imported/gazelle_109e19c1-351d-4f12-8da5-9115c139bce6_baseColor.jpg-dcbfe0f1189a002bb50adb5d83600b8e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a40ee49ab8a86b77c87977cc8bb70ae7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/gazelle_109e19c1-351d-4f12-8da5-9115c139bce6_baseColor.jpg"
-dest_files=["res://.godot/imported/gazelle_109e19c1-351d-4f12-8da5-9115c139bce6_baseColor.jpg-dcbfe0f1189a002bb50adb5d83600b8e.ctex"]
+dest_files=["res://.godot/imported/gazelle_109e19c1-351d-4f12-8da5-9115c139bce6_baseColor.jpg-dcbfe0f1189a002bb50adb5d83600b8e.s3tc.ctex", "res://.godot/imported/gazelle_109e19c1-351d-4f12-8da5-9115c139bce6_baseColor.jpg-dcbfe0f1189a002bb50adb5d83600b8e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

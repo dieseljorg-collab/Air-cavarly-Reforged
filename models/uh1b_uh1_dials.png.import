@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cmaro7qm0ke57"
-path="res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.ctex"
+path.s3tc="res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.s3tc.ctex"
+path.etc2="res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "02b57a6461422fa890ca27ee1eef1743"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/uh1b_uh1_dials.png"
-dest_files=["res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.ctex"]
+dest_files=["res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.s3tc.ctex", "res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

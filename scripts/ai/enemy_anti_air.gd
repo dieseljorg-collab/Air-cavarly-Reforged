@@ -77,6 +77,21 @@ func _init(seed_value: int = 99) -> void:
 ## hand them to EnemyRounds.fire to fly them.
 ## `crew_point`: the pilot's seat in world space (snipers among the HeliHunters aim there; INF =
 ## the centre). `settle`: HeliHunters.settle() for this aircraft (how long it has hung about).
+## The longest reach of any weapon, times range_airborne.
+func longest_reach() -> float:
+	if _longest <= 0.0:
+		_longest = 1.0
+		for r: Dictionary in ROLE_FIRE.values():
+			_longest = maxf(_longest, float(r.get("range", 1.0)))
+	return _longest
+var _longest := 0.0
+
+
+## `id` is nowhere near an aircraft: his burst is over.
+func forget(id: int) -> void:
+	_state.erase(id)
+
+
 func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airborne: bool, obstacles: Array[AABB],
 		crew_point := Vector3.INF, settle := 0.0) -> Array:
 	var shots := []

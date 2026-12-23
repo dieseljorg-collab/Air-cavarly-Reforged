@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bibubw5hkp3an"
-path="res://.godot/imported/uh60_mat_5-panel.jpg-c932d0b10c791ad9ee8a12cbd428b6b3.ctex"
+path.s3tc="res://.godot/imported/uh60_mat_5-panel.jpg-c932d0b10c791ad9ee8a12cbd428b6b3.s3tc.ctex"
+path.etc2="res://.godot/imported/uh60_mat_5-panel.jpg-c932d0b10c791ad9ee8a12cbd428b6b3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "fdaaa6fdc0afc49d8332c093532c11e9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/uh60_mat_5-panel.jpg"
-dest_files=["res://.godot/imported/uh60_mat_5-panel.jpg-c932d0b10c791ad9ee8a12cbd428b6b3.ctex"]
+dest_files=["res://.godot/imported/uh60_mat_5-panel.jpg-c932d0b10c791ad9ee8a12cbd428b6b3.s3tc.ctex", "res://.godot/imported/uh60_mat_5-panel.jpg-c932d0b10c791ad9ee8a12cbd428b6b3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

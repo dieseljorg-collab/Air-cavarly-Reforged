@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c11r0e0h73o5v"
-path="res://.godot/imported/littlebird_littlebird_dials.png-2ce079acd007329b115ac9b60d6cf1cf.ctex"
+path.s3tc="res://.godot/imported/littlebird_littlebird_dials.png-2ce079acd007329b115ac9b60d6cf1cf.s3tc.ctex"
+path.etc2="res://.godot/imported/littlebird_littlebird_dials.png-2ce079acd007329b115ac9b60d6cf1cf.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5e605f8334c7ec85eeeb9a40301652ce"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/littlebird_littlebird_dials.png"
-dest_files=["res://.godot/imported/littlebird_littlebird_dials.png-2ce079acd007329b115ac9b60d6cf1cf.ctex"]
+dest_files=["res://.godot/imported/littlebird_littlebird_dials.png-2ce079acd007329b115ac9b60d6cf1cf.s3tc.ctex", "res://.godot/imported/littlebird_littlebird_dials.png-2ce079acd007329b115ac9b60d6cf1cf.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

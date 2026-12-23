@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdfx6vj6pnpvi"
-path="res://.godot/imported/mi17_Body1Mtl_baseColor.png-fa76e2dc120f7734a4f89b8e01c3b1a3.ctex"
+path.s3tc="res://.godot/imported/mi17_Body1Mtl_baseColor.png-fa76e2dc120f7734a4f89b8e01c3b1a3.s3tc.ctex"
+path.etc2="res://.godot/imported/mi17_Body1Mtl_baseColor.png-fa76e2dc120f7734a4f89b8e01c3b1a3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0f6d151b9ef890ccc9880942dfa86fce"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/mi17_Body1Mtl_baseColor.png"
-dest_files=["res://.godot/imported/mi17_Body1Mtl_baseColor.png-fa76e2dc120f7734a4f89b8e01c3b1a3.ctex"]
+dest_files=["res://.godot/imported/mi17_Body1Mtl_baseColor.png-fa76e2dc120f7734a4f89b8e01c3b1a3.s3tc.ctex", "res://.godot/imported/mi17_Body1Mtl_baseColor.png-fa76e2dc120f7734a4f89b8e01c3b1a3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

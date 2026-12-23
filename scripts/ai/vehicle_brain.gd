@@ -273,6 +273,11 @@ func _lose(amount: float) -> bool:
 	return false
 
 
+## Standing still with nowhere to go (a step would change nothing).
+func parked() -> bool:
+	return speed == 0.0 and not _has_goal
+
+
 ## Drive one step. `obstacles` are boxes to steer round; `ground` gives the height at x, z.
 func update(dt: float, obstacles: Array[AABB], ground: Callable) -> void:
 	if destroyed or not can_drive():
