@@ -16,6 +16,9 @@ import re
 import sys
 from pathlib import Path
 
+# Smaller files are colour palettes (a few pixels a colour): nothing to save, and block
+# compression would bleed one colour into the next.
+TINY = 4096
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -41,6 +44,8 @@ def main() -> int:
     for f in sorted((ROOT / "models").rglob("*.import")):
         text = f.read_text()
         if 'importer="texture"' not in text:
+            continue
+        if (f.parent / f.stem).stat().st_size < TINY:
             continue
         new = fixed(text, f.name)
         if new != text:

@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://civ04cjs8el11"
-path.s3tc="res://.godot/imported/btr70_0.png-e9edc47739ebd03b3b15c4ffe59e3491.s3tc.ctex"
-path.etc2="res://.godot/imported/btr70_0.png-e9edc47739ebd03b3b15c4ffe59e3491.etc2.ctex"
+path="res://.godot/imported/btr70_0.png-e9edc47739ebd03b3b15c4ffe59e3491.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "17ff603d09639c46aece3151d65363d4"
@@ -16,11 +14,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/vehicles/btr70_0.png"
-dest_files=["res://.godot/imported/btr70_0.png-e9edc47739ebd03b3b15c4ffe59e3491.s3tc.ctex", "res://.godot/imported/btr70_0.png-e9edc47739ebd03b3b15c4ffe59e3491.etc2.ctex"]
+dest_files=["res://.godot/imported/btr70_0.png-e9edc47739ebd03b3b15c4ffe59e3491.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

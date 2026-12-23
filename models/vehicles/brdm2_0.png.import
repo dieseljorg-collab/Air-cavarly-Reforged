@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ch1mc0wxepjia"
-path.s3tc="res://.godot/imported/brdm2_0.png-8eab8dae71a4c94c5790d5f97e93b4ba.s3tc.ctex"
-path.etc2="res://.godot/imported/brdm2_0.png-8eab8dae71a4c94c5790d5f97e93b4ba.etc2.ctex"
+path="res://.godot/imported/brdm2_0.png-8eab8dae71a4c94c5790d5f97e93b4ba.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "17ff603d09639c46aece3151d65363d4"
@@ -16,11 +14,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/vehicles/brdm2_0.png"
-dest_files=["res://.godot/imported/brdm2_0.png-8eab8dae71a4c94c5790d5f97e93b4ba.s3tc.ctex", "res://.godot/imported/brdm2_0.png-8eab8dae71a4c94c5790d5f97e93b4ba.etc2.ctex"]
+dest_files=["res://.godot/imported/brdm2_0.png-8eab8dae71a4c94c5790d5f97e93b4ba.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
