@@ -123,6 +123,16 @@ func fire() -> String:
 	return ""
 
 
+## Co-op: the player flying this aircraft threw a salvo on their own screen; the same one here
+## (their game keeps the count and the cooldown).
+func throw_copy() -> void:
+	if capacity <= 0:
+		return
+	left = capacity
+	_cd = 0.0
+	fire()
+
+
 ## A missile warner saw a launch: AUTO throws salvos once the missile gets within AUTO_RANGE.
 ## `force`: an AI crew watching for it themselves (no AUTO switch needed).
 func on_launch_warning(force := false) -> void:

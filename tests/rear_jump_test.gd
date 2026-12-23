@@ -87,6 +87,14 @@ func _aircraft(id: String) -> void:
 		if s.state == SoldierBrain.State.RIDING:
 			seated = seated and (battle.nodes[s.id] as Soldier).climb_left() == 0.0
 	_check("everyone sits", seated)
+	# PICK UP while the last ones are still on their way out: everyone turns round
+	battle.request_drop()
+	_run(20.0, false, func() -> bool: return battle.aboard() == 0 and _count(SoldierBrain.State.DISMOUNT) <= 3)
+	var late := _count(SoldierBrain.State.DISMOUNT)
+	battle.request_drop()
+	_run(30.0, false, func() -> bool: return battle.aboard() == n)
+	_check("PICK UP with %d still getting out: all %d back aboard" % [late, battle.aboard()], late > 0 and battle.aboard() == n)
+	_run(8.0)
 	# fast-rope
 	near_gun = INF
 	heli.fm.reset(HOVER)

@@ -6,7 +6,8 @@ extends Node3D
 ## the aircraft's hit zones (Helicopter.take_round with the "manpads" warhead).
 ##
 ## Draws each missile (a small body and its motor flame) and the white smoke trail it leaves.
-## Lives in world space (top_level). Owned by AirDefense; host only in co-op.
+## Lives in world space (top_level). Owned by AirDefense; in co-op the host's does all this and the
+## clients have one that only draws the host's missiles (mirror).
 
 const PUFF_EVERY := 0.04
 const PUFF_LIFE := 5.0
@@ -98,11 +99,7 @@ func step(dt: float, aircraft: Array) -> void:
 			battle.rocket.emit(l["from"], b.team)
 			if by_key.has(l["target"]):
 				var h: Helicopter = by_key[l["target"]]["heli"]
-				if h.remote:
-					# co-op: another player's aircraft; they get the call on their screen
-					battle.warn_aircraft(h, "MISSILE LAUNCH %s - BREAK!" % battle._compass((l["from"] as Vector3) - h.global_position))
-				else:
-					h.missile_launched(l["from"])
+				h.missile_launched(l["from"])      # co-op: goes on to the player flying it
 	for k in by_key:
 		var h: Helicopter = by_key[k]["heli"]
 		h.incoming_missile_m = logic.incoming(k, h.global_position)
@@ -125,6 +122,37 @@ func step(dt: float, aircraft: Array) -> void:
 			hits += 1
 		battle.blast.emit(at)
 		battle._spawn_blast(at, 0.6)
+	_draw(dt)
+
+
+## Co-op client: the host's missiles in the air right now (`pts`: position, velocity of each).
+func mirror(ids: PackedInt32Array, pts: PackedVector3Array) -> void:
+	var seen := {}
+	for i in mini(ids.size(), pts.size() / 2):
+		seen[ids[i]] = true
+		var known := false
+		for m in logic.missiles:
+			if int(m["id"]) == ids[i]:
+				# ease onto the host's track: packets don't arrive evenly
+				m["pos"] = (m["pos"] as Vector3).lerp(pts[i * 2], 0.4)
+				m["vel"] = pts[i * 2 + 1]
+				m["heard"] = 0.0
+				known = true
+		if not known and logic.missiles.size() < 32:
+			logic.missiles.append({"id": ids[i], "pos": pts[i * 2], "vel": pts[i * 2 + 1], "age": 0.0, "heard": 0.0})
+	logic.missiles.assign(logic.missiles.filter(func(m: Dictionary) -> bool: return seen.has(int(m["id"]))))
+
+
+## Co-op client: fly them on between the host's messages, only to be seen.
+func mirror_step(dt: float) -> void:
+	if logic.missiles.is_empty() and _puffs.is_empty():
+		return
+	for m in logic.missiles:
+		m["age"] = float(m["age"]) + dt
+		m["heard"] = float(m["heard"]) + dt
+		m["pos"] = (m["pos"] as Vector3) + (m["vel"] as Vector3) * dt
+	# nothing more from the host about it: gone (a late packet can't leave one flying for ever)
+	logic.missiles.assign(logic.missiles.filter(func(m: Dictionary) -> bool: return float(m["heard"]) < 1.0))
 	_draw(dt)
 
 

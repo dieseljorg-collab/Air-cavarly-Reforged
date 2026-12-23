@@ -1668,6 +1668,11 @@ func request_drop(sq: Squad = null) -> void:
 	var runners: Array = []
 	var hurt: Array = []
 	_board(soldiers, sq, runners, hurt)
+	for s in soldiers:
+		# still on their way out of the door: back in as soon as they are down
+		if s.state == SoldierBrain.State.DISMOUNT and _in_squad(s, sq):
+			s.called_back = true
+			runners.append(s)
 	if runners.is_empty():
 		_say("NO TROOPS WITHIN %d M" % int(PICKUP_RANGE) if hurt.is_empty() else "NOBODY LEFT TO CARRY THE WOUNDED", 2.5, sq)
 		return
@@ -2663,6 +2668,14 @@ func _update_boarding(sq: Squad, dt: float) -> void:
 	var still := 0
 	var left_behind := 0
 	for s in soldiers:
+		if s.called_back and _in_squad(s, sq):
+			if s.state == SoldierBrain.State.DISMOUNT and h.is_landed():
+				still += 1                             # not down yet
+				continue
+			s.called_back = false
+			if h.is_landed() and s.on_ground() and s.alive():
+				s.start_board()
+				release_cover(s)
 		if s.state != SoldierBrain.State.BOARD or not _in_squad(s, sq):
 			continue
 		if not h.is_landed():
@@ -3097,6 +3110,7 @@ func mirror_soldier(d: Dictionary) -> SoldierBrain:
 		b.set_role(d["role"])
 		_add_mirrored(b)
 	var riding_before := b.state == SoldierBrain.State.RIDING
+	var boarding_before := b.state == SoldierBrain.State.BOARD
 	b.state = d["state"]
 	b.crouched = d["crouched"]
 	b.moving = d["moving"]
@@ -3105,8 +3119,15 @@ func mirror_soldier(d: Dictionary) -> SoldierBrain:
 	b.carried_by = _carrier_stub if d["carried"] else null
 	b.set_meta("net_squad", int(d.get("squad", -1)))
 	b.set_meta("net_replaced", bool(d.get("replaced", false)))
+	b.low_seat = d.get("low_seat", false)
+	b.mirror_act(int(d.get("act", 0)), float(d.get("act_a", 0.0)), float(d.get("act_b", 0.0)))
 	var riding := b.state == SoldierBrain.State.RIDING
 	var to: Vector3 = d["pos"]
+	if riding and boarding_before:
+		# just got aboard: he jumps in and sits down here too (from where we last saw him)
+		var h: Helicopter = mirror_aircraft.call(int(d["seat"])) if mirror_aircraft.is_valid() else null
+		if h:
+			_draw_climb(b, h, h.def, h.global_transform * Transform3D(Basis(Vector3.UP, float(d["facing"])), to))
 	# snap on big jumps (getting in or out, first sight); otherwise mirror_smooth eases pos to `to`
 	if riding or riding_before or b.pos.distance_to(to) > 12.0:
 		b.pos = to
@@ -3147,6 +3168,7 @@ func mirror_smooth(dt: float) -> void:
 		if not b.has_meta("net_pos") or b.state == SoldierBrain.State.RIDING:
 			continue
 		var to: Vector3 = b.get_meta("net_pos")
+		b.mirror_act_step(dt)
 		b.pos = b.pos.lerp(to, k)
 		b.facing = lerp_angle(b.facing, float(b.get_meta("net_facing")), k)
 

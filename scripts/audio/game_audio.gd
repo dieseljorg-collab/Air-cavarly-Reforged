@@ -259,6 +259,9 @@ func add_remote_aircraft(h: Helicopter) -> void:
 	turb.max_distance = 1500.0
 	turb.volume_db = -80.0
 	h.add_child(turb)
+	if h.flares:
+		h.flares.dispensed.connect(func(at: Vector3) -> void:
+			play_at("flare_pop", at, -2.0, _rng.randf_range(0.92, 1.08), false))
 	_remotes.append({"heli": h, "rotor": rotor, "turbine": turb,
 		"hz_loop": d.blade_hz_in_loop if has_rotor else BLADE_HZ_IN_LOOP, "hz_real": d.blade_hz_real,
 		"idle": d.turbine_pitch_idle if has_turb else 0.55})
