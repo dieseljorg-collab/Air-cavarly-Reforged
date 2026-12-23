@@ -281,6 +281,8 @@ func icon(what: String, c: Vector2, s: float, col: Color) -> void:
 			line.call([Vector2(-4, 11), Vector2(4, 11)])
 			line.call([Vector2(-10, -10), Vector2(10, 8)])
 			line.call([Vector2(10, -10), Vector2(-10, 8)])
+		"jet":           # a straight-winged jet from above
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12) * u, c + Vector2(2, -4) * u, c + Vector2(12, -2) * u, c + Vector2(12, 2) * u, c + Vector2(2, 2) * u, c + Vector2(2, 8) * u, c + Vector2(6, 9) * u, c + Vector2(6, 12) * u, c + Vector2(-6, 12) * u, c + Vector2(-6, 9) * u, c + Vector2(-2, 8) * u, c + Vector2(-2, 2) * u, c + Vector2(-12, 2) * u, c + Vector2(-12, -2) * u, c + Vector2(-2, -4) * u]), col)
 		"coop":          # two pilots
 			for k: float in [-5.5, 5.5]:
 				draw_circle(c + Vector2(k, -5) * u, 3.6 * u, col)

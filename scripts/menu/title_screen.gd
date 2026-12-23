@@ -19,7 +19,7 @@ const MODES := [
 	["training", "TRAINING", "Learn to fly in five lessons"],
 ]
 ## Along the top right.
-const TOOLS := [["tilt", "TILT SETUP"], ["settings", "SETTINGS"], ["credits", "CREDITS"]]
+const TOOLS := [["jet", "A-10 COCKPIT"], ["tilt", "TILT SETUP"], ["settings", "SETTINGS"], ["credits", "CREDITS"]]
 
 const CREDITS := [
 	["AERIAL ASSAULT", "An original helicopter game for Android."],
@@ -407,6 +407,9 @@ func _on_pressed(id: String) -> void:
 			await get_tree().process_frame    # show LOADING before the map is built
 			await get_tree().process_frame
 			get_tree().change_scene_to_file(GAME_SCENE)
+		"jet":
+			_loading = true
+			get_tree().change_scene_to_file(A10Scene.SCENE)
 		"tilt":
 			screen = "tilt"
 			setup.visible = true
