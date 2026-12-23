@@ -324,6 +324,13 @@ func _ready() -> void:
 	elif not coop and not MissionDirector.training():
 		if not MissionDirector.active() and not campaign:
 			_free_flight_marine(heli, battle, controls, layer, cam, audio, night)
+			if TankDirector.available():
+				# FREE FLIGHT: MENU > CREW > DRIVE THE ABRAMS, parked at the base
+				var td := TankDirector.new()
+				td.name = "Tank"
+				add_child(td)
+				td.setup(heli, battle, controls, layer, cam, audio)
+				controls.hidden_buttons.erase("tank")
 		var evade := EvadeDirector.new()
 		evade.name = "Evade"
 		add_child(evade)

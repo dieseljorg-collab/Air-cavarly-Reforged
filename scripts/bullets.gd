@@ -149,9 +149,18 @@ func step(dt: float) -> void:
 		var gh: float = ground_height.call(np)
 		if np.y <= gh:
 			hit = true
-			var f := (p.y - gh) / maxf(p.y - np.y, 0.0001)
-			hit_at = p.lerp(np, clampf(f, 0.0, 1.0))
-			hit_at.y = gh
+			# where along the step it met the ground: a step is up to 50 m long, and on rising
+			# ground the height at its end says little about the ground on the way there
+			var n := maxi(1, ceili(p.distance_to(np) / 3.0))
+			var a := p
+			for k in range(1, n + 1):
+				var b := p.lerp(np, float(k) / n)
+				var h: float = ground_height.call(b)
+				if b.y <= h or k == n:
+					hit_at = a.lerp(b, clampf((a.y - h) / maxf(a.y - b.y, 0.0001), 0.0, 1.0)) if a.y > h else b
+					hit_at.y = h
+					break
+				a = b
 		var hit_any := false
 		if hit_test.is_valid():
 			step_round = _rid[i]

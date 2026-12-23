@@ -161,6 +161,48 @@ func set_inside(on: bool) -> void:
 		_inside.visible = on
 
 
+## The main gun fires: a flash and a cloud of smoke and dust at the muzzle.
+func muzzle_blast(at: Vector3, dir: Vector3) -> void:
+	var smoke := CPUParticles3D.new()
+	smoke.top_level = true
+	smoke.one_shot = true
+	smoke.amount = 22
+	smoke.lifetime = 1.6
+	smoke.explosiveness = 0.95
+	smoke.direction = dir
+	smoke.spread = 24.0
+	smoke.initial_velocity_min = 3.0
+	smoke.initial_velocity_max = 14.0
+	smoke.damping_min = 6.0
+	smoke.damping_max = 9.0
+	smoke.gravity = Vector3(0, 0.6, 0)
+	smoke.scale_amount_min = 1.0
+	smoke.scale_amount_max = 2.2
+	smoke.scale_amount_curve = _grow()
+	smoke.color_ramp = _fade()
+	smoke.mesh = _puff_mesh()
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(smoke)
+	smoke.global_position = at
+	smoke.finished.connect(smoke.queue_free)
+	smoke.emitting = true
+	var flash := MeshInstance3D.new()
+	var m := SphereMesh.new()
+	m.radius = 0.9
+	m.height = 1.8
+	m.radial_segments = 10
+	m.rings = 5
+	m.material = _mat("tflash", Color(1.0, 0.82, 0.45), true)
+	flash.mesh = m
+	flash.top_level = true
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flash)
+	flash.global_position = at + dir * 0.8
+	var tw := flash.create_tween()
+	tw.tween_property(flash, "scale", Vector3.ONE * 0.1, 0.09)
+	tw.tween_callback(flash.queue_free)
+
+
 ## The sight's picture on the commander's screen (null: the screen as modelled).
 func show_picture(tex: Texture2D) -> void:
 	if _inside == null:
