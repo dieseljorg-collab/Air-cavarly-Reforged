@@ -31,6 +31,7 @@ var build_ms := 0
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	_environment()
+	MapLayout.use(MapLayout.DEFAULT)       # the menu's picture is always the river valley
 	var terrain := Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.prepare()
@@ -40,6 +41,7 @@ func _ready() -> void:
 	var streamer := MapStreamer.new()      # the camera stays put: this loads once, then idles
 	add_child(streamer)
 	streamer.setup(terrain, view, null, HOVER_AT)
+	MapLayout.use(GameSettings.map())      # back to the player's map (the campaign card reads it)
 	_ground = terrain.height(HOVER_AT.x, HOVER_AT.z)
 	heli = Node3D.new()
 	add_child(heli)

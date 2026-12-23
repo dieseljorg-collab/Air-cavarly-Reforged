@@ -205,7 +205,8 @@ func start_game() -> void:
 	Weather.forced_id = WeatherDef.pick(GameSettings.weather(), randi() % 1000000)
 	Weather.forced_seed = randi() % 1000000
 	NightWorld.forced_id = TimeOfDay.pick(GameSettings.time_of_day(), randi() % 1000000)
-	send(0, [NetProto.START, Weather.forced_id, Weather.forced_seed, NightWorld.forced_id])
+	MapLayout.forced_id = GameSettings.map()
+	send(0, [NetProto.START, Weather.forced_id, Weather.forced_seed, NightWorld.forced_id, MapLayout.forced_id])
 	_load_game()
 
 
@@ -317,6 +318,7 @@ func _receive(from: int, msg: Variant) -> void:
 				Weather.forced_seed = int(m[2]) if m.size() > 2 else 0
 				# [.., time of day] (an older host sends none: day)
 				NightWorld.forced_id = str(m[3]) if m.size() > 3 else "day"
+				MapLayout.forced_id = str(m[4]) if m.size() > 4 else MapLayout.DEFAULT
 				_load_game()
 		NetProto.AIRCRAFT:
 			if is_host and players.has(from) and m.size() > 1 and AircraftDef.ORDER.has(str(m[1])):
@@ -354,7 +356,7 @@ func _on_hello(from: int, m: Array) -> void:
 	players[from] = {"name": "PILOT %d" % (slot + 1), "aircraft": ac, "slot": slot}
 	_broadcast_players()
 	if in_game:
-		send(from, [NetProto.START, Weather.forced_id, Weather.forced_seed, NightWorld.forced_id])     # late join: straight into the valley
+		send(from, [NetProto.START, Weather.forced_id, Weather.forced_seed, NightWorld.forced_id, MapLayout.forced_id])     # late join: straight into the valley
 
 
 func _refuse(id: int, reason: String) -> void:

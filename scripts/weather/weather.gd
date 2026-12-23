@@ -63,7 +63,8 @@ static func choose() -> Dictionary:
 	var seed := forced_seed if coop else randi() % 1000000
 	last_id = id
 	last_seed = seed
-	return WeatherDef.resolve(id, seed)
+	var out := WeatherDef.resolve(id, seed)
+	return WeatherDef.over_desert(out) if MapLayout.desert() else out
 
 
 func _enter_tree() -> void:
@@ -179,6 +180,9 @@ func _sky_and_light() -> void:
 			mat.sun_curve = 0.6
 		elif w["id"] == "windy":
 			mat.sky_cover_modulate = Color(1, 1, 1, 0.7)
+		if MapLayout.desert():
+			mat.ground_bottom_color = fog_col
+			mat.sky_cover_modulate.a *= 0.35          # thin winter cloud
 	env.fog_light_color = fog_col
 	env.fog_density = WeatherDef.fog_density(float(w["visibility"]))
 	env.fog_sky_affect = lerpf(0.15, 0.9, haze)

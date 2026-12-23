@@ -303,6 +303,22 @@ the base and the cover are one mesh each. Where things are is in `scripts/world/
 - `scripts/world/vegetation.gd`, `scripts/world/settlements.gd`, `scripts/world/mesh_batch.gd`.
 - `tools/screenshots.gd`: screenshots of set spots with draw-call counts (see the file for the command).
 
+### The Gulf War map
+
+MAP on the main menu switches free flight, MARINE, the campaign and co-op (the host's choice) to
+Kuwait, February 1991, squeezed into the same 12 x 12 km. The missions Desert Sabre, Highway 80 and
+Burning Sky are flown there; the others stay in the valley. Each map keeps its own campaign save.
+
+- `scripts/world/gulf_layout.gd`: every place, road, berm, well, pump and landing zone, and the shape of
+  the coast, the Mutla Ridge, the wadi and the dunes. `MapLayout.use(id)` switches the tables that the
+  rest of the game reads; `Terrain.desert` picks the ground and its colours.
+- `scripts/world/gulf_scenery.gd`: Kuwait City and its towers, Al Jahra, Al Ahmadi and its tank farm, the
+  farms, the air base, the forts and the berm with its fire trench, the convoy on Highway 80, pylons,
+  the pipeline and the Burgan field. `oil_fires.gd`: flames and smoke, moved in the shader.
+- `scripts/world/pump_jack.gd`: oil pumps driven by their real linkage. The pump and tank models are built
+  by `tools/oilfield/build_oilfield.py` from two Sketchfab downloads (CC BY 4.0, `models/licenses/`).
+- Test: `tests/gulf_map_test.gd`. Screenshots: `tools/map_screenshots.gd -- gulf [views]`.
+
 ## Infantry (the squad in the cabin)
 
 Eight soldiers ride in the cabin. Land, press DROP, and they get out of both doors, regroup beside the

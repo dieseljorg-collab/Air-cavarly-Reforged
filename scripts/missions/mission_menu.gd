@@ -22,7 +22,7 @@ func _ready() -> void:
 	else:
 		_missions = MissionDefs.all()
 		_missions.append({"id": "", "name": "Free flight", "kind": "Sandbox",
-			"briefing": "The whole valley with no mission: the squad rides in the cabin, every enemy position is manned, and the training position 150 m north of the pad is there to practise drops and door-gun runs on."})
+			"briefing": "The whole map with no mission (pick the map on the main menu): the squad rides in the cabin and every enemy position is manned."})
 	list_fades = false
 	for i in _missions.size():
 		if _missions[i]["id"] == MissionDirector.selected:
