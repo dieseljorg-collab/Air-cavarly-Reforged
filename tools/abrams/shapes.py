@@ -131,6 +131,30 @@ class Part:
         for p in pts:
             self.lathe([(r, 0), (r, h)], p, axis, mat, seg, False)
 
+    def label(self, c, right, up, w, h, rect, mat="Panel"):
+        """A flat picture: `rect` is its (u0, v0, u1, v1) in the panel sheet. It faces right x up."""
+        c, r, u = Vector(c), Vector(right).normalized() * (w / 2), Vector(up).normalized() * (h / 2)
+        _, fs = self.add([c - r - u, c + r - u, c + r + u, c - r + u], [(0, 1, 2, 3)], mat)
+        uv = self.bm.loops.layers.uv.get("Panel") or self.bm.loops.layers.uv.new("Panel")
+        for f in fs:
+            for lp, (a, b) in zip(f.loops, ((0, 1), (2, 1), (2, 3), (0, 3))):
+                lp[uv].uv = (rect[a], rect[b])
+
+    def sheet(self, loops, mat, up):
+        """A flat plate with holes: the outline first, then each hole, all in one plane."""
+        k = self._mat(mat)
+        es = []
+        for lp in loops:
+            vs = [self.bm.verts.new(self.mx @ Vector(p)) for p in lp]
+            es += [self.bm.edges.new((vs[i], vs[(i + 1) % len(vs)])) for i in range(len(vs))]
+        got = bmesh.ops.triangle_fill(self.bm, edges=es, use_beauty=True)
+        for f in got["geom"]:
+            if isinstance(f, bmesh.types.BMFace):
+                f.material_index = k
+                f.normal_update()
+                if f.normal.dot(Vector(up)) < 0:
+                    f.normal_flip()
+
     # --- into Blender ------------------------------------------------------------------------
     def build(self, parent=None, sharp=35.0):
         me = bpy.data.meshes.new(self.name)
