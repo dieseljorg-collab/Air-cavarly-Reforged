@@ -94,6 +94,8 @@ var pitot_c := 38.0
 var aar_door := 0.0                       # refuelling door, 0 shut .. 1 open
 var gear_brake := 1.0                     # stored pressure for the emergency brake
 var horn := false
+var ladder := false
+var canopy_lost := false
 var gear_forced := false                  # handle raised past the downlock: the ground pins hold the wheels
 var horn_off := false
 var discharged := [false, false]
@@ -167,6 +169,11 @@ func at(id: String) -> int:
 	return int(round(sw.get(id, 0)))
 
 
+## Hot air from an engine or the APU is on hand.
+func _bleeding() -> bool:
+	return on("bleed") and (apu_rpm > 88.0 or core[0] > 50.0 or core[1] > 50.0)
+
+
 ## A two-place switch in its upper (ON) place.
 func on(id: String) -> bool:
 	return at(id) == 0
@@ -224,6 +231,17 @@ func press(id: String) -> void:
 		"rwr_mode", "rwr_search", "rwr_handoff", "rwr_alt", "rwr_sep", "rwr_unknown":
 			var k := id.substr(4)
 			if rwr_on: rwr_set[k] = not rwr_set.get(k, false)
+		"ladder":
+			if dc_ess and not ladder:
+				ladder = true
+				sound("clunk"); say("The boarding ladder is down. The crew chief has to stow it")
+		"canopy_jett":
+			if not canopy_lost:
+				canopy_lost = true
+				sound("eject"); say("The canopy is blown off. RESET puts it back")
+		"g_suit":
+			if _bleeding(): sound("hiss"); say("The G suit squeezes your legs")
+			else: say("No air for the G suit: start an engine or the APU")
 		"rds_reset":
 			rounds = 1174.0
 		"g_reset":
@@ -570,12 +588,12 @@ func _hydraulics(dt: float) -> void:
 
 func _controls(dt: float) -> void:
 	# switches held by a magnet fall back to OFF when what holds them goes away
-	var sas_ok: bool = ac and dc and hyd[0] > 900.0 and hyd[1] > 900.0
+	var sas_ok: bool = ac and dc and hyd[0] > 900.0 and hyd[1] > 900.0 and (hars >= SETTLE["hars"] or at("hars_ovrd") == 1)
 	for id: String in ["sas_yaw_l", "sas_yaw_r", "sas_pit_l", "sas_pit_r"]:
 		if on(id) and not sas_ok:
 			sw[id] = 1
 			sound("click")
-			_hint("sas", "The SAS switches need AC power and both hydraulic systems")
+			_hint("sas", "The SAS switches need AC power, both hydraulic systems and a ready HARS gyro")
 	if on("anti_skid") and not (dc_ess and hyd[0] > 900.0):
 		sw["anti_skid"] = 1
 		sound("click")
@@ -700,6 +718,7 @@ func _cabin(dt: float) -> void:
 			if canopy == goal: sound("clunk")
 	elif pulled("canopy_diseng"):
 		canopy = near(canopy, 0.0, dt / 9.0)
+	if canopy_lost: canopy = 1.0
 	sw["canopy_shell"] = canopy
 	if ac:
 		seat = clampf(seat + (1.0 - at("seat_adj")) * dt * 0.25, -1.0, 1.0)

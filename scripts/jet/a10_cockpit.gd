@@ -21,12 +21,14 @@ var model: Node3D
 var shown := {}                           # id -> where the part is drawn now (eases to the setting)
 var stick := Vector2.ZERO                 # -1..1: right, pull
 var pedals := 0.0
+var canopy_lost := false
+var stick_shown := true                   # false folds the stick away, to reach what is behind it
 var circuits := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0])
 
 var _data := PackedFloat32Array()
 var _img: Image
 var _tex: ImageTexture
-var _dirty := true
+var _watch: Array = []                     # per part: switch, reading, lamp it follows and what they last were
 
 
 func _ready() -> void:
@@ -46,6 +48,8 @@ func _ready() -> void:
 		it["axis"] = it["n"] if ax == "z" else (it["rt"] if ax == "x" else it["up"])
 		if it.has("start"):
 			shown[it["id"]] = float(it["start"])
+		var always: bool = it["kind"] in ["adi_ball", "sai_ball", "hsi_card", "compass", "stick", "pedal", "canopy"]
+		_watch.append(["" if always else it["id"], it.get("drive", it["id"]), it.get("lamp", it["id"]), NAN, NAN, NAN])
 	_data.resize(COLS * 3 * 4)
 	for i in COLS:
 		_put(i, Vector3.ZERO, 0.0, Quaternion.IDENTITY, Vector3.ZERO, 0.0)
@@ -145,6 +149,15 @@ static func _deg(it: Dictionary, x: float) -> float:
 func pose(sw: Dictionary, val: Dictionary, lit: Dictionary, dt: float) -> void:
 	var ease_ := 1.0 if dt <= 0.0 else 1.0 - exp(-dt * 24.0)
 	for k in items.size():
+		# most parts stand still most of the time: leave those as they are
+		var watch: Array = _watch[k]
+		if watch[0] != "" and dt > 0.0:
+			var a: float = sw.get(watch[0], 0.0)
+			var b: float = val.get(watch[1], 0.0)
+			var c: float = lit.get(watch[2], 0.0)
+			if a == watch[3] and b == watch[4] and c == watch[5] and absf(a - shown.get(watch[0], a)) < 0.001:
+				continue
+			watch[3] = a; watch[4] = b; watch[5] = c
 		var it: Dictionary = items[k]
 		var id: String = it["id"]
 		var q := Quaternion.IDENTITY
@@ -209,8 +222,10 @@ func pose(sw: Dictionary, val: Dictionary, lit: Dictionary, dt: float) -> void:
 				q = Quaternion(it["up"], deg_to_rad(val.get("mag_hdg", 0.0) + 180.0))
 			"stick":
 				q = Quaternion(Vector3(0, 0, 1), -stick.x * 0.16) * Quaternion(Vector3(1, 0, 0), stick.y * 0.17)
+				if not stick_shown: mv = Vector3(0, -9, 0)
 			"pedal":
 				mv = it["ahead"] * 0.0 + Vector3(0, 0, -0.045 if id == "pedal_r" else 0.045) * pedals
+		if id == "canopy_shell" and canopy_lost: mv = Vector3(0, -60, 0)
 		_put(k + 1, pivot, shift, q, mv, lamp)
 	_img.set_data(COLS, 3, false, Image.FORMAT_RGBAF, _data.to_byte_array())
 	_tex.update(_img)

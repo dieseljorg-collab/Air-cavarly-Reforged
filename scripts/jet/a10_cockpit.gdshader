@@ -46,7 +46,7 @@ void fragment() {
 		col *= 0.78 + 0.44 * g;
 		r = clamp(r + (0.5 - g) * 0.3, 0.05, 1.0);
 	} else if (kind > 0) {                 // panel lettering lit from behind
-		EMISSION = backlight * smoothstep(0.22, 0.75, col.g) * circuits[kind] * 0.55;
+		EMISSION = backlight * smoothstep(0.22, 0.75, col.g) * circuits[kind] * 1.3;
 	}
 	ALBEDO = col;
 	EMISSION += col * flood;

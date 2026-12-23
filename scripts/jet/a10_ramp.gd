@@ -60,9 +60,9 @@ void sky() {
 func set_night(on: bool) -> void:
 	night = on
 	sun.light_color = Color(0.62, 0.72, 1.0) if on else Color(1.0, 0.93, 0.82)
-	sun.light_energy = 0.05 if on else 1.55
+	sun.light_energy = 0.09 if on else 1.55
 	env.ambient_light_color = Color(0.25, 0.32, 0.5) if on else Color(0.86, 0.88, 0.92)
-	env.ambient_light_energy = 0.07 if on else 0.95
+	env.ambient_light_energy = 0.16 if on else 0.95
 	_sky.set_shader_parameter("top", Color(0.006, 0.01, 0.03) if on else Color(0.16, 0.36, 0.66))
 	_sky.set_shader_parameter("low", Color(0.03, 0.03, 0.05) if on else Color(0.80, 0.76, 0.68))
 	_sky.set_shader_parameter("stars", 0.9 if on else 0.0)
@@ -216,8 +216,8 @@ func _make_lamps() -> void:
 		"formation": [omni.call(Vector3(-4.0, -1.2, 1.0), Color(0.5, 1.0, 0.3), 5.0, 0.7), omni.call(Vector3(4.0, -1.2, 1.0), Color(0.5, 1.0, 0.3), 5.0, 0.7)],
 		"anti": [omni.call(Vector3(0, 1.8, 9.0), Color(1.0, 0.95, 0.9), 30.0, 5.0)],
 		"nose": [spot.call(Vector3(0.0, -1.0, -2.4), Vector3(-25, 0, 0), 30.0, 14.0, 4.0)],
-		"landing": [spot.call(Vector3(0.0, -1.0, -1.6), Vector3(-7, 0, 0), 22.0, 90.0, 26.0)],
-		"taxi": [spot.call(Vector3(0.0, -1.2, -1.6), Vector3(-13, 0, 0), 38.0, 40.0, 12.0)],
+		"landing": [spot.call(Vector3(0.0, -1.0, -1.6), Vector3(-7, 0, 0), 22.0, 120.0, 70.0)],
+		"taxi": [spot.call(Vector3(0.0, -1.2, -1.6), Vector3(-13, 0, 0), 38.0, 60.0, 30.0)],
 		"receiver": [spot.call(Vector3(0.0, 0.5, -1.6), Vector3(-30, 0, 0), 40.0, 5.0, 2.0)],
 	}
 	for k: String in _lamps:

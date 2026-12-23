@@ -188,7 +188,7 @@ func _sweep() -> void:
 		"hars_hem": {"hars_mode": 1}, "hars_lat": {"hars_mode": 1}, "cabin_temp": {"canopy": 2}, "trigger": {"gun_rate": 0}, "tisl_temp": {}, "tisl_track": {},
 		"cb_aileron_disc_l": {"ail_jam": 0}, "cb_aileron_disc_r": {"ail_jam": 2}, "cb_elevator_disc_l": {"elev_jam": 0}, "cb_elevator_disc_r": {"elev_jam": 2},
 		"cb_aileron_tab_l": {"mrfcs": 1}, "cb_aileron_tab_r": {"mrfcs": 1}, "cb_emer_trim": {"trim_ovrd": 1, "trim_emer": 1}, "uhf_vol": {"uhf_sq": 1}, "ic_uhf": {"uhf_sq": 1},
-		"uhf_mode": {"uhf_sq": 1}, "cb_uhf_comm": {"uhf_sq": 1}, "ic_int": {"ic_hm": 0}, "stall_vol": {"sas_test": 0}, "rwr_audio": {"rwr_test": 1},
+		"uhf_mode": {"uhf_sq": 1}, "cb_uhf_comm": {"uhf_sq": 1}, "ic_int": {"ic_hm": 0}, "stall_vol": {"sas_test": 0}, "peak_vol": {"sas_test": 2}, "hars_ovrd": {}, "rwr_audio": {"rwr_test": 1},
 		"cb_apu_cont": {"apu": 0}, "cb_dc_fuel_pump": {"apu": 0}, "fire_apu": {"apu": 0}, "crossfeed": {"boost_main_l": 1, "boost_wing_l": 1}, "apu_gen": {"apu": 0},
 		"cb_aux_ess_bus_tie": {"emer_flood": 0}, "cb_aux_ess_bus_0a": {"emer_flood": 0, "cb_aux_ess_bus_0b": 0}, "cb_aux_ess_bus_0b": {"emer_flood": 0, "cb_aux_ess_bus_0a": 0},
 		"cb_fuel_shutoff_l": {"fire_l": 1}, "cb_fuel_shutoff_r": {"fire_r": 1}, "cb_eng_start_l": {"thr_l": -0.2, "eng_l": 2}, "cb_eng_start_r": {"thr_r": -0.2, "eng_r": 2},
@@ -227,6 +227,7 @@ func _sweep() -> void:
 				var b := _twin(base)
 				b.sw[id] = goal
 				if it["kind"] == "button" or it["kind"] == "spot" and goal == 1.0 or id.begins_with("eject"): b.press(id)
+				if id == "canopy_jett": b.press(id)
 				for secs: float in [0.1, 1.5]:
 					_run(a, secs); _run(b, secs)
 					var p := _look(a, id)

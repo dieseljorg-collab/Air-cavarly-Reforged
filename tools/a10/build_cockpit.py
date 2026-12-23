@@ -22,7 +22,7 @@ from geo import Geo, circle, move, split_long, turn, write_glb
 
 LAMP, SHELL = 7, 8
 C = layout.LIGHTS.index
-GREY, DARK = (126, 137, 148), (26, 27, 29)
+GREY, DARK = (124, 130, 132), (26, 27, 29)
 # name: surface, colour, roughness, metal, class
 MATS = dict(
     Skin=("body", GREY, .62, 0, SHELL), SkinDark=("body", (62, 67, 72), .7, 0, SHELL), Black=("body", (24, 25, 27), .55, 0, SHELL), Coaming=("body", (19, 19, 20), .95, 0, SHELL),
@@ -438,6 +438,13 @@ def shell(g):
             v = [(s * a, y, zz - .0032) for y, zz in top] + [(s * b, y, zz - .0032) for y, zz in top]
             n = len(top)
             g.add(v, [((k, k + 1, n + k + 1, n + k) if s > 0 else (k, n + k, n + k + 1, k + 1)) for k in range(n - 1)], "Skin", 0)
+        if s > 0:                                          # the two halves slope differently: close the step between them
+            h = lambda pr, y: float(np.interp(-y, [-q[0] for q in pr], [q[1] for q in pr])) - .0032
+            ys = np.linspace(.004, -.352, 20)
+            v = [(.437, y, h(prof, y)) for y in ys] + [(.437, y, h(slope, y)) for y in ys]
+            n = len(ys)
+            for flip in (False, True):
+                g.add(v, [((k, k + 1, n + k + 1, n + k) if flip else (k, n + k, n + k + 1, k + 1)) for k in range(n - 1)], "Skin", 0)
         poly = [(y, zz - .0032) for y, zz in prof] + [(-1.25, 0), (.012, 0)]
         g.mx = move(s * xi, 0, 0) @ np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])
         g.prism(poly[::-1], -.004 if s < 0 else 0, 0 if s < 0 else .004, "Skin", bottom=True)

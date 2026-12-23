@@ -41,7 +41,7 @@ func _run() -> void:
 		for kv in OS.get_environment("A10_SET").split(","):
 			if "=" in kv: sys.sw[kv.get_slice("=", 0)] = kv.get_slice("=", 1).to_float()
 			else: sys.press(kv)
-		for k in 60 * 20: sys.step(1.0 / 60.0)
+		for k in 60 * 40: sys.step(1.0 / 60.0)
 	if OS.get_environment("A10_NIGHT") != "":
 		ramp.set_night(true)
 	var cam := Camera3D.new()

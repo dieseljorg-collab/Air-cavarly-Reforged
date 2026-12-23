@@ -444,11 +444,15 @@ button("lamp_test", 24, 26, "SIGNAL LIGHTS LAMP TEST: hold", 11, 11, None, None,
 button("fire_test", 66, 26, "FIRE DETECT / BLEED AIR LEAK TEST: hold", 11, 11, None, None, "round", (60, 60, 60)); text(66, 9.5, "FIRE DET /", 2.2); text(66, 13, "BLEED LEAK", 2.2)
 knob("refuel_lt", 106, 28, "Refuel status and indexer lights", .8, 6, "grey", "INDEXER", ("OFF", "BRT"))
 toggle("nvis_lts", 24, 68, "Formation lights NVG", ["TOP", "ALL", "OFF"], 2, lab="NVG LTS", size=2.2)
-toggle("gnd_safety", 66, 68, "ARMAMENT GROUND SAFETY OVERRIDE", ["OVERRIDE", "SAFE"], lab="ARMT GND SAFETY", size=2.2, tip="guard")
-knob("stall_vol", 106, 70, "Stall warning volume", .8, 6, "grey", "STALL VOL", None)
+toggle("hars_ovrd", 66, 68, "HARS / SAS override: SAS without the HARS", ["NORM", "OVERRIDE"], 0, lab="HARS/SAS", size=2.2)
 console("ky58", LOX, 130, 78, y, "Secure voice"); y -= .079
 rotary("ky_mode", 28, 36, "Secure voice mode", ["P", "C", "LD", "RV"], 0, -60, 40, 8, size=2.3); rotary("ky_fill", 78, 36, "Secure voice key", ["Z", "1", "2", "3", "4", "5", "6"], 1, -120, 40, 8, size=2.3)
 toggle("ky_pwr", 114, 36, "Secure voice power", ["ON", "OFF"], lab="PWR", size=2.3); text(65, 70, "TSEC/KY-58", 2.6)
+console("stall", LOX, 130, 56, y, "Stall warning and ground safety"); y -= .057
+toggle("gnd_safety", 24, 28, "ARMAMENT GROUND SAFETY OVERRIDE", ["OVERRIDE", "SAFE"], lab="ARMT GND SAFETY", size=2.2, tip="guard")
+knob("stall_vol", 70, 28, "Stall warning volume", .8, 6, "grey", "STALL", ("OFF", "MAX")); knob("peak_vol", 106, 28, "Peak performance tone volume", .8, 6, "grey", "PEAK", ("OFF", "MAX"))
+console("anti_g", LOX, 130, 44, y, "Anti-G suit"); y -= .045
+button("g_suit", 40, 22, "ANTI-G SUIT TEST: hold to inflate the suit", 13, 13, None, None, "round", (60, 60, 60)); text(40, 8, "TEST", 2.3); text(90, 22, "ANTI-G SUIT", 2.6)
 
 # --- RIGHT CONSOLE -----------------------------------------------------------------------------------
 CAUTION = [("ENG START\nCYCLE", "L-HYD\nPRESS", "R-HYD\nPRESS", "GUN\nUNSAFE"), ("ANTI-\nSKID", "L-HYD\nRES", "R-HYD\nRES", "OXY\nLOW"), ("ELEV\nDISENG", "", "SEAT NOT\nARMED", "BLEED AIR\nLEAK"),
@@ -521,6 +525,10 @@ toggle("oxy_emer", 24, 66, "Oxygen EMERGENCY", ["EMER", "NORM", "TEST"], 1, size
 # --- SEAT AND SIDEWALL ---------------------------------------------------------------------------------
 panel("seat_sw", 62, 58, (-.572, .012, .548), 80, name="Seat"); text(31, 10, "SEAT", 2.7)
 toggle("seat_adj", 31, 30, "SEAT height", ["UP", "OFF", "DOWN"], 1, spring=(0, 1, 2), size=2.5, tip="wide")
+
+panel("egress", 62, 84, (.572, .012, .548), 80, name="Way out"); text(31, 7, "LADDER", 2.5)
+button("ladder", 31, 20, "BOARDING LADDER: let it down", 10, 10, None, None, "round", (60, 60, 60)); text(31, 30, "EXTEND", 2.2)
+item("pull", "canopy_jett", 31, 54, "CANOPY JETTISON handle: pull twice", look="tee_s", travel=.03, start=0, pos=["IN", "PULLED"]); text(31, 74, "CANOPY JETT", 2.5)
 
 panel("seat_l", 38, 170, (-.2715, -.455, .322), 0, base=(120, 132, 144), name="Seat")
 item("lever", "seat_arm", 19, 48, "EJECTION SEAT safety lever: ARMED / SAFE", pos=["ARMED", "SAFE"], start=1, look="seat_arm", swing=(0, 38), flat=True)

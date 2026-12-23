@@ -43,7 +43,7 @@ static func hum(s: A10Systems) -> Dictionary:
 		"iff": s.knob("ic_iff") * head if s.lit.get("IFF_REPLY", 0.0) > 0.0 else 0.0,
 		"breath": (0.8 if s.at("ic_hm") == 0 and s.at("oxy_sup") == 0 else 0.0) * s.knob("ic_int") * head,
 		"horn": (head * 0.5 + 0.5) if s.horn else 0.0,
-		"stall": s.knob("stall_vol") * head if s.at("sas_test") != 1 and s.ac and s.cb("sps_and_rudder_auth_limit") else 0.0,
+		"stall": s.knob("stall_vol" if s.at("sas_test") == 0 else "peak_vol") * head if s.at("sas_test") != 1 and s.ac and s.cb("sps_and_rudder_auth_limit") else 0.0,
 		"air": air,
 		"rain": 1.0 if s.at("rain") == 0 and s.on("bleed") and (s.apu_rpm > 88.0 or s.core[0] > 50.0) else 0.0,
 		"apu": s.apu_rpm / 100.0,
@@ -203,10 +203,14 @@ static func note(s: A10Systems, id: String) -> String:
 			if s.on("lt_anti") and s.ac and s.on("master_ext"): on_now.append("anti-collision")
 			return "Outside: " + (", ".join(on_now) if on_now.size() else "all dark" + _pw(s))
 		"lt_eng", "lt_flt", "lt_aux", "lt_con", "lt_flood", "lt_accel": return "" if s.ac else "No AC power"
-		"stall_vol", "rwr_audio", "tcn_vol", "ils_vol": return "Volume " + _pct(s.knob(id))
+		"stall_vol", "peak_vol", "rwr_audio", "tcn_vol", "ils_vol": return "Volume " + _pct(s.knob(id))
 		"ic_sel": return "The MIC switch talks on: " + ["the crew chief's cable", "FM", "VHF", "HF (not fitted)", "UHF"][s.at(id)]
 		"ic_hm": return "You hear your own breathing" if s.at(id) == 0 else ""
 		"ic_call": return "Full volume to the crew chief while held"
+		"ladder": return "Ladder down" if s.ladder else "Ladder stowed"
+		"canopy_jett": return "The canopy is gone" if s.canopy_lost else "Blows the canopy off"
+		"hars_ovrd": return "SAS works without the HARS gyro" if s.at(id) == 1 else "SAS lets go if the HARS gyro fails"
+		"g_suit": return "Suit pressure " + ("on" if s.held(id) and s._bleeding() else "off")
 		"tems": return "Stores the engine readings"
 		"nav_ptr": return "Steering bar shown on the attitude ball" if s.on(id) else "Steering bars stowed"
 		"alt_mode": return "Corrected by the air data computer" if s.on(id) and s.ac else "Plain pressure reading"
