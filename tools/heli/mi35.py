@@ -16,6 +16,7 @@ import bpy
 from mathutils import Vector
 
 import heli_lib as S
+import heli_ctl as C
 import heli_pit as P
 
 ID = "mi35"
@@ -253,24 +254,20 @@ def build_cockpits(ins, m, root, info):
         parts += P.seat("Mi35_Seat_" + tag, s, fl, m)
 
     # flight controls in both cockpits (the gunner can fly too)
-    cyc, col = [], []
-    for tag, s, fl in (("R", PIL_SEAT, PIL_FLOOR), ("F", GUN_SEAT, GUN_FLOOR)):
-        p, cp, lp = P.controls("Mi35_Ctl" + tag, s, fl, m, root)
-        parts += p
-        cyc.append(cp)
-        col.append(lp)
-    pilot = P.crew("Mi35_Pilot", PIL_SEAT, PIL_FLOOR, m, ((0.42, 0.20, 0.0), (0.24, 0.14, -0.30)), russian=True)
-    gunner = P.crew("DoorGunner_L", GUN_SEAT, GUN_FLOOR, m, ((0.42, 0.26, 0.18), (0.42, 0.26, -0.18)), russian=True, legs=0.58)
+    g = GUN_SEAT
+    C.cockpit("Mi35", root, m, (
+        {"name": "Mi35_Pilot", "tag": "R", "pan": PIL_SEAT, "floor": PIL_FLOOR},
+        {"name": "DoorGunner_L", "tag": "F", "pan": g, "floor": GUN_FLOOR, "feet": 0.64,
+         "hands": ((g[0] + 0.18, g[1] + 0.42, g[2] + 0.26), (g[0] - 0.18, g[1] + 0.42, g[2] + 0.26))}), russian=True)
     dials += [o for o in parts if o.name.endswith("_Screen")]     # UV'd: kept out of the box join
     parts = [o for o in parts if not o.name.endswith("_Screen")]
     pit = S.join("Mi35_Pit", parts)
     dl = S.join("Mi35_PitDials", dials)            # kept apart: joining into UV-less boxes loses the UVs
-    for o in (pit, dl, pilot, gunner):
+    for o in (pit, dl):
         S.parent_keep(o, root)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PIL_SEAT))
     info["gunner_eye"] = tuple(round(x, 3) for x in P.eye_of(GUN_SEAT))
     info["sight_eye"] = tuple(round(x, 3) for x in sight + Vector((0, 0.25, 0.02)))
-    build_cockpits.controls = (cyc, col)
     return pit
 
 
@@ -304,8 +301,6 @@ def build_clips(doors):
         # half's free (top) edge out and down
         ang = math.radians(-80 if half == "Up" else 95) * side
         S.clip(piv, "CabinDoor_%s_Open" % sfx, [(1, 0.0), (61, ang)], index=1, interp='BEZIER')
-    cyc, col = build_cockpits.controls
-    P.control_clips(cyc, col)
     sc.frame_set(1)
 
 

@@ -109,7 +109,7 @@ def mats():
         "blade": L.material("UH1Y_Blade", (0.09, 0.095, 0.10), 0.6),
         "blade_tip": L.material("UH1Y_BladeTip", (0.75, 0.72, 0.62), 0.5),
         "seat": L.material("UH1Y_Seat", (0.07, 0.07, 0.065), 0.8),
-        "flight_suit": L.material("UH1Y_FlightSuit", (0.28, 0.29, 0.20), 0.9),
+        "flight_suit": L.material("UH1Y_FlightSuit", (0.13, 0.14, 0.09), 0.9),
         "helmet": L.material("UH1Y_Helmet", (0.22, 0.23, 0.20), 0.5),
         "skin_face": L.material("UH1Y_Face", (0.70, 0.52, 0.42), 0.7),
         "panel": L.material("UH1Y_Panel", (0.05, 0.055, 0.06), 0.7),
@@ -1090,13 +1090,6 @@ def build_clips():
         pd = bpy.data.objects["UH1Y_PilotDoor_" + sfx]
         # hinge on the front edge: swing the door's back edge out by 100 deg
         _clip(pd, "PilotDoor_%s_Open" % sfx, [(1, 0.0), (61, side * math.radians(100))], index=2, interp='BEZIER')
-    # the aircraft commander's controls (right seat); the left seat's are joined to the cockpit
-    for k in (0, 1):
-        cyc = bpy.data.objects["UH1Y_Cyclic_%d" % k]
-        _clip(cyc, "Cyclic_Pitch", [(1, -0.18), (61, 0.18)], index=0)
-        _clip(cyc, "Cyclic_Roll", [(1, -0.18), (61, 0.18)], index=1)
-        col = bpy.data.objects["UH1Y_Collective_%d" % k]
-        _clip(col, "Collective", [(1, 0.0), (61, 0.30)], index=0)
     sc.frame_set(1)
 
 
@@ -1241,6 +1234,7 @@ def build_all(refs=True):
     for ob in L.collection(COL).objects:
         if ob is not root and ob.parent is None:
             ob.parent = root
+    crew_and_controls(root, m)          # uh1y_pit.py
     return root
 
 

@@ -100,6 +100,7 @@ var seats: Array[Vector3] = [
 ## Optional yaw of each seat (radians about +Y; 0 = facing the nose). Empty: everyone faces
 ## out of the nearer door.
 var seat_yaws: Array[float] = []
+var low_cabin := false          # no room to stand up inside (or outside benches): straight off the seat and out
 var door_z := 0.0
 var door_half := 0.5          # troops step out within this distance of door_z
 var cabin_half_width := 0.85  # the door sill, from the centreline
@@ -444,8 +445,8 @@ func _uh1y() -> void:
 	# each side face out of the doors
 	seats = [
 		Vector3(-0.24, 0.72, -0.64), Vector3(0.24, 0.72, -0.64),
-		Vector3(-0.75, 0.68, -0.19), Vector3(-0.75, 0.66, 0.19), Vector3(-0.75, 0.63, 0.56),
-		Vector3(0.75, 0.68, -0.19), Vector3(0.75, 0.66, 0.19), Vector3(0.75, 0.63, 0.56),
+		Vector3(-0.67, 0.68, -0.19), Vector3(-0.67, 0.66, 0.19), Vector3(-0.67, 0.63, 0.56),
+		Vector3(0.67, 0.68, -0.19), Vector3(0.67, 0.66, 0.19), Vector3(0.67, 0.63, 0.56),
 	]
 	seat_yaws = [0.0, 0.0, PI * 0.5, PI * 0.5, PI * 0.5, -PI * 0.5, -PI * 0.5, -PI * 0.5]
 	door_z = -0.33
@@ -522,7 +523,7 @@ func _ch47() -> void:
 			[Vector3(0.0, 2.70, 7.60), "tail"], [Vector3(-1.2, 2.4, 6.9), "tail"], [Vector3(1.2, 2.4, 6.9), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.55, 2.42, -6.17)
+	cockpit_eye = Vector3(0.60, 2.40, -6.30)
 	chase_distance = 30.0
 	chase_height = 8.0
 	chase_focus = 3.0
@@ -640,7 +641,7 @@ func _mi8() -> void:
 		"contacts": [],     # filled in by _mi8_contacts()
 	}, true)
 	flight["contacts"] = _mi8_contacts()
-	cockpit_eye = Vector3(-0.55, 2.30, -4.27)
+	cockpit_eye = Vector3(-0.63, 2.30, -4.32)
 	chase_distance = 22.0
 	chase_height = 6.5
 	chase_focus = 2.8
@@ -727,7 +728,7 @@ func _mi17() -> void:
 		"contacts": [],     # filled in by _mi8_contacts()
 	}, true)
 	flight["contacts"] = _mi17_contacts()
-	cockpit_eye = Vector3(-0.50, 2.22, -4.14)
+	cockpit_eye = Vector3(-0.53, 2.22, -4.17)
 	chase_distance = 22.0
 	chase_height = 6.5
 	chase_focus = 2.8
@@ -838,15 +839,17 @@ func _gazelle() -> void:
 			[Vector3(-1.0, 1.45, 4.8), "tail"], [Vector3(1.0, 1.45, 4.8), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.34, 1.60, -0.92)
+	cockpit_eye = Vector3(0.333, 1.58, -1.55)
 	chase_distance = 12.0
 	chase_height = 3.8
 	chase_focus = 1.6
 	cockpit_hide = ["Gz_Pilot_R"]
 	aim_point = Vector3(0, 1.15, -0.8)
-	cabin_floor = 0.58
+	cabin_floor = 0.52
 	# 3 seats on the rear bench (a 5-seater: 2 crew + 3)
-	seats = [Vector3(-0.4, 0.70, -0.1), Vector3(0.0, 0.70, -0.1), Vector3(0.4, 0.70, -0.1)]
+	seats = [Vector3(-0.4, 0.45, -0.72), Vector3(0.0, 0.45, -0.72), Vector3(0.4, 0.45, -0.72)]
+	low_cabin = true
+	seat_yaws = [0.0, 0.0, 0.0]
 	door_z = -0.68
 	door_half = 0.3
 	cabin_half_width = 0.72
@@ -1254,7 +1257,7 @@ func _little_bird() -> void:
 			[Vector3(-0.56, 2.66, 5.2), "tail"], [Vector3(0.56, 2.66, 5.2), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.30, 1.89, -0.82)
+	cockpit_eye = Vector3(0.37, 1.89, -0.84)
 	chase_distance = 11.0
 	chase_height = 3.5
 	chase_focus = 1.4
@@ -1314,6 +1317,7 @@ func _mh6() -> void:
 		Vector3(-1.02, 0.36, -0.12), Vector3(1.02, 0.36, -0.12),
 		Vector3(-1.02, 0.36, 0.46), Vector3(1.02, 0.36, 0.46),
 	]
+	low_cabin = true
 	door_z = -0.12
 	door_half = 0.85
 	cabin_half_width = 1.02

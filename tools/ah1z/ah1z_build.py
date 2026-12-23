@@ -33,14 +33,15 @@ from mathutils import Matrix, Vector
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def _load_lib():
-    mod = types.ModuleType("uh1y_lib")
-    path = os.path.join(_HERE, "..", "uh1y", "uh1y_lib.py")
+def _load_lib(folder, name):
+    mod = types.ModuleType(name)
+    path = os.path.join(_HERE, "..", folder, name + ".py")
     exec(compile(open(path, encoding="utf-8").read(), path, "exec"), mod.__dict__)
     return mod
 
 
-L = _load_lib()
+L = _load_lib("uh1y", "uh1y_lib")
+CTL = _load_lib("heli", "heli_ctl")
 COL = "AH1Z"
 ROOT = "AH1Z"
 
@@ -147,7 +148,7 @@ def mats():
         "blade": L.material("AH1Z_Blade", (0.09, 0.095, 0.10), 0.6),
         "blade_tip": L.material("AH1Z_BladeTip", (0.75, 0.72, 0.62), 0.5),
         "seat": L.material("AH1Z_Seat", (0.07, 0.07, 0.065), 0.8),
-        "flight_suit": L.material("AH1Z_FlightSuit", (0.28, 0.29, 0.20), 0.9),
+        "flight_suit": L.material("AH1Z_FlightSuit", (0.13, 0.14, 0.09), 0.9),
         "canvas": L.material("AH1Z_Canvas", (0.30, 0.29, 0.20), 0.95),
         "helmet": L.material("AH1Z_Helmet", (0.22, 0.23, 0.20), 0.5),
         "skin_face": L.material("AH1Z_Face", (0.70, 0.52, 0.42), 0.7),
@@ -667,33 +668,6 @@ def gunner_eye():
     return D(FRONT_SEAT[0] - 0.12, FRONT_SEAT[1] + 0.82)
 
 
-def _crew(name, seat, m, floor, hands=((-0.42, 0.10), (-0.30, -0.05))):
-    x, y, s = seat
-
-    def P(fwd, up, lat):
-        return D(x - fwd, y + up, s + lat)
-    parts = []
-    for k in (1, -1):
-        hip, knee, foot = (0.0, 0.10, k * 0.11), (0.45, 0.12, k * 0.12), (0.58, floor - y + 0.07, k * 0.13)
-        parts.append(tube(name + "_Thigh%d" % k, [P(*hip), P(*knee)], 0.075, 10, m["flight_suit"]))
-        parts.append(tube(name + "_Shin%d" % k, [P(*knee), P(*foot)], 0.058, 10, m["flight_suit"]))
-        parts.append(tube(name + "_Boot%d" % k, [P(foot[0] - 0.05, foot[1], foot[2]), P(foot[0] + 0.16, foot[1] - 0.02, foot[2])], 0.055, 8, m["dark"]))
-    parts.append(tube(name + "_Torso", [P(0.0, 0.12, 0), P(-0.06, 0.55, 0)], 0.17, 12, m["flight_suit"], radii=[0.16, 0.19]))
-    parts.append(tube(name + "_Vest", [P(0.04, 0.22, 0), P(-0.02, 0.50, 0)], 0.2, 12, m["canvas"], radii=[0.19, 0.21]))
-    parts.append(tube(name + "_Shoulders", [P(-0.06, 0.56, -0.2), P(-0.06, 0.56, 0.2)], 0.09, 10, m["flight_suit"]))
-    parts.append(tube(name + "_Neck", [P(-0.06, 0.58, 0), P(-0.04, 0.70, 0)], 0.05, 8, m["skin_face"]))
-    parts.append(sphere(name + "_Head", P(-0.03, 0.80, 0), 0.10, 14, 8, m["skin_face"]))
-    parts.append(sphere(name + "_Helmet", P(-0.05, 0.83, 0), 0.13, 16, 8, m["helmet"], scale=(1.0, 1.0, 0.95)))
-    parts.append(tube(name + "_Visor", [P(0.07, 0.82, -0.08), P(0.08, 0.82, 0.08)], 0.035, 8, m["dark"]))
-    for k, (hf, hu) in zip((1, -1), hands):
-        sh, hand = (-0.06, 0.54, k * 0.21), (-hf, hu, k * 0.18)
-        elbow = ((sh[0] + hand[0]) / 2 - 0.05, (sh[1] + hand[1]) / 2 - 0.12, k * 0.25)
-        parts.append(tube(name + "_Arm%d" % k, [P(*sh), P(*elbow)], 0.05, 8, m["flight_suit"]))
-        parts.append(tube(name + "_Fore%d" % k, [P(*elbow), P(*hand)], 0.042, 8, m["flight_suit"]))
-        parts.append(sphere(name + "_Hand%d" % k, P(*hand), 0.045, 8, 6, m["dark"]))
-    return L.join(name, parts)
-
-
 def _seat(name, seat, floor, m):
     """Crashworthy armoured seat: bucket with cushions, headrest, side armour wings, harness."""
     x, y, s = seat
@@ -909,17 +883,6 @@ def build_cockpit(m):
     parts += _panel("AH1Z_Panel_R", 2.66, 2.08, 0.56, m, [0, 1])
     parts += _seat("AH1Z_Seat_F", FRONT_SEAT, PIT_FLOOR[0], m)
     parts += _seat("AH1Z_Seat_R", REAR_SEAT, PIT_FLOOR[1], m)
-    # cyclic between the knees, collective on the left, pedals
-    for (x, y, fl) in ((FRONT_SEAT[0], FRONT_SEAT[1], PIT_FLOOR[0]), (REAR_SEAT[0], REAR_SEAT[1], PIT_FLOOR[1])):
-        base, top = D(x - 0.36, fl + 0.02, 0.0), D(x - 0.42, y + 0.18, 0.0)
-        parts.append(cyl("AH1Z_Pit_Boot%.1f" % x, base, base + Vector((0, 0, 0.06)), 0.05, 0.035, segs=10, mat=m["dark"]))
-        parts.append(cyl("AH1Z_Pit_Cyclic%.1f" % x, base, top, 0.014, segs=8, mat=m["metal"]))
-        parts.append(cyl("AH1Z_Pit_Grip%.1f" % x, top, top + Vector((0, 0.02, 0.11)), 0.022, 0.026, segs=10, mat=m["dark"]))
-        c0 = D(x + 0.10, y + 0.0, -0.28)
-        parts.append(cyl("AH1Z_Pit_Coll%.1f" % x, c0, D(x - 0.30, y + 0.10, -0.28), 0.017, segs=8, mat=m["metal"]))
-        parts.append(box("AH1Z_Pit_CollHead%.1f" % x, D(x - 0.32, y + 0.12, -0.28), (0.06, 0.09, 0.06), m["dark"], bevel=0.01))
-        for side in (1, -1):
-            parts.append(fbox("AH1Z_Pit_Pedal%.1f%d" % (x, side), x - 0.66, fl + 0.12, side * 0.13, (0.08, 0.03, 0.16), m["dark"]))
     screens = [o for o in parts if "_MFD" in o.name]
     pit = L.join("AH1Z_Pit", [o for o in parts if o not in screens])
     screens = L.join("AH1Z_PitScreens", screens)       # kept apart: joining into UV-less boxes loses the UVs
@@ -928,9 +891,16 @@ def build_cockpit(m):
     lo = L.Loft([(1, yb, yc, yt - 0.05, W - 0.05, nt, nb), (3, yb, yc, yt - 0.05, W - 0.05, nt, nb)])
     pts = [(y, s) for (y, s) in lo.ring(2.36, 16) if y >= PIT_FLOOR[1] + 0.75]
     shield = mesh("AH1Z_Shield", [D(2.36, y, s) for (y, s) in pts], [tuple(range(len(pts)))], m["glass"], smooth=False)
-    gunner = _crew("DoorGunner_L", FRONT_SEAT, m, PIT_FLOOR[0])
-    pilot = _crew("AH1Z_Pilot", REAR_SEAT, m, PIT_FLOOR[1])
-    return [pit, screens, shield, gunner, pilot]
+    return [pit, screens, shield]
+
+
+def crew_and_controls(root, m):
+    """Both stations' cyclic, collective and pedals and the two aviators flying them
+    (tools/heli/heli_ctl.py)."""
+    CTL.cockpit(ROOT, root, m, (
+        {"name": "AH1Z_Pilot", "tag": "R", "pan": D(*REAR_SEAT), "floor": PIT_FLOOR[1], "lever": 0.28},
+        {"name": "DoorGunner_L", "tag": "F", "pan": D(*FRONT_SEAT), "floor": PIT_FLOOR[0], "lever": 0.28}))
+    CTL.gather(L.collection(COL))
 
 
 # --- details and markings ----------------------------------------------------------------------------
@@ -1145,6 +1115,7 @@ def build_all():
     for ob in L.collection(COL).objects:
         if ob is not root and ob.parent is None:
             ob.parent = root
+    crew_and_controls(root, m)
     return root
 
 

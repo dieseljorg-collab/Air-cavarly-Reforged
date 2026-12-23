@@ -16,6 +16,7 @@ import bpy
 from mathutils import Vector
 
 import heli_lib as S
+import heli_ctl as C
 import heli_pit as P
 
 ID = "mi8"
@@ -28,8 +29,14 @@ OLD_MOUNT = {"L": Vector((-1.2, 2.74, 1.63)), "R": Vector((1.2, 2.74, 1.63))}
 OLD_FLOOR = 0.80
 
 # measured on the import in the game frame
-PILOT_SEATS = (Vector((-0.55, 4.15, 1.50)), Vector((0.55, 4.15, 1.50)))      # pans: commander left, co-pilot right
+PILOT_SEATS = (Vector((-0.63, 4.20, 1.50)), Vector((0.54, 4.20, 1.50)))      # pans: commander left, co-pilot right
 PIT_FLOOR = 1.12
+# the import's own sticks, levers and pedal bars (heli_ctl.deck)
+CONTROLS = {
+    "cyclic": ((-0.12, 4.46, 1.12), (0.12, 4.72, 1.68)), "grip_down": 0.06,
+    "collective": ((-0.36, 4.14, 1.30), (-0.21, 4.53, 1.53)), "grip_back": 0.10,
+    "bar": ((-0.29, 5.00, 1.21), (0.29, 5.10, 1.33)), "foot": (0.18, 4.995, 1.275),
+}
 
 
 def _name(o):
@@ -113,11 +120,7 @@ def build(src_path, old_glb=None):
         info["hatch"] = (tuple(round(x, 2) for x in hb[0]), tuple(round(x, 2) for x in hb[1]))
 
     # --- pilots (the import has seats, sticks and panels) ---------------------------------------------
-    pilots = []
-    for i, (s, nm) in enumerate(zip(PILOT_SEATS, ("Mi8_Pilot_L", "Mi8_Pilot_R"))):
-        p = P.crew(nm, s, PIT_FLOOR, m, ((0.40, 0.18, 0.0), (0.22, 0.12, -0.28)), russian=True)
-        S.parent_keep(p, root)
-        pilots.append(p)
+    C.deck("Mi8", root, m, tuple(zip(("Mi8_Pilot_L", "Mi8_Pilot_R"), PILOT_SEATS)), CONTROLS, russian=True)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PILOT_SEATS[0]))
 
     # --- troop benches down both walls ------------------------------------------------------------------

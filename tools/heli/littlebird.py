@@ -18,6 +18,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 import heli_lib as S
+import heli_ctl as C
 import heli_pit as P
 
 ID = "littlebird"
@@ -28,8 +29,15 @@ SRC_GROUND = -0.4668                    # import z of the skid bottoms (before s
 ROTOR_Z = 2.32
 TR_BOX = ((-0.46, -5.0, 0.8), (-0.06, -3.85, 3.08))
 OLD_GLB = "/tmp/sk/old/littlebird.glb"  # git show 5bfd1e3:models/littlebird.glb: our own AH-6 / MH-6 fits
-PILOT_SEATS = ((0.30, 0.70, 1.17), (-0.30, 0.70, 1.17))     # pilot right, copilot left (game frame, Blender axes)
-PIT_FLOOR = 0.89
+PILOT_SEATS = ((0.37, 0.72, 1.17), (-0.37, 0.72, 1.17))     # pilot right, copilot left (game frame, Blender axes)
+# the import's own controls (heli_ctl.deck). It has the starboard collective outboard, on the
+# pilot's right: that one moves across to his left, between the seats
+CONTROLS = {
+    "cyclic": ((-0.08, 0.86, 0.85), (0.08, 1.23, 1.67)),
+    "collective": ((0.22, 0.66, 1.04), (0.36, 1.01, 1.42)), "collective_mirror": True, "collective_move": -0.56, "grip_back": 0.05,
+    "pedals": (((-0.005, 1.46, 0.90), (0.25, 1.60, 1.17)), ((-0.26, 1.46, 0.90), (-0.01, 1.60, 1.17))),
+    "foot": (0.0, 1.50, 1.125),
+}
 
 
 SNAP_OBJECTS = ("LB_Body", "LB_BenchDetails")   # build.py fit pass (the bench rails hung 10 cm off the skin)
@@ -100,8 +108,7 @@ def build(src_path, old_glb=None):
     S.delete([S.split_faces(bn, lambda c, f: (bn.matrix_world @ c).z > 1.2 and mats[f.material_index] == "LB_Metal", "LB_GrabRail")])
     # pilots in the import's seats
     m = P.mats(soviet=False)
-    for nm, s_ in zip(("LB_Pilot_R", "LB_Pilot_L"), PILOT_SEATS):
-        S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.36, 0.14, 0.0), (0.22, 0.10, -0.26)), legs=0.55), root)
+    C.deck("LB", root, m, tuple(zip(("LB_Pilot_R", "LB_Pilot_L"), PILOT_SEATS)), CONTROLS)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PILOT_SEATS[0]) - Vector((0, 0, 0.08)))
     sc = bpy.context.scene
     sc.render.fps = 30

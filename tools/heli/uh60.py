@@ -16,6 +16,7 @@ from mathutils import Vector
 
 import heli_lib as S
 import heli_mech as M
+import heli_ctl as C
 import heli_pit as P
 
 ID = "uh60"
@@ -31,6 +32,20 @@ BENCH_TOP = 1.27                        # seat points 0.42 below (the Sit pose),
 BENCH_X = 0.74                          # troop benches along the cabin walls, aft of the doors
 BENCH_Y = (-2.60, -0.66)
 SEAT_Y = (-2.35, -1.85, -1.35, -0.88)                # the gunner windows behind the cockpit doors
+# the import's own sticks, levers and pedals (boxes from the seat's middle: heli_ctl.deck)
+CONTROLS = {
+    "cyclic": ((-0.09, 3.05, 0.94), (0.09, 3.27, 1.66)), "grip_down": 0.07,
+    "collective": ((-0.37, 2.55, 1.15), (-0.20, 3.13, 1.56)), "grip_back": 0.19,
+    "pedals": (((0.05, 3.57, 0.92), (0.33, 3.72, 1.28)), ((-0.33, 3.57, 0.92), (-0.05, 3.72, 1.28))),
+    "foot": (0.0, 3.60, 1.20),
+}
+# the import's sculpted pilots: a point in each arm / leg and in its glove / boot
+FIGURE = {}
+for _n, _x, _rt, _lf in (("UH60_Pilot_R", 0.65, 0.82, 0.38), ("UH60_Pilot_L", -0.65, -0.48, -0.92)):
+    FIGURE[_n] = (("ForeArmR", (_rt, 2.75, 1.70), (_x + 0.03, 3.08, 1.54), "hand", 0),
+                  ("ForeArmL", (_lf, 2.65, 1.68), (_lf - 0.04, 2.89, 1.41), "hand", 1),
+                  ("ShinR", (_x + 0.16, 2.95, 1.45), (_x + 0.21, 3.50, 1.20), "foot", 0),
+                  ("ShinL", (_x - 0.13, 2.95, 1.45), (_x - 0.18, 3.50, 1.20), "foot", 1))
 PILOT_EYE = (0.66, 2.72, 2.10)          # the pilot in command sits right; the import's figure's eyes
 CABIN_DOOR_Y = (-0.62, 1.18)            # sliding cabin doors (the two big windows), slide aft
 CABIN_DOOR_Z = (0.60, 2.50)
@@ -128,6 +143,8 @@ def build(src_path, old_glb=None):
         S.mesh_from_parts(o2, lambda p, side=side: side * p.mn[0] > 0.25 and p.mn[1] > 2.40 and p.mx[1] < 3.70 and p.mn[2] > 1.05,
                           "UH60_Pilot_" + nm)
     info["pilot_eye"] = PILOT_EYE
+    C.deck("UH60", root, P.mats(soviet=False), (("UH60_Pilot_R", (0.65, 2.60, 1.30)), ("UH60_Pilot_L", (-0.65, 2.60, 1.30))),
+           CONTROLS, figure=C.sculpted(FIGURE))
     # --- rotor head machinery: the import's hub, mast and pitch links sat in this static mesh
     # (the hub stood still while the blades turned); move them onto the spin node, and put a
     # swashplate under the links (they ended in the open hole in the deck) ----------------------

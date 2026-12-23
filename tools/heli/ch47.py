@@ -12,6 +12,7 @@ from mathutils import Vector
 
 import heli_lib as S
 import heli_mech as M
+import heli_ctl as C
 import heli_pit as P
 
 ID = "ch47"
@@ -25,9 +26,34 @@ CREW_DOOR_Y = (4.47, 5.55)              # starboard crew door: upper half swings
 CREW_DOOR_Z = (1.10, 2.00, 3.00)
 PORT_WIN_Y = (4.50, 5.56)               # port escape window = the port gun window (hinges up)
 PORT_WIN_Z = (2.04, 2.86)
-PILOT_SEATS = ((0.55, 6.05, 1.62), (-0.55, 6.05, 1.62))   # pilot (right), co-pilot (left)
+PILOT_SEATS = ((0.60, 6.18, 1.58), (-0.60, 6.18, 1.58))   # pilot (right), co-pilot (left)
 PIT_FLOOR = 1.22
 MOUNT = {"L": (-1.22, 5.03, 2.15), "R": (1.22, 5.03, 2.15)}   # gunner modules (GunnerMount_L/R), guns pointing out
+
+
+def _drop_pedal(ob):
+    """The import hung its pedals level with the seat pans, half a metre off the floor: bring the
+    bars down to the feet and stretch the hangers after them."""
+    mw = ob.matrix_world
+    inv = mw.inverted()
+    for f, vs in C._islands(ob):
+        z1 = max(v.z for v in vs)
+        for i in {i for k in f for i in ob.data.polygons[k].vertices}:
+            w = mw @ ob.data.vertices[i].co
+            w.z = w.z - PEDAL_DROP if z1 < 1.75 else z1 - (z1 - w.z) * (1 + PEDAL_DROP / 0.25)
+            ob.data.vertices[i].co = inv @ w
+    ob.data.update()
+
+
+PEDAL_DROP = 0.32
+# the import's own sticks, levers and pedals (heli_ctl.deck)
+CONTROLS = {
+    "cyclic": ((-0.20, 6.58, 1.38), (0.10, 6.85, 1.92)),
+    "cyclic_move": (0.0, -0.10, 0.0),
+    "collective": ((-0.37, 6.03, 1.36), (-0.23, 6.34, 1.53)), "collective_mirror": True, "grip_back": 0.07,
+    "pedals": (((0.09, 6.75, 1.67), (0.34, 6.84, 1.96)), ((-0.30, 6.75, 1.67), (-0.03, 6.84, 1.96))),
+    "hung": True, "reshape": _drop_pedal, "foot": (0.0, 6.77, 1.385),
+}
 
 
 def G(p):
@@ -70,8 +96,7 @@ def build(src_path, old_glb=None):
     S.matte([o for o in bpy.data.objects if o.type == 'MESH' and o is not glass])
     _doors(root, glass, info)
     m = P.mats(soviet=False)
-    for nm, s_ in zip(("CH47_Pilot_R", "CH47_Pilot_L"), PILOT_SEATS):
-        S.parent_keep(P.crew(nm, s_, PIT_FLOOR, m, ((0.40, 0.18, 0.0), (0.22, 0.12, -0.28))), root)
+    C.deck("CH47", root, m, tuple(zip(("CH47_Pilot_R", "CH47_Pilot_L"), PILOT_SEATS)), CONTROLS)
     info["pilot_eye"] = tuple(round(x, 3) for x in P.eye_of(PILOT_SEATS[0]))
     for k, v in MOUNT.items():
         e = S.empty("GunnerMount_" + k, v, root, 0.2)

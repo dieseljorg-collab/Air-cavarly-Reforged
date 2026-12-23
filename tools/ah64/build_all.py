@@ -32,7 +32,8 @@ B = _load("ah64_build", {"ah64_lib": ah64_lib})
 
 I = None
 if "--import" in sys.argv or os.environ.get("AH64_IMPORT"):
-    C = _load("ah64_cockpit", {"ah64_lib": ah64_lib, "ah64_build": B})
+    CTL = _load("../heli/heli_ctl")
+    C = _load("ah64_cockpit", {"ah64_lib": ah64_lib, "ah64_build": B, "ah64_ctl": CTL})
     I = _load("ah64_import", {"ah64_lib": ah64_lib, "ah64_build": B, "ah64_cockpit": C})
     _SRC = sys.argv[sys.argv.index("--import") + 1] if "--import" in sys.argv else os.environ["AH64_IMPORT"]
     B.build_all = lambda *a, **k: I.build_all(_SRC)

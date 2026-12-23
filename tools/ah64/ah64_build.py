@@ -310,7 +310,7 @@ def mats():
         "interior": L.material("AH64_Interior", (0.14, 0.15, 0.14), 0.85),
         "blade": L.material("AH64_Blade", (0.05, 0.055, 0.045), 0.6),
         "seat": L.material("AH64_Seat", (0.07, 0.07, 0.065), 0.8),
-        "flight_suit": L.material("AH64_FlightSuit", (0.26, 0.27, 0.19), 0.9),
+        "flight_suit": L.material("AH64_FlightSuit", (0.13, 0.14, 0.09), 0.9),
         "canvas": L.material("AH64_Canvas", (0.30, 0.29, 0.20), 0.95),
         "helmet": L.material("AH64_Helmet", (0.20, 0.21, 0.17), 0.5),
         "skin_face": L.material("AH64_Face", (0.70, 0.52, 0.42), 0.7),

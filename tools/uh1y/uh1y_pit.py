@@ -244,46 +244,15 @@ def build_cockpit(m):
     parts.append(knobs.mesh("UH1Y_Pit_Knobs", m["metal"]))
     cockpit = L.join("UH1Y_Pit", [p for p in parts if p is not None])
 
-    # --- flight controls (their own objects: the game animates them) ------------------------------------
-    ctrls = []
-    for k, (x, y, sd) in enumerate(PILOT_SEATS):
-        base = P(x - 0.47, PIT_FLOOR, sd)
-        cp = [base, P(x - 0.47, PIT_FLOOR + 0.30, sd), P(x - 0.42, PIT_FLOOR + 0.48, sd), P(x - 0.40, PIT_FLOOR + 0.60, sd)]
-        stick = tube("UH1Y_Cyclic_%d" % k, cp, 0.016, 10, m["dark"])
-        boot = cyl("UH1Y_CyclicBoot_%d" % k, base, base + UPV * 0.10, 0.06, 0.03, segs=12, mat=m["seat"])
-        gp = P(x - 0.40, PIT_FLOOR + 0.60, sd)
-        grip = tube("UH1Y_CyclicGrip_%d" % k, [gp, gp + UPV * 0.15 - AFT * 0.02], 0.024, 10, m["dark"], radii=[0.022, 0.026])
-        hat = cyl("UH1Y_CyclicHat_%d" % k, gp + UPV * 0.15, gp + UPV * 0.17 - AFT * 0.01, 0.012, segs=8, mat=m["metal"])
-        trig = obox("UH1Y_CyclicTrig_%d" % k, gp + UPV * 0.10 - AFT * 0.03, STB, UPV, (0.012, 0.03, 0.012), m["metal"])
-        cyc = L.join("UH1Y_Cyclic_%d" % k, [stick, boot, grip, hat, trig])
-        L.set_origin(cyc, base)
-        # collective: pivot beside the seat (pilot's left), lever forward-up, switch box head,
-        # twist grip throttles
-        pv = P(x + 0.10, y - 0.08, sd - 0.30)
-        tip = P(x - 0.42, y + 0.06, sd - 0.30)
-        lever = tube("UH1Y_Collective_%d" % k, [pv, tip], 0.02, 10, m["dark"])
-        tg = cyl("UH1Y_CollectiveTwist_%d" % k, tip + AFT * 0.16, tip + AFT * 0.04, 0.028, segs=12, mat=m["seat"])
-        head = obox("UH1Y_CollectiveHead_%d" % k, tip - AFT * 0.02 + UPV * 0.02, STB, AFT, (0.07, 0.09, 0.06), m["panel"])
-        sw = Boxes()
-        for i in range(3):
-            sw.add(tip - AFT * (0.0 + 0.03 * i) + UPV * 0.055, STB, AFT, (0.012, 0.012, 0.02))
-        swm = sw.mesh("UH1Y_CollectiveSw_%d" % k, m["metal"])
-        pvb = cyl("UH1Y_CollectivePivot_%d" % k, pv + STB * 0.04, pv - STB * 0.04, 0.035, segs=10, mat=m["steel"])
-        col = L.join("UH1Y_Collective_%d" % k, [lever, tg, head, swm, pvb])
-        L.set_origin(col, pv)
-        ped = []
-        for j in (1, -1):
-            arm_top = P(x - 0.86, PIT_FLOOR + 0.40, sd + j * 0.13)
-            foot = P(x - 0.80, PIT_FLOOR + 0.12, sd + j * 0.13)
-            arm = tube("UH1Y_PedalArm_%d%d" % (k, j), [arm_top, foot], 0.014, 6, m["metal"])
-            plate = obox("UH1Y_PedalPlate_%d%d" % (k, j), foot + AFT * 0.02, STB, (UPV - AFT * 0.6).normalized(), (0.10, 0.20, 0.02), m["dark"])
-            ped.append(L.join("UH1Y_Pedal_%d%d" % (k, j), [arm, plate]))
-        ctrls += [cyc, col] + ped
-    for ob in ctrls:
-        L.parent_keep(ob, cockpit)
-    pilots = [_crew("UH1Y_Pilot_R", PILOT_SEATS[0], m, hands=((-0.40, 0.42), (-0.30, 0.18))),
-              _crew("UH1Y_Pilot_L", PILOT_SEATS[1], m, hands=((-0.30, 0.18), (-0.40, 0.42)))]
-    return [cockpit] + pilots
+    return [cockpit]
+
+
+def crew_and_controls(root, m):
+    """Both pilots' cyclic, collective and pedals and the pilots on them (tools/heli/heli_ctl.py)."""
+    CTL.cockpit("UH1Y", root, m, [
+        {"name": "UH1Y_Pilot_" + tag, "tag": tag, "pan": D(*seat), "floor": D(seat[0] - 0.5, PIT_FLOOR, seat[2]).z}
+        for tag, seat in zip("RL", PILOT_SEATS)])
+    CTL.gather(L.collection(COL))
 
 
 VIEWS.update({

@@ -34,6 +34,9 @@ var roping := false
 var rope_linger := 0.0
 var ropes: Array[MeshInstance3D] = []
 var boarding := false
+## Seconds until the last man aboard has jumped in and sat down (drawing), and the doors waiting for him.
+var climbing := 0.0
+var close_doors := false
 
 # a crash with the squad aboard
 var crash_rolled := false            # who was hurt has been decided
