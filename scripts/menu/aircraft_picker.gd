@@ -69,11 +69,9 @@ func _layout() -> void:
 
 func _paint() -> void:
 	var p := _panel_rect()
-	draw_rect(p, Color(0.06, 0.08, 0.07, 0.96))
-	draw_rect(p, Color(AMBER, 0.6), false, 2.0)
-	draw_rect(Rect2(p.position, Vector2(p.size.x, 5.0)), AMBER)
+	panel(p)
 	var fs := int(clampf(_header_h() * 0.45, 26.0, 36.0))
-	text(Vector2(p.position.x + 22.0, p.position.y + _header_h() * 0.5 + fs * 0.4), title, fs, AMBER)
+	text(Vector2(p.position.x + 22.0, p.position.y + _header_h() * 0.5 + fs * 0.4), title, fs, INK)
 	var n := rows().size()
 	if max_scroll() > 0.5:
 		var hint := "%d %s  -  DRAG TO SCROLL" % [n, count_word]
@@ -93,8 +91,10 @@ func _paint_list(ci: Control) -> void:
 		var held := _down == "pick:" + String(c["id"])
 		var on: bool = c["enabled"] and not c["current"]
 		var lit: bool = on or c["current"]
-		ci.draw_rect(r, Color(1, 1, 1, 0.2 if held else (0.1 if on else (0.08 if c["current"] else 0.03))))
-		ci.draw_rect(r, AMBER if lit else Color(1, 1, 1, 0.25), false, 3.0 if c["current"] else 2.0)
+		var bg := Color(0.16, 0.19, 0.18, 0.95) if on else Color(0.1, 0.12, 0.11, 0.7)
+		if c["current"]:
+			bg = Color(0.3, 0.24, 0.1, 0.95)
+		box(ci, r, bg.lightened(0.15) if held else bg, AMBER if c["current"] else Color(1, 1, 1, 0.2 if lit else 0.1), 3 if c["current"] else 2)
 		var nfs := int(clampf(r.size.y * 0.36, 22.0, 30.0))
 		var rfs := int(clampf(r.size.y * 0.25, 16.0, 20.0))
 		var status: String = c["status"]

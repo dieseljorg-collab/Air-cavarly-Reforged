@@ -229,7 +229,7 @@ var _font: Font
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = MenuCanvas.ui_font()
 	load_settings()
 
 
@@ -844,28 +844,32 @@ func _draw_sight_mask() -> void:
 func _draw_flight_levers(ring: Color, fill: Color, knob: Color) -> void:
 	# throttle (collective) slider
 	var sr := _slider_rect()
-	draw_rect(sr, fill, true)
-	draw_rect(sr, ring, false, 2.0)
+	_box(sr.grow(3.0), Color(0.05, 0.065, 0.065, 0.5), Color(1, 1, 1, 0.4), 2, 12)
 	var fill_h := sr.size.y * collective
-	draw_rect(Rect2(sr.position.x, sr.end.y - fill_h, sr.size.x, fill_h), Color(0.95, 0.65, 0.15, 0.35), true)
+	if fill_h > 2.0:
+		_box(Rect2(sr.position.x, sr.end.y - fill_h, sr.size.x, fill_h), Color(0.98, 0.72, 0.24, 0.5), Color(0, 0, 0, 0), 0, 9)
 	for k in range(1, 10):
 		var ty := sr.end.y - sr.size.y * k / 10.0
 		var tick := 0.45 if k == 5 else 0.25
 		draw_line(Vector2(sr.position.x, ty), Vector2(sr.position.x + sr.size.x * tick, ty), ring, 2.0)
 	var thumb_y := sr.end.y - fill_h
 	var thumb := Rect2(sr.position.x - 8.0, thumb_y - 14.0, sr.size.x + 16.0, 28.0)
-	draw_rect(thumb, Color(1, 1, 1, 0.85) if _slider_touch != -1 else knob, true)
-	draw_rect(thumb, Color(0, 0, 0, 0.5), false, 2.0)
-	_text(Vector2(sr.position.x - 4.0, sr.position.y - 12.0), "COLLECTIVE %d%%" % int(collective * 100.0), 16)
+	_box(thumb, Color(1, 1, 1, 0.95) if _slider_touch != -1 else Color(0.93, 0.93, 0.9, 0.8), Color(0, 0, 0, 0.5), 2, 9)
+	for k in 3:      # grip lines
+		var gy := thumb_y - 5.0 + k * 5.0
+		draw_line(Vector2(thumb.get_center().x - 12.0, gy), Vector2(thumb.get_center().x + 12.0, gy), Color(0, 0, 0, 0.4), 2.0)
+	_text(Vector2(sr.position.x - 4.0, sr.position.y - 14.0), "COLL  %d%%" % int(collective * 100.0), 19)
 
 	# pedal bar
 	var pc := _pedal_center()
 	var ph := _pedal_half()
-	draw_rect(Rect2(pc.x - ph, pc.y - 14.0, ph * 2.0, 28.0), fill, true)
-	draw_rect(Rect2(pc.x - ph, pc.y - 14.0, ph * 2.0, 28.0), ring, false, 2.0)
+	_box(Rect2(pc.x - ph, pc.y - 14.0, ph * 2.0, 28.0), Color(0.05, 0.065, 0.065, 0.5), Color(1, 1, 1, 0.4), 2, 14)
 	draw_line(pc + Vector2(0, -18), pc + Vector2(0, 18), ring, 2.0)
-	draw_rect(Rect2(pc + Vector2(pedals * ph - 12.0, -20.0), Vector2(24.0, 40.0)), knob, true)
-	_text(pc + Vector2(-ph, -24.0), "PEDALS", 14)
+	for s: float in [-1.0, 1.0]:      # which way it turns the nose
+		var tip := pc + Vector2(s * (ph - 14.0), 0)
+		draw_polyline(PackedVector2Array([tip + Vector2(-s * 6.0, -7.0), tip, tip + Vector2(-s * 6.0, 7.0)]), Color(1, 1, 1, 0.55), 3.0, true)
+	_box(Rect2(pc + Vector2(pedals * ph - 14.0, -21.0), Vector2(28.0, 42.0)), Color(0.93, 0.93, 0.9, 0.8), Color(0, 0, 0, 0.5), 2, 9)
+	_text(pc + Vector2(-ph, -24.0), "PEDALS", 17)
 
 
 func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) -> void:
@@ -876,7 +880,7 @@ func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) ->
 		draw_arc(rc, r, 0, TAU, 48, ring, 2.0)
 		var sv := aim_stick if gunner_mode else cyclic_input()
 		draw_circle(rc + Vector2(sv.x, -sv.y) * r, r * 0.32, knob)
-		_text(rc + Vector2(-r, r + 22), "AIM" if gunner_mode else "CYCLIC", 16)
+		_text(rc + Vector2(-r, r + 22), "AIM" if gunner_mode else "CYCLIC", 19)
 	else:
 		var half := r * 0.7
 		var box := Rect2(rc - Vector2(half, half), Vector2(half, half) * 2.0)
@@ -889,9 +893,9 @@ func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) ->
 		draw_rect(Rect2(tp - Vector2(9, 9), Vector2(18, 18)), knob, true)
 		if fine_aim_active:
 			draw_rect(Rect2(tp - Vector2(15, 15), Vector2(30, 30)), Color(0.55, 1.0, 0.45, 0.9), false, 2.0)
-			_text(box.position + Vector2(0, box.size.y + 22), "FINE AIM", 16, Color(0.55, 1.0, 0.45))
+			_text(box.position + Vector2(0, box.size.y + 22), "FINE AIM", 19, Color(0.55, 1.0, 0.45))
 		else:
-			_text(box.position + Vector2(0, box.size.y + 22), "TILT", 16)
+			_text(box.position + Vector2(0, box.size.y + 22), "TILT", 19)
 
 	if rocket_button_shown():
 		_draw_rocket_button()
@@ -922,8 +926,8 @@ func _draw_rest() -> void:
 		var tw0 := _font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
 		_text(Vector2(cr.get_center().x - tw0 * 0.5, cr.position.y + 48.0), title, 34, Color(1, 0.4, 0.3))
 		var body: String = crash_dialog.get("text", "")
-		var tw1 := _font.get_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		_text(Vector2(cr.get_center().x - tw1 * 0.5, cr.position.y + 84.0), body, 18)
+		var tw1 := _font.get_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		_text(Vector2(cr.get_center().x - tw1 * 0.5, cr.position.y + 84.0), body, 22)
 		var hint := "Press OK to restart" + (", or keep flying if it still can" if crash_dialog.get("continue", false) else "")
 		if crash_dialog.get("bail", false):
 			hint = "BAIL OUT and evade on foot until the rescue comes, or OK to restart"
@@ -932,8 +936,8 @@ func _draw_rest() -> void:
 			# what happened to the troops in the back takes the hint's place (the buttons say it)
 			hint = str(crash_dialog["squad"])
 			hint_col = Color(1, 0.8, 0.4)
-		var tw2 := _font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		_text(Vector2(cr.get_center().x - tw2 * 0.5, cr.position.y + 110.0), hint, 15, hint_col)
+		var tw2 := _font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		_text(Vector2(cr.get_center().x - tw2 * 0.5, cr.position.y + 110.0), hint, 18, hint_col)
 	if calib_open:
 		_draw_calib_panel()
 	_draw_buttons()
@@ -941,8 +945,8 @@ func _draw_rest() -> void:
 	# HUD text
 	var y := size.y - 18.0 - 22.0 * (hud_lines.size() - 1)
 	for line in hud_lines:
-		var w := _font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		_text(Vector2((size.x - w) * 0.5, y), line, 18)
+		var w := _font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		_text(Vector2((size.x - w) * 0.5, y), line, 22)
 		y += 22.0
 	_draw_message()
 
@@ -1002,9 +1006,9 @@ func _draw_plain_button(id: String, label: String, rect: Rect2) -> void:
 		bg = Color(0.85, 0.08, 0.05, 0.95 if _blink < 0.5 else 0.5)
 	if held:
 		bg = bg.lightened(0.25)
-	_box(rect, bg, Color(1, 1, 1, 0.45))
+	_box(rect, bg, Color(1, 1, 1, 0.35), 2, 12)
 	var col := Color(0.05, 0.05, 0.05) if on else Color.WHITE
-	var fs := 30 if label.length() == 1 else 19
+	var fs := 30 if label.length() == 1 else 21
 	if id == "menu":
 		# a menu icon (three bars) or, while open, a cross to close it
 		label = "CLOSE" if menu_open else "MENU"
@@ -1108,42 +1112,46 @@ func _split_label(label: String) -> Array:
 
 
 func _draw_rocket_button() -> void:
-	var c := rocket_center()
-	var rr := rocket_radius()
-	var held := _rocket_touch != -1
-	draw_circle(c, rr, Color(0.85, 0.15, 0.1, 0.75 if held else 0.45))
-	draw_arc(c, rr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
-	var label := "ROCKETS" if rockets_left > 0 else "EMPTY"
-	var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	_text(c + Vector2(-tw * 0.5, 2.0), label, 18)
-	var n := str(rockets_left)
-	var nw := _font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	_text(c + Vector2(-nw * 0.5, 22.0), n, 16, Color(1, 0.85, 0.3) if rockets_left == 0 else Color.WHITE)
+	_draw_round(rocket_center(), "ROCKETS", rockets_left, Color(0.95, 0.3, 0.2), _rocket_touch != -1)
 
 
 func _draw_weapon_button(id: String) -> void:
 	var b: Dictionary = weapon_buttons[id]
-	var c := weapon_center(id)
-	var rr := rocket_radius()
-	var held := _weapon_touch.has(id)
 	var n: int = b.get("count", 0)
+	# weapons red, the FLARE that saves you blue, a sight or other switch green
+	var hue := Color(0.95, 0.3, 0.2)
+	if id == "flare":
+		hue = Color(0.35, 0.72, 1.0)
+	elif n < 0:
+		hue = Color(0.4, 0.85, 0.4)
 	# count -1: a toggle with no ammo count (the ATGM SIGHT), lit while on
 	var on: bool = n < 0 and bool(lit.get(id, false))
-	var fill := Color(0.2, 0.55, 0.2, 0.75) if on else Color(0.85, 0.15, 0.1, 0.75 if held else 0.45)
-	if n < 0 and not on:
-		fill = Color(0.15, 0.25, 0.15, 0.75 if held else 0.45)
-	if alert.get(id, false) and _blink < 0.4:
-		fill = Color(1.0, 0.25, 0.1, 0.95)      # flashing: press me (FLARE when a missile is called)
-	draw_circle(c, rr, fill)
-	draw_arc(c, rr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
-	var label: String = b.get("label", id.to_upper()) if n != 0 else "EMPTY"
-	var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	_text(c + Vector2(-tw * 0.5, 2.0 if n >= 0 else 8.0), label, 18)
+	var call_out: bool = alert.get(id, false) and _blink < 0.4      # flashing: press me (FLARE when a missile is called)
+	_draw_round(weapon_center(id), b.get("label", id.to_upper()), n, Color(1.0, 0.25, 0.1) if call_out else hue,
+		_weapon_touch.has(id), on or call_out)
+
+
+## A round weapon button: dark glass inside a coloured ring, the name with the count under it.
+## `n` below 0 shows no count.
+func _draw_round(c: Vector2, label: String, n: int, hue: Color, held: bool, on := false) -> void:
+	var rr := rocket_radius()
+	var empty := n == 0
+	if empty:
+		hue = Color(0.6, 0.6, 0.6)
+		label = "EMPTY"
+	draw_circle(c, rr, Color(0.05, 0.06, 0.06, 0.45), true, -1.0, true)
+	draw_circle(c, rr - 5.0, Color(hue, 0.85 if on else (0.7 if held else 0.3)), true, -1.0, true)
+	draw_arc(c, rr - 1.5, 0, TAU, 48, Color(hue.lightened(0.25), 0.95), 3.0, true)
+	var fs := 21
+	while fs > 13 and _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rr * 1.7:
+		fs -= 1
+	var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_text(c + Vector2(-tw * 0.5, 0.0 if n >= 0 else 7.0), label, fs)
 	if n < 0:
 		return
 	var t := str(n)
-	var nw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	_text(c + Vector2(-nw * 0.5, 22.0), t, 16, Color(1, 0.85, 0.3) if n == 0 else Color.WHITE)
+	var nw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	_text(c + Vector2(-nw * 0.5, 23.0), t, 22, Color(1, 0.85, 0.3))
 
 
 ## The fixed gun's pipper (a ring with a dot: where the rounds will land) and the missile sight
@@ -1179,8 +1187,8 @@ func _draw_sights() -> void:
 ## "850 M" centred under a pipper; "HIGH" when the rounds won't come down in range.
 func _sight_range(at: Vector2, metres: float, col: Color) -> void:
 	var t := "HIGH" if metres < 0.0 else "%d M" % (roundi(metres / 10.0) * 10)
-	var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	_text(at - Vector2(w * 0.5, 0.0), t, 14, col)
+	var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	_text(at - Vector2(w * 0.5, 0.0), t, 18, col)
 
 
 func _draw_message() -> void:
@@ -1205,7 +1213,7 @@ func _draw_landing_aid() -> void:
 	var dot_col := Color(0.45, 1.0, 0.55) if d.length() < 0.5 else (Color(1, 0.85, 0.3) if d.length() < 2.0 else Color(1, 0.35, 0.3))
 	draw_line(c, dp, Color(dot_col, 0.7), 2.0)
 	draw_circle(dp, 7.0, dot_col)
-	_text(box.position + Vector2(0, -8), "AUTO HOVER" if hover else "DRIFT", 14, line)
+	_text(box.position + Vector2(0, -8), "AUTO HOVER" if hover else "DRIFT", 18, line)
 	# radar altitude tape 0..50 ft
 	var alt: float = landing_aid.get("alt_ft", 0.0)
 	var tape := Rect2(box.end.x + 12.0, box.position.y, 16.0, box.size.y)
@@ -1218,18 +1226,17 @@ func _draw_landing_aid() -> void:
 		draw_line(Vector2(tape.position.x, ty), Vector2(tape.position.x + 6.0, ty), line, 1.0)
 	var vs: float = landing_aid.get("vs_fpm", 0.0)
 	var vs_col := Color(1, 0.35, 0.3) if vs < -500.0 else Color.WHITE
-	_text(Vector2(tape.end.x + 6.0, tape.position.y + 14.0), "%d FT" % int(alt), 15)
-	_text(Vector2(tape.end.x + 6.0, tape.position.y + 34.0), "%+d" % int(vs), 15, vs_col)
+	_text(Vector2(tape.end.x + 6.0, tape.position.y + 14.0), "%d FT" % int(alt), 18)
+	_text(Vector2(tape.end.x + 6.0, tape.position.y + 34.0), "%+d" % int(vs), 18, vs_col)
 
 
 func _draw_calib_panel() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.35), true)
 	var p := calib_rect()
-	draw_rect(p, Color(0.08, 0.1, 0.08, 0.92), true)
-	draw_rect(p, Color(1, 1, 1, 0.5), false, 2.0)
+	_box(p, Color(0.05, 0.065, 0.065, 0.94), Color(1, 1, 1, 0.16), 2, 16)
 	var t := _calib_row(0)
-	_text(t.position + Vector2(0, 30), "TILT SETUP", 26, Color(0.95, 0.65, 0.15))
-	_text(t.position + Vector2(0, 58), "Hold the phone the way you fly and tap CENTRE NOW.", 15)
+	_text(t.position + Vector2(0, 30), "TILT SETUP", 36)
+	_text(t.position + Vector2(0, 58), "Hold the phone the way you fly and tap CENTRE NOW.", 20, MenuCanvas.DIM)
 	var rows := [
 		["SENSITIVITY", "full stick at %d\u00b0" % int(tilt_max_deg)],
 		["DEAD ZONE", "%.1f\u00b0" % tilt_deadzone_deg],
@@ -1238,15 +1245,14 @@ func _draw_calib_panel() -> void:
 	]
 	for i in rows.size():
 		var r := _calib_row(1 + i)
-		_text(r.position + Vector2(0, r.size.y * 0.5 + 6), rows[i][0], 18)
+		_text(r.position + Vector2(0, r.size.y * 0.5 + 8), rows[i][0], 23)
 		var bh := minf(clampf(size.y * 0.075, 40.0, 58.0), _calib_row(1).size.y * 0.86)
 		var vx := r.end.x - bh * 1.3 - r.size.x * 0.32 + 6.0
-		_text(Vector2(vx, r.position.y + r.size.y * 0.5 + 6), rows[i][1], 17)
+		_text(Vector2(vx, r.position.y + r.size.y * 0.5 + 8), rows[i][1], 21, MenuCanvas.AMBER)
 	# live preview on the right: where the stick is right now
 	var pr := Rect2(p.position.x + p.size.x * 0.66, p.position.y + 40.0, p.size.x * 0.3, p.size.x * 0.3)
 	var pc := pr.get_center()
-	draw_rect(pr, Color(0, 0, 0, 0.4), true)
-	draw_rect(pr, Color(1, 1, 1, 0.5), false, 2.0)
+	_box(pr, Color(0, 0, 0, 0.4), Color(1, 1, 1, 0.3), 2, 12)
 	draw_line(Vector2(pr.position.x, pc.y), Vector2(pr.end.x, pc.y), Color(1, 1, 1, 0.2), 1.0)
 	draw_line(Vector2(pc.x, pr.position.y), Vector2(pc.x, pr.end.y), Color(1, 1, 1, 0.2), 1.0)
 	var dz := pr.size.x * 0.5 * clampf(tilt_deadzone_deg / tilt_max_deg, 0.0, 1.0)
@@ -1256,14 +1262,14 @@ func _draw_calib_panel() -> void:
 	for k in 21:
 		var x := float(k) / 20.0
 		curve.append(pc + Vector2(x, -response(x)) * pr.size.x * 0.5)
-	draw_polyline(curve, Color(0.95, 0.65, 0.15, 0.45), 2.0)
+	draw_polyline(curve, Color(MenuCanvas.AMBER, 0.55), 3.0, true)
 	var tp := pc + Vector2(tilt.x, -tilt.y) * pr.size.x * 0.5
-	draw_rect(Rect2(tp - Vector2(10, 10), Vector2(20, 20)), Color(0.95, 0.65, 0.15), true)
+	draw_circle(tp, 12.0, MenuCanvas.AMBER, true, -1.0, true)
 	var state := "no motion sensor" if not tilt_available else ("tilt off" if not tilt_enabled else ("gyro + gravity" if gyro_available and gyro_enabled else "gravity sensor"))
-	_text(Vector2(pr.position.x, pr.end.y + 22.0), "STICK  %+.2f  %+.2f" % [tilt.x, tilt.y], 15)
-	_text(Vector2(pr.position.x, pr.end.y + 42.0), state, 14, Color(1, 1, 1, 0.7))
-	_text(Vector2(pr.position.x, pr.end.y + 66.0), "Tip forward: nose down", 14, Color(1, 1, 1, 0.7))
-	_text(Vector2(pr.position.x, pr.end.y + 86.0), "Tip right: bank right", 14, Color(1, 1, 1, 0.7))
+	_text(Vector2(pr.position.x, pr.end.y + 30.0), "STICK  %+.2f  %+.2f" % [tilt.x, tilt.y], 20)
+	_text(Vector2(pr.position.x, pr.end.y + 56.0), state, 19, Color(1, 1, 1, 0.7))
+	_text(Vector2(pr.position.x, pr.end.y + 84.0), "Tip forward: nose down", 19, Color(1, 1, 1, 0.7))
+	_text(Vector2(pr.position.x, pr.end.y + 108.0), "Tip right: bank right", 19, Color(1, 1, 1, 0.7))
 
 
 func _text(at: Vector2, s: String, fs: int, col: Color = Color.WHITE) -> void:

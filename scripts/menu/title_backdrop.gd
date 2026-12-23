@@ -1,11 +1,11 @@
 class_name TitleBackdrop
 extends Node3D
 ## The 3D scene behind the title screen and main menu: the Black Hawk hovering over the valley
-## at dusk, rotor turning, while the camera drifts slowly around it. `focus` (0..1) slides the
+## at dusk (or whichever
+## helicopter is chosen), rotor turning, while the camera drifts slowly around it. `focus` (0..1) slides the
 ## aircraft from the centre (title) to the right-hand side of the screen (main menu, buttons on
 ## the left).
 
-const MODEL_PATH := "res://models/uh60.glb"
 const HOVER_AT := Vector3(-380.0, 0.0, 260.0)    # over the valley floor west of the FOB
 const HOVER_AGL := 32.0
 const START_ANGLE := 20.0                       # camera bearing round the aircraft at start
@@ -16,6 +16,11 @@ var _focus_shown := 0.0
 var camera: Camera3D
 var heli: Node3D
 var _anim: HeliAnimator
+var _want := ""                 # the aircraft asked for
+var _loading := ""              # its model, still loading
+var _scale := 1.0
+var _scale_shown := 1.0
+var _middle := 0.0
 var _phase := 0.0
 var _t := 0.0
 var _ground := 0.0
@@ -36,7 +41,12 @@ func _ready() -> void:
 	add_child(streamer)
 	streamer.setup(terrain, view, null, HOVER_AT)
 	_ground = terrain.height(HOVER_AT.x, HOVER_AT.z)
-	_helicopter()
+	heli = Node3D.new()
+	add_child(heli)
+	GameSettings.ensure_loaded()
+	show_aircraft(GameSettings.aircraft())
+	if heli.get_child_count() == 0:
+		show_aircraft(AircraftDef.DEFAULT)
 	camera = Camera3D.new()
 	camera.fov = 50.0
 	camera.far = 6000.0
@@ -84,41 +94,89 @@ func _environment() -> void:
 	add_child(sun)
 
 
-func _helicopter() -> void:
-	heli = Node3D.new()
-	add_child(heli)
-	if ResourceLoader.exists(MODEL_PATH):
-		var model := (load(MODEL_PATH) as PackedScene).instantiate() as Node3D
-		heli.add_child(model)
-		_anim = HeliAnimator.new(model)
-		var blur := model.find_child("RotorBlur", true, false) as MeshInstance3D
-		if blur and blur.mesh:
-			for i in blur.mesh.get_surface_count():
-				var m := blur.get_active_material(i)
-				if m is StandardMaterial3D:
-					var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
-					d.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-					d.albedo_color.a = 0.2    # a lighter disc than in the game, so the sky shows through
-					blur.set_surface_override_material(i, d)
-		# position and anti-collision lights on, as on a dusk flight
-		for n in ["NavLight_L", "NavLight_R"]:
-			var mi := model.find_child(n, true, false) as MeshInstance3D
-			if mi == null or mi.mesh == null:
-				continue
-			for i in mi.mesh.get_surface_count():
-				var m := mi.get_active_material(i)
-				if m is StandardMaterial3D:
-					var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
-					d.emission_enabled = true
-					d.emission = d.albedo_color
-					d.emission_energy_multiplier = 3.0
-					mi.set_surface_override_material(i, d)
-					if String(m.resource_name).contains("LightWhite"):
-						_strobe.append(d)
+## The player's chosen helicopter in the picture. The first one at once; a later change loads in the
+## background and swaps when it is ready, so the menu keeps moving.
+func show_aircraft(id: String) -> void:
+	if id == _want:
+		return
+	_want = id
+	var path := AircraftDef.by_id(id).model_path
+	if not ResourceLoader.exists(path):
+		return
+	if heli.get_child_count() == 0 or ResourceLoader.has_cached(path):
+		_put(id)
+	else:
+		_loading = path
+		ResourceLoader.load_threaded_request(path)
+
+
+func _poll_load() -> void:
+	if _loading == "":
+		return
+	match ResourceLoader.load_threaded_get_status(_loading):
+		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		ResourceLoader.THREAD_LOAD_LOADED:
+			ResourceLoader.load_threaded_get(_loading)
+			if AircraftDef.by_id(_want).model_path == _loading:
+				_put(_want)
+	_loading = ""
+
+
+func _put(id: String) -> void:
+	for c in heli.get_children():
+		heli.remove_child(c)
+		c.queue_free()
+	_strobe.clear()
+	var def := AircraftDef.by_id(id)
+	# how long it is against the Black Hawk, so every one fills the picture alike
+	var z0 := 0.0
+	var z1 := 0.0
+	for c in def.flight["contacts"]:
+		z0 = minf(z0, (c[0] as Vector3).z)
+		z1 = maxf(z1, (c[0] as Vector3).z)
+	_scale = clampf(maxf(z1 - z0 + 3.0, float(def.flight["rotor_diameter"])) / 17.1, 0.6, 1.5)
+	_middle = (z0 + z1) * 0.5
+	var model := (load(def.model_path) as PackedScene).instantiate() as Node3D
+	heli.add_child(model)
+	model.position.z = -_middle * 0.7       # turn about its middle, not its mast
+	for n in def.hide_nodes:
+		var h := model.find_child(n, true, false) as Node3D
+		if h:
+			h.visible = false
+	for f in model.find_children("*Flash*", "Node3D", true, false):
+		(f as Node3D).visible = false      # muzzle flash
+	_anim = HeliAnimator.new(model)
+	var blur := model.find_child("RotorBlur", true, false) as MeshInstance3D
+	if blur and blur.mesh:
+		for i in blur.mesh.get_surface_count():
+			var m := blur.get_active_material(i)
+			if m is StandardMaterial3D:
+				var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+				d.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				d.albedo_color.a = 0.2    # a lighter disc than in the game, so the sky shows through
+				blur.set_surface_override_material(i, d)
+	# position and anti-collision lights on, as on a dusk flight
+	for n in ["NavLight_L", "NavLight_R"]:
+		var mi := model.find_child(n, true, false) as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			if m is StandardMaterial3D:
+				var d := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+				d.emission_enabled = true
+				d.emission = d.albedo_color
+				d.emission_energy_multiplier = 3.0
+				mi.set_surface_override_material(i, d)
+				if String(m.resource_name).contains("LightWhite"):
+					_strobe.append(d)
 
 
 func _process(dt: float) -> void:
 	_t += dt
+	_poll_load()
+	_scale_shown = lerpf(_scale_shown, _scale, 1.0 - exp(-dt * 5.0)) if _t > 0.1 else _scale
 	_focus_shown = lerpf(_focus_shown, focus, 1.0 - exp(-dt * 4.0))
 	# the aircraft: a gentle hover with a little drift, nose slowly swinging
 	var bob := Vector3(sin(_t * 0.31) * 1.2, sin(_t * 0.73) * 0.6, cos(_t * 0.27) * 0.9)
@@ -139,10 +197,13 @@ func _process(dt: float) -> void:
 		m.emission_energy_multiplier = 8.0 if strobe_on else 0.0
 	# the camera circles slowly, a little below the aircraft so it stands against the sky
 	var ang := deg_to_rad(START_ANGLE) + _t * 0.05
-	var dist := lerpf(27.0, 21.0, _focus_shown)
+	var view := get_viewport().get_visible_rect().size
+	var aspect := view.x / maxf(view.y, 1.0)
+	var narrow := maxf(1.0, 1.85 / aspect)      # step back on a tablet, so it still fits beside the cards
+	var dist := lerpf(27.0, 25.5 * narrow, _focus_shown) * _scale_shown
 	var target := heli.position + Vector3(0.0, 1.0, 0.0)
 	camera.position = target + Vector3(sin(ang) * dist, -3.0 + sin(_t * 0.2) * 1.0, cos(ang) * dist)
 	camera.look_at(target, Vector3.UP)
 	# shift the picture so the aircraft sits low-centre on the title, right of the buttons in the menu
-	camera.h_offset = lerpf(0.0, -5.5, _focus_shown)
-	camera.v_offset = lerpf(5.5, 0.6, _focus_shown)
+	camera.h_offset = lerpf(0.0, -4.9 * aspect * narrow, _focus_shown) * _scale_shown
+	camera.v_offset = lerpf(4.6, -0.4, _focus_shown) * _scale_shown

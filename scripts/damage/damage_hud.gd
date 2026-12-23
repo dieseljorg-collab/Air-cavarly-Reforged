@@ -16,7 +16,7 @@ const COLORS := [Color(0.3, 0.85, 0.35, 0.55), Color(0.95, 0.8, 0.2, 0.75), Colo
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = MenuCanvas.ui_font()
 	if heli:
 		heli.hit_taken.connect(func(_p: Vector3, _z: Array) -> void: _flash = 0.35)
 

@@ -25,7 +25,7 @@ var _flash := 0.0           # "MISSILE AWAY" blink
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = MenuCanvas.ui_font()
 
 
 func _on() -> bool:

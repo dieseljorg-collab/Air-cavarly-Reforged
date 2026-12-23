@@ -22,6 +22,7 @@ var _down := ""
 ## list_top() + row y, and draws the rows in _paint_list(ci) with ci.draw_*: that drawing is
 ## clipped to list_rect. Drag up/down to scroll (with a flick it keeps going), or the mouse wheel.
 var list_rect := Rect2()
+var list_fades := true         # dark edges where rows run on (for a list on a dark panel)
 var list_height := 0.0
 var scroll := 0.0
 const DRAG_START := 12.0          # px a finger moves before a tap turns into a scroll
@@ -52,6 +53,7 @@ func _process(dt: float) -> void:
 		_vel = 0.0 if _touch_index < 0 else _vel
 	buttons.clear()
 	list_rect = Rect2()
+	list_height = 0.0
 	_layout()
 	scroll = clampf(scroll, 0.0, max_scroll())
 	if list_rect.has_area():
@@ -118,10 +120,12 @@ func _draw_list() -> void:
 	var h := list_rect.size.y
 	var fade := minf(36.0, h * 0.15)
 	var shade := Color(0.04, 0.05, 0.05)
-	if scroll > 1.0:
+	if not list_fades:
+		fade = 0.0
+	if scroll > 1.0 and fade > 0.0:
 		_clip.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, fade), Vector2(0, fade)]),
 			PackedColorArray([Color(shade, 0.9), Color(shade, 0.9), Color(shade, 0.0), Color(shade, 0.0)]))
-	if scroll < max_scroll() - 1.0:
+	if scroll < max_scroll() - 1.0 and fade > 0.0:
 		_clip.draw_polygon(PackedVector2Array([Vector2(0, h - fade), Vector2(w, h - fade), Vector2(w, h), Vector2(0, h)]),
 			PackedColorArray([Color(shade, 0.0), Color(shade, 0.0), Color(shade, 0.9), Color(shade, 0.9)]))
 	var bar_h := maxf(36.0, h * h / list_height)
@@ -203,15 +207,116 @@ func _draw() -> void:
 	for b in buttons:
 		if b.size() > 4 and b[4]:
 			continue
-		var r: Rect2 = b[2]
-		var primary: bool = b.size() > 3 and b[3]
-		var held: bool = _down == b[0]
-		draw_rect(r, Color(AMBER, 0.95 if held else 0.85) if primary else Color(1, 1, 1, 0.22 if held else 0.1))
-		draw_rect(r, AMBER if primary else Color(1, 1, 1, 0.5), false, 2.0)
-		var fs := 34 if (b[1] as String).length() == 1 else 22
-		var w := font.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(font, Vector2(r.position.x + (r.size.x - w) * 0.5, r.position.y + r.size.y * 0.5 + fs * 0.35),
-			b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.08, 0.08, 0.08) if primary else INK)
+		_draw_button(b[0], b[1], b[2], b.size() > 3 and b[3])
+
+
+## One look for every menu: rounded, amber for the main choice, dark glass for the rest.
+func _draw_button(id: String, label: String, r: Rect2, primary: bool) -> void:
+	var held := _down == id
+	box(self, r, Color(AMBER, 1.0 if held else 0.92) if primary else Color(0.16, 0.19, 0.18, 0.95 if held else 0.82),
+		Color(1.0, 0.92, 0.65) if primary else Color(1, 1, 1, 0.45 if held else 0.22))
+	var fs := 34 if label.length() == 1 else (26 if r.size.y >= 58.0 else 22)
+	fs = fit_size(label, fs, r.size.x - 16.0)
+	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, Vector2(r.position.x + (r.size.x - w) * 0.5, r.position.y + r.size.y * 0.5 + fs * 0.35),
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.08, 0.08, 0.08) if primary else INK)
+
+
+## A rounded box on `ci` (StyleBoxFlat, made once per look and shared by every menu).
+static var _boxes := {}
+static func box(ci: CanvasItem, r: Rect2, bg: Color, border := Color(0, 0, 0, 0), bw := 2, radius := 10) -> void:
+	var key := [bg, border, bw, radius]
+	var sb: StyleBoxFlat = _boxes.get(key)
+	if sb == null:
+		sb = StyleBoxFlat.new()
+		sb.bg_color = bg
+		sb.border_color = border
+		sb.set_border_width_all(bw if border.a > 0.0 else 0)
+		sb.set_corner_radius_all(radius)
+		if _boxes.size() > 96:
+			_boxes.clear()
+		_boxes[key] = sb
+	ci.draw_style_box(sb, r)
+
+
+## A dialog: dark glass, an amber tab beside the title.
+func panel(r: Rect2, title := "", fs := 40) -> void:
+	box(self, r, Color(0.05, 0.065, 0.065, 0.94), Color(1, 1, 1, 0.16), 2, 16)
+	if title != "":
+		box(self, Rect2(r.position.x + 24.0, r.position.y + 28.0, 7.0, fs * 0.9), AMBER, Color(0, 0, 0, 0), 0, 3)
+		text(Vector2(r.position.x + 44.0, r.position.y + 28.0 + fs * 0.8), title, fs, INK)
+
+
+## The largest font size up to `fs` at which `s` fits in `width`.
+func fit_size(s: String, fs: int, width: float) -> int:
+	while fs > 12 and font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+		fs -= 1
+	return fs
+
+
+## Small line icons for the menus, drawn in a box `s` wide around `c`.
+func icon(what: String, c: Vector2, s: float, col: Color) -> void:
+	var u := s / 24.0
+	var w := maxf(2.0, 2.2 * u)
+	var line := func(pts: Array) -> void:
+		var out := PackedVector2Array()
+		for p: Vector2 in pts:
+			out.append(c + p * u)
+		draw_polyline(out, col, w, true)
+	match what:
+		"campaign":      # a flag on its pole
+			line.call([Vector2(-7, 11), Vector2(-7, -11)])
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -10) * u, c + Vector2(9, -7) * u, c + Vector2(4, -3) * u, c + Vector2(9, 1) * u, c + Vector2(-7, 2) * u]), col)
+		"missions":      # a target
+			draw_arc(c, 8.0 * u, 0, TAU, 32, col, w, true)
+			draw_circle(c, 2.6 * u, col)
+			for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				line.call([d * 5.5, d * 12.0])
+		"marine":        # rank chevrons
+			for k in 3:
+				line.call([Vector2(-9, 1 + k * 6 - 6), Vector2(0, -6 + k * 6 - 4), Vector2(9, 1 + k * 6 - 6)])
+		"free", "aircraft":   # a helicopter from above
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-3, -5) * u, c + Vector2(0, -9) * u, c + Vector2(3, -5) * u, c + Vector2(3, 3) * u, c + Vector2(1, 6) * u, c + Vector2(-1, 6) * u, c + Vector2(-3, 3) * u]), col)
+			line.call([Vector2(0, 5), Vector2(0, 12)])
+			line.call([Vector2(-4, 11), Vector2(4, 11)])
+			line.call([Vector2(-10, -10), Vector2(10, 8)])
+			line.call([Vector2(10, -10), Vector2(-10, 8)])
+		"coop":          # two pilots
+			for k: float in [-5.5, 5.5]:
+				draw_circle(c + Vector2(k, -5) * u, 3.6 * u, col)
+				draw_arc(c + Vector2(k, 8) * u, 5.4 * u, PI, TAU, 16, col, w * 1.6, true)
+		"training":      # a mortarboard
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * u, c + Vector2(12, -2) * u, c + Vector2(0, 4) * u, c + Vector2(-12, -2) * u]), col)
+			line.call([Vector2(-6, 2), Vector2(-6, 7), Vector2(0, 9.5), Vector2(6, 7), Vector2(6, 2)])
+			line.call([Vector2(11, -2), Vector2(11, 6)])
+		"settings":      # a gear
+			draw_arc(c, 6.0 * u, 0, TAU, 28, col, w * 1.3, true)
+			for k in 8:
+				var d := Vector2.from_angle(TAU * k / 8.0)
+				line.call([d * 7.0, d * 11.0])
+		"tilt":          # a phone, tipped
+			var b := Transform2D(deg_to_rad(-18.0), Vector2.ZERO)
+			line.call([b * Vector2(-10, -5), b * Vector2(10, -5), b * Vector2(10, 5), b * Vector2(-10, 5), b * Vector2(-10, -5)])
+			draw_arc(c, 12.0 * u, deg_to_rad(20.0), deg_to_rad(75.0), 10, col, w, true)
+		"credits":
+			draw_arc(c, 10.0 * u, 0, TAU, 32, col, w, true)
+			draw_circle(c + Vector2(0, -4.5) * u, 1.7 * u, col)
+			line.call([Vector2(0, -0.5), Vector2(0, 6)])
+
+
+## A dusk sky over dark ridges, for the screens with no 3D scene behind them.
+func paint_dusk() -> void:
+	var top := Color(0.09, 0.10, 0.17)
+	var low := Color(0.62, 0.32, 0.17)
+	var h := size.y * 0.8
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, h), Vector2(0, h)]), PackedColorArray([top, top, low, low]))
+	for layer in 2:
+		var ridge := PackedVector2Array([Vector2(0, size.y)])
+		for k in 41:
+			var y := (0.66 if layer == 0 else 0.8) + 0.045 * sin(k * (0.7 + layer * 0.25) + layer * 2.0) + 0.025 * sin(k * 1.9 + layer)
+			ridge.append(Vector2(size.x * k / 40.0, size.y * y))
+		ridge.append(size)
+		draw_colored_polygon(ridge, Color(0.2, 0.11, 0.12) if layer == 0 else Color(0.075, 0.06, 0.08))
 
 
 ## The game's UI typeface (Saira Condensed, SIL Open Font Licence), or Godot's own if missing.
