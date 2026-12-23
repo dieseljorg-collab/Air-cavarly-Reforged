@@ -1,13 +1,15 @@
 class_name VehicleBrain
 extends RefCounted
 ## One ground vehicle: friendly M1151 Humvees and an M-ATV, enemy pickup technicals, BRDM-2 scout
-## cars and BTR-70 personnel carriers. Plain data and logic, no scene nodes, so it ports to Unity as
+## cars and BTR-70 personnel carriers; for the 1991 desert, unarmed Humvees, T-72M1 tanks and Scud
+## launchers. Plain data and logic, no scene nodes, so it ports to Unity as
 ## a plain C# class. The MotorPool decides who gets in and where it drives; a VehicleView draws it.
 ##
 ## Seats: DRIVER, GUNNER (standing in the hatch or the bed on the mounted gun, or inside the
 ## turret of the BRDM / BTR), then passengers. The gunner is a normal SoldierBrain in state
 ## IN_VEHICLE: it picks targets and fires through the battlefield like any soldier. An exposed
 ## gunner can be shot; a gunner inside a turret ("enclosed") can't, the rounds hit the armour.
+## A vehicle without a gun (`armed` false) has no gunner: that seat is one more passenger's.
 ##
 ## Armour (take_round): each face has a steel thickness in mm (RHA equivalent). A round that
 ## still has more penetration (Ballistics.pen_at, falls with range) than the plate's line-of-sight
@@ -25,6 +27,10 @@ const KINDS := {
 	# the ground; gun_z: how far behind the middle the gun ring is (negative = ahead).
 	# gun_round: the mounted gun's cartridge; gun_view: how far the gunner spots targets;
 	# gun_falloff: hit chance drop-off with range. aa_fire: EnemyAntiAir.ROLE_FIRE entry.
+	# armed: false for a vehicle without a gun (its seat 1 is one more passenger).
+	# cannon: a tank gun that fires single shells: rest (s) between them, blast radius (m) and
+	# damage of the burst among infantry. splinter_proof: small cannon shells (20-30 mm HE) bursting
+	# on it do nothing; the round itself still has to get through the plate.
 	# A buttoned-up BRDM / BTR crew sees the ground only through periscopes (short gun_view),
 	# but the KPVT reaches far once they have a target, and they see a helicopter fine.
 	# M1151 HMMWV: 4.93 x 2.31 x 1.99 m, armour kit stops 7.62 mm ball, .50 goes through.
@@ -66,6 +72,29 @@ const KINDS := {
 		"max_speed": 0.0, "accel": 0.0, "length": 4.57, "width": 1.83, "height": 1.3,
 		"gun_height": 0.62, "gun_z": 0.35, "enclosed": false, "gun_round": "23x152",
 		"gun_view": 350.0, "gun_falloff": 650.0, "aa_fire": "zu23", "static": true},
+	# M998-type Humvee of 1991, hard-top troop carrier without a gun: thin aluminium and steel
+	# doors, stops nothing much. 4.72 x 2.16 (2.88 over the mirrors) x 1.86 m
+	"humvee": {"name": "HUMVEE", "seats": 4, "health": 260.0, "blast": 0.9,
+		"armour": {"front": 3.0, "side": 2.5, "rear": 2.0, "top": 2.0},
+		"max_speed": 17.0, "accel": 3.2, "length": 4.72, "width": 2.16, "height": 1.86,
+		"gun_height": 0.6, "gun_z": 0.3, "enclosed": true, "armed": false, "gun_round": "127x99",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "dshk"},
+	# T-72M1: 125 mm 2A46, crew of 3. Turret front ~400 mm against shot, glacis much the same;
+	# hull sides 80 mm, rear 40 mm, roof and engine deck ~30 mm. Hull 6.86 (9.53 with the gun) x 3.59 x 2.19 m.
+	# The commander's NSVT 12.7 mm is what it has against aircraft.
+	"t72": {"name": "T-72", "seats": 3, "health": 1600.0, "blast": 0.1,
+		"armour": {"front": 400.0, "side": 80.0, "rear": 40.0, "top": 30.0},
+		"max_speed": 11.0, "accel": 1.6, "length": 6.86, "width": 3.59, "height": 2.19,
+		"gun_height": 0.4, "gun_z": -0.1, "enclosed": true, "gun_round": "125mm",
+		"gun_view": 450.0, "gun_falloff": 900.0, "aa_fire": "dshk", "splinter_proof": true,
+		"cannon": {"rest": Vector2(7.0, 9.0), "blast": 6.0, "damage": 140.0}},
+	# 9P117 Scud launcher (MAZ-543 8x8) with its missile: no gun, no armour, a crew of 4 in the
+	# cabs. 13.36 x 3.02 x 3.33 m
+	"scud": {"name": "SCUD LAUNCHER", "seats": 4, "health": 380.0, "blast": 1.0,
+		"armour": {"front": 3.0, "side": 2.0, "rear": 2.0, "top": 2.0},
+		"max_speed": 12.0, "accel": 1.2, "length": 13.36, "width": 3.02, "height": 3.33,
+		"gun_height": 1.2, "gun_z": -4.5, "enclosed": true, "armed": false, "gun_round": "127x108",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "dshk"},
 }
 ## Rounds that don't get through still do this fraction (tyres, glass, optics, spall).
 const GLANCE := 0.03
@@ -135,8 +164,18 @@ func driver() -> SoldierBrain:
 	return seats[DRIVER]
 
 
+## The man on the gun (null in a vehicle without one).
 func gunner() -> SoldierBrain:
-	return seats[GUNNER]
+	return seats[GUNNER] if armed() else null
+
+
+func armed() -> bool:
+	return bool(KINDS[kind].get("armed", true))
+
+
+## The tank gun's figures (see KINDS), or {} for a machine gun or none.
+func cannon() -> Dictionary:
+	return KINDS[kind].get("cannon", {})
 
 
 func free_seats() -> int:
