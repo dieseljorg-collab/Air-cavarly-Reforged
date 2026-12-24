@@ -28,6 +28,7 @@ def layout(a):
         a.region("serial" + sd, 542 + 130 * i, 946, 126, 34, 0, 0)
     a.region("tailno", 804, 946, 34, 90, 0, 0)
     a.knobs, a.guards, a.toggles, a.dials_sq = {}, {}, {}, []
+    a.screens = []
 
 
 def hazard(p, u, v, w, h, step=.012):
@@ -48,7 +49,7 @@ def panels(a):
     p = Pan(a, "pMain", 1.55, .40, 0, 1066, 760, (36, 36, 38))
     d = lambda px, py, r, **k: p.dial(X(px), Y(py), r * q, **k)          # noqa: E731
     GRN = (60, 170, 80)
-    # either pilot: radar altimeter, airspeed, horizon, altimeter, clock, torque, rotor speed, HSI, vertical speed, turn
+    # either pilot: radar altimeter, airspeed, horizon, altimeter, clock, torque, rotor speed, a screen, vertical speed, turn
     for x0 in (0, 750):
         s = 1 if x0 == 0 else 0
         if s:
@@ -61,11 +62,14 @@ def panels(a):
         d(390 if s else 1174, 145 if s else 163, 20, needle=50, big=12)
         d(107 if s else 847, 236 if s else 230, 28, needle=180, big=12, arc=(-140, 160))
         d(118 if s else 843, 300 if s else 297, 28, needle=90, big=12, arc=(-150, 150))
-        cx = 226 if s else 973
-        p.plate(X(cx), Y(274), 150 * q, 122 * q, (26, 27, 28))
-        p.square(X(cx), Y(270), 50 * q); d(cx, 270, 44, needle=20, big=12)
-        for i in range(5):
-            p.kn(X(cx - 60 + 30 * i), Y(329), .005, .008)
+        # the big screen (the game draws its page live), soft keys under and beside it
+        cx = 228 if s else 977
+        p.plate(X(cx), Y(268), 158 * q, 136 * q, (24, 25, 26))
+        a.screens.append((X(cx), Y(263), 126 * q, 102 * q, "flt" if s else "tsd"))
+        p.d.rectangle(p._box(X(cx), Y(263), 130 * q, 106 * q), fill=(6, 7, 12))
+        p.keys(X(cx), Y(326), 124 * q, 9 * q, 10, 1, (44, 46, 48))
+        for sg in (-1, 1):
+            p.keys(X(cx + sg * 72), Y(263), 8 * q, 90 * q, 1, 6, (44, 46, 48))
         d(338 if s else 1107, 207 if s else 221, 27, needle=270, big=12)
         d(394 if s else 1166, 211 if s else 232, 21, needle=0, big=6, arc=(-60, 60))
         if s:
@@ -81,7 +85,7 @@ def panels(a):
     p.plate(X(725), Y(98), .066, .066); d(725, 98, 20, needle=150, big=6, arc=(-120, 120), face=(20, 22, 21))
     p.kn(X(493), Y(112), .009, .014); p.text(X(493), Y(97), "MODE SEL", .0035)
     p.plate(X(526), Y(159), .154, .074, (30, 30, 32)); p.keys(X(526), Y(146), .10, .018, 5, 1); p.keys(X(526), Y(162), .06, .016, 3, 1); p.keys(X(526), Y(180), .052, .010, 3, 1)
-    p.text(X(526), Y(133), "HSI MODE SELECT", .0042)
+    p.text(X(526), Y(133), "MODE SELECT", .0042)
     p.plate(X(532), Y(257), .148, .166, (24, 24, 25))
     p.lamps(X(532), Y(257), .118, .148, 3, 15, ((78, 72, 56), (110, 88, 30), (70, 70, 66)))
     for j, y in enumerate((152, 195, 235, 275)):
