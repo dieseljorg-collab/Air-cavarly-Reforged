@@ -65,8 +65,8 @@ func _aircraft(def: AircraftDef) -> void:
 		if r["hit"]:
 			marked += 1
 	var holes := fx.marks.count()
-	# (the Little Birds have no doors: some rounds fly through the open doorway and leave no mark)
-	var through := marked / 2 if def.id in ["ah6", "mh6"] else 2
+	# (the Little Birds fly with all four doors off: most rounds go through the doorways and leave no mark)
+	var through := marked - 2 if def.id in ["ah6", "mh6"] else 2
 	_check("%s: %d rifle hits left %d holes / cracks" % [def.id, marked, holes], marked > 0 and holes >= marked - through)
 	# every hole sits on the skin: within a few cm of the mesh it hangs on
 	var off := 0.0

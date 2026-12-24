@@ -9,6 +9,5 @@ Measuring painted instrument panels for live overlays (data/cockpits/<model>.jso
 | uh60 | 0.0 2.30 2.10, 0, 22, 80 |
 | ch47 | 0.0 6.0 2.42, 0, 22, 80 |
 | gz (gazelle) | 0.10 0.95 1.55, 0, 16, 36 |
-| lb (littlebird) | 0.0 0.70 1.89, 0, 25, 80 |
 
 The Mi-8, Mi-17V-5 and Mi-35M are built with their dials (tools/mil): their JSON is written by the export.

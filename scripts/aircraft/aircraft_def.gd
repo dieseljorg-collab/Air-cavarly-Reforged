@@ -1206,7 +1206,7 @@ func _mi35() -> void:
 
 ## AH-6J Little Bird (MD 500/530 family): the gunship fit. Two M134 miniguns fixed forward and
 ## two seven-tube 2.75 in rocket pods on the crossbeam; the pilot aims both with the nose.
-## Model: tools/heli/littlebird.py from the Sketchfab MH-6 (one glb with both fits, LB_AH6 / LB_MH6).
+## Model: our own, tools/own/ah6j.py (one glb with both fits, LB_AH6 / LB_MH6).
 func _little_bird() -> void:
 	id = "ah6"
 	display_name = "AH-6J LITTLE BIRD"
@@ -1216,7 +1216,7 @@ func _little_bird() -> void:
 	rotor_cycles_per_second = 492.0 / 60.0         # clip = 1 turn; 492 rpm
 	main_blades = ["LB_MainRotor"]
 	tail_blades = ["LB_TailRotor"]
-	# front doors are off (as they fly), the rear doors stay shut: no door buttons
+	# all four doors are off, as the 160th flies them: no door buttons
 	doors = {}
 	cabin_doors = []
 	doors_open_at_start = []
@@ -1232,29 +1232,29 @@ func _little_bird() -> void:
 		"inertia": Vector3(4200.0, 4000.0, 900.0),
 		"top_speed_kt": 132.0, "max_assist_pitch": 24.0, "max_assist_bank": 55.0, "agile_pitch": 45.0, "agile_bank": 75.0,
 		"max_ang_accel": Vector3(3.2, 2.6, 5.0), "flapback": 0.006, "gust_response": 1.7,
-		"main_rotor_center": Vector3(0.0, 2.58, -0.07), "main_rotor_radius": 4.13,
-		"tail_rotor_center": Vector3(-0.25, 1.91, 4.57), "tail_rotor_radius": 0.75,
+		"main_rotor_center": Vector3(0.0, 2.55, 0.0), "main_rotor_radius": 4.165,
+		"tail_rotor_center": Vector3(-0.275, 1.555, 5.045), "tail_rotor_radius": 0.73,
 		"gear_count": 4,
 		"contacts": [
-			[Vector3(-0.98, 0.0, -1.95), "gear"], [Vector3(0.98, 0.0, -1.95), "gear"],
-			[Vector3(-0.98, 0.0, 0.70), "gear"], [Vector3(0.98, 0.0, 0.70), "gear"],
-			[Vector3(0.0, 1.06, -2.14), "fuselage"],
-			[Vector3(-0.62, 0.5, -1.2), "fuselage"], [Vector3(0.62, 0.5, -1.2), "fuselage"],
-			[Vector3(-0.62, 0.45, 0.5), "fuselage"], [Vector3(0.62, 0.45, 0.5), "fuselage"],
+			[Vector3(-1.0, 0.0, -1.60), "gear"], [Vector3(1.0, 0.0, -1.60), "gear"],
+			[Vector3(-1.0, 0.0, 0.70), "gear"], [Vector3(1.0, 0.0, 0.70), "gear"],
+			[Vector3(0.0, 1.25, -2.07), "fuselage"],
+			[Vector3(-0.60, 0.65, -1.2), "fuselage"], [Vector3(0.60, 0.65, -1.2), "fuselage"],
+			[Vector3(-0.55, 0.60, 0.6), "fuselage"], [Vector3(0.55, 0.60, 0.6), "fuselage"],
 			[Vector3(-0.62, 1.8, -0.8), "fuselage"], [Vector3(0.62, 1.8, -0.8), "fuselage"],
-			[Vector3(-0.3, 2.3, 0.8), "fuselage"], [Vector3(0.3, 2.3, 0.8), "fuselage"],
-			[Vector3(0.0, 2.62, 0.0), "fuselage"],
-			[Vector3(0.0, 0.72, 4.92), "tail"], [Vector3(0.0, 2.68, 5.2), "tail"],
-			[Vector3(-0.56, 2.66, 5.2), "tail"], [Vector3(0.56, 2.66, 5.2), "tail"],
+			[Vector3(-0.25, 2.3, 0.9), "fuselage"], [Vector3(0.25, 2.3, 0.9), "fuselage"],
+			[Vector3(0.0, 2.55, 0.0), "fuselage"],
+			[Vector3(0.0, 0.78, 5.05), "tail"], [Vector3(0.0, 2.6, 5.35), "tail"],
+			[Vector3(-0.82, 2.56, 5.35), "tail"], [Vector3(0.82, 2.56, 5.35), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.37, 1.89, -0.84)
+	cockpit_eye = Vector3(0.33, 1.76, -0.90)
 	chase_distance = 11.0
 	chase_height = 3.5
 	chase_focus = 1.4
 	cockpit_hide = ["LB_Pilot_R"]
 	aim_point = Vector3(0, 1.2, -0.3)
-	cabin_floor = 0.47
+	cabin_floor = 0.745
 	seats = []                  # the gunship carries no troops
 	door_z = 0.0
 	door_half = 0.4
@@ -1267,12 +1267,12 @@ func _little_bird() -> void:
 	# two M134s, fired together by the pilot (alternating rounds), 2000 rpm each, 1500 rounds
 	# each; harmonised a little below the nose
 	fixed_gun = {"fire_rate": 66.0, "rounds": 3000, "round": "762x51", "velocity": 853.0, "spread": 0.004,
-		"muzzle": Vector3(0.86, 0.66, -1.65),
+		"muzzle": Vector3(0.87, 0.655, -1.32),
 		"muzzle_nodes": ["LB_Gun_Muzzle_R", "LB_Gun_Muzzle_L"], "flash_nodes": ["LB_Gun_Flash_R", "LB_Gun_Flash_L"],
 		"spin_nodes": ["LB_M134_Barrels_R", "LB_M134_Barrels_L"], "spin_up": 0.35, "tracer_every": 5,
 		"depression_deg": 1.0}
 	# two 7-tube pods of 2.75 in Hydra 70
-	rocket_muzzles = [Vector3(-1.36, 0.60, -0.68), Vector3(1.36, 0.60, -0.68)]
+	rocket_muzzles = [Vector3(-1.33, 0.59, -0.74), Vector3(1.33, 0.59, -0.74)]
 	rockets_per_pod = 7
 	rocket_kind = "hydra70"
 	sounds = {
@@ -1284,8 +1284,8 @@ func _little_bird() -> void:
 	blade_hz_in_loop = 41.0
 	blade_hz_real = 41.0         # 5 blades x 492 rpm
 	turbine_pitch_idle = 0.45
-	rotor_sound_at = Vector3(0, 2.58, 0)
-	engine_sound_at = Vector3(0, 1.9, 1.3)
+	rotor_sound_at = Vector3(0, 2.55, 0)
+	engine_sound_at = Vector3(0, 1.3, 1.3)
 
 
 ## MH-6J: the troop fit. Outboard benches, three operators a side, no weapons; they sit facing
@@ -1293,7 +1293,7 @@ func _little_bird() -> void:
 func _mh6() -> void:
 	id = "mh6"
 	display_name = "MH-6J LITTLE BIRD"
-	hide_nodes = ["LB_AH6"]
+	hide_nodes = ["LB_AH6", "LB_Gun_Flash_R", "LB_Gun_Flash_L"]
 	fixed_gun = {}
 	rocket_muzzles = []
 	rockets_per_pod = 0
@@ -1301,18 +1301,18 @@ func _mh6() -> void:
 	# lighter without the guns and pods
 	flight["top_speed_kt"] = 138.0
 	sounds["cannon_loop"] = ""
-	# soldier origin = where his feet would be: the bench top is ~0.48 above it (Sit clip)
-	cabin_floor = 0.36
+	# soldier origin = where his feet would be: the bench top is 0.38 above it, so the hips rest on it and not in it
+	cabin_floor = 0.38
 	seats = [
-		Vector3(-1.02, 0.36, -0.70), Vector3(1.02, 0.36, -0.70),
-		Vector3(-1.02, 0.36, -0.12), Vector3(1.02, 0.36, -0.12),
-		Vector3(-1.02, 0.36, 0.46), Vector3(1.02, 0.36, 0.46),
+		Vector3(-0.98, 0.42, -0.70), Vector3(0.98, 0.42, -0.70),
+		Vector3(-0.98, 0.42, -0.12), Vector3(0.98, 0.42, -0.12),
+		Vector3(-0.98, 0.42, 0.46), Vector3(0.98, 0.42, 0.46),
 	]
 	low_cabin = true
 	door_z = -0.12
 	door_half = 0.85
 	cabin_half_width = 1.02
-	rope_anchors = [Vector3(-1.28, 0.75, -0.12), Vector3(1.28, 0.75, -0.12)]
+	rope_anchors = [Vector3(-1.22, 1.92, -0.22), Vector3(1.22, 1.92, -0.22)]          # the bars over the rear doors
 
 
 ## Mi-2URN Hoplite: an ENEMY aircraft only (not in ORDER, so not in the player's picker). A small

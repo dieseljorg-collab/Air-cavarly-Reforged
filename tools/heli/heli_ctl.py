@@ -638,8 +638,9 @@ def deck(prefix, root, m, crew, spec, russian=False, figure=None):
                     feet.append((ped, Vector((spec.get("foot_x", lambda l, h, k: (l + h) / 2)(lo.x, hi.x, k), f[1], f[2]))))
                     rig.pedal(ped, piv, k, hung)
                 else:
-                    f = at((k * spec["pedals_at"][0], spec["pedals_at"][1], spec["pedals_at"][2]))
-                    ped, piv = build_pedal(nm, f, m["dark"], m["metal"])
+                    # pedals_in: set that much nearer the middle of the aircraft than the seat (round noses)
+                    f = at((k * spec["pedals_at"][0] - side * spec.get("pedals_in", 0.0), spec["pedals_at"][1], spec["pedals_at"][2]))
+                    ped, piv = build_pedal(nm, f, m["dark"], m["metal"], spec.get("pedal_drop", 0.16))
                     feet.append((ped, f))
                     rig.pedal(ped, piv, k)
         todo.append((name, pan, ((cyc, grip), (col, hold)), feet))
