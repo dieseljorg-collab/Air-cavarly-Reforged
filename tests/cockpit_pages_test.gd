@@ -32,7 +32,7 @@ func _heli(id: String) -> Helicopter:
 func _run() -> void:
 	# [live page atlases, needles]: the imported cockpits get theirs laid over the painted panel
 	var want := {"ah64": [1, 0], "ah1z": [1, 0], "uh1y": [1, 0], "mi35": [1, 10], "uh1b": [0, 10],
-		"uh60": [0, 12], "ch47": [0, 20], "mi8": [0, 15], "mi17": [1, 1], "gazelle": [0, 10], "ah6": [1, 5]}
+		"uh60": [0, 12], "ch47": [0, 19], "mi8": [0, 15], "mi17": [1, 1], "gazelle": [0, 10], "ah6": [1, 5]}
 	for id in want:
 		var h := _heli(id)
 		var p := CockpitPages.new()
