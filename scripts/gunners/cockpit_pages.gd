@@ -3,7 +3,7 @@ extends Node
 ## Live cockpit instruments, after the way DCS draws its helicopters' glass cockpits:
 ##
 ## * MFD pages. The cockpit models' display screens are quads mapped onto an atlas of pages side
-##   by side (tools/ah64, tools/ah1z, tools/uh1y, heli_pit.mfd). Each atlas material is swapped for
+##   by side (tools/ah64, tools/uh1y, heli_pit.mfd). Each atlas material is swapped for
 ##   a SubViewport of the same layout that draws the pages live: FLT (attitude, speed and altitude
 ##   tapes, heading, vertical speed, radar altitude, torque), TSD (heading-up moving map: roads,
 ##   landing zones, villages, enemy positions, the base, radar contacts), ENG (torque, turbine gas
@@ -17,7 +17,6 @@ extends Node
 
 const LAYOUTS := {
 	"AH64_ScreenMFD": {"pages": ["flt", "tsd", "tads", "eng"], "mono": true, "sensor": "TADS"},
-	"AH1Z_ScreenMFD": {"pages": ["flt", "tsd", "tads"], "mono": false, "sensor": "TSS"},
 	"UH1Y_ScreenPFD": {"pages": ["flt", "tsd"], "mono": false, "sensor": ""},
 	"PIT_ScreenMFD": {"pages": ["flt", "tsd", "eng", "tads"], "mono": false, "sensor": "SIGHT"},
 }

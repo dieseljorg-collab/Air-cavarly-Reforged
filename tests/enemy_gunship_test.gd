@@ -1,6 +1,6 @@
 extends SceneTree
 ## Enemy Mi-2URN gunships: godot --headless --path . --script res://tests/enemy_gunship_test.gd
-## Needs models/mi2.glb (tools/licensed_models.sh decrypt <debug.keystore>). Flat ground.
+## Flat ground.
 ## One Mi-2 at each capital on its own pad, armed with the NR-23 and 32 S-5. A Black Hawk near
 ## Nawabad: its Mi-2 starts up and makes cannon runs at it (hits, never rams). An aircraft on the
 ## ground near Mirzakhel gets rockets and cannon. Coalition rounds shoot one down: counted.
@@ -21,7 +21,7 @@ func _initialize() -> void:
 
 func _main() -> void:
 	Battlefield.hunters_default = false
-	_check("the Mi-2 model is in the project (decrypt it first)", AircraftDef.by_id("mi2").available())
+	_check("the Mi-2 model is in the project", AircraftDef.by_id("mi2").available())
 	world = Node3D.new()
 	root.add_child(world)
 	player = Helicopter.new()

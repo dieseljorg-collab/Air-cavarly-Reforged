@@ -1,5 +1,5 @@
 extends SceneTree
-## Screenshots of the enemy Mi-2 gunships (writes /tmp/shots/mi2_*.png); needs models/mi2.glb:
+## Screenshots of the enemy Mi-2 gunships (writes /tmp/shots/mi2_*.png); add "-- close" for the close-ups only:
 ## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/mi2_screenshots.gd
 ## The aircraft are stepped by hand between pictures (fast), then a few frames are drawn.
 const DT := 1.0 / 30.0
@@ -43,6 +43,42 @@ func _hold_player() -> void:
 	player.fm.engine_on = true
 	player.fm.rpm = 1.0
 	player.global_position = hold
+
+
+## Close to the parts, from points in the aircraft's own frame: [from, to, field of view].
+func _close_ups(h: Helicopter) -> void:
+	for l in world.find_children("*", "CanvasLayer", true, false):
+		(l as CanvasLayer).visible = false
+	var views := {
+		"c_front": [Vector3(-4.6, 2.2, -6.6), Vector3(0, 1.6, -0.8), 45.0],
+		"c_nose": [Vector3(1.4, 2.0, -4.9), Vector3(0, 1.45, -2.0), 45.0],
+		"c_crew": [Vector3(-1.5, 1.95, -3.3), Vector3(-0.1, 1.45, -1.7), 45.0],
+		"c_cannon": [Vector3(-2.7, 1.0, -3.0), Vector3(-0.75, 0.55, -1.2), 45.0],
+		"c_pod": [Vector3(-3.0, 1.3, -2.4), Vector3(-1.1, 0.7, 0.0), 45.0],
+		"c_pod_right": [Vector3(3.2, 1.0, -2.0), Vector3(1.1, 0.7, 0.0), 45.0],
+		"c_exhaust": [Vector3(-2.7, 3.0, -1.4), Vector3(-0.4, 2.5, -0.8), 45.0],
+		"c_gear": [Vector3(3.2, 0.7, -2.6), Vector3(0.4, 0.4, -0.6), 45.0],
+		"c_hub": [Vector3(-1.9, 4.3, -1.7), Vector3(0, 3.5, 0), 45.0],
+		"c_tail": [Vector3(3.4, 3.4, 11.4), Vector3(0.1, 2.5, 8.3), 45.0],
+		"c_cabin": [Vector3(-2.6, 1.8, 0.6), Vector3(0, 1.3, -0.3), 45.0],
+		"c_side": [Vector3(-15, 2.4, 2.6), Vector3(0, 1.9, 2.6), 50.0],
+	}
+	for k: String in views:
+		var v: Array = views[k]
+		cam.fov = v[2]
+		await _look(h.model.global_transform * (v[0] as Vector3), h.model.global_transform * (v[1] as Vector3))
+		await _save(k)
+	# the rotors turning, one picture every 1/60 turn
+	h.fm.engine_on = true
+	h.fm.rpm = 1.0
+	for i in 3:
+		for k in (45 if i == 0 else 1):
+			h._process(1.0 / 60.0)
+		var from: Vector3 = [Vector3(-5.5, 5.6, -5.0), Vector3(-5.5, 5.6, -5.0), Vector3(3.6, 3.4, 11.6)][i]
+		var to: Vector3 = [Vector3(0, 3.0, 0), Vector3(0, 3.0, 0), Vector3(0.2, 2.8, 8.6)][i]
+		cam.fov = 60.0
+		await _look(h.model.global_transform * from, h.model.global_transform * to)
+		await _save("turning_%d" % i)
 
 
 ## Fly the enemy (and nothing else) forward `seconds`.
@@ -89,6 +125,10 @@ func _main() -> void:
 	await _save("parked")
 	await _look(pad + Vector3(-11, 2.2, -5), pad + Vector3(-0.8, 0.9, -0.8))
 	await _save("parked_gun_side")
+	if "close" in OS.get_cmdline_user_args():
+		await _close_ups(g.heli)
+		quit()
+		return
 	# the Mi-8s beside it carry UPK-23 gun pods on the outer pylons
 	var p8: Vector2 = (naw["pads"] as Array)[0]
 	var m8 := Vector3(p8.x, t.height(p8.x, p8.y), p8.y)

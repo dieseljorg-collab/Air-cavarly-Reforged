@@ -2,21 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dwengg6t7uay3"
-path.s3tc="res://.godot/imported/ah1z_AH1Z_MFD.png-723152bf8746b86ce3d1e6381f75a6c3.s3tc.ctex"
-path.etc2="res://.godot/imported/ah1z_AH1Z_MFD.png-723152bf8746b86ce3d1e6381f75a6c3.etc2.ctex"
+uid="uid://dli6pydb5827b"
+path.s3tc="res://.godot/imported/ch47.png-c98c0dff926bbcfc74b5e5d133b2d96d.s3tc.ctex"
+path.etc2="res://.godot/imported/ch47.png-c98c0dff926bbcfc74b5e5d133b2d96d.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
-generator_parameters={
-"md5": "9e3611df403c3ad2ffdf0179fcefbdb7"
-}
 
 [deps]
 
-source_file="res://models/ah1z_AH1Z_MFD.png"
-dest_files=["res://.godot/imported/ah1z_AH1Z_MFD.png-723152bf8746b86ce3d1e6381f75a6c3.s3tc.ctex", "res://.godot/imported/ah1z_AH1Z_MFD.png-723152bf8746b86ce3d1e6381f75a6c3.etc2.ctex"]
+source_file="res://models/pits/ch47.png"
+dest_files=["res://.godot/imported/ch47.png-c98c0dff926bbcfc74b5e5d133b2d96d.s3tc.ctex", "res://.godot/imported/ch47.png-c98c0dff926bbcfc74b5e5d133b2d96d.etc2.ctex"]
 
 [params]
 
@@ -42,4 +39,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
