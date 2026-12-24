@@ -36,30 +36,34 @@ def pkv(b, F, eye, node, mount):
     m = b.m
     dk, mt = m["pdark"], m["pmetal"]
     A = lambda *q: b.add(node, *q)          # noqa: E731
-    x, y, s = eye[0] - .46, eye[1] - .046, eye[2]
-    w, h = .094, .120
+    # sized so that the 200 mil ring (80 mm across at this distance) stands well inside the glass at every setting
+    # used in flight; the middle of the glass lies 100 mils under the eye
+    x, y, s = eye[0] - .40, eye[1] - .040, eye[2]
+    w, h = .116, .164
     aft, up, sd = F.dir(1, 0), F.dir(0, 1), F.dir(0, 0, 1)
     P = _glass(b, F, (x, y, s), w, h, math.radians(-38), m["glass"])
-    for u in (-1, 1):                           # the glass's side rails, up to its hinge
-        A(S.tube("skr", [P(u * (w / 2 + .003), -h / 2 + .030), P(u * (w / 2 + .003), h / 2 + .010)], .0042, 6, dk, True))
-    t = y + .056                                # the body's floor
+    # its frame: a thin black rim all the way round, over the glass's border
+    k = w * .16
+    rim = [(-w / 2, h / 2 + .006), (-w / 2, -h / 2 + k), (-w / 2 + k, -h / 2), (w / 2 - k, -h / 2), (w / 2, -h / 2 + k), (w / 2, h / 2 + .006)]
+    A(S.tube("skr", [P(u, v) for u, v in rim], .0034, 6, dk, True))
+    t = y + .068                                # the body's floor
     # body: a deep casting, its lens looking down on the glass, the forehead pad towards the pilot
-    A(K.prism_side("skb", F, K.round_poly([(x - .075, t + .004), (x + .070, t), (x + .070, t + .052), (x + .012, t + .082), (x - .050, t + .078), (x - .090, t + .040)], .007), s - .040, s + .040, dk))
-    A(K.prism_side("skp", F, K.round_poly([(x + .070, t + .004), (x + .118, t + .007), (x + .118, t + .049), (x + .070, t + .050)], .006), s - .034, s + .034, m["rubber"]))
+    A(K.prism_side("skb", F, K.round_poly([(x - .075, t + .004), (x + .070, t), (x + .070, t + .052), (x + .012, t + .082), (x - .050, t + .078), (x - .090, t + .040)], .007), s - .052, s + .052, dk))
+    A(K.prism_side("skp", F, K.round_poly([(x + .070, t + .004), (x + .118, t + .007), (x + .118, t + .049), (x + .070, t + .050)], .006), s - .044, s + .044, m["rubber"]))
     for v in (.012, .040):
-        A(K.lathe("sks", [(.004, 0), (.004, .002), (0, .003)], F.D(x + .058, t + v, s + .040), sd, mt, 8, caps=False), K.lathe("sks", [(.004, 0), (.004, .002), (0, .003)], F.D(x - .040, t + v, s + .040), sd, mt, 8, caps=False))
+        A(K.lathe("sks", [(.004, 0), (.004, .002), (0, .003)], F.D(x + .058, t + v, s + .052), sd, mt, 8, caps=False), K.lathe("sks", [(.004, 0), (.004, .002), (0, .003)], F.D(x - .040, t + v, s + .052), sd, mt, 8, caps=False))
     A(K.lathe("skl", [(.030, 0), (.030, .010), (.026, .010), (.026, .002), (0, .002)], F.D(x - .020, t + .003, s), -up, dk, 20, caps=False))
     # the elevation knob on its port side: a scale ring and a dished grip facing the pilot
-    k = F.D(x + .046, t + .036, s - .075)
+    k = F.D(x + .046, t + .036, s - .087)
     A(K.lathe("skn", [(.026, -.020), (.036, -.016), (.036, .000), (.034, .003), (.026, .003)], k, aft, mt, 26, caps=False), K.lathe("skg", [(.026, .000), (.026, .020), (.023, .022), (.018, .010), (0, .008)], k, aft, dk, 22, caps=False))
     for i in range(20):                          # its marks, every 20 mils longer
         a = 2 * math.pi * i / 20
         d = up * math.cos(a) + sd * math.sin(a)
         A(S.tube("skm", [k + d * (.0290 if i % 5 else .0275) + aft * .0034, k + d * .0335 + aft * .0034], .0006, 3, dk, True))
-    A(S.box("ska", F.D(x + .030, t + .036, s - .050), (.026, .022, .022), dk, bevel=.003))
+    A(S.box("ska", F.D(x + .030, t + .036, s - .062), (.026, .022, .022), dk, bevel=.003))
     # stowed ring sight and sun filter in front of the glass
-    A(S.tube("skf", [F.D(x - .070, t + .002, s - .036), F.D(x - .070, t - .018, s - .036), F.D(x - .070, t - .018, s + .036), F.D(x - .070, t + .002, s + .036)], .0035, 6, dk, True))
-    A(F_box(F, "sfh", (x - .070, t - .012, s), (.004, .026, .066), dk))
+    A(S.tube("skf", [F.D(x - .084, t + .020, s - .046), F.D(x - .100, t + .010, s - .046), F.D(x - .100, t + .010, s + .046), F.D(x - .084, t + .020, s + .046)], .0035, 6, dk, True))
+    A(F_box(F, "sfh", (x - .098, t + .020, s), (.004, .022, .084), dk))
     # the bracket: knuckle on the body's top, a post to the overhead panel; the lamp's lead
     kx, ky = x - .010, t + .104
     A(K.lathe("skk", [(0, -.026), (.017, -.026), (.017, .026), (0, .026)], F.D(kx, ky, s), sd, mt, 14, caps=False), F_box(F, "skc", (kx, t + .088, s), (.030, .022, .028), dk))
@@ -87,6 +91,8 @@ def asp17(b, F, eye, node, top):
         pts = [(x - .070, y - .105), (x + .020, y - .105), (x + .042, y + .040), (x + .030, y + .044), (x - .016, y - .030)]
         A(K.prism_side("sgy", F, pts, s + u * (w / 2 + .002), s + u * (w / 2 + .010), dk))
         A(S.tube("sgy2", [P(u * (w / 2 + .001), h / 2 - .062, .001), P(u * (w / 2 + .001), -h / 2 + .01, .001)], .003, 5, dk, True))
+    arch = [(w / 2 * math.cos(math.pi * i / 14), h / 2 - .060 + .060 * math.sin(math.pi * i / 14)) for i in range(15)]
+    A(S.tube("sgr", [P(u, v) for u, v in arch], .0026, 6, dk, True))
     for v in (.012, -.050):                     # stop pins on the port arm
         A(K.lathe("sgq", [(.006, 0), (.006, .016), (0, .017)], F.D(x + .012, y + v, s - w / 2 - .010), F.dir(0, 0, -1), mt, 10, caps=False))
     # the head: a wide sloping casting with the lens well on top

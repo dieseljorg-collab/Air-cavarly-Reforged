@@ -4,6 +4,7 @@ extends SceneTree
 ## helmet display's cursor, or nothing on aircraft aimed by eye). Holds FIRE to show fine aim.
 ## Writes /tmp/shots/aim_<id>_<what>.png. Run (OpenGL, phone aspect 20:9):
 ##   xvfb-run -a -s "-screen 0 1600x720x24" godot --path . --rendering-driver opengl3 --resolution 1600x720 --script res://tools/aiming_screenshots.gd -- ah6
+var _eye: Camera3D
 var world: Node3D
 var id := "ah6"
 var fails := 0
@@ -82,6 +83,24 @@ func _main() -> void:
 	heli = await _place(150.0, -10.0, 35.0)
 	await _shot("dive_cockpit")
 	_check("the reticle is in the sight's glass, %.0f mils off the nose" % heli.reflex.knob, heli.reflex.seen == heli.reflex.fitted())
+	if heli.reflex.fitted():
+		# the steepest the pilot can lay it: a target close under the nose
+		var kept: float = heli.reflex.knob
+		for i in 200:
+			heli.reflex.update(_eye_camera(heli), heli.def.cockpit_eye + Vector3(0, -40, -60), 0.1)
+		print("     knob laid %.0f, lowest %.0f" % [kept, heli.reflex.knob])
+		_check("the whole circle lies on the glass at the lowest setting", heli.reflex.inside() == 1.0)
+		heli.reflex.knob = kept
+		_check("the whole circle lies on the glass", heli.reflex.inside() == 1.0)
 	_check("the helmet cursor shows where there is a helmet sight", (tc.helmet_mark != Vector2.INF) == (heli.def.helmet_sight != ""))
 	print("aiming: %s" % ("all passed" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)
+
+
+## A camera at the pilot's eye, looking ahead.
+func _eye_camera(heli: Helicopter) -> Camera3D:
+	if _eye == null:
+		_eye = Camera3D.new()
+		root.add_child(_eye)
+	_eye.global_transform = heli.model.global_transform * Transform3D(Basis.IDENTITY, heli.def.cockpit_eye)
+	return _eye
