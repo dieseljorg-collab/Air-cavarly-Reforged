@@ -855,6 +855,8 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var sup := float(shooter.stat("suppress"))
 	var rid := shooter.round_id()
 	var cannon := shooter.vehicle.cannon() if shooter.is_vehicle_gunner() else {}
+	if turret and motor_pool and motor_pool.ground_fire and motor_pool.ground_fire.launch(shooter, target, dist):
+		return
 	if not cannon.is_empty() and not turret:
 		_fire_shell(shooter, target, eye, dist, maxf(expo, 0.6), skill, cannon)
 		return
@@ -939,6 +941,7 @@ func _fire_shell(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dist
 	var impact := target.pos + Vector3(cos(a), 0, sin(a)) * miss
 	impact.y = ground_y(impact)
 	shot.emit(eye, "cannon", shooter.team)
+	shooter.vehicle.last_shot = Time.get_ticks_msec()
 	_count(_tk(shooter.team) + " tank shells")
 	report_contact(target.team, shooter)
 	var from_pos := shooter.pos

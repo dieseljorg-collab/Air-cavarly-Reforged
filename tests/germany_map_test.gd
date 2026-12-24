@@ -140,7 +140,7 @@ func _game() -> void:
 	var streamer: MapStreamer = world.streamer
 	_check("the aircraft stands on its pad", absf(heli.global_position.y) < 3.0 and Vector2(heli.global_position.x, heli.global_position.z).length() < 5.0, str(heli.global_position))
 	var foes := battle.soldiers.filter(func(s: SoldierBrain) -> bool: return s.team == SoldierBrain.ENEMY)
-	_check("no enemies and no vehicles", foes.is_empty() and battle.motor_pool.vehicles.is_empty() and world.get_node_or_null("EnemyAir") == null,
+	_check("no enemies, only the drill's empty vehicles", foes.is_empty() and battle.motor_pool.vehicles.all(func(v: VehicleBrain) -> bool: return v.drill) and world.get_node_or_null("EnemyAir") == null,
 		"%d enemies, %s vehicles, %s" % [foes.size(), str(battle.motor_pool.vehicles.map(func(v: VehicleBrain) -> String: return "%s %s" % [v.kind, v.pos])), world.get_node_or_null("EnemyAir")])
 	streamer.settle(Vector3(0, 60, 0))
 	var towns: GermanyTowns = world.get_node("Towns")

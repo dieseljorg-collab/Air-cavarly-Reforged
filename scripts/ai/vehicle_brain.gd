@@ -2,7 +2,8 @@ class_name VehicleBrain
 extends RefCounted
 ## One ground vehicle: friendly M1151 Humvees and an M-ATV, enemy pickup technicals, BRDM-2 scout
 ## cars and BTR-70 personnel carriers; for the 1991 desert, unarmed Humvees, T-72M1 tanks, ZSU-23-4
-## Shilkas and Scud launchers. Plain data and logic, no scene nodes, so it ports to Unity as
+## Shilkas and Scud launchers; for Germany in 1988, T-80BV, BMP-2, BM-21 Grad, D-30 and Ural trucks
+## (figures from the US Army's Worldwide Equipment Guide). Plain data and logic, no scene nodes, so it ports to Unity as
 ## a plain C# class. The MotorPool decides who gets in and where it drives; a VehicleView draws it.
 ##
 ## Seats: DRIVER, GUNNER (standing in the hatch or the bed on the mounted gun, or inside the
@@ -32,6 +33,10 @@ const KINDS := {
 	# cannon: a tank gun that fires single shells: rest (s) between them, blast radius (m) and
 	# damage of the burst among infantry. splinter_proof: small cannon shells (20-30 mm HE) bursting
 	# on it do nothing; the round itself still has to get through the plate.
+	# era: mm of steel its reactive armour bricks are worth, front and sides, against shaped charges.
+	# section: men riding in the back who get out at the fight. gun_x: how far beside the gun its
+	# gunner sits (an open gun, he goes round with it). missile: anti-tank missiles and artillery:
+	# indirect fire, see GroundFire. burns: what its load does when it goes up, [radius, damage].
 	# A buttoned-up BRDM / BTR crew sees the ground only through periscopes (short gun_view),
 	# but the KPVT reaches far once they have a target, and they see a helicopter fine.
 	# M1151 HMMWV: 4.93 x 2.31 x 1.99 m, armour kit stops 7.62 mm ball, .50 goes through.
@@ -64,7 +69,8 @@ const KINDS := {
 		"armour": {"front": 10.0, "side": 7.0, "rear": 7.0, "top": 7.0},
 		"max_speed": 14.0, "accel": 2.2, "length": 7.535, "width": 2.8, "height": 2.32,
 		"gun_height": 0.75, "gun_z": -0.95, "enclosed": true, "gun_round": "145x114",
-		"gun_view": 200.0, "gun_falloff": 550.0, "aa_fire": "kpvt"},
+		"gun_view": 200.0, "gun_falloff": 550.0, "aa_fire": "kpvt",
+		"section": ["rifleman", "machine_gunner", "rifleman", "rpg"]},
 	# M1A1 Abrams: 7.92 x 3.66 x 2.44 m (hull and turret roof), 57 t. The player's tank (TankBrain).
 	# Turret front ~600 mm against long rods, flank and rear only stop autocannon fire.
 	"m1a1": {"name": "M1A1 ABRAMS", "seats": 4, "health": 1800.0, "blast": 0.06,
@@ -111,6 +117,57 @@ const KINDS := {
 		"max_speed": 12.0, "accel": 1.2, "length": 13.36, "width": 3.02, "height": 3.33,
 		"gun_height": 1.2, "gun_z": -4.5, "enclosed": true, "armed": false, "gun_round": "127x108",
 		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "dshk"},
+	# T-80BV: the Soviet Guards armies' tank in Germany. Gas turbine (70 km/h on a road), 125 mm
+	# 2A46, turret front ~500 mm against shot, Kontakt-1 bricks against shaped charges. The NSVT
+	# 12.7 mm on the cupola is what it has against aircraft. Hull 6.98 (9.65 with the gun) x 3.58 x 2.20 m.
+	"t80bv": {"name": "T-80BV", "seats": 3, "health": 1700.0, "blast": 0.08,
+		"armour": {"front": 500.0, "side": 80.0, "rear": 45.0, "top": 30.0}, "era": 350.0,
+		"max_speed": 14.0, "accel": 2.4, "length": 6.98, "width": 3.58, "height": 2.2,
+		"gun_height": 0.4, "gun_z": 0.1, "enclosed": true, "gun_round": "125mm",
+		"gun_view": 500.0, "gun_falloff": 1000.0, "aa_fire": "dshk", "splinter_proof": true,
+		"cannon": {"rest": Vector2(7.0, 9.0), "blast": 6.0, "damage": 140.0}},
+	# BMP-2: 30 mm 2A42 that reaches 74 degrees up (it was meant for helicopters too), a 9P135M
+	# launcher with four Konkurs missiles, seven riflemen in the back. The front stops 23 mm, the
+	# sides 7.62. 6.73 x 3.15 x 2.45 m.
+	"bmp2": {"name": "BMP-2", "seats": 10, "health": 700.0, "blast": 0.4,
+		"armour": {"front": 30.0, "side": 17.0, "rear": 16.0, "top": 7.0},
+		"max_speed": 13.0, "accel": 2.4, "length": 6.73, "width": 3.15, "height": 2.06,
+		"gun_height": 0.75, "gun_z": -0.1, "enclosed": true, "gun_round": "30x165",
+		"gun_view": 350.0, "gun_falloff": 700.0, "aa_fire": "2a42",
+		"section": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper", "rifleman"],
+		"missile": {"count": 4, "reach": Vector2(150.0, 4000.0), "speed": 206.0, "rest": Vector2(15.0, 22.0)}},
+	# BM-21 Grad: forty 122 mm rockets in twenty seconds, 20 km, then ten minutes to load again
+	# (shortened here). 7.35 x 2.40 x 3.09 m, a crew of three in the cab.
+	"bm21": {"name": "BM-21 GRAD", "seats": 3, "health": 320.0, "blast": 1.0,
+		"armour": {"front": 2.0, "side": 1.5, "rear": 1.5, "top": 1.5},
+		"max_speed": 14.0, "accel": 1.8, "length": 7.35, "width": 2.4, "height": 2.68,
+		"gun_height": 0.9, "gun_z": -1.0, "enclosed": true, "armed": false, "gun_round": "127x108",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "dshk", "stays": true, "burns": [13.0, 260.0],
+		"artillery": {"rounds": 40, "gap": 0.5, "rest": 240.0, "reach": Vector2(1500.0, 20000.0), "speeds": [240.0, 330.0, 445.0],
+			"spread": 0.009, "blast": 8.0, "damage": 160.0, "rocket": true}},
+	# D-30 122 mm howitzer on its three trails: turns all the way round, 15.3 km, 6-8 rounds a
+	# minute, and fires straight at what comes close. The crew works in the open.
+	"d30": {"name": "D-30 HOWITZER", "seats": 2, "health": 260.0, "blast": 0.9,
+		"armour": {"front": 4.0, "side": 1.0, "rear": 1.0, "top": 1.0},
+		"max_speed": 0.0, "accel": 0.0, "length": 5.4, "width": 2.2, "height": 1.6,
+		"gun_height": 0.0, "gun_z": 0.55, "gun_x": -0.75, "enclosed": false, "gun_round": "122mm",
+		"gun_view": 400.0, "gun_falloff": 600.0, "aa_fire": "", "static": true, "stays": true,
+		"cannon": {"rest": Vector2(8.0, 11.0), "blast": 9.0, "damage": 190.0},
+		"artillery": {"rounds": 6, "gap": 8.0, "rest": 45.0, "reach": Vector2(500.0, 15300.0), "speeds": [120.0, 190.0, 280.0, 390.0],
+			"spread": 0.005, "blast": 9.0, "damage": 190.0}},
+	# Ural-375D 4.5 t truck with a rifle section under the canvas. 7.35 x 2.67 x 2.93 m
+	"ural": {"name": "URAL TRUCK", "seats": 8, "health": 260.0, "blast": 1.0,
+		"armour": {"front": 2.0, "side": 1.5, "rear": 1.5, "top": 1.0},
+		"max_speed": 15.0, "accel": 2.0, "length": 7.35, "width": 2.6, "height": 2.7,
+		"gun_height": 0.9, "gun_z": 1.5, "enclosed": true, "armed": false, "gun_round": "127x108",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "dshk",
+		"section": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "medic"]},
+	# the same truck with a 5000 litre fuel tank
+	"uralfuel": {"name": "FUEL TRUCK", "seats": 2, "health": 220.0, "blast": 1.0,
+		"armour": {"front": 2.0, "side": 1.5, "rear": 1.5, "top": 1.5},
+		"max_speed": 14.0, "accel": 1.8, "length": 7.4, "width": 2.6, "height": 2.75,
+		"gun_height": 0.9, "gun_z": 1.5, "enclosed": true, "armed": false, "gun_round": "127x108",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "dshk", "stays": true, "burns": [15.0, 320.0]},
 }
 ## Rounds that don't get through still do this fraction (tyres, glass, optics, spall).
 const GLANCE := 0.03
@@ -132,6 +189,9 @@ var speed_cap := INF             # set by whoever leads a convoy, to keep this o
 var last_hit_face := ""          # the face the last round struck (take_round)
 var last_hit_through := false    # whether it got through
 var last_blast_at := Vector3.INF # where the last explosion went off (MotorPool.blast)
+var drill := false               # it drives without its crew being soldiers of the battle (VehicleDrill)
+var lay := Vector2.INF           # where GroundFire points the gun: yaw (world), elevation (rad)
+var last_shot := -INF            # Time.get_ticks_msec() of its last round from a big gun (the view)
 var player := false              # the player drives it: the squad leaves it alone (TankBrain)
 
 var _goal := Vector3.ZERO
@@ -209,6 +269,8 @@ func door_point(seat: int) -> Vector3:
 			p = pos + right() * half_w + forward() * 0.4
 		GUNNER:
 			p = pos - forward() * (float(stat("length")) * 0.5 + 0.8)
+		_ when KINDS[kind].has("section") and kind != "btr70":       # out of the back doors, or over the tailboard
+			p = pos - forward() * (float(stat("length")) * 0.5 + 0.8 + 0.7 * floorf((seat - 1) * 0.5)) + right() * (0.6 if seat % 2 == 0 else -0.6)
 		_:
 			var side := -1.0 if seat % 2 == 0 else 1.0
 			p = pos + right() * side * half_w - forward() * 0.6
@@ -217,6 +279,10 @@ func door_point(seat: int) -> Vector3:
 
 ## Where the occupant of `seat` is: the gunner up on the gun, the others inside.
 func seat_point(seat: int) -> Vector3:
+	if KINDS[kind].has("gun_x"):       # beside an open gun, going round with it: the layer at the sight, the loader behind
+		var yaw := lay.x if lay != Vector2.INF else (gunner().facing if gunner() else heading)
+		var at := Vector3(float(stat("gun_x")), float(stat("gun_height")), float(stat("gun_z")))
+		return pos + Basis(Vector3.UP, yaw) * (at if seat == GUNNER else Vector3(-at.x * 1.2, at.y, at.z + 1.5))
 	if seat == GUNNER:
 		return pos + Vector3(0, float(stat("gun_height")), 0) - forward() * float(stat("gun_z"))
 	return pos + Vector3(0, 0.6, 0)
@@ -252,6 +318,8 @@ func arrived() -> bool:
 
 
 func can_drive() -> bool:
+	if drill:
+		return not destroyed and not is_static()
 	return not destroyed and not is_static() and driver() != null and driver().state == SoldierBrain.State.IN_VEHICLE
 
 
@@ -301,6 +369,8 @@ func take_round(round_id: String, speed: float, dir: Vector3, amount: float) -> 
 	var fc := strike_face(dir)
 	var plate := float((stat("armour") as Dictionary)[fc[0]]) / maxf(float(fc[1]), 0.3)
 	var t := Ballistics.terminal(round_id)
+	if t["kind"] == "heat" and (fc[0] == "front" or fc[0] == "side"):
+		plate += float(KINDS[kind].get("era", 0.0))       # the bricks blow the jet apart
 	var pen := Ballistics.pen_at(round_id, speed)
 	last_hit_face = fc[0]
 	last_hit_through = pen >= plate
