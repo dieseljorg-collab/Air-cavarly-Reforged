@@ -177,17 +177,19 @@ def cockpit(b):
         b.pans[nm] = pan
         b.add("pit", *P.seat("seat", pan, fl, m))
     # X and XII: the pilots' panels under the coaming
+    # the Mi-8's own pilot has a full cockpit instead of these (tools/pits): they are a node of their own there
+    node = "panel" if H.MT else "pit"
     b.live = []
     for sd, rg in ((-1, "pX"), (1, "pXII")):
         r = a.regions[rg]
         w, h = r["w"] / r["ppm"], r["h"] / r["ppm"]
         f = P.Face(D(.79, -.285, sd * .625), math.radians(9), 0.0)
-        b.add("pit", face_quad(b, rg, f, w, h))
-        b.add("pit", f.box("pbox", 0, 0, 0, (w + .012, h + .012, .10), m["pit"], .008))
-        bezels(b, "pit", rg, f, w, h)
+        b.add(node, face_quad(b, rg, f, w, h))
+        b.add(node, f.box("pbox", 0, 0, 0, (w + .012, h + .012, .10), m["pit"], .008))
+        bezels(b, node, rg, f, w, h)
         b.live.append((rg, f, w, h))
         # coaming over it, and its stays down to the floor
-        b.add("pit", box("hood", (.765, -.068, sd * .625), (.17, .014, w + .03), m["pdark"], .005, 4))
+        b.add(node, box("hood", (.765, -.068, sd * .625), (.17, .014, w + .03), m["pdark"], .005, 4))
         for t in (-.2, .2):
             b.add("pit", tube("stay", [(.72, -.48, sd * .625 + t), (.70, PIT_Y, sd * .625 + t)], .014, m["pmetal"], 6))
     # between them the engine display, on a console down to the floor
@@ -200,10 +202,15 @@ def cockpit(b):
     r = a.regions["pXI"]
     w, h = r["w"] / r["ppm"], r["h"] / r["ppm"]
     f = P.Face(D(.93, -.70, 0), math.radians(38))
-    b.add("pit", face_quad(b, "pXI", f, w, h), f.box("ped", 0, 0, 0, (w + .01, h + .01, .06), m["pit"], .006))
-    bezels(b, "pit", "pXI", f, w, h)
+    if H.MT:                                    # wider, and longer
+        f = P.Face(D(.97, -.695, 0), math.radians(52))
+        k = .40 / w
+        b.add(node, face_quad(b, "pXI", f, w * k, h * k), f.box("ped", 0, 0, 0, (.41, h * k + .01, .06), m["pit"], .006))
+    else:
+        b.add("pit", face_quad(b, "pXI", f, w, h), f.box("ped", 0, 0, 0, (w + .01, h + .01, .06), m["pit"], .006))
+        bezels(b, "pit", "pXI", f, w, h)
     b.live.append(("pXI", f, w, h))
-    b.add("pit", box("pedb", (.90, -.875, 0), (.20, .18, .20), m["pit"], .01))
+    b.add(node, box("pedb", (.94, -.875, 0), (.24, .18, .37), m["pit"], .01) if H.MT else box("pedb", (.90, -.875, 0), (.20, .18, .20), m["pit"], .01))
     # V, VI, VII overhead: a flat middle and two drooping wings
     r = a.regions["pOver"]
     h = r["h"] / r["ppm"]
@@ -226,12 +233,12 @@ def cockpit(b):
         aim = b.pans["L"].lerp(b.pans["R"], .5) + Vector((0, .1, .8))
         if (aim - q.data.polygons[0].center).dot(q.data.polygons[0].normal) < 0:
             q.data.flip_normals()
-        b.add("pit", q)
+        b.add(node, q)
         top = [(x - .02, y + .055, s) for x, y, s in c]
         vs = [D(*p) for p in [(x, y + .002, s) for x, y, s in c] + top]
         bx = S.mesh_object("ovb", vs, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m["pit"], False)
         S.fix_normals(bx)
-        b.add("pit", bx)
+        b.add(node, bx)
     # II: breaker boards behind them on the roof
     r = a.regions["pBrk"]
     w, h = r["w"] / r["ppm"], r["h"] / r["ppm"]
@@ -239,11 +246,11 @@ def cockpit(b):
     q = quad(b, "pBrk", [D(*p) for p in c])
     if q.data.polygons[0].normal.z > 0:
         q.data.flip_normals()
-    b.add("pit", q)
+    b.add(node, q)
     vs = [D(x, y + .002, s) for x, y, s in c] + [D(x, y + .05, s) for x, y, s in c]
     bx = S.mesh_object("brb", vs, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m["pit"], False)
     S.fix_normals(bx)
-    b.add("pit", bx)
+    b.add(node, bx)
     # III and IX: side consoles under the sliding windows
     r = a.regions["pSide"]
     w = r["w"] / r["ppm"]
@@ -252,12 +259,21 @@ def cockpit(b):
         ob = lambda x: min(1.125, WALL.half(x, -.40) - .01)      # noqa: E731
         lo = [(x0, -.60, sd * .955), (x1, -.60, sd * .955)]
         hi = [(x0, -.415, sd * ob(x0)), (x1, -.415, sd * ob(x1))]
+        if H.MT:                                # the Mi-8's hang under the roof, over the windows
+            lo = [(1.34, .410, sd * .838), (1.95, .440, sd * 1.000)]
+            hi = [(1.39, .540, sd * .655), (1.95, .605, sd * .820)]
         c = [lo[1], lo[0], hi[0], hi[1]] if sd < 0 else [lo[0], lo[1], hi[1], hi[0]]
         # port console is read facing port: aft is on the reader's left
         q = quad(b, "pSide", [D(*p) for p in c])
         if (D(SEAT_X, .1, 0) - q.data.polygons[0].center).dot(q.data.polygons[0].normal) < 0:
             q.data.flip_normals()
-        b.add("pit", q)
+        b.add(node, q)
+        if H.MT:
+            vs = [D(x, y + .002, s) for x, y, s in c] + [D(x, y + .04, s * 1.01) for x, y, s in c]
+            bx = S.mesh_object("csb", vs, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m["pit"], False)
+            S.fix_normals(bx)
+            b.add(node, bx)
+            continue
         dn = [(x, -.80, s) for x, y, s in lo] + [(x, -.80, min(abs(s) + .10, WALL.half(x, -.8) - .01) * sd) for x, y, s in lo]
         vs = [D(*p) for p in lo + hi + dn]
         bx = S.mesh_object("csb", vs, [(0, 1, 5, 4), (4, 5, 7, 6), (0, 4, 6, 2), (1, 3, 7, 5)], m["pit"], False)
@@ -266,9 +282,9 @@ def cockpit(b):
         for p in bx.data.polygons:
             if (p.center - ce).dot(p.normal) < 0:
                 p.flip()
-        b.add("pit", bx)
+        b.add(node, bx)
     # odds and ends: compass on the centre post, two fans, map lights, first aid and extinguisher
-    b.add("pit", S.uv_sphere("comp", D(.60, .30, 0), .038, 12, 8, m["pdark"]), tube("compa", [(.60, .33, 0), (.60, .41, 0)], .012, m["pdark"], 6))
+    b.add(node, S.uv_sphere("comp", D(.60, .30, 0), .038, 12, 8, m["pdark"]), tube("compa", [(.60, .33, 0), (.60, .41, 0)], .012, m["pdark"], 6))
     for sd in (-1, 1):
         c = Vector((1.02, .22, sd * .80)) if H.MT else Vector((1.02, .30, sd * .70))          # clear of the Mi-8's sight
         b.add("pit", tube("fan0", [(1.10, .40, sd * .815) if H.MT else (1.10, .44, sd * .74), tuple(c)], .010, m["pdark"], 6))
@@ -284,7 +300,7 @@ def cockpit(b):
             S.solidify(bl, .004)
             S.apply_mods(bl)
             b.add("pit", bl)
-        b.add("pit", tube("lamp", [(1.52, .50, sd * .80), (1.47, .43, sd * .77)], .02, m["pdark"], 8))
+        b.add(node, tube("lamp", [(1.52, .50, sd * .80), (1.47, .43, sd * .77)], .02, m["pdark"], 8))
         # electrical racks behind the pilots
         b.add("pit", box("rack", (2.05, -.42, sd * .80), (.20, .95, .50), m["pit"], .012))
         for j in range(4):

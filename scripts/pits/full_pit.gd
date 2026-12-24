@@ -9,7 +9,8 @@ extends Node
 ## place of the plain panel) and goes when you change to an aircraft with another cockpit.
 
 const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://scripts/pits/uh1b_systems.gd",
-	"uh1y": "res://scripts/pits/uh1y_systems.gd", "ch47": "res://scripts/pits/ch47_systems.gd", "ah64": "res://scripts/pits/ah64_systems.gd"}
+	"uh1y": "res://scripts/pits/uh1y_systems.gd", "ch47": "res://scripts/pits/ch47_systems.gd", "ah64": "res://scripts/pits/ah64_systems.gd",
+	"mi8": "res://scripts/pits/mi8_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
 	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd"}
 const ENGINES := ["engine_1", "engine_2"]
@@ -213,6 +214,7 @@ func _sense() -> void:
 	a["fuel_full"] = d.fuel_capacity
 	a["flares"] = heli.flares.left
 	a["rockets"] = heli.rockets.left if heli.rockets else 0
+	a["gun"] = heli.cannon.ammo if heli.cannon and heli.cannon.fitted() else 0
 	a["hover"] = heli.hover.engaged
 	a["missile"] = heli.incoming_missile_m != INF
 	a["bottles"] = d.bottles_left
@@ -226,6 +228,7 @@ func _sense() -> void:
 	for k: String in ["hyd_1", "hyd_2", "hyd_backup"]:
 		var z := d.zone(k)
 		if z == null and n == 0: z = d.zone("hyd")     # an aircraft with a single system
+		if z == null and n == 0: z = d.zone("hyd_main")
 		a["hyd"][n] = z == null or not z.depressurised
 		n += 1
 	var tx := d._first("transmission")
@@ -311,7 +314,7 @@ func _process(dt: float) -> void:
 	var fl := sys.flood()
 	if glow or fl != _flood:
 		_flood = fl
-		pit.light(fl, Vector3(0.62, 1.0, 0.72))
+		pit.light(fl, sys.lamp_tint())
 	pit.flush()
 	if screens:
 		screens.refresh(dt)

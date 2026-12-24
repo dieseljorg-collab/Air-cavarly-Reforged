@@ -58,7 +58,7 @@ def artwork(extra=None):
         for i in p["items"]:
             k = i["kind"]
             if k == "lamp":
-                picture("sprite:" + i["id"], art.legend(i["w"], i["h"], i["legend"] or "", i.get("size")))
+                picture("sprite:" + i["id"], art.legend(i["w"], i["h"], i["legend"] or "", i.get("size"), i.get("bg", (16, 16, 16))))
             elif k == "button" and i["legend"]:
                 dark = sum(i["col"]) < 200
                 picture("sprite:" + i["id"], art.legend(i["w"], i["h"], i["legend"], None, i["col"] if dark else (178, 176, 162), (232, 232, 222) if dark else (24, 24, 24)))
@@ -168,6 +168,11 @@ def one(g, p, i, m, pic, ink, k, sp):
         side, tip = i["side"], i["tip"]
         n = len(i["pos"])
         ang = [-24, 24] if n == 2 else [-24, 0, 24]
+        if i.get("thin"):                               # a plain tapered lever, for cockpits with very many of them
+            g.lathe([(4.2, 0), (4.2, 1.8), (2.8, 2.4), (2.6, 4.0)], "DarkSteel", seg=6, smooth=20)
+            g.item = record(i, p, m, (0, 0, 2.5), 9.5, deg=ang, ax="y" if side else "x")
+            g.lathe([(1.5, 2), (2.2, 15.4), (1.2, 17)], {"red": "Red", "white": "White"}.get(tip, "Steel"), seg=8, smooth=70)
+            return
         g.lathe([(4.4, 0), (4.4, 1.6), (3.9, 2.0), (3.1, 2.0), (3.1, 3.6), (2.6, 4.2)], "DarkSteel", seg=6 if tip != "guard" else 12, smooth=20)
         if tip == "guard":                              # fence either side of the critical ones
             for s in (-1, 1):
@@ -254,7 +259,7 @@ def one(g, p, i, m, pic, ink, k, sp):
             g.lathe([(w / 2, z), (w / 2, z + 3.6), (w / 2 - .8, z + 4.6)], nm, seg=18)
     elif k == "lamp":
         w, h = i["w"], i["h"]
-        for s in (-1, 1):
+        for s in (-1, 1) if not i.get("bare") else ():
             g.box((s * (w / 2 + .35), 0, .6), (.7, h + 1.4, 1.2), "Bezel2" if p["id"] == "caution" else "Bezel"); g.box((0, s * (h / 2 + .35), .6), (w, .7, 1.2), "Bezel2" if p["id"] == "caution" else "Bezel")
         g.item = record(i, p, m, (0, 0, 0), max(4, min(w, h) / 2))
         g.quad((0, 0, .7), w, h, "Lit", UV[sp], col=tuple(int(255 * c) for c in i["glow"]))
@@ -382,6 +387,8 @@ def dome(g, p, i, m, pic):
             uv.append((b[0] + (b[2] - b[0]) * (.25 + lo / math.tau), b[1] + (b[3] - b[1]) * a / rows))
     g.add(v, [(a * (cols + 1) + c, (a + 1) * (cols + 1) + c, (a + 1) * (cols + 1) + c + 1, a * (cols + 1) + c + 1) for a in range(rows) for c in range(cols)], pic, 60, uv)
     g.item = 0
+    if i.get("bare"):                                    # its little aeroplane is a part of its own
+        return
     for s in (-1, 1):
         g.box((s * r * .46, 0, top + .8), (r * .34, r * .04, .6), "Yellow"); g.box((s * r * .30, -r * .05, top + .8), (r * .04, r * .12, .6), "Yellow")
     g.box((0, 0, top + .8), (r * .05, r * .05, .6), "Yellow")

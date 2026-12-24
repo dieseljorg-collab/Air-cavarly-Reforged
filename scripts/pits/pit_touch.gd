@@ -9,7 +9,8 @@ const DRAG := 16.0                        # px a finger moves before it is a dra
 const HOLD := 0.13                        # seconds before a resting finger presses a button
 const REACH := 34.0                       # px round a small control that still count as touching it
 const AMBER := Color(1.0, 0.8, 0.3)
-## Where the head goes: yaw, pitch (degrees), field of view, lean (m, aircraft frame).
+## Where the head goes: yaw, pitch (degrees), field of view, lean (m, aircraft frame), and the panels
+## that only this view sees past the crew.
 const VIEWS := {
 	"uh60": {"FRONT": [0, -6, 85, Vector3.ZERO], "PANEL": [14, -33, 50, Vector3(-0.36, -0.06, 0.06)],
 		"CONSOLE": [16, -62, 62, Vector3(-0.36, 0.0, 0.12)], "OVERHEAD": [6, 67, 54, Vector3(-0.50, -0.20, 0.22)]},
@@ -22,6 +23,10 @@ const VIEWS := {
 	"ah64": {"FRONT": [0, -12, 80, Vector3.ZERO], "PANEL": [0, -34, 58, Vector3(0.0, -0.10, -0.10)],
 		"CONSOLE": [28, -66, 62, Vector3(-0.22, -0.08, -0.12)], "RIGHT": [-30, -62, 62, Vector3(0.22, -0.10, -0.04)],
 		"PEDESTAL": [-6, -52, 62, Vector3(0.02, -0.14, -0.22)], "BREAKERS": [90, 28, 66, Vector3(0.12, 0.02, -0.18)]},
+	"mi8": {"FRONT": [0, -10, 84, Vector3.ZERO], "PANEL": [0, -26, 50, Vector3(0.0, 0.0, -0.08)],
+		"PEDESTAL": [-22, -48, 56, Vector3(0.30, -0.02, 0.0)], "ROOF": [-4, 66, 76, Vector3(0.46, -0.18, 0.34)],
+		"LEFT": [78, 22, 62, Vector3(0.24, 0.0, 0.10)], "RIGHT": [-84, 4, 62, Vector3(0.60, 0.20, 0.36), ["ac"]],
+		"FLARES": [-68, -44, 56, Vector3(0.95, -0.10, -0.45), ["aso", "r828", "yadro"]]},
 }
 
 var full: FullPit
@@ -40,7 +45,10 @@ var _t := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = MenuCanvas.ui_font()
+	var both := FontVariation.new()               # the Mi-8's names give the Russian word too
+	both.base_font = MenuCanvas.ui_font()
+	both.fallbacks = [ThemeDB.fallback_font]
+	_font = both
 	visible = false
 
 
@@ -122,6 +130,8 @@ func show_control(id: String) -> void:
 		var from: Vector3 = eye + v[3]
 		if (from - p).normalized().dot(it["n"]) > (eye + lean - p).normalized().dot(it["n"]) + 0.02:
 			lean = v[3]
+	for v: Array in VIEWS[full.id].values():
+		if v.size() > 4 and it.get("panel", "") in v[4]: lean = v[3]
 	var d := p - (eye + lean)
 	full.cam.look_to(atan2(-d.x, -d.z), asin(clampf(d.y / d.length(), -1.0, 1.0)), fov, lean)
 
