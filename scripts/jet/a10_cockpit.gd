@@ -65,8 +65,9 @@ func _ready() -> void:
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		m.extra_cull_margin = 2.0
 		if m.name == "body":
-			m.material_override = body
+			m.material_override = _plain() if A10Loader.plain.has("cockpit") else body
 		elif m.name == "glass":
+			m.visible = false
 			m.material_override = _glass()
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pose({}, {}, {}, 0.0)
@@ -89,6 +90,15 @@ static func _grime() -> Texture2D:
 	var im := n.get_seamless_image(256, 256)
 	im.generate_mipmaps()
 	return ImageTexture.create_from_image(im)
+
+
+## The cockpit without its moving parts, for a phone that can't draw them.
+func _plain() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = load(ART)
+	m.roughness = 0.8
+	return m
 
 
 ## The canopy shares the moving-parts table, so it opens with its frame.
@@ -229,7 +239,8 @@ func pose(sw: Dictionary, val: Dictionary, lit: Dictionary, dt: float) -> void:
 		_put(k + 1, pivot, shift, q, mv, lamp)
 	_img.set_data(COLS, 3, false, Image.FORMAT_RGBAF, _data.to_byte_array())
 	_tex.update(_img)
-	body.set_shader_parameter("circuits", circuits)
+	body.set_shader_parameter("circuits_a", Vector4(circuits[1], circuits[2], circuits[3], circuits[4]))
+	body.set_shader_parameter("circuits_b", Vector2(circuits[5], circuits[6]))
 
 
 func _ease(id: String, sw: Dictionary, k: float) -> float:

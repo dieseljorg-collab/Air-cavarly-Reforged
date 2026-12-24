@@ -10,7 +10,8 @@ var sun: DirectionalLight3D
 var env: Environment
 var night := false
 var _ground: ShaderMaterial
-var _sky: ShaderMaterial
+var _sky: ProceduralSkyMaterial
+var _stars: ImageTexture
 var _lamps := {}                          # exterior light name -> Array of lights
 
 
@@ -20,27 +21,17 @@ func _ready() -> void:
 	add_child(sun)
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
-	_sky = ShaderMaterial.new()
-	_sky.shader = Shader.new()
-	_sky.shader.code = """
-shader_type sky;
-uniform vec3 top : source_color;
-uniform vec3 low : source_color;
-uniform float stars;
-void sky() {
-	float up = max(EYEDIR.y, 0.0);
-	vec3 c = mix(low, top, pow(up, 0.45));
-	if (LIGHT0_ENABLED) {
-		float d = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
-		c += LIGHT0_COLOR * LIGHT0_ENERGY * (smoothstep(0.9996, 0.9998, d) * 3.0 + pow(d, 60.0) * 0.12);
-	}
-	if (stars > 0.0) {
-		vec3 q = floor(EYEDIR * 160.0);
-		float r = fract(sin(dot(q, vec3(12.99, 78.2, 37.7))) * 43758.5);
-		c += vec3(0.8, 0.85, 1.0) * step(0.9985, r) * stars * up;
-	}
-	COLOR = c;
-}"""
+	_sky = ProceduralSkyMaterial.new()        # the same kind of sky as over the maps, which every phone draws
+	_sky.sky_curve = 0.12
+	_sky.sun_angle_max = 6.0
+	_sky.sun_curve = 0.08
+	var dots := Image.create(1024, 512, false, Image.FORMAT_RGBA8)
+	dots.fill(Color(1, 1, 1, 0))
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5
+	for k in 420:
+		dots.set_pixel(dice.randi() % 1024, dice.randi() % 250, Color(0.85, 0.9, 1.0, dice.randf_range(0.2, 0.9)))
+	_stars = ImageTexture.create_from_image(dots)
 	env.sky = Sky.new()
 	env.sky.sky_material = _sky
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_32
@@ -51,10 +42,16 @@ void sky() {
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	_make_ground()
+	set_night(false)
+
+
+## The apron, the buildings and the aircraft's lights on them.
+func lay_ground() -> void:
+	if A10Loader.plain.has("ground"): _plain_ground()
+	else: _make_ground()
 	_make_base()
 	_make_lamps()
-	set_night(false)
+	set_night(night)
 
 
 func set_night(on: bool) -> void:
@@ -63,10 +60,32 @@ func set_night(on: bool) -> void:
 	sun.light_energy = 0.09 if on else 1.55
 	env.ambient_light_color = Color(0.25, 0.32, 0.5) if on else Color(0.86, 0.88, 0.92)
 	env.ambient_light_energy = 0.16 if on else 0.95
-	_sky.set_shader_parameter("top", Color(0.006, 0.01, 0.03) if on else Color(0.16, 0.36, 0.66))
-	_sky.set_shader_parameter("low", Color(0.03, 0.03, 0.05) if on else Color(0.80, 0.76, 0.68))
-	_sky.set_shader_parameter("stars", 0.9 if on else 0.0)
-	_ground.set_shader_parameter("haze", Color(0.03, 0.03, 0.05) if on else Color(0.80, 0.76, 0.68))
+	var low := Color(0.03, 0.03, 0.05) if on else Color(0.80, 0.76, 0.68)
+	_sky.sky_top_color = Color(0.006, 0.01, 0.03) if on else Color(0.16, 0.36, 0.66)
+	_sky.sky_horizon_color = low
+	_sky.ground_horizon_color = low
+	_sky.ground_bottom_color = low
+	_sky.sky_cover = _stars if on else null
+	if _ground: _ground.set_shader_parameter("haze", Color(0.03, 0.03, 0.05) if on else Color(0.80, 0.76, 0.68))
+
+
+## Bare concrete to the horizon, for a phone that can't draw the painted one.
+func _plain_ground() -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.24, 0.225, 0.19)
+	m.roughness = 0.95
+	_lay(m)
+
+
+func _lay(mat: Material) -> void:
+	var g := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(16000, 16000)
+	g.mesh = pm
+	g.material_override = mat
+	g.position.y = GROUND
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(g)
 
 
 func _make_ground() -> void:
@@ -113,14 +132,7 @@ void fragment() {
 	var im := n.get_seamless_image(256, 256)
 	im.generate_mipmaps()
 	_ground.set_shader_parameter("noise", ImageTexture.create_from_image(im))
-	var g := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(16000, 16000)
-	g.mesh = pm
-	g.material_override = _ground
-	g.position.y = GROUND
-	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(g)
+	_lay(_ground)
 
 
 func _make_base() -> void:

@@ -29,33 +29,105 @@ var _shake := 0.0
 var _gone := 0.0                          # seconds since the ejection
 
 
+var ready_to_use := false
+var _note := ""
+var _wait: Label
+
+
+## Everything at once on a computer; on a phone one part after the other (see A10Loader).
 func _ready() -> void:
-	ramp = A10Ramp.new()
-	add_child(ramp)
-	pit = A10Cockpit.new()
-	add_child(pit)
-	outside = A10Outside.new()
-	add_child(outside)
-	sound = A10Sound.new()
-	add_child(sound)
+	set_process(false)
+	var died := A10Loader.begin()
+	var phone := OS.has_feature("mobile") or OS.get_environment("A10_STEPS") != ""
 	cam = Camera3D.new()
 	cam.near = 0.03
 	cam.far = 9000.0
+	cam.position = Vector3(0, 1.1, 0.66)
+	cam.fov = fov
 	add_child(cam)
 	cam.make_current()
-	GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), ramp.sun, ramp.env)
-	# small lettering needs a sharp picture, and this scene is light enough to afford it
-	get_viewport().msaa_3d = Viewport.MSAA_2X
-	get_viewport().scaling_3d_scale = clampf(950.0 / maxf(DisplayServer.window_get_size().y, 1.0), 0.5, 1.0)
-	if ramp.sun.shadow_enabled:               # only the cockpit itself throws a shadow
-		ramp.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		ramp.sun.directional_shadow_max_distance = 6.0
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	touch = A10Touch.new()
-	touch.scene = self
-	layer.add_child(touch)
-	reset()
+	if phone:
+		_wait = Label.new()
+		_wait.add_theme_font_override("font", MenuCanvas.ui_font())
+		_wait.add_theme_font_size_override("font_size", 34)
+		_wait.add_theme_color_override("font_outline_color", Color.BLACK)
+		_wait.add_theme_constant_override("outline_size", 8)
+		_wait.position = Vector2(60, 40)
+		layer.add_child(_wait)
+	var n := 0
+	for part: String in A10Loader.PARTS:
+		n += 1
+		if phone:
+			A10Loader.opening(part)
+			_wait.text = "OPENING THE A-10   %d / %d   %s" % [n, A10Loader.PARTS.size(), A10Loader.PARTS[part]]
+			if part == "running": _wait.queue_free()
+			await _drawn(2)
+		_open(part, layer)
+		if phone:
+			await _drawn(12)
+	if phone:
+		await _drawn(90)
+	if died != "":
+		_note = "Last time the game closed while opening: %s. Please tell Claude this name." % A10Loader.PARTS[died]
+		touch.say(_note)
+	A10Loader.done()
+
+
+func _drawn(frames: int) -> void:
+	for k in frames:
+		if not is_inside_tree(): return
+		await get_tree().process_frame
+
+
+func _open(part: String, layer: CanvasLayer) -> void:
+	if not is_inside_tree(): return
+	match part:
+		"sky":
+			ramp = A10Ramp.new()
+			add_child(ramp)
+			GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), ramp.sun, ramp.env)
+			# small lettering needs a sharp picture, and this scene is light enough to afford it
+			if get_viewport().msaa_3d == Viewport.MSAA_DISABLED:
+				get_viewport().scaling_3d_scale = clampf(950.0 / maxf(DisplayServer.window_get_size().y, 1.0), 0.5, 1.0)
+			if ramp.sun.shadow_enabled:       # only the cockpit itself throws a shadow
+				ramp.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+				ramp.sun.directional_shadow_max_distance = 6.0
+		"ground":
+			ramp.lay_ground()
+		"cockpit":
+			pit = A10Cockpit.new()
+			add_child(pit)
+			cam.position = pit.eye
+			cam.rotation_degrees = Vector3(look.y, look.x, 0)
+		"glass":
+			pit.mesh("glass").visible = not A10Loader.plain.has(part)
+		"hud":
+			screens = A10Screens.new()
+			add_child(screens)
+			reset()
+			if not A10Loader.plain.has(part): screens.build_hud()
+		"screens":
+			if not A10Loader.plain.has(part):
+				screens.build_tubes()
+				# the left Maverick, looking at the target tank
+				screens.tv_cam.look_at_from_position(Vector3(-3.63, -1.05, 3.6), Vector3(26.0, -1.0, -940.0))
+				screens.tv_cam.fov = 1.6
+		"outside":
+			if not A10Loader.plain.has(part):
+				outside = A10Outside.new()
+				add_child(outside)
+		"sound":
+			sound = A10Sound.new()
+			sound.silent = A10Loader.plain.has(part)
+			add_child(sound)
+		"running":
+			touch = A10Touch.new()
+			touch.scene = self
+			layer.add_child(touch)
+			ready_to_use = true
+			set_process(true)
 
 
 ## Cold and dark again.
@@ -64,14 +136,7 @@ func reset() -> void:
 	s.setup(pit.items)
 	s.step(TICK)
 	steps = A10Checklist.new()
-	if screens == null:
-		screens = A10Screens.new()
-		add_child(screens)
-		screens.build(s, pit)
-		# the left Maverick, looking at the target tank
-		screens.tv_cam.look_at_from_position(Vector3(-3.63, -1.05, 3.6), Vector3(26.0, -1.0, -940.0))
-		screens.tv_cam.fov = 1.6
-	screens.s = s
+	screens.setup(s, pit)
 	pit.stick = Vector2.ZERO
 	pit.pedals = 0.0
 	_gone = 0.0
@@ -95,7 +160,7 @@ func _process(dt: float) -> void:
 		pit.pose(s.sw, s.val, s.lit, TICK)
 		var lights := A10Effects.lights(s)
 		ramp.show_lights(lights)
-		outside.step(s, pit.stick, pit.pedals, lights, TICK)
+		if outside: outside.step(s, pit.stick, pit.pedals, lights, TICK)
 		sound.step(A10Effects.hum(s), s.firing, 0.0 if out else 1.0 - s.canopy)
 	screens.step(dt)
 	_view(dt)
@@ -116,6 +181,9 @@ func _react() -> void:
 
 ## In the seat, or outside.
 func go_outside(on: bool) -> void:
+	if outside == null:
+		touch.say("The outside view is off: it closed the game on this phone")
+		return
 	out = on
 	outside.view(not on)
 	pit.visible = not on
@@ -176,6 +244,7 @@ func leave() -> void:
 
 
 func _exit_tree() -> void:
+	A10Loader.done()                          # left on purpose
 	get_viewport().msaa_3d = GraphicsQuality.preset()["msaa"]
 	GraphicsQuality.apply_pace(get_viewport(), null)
 
@@ -183,3 +252,5 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		leave()
+	elif what == NOTIFICATION_APPLICATION_PAUSED and is_inside_tree():
+		A10Loader.done()                      # put away by the player: if it is closed now, that is no crash

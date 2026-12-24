@@ -16,12 +16,14 @@ const LOOPS := {
 const SHOTS := {"click": "a10_click", "relay": "a10_relay", "clunk": "a10_clunk", "hiss": "a10_hiss", "pop": "a10_pop", "tone": "a10_tone",
 	"apu_light": "a10_light", "engine_light": "a10_light", "engine_down": "a10_relay", "gun_off": "a10_gun_end", "eject": "a10_eject", "caution": "caution_chime"}
 
+var silent := false
 var _loops := {}
 var _shots := {}
 var _pool: Array[AudioStreamPlayer] = []
 
 
 func _ready() -> void:
+	if silent: return
 	for bus_name: String in ["Aircraft", "Weapons", "Battle", "Radio"]:
 		if AudioServer.get_bus_index(bus_name) == -1:
 			AudioServer.add_bus()
@@ -56,6 +58,7 @@ func play(id: String) -> void:
 
 ## `shut`: how far the canopy is closed, which keeps the engines' noise out.
 func step(hum: Dictionary, firing: bool, shut: float) -> void:
+	if silent: return
 	for k: String in LOOPS:
 		var x: float = (1.0 if firing else 0.0) if k == "gun" else float(hum.get(k, 0.0))
 		var p: AudioStreamPlayer = _loops[k]
