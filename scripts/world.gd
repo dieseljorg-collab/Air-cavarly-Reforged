@@ -270,6 +270,7 @@ func _ready() -> void:
 		var wing := EnemyAirWing.new()
 		wing.name = "EnemyAir"
 		add_child(wing)
+		add_child(AirDefense.for_side(battle, wing.live))      # Stinger teams, Vulcans and Bradleys
 		wing.on_spawn = func(h: Helicopter) -> void:
 			audio.add_remote_aircraft(h)
 			var keys: Array = h.def.sounds.get("rocket", [])

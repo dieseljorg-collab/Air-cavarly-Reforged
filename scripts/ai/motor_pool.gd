@@ -227,6 +227,32 @@ func _spawn_zu23(index: int, k: int) -> void:
 		b.pos = v.seat_point(seat)
 
 
+## A NATO vehicle or gun put on a position with its crew: it holds there, fires at what its side sees
+## and (KINDS "sky") at aircraft. The squad's convoys leave it alone.
+func post(kind: String, at: Vector3, yaw: float, crew := true) -> VehicleBrain:
+	at.y = vehicle_ground(at.x, at.z)
+	var v := VehicleBrain.new(vehicles.size(), SoldierBrain.FRIENDLY, kind, at, yaw)
+	v.posted = true
+	_add(v)
+	for seat in mini(2, int(v.stat("seats"))) if crew else 0:
+		var b := SoldierBrain.new(bf.soldiers.size(), SoldierBrain.FRIENDLY, at)
+		b.callsign = "%s %d" % [v.stat("name"), seat + 1]
+		b.set_role("machine_gunner" if seat == VehicleBrain.GUNNER else "rifleman")
+		b.slot = seat
+		b.state = SoldierBrain.State.GUARD
+		b.guard_facing = yaw
+		b.facing = yaw
+		bf.group_of[b.id] = "Defence"
+		bf._add(b)
+		b.vehicle = v
+		b.vehicle_seat = seat
+		v.seats[seat] = b
+		b.enter_vehicle()
+		b.pos = v.seat_point(seat)
+	(views[v.id] as VehicleView).sync(0.0)
+	return v
+
+
 # --- queries for the battlefield ---------------------------------------------------------
 ## Gunners of the other team, which soldiers can see and shoot at.
 func gunners_against(team: int) -> Array:
@@ -600,7 +626,7 @@ func _squad() -> Squad:
 
 
 func _friendly_trucks() -> Array:
-	return vehicles.filter(func(v): return v.team == SoldierBrain.FRIENDLY and not v.player and not v.drill)
+	return vehicles.filter(func(v): return v.team == SoldierBrain.FRIENDLY and not v.player and not v.drill and not v.posted)
 
 
 ## The player's tank within `radius` of `at` (it holds ground like men on foot do).

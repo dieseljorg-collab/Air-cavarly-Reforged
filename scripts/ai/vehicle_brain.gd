@@ -3,7 +3,8 @@ extends RefCounted
 ## One ground vehicle: friendly M1151 Humvees and an M-ATV, enemy pickup technicals, BRDM-2 scout
 ## cars and BTR-70 personnel carriers; for the 1991 desert, unarmed Humvees, T-72M1 tanks, ZSU-23-4
 ## Shilkas and Scud launchers; for Germany in 1988, T-80BV, BMP-2, BM-21 Grad, D-30 and Ural trucks
-## (figures from the US Army's Worldwide Equipment Guide). Plain data and logic, no scene nodes, so it ports to Unity as
+## (figures from the US Army's Worldwide Equipment Guide), and the US Army's M2, M113, M35, M49, M102,
+## M198, M167 and TOW. Plain data and logic, no scene nodes, so it ports to Unity as
 ## a plain C# class. The MotorPool decides who gets in and where it drives; a VehicleView draws it.
 ##
 ## Seats: DRIVER, GUNNER (standing in the hatch or the bed on the mounted gun, or inside the
@@ -36,7 +37,7 @@ const KINDS := {
 	# era: mm of steel its reactive armour bricks are worth, front and sides, against shaped charges.
 	# section: men riding in the back who get out at the fight. gun_x: how far beside the gun its
 	# gunner sits (an open gun, he goes round with it). missile: anti-tank missiles and artillery:
-	# indirect fire, see GroundFire. burns: what its load does when it goes up, [radius, damage].
+	# indirect fire, see GroundFire. sky: on NATO's side it also fires at aircraft. burns: what its load does when it goes up, [radius, damage].
 	# A buttoned-up BRDM / BTR crew sees the ground only through periscopes (short gun_view),
 	# but the KPVT reaches far once they have a target, and they see a helicopter fine.
 	# M1151 HMMWV: 4.93 x 2.31 x 1.99 m, armour kit stops 7.62 mm ball, .50 goes through.
@@ -168,6 +169,81 @@ const KINDS := {
 		"max_speed": 14.0, "accel": 1.8, "length": 7.4, "width": 2.6, "height": 2.75,
 		"gun_height": 0.9, "gun_z": 1.5, "enclosed": true, "armed": false, "gun_round": "127x108",
 		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "dshk", "stays": true, "burns": [15.0, 320.0]},
+	# M2 Bradley, 1988: 25 mm M242 that lifts 60 degrees, two TOW 2 ready in the launcher and five more
+	# inside, a section in the back. Its spaced armour stops 14.5 mm all round. 6.45 x 3.20 x 2.97 m.
+	"m2": {"name": "M2 BRADLEY", "seats": 9, "health": 750.0, "blast": 0.35,
+		"armour": {"front": 50.0, "side": 40.0, "rear": 25.0, "top": 14.0},
+		"max_speed": 14.0, "accel": 2.5, "length": 6.45, "width": 3.2, "height": 2.65,
+		"gun_height": 0.85, "gun_z": 0.7, "enclosed": true, "gun_round": "25x137",
+		"gun_view": 450.0, "gun_falloff": 800.0, "aa_fire": "m242", "sky": true,
+		"section": ["rifleman", "machine_gunner", "rifleman", "rpg", "medic", "rifleman"],
+		"missile": {"count": 7, "reach": Vector2(65.0, 3750.0), "speed": 190.0, "rest": Vector2(13.0, 20.0)}},
+	# M113A2: aluminium hull that stops 7.62 and splinters, an open .50 on the commander's cupola,
+	# eleven men behind the ramp. 4.86 x 2.69 x 2.52 m with the gun.
+	"m113": {"name": "M113", "seats": 10, "health": 520.0, "blast": 0.5,
+		"armour": {"front": 15.0, "side": 13.0, "rear": 12.0, "top": 10.0},
+		"max_speed": 13.5, "accel": 2.3, "length": 4.86, "width": 2.69, "height": 1.95,
+		"gun_height": 0.98, "gun_z": 0.05, "enclosed": false, "gun_round": "127x99",
+		"gun_view": 300.0, "gun_falloff": 440.0, "aa_fire": "m2hb", "sky": true,
+		"section": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper", "medic", "rifleman"]},
+	# M35A2 2 1/2-ton truck with a rifle section under the canvas. 7.0 x 2.44 x 2.77 m
+	"m35": {"name": "M35 TRUCK", "seats": 8, "health": 260.0, "blast": 1.0,
+		"armour": {"front": 2.0, "side": 1.5, "rear": 1.5, "top": 1.0},
+		"max_speed": 15.0, "accel": 2.0, "length": 7.3, "width": 2.45, "height": 2.7,
+		"gun_height": 0.9, "gun_z": 1.5, "enclosed": true, "armed": false, "gun_round": "127x99",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "dshk",
+		"section": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "medic"]},
+	# M49A2C: the same truck with a 4500 litre fuel tank
+	"m49": {"name": "FUEL TRUCK", "seats": 2, "health": 220.0, "blast": 1.0,
+		"armour": {"front": 2.0, "side": 1.5, "rear": 1.5, "top": 1.5},
+		"max_speed": 14.0, "accel": 1.8, "length": 7.3, "width": 2.45, "height": 2.5,
+		"gun_height": 0.9, "gun_z": 1.5, "enclosed": true, "armed": false, "gun_round": "127x99",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "dshk", "stays": true, "burns": [15.0, 300.0]},
+	# M102 105 mm light howitzer: 1.5 t, so a Huey or Black Hawk lifts it. Turns all the way round on
+	# its platform, 11.5 km, ten rounds a minute at first. pivot: how far ahead of the middle it turns.
+	"m102": {"name": "M102 HOWITZER", "seats": 2, "health": 220.0, "blast": 0.95,
+		"armour": {"front": 1.0, "side": 1.0, "rear": 1.0, "top": 1.0},
+		"max_speed": 0.0, "accel": 0.0, "length": 5.2, "width": 2.0, "height": 1.45,
+		"gun_height": 0.0, "gun_z": 1.55, "gun_x": -0.82, "pivot": 0.46, "enclosed": false, "gun_round": "105mm",
+		"gun_view": 400.0, "gun_falloff": 600.0, "aa_fire": "", "static": true, "stays": true,
+		"cannon": {"rest": Vector2(6.0, 9.0), "blast": 7.5, "damage": 150.0},
+		"artillery": {"rounds": 6, "gap": 6.0, "rest": 40.0, "reach": Vector2(500.0, 11500.0), "speeds": [110.0, 170.0, 250.0, 345.0],
+			"spread": 0.005, "blast": 7.5, "damage": 150.0}},
+	# M198 155 mm howitzer: 7.2 t (a Chinook or CH-53 load), 18 km, four rounds a minute. The gun only
+	# turns 22 degrees each way on its split trails (traverse); further round the crew swings it.
+	"m198": {"name": "M198 HOWITZER", "seats": 2, "health": 300.0, "blast": 0.9,
+		"armour": {"front": 2.0, "side": 2.0, "rear": 2.0, "top": 2.0},
+		"max_speed": 0.0, "accel": 0.0, "length": 9.0, "width": 2.8, "height": 1.9,
+		"gun_height": 0.0, "gun_z": 1.8, "gun_x": -0.42, "pivot": 0.3, "traverse": 0.39, "enclosed": false, "armed": false, "gun_round": "155mm",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "", "static": true, "stays": true,
+		"artillery": {"rounds": 4, "gap": 14.0, "rest": 50.0, "reach": Vector2(1500.0, 18000.0), "speeds": [170.0, 250.0, 340.0, 430.0],
+			"spread": 0.004, "blast": 12.0, "damage": 260.0}},
+	# M167 towed Vulcan: six 20 mm barrels, 3000 rounds a minute, a ranging radar that works out the
+	# lead, but the gunner has to find the aircraft by eye. Good to about 1200 m.
+	"m167": {"name": "M167 VULCAN", "seats": 2, "health": 230.0, "blast": 1.0,
+		"armour": {"front": 1.0, "side": 1.0, "rear": 1.0, "top": 1.0},
+		"max_speed": 0.0, "accel": 0.0, "length": 3.6, "width": 2.0, "height": 1.75,
+		"gun_height": 0.55, "gun_z": 0.42, "sits": true, "enclosed": false, "gun_round": "20x102",
+		"gun_view": 350.0, "gun_falloff": 600.0, "aa_fire": "vulcan", "sky": true, "static": true},
+	# TOW 2 on its tripod with a crew of two: 3750 m, a missile a minute and a half (shortened here).
+	# It has no gun to fall back on (missile_only).
+	"tow": {"name": "TOW LAUNCHER", "seats": 2, "health": 90.0, "blast": 1.0,
+		"armour": {"front": 0.5, "side": 0.5, "rear": 0.5, "top": 0.5},
+		"max_speed": 0.0, "accel": 0.0, "length": 2.2, "width": 1.6, "height": 1.2,
+		"gun_height": 0.0, "gun_z": 0.72, "gun_x": -0.34, "enclosed": false, "gun_round": "762x51",
+		"gun_view": 600.0, "gun_falloff": 600.0, "aa_fire": "", "static": true, "missile_only": true,
+		"missile": {"count": 6, "reach": Vector2(65.0, 3750.0), "speed": 190.0, "rest": Vector2(18.0, 26.0)}},
+	# Stores for a helicopter to bring: a ton of ammunition on a pallet, a 500 gallon fuel drum
+	"stores": {"name": "AMMUNITION", "seats": 1, "health": 90.0, "blast": 1.0,
+		"armour": {"front": 1.0, "side": 1.0, "rear": 1.0, "top": 1.0},
+		"max_speed": 0.0, "accel": 0.0, "length": 1.25, "width": 1.1, "height": 0.9,
+		"gun_height": 0.0, "gun_z": 0.0, "enclosed": true, "armed": false, "gun_round": "762x51",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "", "static": true, "stays": true, "burns": [9.0, 220.0]},
+	"bladder": {"name": "FUEL DRUM", "seats": 1, "health": 60.0, "blast": 1.0,
+		"armour": {"front": 1.0, "side": 1.0, "rear": 1.0, "top": 1.0},
+		"max_speed": 0.0, "accel": 0.0, "length": 1.4, "width": 1.6, "height": 1.3,
+		"gun_height": 0.0, "gun_z": 0.0, "enclosed": true, "armed": false, "gun_round": "762x51",
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "", "static": true, "stays": true, "burns": [11.0, 240.0]},
 }
 ## Rounds that don't get through still do this fraction (tyres, glass, optics, spall).
 const GLANCE := 0.03
@@ -192,6 +268,7 @@ var last_blast_at := Vector3.INF # where the last explosion went off (MotorPool.
 var drill := false               # it drives without its crew being soldiers of the battle (VehicleDrill)
 var lay := Vector2.INF           # where GroundFire points the gun: yaw (world), elevation (rad)
 var last_shot := -INF            # Time.get_ticks_msec() of its last round from a big gun (the view)
+var posted := false             # put on a position with its own crew (MotorPool.post)
 var player := false              # the player drives it: the squad leaves it alone (TankBrain)
 
 var _goal := Vector3.ZERO
@@ -282,7 +359,7 @@ func seat_point(seat: int) -> Vector3:
 	if KINDS[kind].has("gun_x"):       # beside an open gun, going round with it: the layer at the sight, the loader behind
 		var yaw := lay.x if lay != Vector2.INF else (gunner().facing if gunner() else heading)
 		var at := Vector3(float(stat("gun_x")), float(stat("gun_height")), float(stat("gun_z")))
-		return pos + Basis(Vector3.UP, yaw) * (at if seat == GUNNER else Vector3(-at.x * 1.2, at.y, at.z + 1.5))
+		return pos + forward() * float(KINDS[kind].get("pivot", 0.0)) + Basis(Vector3.UP, yaw) * (at if seat == GUNNER else Vector3(-at.x * 1.2, at.y, at.z + 1.5))
 	if seat == GUNNER:
 		return pos + Vector3(0, float(stat("gun_height")), 0) - forward() * float(stat("gun_z"))
 	return pos + Vector3(0, 0.6, 0)

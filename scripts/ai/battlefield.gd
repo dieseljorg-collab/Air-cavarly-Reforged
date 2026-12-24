@@ -726,6 +726,32 @@ func _wake_sites(centres: Array[Vector3]) -> void:
 				break
 
 
+## A Stinger team of NATO's: the gunner with the launcher on his shoulder and his team mate with the
+## spare rounds, holding the place `at`. AirDefense.for_side fires for them. Returns the gunner.
+func post_stinger(at: Vector3, facing: float) -> SoldierBrain:
+	var pair: Array[SoldierBrain] = []
+	for k in 2:
+		var p := CombatMath.push_out(at + Vector3(cos(facing), 0, -sin(facing)) * 2.5 * k, obstacles, 0.8)
+		p.y = ground_y(p)
+		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, p)
+		b.callsign = ["Stinger gunner", "Stinger loader"][k]
+		b.set_role("rifleman")
+		if k == 0:
+			b.manpads = "stinger"
+		b.slot = k
+		b.holds_post = true
+		b.state = SoldierBrain.State.GUARD
+		b.guard_post = p
+		b.guard_facing = facing
+		b.facing = facing
+		group_of[b.id] = "Defence"
+		_add(b)
+		pair.append(b)
+	pair[0].buddy = pair[1]
+	pair[1].buddy = pair[0]
+	return pair[0]
+
+
 ## Enemies are never put inside the base's safe radius (MapLayout.SAFE_RADIUS).
 func _too_close_to_base(p: Vector3) -> bool:
 	if safe_radius <= 0.0 or Vector2(p.x - safe_center.x, p.z - safe_center.z).length() >= safe_radius:
@@ -857,6 +883,8 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	var cannon := shooter.vehicle.cannon() if shooter.is_vehicle_gunner() else {}
 	if turret and motor_pool and motor_pool.ground_fire and motor_pool.ground_fire.launch(shooter, target, dist):
 		return
+	if shooter.is_vehicle_gunner() and VehicleBrain.KINDS[shooter.vehicle.kind].has("missile_only"):
+		return           # a TOW crew has no gun
 	if not cannon.is_empty() and not turret:
 		_fire_shell(shooter, target, eye, dist, maxf(expo, 0.6), skill, cannon)
 		return

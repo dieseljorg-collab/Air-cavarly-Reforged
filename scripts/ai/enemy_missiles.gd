@@ -15,6 +15,7 @@ const MAX_PUFFS := 400
 const TRAIL_RATE := 20.0
 
 var battle: Battlefield
+var side := SoldierBrain.ENEMY       # whose teams these are
 var logic := Manpads.new()
 var launches := 0
 var hits := 0
@@ -80,7 +81,7 @@ func step(dt: float, aircraft: Array) -> void:
 		return
 	var gunners := []
 	for s in battle.soldiers:
-		if s.manpads != "" and s.team == SoldierBrain.ENEMY:
+		if s.manpads != "" and s.team == side:
 			gunners.append(s)
 	var states := []
 	var by_key := {}

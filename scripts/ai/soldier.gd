@@ -216,6 +216,12 @@ func _manpads_tube() -> Node3D:
 		var bm := BoxMesh.new()
 		bm.size = p[1]
 		st.append_from(bm, 0, Transform3D(Basis.IDENTITY, p[0]))
+	if brain.manpads == "stinger":           # its folding antenna grid, the sight and the box under it
+		for p in [[Vector3(0.12, 0.14, -0.78), Vector3(0.16, 0.13, 0.012)], [Vector3(0, 0.02, -0.62), Vector3(0.06, 0.1, 0.24)],
+				[Vector3(-0.08, 0.19, -0.42), Vector3(0.02, 0.05, 0.34)]]:
+			var part := BoxMesh.new()
+			part.size = p[1]
+			st.append_from(part, 0, Transform3D(Basis.IDENTITY, p[0]))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _mat("manpads", Color(0.24, 0.27, 0.18))
@@ -471,7 +477,9 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 			clip = _sit_clip() if brain.low_seat or brain.exit_delay > _clip_length("StandUp") else "StandUp"
 		elif brain.state == SoldierBrain.State.IN_VEHICLE:
 			if brain.vehicle and VehicleBrain.KINDS[brain.vehicle.kind].has("gun_x"):       # an open gun's crew
-				clip = "Treat" if brain.is_vehicle_gunner() else "Idle"
+				clip = "Treat" if brain.vehicle_seat == VehicleBrain.GUNNER else "Idle"
+			elif brain.vehicle and VehicleBrain.KINDS[brain.vehicle.kind].has("sits"):
+				clip = "Sit"
 			else:
 				clip = "Aim" if brain.is_vehicle_gunner() else "Sit"
 		elif brain.state == SoldierBrain.State.TREAT and brain.patient != null and not brain.moving:
