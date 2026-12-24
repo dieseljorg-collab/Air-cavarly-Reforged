@@ -39,6 +39,9 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="android"
 
 sed -i -E "s/^version\/code=.*/version\/code=${VERSION_CODE}/; s/^version\/name=.*/version\/name=\"${VERSION_NAME}\"/" export_presets.cfg
 grep -E '^version/' export_presets.cfg
+# the game shows it on its crash page
+sed -i -E "s/^config\/version=.*/config\/version=\"${VERSION_NAME}\"/" project.godot
+grep '^config/version' project.godot
 
 # Textures of newly added models: compressed for phone GPUs.
 python3 tools/perf/phone_textures.py
