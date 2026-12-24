@@ -9,7 +9,7 @@ extends Node3D
 ## goes to the graphics chip only when something in it changed.
 
 const SHADER := "res://scripts/pits/pit_model.gdshader"
-const READINGS := ["needle", "tape", "digit", "drum", "flag", "adi_ball", "hsi_card", "compass"]
+const READINGS := ["needle", "tape", "digit", "drum", "flag", "adi_ball", "hsi_card", "compass", "carrier"]
 
 var items: Array = []                     # the build script's records, in part order (part 1 = items[0])
 var index := {}                           # id -> place in items
@@ -25,6 +25,7 @@ var _tex: ImageTexture
 var _live: Array = []                     # rows of the instruments
 var _lamps: Array = []                    # rows of the lamps and of the controls with a lamp in them
 var _moving := {}                         # id -> true: controls on their way to a new setting
+var _riders := {}                         # id of a carrier -> places in items of the controls that ride on it
 var _was := PackedFloat32Array()          # each instrument's last reading
 var _dirty := true
 
@@ -57,6 +58,8 @@ func setup(id: String, scene: PackedScene, art: Texture2D) -> void:
 			shown[it["id"]] = float(it["start"])
 		if it["kind"] in READINGS:
 			_live.append(k)
+		if it.has("rides"):
+			_riders[it["rides"]] = _riders.get(it["rides"], []) + [k]
 		if it["kind"] == "lamp" or it.has("lamp"):
 			_lamps.append(k)
 	_was.resize(items.size())
@@ -168,7 +171,18 @@ func _control(it: Dictionary, row: int, x: float) -> void:
 			mv = -it["n"] * float(it["press"]) * x
 		"wheel":
 			shift = x * float(it["dv"])
+	if it.has("rides"):                            # on a lever that is itself somewhere: its turn on top of the part's own
+		var at: int = index[it["rides"]]
+		var pivot: Vector3 = items[at]["p"]
+		var turned := _turn_of(at + 1)
+		mv = turned * (it["p"] + mv - pivot) + pivot - it["p"]
+		q = turned * q
 	_put(row, it["p"], shift, q, mv)
+
+
+func _turn_of(row: int) -> Quaternion:
+	var o := (row + _cols) * 4
+	return Quaternion(_data[o], _data[o + 1], _data[o + 2], _data[o + 3])
 
 
 ## Lamps: how bright each one is, 0..1.
@@ -218,10 +232,19 @@ func pose_readings(val: Dictionary) -> void:
 					_was[k] = x
 					_put(k + 1, it["p"], 0.0, Quaternion.IDENTITY, Vector3.ZERO if x > 0.5 else -it["n"] * 0.012)
 			"adi_ball":
-				_put(k + 1, it["p"], 0.0, Quaternion(it["n"], deg_to_rad(val.get("roll", 0.0))) * Quaternion(it["rt"], deg_to_rad(val.get("pitch", 0.0)))
+				var own := String(it.get("drive", ""))     # "c_": an indicator with a gyro of its own
+				_put(k + 1, it["p"], 0.0, Quaternion(it["n"], deg_to_rad(val.get(own + "roll", 0.0))) * Quaternion(it["rt"], deg_to_rad(val.get(own + "pitch", 0.0)))
 						* Quaternion(it["up"], -deg_to_rad(val.get("ball_hdg", 0.0))), Vector3.ZERO)
 			"hsi_card":
-				_put(k + 1, it["p"], 0.0, Quaternion(it["n"], deg_to_rad(val.get("hsi_card", 0.0))), Vector3.ZERO)
+				_put(k + 1, it["p"], 0.0, Quaternion(it["n"], deg_to_rad(val.get(it.get("drive", "hsi_card"), 0.0))), Vector3.ZERO)
+			"carrier":
+				if absf(x - _was[k]) < 0.0004:
+					continue
+				_was[k] = x
+				var d: Array = it["deg"]
+				_put(k + 1, it["p"], 0.0, Quaternion(it["axis"], deg_to_rad(lerpf(d[0], d[1], x))), Vector3.ZERO)
+				for r: int in _riders.get(it["id"], []):
+					_control(items[r], r + 1, shown.get(items[r]["id"], 0.0))
 			"compass":
 				_put(k + 1, it["p"], 0.0, Quaternion(it["up"], deg_to_rad(val.get("mag_hdg", 0.0) + 180.0)), Vector3.ZERO)
 
@@ -268,7 +291,7 @@ func grab_point(it: Dictionary) -> Vector3:
 	var row: int = index[it.get("on", it["id"])] + 1
 	var o := row * 4
 	var w := _cols * 4
-	var q := Quaternion(_data[o + w], _data[o + w + 1], _data[o + w + 2], _data[o + w + 3])
+	var q := _turn_of(row)
 	var pv := Vector3(_data[o], _data[o + 1], _data[o + 2])
 	var mv := Vector3(_data[o + 2 * w], _data[o + 2 * w + 1], _data[o + 2 * w + 2])
 	var p: Vector3 = it["p"]

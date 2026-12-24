@@ -109,6 +109,12 @@ var _assist_before_hover := true
 var _was_gunner := false
 var _main_blade_count := 4
 var _cannon_trigger := false
+# set by the full cockpit's armament panel (FullPit): why a weapon is held back, "" = free to fire
+var guns_safe := ""
+var rockets_safe := ""
+var rocket_salvo := 1                 # pairs of rockets that one press sends off
+var horn_off := false                 # the low rotor horn is switched off
+var _salvo_left := 0
 ## The fixed gun's trigger when no player flies it (an enemy Mi-2's pilot).
 var ai_cannon_trigger := false
 var rockets: HeliRockets
@@ -610,11 +616,15 @@ func _on_action(id: String) -> void:
 				controls.show_message("DOOR GUNNERS: WEAPONS FREE" if guns.crew.weapons_free
 						else "DOOR GUNNERS: HOLD FIRE", 2.0)
 		"rockets":
-			var why := rockets.fire_pair()
+			var why := rockets.fire_pair() if rockets_safe == "" else rockets_safe
 			if why != "":
 				controls.show_message(why, 1.5)
+			elif rocket_salvo > 1 and _salvo_left == 0:
+				_salvo_left = rocket_salvo - 1
 		"cannon":
-			if cannon.ammo <= 0:
+			if guns_safe != "":
+				controls.show_message(guns_safe, 1.5)
+			elif cannon.ammo <= 0:
 				controls.show_message("GUN EMPTY", 1.5)
 		"flare":
 			var why := flares.fire()
@@ -1191,8 +1201,12 @@ func _animate(dt: float) -> void:
 		guns.crew_allowed = not fm.crashed
 		guns.sight_busy = sight != null and sight.active
 		guns.update(dt, fm.vel)
+		if _salvo_left > 0:                      # the rest of a salvo follows the first pair
+			var before := rockets.left
+			if fm.crashed or before <= 0 or rockets.fire_pair() != "": _salvo_left = 0
+			elif rockets.left < before: _salvo_left -= 1
 		if cannon.fitted():
-			cannon.update(dt, _cannon_trigger, fm.vel)
+			cannon.update(dt, _cannon_trigger and guns_safe == "", fm.vel)
 
 	# rotor blur fades in as the rotor comes up to speed
 	if _blur_node:

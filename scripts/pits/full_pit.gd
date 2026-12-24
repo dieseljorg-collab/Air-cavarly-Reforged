@@ -8,7 +8,7 @@ extends Node
 ## opened in the background the first time you look out of the cockpit, is drawn only then (in the
 ## place of the plain panel) and goes when you change to an aircraft with another cockpit.
 
-const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd"}
+const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://scripts/pits/uh1b_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd"}
 const ENGINES := ["engine_1", "engine_2"]
 const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
@@ -74,6 +74,7 @@ func _build() -> void:
 		steps = null
 		_drop()
 		heli.fm.governor = 1.0
+		_weapons("", "", 1, false)
 		return
 	if heli.def.full_pit != id:
 		_drop()
@@ -107,13 +108,16 @@ func _start_over() -> void:
 	_lights = heli.lights_on
 	_landing = night != null and night.landing_light_on
 	_flares = heli.flares.auto
-	if _lights: sys.put("lt_anti2", 0)
-	if _flares: _arm_flares(true)
+	if _lights: sys.set_lights(true, false)
+	if _flares: sys.arm_flares(true)
 
 
-func _arm_flares(on: bool) -> void:
-	sys.put("cm_prog", "PGRM" if on else "MAN")
-	if on: sys.put("cm_arm_sw", "ARM")
+## What the armament panel lets through.
+func _weapons(no_guns: String, no_rockets: String, salvo: int, horn_off: bool) -> void:
+	heli.guns_safe = no_guns
+	heli.rockets_safe = no_rockets
+	heli.rocket_salvo = salvo
+	heli.horn_off = horn_off
 
 
 # --- the aircraft and its switches ---------------------------------------------------------------------
@@ -132,14 +136,13 @@ func _physics_process(dt: float) -> void:
 		_acc = 1.0
 	if heli.lights_on != _lights:
 		_lights = heli.lights_on
-		sys.put("lt_anti2", (2 if _dark() else 0) if _lights else 1)
-		if not _lights: sys.put("lt_pos", 1)
+		sys.set_lights(_lights, _dark())
 	if night and night.landing_light_on != _landing:
 		_landing = night.landing_light_on
-		sys.put("lt_srch", 0 if _landing else 1)
+		sys.set_landing(_landing)
 	if heli.flares.auto != _flares:
 		_flares = heli.flares.auto
-		_arm_flares(_flares)
+		sys.arm_flares(_flares)
 	_handles()
 	_acc += dt
 	if _acc < (BUSY if shown else IDLE):
@@ -165,7 +168,9 @@ func _handles() -> void:
 		if z == null:
 			continue
 		var handle := "fire_t%d" % (e + 1)
-		if z.shut_down != _shut[e]:
+		if not sys.items.has(handle):
+			pass                                  # no fire handle in this cockpit
+		elif z.shut_down != _shut[e]:
 			sys.put(handle, 1.0 if z.shut_down else 0.0)
 		elif (sys.at(handle) == 1) != z.shut_down:
 			z.shut_down = sys.at(handle) == 1
@@ -196,6 +201,7 @@ func _sense() -> void:
 	a["hdg"] = fm.heading_deg()
 	a["stab"] = fm.stabilator_deg()
 	a["slip"] = lerpf(a["slip"], clampf(tilt.x * 1.6 + fm.ang_vel.y * maxf(-(fm.basis.inverse() * fm.vel).z, 0.0) / HeliFlightModel.G, -1.0, 1.0), 0.2)
+	a["yaw_rate"] = -rad_to_deg((fm.basis * fm.ang_vel).y)
 	a["pos"] = fm.pos
 	a["vel"] = fm.vel
 	a["base"] = Vector3(MapLayout.FOB.x, 0.0, MapLayout.FOB.y)
@@ -207,12 +213,13 @@ func _sense() -> void:
 	a["bottles"] = d.bottles_left
 	for e in 2:
 		var z := d.zone(ENGINES[e])
-		a["engine_ok"][e] = z == null or (z.status() != HeliDamageModel.Status.DESTROYED and not z.flamed_out)
+		a["engine_ok"][e] = z == null or (z.status() != HeliDamageModel.Status.DESTROYED and not z.flamed_out and (not z.shut_down or sys.items.has("fire_t1")))
 		a["engine_hurt"][e] = z != null and z.status() >= HeliDamageModel.Status.DAMAGED
 		a["fire"][e] = z != null and z.on_fire
 	var n := 0
 	for k: String in ["hyd_1", "hyd_2", "hyd_backup"]:
 		var z := d.zone(k)
+		if z == null and n == 0: z = d.zone("hyd")     # an aircraft with a single system
 		a["hyd"][n] = z == null or not z.depressurised
 		n += 1
 	var tx := d._first("transmission")
@@ -239,11 +246,12 @@ func _act() -> void:
 	var shaky := not sys.stab_ok and not fm.on_ground and not fm.crashed
 	if shaky:
 		if not _shaky and heli.hover.engaged: heli._hover_off("")
-		if not _shaky: touch.say("NO STABILITY SYSTEM: SAS 1, SAS 2 and FPS are all off")
+		if not _shaky: touch.say(sys.unsteady())
 		fm.assist = false
 	elif _shaky:
 		fm.assist = controls.assist_mode != "off"
 	_shaky = shaky
+	_weapons(sys.no_guns, sys.no_rockets, sys.salvo, sys.horn_off)
 	if sys.nav_lights != _lights:
 		_lights = sys.nav_lights
 		heli.lights_on = _lights
@@ -284,6 +292,7 @@ func _process(dt: float) -> void:
 		sys.changed.clear()
 	pit.pose_controls(sys.sw, dt)
 	pit.pose_lamps(sys.lit)
+	sys.val["collective"] = heli._vis_collective      # a lever in the pilot's hand moves with that hand
 	pit.pose_readings(sys.val)
 	var c := sys.circuits()
 	var glow := false

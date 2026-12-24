@@ -85,6 +85,15 @@ def artwork(extra=None):
 RECORDS, COUNT = [], {}
 
 
+CARRIERS = {}                   # name -> number: moving parts that carry others (a collective with its switches)
+
+
+def carrier(id, name, m, deg, ax="x", drive=None):
+    """A lever that whole panels ride on: panel(..., rides=id). deg: its turn at 0 and at 1."""
+    CARRIERS[id] = record(dict(id=id, kind="carrier", name=name, drive=drive or id), None, m, deg=list(deg), ax=ax)
+    return CARRIERS[id]
+
+
 def frame(p):
     """Panel space (mm; x right, y up the panel, z out of its face) into the aircraft (m)."""
     m = move(*p["at"]) @ turn((0, 0, 1), p["turn"]) @ turn((1, 0, 0), p["tilt"]) @ turn((0, 1, 0), p["lean"]) @ turn((0, 0, 1), p["spin"])
@@ -108,6 +117,8 @@ def record(i, p, m, pivot=(0, 0, 0), reach=8.0, **kw):
         d["grab"] = list(i["grab"])
     if i.get("cal"):
         d["cal"] = [list(c) for c in i["cal"]]
+    if p and p.get("rides"):
+        d["rides"] = p["rides"]
     d.update(kw)
     RECORDS.append(d)
     return len(RECORDS)
@@ -120,6 +131,7 @@ def controls(g):
         w, h, u4 = p["w"], p["h"], UV["panel:" + p["id"]]
         uvf = lambda x, y, u4=u4, w=w, h=h: (u4[0] + (u4[2] - u4[0]) * x / w, u4[1] + (u4[3] - u4[1]) * -y / h)
         g.item, g.mx = 0, fm
+        g.home = CARRIERS[p["rides"]] if p.get("rides") else 0
         poly = [(a, -b) for a, b in p["shape"]] if p["shape"] else [(0, 0), (w, 0), (w, -h), (0, -h)]
         if sum(poly[k][0] * poly[(k + 1) % len(poly)][1] - poly[(k + 1) % len(poly)][0] * poly[k][1] for k in range(len(poly))) < 0:
             poly.reverse()
@@ -145,6 +157,7 @@ def controls(g):
             m = fm @ move(i["u"], -i["v"], 0)
             n0 = g.tris; one(g, p, i, m, pic, ink, i["kind"], ("sprite:" + i["id"])); COUNT[i["kind"]] = COUNT.get(i["kind"], 0) + g.tris - n0
         g.item = 0
+    g.home = 0
 
 
 def one(g, p, i, m, pic, ink, k, sp):
@@ -321,6 +334,9 @@ def one(g, p, i, m, pic, ink, k, sp):
         g.item = record(i, p, m, (0, 0, 0), r * .7, sign=1)
         g.disc((0, 0, -3), r - .5, pic, lambda x, y: (b[0] + (b[2] - b[0]) * (.5 + x / r / 2), b[1] + (b[3] - b[1]) * (.5 - y / r / 2)), 40)
         g.item = 0
+        if i.get("plain"):                               # needles only, and a mark at the top
+            g.add([(-2.5, r + 1, 3.2), (2.5, r + 1, 3.2), (0, r - 4.5, 3.2)], [(0, 2, 1)], "White", 0)
+            return
         g.box((0, 0, 1.4), (1.2, 13, .5), "White"); g.box((0, 1.5, 1.4), (14, 1.2, .5), "White"); g.box((0, -5, 1.4), (6, 1, .5), "White")
         g.add([(-2.5, r + 1, 3.2), (2.5, r + 1, 3.2), (0, r - 4.5, 3.2)], [(0, 2, 1)], "White", 0)
     elif k == "compass":
@@ -394,6 +410,12 @@ def needle(g, p, i, m, ink):
         g.lathe([(3.2, up - .5), (3.2, up + .6), (2, up + 1.4)], "KnobBlack", seg=14)
     elif look == "tick":
         g.add([(-2.6, r - 7, up), (2.6, r - 7, up), (0, r - .5, up)], [(0, 1, 2)], ink, 0)
+    elif look in ("single", "double", "double_s"):       # the needles of a radio compass: one bar or two
+        x = 0 if look == "single" else r * (.055 if look == "double" else .10)
+        for q in ((0,) if not x else (-x, x)):
+            g.box((q, 0, up), (max(.9, r * .035), L * 1.62 if look != "double_s" else L * 1.1, .4), ink)
+        g.add([(-r * .11, L * .78, up + .2), (r * .11, L * .78, up + .2), (0, L, up + .2)], [(0, 1, 2)], ink, 0)
+        g.lathe([(r * .09, up), (r * .09, up + 1.0), (r * .06, up + 1.4)], "KnobBlack", seg=14)
     elif look == "bug":
         g.box((-2.6, r - 2.5, up + .5), (2.6, 4.5, 1), "Yellow"); g.box((2.6, r - 2.5, up + .5), (2.6, 4.5, 1), "Yellow")
     elif look == "course":
@@ -475,6 +497,8 @@ def side(g, i):
 
 def pull(g, p, i, m):
     look = i["look"]
+    if look in LOOKS:
+        return LOOKS[look](g, p, i, m)
     if look == "fire":
         g.box((0, 0, .4), (74, 20, .8), "Void")
         g.item = record(i, p, m, (0, 0, 0), 22, slide_out=i["travel"])

@@ -102,6 +102,8 @@ def cockpit(b):
     overhead(b)
 
 
+# Everything on the panels that the player's full cockpit (tools/pits/uh1b_layout.py) brings itself goes
+# into the node "panel": the game hides that one while the full cockpit shows.
 def main_panel(b):
     m = b.m
     w, h = PANEL_W, PANEL_H
@@ -110,21 +112,21 @@ def main_panel(b):
     # one arched plate: straight foot, square sides, the top following the hood
     arch = [(w / 2, .105), (w / 2 - .02, .128), (w / 2 - .13, .158), (w / 2 - .27, .184), (.14, .204), (0, h / 2)]
     out = [(-w / 2, lo + .03), (-w / 2 + .03, lo), (w / 2 - .03, lo), (w / 2, lo + .03)] + arch + [(-u, v) for u, v in reversed(arch[:-1])]
-    b.add("pit", o.face_poly(b, "pMain", f, w, h, out))
+    b.add("panel", o.face_poly(b, "pMain", f, w, h, out))
     n = len(out)
     c = [f.p(u, v, 0) for u, v in out] + [f.p(u * .97, v * .97, -.10) for u, v in out]
     ob = S.mesh_object("pbody", c, [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [tuple(range(n, 2 * n))], m["pdark"], False)
     S.fix_normals(ob)
     b.add("pit", ob)
-    o.bezels(b, "pit", "pMain", f, w, h)
+    o.bezels(b, "panel", "pMain", f, w, h)
     b.live.append(("pMain", f, w, h))
     for u, v, s in b.atlas.dials_sq:
         for du, dv, sw, sh in ((-s, 0, .006, 2 * s + .006), (s, 0, .006, 2 * s + .006), (0, s, 2 * s, .006), (0, -s, 2 * s, .006)):
-            b.add("pit", f.box("sq", u - w / 2 + du, v - h / 2 + dv, .009, (sw, sh, .012), m["pdark"]))
+            b.add("panel", f.box("sq", u - w / 2 + du, v - h / 2 + dv, .009, (sw, sh, .012), m["pdark"]))
     for u, v, r_, hh in b.atlas.knobs["pMain"]:
-        b.add("pit", K.lathe("kn", [(r_, 0), (r_ * .92, hh), (0, hh)], f.p(u - w / 2, v - h / 2), f.n, m["pdark"], 9, smooth=False, caps=False))
+        b.add("panel", K.lathe("kn", [(r_, 0), (r_ * .92, hh), (0, hh)], f.p(u - w / 2, v - h / 2), f.n, m["pdark"], 9, smooth=False, caps=False))
     for u, v in b.atlas.toggles["pMain"]:
-        b.add("pit", S.tube("tg", [f.p(u - w / 2, v - h / 2), f.p(u - w / 2, v - h / 2 + .004, .018)], .003, 4, m["pmetal"], True))
+        b.add("panel", S.tube("tg", [f.p(u - w / 2, v - h / 2), f.p(u - w / 2, v - h / 2 + .004, .018)], .003, 4, m["pmetal"], True))
     # the hood: one arch from side to side, its cheeks coming down beside the panel, tapering forward to the nose
     path = [(-.578, -.085), (-.598, -.040), (-.610, .040), (-.600, .118), (-.560, .150), (-.47, .185), (-.33, .218), (-.17, .240), (0, .247)]
     path += [(-u, v) for u, v in reversed(path[:-1])]
@@ -169,13 +171,14 @@ def main_panel(b):
         b.add("pit", tube("pst", [(.80, 1.27, sd * .50), (.79, 1.12, sd * .50), (.82, FL(.82) + .02, sd * .235)], .016, m["pdark"], 7))
         # yellow pull handles under the panel's foot (heater and vent)
         b.add("pit", box("ypl", (.850, 1.245, sd * .355), (.10, .030, .115), m["pyel"], .010), K.lathe("ykn", [(.012, 0), (.012, .015), (.021, .020), (.021, .036), (0, .038)], D(.900, 1.240, sd * .355), F.dir(1, -.1), m["pyel"], 12, caps=False))
-    b.add("pit", box("cmpb", (.86, 1.752, .30), (.05, .040, .06), m["pdark"], .006), box("cmp", (.865, 1.800, .30), (.070, .070, .080), m["pdark"], .012), box("cmpf", (.9015, 1.803, .30), (.004, .030, .052), m["pgrey"]))
+    b.add("pit", box("cmpb", (.86, 1.752, .30), (.05, .040, .06), m["pdark"], .006), box("cmp", (.865, 1.800, .30), (.070, .070, .080), m["pdark"], .012))
+    b.add("panel", box("cmpf", (.9015, 1.803, .30), (.004, .030, .052), m["pgrey"]))
 
 
 PED = ((.880, 1.258), (1.565, 1.098))
 
 
-def _run(b, region, p0, p1, w, node="pit"):
+def _run(b, region, p0, p1, w, node="panel"):
     """A console face from p0 (upper, forward) to p1 (lower, aft), its picture's top at p0. Returns at(u, v, d)."""
     r = b.atlas.regions[region]
     L = r["h"] / r["ppm"]
@@ -214,9 +217,9 @@ def pedestal(b):
             b.add("pit", K.lathe("fs", [(.006, 0), (.005, .004), (0, .004)], D(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - .018, sd * e), F.dir(0, 0, sd), m["pmetal"], 6, caps=False))
         # yellow-topped air and fuel levers standing beside the panel's foot
     for u, v in ((.004, .690), (.330, .706), (.372, .712)):
-        b.add("pit", tube("lvr", [at(u, v, .0), at(u, v + .006, .050)], .0045, m["pmetal"], 5), S.uv_sphere("lvk", D(*at(u, v + .009, .062)), .015, 10, 7, m["pyel"]))
+        b.add("panel", tube("lvr", [at(u, v, .0), at(u, v + .006, .050)], .0045, m["pmetal"], 5), S.uv_sphere("lvk", D(*at(u, v + .009, .062)), .015, 10, 7, m["pyel"]))
     for u, v in ((.262, .502), (.322, .502)):          # red-topped switches
-        b.add("pit", tube("rsw", [at(u, v, .012), at(u, v + .004, .038)], .0065, m["pred"], 6))
+        b.add("panel", tube("rsw", [at(u, v, .012), at(u, v + .004, .038)], .0065, m["pred"], 6))
 
 
 def overhead(b):
@@ -230,7 +233,7 @@ def overhead(b):
     qd = o.quad(b, "pOver", [D(*at(0, 0)), D(*at(w, 0)), D(*at(w, h)), D(*at(0, h))])
     if qd.data.polygons[0].normal.z > 0:
         qd.data.flip_normals()
-    b.add("pit", qd)
+    b.add("panel", qd)
     ceil = lambda x: H.roof(x, .27, CORE) + .02          # noqa: E731
     vs = [D(*at(u, v, -.003)) for u, v in ((0, 0), (w, 0), (w, h), (0, h))] + [D(x, ceil(x), s) for x, s in ((x0 + .02, -w / 2), (x0 + .02, w / 2), (x1 + .04, w / 2), (x1 + .04, -w / 2))]
     bx = S.mesh_object("ovb", vs, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m["pit"], False)
@@ -238,13 +241,13 @@ def overhead(b):
     b.add("pit", bx)
     n = F.dir(uy, -ux)
     for u, v in a.toggles["pOver"]:
-        b.add("pit", tube("tg", [at(u, v), at(u, v + .005, .018)], .003, m["pmetal"], 4))
+        b.add("panel", tube("tg", [at(u, v), at(u, v + .005, .018)], .003, m["pmetal"], 4))
     for u, v, r_, hh in a.knobs["pOver"]:
-        b.add("pit", K.lathe("kn", [(r_, 0), (r_ * .90, hh), (0, hh)], D(*at(u, v)), n, m["pgrey"], 10, smooth=False, caps=False))
+        b.add("panel", K.lathe("kn", [(r_, 0), (r_ * .90, hh), (0, hh)], D(*at(u, v)), n, m["pgrey"], 10, smooth=False, caps=False))
     for u, v in a.guards["pOver"]:
-        b.add("pit", tube("grd", [at(u, v - .016, .004), at(u, v + .018, .014)], .010, m["pred"], 4))
+        b.add("panel", tube("grd", [at(u, v - .016, .004), at(u, v + .018, .014)], .010, m["pred"], 4))
     for u, v in a.breakers:
-        b.add("pit", K.lathe("brk", [(.0065, 0), (.0065, .009), (0, .009)], D(*at(u, v)), n, m["pbrk"], 6, smooth=False, caps=False))
+        b.add("panel", K.lathe("brk", [(.0065, 0), (.0065, .009), (0, .009)], D(*at(u, v)), n, m["pbrk"], 6, smooth=False, caps=False))
     # frames of the green roof windows show inside; the crossbar and dome lamps behind the seats
     b.add("pit", o.band(CORE, 1.985, .05, .030, m["pit"], 14, FL(1.985)))
     for sd in (1, -1):
