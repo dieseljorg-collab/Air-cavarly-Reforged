@@ -240,8 +240,9 @@ func _main() -> void:
 	_check("rescue aircraft gone, ready for the next crash", evade.rescue == null and evade.pilot == null and not evade.active)
 
 	# 6a. killed on foot
-	_crash(spot + Vector2(60, 40), 8.0)
+	_crash(spot + Vector2(60, 40), 13.0)
 	evade.pilot_alive = true
+	evade.pilot_hurt = false
 	_run(1.5)
 	controls.action.emit("crash_bail")
 	_check("bailed out again", evade.active)
@@ -251,8 +252,9 @@ func _main() -> void:
 	controls.action.emit("crash_ok")
 
 	# 6b. down, and the enemy reach him
-	_crash(spot + Vector2(-60, 40), 8.0)
+	_crash(spot + Vector2(-60, 40), 13.0)
 	evade.pilot_alive = true
+	evade.pilot_hurt = false
 	_run(1.5)
 	controls.action.emit("crash_bail")
 	p = evade.pilot

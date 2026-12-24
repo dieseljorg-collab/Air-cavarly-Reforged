@@ -500,6 +500,10 @@ func _update_convoy(dt: float) -> void:
 				if site < 0 or lead.pos.distance_to(bf._site_pos[site]) < MOUNT_DISTANCE \
 						or lead.pos.distance_to(bf._site_pos[site]) > MAX_DRIVE:
 					continue
+				if bf.soldiers.any(func(s): return bf._in_squad(s, sq) and s.state == SoldierBrain.State.DISMOUNT):
+					continue      # the last ones are still climbing out: nobody gets left behind
+				if _medic_needed(sq):
+					continue      # a wounded man close by gets patched up first
 				var trucks := _trucks_near(lead.pos)
 				if trucks.is_empty():
 					continue
@@ -558,6 +562,15 @@ func _update_convoy(dt: float) -> void:
 					_dismount_all("CONTACT: DISMOUNT" if stop and not all_there else "DISMOUNT")
 
 
+## The squad's medic is working on a wounded man, or has one within reach.
+func _medic_needed(sq: Squad) -> bool:
+	for s in bf.soldiers:
+		if s.role == "medic" and s.alive() and s.on_ground() and bf._in_squad(s, sq) \
+				and (s.state == SoldierBrain.State.TREAT or bf.wounded_near(s, SoldierBrain.TREAT_RANGE) != null):
+			return true
+	return false
+
+
 func _squad() -> Squad:
 	if convoy_squad == null or not bf.squads.values().has(convoy_squad):
 		convoy_squad = bf.local_squad()
@@ -592,6 +605,8 @@ func _assign_seats(trucks: Array) -> int:
 		var order := [VehicleBrain.GUNNER, VehicleBrain.DRIVER] if v.armed() else [VehicleBrain.DRIVER, VehicleBrain.GUNNER]
 		for k in range(2, v.seats.size()):
 			order.append(k)
+		if people.size() == 1 and v.driver() == null:
+			order = [VehicleBrain.DRIVER]      # one man alone: he drives (a gunner would sit there)
 		for seat in order:
 			if v.seats[seat] != null:
 				continue

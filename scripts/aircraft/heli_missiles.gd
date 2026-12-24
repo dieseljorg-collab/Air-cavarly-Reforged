@@ -231,7 +231,7 @@ func step(dt: float) -> void:
 				if axis.length_squared() > 1e-8:
 					dir = dir.rotated(axis.normalized(), minf(minf(ang * POINT_GAIN, POINT_TURN_RATE) * dt, ang))
 				v = dir * speed
-			if (m.pos as Vector3).distance_to(m.start) > MAX_RANGE + 500.0:
+			if (m.pos as Vector3).distance_to(m.start) > max_range + 500.0:
 				m.to_point = false
 				m.wire = false
 		# guidance: steer towards a point a little further down the sight line than the missile

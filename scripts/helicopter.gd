@@ -210,7 +210,7 @@ func _build() -> void:
 			sight.zooms = def.sight_fovs
 			sight.zoom_names = def.sight_fov_names
 		missiles.target_point = func() -> Vector3:
-			return sight.point if sight.active else Vector3.INF
+			return sight.point if sight and sight.active else Vector3.INF
 		if def.sight_gun != "" and guns and guns.guns.has(def.sight_gun):
 			sight_gun = guns.guns[def.sight_gun]
 			guns.sight_side = def.sight_gun
@@ -275,6 +275,7 @@ func change_aircraft(new_def: AircraftDef) -> void:
 	sight_gun_fire = false
 	_was_sight = false
 	gear_target = 0.0
+	hoist_target = 0.0
 	fm.gear_up = false
 	model.free()
 	model = null
@@ -707,6 +708,7 @@ func _reset() -> void:
 	_missile_alert = 0.0
 	_launch_call = {}
 	gear_target = 0.0
+	hoist_target = 0.0
 	if anim.has("Gear_Retract"):
 		anim.set_value("Gear_Retract", 0.0)
 	fm.gear_up = false
@@ -741,6 +743,7 @@ func set_resting(on: bool) -> void:
 func _physics_process(dt: float) -> void:
 	if dormant:
 		return
+	_missile_watch(dt)
 	if remote:
 		global_transform = Transform3D(fm.basis, fm.pos)
 		return
@@ -749,17 +752,6 @@ func _physics_process(dt: float) -> void:
 		return
 	_read_inputs(dt)
 	_red_msg_left -= dt
-	_missile_alert = maxf(0.0, _missile_alert - dt)
-	if incoming_missile_m != INF and _missile_alert > 0.0:
-		_missile_alert = maxf(_missile_alert, 0.5)       # keep flashing while it is still coming
-		if controls and def.missile_warner:
-			controls.show_message("MISSILE %d M%s" % [roundi(incoming_missile_m / 50.0) * 50,
-				"  FLARES AUTO" if flares.auto and flares.left > 0 else "  FLARES!"], 0.3)
-	if not _launch_call.is_empty():
-		_launch_call["t"] = float(_launch_call["t"]) - dt
-		if float(_launch_call["t"]) <= 0.0:
-			_call_launch(String(_launch_call["text"]))
-			_launch_call = {}
 	if not fm.crashed:
 		damage.update(dt, fm)
 		damage.override_controls(fm, dt)
@@ -797,6 +789,24 @@ func _physics_process(dt: float) -> void:
 		for z: HeliDamageModel.Zone in damage.zones:
 			if z.on_fire:
 				z.fire_t += dt
+
+
+## The crew's look-out for missiles, whoever is flying: how long the warning stays up, and the
+## call from a man who saw the smoke trail (missile_launched).
+func _missile_watch(dt: float) -> void:
+	_missile_alert = maxf(0.0, _missile_alert - dt)
+	if incoming_missile_m != INF and _missile_alert > 0.0:
+		_missile_alert = maxf(_missile_alert, 0.5)       # keep flashing while it is still coming
+		if controls and def.missile_warner and not autopilot.is_valid():
+			controls.show_message("MISSILE %d M%s" % [roundi(incoming_missile_m / 50.0) * 50,
+				"  FLARES AUTO" if flares.auto and flares.left > 0 else "  FLARES!"], 0.3)
+	if not _launch_call.is_empty():
+		_launch_call["t"] = float(_launch_call["t"]) - dt
+		if float(_launch_call["t"]) <= 0.0:
+			var text := String(_launch_call["text"])
+			_launch_call = {}
+			if not fm.crashed:
+				_call_launch(text)
 
 
 ## The AI pilot has the controls (see `autopilot`): its damage events go out as usual (the
@@ -1518,8 +1528,8 @@ func _call_launch(text: String) -> void:
 		controls.show_message(text, 3.0)
 		_red_msg_left = 2.5
 		missile_warned.emit()
-	elif flares.left > 0:
-		# an AI crew (wingman) throws flares when it gets close
+	if flares.left > 0 and (controls == null or autopilot.is_valid()):
+		# an AI crew (wingman, the Marines' transport) throws flares when it gets close
 		flares.on_launch_warning(true)
 
 

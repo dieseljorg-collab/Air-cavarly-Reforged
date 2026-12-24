@@ -115,6 +115,15 @@ func _toggle(id: String) -> void:
 				director.pop_smoke()
 
 
+## The game stops (pause menu, replay, another app in front): fingers lifted meanwhile are never
+## reported here, so let go of everything now.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_DISABLED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_stick_touch = -1
+		_stick = Vector2.ZERO
+		_fire_touch = -1
+
+
 func _input(event: InputEvent) -> void:
 	if _pilot() == null:
 		return

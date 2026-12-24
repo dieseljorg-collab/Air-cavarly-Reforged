@@ -39,6 +39,7 @@ const ENGAGE_NEAR_PLAYER := 900.0    # escorts go for enemies this close to the 
 const ENGAGE_LEASH := 1600.0          # and give up on them this far from the player
 const GUN_RANGE := 650.0
 const ROCKET_RANGE := Vector2(320.0, 780.0)
+const ROCKET_MISS := 10.0           # m: fires a pair only if it would land this close to the target
 const RUN_BREAK := 260.0
 const LZ_STANDOFF := 330.0            # the lift lands its squad this far short of the position
 const REPLACE_AFTER := 180.0          # seconds before a lost wingman is replaced
@@ -84,6 +85,9 @@ class Wingman extends RefCounted:
 	var phase := "in"
 	var break_point := Vector3.ZERO
 	var pairs_this_run := 0
+	var trim := Vector3.ZERO           # aim correction from where the rockets would land (_rocket_trim)
+	var trim_t := 0.0
+	var rocket_miss := INF            # m: how far off a pair fired now would land
 	var scan_t := 0.0
 	# the lift's air assault
 	var site := -1
@@ -744,13 +748,18 @@ func _attack_run(w: Wingman, dt: float) -> void:
 		elif dist < 1100.0:
 			# hold the nose above the target by what the rounds will drop on the way
 			var tof := rocket_time(dist, p.vel.length()) if rockets_now or not h.cannon.fitted() else dist / (h.cannon.velocity() * 0.8)
-			p.aim_at = tp + Vector3(0, 0.5 * WingmanPilot.G * tof * tof, 0)
+			# the rounds also keep the aircraft's own drift across the line of fire: take it off
+			var line := to.normalized()
+			var drift := p.vel - line * p.vel.dot(line)
+			p.aim_at = tp + Vector3(0, 0.5 * WingmanPilot.G * tof * tof, 0) - drift * tof
+			if rockets_now and dist < ROCKET_RANGE.y + 150.0:
+				p.aim_at += _rocket_trim(w, tp, dt)
 		p.steer(dt, want, ground, Vector3.ZERO, 12.0)
 		var err := (-p.basis().z).angle_to((p.aim_at - p.pos).normalized()) if p.aim_at != Vector3.INF else PI
-		if rockets_now and dist < ROCKET_RANGE.y and err < deg_to_rad(2.0):
+		if rockets_now and dist < ROCKET_RANGE.y and err < deg_to_rad(2.0) and w.rocket_miss < ROCKET_MISS:
 			if h.rockets.fire_pair() == "" and h.rockets._cooldown >= HeliRockets.RELOAD - 0.001:
 				w.pairs_this_run += 1
-		if h.cannon.fitted() and not rockets_now and dist < GUN_RANGE + 150.0 and err < deg_to_rad(3.0):
+		if h.cannon.fitted() and not rockets_now and dist < GUN_RANGE + 150.0 and err < deg_to_rad(3.0) and (air or _clear_shot(p.pos, tp)):
 			firing_gun = true
 		if dist < RUN_BREAK:
 			# break off to the side and go round again
@@ -769,8 +778,33 @@ func _attack_run(w: Wingman, dt: float) -> void:
 		if Vector2(to_b.x, to_b.z).length() < 120.0 or w.state_t > 40.0:
 			w.phase = "in"
 			w.pairs_this_run = 0
+			w.trim = Vector3.ZERO
+			w.rocket_miss = INF
 			w.state_t = 0.0
 	_cannon(w, dt, firing_gun)
+
+
+## How much to move the aim so that a pair fired now lands on `tp`, from where the rockets really
+## would come down (HeliRockets.impact_point, looked up ten times a second). Also keeps how far off
+## that is: a hill in front of the target makes it a big miss.
+func _rocket_trim(w: Wingman, tp: Vector3, dt: float) -> Vector3:
+	w.trim_t -= dt
+	if w.trim_t <= 0.0:
+		w.trim_t = 0.1
+		var at: Vector3 = w.heli.rockets.impact_point(w.pilot.vel)["point"]
+		w.rocket_miss = at.distance_to(tp) if at != Vector3.INF else INF
+		if w.rocket_miss < 60.0:
+			w.trim = (w.trim + (tp - at) * 0.25).limit_length(25.0)
+	return w.trim
+
+
+## No ground between `from` and `to` (the last few metres don't count).
+func _clear_shot(from: Vector3, to: Vector3) -> bool:
+	for i in range(1, 12):
+		var q := from.lerp(to + Vector3(0, 1, 0), i / 12.0)
+		if q.y < float(ground.call(q)):
+			return false
+	return true
 
 
 ## Seconds a rocket takes to cover `dist` metres, fired from an aircraft doing `carrier` m/s

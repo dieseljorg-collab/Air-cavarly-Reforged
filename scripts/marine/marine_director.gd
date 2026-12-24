@@ -687,6 +687,7 @@ func _at_base(_dt: float) -> void:
 
 
 func _rearm() -> void:
+	_said.erase("rtb_dmg")          # hit again: home for repairs again
 	heli.damage.reset()
 	heli.guns.rearm()
 	heli.restore_blades()
@@ -707,6 +708,7 @@ func launch() -> void:
 	var sp := battle.site_position(objective)
 	_pick_lz(sp, from)
 	after_pickup = "ask"
+	_said.erase("2min")
 	_lz_moved = false
 	squad_holding = false
 	heli.set_cabin_doors(true)               # doors stay open: he sits in one
