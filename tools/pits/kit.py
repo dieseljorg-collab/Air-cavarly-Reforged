@@ -178,7 +178,7 @@ def one(g, p, i, m, pic, ink, k, sp):
             g.lathe([(1.5, 2), (1.6, 11)], "Steel", seg=8)
             g.box((0, 0, 14.5), (13, 4.2, 8) if not side else (4.2, 13, 8), "Clear", 1.4)
         else:
-            top = {"red": "Red", "guard": "Red", "green": "Green"}.get(tip, "Steel")
+            top = {"red": "Red", "guard": "Red", "green": "Green", "white": "White"}.get(tip, "Steel")
             g.lathe([(1.35, 2), (1.6, 7), (2.3, 13.5), (2.35, 15.2), (1.6, 16.6), (.4, 17.1)], top, seg=10, smooth=50)
             g.lathe([(1.4, 1), (1.4, 5)], "Steel", seg=8)
     elif k == "rotary":

@@ -154,49 +154,50 @@ def build_cockpit(m):
     parts.append(_mesh("UH1Y_Pit_NoseBulkhead", verts, [tuple(range(len(verts)))], m["interior"], smooth=False))
 
     # --- instrument panel -----------------------------------------------------------------------
+    face = []             # what the full cockpit (tools/pits) stands in for: its own object
     u, v, n = _face_axes(16)
     pc = P(1.20, 1.40, 0.0)
-    parts.append(obox("UH1Y_Pit_Panel", pc - n * 0.10, u, v, (1.86, 0.44, 0.20), m["panel"]))
+    face.append(obox("UH1Y_Pit_Panel", pc - n * 0.10, u, v, (1.86, 0.44, 0.20), m["panel"]))
     # glareshield: flat top over the panel, a lip overhanging it, sides turned down at the ends
     gs_c = P(1.08, 1.655, 0.0)
     parts.append(obox("UH1Y_Pit_Glareshield", gs_c, STB, AFT, (1.88, 0.40, 0.035), m["dark"]))
-    parts.append(obox("UH1Y_Pit_GlareLip", P(1.29, 1.640, 0.0), STB, UPV, (1.88, 0.05, 0.03), m["dark"]))
+    face.append(obox("UH1Y_Pit_GlareLip", P(1.29, 1.640, 0.0), STB, UPV, (1.88, 0.05, 0.03), m["dark"]))
     for k in (1, -1):
-        parts.append(obox("UH1Y_Pit_GlareEnd%d" % k, P(1.15, 1.55, k * 0.93), AFT, UPV, (0.32, 0.22, 0.03), m["dark"]))
+        face.append(obox("UH1Y_Pit_GlareEnd%d" % k, P(1.15, 1.55, k * 0.93), AFT, UPV, (0.32, 0.22, 0.03), m["dark"]))
     screen_mat = _screen_mat("UH1Y_ScreenPFD", 0.0)
     for k, (sx, u0) in enumerate(((0.68, 0.0), (0.27, 0.5), (-0.27, 0.5), (-0.68, 0.0))):
         c = pc + u * sx + v * 0.04 + n * 0.002
-        _mfd(parts, keys, "UH1Y_Screen_%d" % k, c, u, v, n, 0.215, 0.165, screen_mat, u0, m)
+        _mfd(face, keys, "UH1Y_Screen_%d" % k, c, u, v, n, 0.215, 0.165, screen_mat, u0, m)
     # the two display control units between the middle MFDs: small screen over a key grid
     for k, sx in enumerate((0.075, -0.075)):
         c = pc + u * sx - v * 0.07 + n * 0.002
-        parts.append(obox("UH1Y_Pit_DCU%d" % k, c - n * 0.01, u, v, (0.13, 0.20, 0.02), m["dark"]))
-        parts.append(_screen("UH1Y_Screen_DCU%d" % k, c + v * 0.045 + n * 0.003, u, v, 0.09, 0.07, screen_mat, 0.0))
+        face.append(obox("UH1Y_Pit_DCU%d" % k, c - n * 0.01, u, v, (0.13, 0.20, 0.02), m["dark"]))
+        face.append(_screen("UH1Y_Screen_DCU%d" % k, c + v * 0.045 + n * 0.003, u, v, 0.09, 0.07, screen_mat, 0.0))
         _keypad(keys, c - v * 0.045 + n * 0.003, u, v, n, 4, 3, 0.022)
     # standby flight instrument in the middle, above the DCUs
     c = pc + v * 0.12 + n * 0.002
-    parts.append(obox("UH1Y_Pit_Standby", c - n * 0.01, u, v, (0.10, 0.10, 0.02), m["dark"]))
-    parts.append(_screen("UH1Y_Screen_Standby", c + n * 0.003, u, v, 0.075, 0.075, screen_mat, 0.0))
+    face.append(obox("UH1Y_Pit_Standby", c - n * 0.01, u, v, (0.10, 0.10, 0.02), m["dark"]))
+    face.append(_screen("UH1Y_Screen_Standby", c + n * 0.003, u, v, 0.075, 0.075, screen_mat, 0.0))
     # switch rows under the outer MFDs and along the panel bottom
     for sx in (0.68, -0.68, 0.27, -0.27):
         for i in range(6):
             knobs.add(pc + u * (sx - 0.10 + i * 0.04) - v * 0.165 + n * 0.012, u, v, (0.010, 0.010, 0.025))
     # --- centre pedestal: a front section under the panel, then control heads back to the seats --
     ped_front = P(1.36, 1.12, 0.0)
-    parts.append(obox("UH1Y_Pit_PedestalFront", ped_front, STB, (UPV - AFT * 0.35).normalized(), (0.36, 0.40, 0.16), m["panel"]))
+    face.append(obox("UH1Y_Pit_PedestalFront", ped_front, STB, (UPV - AFT * 0.35).normalized(), (0.36, 0.40, 0.16), m["panel"]))
     for k in range(2):           # two CDU keypads on the front section (the big key panels in the video)
         c = P(1.43 + 0.0, 1.08 + 0.12 * k, 0.0) + AFT * 0.02
         vv = (UPV - AFT * 0.35).normalized()
         nn = STB.cross(vv).normalized()
-        parts.append(obox("UH1Y_Pit_CDU%d" % k, c, STB, vv, (0.30, 0.11, 0.015), m["dark"]))
+        face.append(obox("UH1Y_Pit_CDU%d" % k, c, STB, vv, (0.30, 0.11, 0.015), m["dark"]))
         _keypad(keys, c + nn * 0.008, STB, vv, nn, 10, 4, 0.024, key=0.016)
     ped_top = []
     x0, x1 = 1.52, 2.20
-    parts.append(obox("UH1Y_Pit_Pedestal", P((x0 + x1) / 2, 0.93 + 0.13, 0.0), STB, AFT, (0.34, x1 - x0, 0.26), m["panel"]))
+    face.append(obox("UH1Y_Pit_Pedestal", P((x0 + x1) / 2, 0.93 + 0.13, 0.0), STB, AFT, (0.34, x1 - x0, 0.26), m["panel"]))
     for j in range(5):           # control heads: each a black faceplate with knobs and buttons
         cx = x0 + 0.07 + j * 0.13
         c = P(cx, 1.195, 0.0)
-        parts.append(obox("UH1Y_Pit_Head%d" % j, c, STB, AFT, (0.31, 0.12, 0.012), m["dark"]))
+        face.append(obox("UH1Y_Pit_Head%d" % j, c, STB, AFT, (0.31, 0.12, 0.012), m["dark"]))
         for i in range(5):
             if j % 2 == 0:
                 knobs.add(c + STB * (-0.12 + i * 0.06) + UPV * 0.012, STB, AFT, (0.022, 0.022, 0.020))
@@ -204,7 +205,7 @@ def build_cockpit(m):
                 keys.add(c + STB * (-0.12 + i * 0.06) + UPV * 0.008, STB, AFT, (0.03, 0.02, 0.008))
     # --- overhead console and the avionics box behind it ------------------------------------------
     oc = P(1.92, 2.32, 0.0)
-    parts.append(obox("UH1Y_Pit_Overhead", oc, STB, AFT, (0.40, 0.62, 0.16), m["panel"]))
+    face.append(obox("UH1Y_Pit_Overhead", oc, STB, AFT, (0.40, 0.62, 0.16), m["panel"]))
     for i in range(6):           # circuit breakers / toggles on its underside
         for j in range(8):
             knobs.add(oc + STB * (-0.15 + i * 0.06) + AFT * (-0.25 + j * 0.07) - UPV * 0.085, STB, AFT, (0.012, 0.012, 0.022))
@@ -240,11 +241,11 @@ def build_cockpit(m):
     # --- seats ------------------------------------------------------------------------------------------
     for k, seat in enumerate(PILOT_SEATS):
         parts += _armoured_seat("UH1Y_Pit_Seat%d" % k, seat, m, 1 if seat[2] > 0 else -1)
-    parts.append(keys.mesh("UH1Y_Pit_Keys", m["dark"]))
-    parts.append(knobs.mesh("UH1Y_Pit_Knobs", m["metal"]))
+    face.append(keys.mesh("UH1Y_Pit_Keys", m["dark"]))
+    face.append(knobs.mesh("UH1Y_Pit_Knobs", m["metal"]))
     cockpit = L.join("UH1Y_Pit", [p for p in parts if p is not None])
-
-    return [cockpit]
+    panel = L.join("UH1Y_PitPanel", [p for p in face if p is not None])
+    return [cockpit, panel]
 
 
 def crew_and_controls(root, m):

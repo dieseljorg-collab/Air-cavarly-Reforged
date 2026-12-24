@@ -15,6 +15,8 @@ const VIEWS := {
 		"CONSOLE": [16, -62, 62, Vector3(-0.36, 0.0, 0.12)], "OVERHEAD": [6, 67, 54, Vector3(-0.50, -0.20, 0.22)]},
 	"uh1b": {"FRONT": [0, -8, 80, Vector3.ZERO], "PANEL": [20, -42, 56, Vector3(-0.22, -0.12, 0.0)],
 		"PEDESTAL": [16, -66, 62, Vector3(-0.42, 0.0, 0.10)], "OVERHEAD": [10, 62, 66, Vector3(-0.48, -0.26, 0.20)]},
+	"uh1y": {"FRONT": [0, -10, 80, Vector3.ZERO], "PANEL": [22, -37, 62, Vector3(-0.22, -0.14, 0.02)],
+		"CONSOLE": [16, -66, 62, Vector3(-0.42, -0.06, 0.06)], "OVERHEAD": [4, 66, 62, Vector3(-0.48, -0.34, 0.16)]},
 }
 
 var full: FullPit
