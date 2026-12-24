@@ -487,7 +487,7 @@ func _on_damage_event(e: Dictionary) -> void:
 func _warnings(dt: float) -> void:
 	if _low_rotor:
 		var fm := heli.fm
-		var low := not fm.on_ground and not fm.crashed and fm.rpm > 0.05 and fm.rpm < 0.9
+		var low := not fm.on_ground and not fm.crashed and fm.rpm > 0.05 and fm.rpm < 0.9 and not heli.horn_off
 		if low and not _low_rotor.playing:
 			_low_rotor.play()
 		elif not low and _low_rotor.playing:

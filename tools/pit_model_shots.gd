@@ -15,6 +15,19 @@ const VIEWS := {
 		"over": [Vector3(0.05, 1.62, -2.80), Vector3(0.0, 2.19, -2.86), 60.0],
 		"quad": [Vector3(0.30, 1.86, -2.75), Vector3(0.0, 2.1, -3.05), 50.0],
 	},
+	"uh1b": {
+		"photo": [Vector3(0.0, 1.72, -1.95), Vector3(0.0, 1.45, -2.82), 70.0],
+		"pilot": [Vector3(0.55, 1.95, -2.10), Vector3(0.40, 1.45, -2.82), 85.0],
+		"right": [Vector3(0.38, 1.62, -2.40), Vector3(0.36, 1.46, -2.82), 62.0],
+		"centre": [Vector3(0.0, 1.62, -2.40), Vector3(0.0, 1.47, -2.82), 60.0],
+		"left": [Vector3(-0.36, 1.62, -2.40), Vector3(-0.36, 1.46, -2.82), 60.0],
+		"ped": [Vector3(0.0, 1.72, -2.38), Vector3(0.0, 1.21, -2.58), 60.0],
+		"ped2": [Vector3(0.0, 1.65, -2.1), Vector3(0.0, 1.14, -2.27), 55.0],
+		"over": [Vector3(0.0, 1.66, -2.02), Vector3(0.0, 2.185, -2.14), 60.0],
+		"near": [Vector3(0.36, 1.45, -2.64), Vector3(0.36, 1.42, -2.82), 62.0],
+		"near2": [Vector3(0.0, 1.45, -2.60), Vector3(0.0, 1.45, -2.82), 70.0],
+		"coll": [Vector3(0.45, 1.75, -2.0), Vector3(0.25, 1.33, -2.42), 50.0],
+	},
 }
 var id := "uh60"
 
@@ -31,7 +44,7 @@ func _go() -> void:
 	var def := AircraftDef.by_id(id)
 	var heli := (load(def.model_path) as PackedScene).instantiate() as Node3D
 	root.add_child(heli)
-	for n in ["UH60_PitPanel", "UH60_Pilot_R", "UH60_Glass"]:
+	for n in def.full_pit_hides + Array(def.cockpit_hide) + ["UH60_Glass"]:
 		var h := heli.find_child(n, true, false) as Node3D
 		if h: h.visible = false
 	var pit := PitModel.new()
@@ -40,7 +53,11 @@ func _go() -> void:
 	var val := {"displays": 1.0, "ias": 104.0, "ralt": 260.0, "alt": 1480.0, "vvi": 1.0, "pitch": 4.0, "roll": -8.0, "hsi_card": 40.0, "stab": 12.0,
 		"nr": 100.0, "np1": 100.0, "np2": 99.0, "tq1": 62.0, "tq2": 60.0, "fuel1": 1100.0, "fuel2": 1080.0, "xm_t": 70.0, "xm_p": 50.0, "ot1": 80.0, "ot2": 84.0,
 		"op1": 60.0, "op2": 58.0, "tgt1": 640.0, "tgt2": 652.0, "ng1": 91.0, "ng2": 92.0, "fuel_total": 2180.0, "clock_h": 14.0, "clock_m": 25.0, "ralt_dig": 260.0, "dme10": 63.0,
-		"flares_left": 30.0, "chaff_left": 30.0, "baro": 2992.0, "aux_zero": 0.0, "brg1": 330.0, "p_hdg_bug": 20.0, "c_hdg_bug": 20.0, "p_course": 330.0, "c_course": 330.0}
+		"flares_left": 30.0, "chaff_left": 30.0, "baro": 2992.0, "aux_zero": 0.0, "brg1": 330.0, "p_hdg_bug": 20.0, "c_hdg_bug": 20.0, "p_course": 330.0, "c_course": 330.0,
+		"n2": 66.0, "torque": 30.0, "n1": 91.0, "egt": 5.2, "fuel_psi": 18.0, "fuel_lb": 11.0, "eng_psi": 90.0, "eng_c": 75.0, "xm_psi": 50.0, "xm_c": 70.0, "load_m": 0.4, "load_s": 0.1, "volt_dc": 28.0, "volt_ac": 115.0,
+		"brg2": 60.0, "obs": 300.0, "cdi": 0.3, "gs": -0.4, "cdi_to": 1.0, "slip": 0.2, "turn": 0.5, "clk_m": 25.0, "clk_h": 2.4, "clk_s": 40.0, "vhf_khz": 125675.0, "nav_khz": 11230.0, "uhf_khz": 25500.0, "adf_khz": 412.0, "uhf_ch": 1.0,
+		"fm_d0": 3.0, "fm_d1": 6.0, "fm_d2": 0.0, "fm_d3": 5.0, "collective": 0.0}
+	val["nr"] = 320.0 if id == "uh1b" else 100.0
 	pit.pose_controls({"batt": 1.0, "gen1": 2.0, "gen2": 2.0, "pcl1": 1.0, "pcl2": 2.0}, 0.0)
 	pit.pose_readings(val)
 	var lit := {}

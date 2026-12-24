@@ -37,6 +37,7 @@ class Geo:
         self.out = {}                 # surface -> list of arrays
         self.mx = eye()
         self.item = 0
+        self.home = 0                 # the moving part everything without a number of its own rides on
         self.tris = 0
         self.coarse = 1.0             # below 1: rounder things get fewer sides
 
@@ -80,7 +81,7 @@ class Geo:
         n = len(P)
         U = np.asarray(uv, float)[T].reshape(-1, 2) if uv is not None else np.tile(self.white, (n, 1))
         self.out.setdefault(surf, []).append(np.hstack([P, corner.reshape(-1, 3), U, np.tile((*c, metal), (n, 1)),
-                                                        np.tile((self.item, cls + min(rough, .98)), (n, 1))]))
+                                                        np.tile((self.item or self.home, cls + min(rough, .98)), (n, 1))]))
         self.tris += len(T)
 
     # --- shapes, in the current frame ---------------------------------------------------------------

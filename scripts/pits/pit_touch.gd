@@ -13,6 +13,8 @@ const AMBER := Color(1.0, 0.8, 0.3)
 const VIEWS := {
 	"uh60": {"FRONT": [0, -6, 85, Vector3.ZERO], "PANEL": [14, -33, 50, Vector3(-0.36, -0.06, 0.06)],
 		"CONSOLE": [16, -62, 62, Vector3(-0.36, 0.0, 0.12)], "OVERHEAD": [6, 67, 54, Vector3(-0.50, -0.20, 0.22)]},
+	"uh1b": {"FRONT": [0, -8, 80, Vector3.ZERO], "PANEL": [20, -42, 56, Vector3(-0.22, -0.12, 0.0)],
+		"PEDESTAL": [16, -66, 62, Vector3(-0.42, 0.0, 0.10)], "OVERHEAD": [10, 62, 66, Vector3(-0.48, -0.26, 0.20)]},
 }
 
 var full: FullPit
@@ -175,6 +177,7 @@ func touch_move(finger: int, at: Vector2) -> void:
 			_work(it, fposmod(roundf(f["from"] - gone.y / 34.0), _digits(it)))
 		"lever":
 			var along := _screen_dir(it, it["up"])
+			if it.get("away", false): along = -along      # its first setting is the one away from you
 			_work(it, clampf(roundf(f["from"] - gone.dot(along) / 60.0), 0.0, it["pos"].size() - 1))
 
 
@@ -274,7 +277,7 @@ func _goal(it: Dictionary, at: Vector2) -> float:
 	if n == 2:
 		return 1.0 - roundf(now)
 	if it["kind"] == "lever":                     # its first setting is the one towards you
-		return clampf(roundf(now) + (-1.0 if off.dot(up) >= 0.0 else 1.0), 0.0, n - 1)
+		return clampf(roundf(now) + (-1.0 if (off.dot(up) >= 0.0) != bool(it.get("away", false)) else 1.0), 0.0, n - 1)
 	var first := off.dot(-rt) if it.get("ax", "x") == "y" else off.dot(up)      # towards the first setting
 	return clampf(roundf(now) + (-1.0 if first >= 0.0 else 1.0), 0.0, n - 1)
 
