@@ -117,6 +117,7 @@ var rear_jump := false
 var aisle: Array[Vector3] = []
 ## Model nodes hidden in the game (the AI squad rides in the seats instead of these statues).
 var hide_nodes: Array[String] = []
+var reflex_sight := ""          # the pilot's gunsight glass; ReflexSight draws the reticle on it
 ## Full-scale value of each gauge clip (the clip's frame 61). VSI, pitch and roll are centred
 ## clips: the value is +-this at the ends.
 ## Retractable landing gear (the Mi-24): GEAR in the menu, clip Gear_Retract (0 down, 1 up).
@@ -362,12 +363,21 @@ func _uh1b() -> void:
 		"round": "762x51", "velocity": 853.0,
 		# door shut: the gun is swung aft against the wall, muzzle down
 		"stow": {"in": 0.05, "aft": true, "pitch_deg": -62.0}}
+	# the M21 system of the gunship Hueys (DCS UH-1H manual, chapter 8.3): an M134 outboard of each
+	# rocket pod, fired straight ahead by the pilot through the XM60 sight; 2400 rpm each
+	fixed_gun = {"fire_rate": 80.0, "rounds": 6400, "round": "762x51", "velocity": 853.0, "spread": 0.004,
+		"muzzle": Vector3(2.085, 0.865, -2.43),
+		"muzzle_nodes": ["UH1H_Gun_Muzzle_R", "UH1H_Gun_Muzzle_L"], "flash_nodes": ["UH1H_Gun_Flash_R", "UH1H_Gun_Flash_L"],
+		"spin_nodes": ["UH1H_M134_Barrels_R", "UH1H_M134_Barrels_L"], "spin_up": 0.35, "tracer_every": 5,
+		"depression_deg": 1.0}
+	reflex_sight = "UH1H_Sight_Glass"
 	rocket_muzzles = [Vector3(-1.66, 0.56, -2.46), Vector3(1.66, 0.56, -2.46)]
 	rockets_per_pod = 19            # an M200 on each side
 	rocket_kind = "ffar"
 	sounds = {
 		"rotor": "uh1b_rotor_loop", "turbine": "uh1b_turbine_loop", "start": "uh1b_startup",
 		"gun_loop": "m60_burst_loop", "gun_spinup": "", "gun_spindown": "",
+		"cannon_loop": "minigun_loop",
 		"rocket": ["ffar_rocket_0", "ffar_rocket_1"], "door_open": "uh1b_door_open", "door_close": "uh1b_door_close",
 	}
 	blade_hz_in_loop = 11.0
@@ -841,7 +851,7 @@ func _gazelle() -> void:
 	aim_point = Vector3(0, 1.15, -0.8)
 	cabin_floor = 0.585
 	# 3 seats on the rear bench (a 5-seater: 2 crew + 3)
-	seats = [Vector3(-0.42, 0.585, -0.595), Vector3(0.0, 0.585, -0.595), Vector3(0.42, 0.585, -0.595)]
+	seats = [Vector3(-0.365, 0.52, -0.595), Vector3(0.0, 0.52, -0.595), Vector3(0.365, 0.52, -0.595)]
 	low_cabin = true
 	low_roof = true             # and the bench is low: they sit with their knees up
 	seat_yaws = [0.0, 0.0, 0.0]

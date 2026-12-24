@@ -326,6 +326,83 @@ class Own:
             uvl.data[l.index].uv = uv[l.vertex_index]
         return ob
 
+    def m134(self, b, node, barrels, gx, y, sd, s0, hider=True):
+        """An M134 lying fore and aft, muzzles at gx: rotor housing, motor, delinker and flash hider in `node`,
+        the six barrels in a node of their own."""
+        F, D, m, tube, box = self.F, self.D, b.m, self.kit.tube, self.kit.box
+        gm, st, ax = m["gunm"], m["steel_d"], F.dir(1, 0)
+        s = sd * s0
+        c = lambda x, dy=0.0, ds=0.0: D(gx + x, y + dy, s + sd * ds)          # noqa: E731
+        A = lambda *q: b.add(node, *q)          # noqa: E731
+        A(K.lathe("mrh", [(.040, -.02), (.066, -.012), (.070, .0), (.070, .060), (.080, .068), (.080, .190), (.072, .200), (.072, .270), (.060, .285), (.052, .330), (0, .335)], c(0.600), ax, gm, 22, caps=False))
+        A(K.lathe("mmo", [(0, -.052), (.036, -.050), (.040, -.040), (.040, .110), (.034, .120), (0, .122)], c(0.680, .118, -.030), ax, st, 16, caps=False), box("mmb", (gx + 0.700, y + .075, s - sd * .030), (.075, .060, .050), gm, .008))
+        A(K.lathe("mdl", [(.0, -.045), (.052, -.044), (.056, -.034), (.056, .034), (.052, .044), (0, .045)], c(0.760, .062, -.080), F.dir(0, .4, 1), gm, 16, caps=False), box("mdb", (gx + 0.760, y + .02, s - sd * .080), (.110, .100, .055), gm, .010))
+        # barrels
+        A = lambda *q: b.add(barrels, *q)          # noqa: E731
+        for k in range(6):
+            a = 2 * math.pi * k / 6
+            u = Vector((math.cos(a), 0, math.sin(a))) * .0335
+            A(K.lathe("bar", [(.0045, .020), (.0052, .0), (.0100, .0), (.0100, .560), (.0125, .575), (.0125, .620)], c(.020) + u, ax, gm, 8, caps=False))
+        for t in (.120, .330, .540):
+            A(K.lathe("bcl", [(.020, -.008), (.049, -.008), (.051, -.005), (.051, .005), (.049, .008), (.020, .008)], c(t), ax, gm, 18, caps=False))
+        A(K.lathe("bce", [(.030, .0), (.049, .0), (.050, .010), (.050, .030)], c(.550), ax, gm, 18, caps=False))
+        if not hider:
+            return
+        # the long flash hider: a slotted can round all six muzzles
+        b.add(node, K.lathe("fhd", [(.050, -.050), (.056, -.052), (.058, -.045), (.058, .085), (.054, .090), (.051, .085), (.050, -.050)], c(0), ax, gm, 20, caps=False))
+        for k in (-1, 1):          # its stays back to the housing
+            b.add(node, tube("fst", [(gx + .075, y + k * .054, s), (gx + 0.300, y + k * .062, s), (gx + 0.602, y + k * .066, s)], .0055, gm, 6))
+
+    def m134_nodes(self, b, pre, nm, axis, muzzle, parent, root):
+        """Objects of a pilot's minigun: <pre>_M134_<nm>, its barrels (turning about their own Z), a muzzle
+        empty and the flash under the root."""
+        K.join(b, "%s_M134_%s" % (pre, nm), ("m134_" + nm,), parent)
+        pv = S.empty("%s_Pivot_%s" % (pre, nm), axis, parent, .1)          # a node lying along the gun's line
+        pv.rotation_euler = (math.radians(90), 0, 0)
+        bpy.context.view_layer.update()
+        q = K.join(b, "%s_M134_Barrels_%s" % (pre, nm), ("barrels_" + nm,), pv)
+        q.data.transform(pv.matrix_world.inverted() @ q.matrix_world)
+        q.matrix_world = pv.matrix_world
+        S.parent_keep(q, parent)
+        bpy.data.objects.remove(pv)
+        mz = S.empty("%s_Gun_Muzzle_%s" % (pre, nm), muzzle, parent, .1)
+        mz.rotation_euler = (math.radians(90), 0, 0)
+        fl = [K.lathe("fls", [(.030, 0), (.075, -.07), (.055, -.16), (0, -.36)], muzzle, self.F.dir(1, 0), b.m["flash"], 8, smooth=False, caps=False)]
+        for k in range(5):
+            t = 2 * math.pi * k / 5
+            d = Vector((math.cos(t), 0, math.sin(t)))
+            fl.append(K.lathe("flt", [(.026, 0), (.016, .07), (0, .15)], muzzle + Vector((0, .04, 0)), d + Vector((0, .7, 0)), b.m["flash"], 5, smooth=False, caps=False))
+        b.add("flash_" + nm, *fl)
+        K.join(b, "%s_Gun_Flash_%s" % (pre, nm), ("flash_" + nm,), root)
+
+
+def chute(p, w, mat, dark):
+    """Linked feed chute along p: flat plates edge to edge, dark behind the gaps."""
+    path = [p[0]]
+    for i in range(len(p) - 1):
+        a, c = p[max(i - 1, 0)], p[min(i + 2, len(p) - 1)]
+        for t in (1 / 3, 2 / 3, 1):
+            q = .5 * ((2 * p[i]) + (p[i + 1] - a) * t + (2 * a - 5 * p[i] + 4 * p[i + 1] - c) * t * t + (3 * p[i] - a - 3 * p[i + 1] + c) * t ** 3)
+            path.append(q)
+    out = [S.tube("chd", path, w * .62, 6, dark, True)]
+    ln = [0.0]
+    for i in range(len(path) - 1):
+        ln.append(ln[-1] + (path[i + 1] - path[i]).length)
+    n = int(ln[-1] / .026)
+    for k in range(n):
+        t = (k + .5) * ln[-1] / n
+        i = max(j for j in range(len(ln) - 1) if ln[j] <= t)
+        q = path[i].lerp(path[i + 1], (t - ln[i]) / (ln[i + 1] - ln[i]))
+        d = (path[i + 1] - path[i]).normalized()
+        u = Vector((0, 1, 0)) - d * d.y
+        u = u.normalized() if u.length > .1 else Vector((0, 0, 1))
+        v = d.cross(u)
+        vs = [q + d * (e * .010) + u * (a * w) + v * (c * w * .44) for e in (-1, 1) for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        ob = S.mesh_object("chl", vs, [(0, 1, 2, 3), (4, 5, 6, 7)] + [(j, (j + 1) % 4, 4 + (j + 1) % 4, 4 + j) for j in range(4)], mat, False)
+        S.fix_normals(ob)
+        out.append(ob)
+    return out
+
 
 def lettering(a, region, txt, col, corner, src=None, alpha=225, fit=(.96, .74), side="L"):
     """Lettering over a copy of the paint that lies under it. corner(t, e) -> atlas pixel for t 0..1

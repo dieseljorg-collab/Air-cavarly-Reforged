@@ -92,26 +92,7 @@ def assemble(b):
         K.join(b, "LB_CabinKit", ("lift",), mh)
     for nm in "RL":
         K.join(b, "LB_RocketPod_" + nm, ("pod_" + nm,), ah)
-        g = K.join(b, "LB_M134_" + nm, ("m134_" + nm,), ah)
-        # the barrels turn about their own Z: a node lying along the guns' line
-        pv = S.empty("LB_Pivot_" + nm, b.gun_axis[nm], ah, .1)
-        pv.rotation_euler = (math.radians(90), 0, 0)
-        bpy.context.view_layer.update()
-        q = K.join(b, "LB_M134_Barrels_" + nm, ("barrels_" + nm,), pv)
-        q.data.transform(pv.matrix_world.inverted() @ q.matrix_world)
-        q.matrix_world = pv.matrix_world
-        S.parent_keep(q, ah)
-        bpy.data.objects.remove(pv)
-        mz = S.empty("LB_Gun_Muzzle_" + nm, b.gun_muzzle[nm], ah, .1)
-        mz.rotation_euler = (math.radians(90), 0, 0)
-        c = b.gun_muzzle[nm]
-        fl = [K.lathe("fls", [(.030, 0), (.075, -.07), (.055, -.16), (0, -.36)], c, H.AFT, b.m["flash"], 8, smooth=False, caps=False)]
-        for k in range(5):
-            t = 2 * math.pi * k / 5
-            u = Vector((math.cos(t), 0, math.sin(t)))
-            fl.append(K.lathe("flt", [(.026, 0), (.016, .07), (0, .15)], c + Vector((0, .04, 0)), u + Vector((0, .7, 0)), b.m["flash"], 5, smooth=False, caps=False))
-        b.add("flash_" + nm, *fl)
-        K.join(b, "LB_Gun_Flash_" + nm, ("flash_" + nm,), root)
+        H.o.m134_nodes(b, "LB", nm, b.gun_axis[nm], b.gun_muzzle[nm], ah, root)
     sc = bpy.context.scene
     sc.render.fps = 30
     sc.frame_start, sc.frame_end = 1, 61

@@ -459,10 +459,7 @@ def minigun(b, sd, nm):
     s = sd * GUN_S
     c = lambda x, dy=0.0, ds=0.0: D(x, GUN_Y + dy, s + sd * ds)          # noqa: E731
     A = lambda *q: b.add("m134_" + nm, *q)          # noqa: E731
-    ax = AFT
-    A(K.lathe("mrh", [(.040, -.02), (.066, -.012), (.070, .0), (.070, .060), (.080, .068), (.080, .190), (.072, .200), (.072, .270), (.060, .285), (.052, .330), (0, .335)], c(1.400), ax, gm, 22, caps=False))
-    A(K.lathe("mmo", [(0, -.052), (.036, -.050), (.040, -.040), (.040, .110), (.034, .120), (0, .122)], c(1.480, .118, -.030), ax, st, 16, caps=False), box("mmb", (1.500, GUN_Y + .075, s - sd * .030), (.075, .060, .050), gm, .008))
-    A(K.lathe("mdl", [(.0, -.045), (.052, -.044), (.056, -.034), (.056, .034), (.052, .044), (0, .045)], c(1.560, .062, -.080), F.dir(0, .4, 1), gm, 16, caps=False), box("mdb", (1.560, GUN_Y + .02, s - sd * .080), (.110, .100, .055), gm, .010))
+    o.m134(b, "m134_" + nm, "barrels_" + nm, GUN_X, GUN_Y, sd, GUN_S)
     A(box("mcl", (1.585, GUN_Y - .076, s), (.330, .020, .100), gm, .004))
     for q in (-.046, .046):          # cradle cheeks up to the rack under the plank
         A(K.prism_side("mck", F, [(1.43, GUN_Y - .085), (1.74, GUN_Y - .085), (1.90, GUN_Y + .150), (1.90, GUN_Y + .190), (1.80, GUN_Y + .190), (1.71, GUN_Y - .010), (1.62, GUN_Y - .052), (1.43, GUN_Y - .062)], s + q * 1.75 - .004, s + q * 1.75 + .004, gm))
@@ -471,50 +468,9 @@ def minigun(b, sd, nm):
     A(tube("mej", [(1.560, GUN_Y - .02, s + sd * .060), (1.600, GUN_Y - .110, s + sd * .090), (1.640, GUN_Y - .215, s + sd * .105)], .030, st, 8))
     # the feed chute: out of the cabin over the sill, a loop forward and down into the delinker
     p = [D(2.120, 1.330, sd * .400), D(1.930, 1.385, sd * .480), D(1.730, 1.370, sd * .610), D(1.600, 1.250, sd * .730), D(1.545, 1.090, sd * .790), D(1.530, .920, sd * .785), D(1.560, .775, sd * .780)]
-    A(*chute(p, .046, st, bk))
-    # barrels
-    A = lambda *q: b.add("barrels_" + nm, *q)          # noqa: E731
-    for k in range(6):
-        a = 2 * math.pi * k / 6
-        u = Vector((math.cos(a), 0, math.sin(a))) * .0335
-        A(K.lathe("bar", [(.0045, .020), (.0052, .0), (.0100, .0), (.0100, .560), (.0125, .575), (.0125, .620)], c(GUN_X + .020) + u, ax, gm, 8, caps=False))
-    for t in (.120, .330, .540):
-        A(K.lathe("bcl", [(.020, -.008), (.049, -.008), (.051, -.005), (.051, .005), (.049, .008), (.020, .008)], c(GUN_X + t), ax, gm, 18, caps=False))
-    A(K.lathe("bce", [(.030, .0), (.049, .0), (.050, .010), (.050, .030)], c(GUN_X + .550), ax, gm, 18, caps=False))
-    # the long flash hider: a slotted can round all six muzzles
-    b.add("m134_" + nm, K.lathe("fhd", [(.050, -.050), (.056, -.052), (.058, -.045), (.058, .085), (.054, .090), (.051, .085), (.050, -.050)], c(GUN_X), ax, gm, 20, caps=False))
-    for k in (-1, 1):          # its stays back to the housing
-        b.add("m134_" + nm, tube("fst", [(GUN_X + .075, GUN_Y + k * .054, s), (1.10, GUN_Y + k * .062, s), (1.402, GUN_Y + k * .066, s)], .0055, gm, 6))
+    A(*O.chute(p, .046, st, bk))
     b.gun_muzzle[nm] = c(GUN_X - .050)
     b.gun_axis[nm] = c(1.10)
-
-
-def chute(p, w, mat, dark):
-    """Linked feed chute along p: flat plates edge to edge, dark behind the gaps."""
-    path = [p[0]]
-    for i in range(len(p) - 1):
-        a, c = p[max(i - 1, 0)], p[min(i + 2, len(p) - 1)]
-        for t in (1 / 3, 2 / 3, 1):
-            q = .5 * ((2 * p[i]) + (p[i + 1] - a) * t + (2 * a - 5 * p[i] + 4 * p[i + 1] - c) * t * t + (3 * p[i] - a - 3 * p[i + 1] + c) * t ** 3)
-            path.append(q)
-    out = [S.tube("chd", path, w * .62, 6, dark, True)]
-    ln = [0.0]
-    for i in range(len(path) - 1):
-        ln.append(ln[-1] + (path[i + 1] - path[i]).length)
-    n = int(ln[-1] / .026)
-    for k in range(n):
-        t = (k + .5) * ln[-1] / n
-        i = max(j for j in range(len(ln) - 1) if ln[j] <= t)
-        q = path[i].lerp(path[i + 1], (t - ln[i]) / (ln[i + 1] - ln[i]))
-        d = (path[i + 1] - path[i]).normalized()
-        u = Vector((0, 1, 0)) - d * d.y
-        u = u.normalized() if u.length > .1 else Vector((0, 0, 1))
-        v = d.cross(u)
-        vs = [q + d * (e * .010) + u * (a * w) + v * (c * w * .44) for e in (-1, 1) for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        ob = S.mesh_object("chl", vs, [(0, 1, 2, 3), (4, 5, 6, 7)] + [(j, (j + 1) % 4, 4 + (j + 1) % 4, 4 + j) for j in range(4)], mat, False)
-        S.fix_normals(ob)
-        out.append(ob)
-    return out
 
 
 def rocket_pod(b, sd, nm):
