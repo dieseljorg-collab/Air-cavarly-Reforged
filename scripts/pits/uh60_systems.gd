@@ -149,6 +149,28 @@ func quick_stop() -> void:
 	put("pcl2", "OFF")
 
 
+func set_lights(yes: bool, dark: bool) -> void:
+	put("lt_anti2", (2 if dark else 0) if yes else 1)
+	if not yes: put("lt_pos", 1)
+
+
+func set_landing(yes: bool) -> void:
+	put("lt_srch", 0 if yes else 1)
+
+
+func arm_flares(yes: bool) -> void:
+	put("cm_prog", "PGRM" if yes else "MAN")
+	if yes: put("cm_arm_sw", "ARM")
+
+
+func unsteady() -> String:
+	return "NO STABILITY SYSTEM: SAS 1, SAS 2 and FPS are all off"
+
+
+func ready_words() -> String:
+	return "READY. The rotor is at 100 % and both generators are on."
+
+
 # --- buttons ---------------------------------------------------------------------------------------------
 func press(id: String) -> void:
 	if id.begins_with("starter"):

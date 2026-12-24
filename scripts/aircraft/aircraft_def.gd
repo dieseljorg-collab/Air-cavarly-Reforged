@@ -347,6 +347,8 @@ func _uh1b() -> void:
 	chase_height = 4.5
 	chase_focus = 1.9
 	cockpit_hide = ["UH1H_Pilot_R"]
+	full_pit = "uh1b"
+	full_pit_hides = ["UH1H_PitPanel", "UH1H_Collective_R"]
 	aim_point = Vector3(0, 1.4, -0.9)
 	cabin_floor = 0.75
 	# three on the bench against the transmission, clear of both doors, and three on single seats

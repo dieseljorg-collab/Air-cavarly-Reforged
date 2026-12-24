@@ -85,6 +85,7 @@ def assemble(b):
     K.join(b, "UH1H_Body", ("body", "top"), root)
     K.join(b, "UH1H_Glass", ("glass", "gglass"), root)
     K.join(b, "UH1H_Cockpit", ("pit",), root)
+    K.join(b, "UH1H_PitPanel", ("panel",), root)
     K.join(b, "UH1H_Cabin", ("cabin",), root)
     K.join(b, "UH1H_Sight", ("sight",), root)
     K.join(b, "UH1H_Sight_Glass", ("sight_glass",), root)          # the game draws the reticle on it

@@ -39,6 +39,10 @@ var boost := 1.0                          # how readily the controls answer
 var nav_lights := false
 var landing_light := false
 var flares_auto := false
+var no_guns := ""                         # why the fixed guns will not fire ("" = they do)
+var no_rockets := ""
+var salvo := 1                            # pairs of rockets for one press
+var horn_off := false                     # the low rotor horn is silenced
 
 var _seen := {}                           # caution lights already answered by the master caution
 var _master := false
@@ -130,6 +134,29 @@ func quick_start(_rotor: float) -> void:
 ## The engines are to stop, everything else stays as it is.
 func quick_stop() -> void:
 	pass
+
+
+## The MENU, or the game, switched something that has a switch in here too.
+func set_lights(_yes: bool, _dark: bool) -> void:
+	pass
+
+
+func set_landing(_yes: bool) -> void:
+	pass
+
+
+func arm_flares(_yes: bool) -> void:
+	pass
+
+
+## What to say when the aircraft flies on the bare stick (stab_ok is false).
+func unsteady() -> String:
+	return "NOTHING STEADIES THE AIRCRAFT"
+
+
+## The checklist's last word.
+func ready_words() -> String:
+	return "READY."
 
 
 ## The cold start: [words, control, setting, how to tell that it is done ("" = the control stands there)].

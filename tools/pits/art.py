@@ -109,6 +109,10 @@ def draw_panel(p):
         d.line([px(*q) for q in pts], fill=INK, width=int(w * K), joint="curve")
     for q in p["dials"]:
         face(d, q, K, lambda u, v, s, size: put(u, v, s, size, dialface=True))
+    for (u, v, w, h) in p.get("tubes", ()):                   # a level's glass tube across a dial, its two centre lines
+        d.rounded_rectangle(px(u - w / 2, v - h / 2, u + w / 2, v + h / 2), h / 2 * K, fill=(196, 200, 188), outline=(90, 92, 90), width=max(1, int(.4 * K)))
+        for k in (-1, 1):
+            d.line(px(u + k * h * .56, v - h / 2, u + k * h * .56, v + h / 2), fill=(20, 20, 20), width=int(.7 * K))
     for t in p["text"]:
         put(*t)
     return im.resize((W // SS, H // SS), Image.LANCZOS)

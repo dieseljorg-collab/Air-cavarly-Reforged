@@ -46,7 +46,7 @@ func update() -> bool:
 
 func words() -> String:
 	if over():
-		return "READY. The rotor is at 100 % and both generators are on."
+		return s.ready_words()
 	return String(list[at][0]) + s.step_note(list[at][3])
 
 

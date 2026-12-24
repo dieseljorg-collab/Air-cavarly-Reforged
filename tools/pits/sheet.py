@@ -14,13 +14,14 @@ def cur():
     return _p
 
 
-def panel(id, w, h, at, tilt=0.0, turn=0.0, shape=None, name="", thick=4.0, base=(27, 28, 30), light="CONSOLE", lean=0.0, spin=0.0, res=None):
+def panel(id, w, h, at, tilt=0.0, turn=0.0, shape=None, name="", thick=4.0, base=(27, 28, 30), light="CONSOLE", lean=0.0, spin=0.0, res=None, rides=None):
     """at = the panel's top left corner in the aircraft: x right, y forward, z up, metres.
     tilt: degrees the face leans back from flat (0 = console top, 90 = upright).
-    spin: degrees it is turned in its own plane. res: its artwork's pixels per mm."""
+    spin: degrees it is turned in its own plane. res: its artwork's pixels per mm.
+    rides: the moving part (kit.carrier) that carries the whole panel."""
     global _p
     _p = dict(id=id, w=w, h=h, at=at, tilt=tilt, turn=turn, lean=lean, spin=spin, shape=shape, name=name, thick=thick, base=base,
-              light=light, text=[], lines=[], items=[], dials=[], boxes=[], stripes=[], screws=None, res=res)
+              light=light, text=[], lines=[], items=[], dials=[], boxes=[], stripes=[], screws=None, res=res, rides=rides)
     PANELS.append(_p)
     return _p
 
