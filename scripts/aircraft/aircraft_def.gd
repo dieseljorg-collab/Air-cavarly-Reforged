@@ -100,6 +100,7 @@ var seats: Array[Vector3] = [
 ## Optional yaw of each seat (radians about +Y; 0 = facing the nose). Empty: everyone faces
 ## out of the nearer door.
 var seat_yaws: Array[float] = []
+var low_roof := false           # room to walk to the door, but only bent double
 var low_cabin := false          # no room to stand up inside (or outside benches): straight off the seat and out
 var door_z := 0.0
 var door_half := 0.5          # troops step out within this distance of door_z
@@ -341,16 +342,17 @@ func _uh1b() -> void:
 	cockpit_hide = ["UH1H_Pilot_R"]
 	aim_point = Vector3(0, 1.4, -0.9)
 	cabin_floor = 0.75
-	# two rows of four on the model's own canvas seats, facing each other across the doors: one
-	# with its back to the pilots, one against the transmission; the door gunners have the wells
-	# aft of them. Seat point = pan - 0.42 (the Sit pose).
+	# three on the bench against the transmission, clear of both doors, and three on single seats
+	# facing it with their backs to the pilots; the door gunners have the wells aft of them.
+	# Seat point = pan - 0.42 (the Sit pose).
 	seats = []
 	seat_yaws = []
-	for row in [[0.772, -0.46, 0.0], [0.794, -1.36, PI]]:      # height, z, yaw
-		for x: float in [-0.725, 0.725, -0.245, 0.245]:
-			seats.append(Vector3(x, row[0], row[1]))
+	for row in [[0.772, -0.46, 0.0, 0.56], [0.794, -1.36, PI, 0.485]]:      # height, z, yaw, spacing
+		for k: float in [-1.0, 1.0, 0.0]:
+			seats.append(Vector3(k * row[3], row[0], row[1]))
 			seat_yaws.append(row[2])
-	door_z = -0.8
+	low_roof = true
+	door_z = -0.52                 # aft of the fixed post, ahead of the gunner's knees
 	door_half = 0.35
 	cabin_half_width = 1.10
 	rope_anchors = [Vector3(-1.38, 2.10, -0.6), Vector3(1.38, 2.10, -0.6)]

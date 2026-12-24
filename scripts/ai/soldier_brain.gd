@@ -173,6 +173,7 @@ var exit_jump := false
 ## PICK UP was pressed while he was still on his way out: he turns round once he is on the ground.
 var called_back := false
 var low_seat := false           # no room to stand up in this cabin: he slides off the seat
+var low_roof := false           # he can stand up in there, but only bent double
 var _hop_from := Vector3.ZERO
 var _hop_to := Vector3.ZERO
 

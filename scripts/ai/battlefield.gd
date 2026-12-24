@@ -1945,7 +1945,7 @@ func _start_fast_rope(sq: Squad) -> void:
 		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING or s.wounded or keep_aboard.has(s.id):
 			continue
 		var seat: Vector3 = d.seats[_seat_of[s.id]]
-		var side := signf(seat.x)
+		var side := -1.0 if seat.x < 0.0 else 1.0
 		var i := 0 if side < 0 else 1
 		var path: Array[Vector3] = [Vector3(side * d.cabin_half_width, d.cabin_floor, _door_z_clamp(seat.z, d)), Vector3(side * (d.cabin_half_width + 0.45), d.cabin_floor, d.door_z)]
 		if d.ramp_exit != Vector3.ZERO:       # rear-loader: the ropes hang off the ramp
@@ -1956,6 +1956,7 @@ func _start_fast_rope(sq: Squad) -> void:
 		s.exit_frame = x
 		s.facing = _yaw_of(_seat_xf(s, sq))
 		s.low_seat = d.low_cabin
+		s.low_roof = d.low_roof
 		# one sill for both ropes: the two sides take turns
 		s.start_fast_rope(path, d.rope_anchors[i], 0.5 + per_side[i] * 1.4 + (0.7 * i if d.rear_jump else 0.0))
 		per_side[i] += 1
@@ -2046,7 +2047,7 @@ func _start_dismount(sq: Squad) -> void:
 		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING or s.wounded or keep_aboard.has(s.id):
 			continue
 		var seat: Vector3 = d.seats[_seat_of[s.id]]
-		var side := signf(seat.x)
+		var side := -1.0 if seat.x < 0.0 else 1.0
 		var z := _door_z_clamp(seat.z, d)
 		var path: Array[Vector3] = [
 			x * Vector3(side * d.cabin_half_width, d.cabin_floor, z),
@@ -2060,6 +2061,8 @@ func _start_dismount(sq: Squad) -> void:
 			]
 		if d.low_cabin:
 			path.remove_at(0)
+		elif d.low_roof:                  # along the middle to the opening first, not through the door post
+			path.insert(0, x * Vector3(seat.x * 0.7, d.cabin_floor, z))
 		var k: int = per_side[0 if side < 0 else 1]
 		# then run clear of the blades' wash, fanning out, before looking to the rally point
 		if d.ramp_exit != Vector3.ZERO:
@@ -2072,6 +2075,7 @@ func _start_dismount(sq: Squad) -> void:
 		s.pos = x * seat
 		s.facing = _yaw_of(_seat_xf(s, sq))
 		s.low_seat = d.low_cabin
+		s.low_roof = d.low_roof
 		s.start_dismount(path, 0.5 + k * 0.6, d.ramp_exit == Vector3.ZERO)
 	_set_rally(sq)
 
@@ -2110,6 +2114,7 @@ func send_out_back(s: SoldierBrain, sq: Squad, delay: float, k := 0) -> void:
 	s.pos = x * seat
 	s.facing = _yaw_of(_seat_xf(s, sq))
 	s.low_seat = false
+	s.low_roof = d.low_roof
 	s.start_dismount(path, delay, true)
 
 
@@ -2832,6 +2837,7 @@ func _draw_climb(s: SoldierBrain, h: Helicopter, d: AircraftDef, seat: Transform
 	if node == null:
 		return
 	var x := h.global_transform
+	s.low_roof = d.low_roof
 	var at := x.affine_inverse() * s.pos
 	if d.rear_jump:
 		# up over the rear sill and forward down the aisle to his place
@@ -3205,6 +3211,7 @@ func mirror_soldier(d: Dictionary) -> SoldierBrain:
 	b.set_meta("net_squad", int(d.get("squad", -1)))
 	b.set_meta("net_replaced", bool(d.get("replaced", false)))
 	b.low_seat = d.get("low_seat", false)
+	b.low_roof = d.get("low_roof", false)
 	b.mirror_act(int(d.get("act", 0)), float(d.get("act_a", 0.0)), float(d.get("act_b", 0.0)))
 	var riding := b.state == SoldierBrain.State.RIDING
 	var to: Vector3 = d["pos"]

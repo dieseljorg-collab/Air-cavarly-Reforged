@@ -1,6 +1,6 @@
 """The UH-1H's inside, from photos of Huey cockpits: the black panel under its arched hood, the sloping
-pedestal, the breaker panels overhead, armoured seats; behind them the quilted cabin with two rows of
-canvas seats, the transmission's box and the door gunners' wells either side of it."""
+pedestal, the breaker panels overhead, armoured seats; behind them the quilted cabin with its canvas bench,
+three single seats facing it, the transmission's box and the door gunners' wells either side of it."""
 import math
 import os
 import subprocess
@@ -23,7 +23,7 @@ PIT_X0, QUILT_X = 1.06, 2.03                  # the floor's front lip; where bla
 BOX_X, BOX_S = 3.58, .46                      # the transmission's box
 ROWS = ((2.300, -1, .422), (3.200, 1, .442))    # hips, which way the backs lie, pan above the floor there
 BACK = .355                                   # hip to seat back: the packs just fit
-ROW_S = (-.725, -.245, .245, .725)       # the outboard boots stay on the floor, which is narrower than the hips
+ROW_S = ((-.560, 0, .560), (-.485, 0, .485))     # three single seats forward, the bench clear of both doors aft
 GUN_IN, GUN_DY, GUN_DZ = .06, -1.36, -.012                 # the old gun stations, moved to the wells
 SLOPE = -.0464
 
@@ -314,24 +314,24 @@ def cabin(b):
 
 
 def seats(b):
-    """Two rows of four canvas seats on tube frames, facing each other: one with its back to the
-    pilots, the other against the transmission box."""
+    """The three-man bench against the transmission box, ending short of the doors as in the Army's photo of a
+    UH-1D/H cabin (AD0782112, figure 5), and three single canvas seats facing it, their backs to the pilots."""
     m = b.m
-    for hx, d, up in ROWS:
+    for (hx, d, up), row in zip(ROWS, ROW_S):
         y = FL(hx) + up
         xf, xb = hx - d * .30, hx + d * BACK               # front rail, back frame
         high = .80 if d > 0 else .68
         ty = y + high
-        ends = .985
         tb = xb + d * .008
-        b.add("cabin", tube("bf", [(xf, y - .012, -ends), (xf, y - .012, ends)], .014, m["pmetal"], 7), tube("br", [(xb - d * .02, y - .012, -ends), (xb - d * .02, y - .012, ends)], .014, m["pmetal"], 6))
-        b.add("cabin", tube("bt", [(tb, ty, -ends + .02), (tb, ty, ends - .02)], .013, m["pmetal"], 6))
-        for s in (-ends, -.485, 0, .485, ends):
-            b.add("cabin", tube("ls", [(xf, y - .012, s), (xb - d * .02, y - .012, s)], .012, m["pmetal"], 6))
-            b.add("cabin", tube("lg", [(xf + d * .10, y - .015, s), (xf + d * .14, FL(xf + d * .14) + .004, s)], .012, m["pmetal"], 6), tube("lg2", [(xb - d * .02, y - .015, s), (xb - d * .02, FL(xb) + .004, s)], .012, m["pmetal"], 6), tube("lg3", [(xf + d * .13, FL(xf) + .08, s), (xb - d * .04, y - .04, s)], .008, m["pmetal"], 5))
-            q = math.copysign(min(abs(s), ends - .02), s)
-            b.add("cabin", tube("bp", [(xb - d * .02, y - .012, s), (tb, ty, q)], .012, m["pmetal"], 6))
-        for s in ROW_S:
+        # a frame for each single seat, one for the whole bench
+        for s0, s1, legs in ([(s - .245, s + .245, (s - .245, s + .245)) for s in row] if d < 0 else [(-.735, .735, (-.735, -.2425, .2425, .735))]):
+            b.add("cabin", tube("bf", [(xf, y - .012, s0), (xf, y - .012, s1)], .014, m["pmetal"], 7), tube("br", [(xb - d * .02, y - .012, s0), (xb - d * .02, y - .012, s1)], .014, m["pmetal"], 6))
+            b.add("cabin", tube("bt", [(tb, ty, s0), (tb, ty, s1)], .013, m["pmetal"], 6))
+            for s in legs:
+                b.add("cabin", tube("ls", [(xf, y - .012, s), (xb - d * .02, y - .012, s)], .012, m["pmetal"], 6))
+                b.add("cabin", tube("lg", [(xf + d * .10, y - .015, s), (xf + d * .14, FL(xf + d * .14) + .004, s)], .012, m["pmetal"], 6), tube("lg2", [(xb - d * .02, y - .015, s), (xb - d * .02, FL(xb) + .004, s)], .012, m["pmetal"], 6), tube("lg3", [(xf + d * .13, FL(xf) + .08, s), (xb - d * .04, y - .04, s)], .008, m["pmetal"], 5))
+                b.add("cabin", tube("bp", [(xb - d * .02, y - .012, s), (tb, ty, s)], .012, m["pmetal"], 6))
+        for s in row:
             hw = .232
             vs = []
             for i in range(4):                       # pan sagging a little between its rails

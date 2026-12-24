@@ -96,15 +96,12 @@ def assemble(b):
     K.join(b, "UH1H_TailRotor_Blades", ("tailrotor",), tail)
     S.clip(tail, "TailRotor_Spin", [(1, 0.0), (61, 2 * math.pi)], index=2)
     for sd, nm in ((-1, "L"), (1, "R")):
-        # cabin door: out a finger, aft along its rails, turned in to follow the hull's taper
-        c = D(2.545, 1.40, sd * H.POD.half(2.545, 1.40))
-        slide = S.empty("UH1H_DoorSlide_" + nm, c, root, .2)
-        p0 = slide.location.copy()
-        out = D(2.545, 1.40, sd * (H.POD.half(2.545, 1.40) + .050))
-        S.clip(slide, "CabinDoor_%s_Open" % nm, [(1, tuple(p0)), (8, tuple(out)), (61, tuple(D(*DOOR_END[:2], sd * DOOR_END[2])))], path="location", interp='BEZIER')
-        piv = _pivot("UH1H_DoorTurn_" + nm, c, F.dir(0, 1), slide)
-        K.join(b, "UH1H_CabinDoor_" + nm, ("door_" + nm, "door_%s_glass" % nm), piv)
-        S.clip(piv, "CabinDoor_%s_Open" % nm, [(1, 0.0), (8, 0.0), (61, math.radians(DOOR_TURN) * sd)], index=2, interp='BEZIER')
+        # cabin door: out a hand's breadth to pass the widest part of the hull, then straight aft on its rails.
+        # It stays parallel to the aircraft all the way; the hull tapers away behind it
+        h = H.POD.half(2.545, 1.40)
+        slide = S.empty("UH1H_DoorSlide_" + nm, D(2.545, 1.40, sd * h), root, .2)
+        K.join(b, "UH1H_CabinDoor_" + nm, ("door_" + nm, "door_%s_glass" % nm), slide)
+        S.clip(slide, "CabinDoor_%s_Open" % nm, [(f, tuple(D(x, y, sd * (h + e)))) for f, x, y, e in ((1, 2.545, 1.40, 0), (8, 2.545, 1.40, .075), (34, 3.55, 1.366, .070), (61, *DOOR_END, -.02))], path="location", interp='BEZIER')
         a, q = D(*H.on(.900, 1.02, sd, .006)), D(*H.on(.915, 1.32, sd, .006))
         pd = _pivot("UH1H_PilotDoorHinge_" + nm, a, (q - a).normalized(), root)
         K.join(b, "UH1H_PilotDoor_" + nm, ("pdoor_" + nm, "pdoor_%s_glass" % nm), pd)
@@ -113,7 +110,7 @@ def assemble(b):
     b.mat = K.finish_paint(b.atlas, root, "UH1H_Paint")
 
 
-DOOR_END, DOOR_TURN = (4.475, 1.335, 1.245), 15.5
+DOOR_END = (4.475, 1.335)
 
 
 def _eye(b, to, lens=16, off=(0, 0, 0)):
@@ -157,7 +154,7 @@ def export(b, path):
     g = lambda v: tuple(round(x, 3) for x in (v.x, v.z, -v.y))          # noqa: E731
     D = H.D
     print("HUB", g(H.HUB), "TAIL", g(H.TR_HUB), "EYE", g(P.eye_of(b.pans["R"])), "FLOOR", g(D(2.4, H.FL(2.4))), g(D(4.0, H.FL(4.0))))
-    print("SEATS", [g(D(x, H.FL(x) + up, s)) for x, d, up in I.ROWS for s in I.ROW_S])
+    print("SEATS", [g(D(x, H.FL(x) + up, s)) for (x, d, up), row in zip(I.ROWS, I.ROW_S) for s in row])
     print("SKIDS", [g(D(x, 0, H.SKID_S)) for x in (1.62, *H.CROSS, 4.7)], "POD", g(b.pod_muzzle), "GUN", {k: g(v) for k, v in b.mounts.items()})
     print("BODY", {k: g(D(*v)) for k, v in dict(nose=(0, 1.15), chin=(.6, .73), belly1=(1.8, .55, .6), belly2=(4.6, .49, .6), side1=(1.4, 2.2, .8), side2=(4.4, 2.1, .8), cowl=(5.4, 2.55, .2), tail=(11.4, 1.62), skid=(12.6, 1.55), fin=(12.6, 3.3), elev=(9.5, 1.58, 1.39), door1=(2.53, .775, 1.1), door2=(4.42, .69, 1.1), rail=(3.4, 2.09, 1.1)).items()})
     K.stats(b.root)
