@@ -4,12 +4,13 @@ extends MultiMeshInstance3D
 ## texture close up (on foot, and in a low hover). One MultiMesh, about 2700 tufts within
 ## RADIUS, remade when the camera has moved REBUILD metres; nothing when the camera is high up
 ## or the GRAPHICS setting is LOW. Tufts take the ground's colour (TerrainView._color), keep
-## off roads, water, steep slopes and the packed earth of the base, villages and LZs.
+## off roads, water, steep slopes, helipads and the packed earth of the base, villages and LZs.
 
 const RADIUS := 34.0
 const SPACING := 1.15
 const REBUILD := 10.0
 const MAX_AGL := 30.0
+const PAD_RADIUS := 15.2
 const MIN_GAP := 0.4                # s between rebuilds (flying low and fast)
 
 var terrain: Terrain
@@ -97,6 +98,11 @@ func _compute(at: Vector3, store: Array) -> PackedFloat32Array:
 	for z in terrain.zones:
 		if Vector2(at.x, at.z).distance_to(z["center"]) < RADIUS + float(z["inner"]) + 20.0:
 			built.append(z)
+	var pads := PackedVector2Array()         # the enemy's gravel helipads near by (EnemyAirWing)
+	for cap: Dictionary in MapLayout.CAPITALS:
+		for p: Vector2 in (cap["pads"] as Array) + [cap.get("lift_pad", Vector2.INF), cap.get("gunship_pad", Vector2.INF)]:
+			if Vector2(at.x, at.z).distance_to(p) < RADIUS + PAD_RADIUS:
+				pads.append(p)
 	for j in range(-n, n + 1):
 		for i in range(-n, n + 1):
 			var cx := gx + i
@@ -120,6 +126,8 @@ func _compute(at: Vector3, store: Array) -> PackedFloat32Array:
 				if Vector2(x, z).distance_to(zn["center"]) < float(zn["inner"]) * 0.85:
 					bare = true
 					break
+			for p in pads:
+				bare = bare or Vector2(x, z).distance_to(p) < PAD_RADIUS
 			if bare:
 				continue
 			var key := Vector2i(int(floor(x / 6.0)), int(floor(z / 6.0)))
