@@ -118,6 +118,9 @@ var aisle: Array[Vector3] = []
 ## Model nodes hidden in the game (the AI squad rides in the seats instead of these statues).
 var hide_nodes: Array[String] = []
 var reflex_sight := ""          # the pilot's gunsight glass; ReflexSight draws the reticle on it
+var reticle := "xm60"           # its pattern: xm60, pkv, asp17 or sfom
+var helmet_sight := ""          # the pilots' helmets show where the rockets will land: ihadss or topowl. No
+                                # sight of either kind = the pilot aims by eye
 ## Full-scale value of each gauge clip (the clip's frame 61). VSI, pitch and roll are centred
 ## clips: the value is +-this at the ends.
 ## Retractable landing gear (the Mi-24): GEAR in the menu, clip Gear_Retract (0 down, 1 up).
@@ -156,8 +159,7 @@ var sight_eye := Vector3.INF
 var sight_gun := ""
 ## The gunner's cockpit display that shows the sight camera (SightDisplay), model frame:
 ## {"center", "normal" (out of the screen), "up", "size" (Vector2, metres), "eye" (the gunner's
-## eye in his seat)}. Empty = no display: the sight fills the whole screen (the Gazelle's
-## periscope, an eyepiece in the real one).
+## eye in his seat)}. Empty = no display: the sight fills the whole screen.
 var sight_display := {}
 ## The gunner's screen shows radar targets (the Apache's fire control radar).
 var sight_radar := false
@@ -435,6 +437,7 @@ func _uh1y() -> void:
 		],
 	}, true)
 	cockpit_eye = Vector3(0.50, 1.96, -2.70)
+	helmet_sight = "topowl"
 	chase_distance = 17.0
 	chase_height = 5.0
 	chase_focus = 2.1
@@ -642,6 +645,8 @@ func _mi8() -> void:
 	}, true)
 	flight["contacts"] = _hip_contacts()
 	cockpit_eye = Vector3(-0.56, 2.28, -4.19)
+	reflex_sight = "Mi8_Sight_Glass"
+	reticle = "pkv"
 	chase_distance = 22.0
 	chase_height = 6.5
 	chase_focus = 2.8
@@ -844,6 +849,8 @@ func _gazelle() -> void:
 		],
 	}, true)
 	cockpit_eye = Vector3(0.36, 1.60, -1.56)
+	reflex_sight = "Gz_Sight_Glass"
+	reticle = "sfom"
 	chase_distance = 12.0
 	chase_height = 3.8
 	chase_focus = 1.6
@@ -876,8 +883,11 @@ func _gazelle() -> void:
 	# HOT: 4 wire-guided anti-tank missiles, outer tubes first
 	missile_muzzles = [Vector3(-1.215, 1.175, -0.355), Vector3(1.215, 1.175, -0.355), Vector3(-1.0, 1.175, -0.355), Vector3(1.0, 1.175, -0.355)]
 	missile_kind = "hot"
-	# the gunner's roof sight, above the left (gunner's) seat, ahead of the rotor mast
-	sight_eye = Vector3(-0.33, 2.11, -1.46)
+	# the camera box on the roof and the gunner's television beside the panel, as in the DCS SA 342M
+	sight_eye = Vector3(-0.275, 2.26, -1.61)
+	sight_display = {"center": Vector3(-0.2835, 1.4508, -2.0777), "normal": Vector3(0.0, 0.1045, 0.9945),
+		"up": Vector3(0.0, 0.9945, -0.1045), "size": Vector2(0.188, 0.148), "eye": Vector3(-0.36, 1.60, -1.56), "sensor": "VIVIANE",
+		"monochrome": true}
 	sounds = {
 		"rotor": "gazelle_rotor_loop", "turbine": "gazelle_turbine_loop", "start": "gazelle_startup",
 		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
@@ -957,6 +967,7 @@ func _ah64() -> void:
 		],
 	}, true)
 	cockpit_eye = Vector3(0.0, 2.47, -1.08)
+	helmet_sight = "ihadss"
 	# the CPG's TADS: the view from the turret on the nose
 	sight_eye = Vector3(0.0, 1.38, -4.95)
 	sight_gun = "L"
@@ -1058,6 +1069,7 @@ func _ah1z() -> void:
 		],
 	}, true)
 	cockpit_eye = Vector3(0.0, 2.46, -2.17)
+	helmet_sight = "topowl"
 	# the gunner's TSS: the view from the sensor ball on the nose
 	sight_eye = Vector3(0.0, 1.5, -5.55)
 	sight_gun = "L"
@@ -1156,11 +1168,13 @@ func _mi35() -> void:
 		],
 	}, true)
 	cockpit_eye = Vector3(0.0, 2.422, -3.547)
+	reflex_sight = "Mi35_Sight_Glass"
+	reticle = "asp17"
 	# the Raduga-Sh guidance sight: the ball under the nose, starboard side
 	sight_eye = Vector3(0.375, 0.49, -5.16)
 	# the Mi-35M gunner's sight monitor on top of his sight column (tools/mil/mi35.py)
-	sight_display = {"center": Vector3(0.0, 1.743, -5.104), "normal": Vector3(0.0, 0.375, 0.927),
-		"up": Vector3(0.0, 0.927, -0.375), "size": Vector2(0.25, 0.205), "eye": Vector3(0.0, 1.996, -4.783), "sensor": "OPS-24"}
+	sight_display = {"center": Vector3(0.0, 1.7511, -5.0841), "normal": Vector3(0.0, 0.375, 0.927),
+		"up": Vector3(0.0, 0.927, -0.375), "size": Vector2(0.19, 0.17), "eye": Vector3(0.0, 1.996, -4.783), "sensor": "OPS-24"}
 	# the sight also lays the nose gun on the target point (GUN button in the sight)
 	sight_gun = "L"
 	chase_distance = 21.0

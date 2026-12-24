@@ -145,6 +145,17 @@ func eye_transform() -> Transform3D:
 	return Transform3D(b, heli.global_transform * eye)
 
 
+## The sight is stowed but its screen is watched from the gun station: it looks where the gun points.
+func follow(dir: Vector3) -> void:
+	yaw = atan2(-dir.x, -dir.z)
+	pitch = clampf(asin(clampf(dir.normalized().y, -1.0, 1.0)), MIN_PITCH, MAX_PITCH)
+	_track = null
+	_aimed = false
+	hold = Vector3.INF
+	_clamp_yaw()
+	_lase()
+
+
 ## Find the laser dot for this frame. Call once per frame while active.
 func update() -> void:
 	if not active or heli == null:
@@ -159,12 +170,7 @@ func update() -> void:
 		yaw = atan2(-d.x, -d.z)
 		pitch = clampf(asin(clampf(d.y, -1.0, 1.0)), MIN_PITCH, MAX_PITCH)
 	_clamp_yaw()
-	var xf := eye_transform()
-	var hit := cast(xf.origin, -xf.basis.z)
-	point = hit[0]
-	on_vehicle = hit[1]
-	var veh: Object = hit[2]
-	range_m = xf.origin.distance_to(point) if point != Vector3.INF else 0.0
+	var veh := _lase()
 	if _aimed:
 		hold = point            # lock on the new spot (INF when it points at the sky)
 		_aimed = false
@@ -172,12 +178,23 @@ func update() -> void:
 		if veh != null:
 			_track = veh             # follow the vehicle as it drives
 			_track_offset = point - (veh.get("pos") as Vector3)
+
+
+## Puts the laser dot where the view points; returns the vehicle it is on, or null.
+func _lase() -> Object:
+	var xf := eye_transform()
+	var hit := cast(xf.origin, -xf.basis.z)
+	point = hit[0]
+	on_vehicle = hit[1]
+	var veh: Object = hit[2]
+	range_m = xf.origin.distance_to(point) if point != Vector3.INF else 0.0
 	_dot.visible = point != Vector3.INF
 	if _dot.visible:
 		_dot.global_position = point
 		# about the same size on screen whatever the range and zoom
 		var s := clampf(range_m * tan(deg_to_rad(fov()) * 0.5) * 0.012, 0.15, 30.0)
 		_dot.scale = Vector3.ONE * s
+	return veh
 
 
 ## True while the view follows a vehicle.

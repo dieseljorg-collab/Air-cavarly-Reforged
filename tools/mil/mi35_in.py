@@ -10,6 +10,7 @@ import heli_ctl as C
 import heli_lib as S
 import heli_pit as P
 import mil_lib as K
+import mil_sights
 import mi35_hull as H
 from mi17_in import bezels, face_quad, quad
 from mi35_hull import BODY, D, F, box, tube
@@ -135,6 +136,7 @@ def pilot(b):
     for k, pg in ((-1, 0), (1, 1)):
         b.add("pit", *P.mfd("eng" if k > 0 else "flt", f, k * .235, .035, .25, .215, m, -.004, pg))
     b.add("pit", box("hood", (1.765, .995, 0), (.18, .014, .70), m["pdark"], .005, 4))
+    mil_sights.asp17(b, F, F.inv(P.eye_of(b.pans["R"])), "pit", 1.004)
     b.add("pit", box("ped", (1.80, .46, 0), (.10, .36, .20), m["pit"], .01))
     console(b, 2.03, 2.80, .60, PIL_FLOOR, .40, .545)
     # breaker panel on the port wall behind him, oxygen bottle, first aid tin

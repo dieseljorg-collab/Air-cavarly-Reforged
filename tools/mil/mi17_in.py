@@ -12,6 +12,7 @@ import heli_ctl as C
 import heli_lib as S
 import heli_pit as P
 import mil_lib as K
+import mil_sights
 import mi17_hull as H
 from mi17_hull import D, F, POD, box, tube
 
@@ -269,8 +270,8 @@ def cockpit(b):
     # odds and ends: compass on the centre post, two fans, map lights, first aid and extinguisher
     b.add("pit", S.uv_sphere("comp", D(.60, .30, 0), .038, 12, 8, m["pdark"]), tube("compa", [(.60, .33, 0), (.60, .41, 0)], .012, m["pdark"], 6))
     for sd in (-1, 1):
-        c = Vector((1.02, .30, sd * .70))
-        b.add("pit", tube("fan0", [(1.10, .44, sd * .74), tuple(c)], .010, m["pdark"], 6))
+        c = Vector((1.02, .22, sd * .80)) if H.MT else Vector((1.02, .30, sd * .70))          # clear of the Mi-8's sight
+        b.add("pit", tube("fan0", [(1.10, .40, sd * .815) if H.MT else (1.10, .44, sd * .74), tuple(c)], .010, m["pdark"], 6))
         ax = F.dir(1, -.25, -sd * .15).normalized()
         b.add("pit", K.lathe("fanh", [(.0, -.03), (.022, -.03), (.022, .02), (0, .03)], D(*c), ax, m["pdark"], 10))
         u = ax.orthogonal().normalized()
@@ -288,6 +289,8 @@ def cockpit(b):
         b.add("pit", box("rack", (2.05, -.42, sd * .80), (.20, .95, .50), m["pit"], .012))
         for j in range(4):
             b.add("pit", box("rackb", (1.945, -.79 + j * .23, sd * .80), (.02, .19, .44), m["pdark"] if j % 2 else m["pgrey"], .006))
+    if H.MT:                                    # the armed one has the pilot's gunsight
+        mil_sights.pkv(b, F, F.inv(P.eye_of(b.pans["L"])), "pit", (1.115, .500, -SEAT_S))
     b.add("pit", tube("ext", [(2.08, .12, -.46), (2.08, .42, -.46)], .05, m["pred"], 10))
     b.add("pit", box("aid", (2.10, .27, .50), (.10, .22, .22), m["pgrey"], .01), box("aidx", (2.047, .27, .50), (.004, .12, .035), m["pred"]), box("aidy", (2.047, .27, .50), (.004, .035, .12), m["pred"]))
 

@@ -80,6 +80,8 @@ def assemble(b):
     K.join(b, "Gz_Body", ("body", "top", "gear"), root)
     K.join(b, "Gz_Glass", ("glass",), root)
     K.join(b, "Gz_Cockpit", ("pit",), root)
+    K.join(b, "Gz_Sight", ("sight",), root)
+    K.join(b, "Gz_Sight_Glass", ("sight_glass",), root)          # the game draws the reticle on it
     K.join(b, "Gz_Cabin", ("cabin",), root)
     K.join(b, "Gz_Bench", ("bench",), root)
     K.join(b, "Gz_Weapons", ("beam", "hot", "sneb", "gun"), root)
@@ -144,9 +146,11 @@ def previews(b, out, views):
 def export(b, path):
     S.export(path, b.root)
     K.write_dials(os.path.splitext(os.path.basename(path))[0], b, {"pMain": b.atlas.live, "pSub": b.atlas.live_sub})
-    g = lambda v: tuple(round(x, 3) for x in (v.x, v.z, -v.y))          # noqa: E731
+    g = lambda v: tuple(round(x, 4) for x in (v.x, v.z, -v.y))          # noqa: E731
     D = H.D
-    print("HUB", g(H.HUB), "FAN", g(H.FAN), "EYE", g(P.eye_of(b.pans["R"])), "SIGHT", g(D(H.SIGHT[0] - .19, H.SIGHT[1], H.SIGHT[2])))
+    f, y0 = b.tv
+    print("TV", g(f.p(0, y0, -.0105)), "n", g(f.n), "up", g(f.up), "GUNNER", g(P.eye_of(b.pans["L"])))
+    print("HUB", g(H.HUB), "FAN", g(H.FAN), "EYE", g(P.eye_of(b.pans["R"])), "SIGHT", g(D(H.SIGHT[0] - .33, H.SIGHT[1] + .02, H.SIGHT[2] - .075)))
     print("SEATS", [g(D(I.BENCH_X, I.BENCH_Y - .42, s)) for s in I.BENCH_S], "FLOOR", H.FLOOR)
     print("HOT", [g(D(H.HOT_X[0], H.HOT_Y, s)) for s in H.HOT_S], "SNEB", g(D(*H.POD_AT)), "M621", g(b.gun_muzzle), "MAG", {k: g(v) for k, v in b.mounts.items()})
     K.stats(b.root)

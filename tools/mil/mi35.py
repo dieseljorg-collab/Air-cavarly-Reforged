@@ -108,6 +108,7 @@ def assemble(b):
     J(b, "Mi35_Body", ("body", "tail", "canopy", "cowl", "wing", "fin", "stab"), root)
     J(b, "Mi35_Glass", ("glass",), root)
     J(b, "Mi35_Pit", ("pit",), root)
+    J(b, "Mi35_Sight_Glass", ("sight_glass",), root)          # the game draws the reticle on it
     J(b, "Mi35_Cabin_Interior", ("cabin",), root)
     J(b, "Mi35_MainRotor", ("rotor",), spin)
     J(b, "Mi35_TailRotor", ("tailrotor",), tspin)

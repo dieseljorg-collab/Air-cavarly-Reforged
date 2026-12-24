@@ -209,13 +209,6 @@ def trim(b):
         w, y1, x1 = CAP
         nx = lambda s, y: o.nose_x(sd * s, y, 1.1)          # noqa: E731
         B(tube("cpf", [(nx(w, y) - .001, y, sd * w) for y in (.752, .82, .90, .98, 1.06, 1.14, 1.20)] + [(nx(w - .012, 1.240) - .001, 1.240, sd * (w - .012)), (nx(w - .04, y1) - .001, y1, sd * (w - .04)), (nx(.02, y1) - .001, y1, sd * .02)], .007, fr, 5))
-        # the light rail across the glass at the height of the panel's foot
-        B(tube("wsr", [(nx(s, 1.02) + .004, 1.02, sd * s) for s in (.125, .20, .30, .40, .48, .54)] + [on(x, 1.02, sd, -.004) for x in (.32, .45, .62, .775)], .007, fr, 5))
-        # ventilation scoop in the glass by the pilots' heads
-        p = on(.705, 1.545, sd, -.002)
-        n = Vector(POD.normal(*p)) if hasattr(POD, "normal") else None
-        d = F.dir(-.45, .55, sd * .70).normalized()
-        B(K.lathe("vnt", [(.052, -.010), (.054, .008), (.044, .014), (.040, .004), (0, .004)], D(*p), d, m["black"], 14, caps=False))
         # wiper: spindle at the nose cap's top corner, arm and blade lying on the glass
         q = (nx(.09, 1.30) - .010, 1.30, sd * .09)
         B(K.lathe("wpv", [(.018, -.03), (.018, .012), (.010, .020), (0, .020)], D(*q), F.dir(-.75, .66), m["black"], 9, caps=False))
@@ -235,8 +228,21 @@ def trim(b):
     B(tube("nlb", [(.085, 1.15, 0), (.14, 1.12, 0)], .045, m["sand"], 8))
 
 
+def faceted(name, secs, y, s, mat):
+    """An eight-sided box along x: sections (x, half width, bottom, top, corner), heights from y."""
+    vs, fs = [], []
+    for x, w, y0, y1, c in secs:
+        vs += [D(x, y + v, s + u) for u, v in ((-w + c, y0), (w - c, y0), (w, y0 + c), (w, y1 - c), (w - c, y1), (-w + c, y1), (-w, y1 - c), (-w, y0 + c))]
+    for k in range(len(secs) - 1):
+        fs += [(k * 8 + i, k * 8 + (i + 1) % 8, k * 8 + 8 + (i + 1) % 8, k * 8 + 8 + i) for i in range(8)]
+    fs += [tuple(range(8)), tuple(range(len(secs) * 8 - 8, len(secs) * 8))]
+    ob = S.mesh_object(name, vs, fs, mat, False)
+    S.fix_normals(ob)
+    return ob
+
+
 # --- roof: glass box, sight, cowls, engine ------------------------------------------------------------------
-SIGHT = (1.56, 2.105, -.33)
+SIGHT = (1.52, 2.240, -.20)                      # middle of the camera box on the roof
 
 
 def build_top(b):
@@ -260,13 +266,22 @@ def build_top(b):
     for i in (1, 3, 5, n - 6, n - 4, n - 2):
         B(tube("rlp", [lo[i], hi[i]], .011, fr, 5))
     b.add("cabin", *[box("rlb", (x, 1.975, 0), (.035, .022, .74), fr) for x in (1.45, 1.80)])
-    # the M397 sight on its lid, over the gunner: fixed housing behind, turning head in front with its window
+    # the camera box on the roof light (the "Viviane" of the DCS SA 342M): a turntable, a big faceted box that
+    # overhangs it, the day camera's and the thermal camera's windows in its face, lifting eyes
     x, y, s = SIGHT
-    B(K.lathe("sgb", [(.205, -.10), (.205, -.072), (.180, -.066), (.180, -.040)], D(x + .10, y, s), UP, m["steel_d"], 26, caps=False))
-    B(shell("sgh", [(1.655, s - .125, s + .125, 2.03, 2.165), (1.675, s - .150, s + .150, 2.025, 2.182), (1.80, s - .150, s + .150, 2.025, 2.172), (1.93, s - .135, s + .135, 2.025, 2.120), (1.985, s - .10, s + .10, 2.02, 2.055)], m["olive"], .035))
-    B(K.lathe("sgd", [(.128, -.07), (.130, .050), (.122, .076), (.100, .092), (0, .095)], D(x - .035, y, s), UP, m["olive"], 24, caps=False))
-    B(box("sgw", (x - .150, y + .005, s), (.050, .115, .150), m["steel_d"], .010), box("sgl", (x - .1765, y + .006, s + .012), (.003, .082, .105), m["lens"]))
-    B(tube("sgr", [(x - .06, y + .095, s - .06), (x - .06, y + .115, s - .05), (x - .06, y + .115, s + .05), (x - .06, y + .095, s + .06)], .006, m["steel_d"], 5))
+    B(K.lathe("sgb", [(.205, -.236), (.205, -.210), (.165, -.204), (.165, -.186), (.190, -.182), (.190, -.140), (.150, -.134), (.150, -.090)], D(x + .02, y, s), UP, m["steel_d"], 28, caps=False))
+    B(faceted("sgh", [(x - .285, .165, -.075, .118, .035), (x - .270, .180, -.090, .133, .045), (x + .10, .180, -.150, .150, .060), (x + .235, .180, -.120, .150, .060), (x + .300, .150, -.055, .110, .050)], y, s, m["olive"]))
+    f = F.dir(-1, 0)
+    B(box("sgf", (x - .292, y + .022, s), (.024, .180, .322), m["olive"], .008))          # raised face plate
+    for q, r in ((-.075, .066), (.085, .044)):
+        B(K.lathe("sgw", [(r + .012, .0), (r + .012, .022), (r, .024), (r, .010), (0, .010)], D(x - .303, y + .022, s + q), f, m["steel_d"], 24, caps=False), K.lathe("sgl", [(r, .011), (r * .6, .017), (0, .019)], D(x - .303, y + .022, s + q), f, m["lens"], 20, caps=False))
+    B(box("sgn", (x - .306, y + .085, s + .085), (.006, .022, .060), m["lens"], .002))
+    for q in (-1, 1):          # cover plates with their screws, lifting eyes
+        B(box("sgp", (x - .06, y + .030, s + q * .181), (.250, .130, .006), m["olive"], .003))
+        for u, v in ((-.17, -.02), (-.17, .08), (.05, -.02), (.05, .08)):
+            B(K.lathe("sgs", [(.006, 0), (.006, .004), (0, .005)], D(x + u, y + v, s + q * .184), F.dir(0, 0, q), m["steel"], 6, smooth=False, caps=False))
+        B(tube("sge", [(x + .03, y + .148, s + q * .09), (x + .03, y + .172, s + q * .09), (x + .07, y + .172, s + q * .09), (x + .07, y + .148, s + q * .09)], .006, m["steel_d"], 5))
+    B(tube("sgc", [(x + .28, y - .02, s + .05), (x + .36, y - .08, s + .05), (x + .36, y - .20, s + .05), (x + .34, y - .262, s + .05)], .014, m["black"], 7))
     # cowls
     skn = lambda *q: K.loft_normals(q[0], F, q[1])          # noqa: E731
     cut = K.skin("c", F, K.Loft(POD.st, .012), [q for q in pod_xs() if 1.9 < q < 5.2], N, m["olive"])

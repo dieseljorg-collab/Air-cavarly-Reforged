@@ -9,7 +9,8 @@ extends Node3D
 ## The Apache's fire control radar boxes the enemy vehicles and aircraft it can see; NEXT swings
 ## the sight onto the next one.
 ##
-## Renders only while the gunner station is in use (the sight is active).
+## Renders only while the gunner station is in use: the sight is active, or the player works the gun
+## beside this screen (then the sight looks along the gun, see Helicopter._sight_pilot).
 
 ## Render layer of things only the sight camera sees (the laser dot).
 const SIGHT_ONLY_LAYER := 1 << 18
@@ -30,6 +31,7 @@ var normal := Vector3.BACK
 var up := Vector3.UP
 var screen_size := Vector2(0.2, 0.17)
 var eye := Vector3.ZERO              # the gunner's eye in his seat, model frame
+var monochrome := false              # the Gazelle's television: grey picture, round reticle
 var sensor := "SIGHT"                # its name on the screen: TADS, TSS, OPS-24
 ## True: your view is up close to the screen (DISPLAY button).
 var zoomed := false
@@ -57,6 +59,7 @@ func setup(h: Helicopter, d: Dictionary) -> void:
 	screen_size = d["size"]
 	eye = d["eye"]
 	sensor = d.get("sensor", "SIGHT")
+	monochrome = d.get("monochrome", false)
 	radar = h.def.sight_radar
 	name = "SightDisplay"
 
@@ -138,7 +141,7 @@ func view_pose(t: float, fov_deg: float, aspect: float) -> Transform3D:
 
 ## The view from the sight's camera, the haze cut as on the old full-screen sight.
 func _process(dt: float) -> void:
-	if sight == null or not sight.active or not screen.visible:
+	if sight == null or not screen.visible:
 		return
 	flash = maxf(flash - dt, 0.0)
 	camera.global_transform = sight.eye_transform()
@@ -158,6 +161,8 @@ func _process(dt: float) -> void:
 			_env.background_color = Color(0.08, 0.08, 0.08)
 			_env.fog_enabled = false
 		else:
+			if monochrome:
+				_env.adjustment_saturation = 0.0
 			_env.adjustment_brightness = 1.0
 			_env.background_mode = w.environment.background_mode
 			_env.background_color = w.environment.background_color
@@ -278,6 +283,9 @@ class Symbology:
 		var lw := 2.0 * u
 
 		# FCR targets: tracked vehicles a box with a gun, aircraft a bow tie; the NTS boxed
+		if d.monochrome:
+			_viviane(d, s, h, sz, c, u)
+			return
 		if d.radar:
 			for i in d.contacts.size():
 				var p: Vector3 = d.contacts[i]["pos"] + Vector3(0, 1.0, 0)
@@ -378,6 +386,37 @@ class Symbology:
 			_right(Vector2(sz.x - 14 * u, by), gt, fs, gc)
 		if d.flash > 0.0 and fmod(d.flash, 0.5) > 0.2:
 			_center(Vector2(c.x, c.y + arm + 30 * u), "MISSILE AWAY", fs, Color(1, 0.9, 0.5))
+
+	## The Gazelle's television (DCS SA 342M video): a round reticle with a long cross, range and
+	## bearing off the nose at its top, missiles left, a lozenge where the sight looks.
+	func _viviane(d: SightDisplay, s: GunnerSight, h: Helicopter, sz: Vector2, c: Vector2, u: float) -> void:
+		var w := Color(0.95, 0.95, 0.95, 0.95)
+		var lw := maxf(2.0 * u, 1.0)
+		var r := sz.y * 0.44
+		draw_arc(c, r, 0.0, TAU, 72, w, lw)
+		for v: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			draw_line(c + v * 4.0 * u, c + v * r, w, lw)
+			var side := Vector2(-v.y, v.x) * 8.0 * u
+			draw_line(c + v * r * 0.2 - side, c + v * r * 0.2 + side, w, lw)
+		var tip := c + Vector2(0, r * 0.5)
+		draw_line(tip, tip + Vector2(-5, -12) * u, w, lw)
+		draw_line(tip, tip + Vector2(5, -12) * u, w, lw)
+		var fs := int(17 * u)
+		var rel := rad_to_deg(wrapf(s.yaw - s.heli_heading(), -PI, PI))
+		_center(c + Vector2(0, -r * 0.60), "D---" if s.point == Vector3.INF else "D%03d" % int(s.range_m / 10.0), fs, w)
+		_center(c + Vector2(0, -r * 0.60 + 19.0 * u), "%03d" % int(fposmod(-rel, 360.0)), fs, w)
+		var ms := h.missiles
+		_center(c + Vector2(-r * 0.62, r * 0.55), str(ms.left), fs, w)
+		_text(Vector2(12, 24) * u, ("TH " if s.flir else "TV ") + str(s.zoom_names[s.zoom]), int(14 * u), w)
+		var loz := c + Vector2(r * 0.5 - rel / rad_to_deg(GunnerSight.MAX_REL_YAW) * r * 0.25, r * 0.58)
+		draw_colored_polygon(PackedVector2Array([loz + Vector2(-7, 1) * u, loz + Vector2(2, -7) * u, loz + Vector2(7, -1) * u, loz + Vector2(-2, 7) * u]), w)
+		if s.on_vehicle:
+			var b := 20.0 * u
+			for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				draw_line(c + k * b, c + k * b - Vector2(k.x * 8.0 * u, 0), w, lw)
+				draw_line(c + k * b, c + k * b - Vector2(0, k.y * 8.0 * u), w, lw)
+		if d.flash > 0.0 and fmod(d.flash, 0.5) > 0.2:
+			_center(c + Vector2(0, r * 0.82), "HOT", fs, w)
 
 	func _text(at: Vector2, t: String, fs: int, col: Color) -> void:
 		draw_string_outline(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.7))

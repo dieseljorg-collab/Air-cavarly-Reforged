@@ -1,6 +1,6 @@
 """The SA 342M's inside. The panel, the box hung under it, the compass box beside it and the sloping pedestal
 are laid out from a straight-on photo of the real cockpit; two light seats, the levers on the ceiling, the
-gunner's eyepiece hanging from the roof sight, and behind them the three-man bench. The door-gun fit (back-to-back seat, two MAGs with their gunners) is a group
+gunner's television and the big hand grip he steers it with, and behind them the three-man bench. The door-gun fit (back-to-back seat, two MAGs with their gunners) is a group
 of its own that the troop carrier hides."""
 import math
 import os
@@ -13,12 +13,14 @@ import heli_ctl as C
 import heli_lib as S
 import heli_pit as P
 import mil_lib as K
+import mil_sights
 import sa342_hull as H
 import sa342_paint as T
 from sa342_hull import CAB_X1, CORE, D, F, FLOOR, box, o, shell, tube
 
 SEAT_X, SEAT_Y, SEAT_S, SEAT_W = 1.360, .800, .360, .43
 FACE_X, FOOT_Y, TILT = .620, .970, 4.0         # the panel's face, its foot, how far it leans back
+TV_AT = (.735, 1.430)                           # the gunner's television: its face, its middle
 QUILT_X, PIT_X0 = 1.70, .72
 MID = 510                                      # the photo's column that lies on the aircraft's middle line
 BENCH_X, BENCH_Y, BENCH_S = 2.205, .820, (-.365, 0, .365)          # hips and pan top of the bench
@@ -35,6 +37,8 @@ def build(b, root):
     overhead(b)
     sight(b)
     small(b)
+    e = F.inv(P.eye_of(b.pans["R"]))
+    mil_sights.sfom(b, F, e, "sight", (1.108, H.roof(1.108, e[2], CORE) - .012))          # the pilot's, folded away without guns
     bulkhead(b)
     bench(b)
     crew(b, root)
@@ -207,22 +211,97 @@ def overhead(b):
     A(box("cmp", (x + .045, y, 0), (.062, .062, .070), m["pdark"], .012), box("cmf", (x + .0775, y + .002, 0), (.004, .030, .048), m["pgrey"]), tube("cmb", [(x - .02, y + .012, 0), (x + .03, y, 0)], .008, m["pdark"], 6))
 
 
+TV_SIZE = (.192, .152)                          # the picture
+
+
 def sight(b):
-    """The M397's lower half: the tube out of the roof and the gunner's binocular head before his face."""
+    """The gunner's television, as in the DCS SA 342M: a deep hooded monitor on a shelf beside the panel, the
+    sight's control box with its hand grip under it."""
     m = b.m
-    s = -SEAT_S
     A = lambda *q: b.add("pit", *q)          # noqa: E731
-    e = P.eye_of(b.pans["L"])
-    ex, ey, _ = F.inv(e)
-    x, y = ex - .150, ey + .010                  # the eyepieces' ends, ahead of his eyes
-    A(K.lathe("sgt", [(.085, -.02), (.085, .030), (.062, .040), (.058, .165)], D(1.330, 1.975, -.33), F.dir(-.35, -1), m["pdark"], 18, caps=False))
-    A(tube("sga", [(1.275, 1.815, -.335), (1.215, 1.735, -.345), (1.130, 1.690, s), (x - .085, y + .055, s)], .040, m["pdark"], 14, [.055, .050, .043, .040]))
-    A(shell("sgb", [(x - .150, s - .055, s + .055, y - .035, y + .045), (x - .130, s - .070, s + .070, y - .050, y + .062), (x - .055, s - .070, s + .070, y - .046, y + .058), (x - .035, s - .058, s + .058, y - .034, y + .040)], m["pdark"], .014))
-    for q in (-.032, .032):
-        A(K.lathe("sge", [(.021, -.035), (.021, -.008), (.027, .0), (.027, .012), (.019, .012), (.017, .002), (0, .002)], D(x - .012, y, s + q), F.dir(1, 0), m["rubber"], 14, caps=False), K.lathe("sgl", [(.017, .003), (0, .004)], D(x - .012, y, s + q), F.dir(1, 0), m["lens"], 12, caps=False))
-    A(tube("sgc", [(x - .10, y - .045, s + .03), (x - .11, y - .13, s + .05), (.80, 1.10, -.36), (.66, 1.02, -.26)], .009, m["black"], 6))
-    # his thumb-stick box on the wall side of the panel
-    A(box("sgx", (.785, .905, -.400), (.070, .060, .085), m["pdark"], .008), tube("sgx2", [(.770, .880, -.400), (.745, FLOOR + .01, -.42)], .012, m["pdark"], 6), tube("sgx3", [(.795, .935, -.400), (.800, .985, -.400)], .009, m["black"], 7, [.007, .012]))
+    f0 = b.panel_face
+    w = T.PANEL[0]
+    s = F.inv(f0.p(-w / 2 - .158, 0))[2]
+    f = b.tv_face = P.Face(D(TV_AT[0], TV_AT[1], s), math.radians(6))
+    W, H_ = .262, .226
+    sw, sh = TV_SIZE
+    # case: face frame round the tube, a body that steps in towards the back
+    pts = lambda u, v, d: [f.p(-u, -v, d), f.p(u, -v, d), f.p(u, v, d), f.p(-u, v, d)]          # noqa: E731
+    vs = pts(W / 2, H_ / 2, 0) + pts(W / 2 + .004, H_ / 2 + .004, -.012) + pts(W / 2, H_ / 2, -.110) + pts(W / 2 - .014, H_ / 2 - .014, -.118) + pts(W / 2 - .020, H_ / 2 - .022, -.225) + pts(W / 2 - .040, H_ / 2 - .042, -.240)
+    fs = [(k * 4 + i, k * 4 + (i + 1) % 4, k * 4 + 4 + (i + 1) % 4, k * 4 + 4 + i) for k in range(5) for i in range(4)] + [(20, 21, 22, 23)]
+    y0 = .022                                   # the picture sits high: knobs under it
+    hole = [f.p(-sw / 2 - .006, y0 - sh / 2 - .006, 0), f.p(sw / 2 + .006, y0 - sh / 2 - .006, 0), f.p(sw / 2 + .006, y0 + sh / 2 + .006, 0), f.p(-sw / 2 - .006, y0 + sh / 2 + .006, 0)]
+    deep = [f.p(-sw / 2, y0 - sh / 2, -.012), f.p(sw / 2, y0 - sh / 2, -.012), f.p(sw / 2, y0 + sh / 2, -.012), f.p(-sw / 2, y0 + sh / 2, -.012)]
+    n = len(vs)
+    vs += hole + deep
+    fs += [(i, (i + 1) % 4, n + (i + 1) % 4, n + i) for i in range(4)] + [(n + i, n + (i + 1) % 4, n + 4 + (i + 1) % 4, n + 4 + i) for i in range(4)] + [(n + 4, n + 5, n + 6, n + 7)]
+    c = S.mesh_object("tvc", vs, fs, m["pdark"], False)
+    S.fix_normals(c)
+    A(c)
+    b.tv = (f, y0)
+    scr = S.mesh_object("tvs", [f.p(-sw / 2 + .002, y0 - sh / 2 + .002, -.0105), f.p(sw / 2 - .002, y0 - sh / 2 + .002, -.0105), f.p(sw / 2 - .002, y0 + sh / 2 - .002, -.0105), f.p(-sw / 2 + .002, y0 + sh / 2 - .002, -.0105)], [(0, 1, 2, 3)], m["lens"], False)
+    if scr.data.polygons[0].normal.dot(f.n) < 0:
+        scr.data.flip_normals()
+    A(scr)
+    for u in (-.080, .070):                     # knobs, switch, lamp
+        A(K.lathe("tvk", [(.015, 0), (.014, .020), (.012, .022), (0, .022)], f.p(u, -H_ / 2 + .020, 0), f.n, m["pgrey"], 14, caps=False))
+    A(S.tube("tvt", [f.p(-.030, -H_ / 2 + .020, 0), f.p(-.030, -H_ / 2 + .026, .018)], .004, 6, m["pmetal"], True), K.lathe("tvl", [(.005, 0), (.004, .004), (0, .005)], f.p(.020, -H_ / 2 + .020, 0), f.n, m["pyel"], 8, caps=False))
+    for u in (-1, 1):
+        for v in (-1, 1):
+            A(K.lathe("tvb", [(.004, 0), (.004, .002), (0, .003)], f.p(u * (W / 2 - .010), v * (H_ / 2 - .010), 0), f.n, m["pmetal"], 6, smooth=False, caps=False))
+    # shelf on shock mounts, its arm to the panel, a drilled strut down to the floor's edge
+    X, Y = TV_AT
+    b0 = Y - H_ / 2 - .006
+    A(box("tvh", (X - .105, b0 - .028, s), (.240, .010, W + .010), m["pdark"], .003))
+    for u in (-1, 1):
+        for x in (X - .030, X - .185):
+            A(K.lathe("tvm", [(.016, -.024), (.016, -.016), (.010, -.012), (.016, -.008), (.016, .006)], D(x, b0, s + u * .095), F.dir(0, 1), m["rubber"], 12, caps=False))
+    for x in (X - .06, X - .15):
+        A(box("tva", (x, b0 - .040, s + W / 2 + .040), (.026, .020, .110), m["pdark"], .003))
+    x1 = X - .200
+    k = s - .075
+    st = K.prism_side("tvp", F, [(x1 - .028, b0 - .032), (x1 + .036, b0 - .032), (PIT_X0 + .060, FLOOR + .004), (PIT_X0 + .004, FLOOR + .004)], k - .005, k + .005, m["pdark"])
+    for i in range(5):
+        q = .16 + i * .165
+        cx, cy = x1 + .004 + (PIT_X0 + .030 - x1) * q, b0 - .032 + (FLOOR - b0 + .036) * q
+        K.boolean(st, K.prism_side("c", F, [(cx + .015 * math.cos(a * math.pi / 5), cy + .015 * math.sin(a * math.pi / 5)) for a in range(10)], k - .02, k + .02, m["pdark"]))
+    A(st)
+    # maker's plate under the picture
+    A(f.box("tvn", .030, -H_ / 2 + .042, .001, (.150, .012, .003), m["pdark"], .001))
+    cu = bpy.data.curves.new("sagem", "FONT")
+    cu.body, cu.size, cu.align_x, cu.resolution_u = "SAGEM", .012, "CENTER", 1
+    tx = bpy.data.objects.new("sagem", cu)
+    bpy.context.collection.objects.link(tx)
+    me = bpy.data.meshes.new_from_object(tx)
+    q = [f.p(v.co.x + .060, v.co.y - H_ / 2 + .038, .0032) for v in me.vertices]
+    A(S.mesh_object("tvx", q, [tuple(p.vertices) for p in me.polygons], m["white"], False))
+    bpy.data.objects.remove(tx)
+    # the missile box on the strut under it: selector, lamps
+    by = b0 - .120
+    A(box("tcb", (X - .075, by, s + .010), (.110, .120, .150), m["pdark"], .008), box("tcs", (X - .085, by + .072, s + .010), (.050, .030, .060), m["pdark"], .004))
+    for u, v, r in ((-.045, .020, .011), (.045, .020, .011), (.0, -.022, .015)):
+        A(K.lathe("tck", [(r, 0), (r * .9, .014), (0, .014)], D(X - .020, by + v, s + .010 + u), F.dir(1, 0), m["pgrey"] if v > 0 else m["black"], 12, caps=False))
+    for u in (-.012, .012):
+        A(K.lathe("tcl", [(.004, 0), (.003, .003), (0, .004)], D(X - .020, by + .040, s + .010 + u), F.dir(1, 0), m["pyel"], 8, caps=False))
+    grip(b, s)
+
+
+def grip(b, s_tv):
+    """The gunner's steering grip on its post at his door side: thumb wheels on the head, two red triggers,
+    the coiled lead (DCS SA 342M video)."""
+    m = b.m
+    A = lambda *q: b.add("pit", *q)          # noqa: E731
+    x, y, s = .845, 1.300, -.555
+    A(tube("gsp", [(x - .030, FLOOR + .004, s + .030), (x - .020, .95, s + .012), (x - .010, y - .145, s)], .016, m["pdark"], 9), K.lathe("gsb", [(.045, 0), (.045, .008), (.020, .016)], D(x - .030, FLOOR + .002, s + .030), F.dir(0, 1), m["pdark"], 14, caps=False))
+    A(K.lathe("gsc", [(.026, -.150), (.034, -.142), (.034, -.118), (.024, -.108), (.022, -.094), (.030, -.086)], D(x - .010, y, s), F.dir(.10, 1).normalized(), m["black"], 14, caps=False))
+    # handle: an oval stem leaning towards him, a broad head
+    A(tube("gsh", [(x - .018, y - .090, s), (x - .008, y - .055, s), (x + .002, y - .020, s), (x + .004, y + .010, s)], .022, m["black"], 12, [.026, .021, .021, .026]))
+    A(K.prism_side("gsk", F, K.round_poly([(x - .040, y + .004), (x + .030, y - .002), (x + .040, y + .022), (x + .030, y + .052), (x - .030, y + .058), (x - .046, y + .034)], .010), s - .036, s + .036, m["black"]))
+    for u in (-.018, .018):                     # thumb wheels facing him
+        A(K.lathe("gsw", [(.013, 0), (.013, .008), (.009, .010), (.007, .005), (0, .005)], D(x + .035, y + .036, s + u), F.dir(1, .25).normalized(), m["pgrey"], 16, caps=False))
+    for v, l in ((-.012, .034), (-.050, .040)):          # red triggers, his fingers' side
+        A(K.prism_side("gst", F, K.round_poly([(x - .020, y + v), (x - .020 - l, y + v - .010), (x - .020 - l, y + v - .022), (x - .016, y + v - .022)], .004), s - .013, s + .013, m["pred"]))
+    A(tube("gsl", [(x - .036, y - .130, s + .010), (x - .070, y - .175, s + .050), (x - .110, y - .215, s + .110), (.690, 1.145, s_tv - .105), (.670, 1.150, s_tv - .055)], .008, m["black"], 6))
 
 
 def small(b):

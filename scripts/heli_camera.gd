@@ -30,6 +30,12 @@ var _display_t := 0.0     # 0 in the gunner's seat .. 1 up close to his screen (
 const STATION_FOV := 60.0
 
 
+## You look out of the pilot's eyes (not the gunner's or his sight's).
+func pilot_view() -> bool:
+	return mode == Mode.COCKPIT and target != null and not (target.guns != null and target.guns.station != "") \
+		and not (controls != null and controls.sight_mode)
+
+
 func setup(h: Helicopter, c: TouchControls) -> void:
 	target = h
 	controls = c
