@@ -56,6 +56,13 @@ func _run() -> void:
 	for i in 240:
 		bullets.step(1.0 / 60.0)
 	_check("every shell burst on the ground (%d of %d)" % [bursts.size(), h.cannon.shots], bursts.size() == h.cannon.shots)
+	# 12 rounds scatter too much for a fair average (1 run in 50 was over 3 m): fire a longer burst
+	for i in 300:
+		h.cannon.update(1.0 / 60.0, true, Vector3.ZERO)
+		bullets.step(1.0 / 60.0)
+	h.cannon.update(0.2, false, Vector3.ZERO)
+	for i in 240:
+		bullets.step(1.0 / 60.0)
 	var mean := Vector3.ZERO
 	for b in bursts:
 		mean += b[0] / bursts.size()

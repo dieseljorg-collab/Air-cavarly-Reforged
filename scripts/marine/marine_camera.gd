@@ -177,8 +177,10 @@ func _hide_neighbours(on: bool) -> void:
 			for g: DoorGunner in director.heli.find_children("*", "DoorGunner", true, false):
 				if g.body and not g.first_person and g.global_position.distance_to(eye) < NEIGHBOUR_REACH + 0.9:
 					want[g.body] = g
-	for n: Node3D in _hidden_mates.keys():
-		if not want.has(n) and is_instance_valid(n):
+	# untyped: a hidden gunner is gone after a change of aircraft at the hangar, and a typed loop
+	# over a freed node is a script error that would freeze this camera
+	for n in _hidden_mates.keys():
+		if is_instance_valid(n) and not want.has(n):
 			var g = _hidden_mates[n]
 			if g is DoorGunner and is_instance_valid(g) and g.first_person:
 				continue     # its own first person view keeps it hidden

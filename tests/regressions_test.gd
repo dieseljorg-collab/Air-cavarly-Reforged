@@ -6,6 +6,7 @@ extends SceneTree
 ## 3. An enemy aircraft due back while a wreck is on its pad waits for it instead of never coming.
 ## 4. The hoist is in again after a change of aircraft; ropes reach the ground where it is not at 0.
 ## 5. A finger lifted while the game is paused doesn't leave a pedal or a trigger held.
+## 6. A hidden door gunner freed by a change of aircraft doesn't stop the Marine's camera.
 
 const DT := 1.0 / 60.0
 
@@ -111,6 +112,15 @@ func _main() -> void:
 	heli.hoist_target = 1.0
 	(world.get_node("FobService") as FobService).swap_to.call("ah6")
 	_check("the hoist is in after a change of aircraft", heli.hoist_target == 0.0)
+
+	# 6. the Marine's camera hides the gunner next to it; the hangar then frees him
+	var cam := MarineCamera.new()
+	var gone := Node3D.new()
+	cam._hidden_mates[gone] = true
+	gone.free()
+	cam._hide_neighbours(false)
+	_check("the Marine's camera forgets a freed gunner", cam._hidden_mates.is_empty())
+	cam.free()
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.file))
 	print("regressions test: %s" % ("PASS" if fails == 0 else "%d FAILED" % fails))
