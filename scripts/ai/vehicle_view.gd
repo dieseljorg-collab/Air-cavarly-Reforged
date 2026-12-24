@@ -15,7 +15,7 @@ extends Node3D
 const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36,
 	"humvee": 0.45, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175, "zsu234": 0.335}      # the others are measured
 ## How far up a gun points at an aircraft (rad), where it isn't the usual 0.6.
-const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45, "bmp2": 1.29}
+const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45, "bmp2": 1.29, "m2": 1.03, "m113": 0.9, "m167": 1.1}
 const TRACK_SHADER := preload("res://scripts/ai/track.gdshader")
 ## A tank gun or howitzer firing rocks the vehicle back this far (rad) for about half a second.
 const KICK := 0.022
@@ -250,6 +250,8 @@ func _rock(dt: float) -> void:
 	if _kick <= 0.0:
 		return
 	_kick = maxf(_kick - dt * 1.8, 0.0)
+	if not VehicleBrain.KINDS[v.kind].has("cannon") and not VehicleBrain.KINDS[v.kind].has("artillery"):
+		return                       # a machine gun or an autocannon doesn't rock it
 	var a := wrapf(_turret.rotation.y, -PI, PI) if _turret else 0.0
 	var lean := KICK * _kick * sin(_kick * PI * 3.0) * (0.35 if not v.armed() else 1.0)
 	_model.rotation = Vector3(lean * cos(a), 0, -lean * sin(a))

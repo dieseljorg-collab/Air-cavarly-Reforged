@@ -134,7 +134,7 @@ def views(m):
 TINT = dict(Rubber=(.03, .03, .03), Steel=(.12, .10, .08), Glass=(.03, .06, .09), Dark=(.01, .01, .01), Gun=(.04, .04, .045), Wood=(.2, .12, .06), Canvas=(.13, .13, .08), Lamp=(.3, .3, .28))
 
 
-def shoot(m, out, names=None, grey=False, size=(1100, 680), samples=16):
+def shoot(m, out, names=None, grey=False, size=(880, 544), samples=10):
     sc = bpy.context.scene
     os.makedirs(out, exist_ok=True)
     if grey:

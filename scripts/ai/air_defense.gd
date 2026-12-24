@@ -10,6 +10,10 @@ var heli: Helicopter
 ## Every aircraft the enemy may shoot at; empty = just `heli`.
 var targets: Array = []
 var battle: Battlefield
+## Who shoots. FRIENDLY (NATO's own air defence, see `for_side`): the Stinger teams and the gunners of
+## vehicles that are meant to ("sky" in VehicleBrain.KINDS), at the aircraft `find` returns.
+var side := SoldierBrain.ENEMY
+var find: Callable
 var logic := EnemyAntiAir.new()
 var rounds: EnemyRounds
 ## MANPADS teams' homing missiles.
@@ -45,7 +49,20 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 	missiles.battle = battle
 
 
+## NATO's air defence against the aircraft `p_find` returns (Helicopters).
+static func for_side(b: Battlefield, p_find: Callable) -> AirDefense:
+	var ad := AirDefense.new()
+	ad.name = "FriendlyAirDefense"
+	ad.side = SoldierBrain.FRIENDLY
+	ad.missiles.side = ad.side
+	ad.find = p_find
+	ad.setup(null, b)
+	return ad
+
+
 func _aircraft() -> Array:
+	if side == SoldierBrain.FRIENDLY:
+		return find.call().filter(func(h: Variant) -> bool: return is_instance_valid(h) and h.visible and not h.fm.crashed)
 	var out: Array = []
 	for h in (targets if not targets.is_empty() else [heli]):
 		if is_instance_valid(h) and h.visible and not (h as Helicopter).fm.crashed:
@@ -60,7 +77,7 @@ var _owed := 0.0
 
 
 func _physics_process(dt: float) -> void:
-	if heli == null or battle == null:
+	if (heli == null and side == SoldierBrain.ENEMY) or battle == null:
 		return
 	if _base_range < 0.0:
 		_base_range = logic.range_airborne
@@ -78,14 +95,15 @@ func _physics_process(dt: float) -> void:
 		return
 	dt = _owed
 	_owed = 0.0
-	_update_hunters(dt, aircraft)
+	if side == SoldierBrain.ENEMY:
+		_update_hunters(dt, aircraft)
 	# each enemy picks the nearest aircraft. Most of them are far out of range of all of them:
 	# those only look again every FAR_LOOK seconds, spread out so they don't all look at once.
 	var groups := {}
 	var far := logic.range_airborne * logic.longest_reach() + FAR_MARGIN
 	var far2 := far * far
 	for s in battle.soldiers:
-		if s.team != SoldierBrain.ENEMY:
+		if s.team != side or (side == SoldierBrain.FRIENDLY and not (s.is_vehicle_gunner() and VehicleBrain.KINDS[s.vehicle.kind].has("sky"))):
 			continue
 		if float(_far_until.get(s.id, 0.0)) > _time:
 			continue
@@ -122,7 +140,7 @@ func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 	if night:
 		logic.range_airborne = _base_range * _range_k * night.enemy_range(target)
 	var shots := logic.update(dt, shooters, target.aim_point(), target.fm.vel, not target.fm.on_ground, battle.obstacles,
-		target.crew_point(), battle.hunters.settle(target.get_instance_id()))
+		target.crew_point(), battle.hunters.settle(target.get_instance_id()) if side == SoldierBrain.ENEMY else 0.0)
 	for b: SoldierBrain in logic.new_tracks:
 		_call_out(target, "radar", b.pos)
 	for b: SoldierBrain in shooters:
@@ -165,6 +183,8 @@ func _update_hunters(dt: float, aircraft: Array) -> void:
 
 ## The crew (or the squad on the radio) shout a warning, not more often than CALL_GAP.
 func _call_out(h: Helicopter, kind: String, from: Vector3) -> void:
+	if side != SoldierBrain.ENEMY:
+		return
 	var k := "%d:%s" % [h.get_instance_id(), kind]
 	if _time - float(_called.get(k, -INF)) < (RADAR_CALL_GAP if kind == "radar" else CALL_GAP):
 		return

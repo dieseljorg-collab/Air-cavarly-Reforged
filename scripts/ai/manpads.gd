@@ -21,6 +21,9 @@ const TYPES := {
 	# the newer one the capitals have: reaches further, flares work less often
 	"igla": {"name": "MANPADS", "lock_range": 3000.0, "lock_time": 1.9, "speed": 480.0, "turn_rate": 1.4,
 		"life": 12.0, "decoy": 0.55, "damage": 220.0},
+	# FIM-92 of the NATO teams: sees two colours of heat, so flares fool it least
+	"stinger": {"name": "STINGER", "lock_range": 3800.0, "lock_time": 1.8, "speed": 600.0, "turn_rate": 1.5,
+		"life": 11.0, "decoy": 0.4, "damage": 230.0},
 }
 const MIN_RANGE := 250.0
 const MIN_HEIGHT := 12.0          # m above the ground: lower than this the aircraft hides in the clutter

@@ -14,6 +14,7 @@ extends Node3D
 const G := 9.81
 const SLEW := 0.35                   # rad/s, how fast the crew lays a gun
 const LOOK_EVERY := 3.0              # s between looks for a target
+const SWING := 0.12                  # rad/s, how fast they swing a gun round by its trails
 const SAFE := 180.0                  # no rounds this close to their own men (plus the spread)
 const CLUSTER := 70.0                # men this close together are one target
 const WARN := 350.0                  # the squad and the pilot hear about rounds coming down this close
@@ -162,6 +163,9 @@ func fire_mission(v: VehicleBrain, target: Vector3, rounds := 0) -> bool:
 	v.lay = Vector2(arc["yaw"], arc["elevation"])
 	var from_yaw := v.gunner().facing if v.gunner() else v.heading
 	var turn := maxf(absf(angle_difference(from_yaw, v.lay.x)), v.lay.y)
+	# a gun on split trails only turns so far on its carriage: further round, the crew swings the trails
+	var over := absf(angle_difference(v.heading, v.lay.x)) - float(VehicleBrain.KINDS[v.kind].get("traverse", TAU))
+	turn += maxf(over, 0.0) / SWING * SLEW
 	missions[v.id] = {"v": v, "target": target, "left": rounds if rounds > 0 else int(a["rounds"]), "cd": turn / SLEW + 1.5, "a": a, "speed": speed}
 	_warn(v, target)
 	return true
@@ -186,6 +190,8 @@ func _step_mission(m: Dictionary, dt: float) -> void:
 	m["cd"] = float(m["cd"]) - dt
 	if v.gunner():
 		v.gunner().facing = v.lay.x
+	if absf(angle_difference(v.heading, v.lay.x)) > float(VehicleBrain.KINDS[v.kind].get("traverse", TAU)):
+		v.heading = rotate_toward(v.heading, v.lay.x, SWING * dt)
 	if float(m["cd"]) > 0.0:
 		return
 	if int(m["left"]) <= 0:
@@ -269,6 +275,22 @@ func fire_cannon(v: VehicleBrain, prey: VehicleBrain) -> void:
 	var dir := (to - from).normalized()
 	for k in 5:
 		_puff(from + dir * (0.6 + k * 0.9), dir * _rng.randf_range(2.0, 6.0) + _loose(1.5), 1.6, 1.7)
+
+
+## A burst of `n` rounds of `v`'s autocannon at the vehicle `prey` (VehicleDrill, like fire_cannon).
+func fire_burst(v: VehicleBrain, prey: VehicleBrain, n: int, gap: float) -> void:
+	var rid := String(v.stat("gun_round"))
+	for k in n:
+		bf._in_flight.append([k * gap, func() -> void:
+			var from := _spot(v, "Muzzle")
+			var to := prey.pos + Vector3(0, 1.1, 0) + _loose(1.2)
+			v.last_shot = Time.get_ticks_msec()
+			bf.shot.emit(from, "machine_gunner", v.team)
+			if k % 3 == 0:
+				bf._spawn_tracer(from, to, rid)
+			bf._in_flight.append([Ballistics.flight_time(rid, from.distance_to(to)), func() -> void:
+				if not prey.destroyed:
+					pool.round_hit(prey, rid, Ballistics.velocity(rid) * 0.7, to - from, 6.0)])])
 
 
 # --- anti-tank missiles -----------------------------------------------------------------------------

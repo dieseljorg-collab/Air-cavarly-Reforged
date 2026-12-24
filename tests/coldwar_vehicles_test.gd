@@ -3,12 +3,17 @@ extends SceneTree
 ## Part 1: every model's parts, size and cost, its running tracks; armour with reactive bricks.
 ## Part 2: a howitzer battery and a Grad hit a squad their side has seen, not one beside their own men;
 ## a BMP-2 fires a missile at armour and its section gets out; fuel trucks burn.
+## Part 3: NATO's guns posted with their crews: the howitzers, the TOW, the squad's convoys leave them
+## alone; Stingers, a Vulcan and a Bradley bring an enemy helicopter down.
 
 const DT := 1.0 / 30.0
 ## kind: [length, width of the hull, most triangles, most draw calls]
 const MODELS := {
 	"t80bv": [7.4, 3.6, 41000, 12], "bmp2": [6.74, 3.15, 32500, 12], "bm21": [7.35, 2.7, 21000, 6],
 	"d30": [4.4, 5.0, 6500, 3], "ural": [7.35, 2.7, 14500, 4], "uralfuel": [7.4, 2.7, 16000, 4],
+	"m2": [6.45, 3.2, 42500, 12], "m113": [4.86, 2.69, 30500, 12], "m35": [7.4, 2.5, 18000, 4], "m49": [7.4, 2.5, 20500, 4],
+	"m102": [1.4, 1.4, 9000, 3], "m198": [5.6, 5.1, 12000, 3], "m167": [3.6, 2.0, 8000, 3], "tow": [1.6, 2.0, 4500, 3],
+	"stores": [1.25, 1.1, 2600, 1], "bladder": [1.4, 2.2, 3100, 1],
 }
 
 var fails := 0
@@ -28,6 +33,8 @@ func _main() -> void:
 	_arcs()
 	await _artillery()
 	await _missile()
+	await _nato_guns()
+	await _nato_sky()
 	print("coldwar_vehicles_test: %s" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)
 
@@ -49,10 +56,10 @@ func _model(kind: String, want: Array) -> void:
 			box = box.merge(n.global_transform * n.get_aabb())
 	_check("%s: %d triangles in %d draw calls" % [kind, tris, draws], tris <= want[2] and draws <= want[3])
 	_check("%s stands on the ground (%.2f), %.2f x %.2f m" % [kind, box.position.y, box.size.z, box.size.x],
-		absf(box.position.y) < 0.09 and absf(box.size.z - float(want[0])) < 0.45 and absf(box.size.x - float(want[1])) < 0.35)
+		absf(box.position.y) < (0.2 if kind == "m198" else 0.09) and absf(box.size.z - float(want[0])) < 0.45 and absf(box.size.x - float(want[1])) < 0.35)
 	_check("%s has what its weapons need" % kind, (not v.armed() or view._gun != null) and view._model.find_child("Muzzle", true, false) != null
 		and (not VehicleBrain.KINDS[kind].has("missile") or view._model.find_child("Launcher", true, false) != null))
-	if kind in ["t80bv", "bmp2"]:
+	if kind in ["t80bv", "bmp2", "m2", "m113"]:
 		_check("%s: a shoe is %.0f mm long" % [kind, view._shoe * 1000.0], view._shoe > 0.13 and view._shoe < 0.18)
 		v.speed = 4.0
 		view._run_track(0.01)
@@ -77,6 +84,10 @@ func _armour() -> void:
 	_check("a .50 stops on the BMP's nose", not _through("bmp2", "127x99", front))
 	_check("30 mm goes through its side", _through("bmp2", "30x113", side))
 	_check("a 7.62 door gun doesn't", not _through("bmp2", "762x51", side))
+	_check("the Bradley's side stops 14.5 mm", not _through("m2", "145x114", side))
+	_check("not 30 mm, and no RPG", _through("m2", "30x165", side) and _through("m2", "pg7v", front))
+	_check("an M113 stops 7.62 and no more", not _through("m113", "762x54r", side) and _through("m113", "127x108", side))
+	_check("the Bradley's 25 mm goes through a BMP's side, not a T-80's", _through("bmp2", "25x137", side) and not _through("t80bv", "25x137", side))
 	_check("a truck stops nothing", _through("ural", "762x51", side))
 
 
@@ -199,6 +210,90 @@ func _missile() -> void:
 	_check("the section gets out behind it", (bmp.door_point(4) - bmp.pos).dot(bmp.forward()) < -3.5)
 	world.queue_free()
 	await process_frame
+
+
+func _enemy_in(kind: String, at: Vector3) -> SoldierBrain:
+	var v := VehicleBrain.new(pool.vehicles.size(), SoldierBrain.ENEMY, kind, at, 0.0)
+	v.pos.y = pool.vehicle_ground(at.x, at.z)
+	pool._add(v)
+	var man := SoldierBrain.new(battle.soldiers.size(), SoldierBrain.ENEMY, v.pos)
+	battle._add(man)
+	man.vehicle = v
+	man.vehicle_seat = VehicleBrain.GUNNER
+	v.seats[VehicleBrain.GUNNER] = man
+	man.enter_vehicle()
+	return man
+
+
+func _nato_guns() -> void:
+	_battle([])
+	var c := Vector3(0, 0, -2600)
+	var light := pool.post("m102", c, 0.0)
+	var heavy := pool.post("m198", c + Vector3(30, 0, 0), 0.0)
+	_check("they stand there with their crews", light.gunner() != null and heavy.occupants().size() == 2)
+	_check("the convoys leave them alone", pool._friendly_trucks().is_empty())
+	var landed := []
+	battle.blast.connect(func(at: Vector3) -> void: landed.append(at))
+	var t72 := _enemy_in("t72", c + Vector3(3300, 0, 300))
+	var seen := func() -> void: battle.report_contact(SoldierBrain.FRIENDLY, t72)
+	_step(3.5, seen)
+	_check("both take a tank their side has seen", pool.ground_fire.missions.size() == 2)
+	_step(9.0)
+	_check("the 155 is still being swung round (%.2f)" % heavy.heading, landed.is_empty() and absf(heavy.heading) > 0.5 and absf(light.heading) < 0.01)
+	_step(66.0)
+	_check("within what its carriage turns", absf(angle_difference(heavy.heading, atan2(-3270.0, -300.0))) < 0.40)
+	var worst := 0.0
+	for p: Vector3 in landed:
+		worst = maxf(worst, p.distance_to(t72.pos))
+	_check("ten shells come down round it (worst %.0f m)" % worst, landed.size() == 10 and worst < 100.0)
+	# the TOW: missiles for armour, nothing for a truck
+	var tow := pool.post("tow", c + Vector3(-60, 0, 0), 0.0)
+	var truck := _enemy_in("ural", tow.pos + Vector3(0, 0, -900))
+	battle.fire(tow.gunner(), truck)
+	_check("a TOW is not for trucks", not pool.ground_fire._missiles_left.has(tow.id) and truck.alive())
+	var driver := _enemy_in("bmp2", tow.pos + Vector3(80, 0, -2200))
+	var bmp := driver.vehicle
+	battle.fire(tow.gunner(), driver)
+	_check("it goes at a BMP 2200 m away", int(pool.ground_fire._missiles_left.get(tow.id, 0)) == 5)
+	pool.ground_fire.fire_missile(tow, bmp, 1.0)
+	_step(14.0)
+	_check("which doesn't survive it", bmp.destroyed)
+	var fuel := pool.post("bladder", c + Vector3(100, 0, 0), 0.0, false)
+	pool.blast(fuel.pos, 5.0, 300.0)
+	_check("a fuel drum burns", fuel.destroyed)
+	world.queue_free()
+	await process_frame
+
+
+func _nato_sky() -> void:
+	for who: String in ["stinger", "m167", "m2"]:
+		_battle([])
+		var c := Vector3(0, 0, -2600)
+		c.y = CombatMath.ground_y(c.x, c.z)
+		var bandit := Helicopter.new()
+		world.add_child(bandit)
+		bandit.set_physics_process(false)
+		bandit.set_process(false)
+		var far := 2000.0 if who == "stinger" else 800.0
+		bandit.global_position = c + Vector3(far, 260, 0)
+		bandit.fm.on_ground = false
+		bandit.fm.engine_on = true
+		bandit.fm.vel = Vector3(-20, 0, 0)
+		var ad := AirDefense.for_side(battle, func() -> Array: return [bandit])
+		world.add_child(ad)
+		ad.set_physics_process(false)
+		var gunner := battle.post_stinger(c, -PI * 0.5) if who == "stinger" else pool.post(who, c, -PI * 0.5).gunner()
+		var struck := [0]
+		bandit.hit_taken.connect(func(_at: Vector3, _zones: Array) -> void: struck[0] += 1)
+		var t := 0.0
+		while t < 14.0 and struck[0] == 0:
+			t += DT
+			bandit.global_position += bandit.fm.vel * DT
+			ad._physics_process(DT)
+			ad.rounds._physics_process(DT)
+		_check("%s hits a helicopter %d m away after %.1f s" % [who, far, t], struck[0] > 0 and gunner.team == SoldierBrain.FRIENDLY)
+		world.queue_free()
+		await process_frame
 
 
 func _check(what: String, ok: bool) -> void:

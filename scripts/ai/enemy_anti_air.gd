@@ -54,6 +54,14 @@ const ROLE_FIRE := {
 	# but no radar and no lead computer: dangerous to a helicopter that hovers or flies straight
 	"2a42": {"round": "30x165", "burst": Vector2i(4, 8), "gap": 0.16, "spread": 0.28, "damage": 95.0,
 		"rest": Vector2(1.6, 3.2), "range": 2.6, "range_error": 0.08, "tracer": 2},
+	# NATO's vehicles against Soviet aircraft (AirDefense with side FRIENDLY). The Bradley's sight can
+	# look up but has no radar; the Vulcan has a radar that measures the range and sets the lead
+	"m242": {"round": "25x137", "burst": Vector2i(4, 8), "gap": 0.3, "spread": 0.24, "damage": 80.0,
+		"rest": Vector2(1.6, 3.2), "range": 2.6, "range_error": 0.08, "tracer": 1},
+	"m2hb": {"round": "127x99", "burst": Vector2i(6, 12), "gap": 0.11, "spread": 0.5, "damage": 40.0,
+		"rest": Vector2(1.5, 3.0), "range": 1.7, "range_error": 0.12, "tracer": 5},
+	"vulcan": {"round": "20x102", "burst": Vector2i(20, 32), "gap": 0.034, "spread": 0.2, "damage": 60.0,
+		"rest": Vector2(1.4, 2.6), "range": 3.1, "range_error": 0.02, "tracer": 4, "lead_sight": true},
 	"rpg": {"round": "pg7v", "burst": Vector2i(1, 1), "spread": 1.2, "damage": 150.0, "rest": Vector2(9.0, 14.0),
 		"range": 0.75, "rocket": true, "tracer": 1},
 	# HeliHunters: marksmen with a scoped SVD picking off the pilot from far out, and RPG teams

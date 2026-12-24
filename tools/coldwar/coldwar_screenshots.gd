@@ -37,13 +37,33 @@ func _main() -> void:
 	var x := 112.0
 	await _shot("line", Vector3(x - 24, 5, -26), Vector3(x, 1, 6))
 	await _shot("line_top", Vector3(x - 30, 22, 60), Vector3(x + 2, 0, 12))
+	await _shot("nato_line", Vector3(-164, 5, -28), Vector3(-140, 1, 4))
+	await _shot("nato_top", Vector3(-172, 20, 66), Vector3(-182, 0, 0))
+	await _shot("stinger", Vector3(-201.5, 1.9, -33.5), Vector3(-206, 1.1, -30))
+	await _shot("stores", Vector3(-161, 2.4, -23.5), Vector3(-154, 0.6, -29))
 	for l: Array in VehicleDrill.LINE:
 		await _shot(l[0], Vector3(l[1].x - 7.5, 2.4, l[1].y + 5.5), Vector3(l[1].x, 1.2, l[1].y))
+	# the guns with their crews, and the M113's gunner in his cupola
+	var row := {}
+	for kind: String in ["m102", "m198", "m167", "tow", "m113"]:
+		if only.is_empty() or "crew_" + kind in only:
+			row[kind] = battle.motor_pool.post(kind, Vector3(-60.0 + row.size() * 14.0, 0, -5), PI)
+	for on: bool in [true, false]:            # let the crews take their places
+		for n: Node in [battle, battle.motor_pool]:
+			n.set_process(on)
+			n.set_physics_process(on)
+		for i in 25 if on and not row.is_empty() else 0:
+			await process_frame
+	for kind: String in row:
+		var at: Vector3 = row[kind].pos
+		await _shot("crew_" + kind, at + Vector3(3.4, 2.1, -1.6), at + Vector3(0, 1.0, 0))
 	drill.start()
 	await _run(17.0)
 	var p: Vector3 = drill.line["t80bv"].pos
 	await _shot("drive", p + drill.line["t80bv"].forward() * 11.0 + Vector3(3, 2.5, 5), p + Vector3(0, 1, 0))
 	await _run(6.0)
+	await _shot("m198_fires", Vector3(-197, 3.2, 44), Vector3(-206, 2, 34))
+	await _shot("m102_fires", Vector3(-198, 2.6, 20), Vector3(-204, 1.4, 12))
 	await _shot("grad", Vector3(132, 3, 26), Vector3(152, 5, 40))
 	await _shot("grad_far", Vector3(190, 9, 10), Vector3(140, 22, 90))
 	await _run(12.0)

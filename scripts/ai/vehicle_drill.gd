@@ -1,20 +1,30 @@
 class_name VehicleDrill
 extends Node
-## The Cold War vehicles on the Germany map while nobody fights there: they stand in a line on the
-## ramp of Sickels Army Airfield, and MENU > CREW > VEHICLE DRILL sets them going. The tank, the
-## BMP and the trucks drive down the ramp and back along the runway; the tank and the BMP stop there
-## and fire at the hulks on the range, the Grad and the howitzer at the empty fields 3 km south.
+## The Cold War vehicles on the Germany map while nobody fights there: the Soviet ones stand in a line
+## on the east side of the ramp of Sickels Army Airfield, NATO's on the west side, and MENU > CREW >
+## VEHICLE DRILL sets them going. Everything with an engine drives a lap down the ramp and back along
+## the runway; the tank, the BMP and the Bradley stop there and fire at the hulks on the range, and so do
+## the TOW and the Vulcan from their places. The Grad and the howitzers fire at the empty fields 3 km south.
 ## The hulks stand there all the time: anyone may use them for target practice.
 
 const WEST := PI * 0.5
+const SOUTH := PI
 ## Kind and place. The launcher and the howitzer stand apart, with nothing behind them.
 const LINE := [["t80bv", Vector2(112, -20)], ["bmp2", Vector2(112, -10)], ["ural", Vector2(112, 0)], ["uralfuel", Vector2(112, 10)],
-	["bm21", Vector2(150, 34)], ["d30", Vector2(150, 58)]]
+	["bm21", Vector2(150, 34)], ["d30", Vector2(150, 58)],
+	["m2", Vector2(-140, -20)], ["m113", Vector2(-140, -10)], ["m35", Vector2(-140, 0)], ["m49", Vector2(-140, 10)],
+	["m102", Vector2(-204, 12), SOUTH], ["m198", Vector2(-206, 34), SOUTH], ["m167", Vector2(-206, -16)], ["tow", Vector2(-206, 64)]]
+## Ammunition pallets and fuel drums beside them, for sling loads later
+const STORES := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)], ["stores", Vector2(-155, -29)],
+	["bladder", Vector2(-151, -29)], ["bladder", Vector2(-148.5, -29)]]
+const STINGER := Vector2(-206, -30)           # the Stinger team, watching the sky to the east
 ## The hulks: kind, place, yaw. Open fields 900 m south-west of the runway.
-const HULKS := [["t72", Vector2(-790, 540), 0.9], ["btr70", Vector2(-742, 590), -0.6], ["ural", Vector2(-815, 588), 2.4]]
+const HULKS := [["t72", Vector2(-790, 540), 0.9], ["btr70", Vector2(-742, 590), -0.6], ["ural", Vector2(-815, 588), 2.4],
+	["bmp2", Vector2(-870, 622), -1.1], ["brdm2", Vector2(-700, 648), 0.4], ["btr70", Vector2(-905, 560), 1.9]]
 const IMPACT := Vector2(-500, 3200)           # where the rockets and shells come down: no house within 500 m
 const FIRE_TANK := Vector2(-60, 128)          # on the south edge of the runway
 const FIRE_BMP := Vector2(-125, 133)
+const FIRE_M2 := Vector2(5, 127)
 
 var bf: Battlefield
 var pool: MotorPool
@@ -30,7 +40,10 @@ func setup(p_bf: Battlefield, p_controls: TouchControls) -> void:
 	pool = bf.motor_pool
 	controls = p_controls
 	for l: Array in LINE:
-		line[l[0]] = _park(l[0], l[1], WEST, SoldierBrain.FRIENDLY)
+		line[l[0]] = _park(l[0], l[1], l[2] if l.size() > 2 else WEST, SoldierBrain.FRIENDLY)
+	for s: Array in STORES:
+		_park(s[0], s[1], WEST, SoldierBrain.FRIENDLY)
+	bf.post_stinger(Vector3(STINGER.x, 0, STINGER.y), -WEST)
 	for h: Array in HULKS:
 		hulks.append(_park(h[0], h[1], h[2], SoldierBrain.ENEMY))
 	if controls:
@@ -55,9 +68,10 @@ func start() -> void:
 	if running():
 		bf._say("THE DRILL IS STILL RUNNING", 2.5)
 		return
-	for v: VehicleBrain in hulks + line.values():
+	for v: VehicleBrain in pool.vehicles.filter(func(x: VehicleBrain) -> bool: return x.drill):
 		pool.restore(v)
 	bf._say("VEHICLE DRILL: KEEP CLEAR OF THE FIELDS SOUTH OF THE RUNWAY", 5.0)
+	_send_nato()
 	var i := 0
 	for kind: String in ["ural", "uralfuel", "t80bv", "bmp2"]:        # the trucks don't stop, so they go first
 		var v: VehicleBrain = line[kind]
@@ -74,6 +88,28 @@ func start() -> void:
 		i += 1
 	_plans[line["bm21"].id] = [["wait", 14.0], ["salvo", 40]]
 	_plans[line["d30"].id] = [["wait", 3.0], ["salvo", 5]]
+	_plans[line["m102"].id] = [["wait", 8.0], ["salvo", 6]]
+	_plans[line["m198"].id] = [["wait", 11.0], ["salvo", 4]]
+	_plans[line["tow"].id] = [["wait", 20.0], ["lay", hulks[5]], ["wait", 4.0], ["fire", hulks[5]], ["wait", 12.0], ["lay", null]]
+	_plans[line["m167"].id] = [["wait", 38.0], ["lay", hulks[4]], ["wait", 5.0], ["burst", hulks[4]], ["wait", 5.0], ["lay", null]]
+
+
+## NATO's vehicles stand nearer the runway, so they are away before the Soviet ones come by.
+func _send_nato() -> void:
+	var i := 0
+	for kind: String in ["m35", "m49", "m113", "m2"]:
+		var v: VehicleBrain = line[kind]
+		var home := Vector2(v.home.x, v.home.z)
+		var out := [Vector2(-168, home.y), Vector2(-178, 60), Vector2(-190, 82), Vector2(-188, 122), Vector2(-165, 130)]
+		var back := [Vector2(150, 106), Vector2(180, 92), Vector2(172, 74), Vector2(150, 70), Vector2(-90, 68), Vector2(-104, home.y), home]
+		var plan := [["wait", i * 4.0]]
+		if kind == "m2":
+			plan.append_array([["drive", out + [FIRE_M2]], ["lay", hulks[3]], ["wait", 6.0], ["fire", hulks[3]], ["wait", 8.0],
+				["lay", hulks[4]], ["wait", 2.0], ["burst", hulks[4]], ["wait", 5.0], ["lay", null], ["drive", back]])
+		else:
+			plan.append(["drive", out + back])
+		_plans[v.id] = plan
+		i += 1
 
 
 func _physics_process(dt: float) -> void:
@@ -125,6 +161,9 @@ func _step(v: VehicleBrain, plan: Array, dt: float) -> void:
 				pool.ground_fire.fire_missile(v, prey, 1.0)
 			else:
 				pool.ground_fire.fire_cannon(v, prey)
+		"burst":
+			var vulcan := v.kind == "m167"
+			pool.ground_fire.fire_burst(v, value, 40 if vulcan else 8, 0.05 if vulcan else 0.3)
 		"salvo":
 			if not _wait.has(v.id):
 				_wait[v.id] = 1.0

@@ -8,7 +8,7 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 9
+const VERSION := 10
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
@@ -54,7 +54,8 @@ const ACT_ROPE := 5              # sliding down it
 
 const ROLES := ["rifleman", "machine_gunner", "rpg", "sniper", "medic", "cannon", "grad"]     # "cannon": a tank gun, "grad": a rocket leaving a launcher, for E_SHOT only
 const KINDS := ["gun_truck", "technical", "matv", "brdm2", "btr70", "zu23", "humvee", "t72", "scud", "m1a1", "zsu234",
-	"t80bv", "bmp2", "bm21", "d30", "ural", "uralfuel"]   # only ever append (64 fit)
+	"t80bv", "bmp2", "bm21", "d30", "ural", "uralfuel",
+	"m2", "m113", "m35", "m49", "m102", "m198", "m167", "tow", "stores", "bladder"]   # only ever append (64 fit)
 
 # aircraft flag bits
 const F_ENGINE := 1
