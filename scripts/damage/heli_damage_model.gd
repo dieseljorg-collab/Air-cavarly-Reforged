@@ -150,6 +150,10 @@ var rounds_stopped := 0
 ## Heavy controls with every hydraulic system gone (JSON "boost_off"): share of the normal
 ## attitude authority, of the normal response (lag), of the pedals, and how fast (per second)
 ## the cyclic and the collective can be moved against the stick forces.
+## The player's cockpit (FullPit): engine zone id -> the share of its power that its lever and fuel
+## let through, and how readily the controls answer (the BOOST button). Empty and 1: everything on.
+var throttles := {}
+var pit_boost := 1.0
 var boost_off := {"authority": 0.45, "lag": 0.45, "pedals": 0.6, "stick_rate": 1.0, "lever_rate": 0.4}
 ## Tail rotor pitch control jammed: the pedals are stuck at `jammed_pedals`.
 var pedals_jammed := false
@@ -647,6 +651,7 @@ func _apply(fm: HeliFlightModel) -> void:
 				share *= float(z.p("damaged_power", 0.7)) * lerpf(1.0, 0.75, surge)
 		if z.shut_down or z.flamed_out:
 			share = 0.0
+		share *= float(throttles.get(z.id, 1.0))
 		if z.on_fire:
 			share *= 0.8
 		power += share
@@ -698,6 +703,7 @@ func _apply(fm: HeliFlightModel) -> void:
 		fm.control_lag = float(boost_off["lag"])
 		fm.yaw_authority *= float(boost_off["pedals"])
 		noise += 0.12
+	fm.control_lag *= pit_boost
 	fm.pedals_jammed = pedals_jammed
 	fm.jammed_pedals = jammed_pedals
 	# the pilot flying

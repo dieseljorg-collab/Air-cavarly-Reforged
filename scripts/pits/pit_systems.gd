@@ -1,0 +1,195 @@
+class_name PitSystems
+extends RefCounted
+## What the switches in a helicopter's full cockpit do. No drawing and no nodes in here, so it runs
+## in tests on its own. One subclass per cockpit (Uh60Systems, ...).
+##
+## In:  `sw`   control id -> setting (place in the control's list of names, or 0..1 for a knob)
+##      `air`  what the aircraft is doing (FullPit fills it in before every step)
+## Out: `val`  instrument -> reading, `lit` lamp -> 0..1, and what the aircraft shall do:
+##      `running`, `share`, `governor`, `stab_ok`, `asks`; `says`, `sounds` and `changed` are
+##      emptied by the reader.
+
+const LB := 2.20462
+const KM_FT := 3280.84
+
+var sw := {}
+var val := {}
+var lit := {}
+var items := {}                           # control id -> its record
+var changed: Array[String] = []           # controls these systems moved by themselves
+var says: Array[String] = []
+var sounds: Array[String] = []
+var asks: Array[String] = []              # "fire_1", "flare", "handle_1_out" ...: FullPit carries them out
+var t := 0.0
+var dc := false                           # the cockpit has at least battery power
+
+var air := {"on_ground": true, "at_base": true, "crashed": false, "rpm": 0.0, "collective": 0.0, "pedals": 0.0, "slip": 0.0,
+	"ias": 0.0, "alt": 0.0, "agl": 0.0, "fpm": 0.0, "pitch": 0.0, "bank": 0.0, "hdg": 0.0, "stab": 0.0, "yaw_rate": 0.0,
+	"pos": Vector3.ZERO, "vel": Vector3.ZERO, "base": Vector3.ZERO, "oat": 25.0, "night": false,
+	"fuel_kg": 1100.0, "fuel_full": 1100.0, "leak": false, "engine_ok": [true, true], "engine_hurt": [false, false], "fire": [false, false],
+	"hyd": [true, true, true], "xmsn": 1.0, "xmsn_dry": false, "tail": 1.0, "tail_leak": false, "bottles": 2, "flares": 0,
+	"doors": false, "hook": false, "missile": false, "hour": 12, "minute": 0}
+
+# what the aircraft makes of it
+var running := false                      # an engine turns the rotor
+var share: Array[float] = [0.0, 0.0]      # each engine's power, 0..1
+var governor := 1.0                       # rotor speed the engines hold
+var stab_ok := true                       # the flight control system steadies the aircraft
+var boost := 1.0                          # how readily the controls answer
+var nav_lights := false
+var landing_light := false
+var flares_auto := false
+
+var _seen := {}                           # caution lights already answered by the master caution
+var _master := false
+
+
+func setup(table: Array) -> void:
+	for it: Dictionary in table:
+		items[it["id"]] = it
+		if it.has("start"):
+			sw[it["id"]] = float(it["start"])
+		elif it["kind"] == "button":
+			sw[it["id"]] = 0.0
+		if it["kind"] == "lamp" or it.has("lamp"):
+			lit[it.get("lamp", it["id"])] = 0.0
+
+
+## Every control as the last crew left it, engines cold.
+func cold() -> void:
+	for id: String in items:
+		var it: Dictionary = items[id]
+		if it.has("start"):
+			put(id, float(it["start"]))
+		elif it["kind"] == "button":
+			put(id, 0.0)
+	_seen.clear()
+	_master = false
+
+
+func at(id: String) -> int:
+	return roundi(sw.get(id, 0.0))
+
+
+## The control stands at the setting of this name.
+func is_at(id: String, place: String) -> bool:
+	var names: Array = items[id].get("pos", []) if items.has(id) else []
+	var n := at(id)
+	return n >= 0 and n < names.size() and String(names[n]).strip_edges() == place
+
+
+func on(id: String) -> bool:
+	return is_at(id, "ON")
+
+
+func held(id: String) -> bool:
+	return sw.get(id, 0.0) > 0.5
+
+
+func knob(id: String) -> float:
+	return sw.get(id, 0.0)
+
+
+## Breakers count as pushed in where the cockpit has none of that name.
+func cb(id: String) -> bool:
+	return sw.get(id, 1.0) > 0.5
+
+
+## Move a control from in here: to a number, or to the setting of that name.
+func put(id: String, to: Variant) -> void:
+	if not items.has(id):
+		return
+	var x := 0.0
+	if to is String:
+		var names: Array = items[id].get("pos", [])
+		for k in names.size():
+			if String(names[k]).strip_edges() == to:
+				x = k
+	else:
+		x = float(to)
+	if sw.get(id, 0.0) != x:
+		sw[id] = x
+		changed.append(id)
+
+
+func say(s: String) -> void:
+	says.append(s)
+
+
+## A finger went down on a button, or a switch reached a setting.
+func press(_id: String) -> void:
+	pass
+
+
+## Every switch where it stands in flight. Called when the engines are started from the MENU,
+## and for an aircraft that begins its mission in the air.
+func quick_start(_rotor: float) -> void:
+	pass
+
+
+## The engines are to stop, everything else stays as it is.
+func quick_stop() -> void:
+	pass
+
+
+## The cold start: [words, control, setting, how to tell that it is done ("" = the control stands there)].
+func steps() -> Array:
+	return []
+
+
+func step_done(_key: String) -> bool:
+	return false
+
+
+func step_note(_key: String) -> String:
+	return ""
+
+
+func step(dt: float) -> void:
+	t += dt
+
+
+## Panel lighting, circuit 1..6.
+func circuits() -> Array:
+	return [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+
+## Flood lights in the cockpit: a colour.
+func flood() -> Vector3:
+	return Vector3.ZERO
+
+
+# --- helpers the cockpits share ----------------------------------------------------------------------
+## New cautions call the master caution; it goes out when pressed and comes back with the next one.
+func master_caution(cautions: Dictionary, powered: bool) -> bool:
+	for k: String in _seen.keys():
+		if float(cautions.get(k, 0.0)) <= 0.0:
+			_seen.erase(k)
+	for k: String in cautions:
+		if float(cautions[k]) > 0.0 and not _seen.has(k):
+			_seen[k] = true
+			if powered:
+				_master = true
+	return _master and powered
+
+
+func reset_master() -> void:
+	_master = false
+
+
+## Degrees and metres to a place on the map.
+func to_place(p: Vector3) -> Array:
+	var d: Vector3 = p - (air["pos"] as Vector3)
+	return [fposmod(rad_to_deg(atan2(d.x, -d.z)), 360.0), Vector2(d.x, d.z).length()]
+
+
+## Turn (degrees) a command bar asks for, for a course to steer: full scale at 1.
+func steer(course: float) -> float:
+	var off := wrapf(course - float(air["hdg"]), -180.0, 180.0)
+	return clampf((clampf(off * 0.7, -25.0, 25.0) - float(air["bank"])) / 25.0, -1.0, 1.0)
+
+
+func follow(id: String, to: float, dt: float, seconds: float) -> float:
+	var x: float = lerpf(val.get(id, to), to, 1.0 - exp(-dt / seconds))
+	val[id] = x
+	return x

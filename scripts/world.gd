@@ -148,6 +148,12 @@ func _ready() -> void:
 	add_child(cam)
 	cam.gun_controls = gun_controls
 	cam.setup(heli, controls)
+	if not marine:
+		# the player's own aircraft, and only that, gets its full cockpit
+		var pit := FullPit.new()
+		pit.name = "FullPit"
+		add_child(pit)
+		pit.setup(heli, cam, controls, night, layer)
 	weather.attach(heli, cam, layer)
 	night.attach(heli, controls, self)
 

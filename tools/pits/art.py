@@ -20,8 +20,8 @@ def font(px):
 
 class Atlas:
     """Shelf packer; hands out (u0, v0, u1, v1) with v down, as glTF has it."""
-    def __init__(self):
-        self.im = Image.new("RGB", (SIZE, SIZE), (12, 12, 12))
+    def __init__(self, height=SIZE):
+        self.im = Image.new("RGB", (SIZE, height), (12, 12, 12))
         self.x = self.y = self.h = 0
         self.jobs = []
 
@@ -39,7 +39,7 @@ class Atlas:
                     break
             else:
                 s = [top, h, 0]; top += h; shelves.append(s)
-                assert top <= SIZE, "atlas full"
+                assert top <= self.im.size[1], "atlas full"
             x, y = s[2] + pad, s[0] + pad
             s[2] += w
             edge = Image.new("RGB", (w, h)); edge.paste(im.resize((w, h)), (0, 0)); edge.paste(im, (pad, pad))
@@ -47,8 +47,9 @@ class Atlas:
                 assert x - pad + w <= q[0] or q[2] <= x - pad or y - pad + h <= q[1] or q[3] <= y - pad, ("overlap", s, q)
             self.used = getattr(self, "used", []) + [(x - pad, y - pad, x - pad + w, y - pad + h)]
             self.im.paste(edge, (x - pad, y - pad))
-            done((x / SIZE, y / SIZE, (x + im.size[0]) / SIZE, (y + im.size[1]) / SIZE))
-        print(f"  atlas filled to {top} of {SIZE}")
+            H = self.im.size[1]
+            done((x / SIZE, y / H, (x + im.size[0]) / SIZE, (y + im.size[1]) / H))
+        print(f"  atlas filled to {top} of {self.im.size[1]}")
 
 
 def screws_for(p):
@@ -62,9 +63,10 @@ def screws_for(p):
 
 
 def draw_panel(p):
-    K = RES * SS
+    res = p.get("res") or RES     # a panel can ask for finer or coarser artwork
+    K = res * SS
     rnd = random.Random(p["id"])
-    im = Image.new("RGB", (max(8, int(p["w"] * RES)) * SS, max(8, int(p["h"] * RES)) * SS), p["base"])
+    im = Image.new("RGB", (max(8, int(p["w"] * res)) * SS, max(8, int(p["h"] * res)) * SS), p["base"])
     d = ImageDraw.Draw(im)
     px = lambda *a: tuple(q * K for q in a)
     W, H = im.size

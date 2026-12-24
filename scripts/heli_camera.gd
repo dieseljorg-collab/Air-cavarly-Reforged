@@ -29,6 +29,39 @@ var _pages: CockpitPages   # live MFD pages and gauge needles in the player's co
 var _display_t := 0.0     # 0 in the gunner's seat .. 1 up close to his screen (DISPLAY)
 const STATION_FOV := 60.0
 
+## Looking round a full cockpit (FullPit): how close you look, and where your head leans to.
+const COCKPIT_FOV := 85.0
+var full_pit := false
+var zoom_fov := COCKPIT_FOV
+var lean := Vector3.ZERO
+var _going := {}          # an eased turn of the head: yaw, pitch, fov, lean
+
+
+## Turn the head to a place in the cockpit (radians; left and up are positive).
+func look_to(yaw: float, pitch: float, to_fov: float, to_lean := Vector3.ZERO) -> void:
+	_going = {"yaw": yaw, "pitch": pitch, "fov": to_fov, "lean": to_lean}
+
+
+func _turn_head(dt: float, dragged: bool) -> void:
+	if not full_pit:
+		zoom_fov = COCKPIT_FOV
+		lean = Vector3.ZERO
+		_going = {}
+		return
+	if dragged:
+		_going.erase("yaw")
+		_going.erase("pitch")
+	var k := 1.0 - exp(-dt * 7.0)
+	if _going.has("yaw"):
+		_yaw = lerpf(_yaw, _going["yaw"], k)
+		_pitch = lerpf(_pitch, _going["pitch"], k)
+	if _going.has("fov"):
+		zoom_fov = lerpf(zoom_fov, _going["fov"], k)
+		lean = lean.lerp(_going["lean"], k)
+		if absf(zoom_fov - float(_going["fov"])) < 0.2 and lean.distance_to(_going["lean"]) < 0.002 \
+				and (not _going.has("yaw") or absf(_yaw - float(_going["yaw"])) + absf(_pitch - float(_going["pitch"])) < 0.004):
+			_going = {}
+
 
 ## You look out of the pilot's eyes (not the gunner's or his sight's).
 func pilot_view() -> bool:
@@ -79,6 +112,9 @@ func cycle_view() -> void:
 		gun_controls.to_pilot()        # back to the pilot's seat in the view you had
 		return
 	mode = ((mode + 1) % MODE_NAMES.size()) as Mode
+	_going = {}
+	zoom_fov = COCKPIT_FOV
+	lean = Vector3.ZERO
 	_yaw = 0.0
 	_pitch = -0.10 if mode == Mode.COCKPIT else -0.12
 	_flyby_spot = Vector3.INF
@@ -165,16 +201,23 @@ func _process(dt: float) -> void:
 		fov = 70.0
 		near = 0.03
 		return
-	fov = 85.0 if mode == Mode.COCKPIT else 60.0
+	var in_pit := full_pit and mode == Mode.COCKPIT
+	if controls and mode == Mode.COCKPIT:
+		var pinch := controls.take_pinch()
+		if in_pit and pinch != 1.0:
+			_going.erase("fov")
+			zoom_fov = clampf(zoom_fov * pinch, 16.0, 90.0)
+	_turn_head(dt, d.length() > 0.5)
+	fov = zoom_fov if mode == Mode.COCKPIT else 60.0
 	near = 0.05 if mode == Mode.COCKPIT else 0.25
-	var sens := 0.005
+	var sens := 0.005 * (zoom_fov / COCKPIT_FOV if in_pit else 1.0)
 	_yaw -= d.x * sens
-	_pitch = clampf(_pitch - d.y * sens, -1.2, 0.9)
+	_pitch = clampf(_pitch - d.y * sens, -1.4 if in_pit else -1.2, 1.4 if in_pit else 0.9)
 	var t := target.global_transform
 
 	if mode == Mode.COCKPIT:
 		_yaw = clampf(_yaw, -2.6, 2.6)
-		global_position = t * cockpit_eye
+		global_position = t * (cockpit_eye + lean)
 		var b := t.basis.orthonormalized() * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 		global_basis = b
 		return

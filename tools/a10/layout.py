@@ -15,126 +15,13 @@ drawings with the 146 mm (5.75 inch) width of the standard panels as the scale; 
 little narrower here, to clear the wall.
 """
 import math
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pits"))
+from sheet import *  # noqa: E402,F401,F403
+from sheet import PANELS, cur  # noqa: E402
 
-PANELS = []
-_p = None
 PX = .625                       # mm per pixel of rect.png
-
-
-def panel(id, w, h, at, tilt=0.0, turn=0.0, shape=None, name="", thick=4.0, base=(27, 28, 30), light="CONSOLE", lean=0.0, spin=0.0):
-    """at = the panel's top left corner in the aircraft: x right, y forward, z up, metres.
-    tilt: degrees the face leans back from flat (0 = console top, 90 = upright).
-    spin: degrees it is turned in its own plane."""
-    global _p
-    _p = dict(id=id, w=w, h=h, at=at, tilt=tilt, turn=turn, lean=lean, spin=spin, shape=shape, name=name, thick=thick, base=base,
-              light=light, text=[], lines=[], items=[], dials=[], boxes=[], stripes=[], screws=None)
-    PANELS.append(_p)
-    return _p
-
-
-def text(u, v, s, size=2.7, col=None, rot=0, anchor="mm"):
-    _p["text"].append((u, v, s, size, col, rot, anchor))
-
-
-def line(*pts, w=.45):
-    _p["lines"].append((pts, w))
-
-
-def bracket(u0, u1, v, drop=3.0, s=None, size=2.6):
-    line((u0, v + drop), (u0, v), (u1, v), (u1, v + drop))
-    if s:
-        text((u0 + u1) / 2, v, " " + s + " ", size, "box")
-
-
-def item(kind, id, u, v, name, **kw):
-    d = dict(kind=kind, id=id, u=u, v=v, name=name, **kw)
-    _p["items"].append(d)
-    return d
-
-
-def toggle(id, u, v, name, pos, start=None, lab=None, side=False, spring=None, guard=None, hide=False, tip="steel", lift=False, size=2.5, gap=9.0):
-    """pos: names from top to bottom (left to right when `side`)."""
-    n = len(pos)
-    start = n - 1 if start is None else start
-    item("toggle", id, u, v, name, pos=pos, start=start, side=side, spring=spring, guard=guard, tip=tip, lift=lift)
-    if not hide:
-        if side:
-            text(u - gap - 2, v, pos[0], size); text(u + gap + 2, v, pos[-1], size)
-        else:
-            text(u, v - gap, pos[0], size); text(u, v + gap, pos[-1], size)
-            if n == 3 and pos[1] not in ("", "OFF ", "NORM "):
-                text(u + 6, v, pos[1], size, anchor="lm")
-    if lab:
-        for k, s in enumerate(reversed(lab.split("\n"))):
-            text(u, v - gap - 3.4 - k * 3.2, s, size)
-
-
-def rotary(id, u, v, name, pos, start=0, a0=-90, step=45, r=9, look="pointer", lab=None, rl=None, hide=False, size=2.5, degs=None, z=0):
-    """degs: the angle of every setting, where they are not evenly spaced. z: stands on another knob."""
-    degs = degs or [a0 + step * k for k in range(len(pos))]
-    item("rotary", id, u, v, name, pos=pos, start=start, degs=degs, r=r, look=look, z=z, grab=(-r * .75, 0, 6) if look == "ring" else None)
-    for k, s in enumerate(pos):
-        if hide:
-            break
-        a = math.radians(degs[k])
-        ca, sa = math.sin(a), -math.cos(a)
-        line((u + ca * (r + 1.5), v + sa * (r + 1.5)), (u + ca * (r + 3.6), v + sa * (r + 3.6)))
-        q = (rl or r + 5.0)
-        an = "lm" if ca > .35 else "rm" if ca < -.35 else "mm"
-        for j, t in enumerate(s.split("\n")):
-            text(u + ca * q, v + sa * (q + 1.2) + (j - (s.count("\n")) / 2) * 2.8, t, size, None, 0, an)
-    if lab:
-        text(u, v - r - 9, lab, size)
-
-
-def knob(id, u, v, name, start=0.0, r=6, look="round", lab=None, ends=("OFF", "BRT"), size=2.4, z=0):
-    """A smooth knob, 0 to 1 over 270 degrees."""
-    item("knob", id, u, v, name, start=start, r=r, look=look, z=z)
-    if ends:
-        text(u - r - 1, v + r + 2.2, ends[0], size); text(u + r + 1, v + r + 2.2, ends[1], size)
-    if lab:
-        text(u, v - r - 3.4, lab, 2.5)
-
-
-def button(id, u, v, name, w=11, h=11, legend=None, lamp=None, look="square", col=(225, 222, 205), latch=False, lab=None, glow=(1, .95, .75)):
-    item("button", id, u, v, name, w=w, h=h, legend=legend, lamp=lamp, look=look, col=col, latch=latch, glow=glow)
-    if lab:
-        text(u, v + h / 2 + 2.6, lab, 2.4)
-
-
-def lamp(id, u, v, w, h, legend, glow=(1, .55, .08), name=None, size=2.6):
-    item("lamp", id, u, v, name or legend.replace("\n", " "), w=w, h=h, legend=legend, glow=glow, size=size)
-
-
-def drum(id, u, v, n, name, drive, w=5.0, h=7.0, wheel=False, start="", chars="0123456789"):
-    """A row of number drums. wheel: thumbwheels the pilot turns, one control per digit."""
-    for k in range(n):
-        item("wheel" if wheel else "drum", f"{id}_{k}", u + (k - (n - 1) / 2) * (w + .8), v, name, w=w, h=h, drive=drive, place=n - 1 - k,
-             start=int(start[k]) if start else 0, chars=chars)
-    _p["boxes"].append((u, v, n * (w + .8) + 3, h + 3))
-
-
-def window(id, u, v, places, drive, w=5.4, h=8.0):
-    """Number drums in a window of their own, for the digits given (0 = units)."""
-    for k, q in enumerate(places):
-        item("drum", f"{id}_{q}", u + (k - (len(places) - 1) / 2) * (w + .4), v, drive.replace("_khz", " frequency").upper(), w=w, h=h, drive=drive, place=q, start=0, chars="0123456789")
-    _p["boxes"].append((u, v, len(places) * (w + .4) + 3, h + 3))
-
-
-def onto(p, u, v, lift=0.0):
-    """The place of a point on panel p, for something mounted on top of it."""
-    a = math.radians(p["tilt"])
-    return (p["at"][0] + u / 1000, p["at"][1] - (v * math.cos(a) + lift * math.sin(a)) / 1000, p["at"][2] + (-v * math.sin(a) + lift * math.cos(a)) / 1000)
-
-
-def dial(id, u, v, r, name, cal, labels, minor=0, major=0, title=(), arcs=(), needle="white", length=.8, drive=None, sub=None, ring=None):
-    """cal: (value, degrees clockwise from the top) pairs. labels: {value: text}."""
-    _p["dials"].append(dict(id=id, u=u, v=v, r=r, cal=cal, labels=labels, minor=minor, major=major, title=title, arcs=arcs, ring=ring))
-    item("needle", id, u, v, name, r=r, length=length, look=needle, cal=cal, drive=drive or id)
-    if sub:                      # small dial for the units
-        su, sv, sr, per = sub
-        _p["dials"].append(dict(id=id + "_sub", u=u + su, v=v + sv, r=sr, cal=((0, 0), (per, 360)), labels={}, minor=per / 10, major=per / 2, title=(), arcs=(), ring=None, bare=True))
-        item("needle", id + "_units", u + su, v + sv, name, r=sr, length=.8, look="small", cal=((0, 0), (per, 360)), drive=(drive or id), wrap=per)
 
 
 def F(px, py):
@@ -222,7 +109,7 @@ G = front("tvm", 1076, 270, 1306, 481, "TV monitor", base=(40, 42, 44))
 item("screen", "tvm", *G(1190, 375), "TV monitor (Maverick picture)", r=6, w=114, h=104, round=False)
 
 G = front("uhf_rpt", 264, 366, 371, 458, "UHF repeater", light="AUX INST")
-_p["dials"].append(dict(id="uhf_rpt", u=G(317, 411)[0], v=G(317, 411)[1], r=26, cal=((0, 0), (1, 1)), labels={}, minor=0, major=0, title=(), arcs=(), ring=None))
+cur()["dials"].append(dict(id="uhf_rpt", u=G(317, 411)[0], v=G(317, 411)[1], r=26, cal=((0, 0), (1, 1)), labels={}, minor=0, major=0, title=(), arcs=(), ring=None))
 drum("uhf_rpt", *G(317, 402), 6, "UHF frequency", "uhf_khz", 5, 7); text(*G(317, 424), "UHF", 3)
 G = front("clock", 373, 366, 480, 462, "Clock", light="AUX INST")
 dial("clock_h", *G(427, 412), 26, "Clock", ((0, 0), (12, 360)), {k: str(k or 12) for k in range(12)}, .2, 1, (), length=.5)
@@ -239,9 +126,9 @@ text(*G(243, 432), "RADIO", 2); text(*G(243, 439), "CALL", 2); text(*G(243, 451)
 G = front("gear", 140, 466, 320, 802, "Landing gear", shape=[(28, 0), (180, 0), (180, 336), (0, 336), (0, 40)])
 toggle("anti_skid", *G(212, 506), "ANTI-SKID", ["ANTI-SKID", "OFF"], 1, hide=True); text(*G(205, 482), "ANTI", 2.5); text(*G(205, 488), "SKID", 2.5)
 toggle("ldg_lights", *G(265, 506), "Landing and taxi lights", ["LAND", "OFF", "TAXI"], 1, hide=True, tip="wide"); text(*G(265, 480), "LIGHTS", 2.5); text(*G(265, 487), "LAND", 2.4); text(*G(265, 526), "TAXI", 2.4); text(*G(292, 506), "O\nF\nF", 2.2)
-_p["boxes"].append((*G(207, 562), 45, 52))
+cur()["boxes"].append((*G(207, 562), 45, 52))
 lamp("GEAR_N", *G(207, 546), 11, 12, "N", (.15, 1, .3)); lamp("GEAR_L", *G(191, 574), 11, 12, "L", (.15, 1, .3)); lamp("GEAR_R", *G(223, 574), 11, 12, "R", (.15, 1, .3))
-_p["stripes"].append((*G(284, 562), 40, 36)); text(*G(284, 548), "DOWNLOCK", 2.5, "tag"); text(*G(284, 555), "OVERRIDE", 2.5, "tag")
+cur()["stripes"].append((*G(284, 562), 40, 36)); text(*G(284, 548), "DOWNLOCK", 2.5, "tag"); text(*G(284, 555), "OVERRIDE", 2.5, "tag")
 button("downlock", *G(276, 575), "Landing gear DOWNLOCK OVERRIDE", 8, 8, None, None, "round", (150, 60, 40))
 dial("flaps", *G(206, 640), 25, "Flap position, degrees", ((0, 60), (10, 85), (20, 110), (30, 135)), {0: "0", 10: "10", 20: "20", 30: "30"}, 5, 10, ("FLAPS", "DEGREES"))
 item("lever", "gear", *G(285, 668), "Landing gear handle", pos=["UP", "DOWN"], start=1, look="gear", swing=(24, -24)); text(*G(307, 640), "UP", 2.4)
@@ -310,7 +197,7 @@ dial("hyd_R", *G(1461, 520), 14, "Right hydraulic pressure, psi x1000", ((0, 225
 text(*G(1357, 538), "L", 2.6); text(*G(1492, 538), "R", 2.6)
 _c = ((0, 188), (6, 356)); _d = ((0, 172), (6, 4))
 dial("fuel_l", *G(1424, 610), 38, "Fuel, left side, lb x1000", _c, {k: str(k) for k in range(7)}, .2, 1, ("FUEL", "LBS X1000"), needle="white", length=.78)
-_p["dials"].append(dict(id="fuel_r", u=G(1424, 610)[0], v=G(1424, 610)[1], r=38, cal=_d, labels={k: str(k) for k in range(1, 6)}, minor=.2, major=1, title=(), arcs=(), ring=None, bare=True))
+cur()["dials"].append(dict(id="fuel_r", u=G(1424, 610)[0], v=G(1424, 610)[1], r=38, cal=_d, labels={k: str(k) for k in range(1, 6)}, minor=.2, major=1, title=(), arcs=(), ring=None, bare=True))
 item("needle", "fuel_r", *G(1424, 610), "Fuel, right side, lb x1000", r=38, length=.78, look="white", cal=_d, drive="fuel_r")
 text(*G(1385, 603), "L", 3.4); text(*G(1463, 603), "R", 3.4)
 drum("fuel_tot", *G(1424, 583), 5, "Total fuel, lb", "fuel_total", 3.8, 5.6)
@@ -326,10 +213,10 @@ def shield(id, x, w, h, z=.918, y=-.066, **kw):
 for _i, _x, _s in (("fire_l", -.13, "LEFT ENGINE"), ("fire_apu", 0, "APU"), ("fire_r", .13, "RIGHT ENGINE")):
     shield(_i + "_pl", _x, 78, 26, base=(18, 18, 19))
     item("pull", _i, 39, 13, f"FIRE PULL handle: {_s} (cuts fuel, arms the bottles)", look="fire", travel=.032, start=0, pos=["IN", "PULLED"], lamp=_i.upper(), glow=(1, .1, .05))
-shield("jett_pl", -.235, 92, 34, z=.905, y=-.060); _p["stripes"].append((46, 17, 88, 30)); _p["boxes"].append((46, 17, 78, 22))
+shield("jett_pl", -.235, 92, 34, z=.905, y=-.060); cur()["stripes"].append((46, 17, 88, 30)); cur()["boxes"].append((46, 17, 78, 22))
 text(26, 13, "EXT", 2.8); text(26, 17, "STORES", 2.8); text(26, 21, "JETT", 2.8)
 button("jett_ext", 64, 17, "EXTERNAL STORES JETTISON (all stores)", 13, 13, None, None, "round", (190, 25, 25))
-shield("disch_pl", .235, 92, 34, z=.905, y=-.060); _p["stripes"].append((46, 17, 88, 30)); _p["boxes"].append((46, 17, 78, 22))
+shield("disch_pl", .235, 92, 34, z=.905, y=-.060); cur()["stripes"].append((46, 17, 88, 30)); cur()["boxes"].append((46, 17, 78, 22))
 text(66, 13, "FIRE", 2.8); text(66, 17, "EXTING", 2.8); text(66, 21, "DISCH", 2.8); text(16, 17, "L", 2.6); text(42, 17, "R", 2.6)
 toggle("fire_disch", 29, 17, "FIRE EXTINGUISHER DISCHARGE: left / right bottle", ["LEFT", "OFF", "RIGHT"], 1, side=True, hide=True, spring=(0, 1, 2), tip="red")
 
@@ -384,7 +271,7 @@ item("lever", "rcvr_door", 135, 98, "Air refuelling door", pos=["OPEN", "CLOSE"]
 text(124, 88, "C\nL\nO\nS\nE", 2.2); text(124, 110, "RCVR", 2.2); text(124, 126, "O\nP\nE\nN", 2.2); text(135, 14, "F\nU\nE\nL", 2.6)
 
 panel("throttle", 146, 204, (LX, -.1605, .392), SL, name="Throttles")
-_p["boxes"].append((55.5, 112, 34, 166))
+cur()["boxes"].append((55.5, 112, 34, 166))
 bracket(88, 132, 9, 3, "ENG FUEL FLOW", 2.3); text(110, 16, "L - NORM - R", 2.2); text(110, 39, "OVERRIDE", 2.2)
 toggle("eff_l", 94, 27, "LEFT engine fuel flow control", ["NORM", "OVERRIDE"], 0, hide=True); toggle("eff_r", 126, 27, "RIGHT engine fuel flow control", ["NORM", "OVERRIDE"], 0, hide=True)
 bracket(88, 132, 51, 3, "ENG OPER", 2.3); text(110, 59, "L - IGN - R", 2.2); text(110, 73, "NORM", 2.2); text(110, 87, "MOTOR", 2.2)
@@ -434,7 +321,7 @@ text(73, 7, "BIT", 2.4); lamp("TV_BIT", 73, 14, 7, 7, "", (.95, .95, .9), "TV mo
 toggle("tv_pwr", 95, 20, "TV monitor POWER", ["POWER", "OFF"], 0, size=2.4); knob("tv_brt", 122, 21, "TV monitor BRIGHTNESS", .7, 6.5, "grey", "BRIGHT", ends=None); text(139, 22, "T\nV", 2.8)
 arc186("vhf", "VHF/AM", "AM", y); y -= .058
 console("uhf", LX, 146, 122, y, "UHF"); y -= .123
-_p["boxes"].append((42, 24, 66, 38))                                                       # the card for the preset channels
+cur()["boxes"].append((42, 24, 66, 38))                                                       # the card for the preset channels
 for _c in range(3):
     for _r in range(7):
         text(16 + _c * 22, 9.4 + _r * 5, str(_c * 7 + _r + 1) if _c * 7 + _r < 20 else "", 2.2); line((19.5 + _c * 22, 11.6 + _r * 5), (30 + _c * 22, 11.6 + _r * 5), w=.25)
@@ -501,7 +388,7 @@ toggle("iff_m4", 13, 104, "IFF MODE 4", ["ON", "OUT"], lab="MODE 4", size=2.2)
 drum("iff_1", 38, 112, 2, "IFF MODE 1 code", "iff1", 6, 9, True, "33", "01234567"); drum("iff_3", 74, 112, 4, "IFF MODE 3/A code", "iff3", 6, 9, True, "1200", "01234567"); bracket(30, 46, 98, 3, "MODE 1", 2.1); bracket(56, 92, 98, 3, "MODE 3/A", 2.2)
 toggle("iff_ident", 112, 100, "IFF IDENT", ["IDENT", "OUT", "MIC"], 1, spring=(0, 1), size=2.2); text(123, 34, "I\nF\nF", 2.6)
 console("efcp", LOX, 130, 132, y, "Emergency flight control"); y -= .133
-hazard(_p, (65, 46, 124, 3), (43, 24, 3, 42), (65, 91, 124, 3), (65, 68, 3, 43), (57, 111, 3, 40))
+hazard(cur(), (65, 46, 124, 3), (43, 24, 3, 42), (65, 91, 124, 3), (65, 68, 3, 43), (57, 111, 3, 40))
 toggle("sb_emer", 23, 28, "SPEED BRAKE emergency retract", ["RETR", "NORM"], hide=True); text(23, 11, "SPD BK", 2.3); text(23, 15, "EMER RETR", 2.3); line((35, 35), (35, 19), (33.6, 22)); line((35, 19), (36.4, 22))
 toggle("trim_ovrd", 62, 28, "PITCH/ROLL TRIM override", ["NORM", "EMER"], 0, hide=True, tip="red"); text(62, 8.5, "PITCH/ROLL TRIM", 2.1); text(62, 17, "NORM", 2.2); text(62, 40, "EMER OVERRIDE", 2.1)
 item("hat", "trim_emer", 102, 26, "Emergency TRIM: tap the side to trim", pos=["C", "NOSE DN", "R WING", "NOSE UP", "L WING"], start=0); text(102, 9.5, "NOSE DN", 2.1); text(102, 41, "NOSE UP", 2.1); text(86, 26, "L\nWING\nDN", 2); text(118, 26, "R\nWING\nDN", 2)
