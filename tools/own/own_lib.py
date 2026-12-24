@@ -39,6 +39,112 @@ def lerp_table(rows):
     return lambda x: tuple(f(x) for f in fs)
 
 
+class Corners:
+    """Half sections with straight sides and rounded corners: stations (x, [(s, y, r), ...]) from the base's outer
+    corner to the top centre line. The Loft interface that skins, cuts and paint need."""
+    ARC = 4
+
+    def __init__(self, st, inset=0.0):
+        self.st = st
+        X = [r[0] for r in st]
+        self.x0, self.x1, self.inset = X[0], X[-1], inset
+        self.k = len(st[0][1])
+        self.f = [[K.pchip(X, [r[1][k][c] for r in st]) for c in range(3)] for k in range(self.k)]
+
+    def keys(self, x):
+        p = [[f(x) for f in fs] for fs in self.f]
+        i = self.inset
+        if not i:
+            return p
+        # drawn in square to each side; the closing base goes up by the same
+        q = [(0.0, p[0][1])] + [(a[0], a[1]) for a in p]
+        out = []
+        for j in range(1, len(q)):
+            a, b = Vector(q[j - 1]), Vector(q[j])
+            c = Vector(q[j + 1]) if j + 1 < len(q) else Vector((-q[j - 1][0], q[j - 1][1]))
+            d1, d2 = (b - a), (c - b)
+            d1 = d1.normalized() if d1.length > 1e-6 else Vector((1, 0))
+            d2 = d2.normalized() if d2.length > 1e-6 else d1
+            n1, n2 = Vector((-d1.y, d1.x)), Vector((-d2.y, d2.x))
+            m = (n1 + n2) / max(1 + n1.dot(n2), .35)
+            out.append([max(b.x + m.x * i, 0.0) if j + 1 < len(q) else 0.0, b.y + m.y * i, max(p[j - 1][2] - i, .004)])
+        return out
+
+    def side(self, x, n=0):
+        ks = self.keys(x)
+        out = []
+        q = [(-ks[0][0], ks[0][1])] + [(a[0], a[1]) for a in ks] + [(-ks[-2][0], ks[-2][1])]
+        for j, (s, y, r) in enumerate(ks[:-1]):
+            p, a, b = Vector((s, y)), Vector(q[j]), Vector(q[j + 2])
+            da, db = a - p, b - p
+            r = min(r, da.length * .48, db.length * .48)
+            da, db = (v.normalized() if v.length > 1e-9 else Vector((0, 0)) for v in (da, db))
+            pa, pb = p + da * r, p + db * r
+            for i in range(self.ARC + 1):
+                t = i / self.ARC
+                w = pa * (1 - t) ** 2 + p * 2 * t * (1 - t) + pb * t * t
+                out.append((w.y, max(w.x, 0.0)))
+        out.append((ks[-1][1], 0.0))
+        return out
+
+    def half(self, x, y):
+        pts = self.side(x)
+        best = 0.0
+        for (y0, s0), (y1, s1) in zip(pts, pts[1:]):
+            if min(y0, y1) - 1e-9 <= y <= max(y0, y1) + 1e-9:
+                t = (y - y0) / (y1 - y0) if abs(y1 - y0) > 1e-9 else 0.0
+                best = max(best, s0 + (s1 - s0) * t)
+        return best
+
+    def sec(self, x):
+        pts = self.side(x)
+        w = max(p[1] for p in pts)
+        return pts[0][0], (pts[0][0] + pts[-1][0]) / 2, pts[-1][0], w, 2, 2
+
+    def _near(self, x, y, s):
+        pts = self.side(x)
+        s, best = abs(s), None
+        for i, ((y0, s0), (y1, s1)) in enumerate(zip(pts, pts[1:])):
+            dy, ds = y1 - y0, s1 - s0
+            t = max(0.0, min(1.0, ((y - y0) * dy + (s - s0) * ds) / max(dy * dy + ds * ds, 1e-12)))
+            e = math.hypot(y0 + dy * t - y, s0 + ds * t - s)
+            if best is None or e < best[0]:
+                best = (e, i, t)
+        return pts, best
+
+    def value(self, x, y, s):
+        return 1.0 if self._near(x, y, s)[1][0] < .02 else 0.0
+
+    def normal(self, x, y, s, h=.01):
+        pts, (_, i, t) = self._near(x, y, s)
+
+        def seg(j):
+            j = max(0, min(j, len(pts) - 2))
+            a, b = pts[j], pts[j + 1]
+            v = Vector((-(b[1] - a[1]), b[0] - a[0]))
+            return v.normalized() if v.length > 1e-7 else Vector((0, 1))
+
+        def vert(j):
+            """Corner points carry the tangent's normal, so the flat sides stay flat."""
+            q = j % (self.ARC + 1)
+            if j >= len(pts) - 1:
+                return Vector((1, 0))
+            if q == 0:
+                return seg(j - 1) if j else seg(0)
+            if q == self.ARC:
+                return seg(j)
+            return (seg(j - 1) + seg(j)).normalized()
+        n = vert(i) * (1 - t) + vert(i + 1) * t
+        n = n.normalized() if n.length > 1e-6 else Vector((1, 0))
+
+        def off(xx):
+            q = self.side(min(max(xx, self.x0), self.x1))
+            a, b = q[i], q[i + 1]
+            return (a[0] + (b[0] - a[0]) * t) * n.x + (a[1] + (b[1] - a[1]) * t) * n.y
+        nx = -(off(x + h) - off(x - h)) / (2 * h)
+        return Vector((nx, n.x, n.y if s >= 0 else -n.y)).normalized()
+
+
 class Own:
     def __init__(self, F, POD, prefix, n=24):
         self.F, self.D, self.POD, self.pre, self.N = F, F.D, POD, prefix, n

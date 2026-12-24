@@ -569,7 +569,7 @@ func _build_heliport(cap: Dictionary) -> void:
 		disc.mesh = cm
 		disc.material_override = gravel
 		add_child(disc)
-		disc.global_position = p + Vector3(0, 0.0, 0)
+		disc.global_position = p + Vector3(0, -0.11, 0)          # its top just above the ground, so the wheels stand on it
 		var ring := MeshInstance3D.new()
 		var tm := TorusMesh.new()
 		tm.inner_radius = 9.0
@@ -580,7 +580,7 @@ func _build_heliport(cap: Dictionary) -> void:
 		ring.material_override = paint
 		ring.scale = Vector3(1, 0.05, 1)
 		add_child(ring)
-		ring.global_position = p + Vector3(0, 0.16, 0)
+		ring.global_position = p + Vector3(0, 0.05, 0)
 	var hp: Vector2 = cap["heliport"]
 	var base := Vector3(hp.x, float(ground_height.call(Vector3(hp.x, 0, hp.y))), hp.y)
 	for k in 6:
