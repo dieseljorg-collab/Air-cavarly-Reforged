@@ -85,6 +85,8 @@ def assemble(b):
     K.join(b, "Mi17_Body", ("body", "cowl", "boom", "fin", "stab", "tank"), root)
     K.join(b, "Mi17_Glass", ("glass",), root)
     K.join(b, "Mi17_Cockpit", ("pit",), root)
+    if H.MT:
+        K.join(b, "Mi17_Sight_Glass", ("sight_glass",), root)          # the game draws the reticle on it
     K.join(b, "Mi17_Cabin", ("cabin",), root)
     K.join(b, "Mi17_MainRotor", ("rotor",), spin)
     K.join(b, "Mi17_TailRotor", ("tail",), tspin)

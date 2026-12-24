@@ -1,7 +1,7 @@
 extends SceneTree
 ## The gunner station with the sight picture on the gunner's screen (SightDisplay): writes
 ## /tmp/shots/<id>_station.png (in the seat), <id>_display.png (DISPLAY: up close) and
-## <id>_radar.png (NEXT: the sight on the first radar contact, Apache).
+## <id>_radar.png (NEXT: the sight on the first radar contact, Apache), <id>_nose_gun.png (at the gun beside the screen).
 ## xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --path . --resolution 1280x720 --script res://tools/sight_display_shots.gd -- ah64
 var world: Node3D
 var id := "ah64"
@@ -55,4 +55,12 @@ func _main() -> void:
 	for i in 10:
 		await process_frame
 	await _save("flir")
+	heli.set_sight(false)
+	if heli.sight_gun:
+		heli.fm.pos.y += 40.0
+		heli.guns.set_station(heli.def.sight_gun)
+		for i in 20:
+			await process_frame
+		print("nose gun: picture on ", heli.sight_display.screen.visible)
+		await _save("nose_gun")
 	quit()

@@ -1,6 +1,7 @@
 extends SceneTree
-## The rocket and gun pippers and fine aim in the real scene. Puts the aircraft in a shallow dive
-## over the map, holds FIRE to show fine aim, and checks rockets land on the pipper.
+## The pilot's gunsight and fine aim in the real scene. Puts the aircraft in a shallow dive over the
+## map: no marks on the screen from outside, in the cockpit the reticle in the sight's glass (or the
+## helmet display's cursor, or nothing on aircraft aimed by eye). Holds FIRE to show fine aim.
 ## Writes /tmp/shots/aim_<id>_<what>.png. Run (OpenGL, phone aspect 20:9):
 ##   xvfb-run -a -s "-screen 0 1600x720x24" godot --path . --rendering-driver opengl3 --resolution 1600x720 --script res://tools/aiming_screenshots.gd -- ah6
 var world: Node3D
@@ -65,9 +66,7 @@ func _main() -> void:
 	tc.tilt_available = true
 	var heli := await _place(150.0, -10.0, 35.0)
 	print("flying ", heli.def.id, ", pods ", heli.def.rocket_muzzles.size(), ", gun ", heli.cannon.fitted())
-	_check("rocket pipper shown", tc.rocket_sight != Vector2.INF or not heli.rockets.has_rockets())
-	_check("gun pipper shown", tc.gunsight != Vector2.INF or not heli.cannon.fitted())
-	print("rocket pipper %s at %.0f m, gun pipper %s at %.0f m" % [tc.rocket_sight, tc.rocket_range, tc.gunsight, tc.gunsight_range])
+	_check("no rocket mark from outside", tc.helmet_mark == Vector2.INF and not heli.reflex.seen)
 	await _shot("dive_chase")
 	# fine aim: hold FIRE (as a finger on ROCKETS would) and tilt
 	tc.rocket_trigger = true
@@ -82,10 +81,7 @@ func _main() -> void:
 	world.find_children("*", "HeliCamera", true, false)[0].mode = HeliCamera.Mode.COCKPIT
 	heli = await _place(150.0, -10.0, 35.0)
 	await _shot("dive_cockpit")
-	# climbing: the rockets won't come down in range ("HIGH")
-	world.find_children("*", "HeliCamera", true, false)[0].mode = HeliCamera.Mode.CHASE
-	heli = await _place(150.0, 6.0, 20.0)
-	print("nose up: rocket range %.0f" % tc.rocket_range)
-	await _shot("nose_up")
+	_check("the reticle is in the sight's glass, %.0f mils off the nose" % heli.reflex.knob, heli.reflex.seen == heli.reflex.fitted())
+	_check("the helmet cursor shows where there is a helmet sight", (tc.helmet_mark != Vector2.INF) == (heli.def.helmet_sight != ""))
 	print("aiming: %s" % ("all passed" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)

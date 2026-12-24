@@ -1046,6 +1046,7 @@ func _sight_pilot() -> void:
 	_was_sight = on
 	if not on:
 		_release_sight_gun()
+		_watch_sight_from_gun()
 		return
 	sight.update()
 	_lay_sight_gun(get_physics_process_delta_time())
@@ -1059,6 +1060,20 @@ func _sight_pilot() -> void:
 		if dist < want - 50.0 and dist > 1.0:
 			var spot := sight.point + away / dist * want
 			hover.target_pos = Vector3(spot.x, hover.target_pos.y, spot.z)
+
+
+## At the gun station beside the sight's screen (the Hind's nose gun): the sight looks along the gun and
+## its picture is on the screen, as when the gunner uses the sight itself.
+func _watch_sight_from_gun() -> void:
+	if sight_display == null:
+		return
+	var at_gun := sight_gun != null and guns != null and guns.station == def.sight_gun and not fm.crashed
+	if at_gun:
+		sight.follow(sight_gun.barrel_dir())
+	elif sight_display.screen.visible:
+		sight._dot.visible = false
+	if sight_display.screen.visible != at_gun:
+		sight_display.set_active(at_gun)
 
 
 ## The sight lays the nose gun on the target point: the gunner holds the crosshair, the gun
@@ -1453,57 +1468,58 @@ func autorotation_cue() -> String:
 	return "CUSHION: level, pull collective"
 
 
-## The rounds and rockets are flown to the ground for the pippers this often (each flight is up to a
-## hundred look-ups of the ground); in between the spot turns with the nose.
+## The rounds and rockets are flown to the ground for the pilot's sight this often (each flight is up to
+## a hundred look-ups of the ground); in between the spot turns with the nose.
 const SIGHT_EVERY := 1.0 / 15.0
 var _sight_t := 0.0
-var _gun_spot := Vector3.INF         # in the aircraft's frame; INF = out of range
-var _rocket_spot := Vector3.INF
+var _strike := Vector3.INF           # in the aircraft's frame; INF = out of range
+var _sight_on_gun := false           # the sight is set for the fixed gun (else for the rockets)
 
 
-func _fly_sights() -> void:
+## Which of the pilot's own weapons the sight is set for: the last one fired, or the one there is.
+func _sight_weapon() -> String:
+	var gun := cannon.fitted() and cannon.ammo > 0
+	var rkt := rockets.has_rockets() and rockets.left > 0
+	if controls.weapon_trigger.get("cannon", false):
+		_sight_on_gun = true
+	elif controls.rocket_trigger:
+		_sight_on_gun = false
+	if gun and (_sight_on_gun or not rkt):
+		return "gun"
+	return "rockets" if rkt else ""
+
+
+func _fly_sights(weapon: String) -> void:
 	_sight_t -= get_process_delta_time()
 	if _sight_t > 0.0:
 		return
 	_sight_t = SIGHT_EVERY
-	var inv := global_transform.affine_inverse()
-	if cannon.fitted() and cannon.ammo > 0:
-		var p := cannon.impact_point(fm.vel, fm.ground_height)
-		_gun_spot = inv * p if p != Vector3.INF else p
-	if rockets.has_rockets() and rockets.left > 0 and not controls.gunner_mode and not fm.on_ground:
-		var q: Vector3 = rockets.impact_point(fm.vel)["point"]
-		_rocket_spot = inv * q if q != Vector3.INF else q
+	var p: Vector3 = cannon.impact_point(fm.vel, fm.ground_height) if weapon == "gun" else rockets.impact_point(fm.vel)["point"]
+	_strike = global_transform.affine_inverse() * p if p != Vector3.INF else p
 
 
-## Gunsight pipper (where the cannon's rounds land now) and the HOT sight, on screen.
+## The pilot's gunsight works from his seat only: the reticle on its glass, or the rocket cursor in his
+## helmet display. Aircraft with neither are aimed by eye. A guided missile's cross is
+## on screen while it flies.
 func _update_sights() -> void:
-	controls.gunsight = Vector2.INF
-	controls.rocket_sight = Vector2.INF
+	controls.helmet_mark = Vector2.INF
 	controls.missile_sight = Vector2.INF
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or fm.crashed:
 		return
-	_fly_sights()
-	if cannon.fitted() and cannon.ammo > 0:
-		var far := _gun_spot == Vector3.INF
-		var p := _gun_spot if far else global_transform * _gun_spot
-		if far:
-			var xf := cannon.muzzle_transform()
-			p = xf.origin - xf.basis.z * 1500.0      # no impact within range: the bore line
-		if not cam.is_position_behind(p):
-			controls.gunsight = cam.unproject_position(p)
-			controls.gunsight_range = -1.0 if far else global_position.distance_to(p)
-		if reflex.fitted() and reflex.update(cam, _gun_spot, get_process_delta_time()):
-			controls.gunsight = Vector2.INF          # the pilot has it in his own sight's glass
-	if rockets.has_rockets() and rockets.left > 0 and not controls.gunner_mode and not fm.on_ground:
-		var far := _rocket_spot == Vector3.INF
-		var q := _rocket_spot if far else global_transform * _rocket_spot
-		if far:
-			q = global_position - global_transform.basis.z * 2500.0    # too high to come down: the nose line
-		if not cam.is_position_behind(q):
-			controls.rocket_sight = cam.unproject_position(q)
-			controls.rocket_range = -1.0 if far else global_position.distance_to(q)
-	if missiles.has_missiles() and (missiles.left > 0 or missiles.in_flight() > 0):
+	var weapon := _sight_weapon()
+	if weapon != "" and (reflex.fitted() or def.helmet_sight != "") and ReflexSight.at_eye(cam, model, def):
+		_fly_sights(weapon)
+		if reflex.fitted():
+			reflex.update(cam, _strike, get_process_delta_time())
+		elif not fm.on_ground:
+			var far := _strike == Vector3.INF
+			var q := global_position - global_transform.basis.z * 2500.0 if far else global_transform * _strike
+			if not cam.is_position_behind(q):
+				controls.helmet_style = def.helmet_sight
+				controls.helmet_mark = cam.unproject_position(q)
+				controls.helmet_range = -1.0 if far else global_position.distance_to(q)
+	if missiles.has_missiles() and missiles.in_flight() > 0:
 		var s := missiles.sight()
 		var q: Vector3 = s[0] + (s[1] as Vector3) * 2000.0
 		if not cam.is_position_behind(q):

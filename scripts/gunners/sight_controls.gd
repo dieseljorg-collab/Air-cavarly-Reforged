@@ -7,7 +7,7 @@ extends Control
 ##   GUN (round, below ZOOM; only where the sight also lays a gun, the Mi-24A's nose gun): hold
 ##     to fire it; the gun follows the crosshair by itself
 ##   AIM stick / swipes: turn the sight (handled by TouchControls and HeliCamera)
-## Aircraft with a gunner's screen (SightDisplay: Apache, Viper, Mi-35M) show the sight picture
+## Aircraft with a gunner's screen (SightDisplay: Apache, Viper, Mi-35M, Gazelle) show the sight picture
 ## and its symbology on that screen in the cockpit instead of the whole view, and add:
 ##   DISPLAY (left of ZOOM): your eye up to the screen and back to the seat
 ##   NEXT (under DISPLAY, Apache only): the sight swings onto the next radar contact

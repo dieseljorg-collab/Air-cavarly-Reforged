@@ -179,17 +179,15 @@ var _rocket_touch := -1
 var weapon_buttons := {}
 var weapon_trigger := {}
 var _weapon_touch := {}      # id -> touch index
-## Gunsight pipper (where the fixed gun's rounds will strike) and the missile sight, in screen
-## pixels; Vector2.INF = not shown.
-var gunsight := Vector2.INF
+## The guided missile's sight in screen pixels; Vector2.INF = not shown.
 var missile_sight := Vector2.INF
-## Rocket pipper: where a pair fired now would burst, in screen pixels (Vector2.INF = not shown).
-var rocket_sight := Vector2.INF
-## Slant range to those impact points in metres, -1 = they don't come down (aiming too high).
-var gunsight_range := -1.0
-var rocket_range := -1.0
+## The rocket cursor in the pilot's helmet display (ihadss or topowl), where a pair fired now would
+## burst, and the slant range to it in metres (-1 = they don't come down: aiming too high).
+var helmet_mark := Vector2.INF
+var helmet_style := ""
+var helmet_range := -1.0
 ## Fine aim: while a pilot weapon's fire button is held, the nose holds where it was and further
-## tilt moves it only FINE_AIM_GAIN as much, so small corrections walk the pipper onto a target.
+## tilt moves it only FINE_AIM_GAIN as much, so small corrections walk the nose onto a target.
 ## On release it blends back to normal tilt over FINE_AIM_BLEND seconds. MENU > FINE AIM.
 const FINE_AIM_GAIN := 0.4
 const FINE_AIM_BLEND := 0.35
@@ -1194,37 +1192,29 @@ func _draw_round(c: Vector2, label: String, n: int, hue: Color, held: bool, on :
 	_text(c + Vector2(-nw * 0.5, 23.0), t, 22, Color(1, 0.85, 0.3))
 
 
-## The fixed gun's pipper (a ring with a dot: where the rounds will land) and the missile sight
-## (a cross: keep it on the target until the missile hits).
+## The missile sight (a cross: keep it on the target until the missile hits) and the helmet
+## display's rocket cursor: the Apache's I-beam, the TopOwl's ring and dot.
 func _draw_sights() -> void:
 	var g := Color(0.55, 1.0, 0.45, 0.9)
 	if missile_sight != Vector2.INF:
 		var m := missile_sight
 		for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 			draw_line(m + d * 10.0, m + d * 26.0, g, 2.0)
-	if rocket_sight != Vector2.INF:
-		# rockets: a broken ring with a centre cross, the slant range under it
-		var c := rocket_sight
-		var rc := Color(g, 0.45) if rocket_range < 0.0 else g
-		for pass_i in 2:     # a dark edge first, so it reads against sky, sand and the aircraft
-			var col := Color(0, 0, 0, 0.45) if pass_i == 0 else rc
-			var w := 5.0 if pass_i == 0 else 2.5
-			for i in 4:
-				var a := TAU * i / 4.0 + PI / 4.0
-				draw_arc(c, 24.0, a - 0.5, a + 0.5, 10, col, w)
-			draw_line(c + Vector2(-7, 0), c + Vector2(7, 0), col, w - 0.5)
-			draw_line(c + Vector2(0, -7), c + Vector2(0, 7), col, w - 0.5)
-		_sight_range(c + Vector2(0, 42.0), rocket_range, rc)
-	if gunsight != Vector2.INF:
-		var gc := Color(g, 0.45) if gunsight_range < 0.0 else g
-		draw_arc(gunsight, 16.0, 0, TAU, 32, Color(0, 0, 0, 0.45), 4.5)
-		draw_arc(gunsight, 16.0, 0, TAU, 32, gc, 2.0)
-		draw_circle(gunsight, 2.5, gc)
-		if rocket_sight == Vector2.INF or rocket_sight.distance_to(gunsight) > 60.0:
-			_sight_range(gunsight + Vector2(0, 34.0), gunsight_range, gc)
+	if helmet_mark == Vector2.INF:
+		return
+	var c := helmet_mark
+	var rc := Color(g, 0.45) if helmet_range < 0.0 else g
+	if helmet_style == "ihadss":
+		draw_line(c + Vector2(0, -20), c + Vector2(0, 20), rc, 2.0)
+		draw_line(c + Vector2(-11, -20), c + Vector2(11, -20), rc, 2.0)
+		draw_line(c + Vector2(-11, 20), c + Vector2(11, 20), rc, 2.0)
+	else:
+		draw_arc(c, 18.0, 0, TAU, 32, rc, 1.8)
+		draw_circle(c, 2.2, rc)
+	_sight_range(c + Vector2(0, 40.0), helmet_range, rc)
 
 
-## "850 M" centred under a pipper; "HIGH" when the rounds won't come down in range.
+## "850 M" centred under the cursor; "HIGH" when the rounds won't come down in range.
 func _sight_range(at: Vector2, metres: float, col: Color) -> void:
 	var t := "HIGH" if metres < 0.0 else "%d M" % (roundi(metres / 10.0) * 10)
 	var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
