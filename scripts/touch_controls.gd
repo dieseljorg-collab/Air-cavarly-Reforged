@@ -68,6 +68,7 @@ const MENU_ITEMS := [
 	["marine", "PLAY AS MARINE", "crew"],
 	["tank", "DRIVE THE ABRAMS", "crew"],
 	["drill", "VEHICLE DRILL", "crew"],
+	["sling", "SLING LOAD: NONE", "crew"],
 	["station", "GUNNER SIGHT", "sensors"],
 	["flir", "FLIR", "sensors"],
 	["fcr", "FCR RADAR", "sensors"],
@@ -92,7 +93,7 @@ const MENU_HINTS := {
 	"engine": "start / shut down", "hover": "hold height and spot", "tilt": "fly by tilting the phone",
 	"fire_ext": "pull the fire handle", "tilt_setup": "sensitivity, curve, centre", "fine_aim": "FIRE steadies the nose",
 	"doors_all": "open / close every door", "hoist": "rescue winch", "drop": "squad out at the LZ",
-	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "tank": "M1A1 at the base", "drill": "they drive and fire", "station": "gunner's seat and screen",
+	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
 	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
 	"flares_auto": "missile warner throws flares", "replay": "watch the last minute", "reset": "back to the base",
@@ -203,7 +204,7 @@ var lit := {}
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 ## SWAP AIRCRAFT and REQUEST TROOPS show only while landed at the base; the night items only at dusk and night.
-var hidden_buttons := {"hangar": true, "troops": true, "marine": true, "tank": true, "drill": true, "nvg": true, "landing_light": true, "illum": true}
+var hidden_buttons := {"hangar": true, "troops": true, "marine": true, "tank": true, "drill": true, "sling": true, "nvg": true, "landing_light": true, "illum": true}
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0
@@ -1193,6 +1194,7 @@ func _draw_weapon_button(id: String) -> void:
 		hue = Color(0.35, 0.72, 1.0)
 	elif n < 0:
 		hue = Color(0.4, 0.85, 0.4)
+	hue = b.get("hue", hue)
 	# count -1: a toggle with no ammo count (the ATGM SIGHT), lit while on
 	var on: bool = n < 0 and bool(lit.get(id, false))
 	var call_out: bool = alert.get(id, false) and _blink < 0.4      # flashing: press me (FLARE when a missile is called)
@@ -1261,7 +1263,9 @@ func _draw_message() -> void:
 ## Hover box: a dot for the drift over the ground (body axes, 5 m/s to the edge), a tape for the
 ## radar altitude up to 50 ft and the vertical speed.
 func _draw_landing_aid() -> void:
-	var c := Vector2(size.x * 0.68, size.y * 0.62)    # beside the aircraft in the chase view
+	# beside the aircraft in the chase view; with a sling load on the other side, clear of GUN, ROCKETS and RELEASE
+	var slung := landing_aid.has("load") or weapon_buttons.has("release")
+	var c := Vector2(size.x * (0.32 if slung else 0.68), size.y * 0.62)
 	var half := size.y * 0.085
 	var hover: bool = landing_aid.get("hover", false)
 	var line := Color(0.45, 1.0, 0.55, 0.85) if hover else Color(1, 1, 1, 0.7)
@@ -1275,6 +1279,8 @@ func _draw_landing_aid() -> void:
 	draw_line(c, dp, Color(dot_col, 0.7), 2.0)
 	draw_circle(dp, 7.0, dot_col)
 	_text(box.position + Vector2(0, -8), "AUTO HOVER" if hover else "DRIFT", 18, line)
+	if landing_aid.has("load"):
+		_draw_hook_aid(landing_aid["load"], c, half)
 	# radar altitude tape 0..50 ft
 	var alt: float = landing_aid.get("alt_ft", 0.0)
 	var tape := Rect2(box.end.x + 12.0, box.position.y, 16.0, box.size.y)
@@ -1289,6 +1295,22 @@ func _draw_landing_aid() -> void:
 	var vs_col := Color(1, 0.35, 0.3) if vs < -500.0 else Color.WHITE
 	_text(Vector2(tape.end.x + 6.0, tape.position.y + 14.0), "%d FT" % int(alt), 18)
 	_text(Vector2(tape.end.x + 6.0, tape.position.y + 34.0), "%+d" % int(vs), 18, vs_col)
+
+
+## Over a load to hook up: a square where it is from the hook (the box is HOOK_BOX metres to its edge),
+## green in reach, how far to go and how long the man underneath still needs.
+const HOOK_BOX := 10.0
+
+func _draw_hook_aid(l: Dictionary, c: Vector2, half: float) -> void:
+	var off: Vector2 = l["off"]                  # m: x right, y forward
+	var p := c + (Vector2(off.x, -off.y) / HOOK_BOX).clamp(-Vector2.ONE, Vector2.ONE) * half
+	var col := Color(0.45, 1.0, 0.55) if l["in_reach"] else Color(1, 0.85, 0.3)
+	var s := half * 0.16
+	draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0), Color(col, 0.25), true)
+	draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0), col, false, 3.0)
+	if float(l["done"]) > 0.0:
+		draw_arc(p, s * 1.9, -PI * 0.5, -PI * 0.5 + TAU * float(l["done"]), 32, col, 5.0, true)
+	_text(Vector2(c.x - half, c.y + half + 22.0), l["text"], 18, col)
 
 
 func _draw_calib_panel() -> void:

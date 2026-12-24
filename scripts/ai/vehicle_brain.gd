@@ -261,6 +261,7 @@ var health := 400.0
 var destroyed := false
 var seats: Array = []            # SoldierBrain or null per seat
 var home := Vector3.ZERO
+var home_heading := 0.0
 var speed_cap := INF             # set by whoever leads a convoy, to keep this one behind
 var last_hit_face := ""          # the face the last round struck (take_round)
 var last_hit_through := false    # whether it got through
@@ -269,6 +270,7 @@ var drill := false               # it drives without its crew being soldiers of 
 var lay := Vector2.INF           # where GroundFire points the gun: yaw (world), elevation (rad)
 var last_shot := -INF            # Time.get_ticks_msec() of its last round from a big gun (the view)
 var posted := false             # put on a position with its own crew (MotorPool.post)
+var slung := false               # hanging under a helicopter, or being hooked up (SlingOps moves it)
 var player := false              # the player drives it: the squad leaves it alone (TankBrain)
 
 var _goal := Vector3.ZERO
@@ -291,6 +293,7 @@ func _init(p_id: int, p_team: int, p_kind: String, at: Vector3, p_heading: float
 	pos = at
 	home = at
 	heading = p_heading
+	home_heading = p_heading
 	health = float(stat("health"))
 	seats.resize(int(stat("seats")))
 

@@ -111,6 +111,13 @@ var control_lag := 1.0
 var pedals_jammed := false
 ## The pedal position the tail rotor blades are stuck at (read by the flight model while jammed).
 var jammed_pedals := 0.0
+## Something hanging under it (SlingLoad): the pull on the aircraft, N (world), and its turning moment,
+## N m (body axes).
+var ext_force := Vector3.ZERO
+var ext_moment := Vector3.ZERO
+## The mass the rotor's lift is rated for (full tanks), 0 = the mass now. With a load on the hook, fuel
+## burnt off is lift to spare.
+var lift_mass := 0.0
 var _noise_t := 0.0
 var _thrust_frac := 0.0              # lagged collective actually acting on the rotor
 var _last_collective := 0.0
@@ -199,6 +206,8 @@ func reset(at: Vector3, heading_deg: float = 0.0) -> void:
 	_prev_basis = basis
 	impacts.clear()
 	_air_time = 0.0
+	ext_force = Vector3.ZERO
+	ext_moment = Vector3.ZERO
 	clear_damage()
 
 
@@ -268,7 +277,7 @@ func step(dt: float) -> void:
 	# --- thrust ----------------------------------------------------------------------------
 	# the blades take a moment to change pitch and the inflow to build: thrust lags the lever
 	_thrust_frac = lerpf(_thrust_frac, collective, 1.0 - exp(-dt / thrust_lag))
-	var thrust := _thrust_frac * max_thrust_ratio * weight * rpm * rpm * rotor_thrust_scale
+	var thrust := _thrust_frac * max_thrust_ratio * rated_weight() * rpm * rpm * rotor_thrust_scale
 	if main_rotor_struck or crashed:
 		thrust = 0.0
 		authority = 0.0
@@ -315,7 +324,7 @@ func step(dt: float) -> void:
 	drag_b.z += k.z * over * over * 12.0
 	_blade_stall = smoothstep(0.0, 4.0, over)
 	drag_b.y -= mass * 0.5 * vy_climb * rpm    # rotor heave damping
-	force += basis * drag_b
+	force += basis * drag_b + ext_force
 
 	vel += force / mass * dt
 
@@ -435,6 +444,7 @@ func step(dt: float) -> void:
 		clampf(want.y - ang_vel.y, -step_max.y, step_max.y),
 		clampf(want.z - ang_vel.z, -step_max.z, step_max.z))
 
+	ang_vel += ext_moment / inertia * dt
 	if tumbling:
 		_rigid_step(dt)
 	else:
@@ -488,6 +498,14 @@ func step(dt: float) -> void:
 		# too steep to sit on, or skidding along fast: the airframe physics decides what happens
 		if n.y < cos(deg_to_rad(18.0)) or Vector2(vel.x, vel.z).length() > 15.0:
 			_start_tumbling("")
+
+
+## The weight that full collective lifts max_thrust_ratio times, N. It goes from the weight now to the
+## rated one as a load comes on the hook, so nothing jumps.
+func rated_weight() -> float:
+	if lift_mass <= mass or ext_force.y >= 0.0:
+		return mass * G
+	return G * lerpf(mass, lift_mass, clampf(-ext_force.y / (0.15 * mass * G), 0.0, 1.0))
 
 
 ## Steady wind plus gusts (turbulence 0 = still air). Both grow with height: near the ground

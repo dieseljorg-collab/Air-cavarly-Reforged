@@ -52,6 +52,12 @@ var hoist_node := ""
 var hoist_length := 30.0
 var hoist_rest := 0.22
 
+# --- cargo hook ----------------------------------------------------------------------------------
+## Where a sling load hangs (model frame) and the most it may weigh, kg; 0 = no hook. The Huey's limit is
+## the DCS cargo script's, the others the real hooks' (8,000 and 26,000 lb).
+var hook := Vector3.ZERO
+var hook_limit := 0.0
+
 # --- flight model --------------------------------------------------------------------------------
 var flight := {
 	# UH-60: the agile one. Fast (cruise ~150 kt), lots of power, a stiff articulated rotor
@@ -304,6 +310,8 @@ func _uh1b() -> void:
 	display_name = "UH-1H HUEY"
 	fire_bottles = []       # FIRE warning light only; a hand extinguisher in the cabin is no use in flight
 	model_path = "res://models/uh1b.glb"
+	hook = Vector3(0, 0.31, -0.04)
+	hook_limit = 1800.0
 	damage_path = "res://data/damage/uh1b.json"
 	rotor_cycles_per_second = 324.0 / 60.0          # clip = 1 turn; 324 rpm
 	main_blades = ["UH1H_Rotor_Blades"]
@@ -494,6 +502,8 @@ func _ch47() -> void:
 	display_name = "CH-47D CHINOOK"
 	fire_bottles = ["MAIN", "RESERVE"]
 	model_path = "res://models/ch47.glb"
+	hook = Vector3(0, 0.19, 0.32)
+	hook_limit = 11800.0
 	full_pit = "ch47"
 	full_pit_hides = ["CH47_PitPanel", "CH47_Collective_R"]
 	damage_path = "res://data/damage/ch47.json"
@@ -585,6 +595,8 @@ func _ch47() -> void:
 ## its crew, troops, rotors and wheels where the model has them.
 func _uh60() -> void:
 	model_path = "res://models/uh60.glb"
+	hook = Vector3(0, 0.41, 0.42)
+	hook_limit = 3600.0
 	damage_path = "res://data/damage/uh60.json"
 	main_blades = ["UH60_MainRotor"]
 	tail_blades = ["UH60_TailRotor"]

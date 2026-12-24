@@ -14,14 +14,16 @@ const LINE := [["t80bv", Vector2(112, -20)], ["bmp2", Vector2(112, -10)], ["ural
 	["bm21", Vector2(150, 34)], ["d30", Vector2(150, 58)],
 	["m2", Vector2(-140, -20)], ["m113", Vector2(-140, -10)], ["m35", Vector2(-140, 0)], ["m49", Vector2(-140, 10)],
 	["m102", Vector2(-204, 12), SOUTH], ["m198", Vector2(-206, 34), SOUTH], ["m167", Vector2(-206, -16)], ["tow", Vector2(-206, 64)]]
-## Ammunition pallets and fuel drums beside them, for sling loads later
+## Ammunition pallets, fuel drums and two Humvees beside them, for the helicopters to carry (SlingOps)
 const STORES := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)], ["stores", Vector2(-155, -29)],
-	["bladder", Vector2(-151, -29)], ["bladder", Vector2(-148.5, -29)]]
+	["bladder", Vector2(-151, -29)], ["bladder", Vector2(-148.5, -29)],
+	["humvee", Vector2(-160, -46)], ["humvee", Vector2(-160, -56)]]
 const STINGER := Vector2(-206, -30)           # the Stinger team, watching the sky to the east
 ## The hulks: kind, place, yaw. Open fields 900 m south-west of the runway.
 const HULKS := [["t72", Vector2(-790, 540), 0.9], ["btr70", Vector2(-742, 590), -0.6], ["ural", Vector2(-815, 588), 2.4],
 	["bmp2", Vector2(-870, 622), -1.1], ["brdm2", Vector2(-700, 648), 0.4], ["btr70", Vector2(-905, 560), 1.9]]
 const IMPACT := Vector2(-500, 3200)           # where the rockets and shells come down: no house within 500 m
+const AWAY := 6.0                             # m from its place: it takes no part in the drill
 const FIRE_TANK := Vector2(-60, 128)          # on the south edge of the runway
 const FIRE_BMP := Vector2(-125, 133)
 const FIRE_M2 := Vector2(5, 127)
@@ -64,11 +66,16 @@ func running() -> bool:
 	return not _plans.is_empty()
 
 
+## It still has something to do in the drill.
+func busy(v: VehicleBrain) -> bool:
+	return _plans.has(v.id)
+
+
 func start() -> void:
 	if running():
 		bf._say("THE DRILL IS STILL RUNNING", 2.5)
 		return
-	for v: VehicleBrain in pool.vehicles.filter(func(x: VehicleBrain) -> bool: return x.drill):
+	for v: VehicleBrain in pool.vehicles.filter(func(x: VehicleBrain) -> bool: return x.drill and not x.slung):
 		pool.restore(v)
 	bf._say("VEHICLE DRILL: KEEP CLEAR OF THE FIELDS SOUTH OF THE RUNWAY", 5.0)
 	_send_nato()
@@ -86,6 +93,13 @@ func start() -> void:
 			plan.append(["drive", out + back])
 		_plans[v.id] = plan
 		i += 1
+	_send_guns()
+	for v: VehicleBrain in line.values():
+		if v.slung or v.pos.distance_to(v.home) > AWAY:      # a helicopter has it, or put it down elsewhere
+			_plans.erase(v.id)
+
+
+func _send_guns() -> void:
 	_plans[line["bm21"].id] = [["wait", 14.0], ["salvo", 40]]
 	_plans[line["d30"].id] = [["wait", 3.0], ["salvo", 5]]
 	_plans[line["m102"].id] = [["wait", 8.0], ["salvo", 6]]

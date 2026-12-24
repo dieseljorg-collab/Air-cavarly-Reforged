@@ -138,7 +138,16 @@ const IDLE_RANGE := 1200.0
 var _placed := Vector4(INF, INF, INF, INF)      # position and heading as last laid on the ground
 
 
+## In the air under a helicopter: SlingOps puts it where it hangs.
+func hang(xf: Transform3D) -> void:
+	_placed = Vector4(INF, INF, INF, INF)
+	global_transform = xf
+
+
 func sync(dt: float) -> void:
+	if v.slung:
+		_sync_parts(dt)
+		return
 	var here := Vector4(v.pos.x, v.pos.y, v.pos.z, v.heading)
 	if here == _placed:
 		if _wrecked:

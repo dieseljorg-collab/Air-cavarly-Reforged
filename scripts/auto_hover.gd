@@ -141,8 +141,10 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	# collective that just balances the weight right now (rotor speed, ground effect, tilt)
 	var ge := 1.0 + 0.15 * clampf(1.0 - h / fm.rotor_diameter, 0.0, 1.0)
 	var lift_per_unit := fm.max_thrust_ratio * fm.rpm * fm.rpm * maxf(fm.rotor_thrust_scale, 0.2) * ge * maxf(fm.basis.y.y, 0.5)
-	var ff := 1.0 / maxf(lift_per_unit, 0.3)
-	collective_out = clampf(ff + vs_err * 0.08 + _vs_i * 0.05, 0.0, 1.0)
+	# with a load on the hook it holds up both, and stops short of the lever that droops the rotor
+	var loaded := fm.ext_force.y < 0.0
+	var ff := (fm.mass * HeliFlightModel.G - fm.ext_force.y) / (maxf(lift_per_unit, 0.3) * fm.rated_weight())
+	collective_out = clampf(ff + vs_err * 0.08 + _vs_i * 0.05, 0.0, 0.92 if loaded else 1.0)
 	fm.collective = collective_out
 
 	# --- position: a gentle velocity toward the spot, the attitude follows the velocity error
@@ -152,6 +154,8 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	var err := want_v - v
 	_vel_i = (_vel_i + err * dt).limit_length(4.0)
 	var accel := err * 0.9 + _vel_i * 0.25           # m/s^2 wanted, world x/z
+	if loaded:
+		accel = err * 0.4 + _vel_i * 0.06            # a firmer hand would set the load swinging
 	# into the body frame: forward is -basis.z, right is basis.x (flattened)
 	var fwd := Vector2(-fm.basis.z.x, -fm.basis.z.z).normalized()
 	var right := Vector2(fm.basis.x.x, fm.basis.x.z).normalized()
