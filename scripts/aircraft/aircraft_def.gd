@@ -659,6 +659,8 @@ func _mi8() -> void:
 	}, true)
 	flight["contacts"] = _hip_contacts()
 	cockpit_eye = Vector3(-0.56, 2.28, -4.19)
+	full_pit = "mi8"
+	full_pit_hides = ["Mi8_PitPanel", "Mi8_Collective_L"]
 	reflex_sight = "Mi8_Sight_Glass"
 	reticle = "pkv"
 	chase_distance = 22.0

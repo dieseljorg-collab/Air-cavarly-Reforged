@@ -182,6 +182,11 @@ func circuits() -> Array:
 	return [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 
+## The colour of the panel lighting.
+func lamp_tint() -> Vector3:
+	return Vector3(0.62, 1.0, 0.72)
+
+
 ## Flood lights in the cockpit: a colour.
 func flood() -> Vector3:
 	return Vector3.ZERO

@@ -85,6 +85,8 @@ def assemble(b):
     K.join(b, "Mi17_Body", ("body", "cowl", "boom", "fin", "stab", "tank"), root)
     K.join(b, "Mi17_Glass", ("glass",), root)
     K.join(b, "Mi17_Cockpit", ("pit",), root)
+    if b.nodes.get("panel"):
+        K.join(b, "Mi17_PitPanel", ("panel",), root)          # hidden while the player's full cockpit shows
     if H.MT:
         K.join(b, "Mi17_Sight_Glass", ("sight_glass",), root)          # the game draws the reticle on it
     K.join(b, "Mi17_Cabin", ("cabin",), root)

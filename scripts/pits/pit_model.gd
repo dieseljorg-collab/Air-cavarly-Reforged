@@ -40,8 +40,12 @@ static func data_path(id: String) -> String:
 
 ## The control table alone (the systems need the switches' names and settings, not the model).
 static func table(id: String) -> Array:
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(data_path(id)))
-	return d["items"]
+	return record(id)["items"]
+
+
+## All the cockpit's builder wrote down.
+static func record(id: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(data_path(id)))
 
 
 func setup(id: String, scene: PackedScene, art: Texture2D) -> void:

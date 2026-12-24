@@ -45,8 +45,8 @@ void fragment() {
 		vec3 glow = COLOR.rgb;
 		col = mix(vec3(0.012), vec3(0.16) + glow * 0.04, pic.g);
 		EMISSION = glow * glow * (0.05 + pic.g * 2.6) * lamp;
-	} else if (kind > 0.5 && kind < 6.5) {           // panel lettering lit from behind
-		EMISSION = backlight * smoothstep(0.22, 0.75, col.g) * panel * 1.3;
+	} else if (kind > 0.5 && kind < 6.5) {           // panel lettering lit from behind; blue-green paint stays dark
+		EMISSION = backlight * smoothstep(0.22, 0.75, min(col.r, col.g)) * panel * 1.3;
 	}
 	ALBEDO = col;
 	EMISSION += col * flood;
