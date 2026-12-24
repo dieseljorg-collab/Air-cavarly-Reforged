@@ -8,7 +8,7 @@ HeliAnimator channels) and gives each aviator arms and legs in two pieces (upper
 shin with boot) that are solved onto the grip or pedal at each end of every clip, so the hands and
 feet stay on the controls as they move.
 
-Only needs bpy: also loaded by tools/ah64, tools/ah1z and tools/uh1y (`load()` in their scripts).
+Only needs bpy: also loaded by tools/ah64 and tools/uh1y (`load()` in their scripts).
 Blender axes: +X starboard, +Y nose, +Z up. Clips run frames 1..61; the cyclic and pedals are
 centred at frame 31, the collective is fully down at frame 1.
 """
@@ -662,7 +662,8 @@ def deck(prefix, root, m, crew, spec, russian=False, figure=None):
 def cockpit(prefix, root, m, stations, russian=False, body=None):
     """Built controls for cockpits made in code. stations: dicts with name, pan, floor and
     optionally tag, hands (fixed world points for a gunner on his sight grips), lever (offset of
-    the collective to port), feet (how far ahead the pedals are)."""
+    the collective to port), feet (how far ahead the pedals are), side_stick (root and grip of a
+    cyclic on the side console, offsets from the pan)."""
     rig = Rig(prefix, root)
     suit, helmet = (m["flight_suit_ru"], m["helmet_ru"]) if russian else (m["flight_suit"], m["helmet"])
     todo = []
@@ -670,7 +671,10 @@ def cockpit(prefix, root, m, stations, russian=False, body=None):
         x, y, z = st["pan"]
         fl, tag, lev, far = st["floor"], st["tag"], st.get("lever", 0.30), st.get("feet", 0.70)
         grip = Vector((x, y + 0.40, z + 0.23))
-        cyc, piv = build_cyclic("%s_Cyclic_%s" % (prefix, tag), (x, y + 0.38, fl + 0.01), grip, m["dark"], m["metal"], m.get("red"))
+        foot = Vector((x, y + 0.38, fl + 0.01))
+        if st.get("side_stick"):
+            foot, grip = (Vector(st["pan"]) + Vector(v) for v in st["side_stick"])
+        cyc, piv = build_cyclic("%s_Cyclic_%s" % (prefix, tag), foot, grip, m["dark"], m["metal"], m.get("red"))
         rig.cyclic(cyc, piv)
         hold = Vector((x - lev, y + 0.20, z + 0.11))
         col, piv = build_collective("%s_Collective_%s" % (prefix, tag), (x - lev, y - 0.12, z + 0.02), hold, m["dark"], m["metal"], m.get("red"))

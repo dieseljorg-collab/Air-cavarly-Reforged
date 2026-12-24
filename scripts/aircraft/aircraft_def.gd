@@ -1025,8 +1025,8 @@ func _ah64() -> void:
 ## AH-1Z Viper: the Marines' Cobra, the UH-1Y's sister with the same engines, rotor and tail, a
 ## narrow tandem fuselage (gunner in front, pilot behind and higher), the M197 20 mm three-barrel
 ## gun under the chin slaved to the gunner's TSS sight on the nose, stub wings with two LAU-61
-## pods (19 Hydra 70) inboard and two M299 launchers (8 Hellfires) outboard. Model: tools/ah1z/
-## (built in cloud Blender from the drawingdatabase.com three-view). It sits level on its skids.
+## pods (19 Hydra 70) outboard and two M299 launchers (8 Hellfires) inboard. Model: tools/own/ah1z*.py
+## (from the drawingdatabase.com three-view and photos). It sits level on its skids.
 func _ah1z() -> void:
 	id = "ah1z"
 	display_name = "AH-1Z VIPER"
@@ -1050,32 +1050,32 @@ func _ah1z() -> void:
 		"inertia": Vector3(42000.0, 40000.0, 6500.0),
 		"top_speed_kt": 170.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0, "agile_pitch": 40.0, "agile_bank": 70.0,
 		"max_ang_accel": Vector3(2.6, 1.9, 4.4), "flapback": 0.007, "gust_response": 1.0,
-		"main_rotor_center": Vector3(0.0, 4.15, 0.0), "main_rotor_radius": 7.32,
-		"tail_rotor_center": Vector3(-0.32, 3.2, 9.0), "tail_rotor_radius": 1.48,
+		"main_rotor_center": Vector3(0.0, 4.13, 0.0), "main_rotor_radius": 7.32,
+		"tail_rotor_center": Vector3(-0.6, 3.13, 9.05), "tail_rotor_radius": 1.48,
 		"gear_count": 4,
 		"contacts": [
-			[Vector3(-1.02, 0.0, -3.0), "gear"], [Vector3(1.02, 0.0, -3.0), "gear"],
-			[Vector3(-1.02, 0.0, 0.1), "gear"], [Vector3(1.02, 0.0, 0.1), "gear"],
-			[Vector3(0.0, 1.5, -5.5), "fuselage"], [Vector3(0.0, 0.9, -4.5), "fuselage"],
-			[Vector3(-0.45, 0.6, -3.2), "fuselage"], [Vector3(0.45, 0.6, -3.2), "fuselage"],
-			[Vector3(-0.45, 0.6, 0.5), "fuselage"], [Vector3(0.45, 0.6, 0.5), "fuselage"],
-			[Vector3(0.0, 2.8, -2.6), "fuselage"], [Vector3(0.0, 3.85, 0.3), "fuselage"],
-			[Vector3(-1.05, 2.5, 1.5), "fuselage"], [Vector3(1.05, 2.5, 1.5), "fuselage"],
-			[Vector3(-2.17, 1.95, -0.2), "fuselage"], [Vector3(2.17, 1.95, -0.2), "fuselage"],
-			[Vector3(-1.7, 0.98, -0.4), "fuselage"], [Vector3(1.7, 0.98, -0.4), "fuselage"],
-			[Vector3(0.0, 4.5, 0.0), "fuselage"],
-			[Vector3(0.0, 1.0, 9.2), "tail"], [Vector3(0.0, 3.4, 9.3), "tail"],
-			[Vector3(-1.62, 1.68, 7.0), "tail"], [Vector3(1.62, 1.68, 7.0), "tail"],
+			[Vector3(-1.12, 0.0, -2.6), "gear"], [Vector3(1.12, 0.0, -2.6), "gear"],
+			[Vector3(-1.12, 0.0, 1.2), "gear"], [Vector3(1.12, 0.0, 1.2), "gear"],
+			[Vector3(0.0, 1.1, -5.35), "fuselage"], [Vector3(0.0, 0.46, -3.8), "fuselage"],
+			[Vector3(-0.5, 0.5, -2.8), "fuselage"], [Vector3(0.5, 0.5, -2.8), "fuselage"],
+			[Vector3(-0.45, 0.58, 1.2), "fuselage"], [Vector3(0.45, 0.58, 1.2), "fuselage"],
+			[Vector3(0.0, 2.83, -2.4), "fuselage"], [Vector3(0.0, 3.7, 0.3), "fuselage"],
+			[Vector3(-1.1, 2.4, 3.5), "fuselage"], [Vector3(1.1, 2.4, 3.5), "fuselage"],
+			[Vector3(-2.38, 1.7, 0.0), "fuselage"], [Vector3(2.38, 1.7, 0.0), "fuselage"],
+			[Vector3(-1.98, 0.9, 0.0), "fuselage"], [Vector3(1.98, 0.9, 0.0), "fuselage"],
+			[Vector3(0.0, 4.4, 0.0), "fuselage"],
+			[Vector3(0.0, 0.95, 9.3), "tail"], [Vector3(0.0, 3.3, 9.05), "tail"],
+			[Vector3(-1.6, 1.58, 8.4), "tail"], [Vector3(1.6, 1.58, 8.4), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.0, 2.46, -2.17)
+	cockpit_eye = Vector3(0.0, 2.50, -2.284)
 	helmet_sight = "topowl"
 	# the gunner's TSS: the view from the sensor ball on the nose
-	sight_eye = Vector3(0.0, 1.5, -5.55)
+	sight_eye = Vector3(0.0, 1.43, -5.62)
 	sight_gun = "L"
-	# the gunner's left MFD (tools/ah1z/ah1z_build.py, AH1Z_Panel_F_MFD0)
-	sight_display = {"center": Vector3(-0.1175, 1.82, -4.0995), "normal": Vector3(0, 0, 1),
-		"up": Vector3(0, 1, 0), "size": Vector2(0.19, 0.156), "eye": Vector3(0.0, 2.31, -3.50), "sensor": "TSS"}
+	# the gunner's left display (tools/own/ah1z_in.py)
+	sight_display = {"center": Vector3(-0.134, 1.8673, -4.0905), "normal": Vector3(0, 0.1736, 0.9848),
+		"up": Vector3(0, 0.9848, -0.1736), "size": Vector2(0.206, 0.152), "eye": Vector3(0.0, 2.30, -3.484), "sensor": "TSS"}
 	chase_distance = 18.0
 	chase_height = 5.5
 	chase_focus = 2.2
@@ -1091,17 +1091,17 @@ func _ah1z() -> void:
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 10000.0, "vsi_fpm": 4000.0, "pitch_deg": 30.0, "roll_deg": 60.0}
 	# M197 20 mm three-barrel gun in the chin turret, slaved to the gunner: 750 rpm, 750 rounds
 	door_gun = "m197"
-	gun = {"fire_rate": 12.5, "rounds": 750, "muzzle": Vector3(0.0, 0.0, -1.82), "spread": 0.004, "spin_up": 0.0,
-		"round": "20x102", "velocity": 1030.0, "eye": Vector3(0.0, 2.27, -3.52),
+	gun = {"fire_rate": 12.5, "rounds": 750, "muzzle": Vector3(0.0, 0.0, -1.86), "spread": 0.004, "spin_up": 0.3,
+		"round": "20x102", "velocity": 1030.0, "eye": Vector3(0.0, 2.30, -3.484),
 		"yaw_limits": {"L": Vector2(-110.0, 110.0)}, "pitch_limits": Vector2(-50.0, 18.0),
 		"labels": {"L": "GUN"}}
-	# two LAU-61 pods of 19 Hydra 70 on the inboard pylons
-	rocket_muzzles = [Vector3(-1.05, 1.66, -1.1), Vector3(1.05, 1.66, -1.1)]
+	# two LAU-61 pods of 19 Hydra 70 on the outboard pylons
+	rocket_muzzles = [Vector3(-1.98, 1.095, -0.85), Vector3(1.98, 1.095, -0.85)]
 	rockets_per_pod = 19
 	rocket_kind = "hydra70"
-	# eight AGM-114 on the outboard M299 launchers, upper pair first, inboard rail first
-	missile_muzzles = [Vector3(-1.51, 1.4, -1.18), Vector3(1.51, 1.4, -1.18), Vector3(-1.85, 1.4, -1.18), Vector3(1.85, 1.4, -1.18),
-		Vector3(-1.51, 1.07, -1.18), Vector3(1.51, 1.07, -1.18), Vector3(-1.85, 1.07, -1.18), Vector3(1.85, 1.07, -1.18)]
+	# eight AGM-114 on the inboard M299 launchers, upper pair first, inboard rail first
+	missile_muzzles = [Vector3(-1.275, 1.23, -1.184), Vector3(1.275, 1.23, -1.184), Vector3(-1.605, 1.23, -1.184), Vector3(1.605, 1.23, -1.184),
+		Vector3(-1.275, 0.9, -1.184), Vector3(1.275, 0.9, -1.184), Vector3(-1.605, 0.9, -1.184), Vector3(1.605, 0.9, -1.184)]
 	missile_kind = "hellfire"
 	missile_nodes = []
 	for i in missile_muzzles.size():
