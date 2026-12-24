@@ -34,6 +34,7 @@ def build(b, root):
     cabin(b)
     crew(b, root)
     guns(b, root)
+    reflex_sight(b)
 
 
 def cockpit(b):
@@ -249,6 +250,54 @@ def overhead(b):
     for sd in (1, -1):
         b.add("pit", tube("lamp", [(1.93, H.roof(1.93, .30, CORE) + .01, sd * .30), (1.92, 2.17, sd * .31), (1.86, 2.13, sd * .32)], .018, m["pdark"], 8, [.009, .012, .022]))
     b.add("pit", tube("oat", [(1.10, H.roof(1.10, .12, CORE) + .03, .12), (1.115, H.roof(1.10, .12, CORE) - .05, .12)], .006, m["pmetal"], 6), K.lathe("oatd", [(.024, 0), (.024, .016), (0, .018)], D(1.115, H.roof(1.10, .12, CORE) - .055, .12), F.dir(.9, -.3), m["pdark"], 14, caps=False))
+
+
+# --- the pilot's reflex sight -------------------------------------------------------------------------------
+SIGHT = (1.120, 1.945, .550)                    # middle of its glass: straight ahead of the pilot's eye
+
+
+def reflex_sight(b):
+    """The XM60 infinity sight (DCS UH-1H manual, figures 8.7 and 8.8): hung from the roof on a knuckle, a
+    slanted glass in a yoke, the ribbed lamp housing under it, a wire guard on the pilot's side."""
+    m = b.m
+    X, Y, Z = SIGHT
+    dk, mt = m["pdark"], m["pmetal"]
+    B = lambda *q: b.add("sight", *q)          # noqa: E731
+    r, ph = .056, math.radians(38)              # the top leans aft: it throws the reticle back at the eye
+    aft, up, sd = F.dir(1, 0), F.dir(0, 1), F.dir(0, 0, 1)
+    u, n = up * math.cos(ph) + aft * math.sin(ph), aft * math.cos(ph) - up * math.sin(ph)
+    c = D(X, Y, Z)
+    g = S.mesh_object("sgl", [c + (sd * math.cos(2 * math.pi * i / 28) + u * math.sin(2 * math.pi * i / 28)) * r for i in range(28)], [tuple(range(28))], m["glass"], False)
+    if g.data.polygons[0].normal.dot(aft) < 0:
+        g.data.flip_normals()
+    b.add("sight_glass", g)
+    B(K.lathe("srm", [(r - .001, -.003), (r + .003, -.003), (r + .003, .003), (r - .001, .003), (r - .001, -.003)], c, n, dk, 28, caps=False))
+    # crossbar over it, knobs, the yoke's two arms down to the lamp housing
+    top, bot = Y + .062, Y - .068
+    B(K.prism_front("scb", F, K.round_poly([(Z - .078, top), (Z + .078, top), (Z + .070, top + .026), (Z - .070, top + .026)], .006), X - .030, X + .036, dk))
+    for k in (-1, 1):
+        B(box("sar", (X + .002, Y + .045, Z + k * .071), (.026, .050, .012), dk, .003))
+        B(tube("syk", [(X, Y + .030, Z + k * .071), (X, Y - .012, Z + k * .070), (X, Y - .046, Z + k * .050), (X, bot + .004, Z + k * .020)], .0075, dk, 6))
+        B(K.lathe("spv", [(.012, 0), (.012, .008), (0, .009)], D(X, Y, Z + k * .070), sd * k, mt, 10, caps=False))
+    B(K.lathe("slh", [(0, -.056), (.012, -.054), (.021, -.044), (.021, -.036)] + [q for i in range(4) for q in ((.026, -.034 + i * .011), (.026, -.028 + i * .011), (.021, -.027 + i * .011), (.021, -.024 + i * .011))] + [(.024, .010), (.017, .014), (0, .014)], D(X, bot, Z), up, dk, 18, caps=False))
+    B(K.lathe("skn", [(.026, 0), (.028, .003), (.028, .017), (.025, .020), (0, .020)], D(X, Y + .040, Z - .077), -sd, dk, 16, caps=False), K.lathe("skp", [(.016, .0205), (0, .0205)], D(X, Y + .040, Z - .077), -sd, mt, 12, caps=False))
+    B(tube("swg", [(X + .010, Y + .032, Z - .076), (X + .055, Y + .010, Z - .074), (X + .062, Y - .030, Z - .050), (X + .062, Y - .046, Z), (X + .062, Y - .030, Z + .050), (X + .055, Y + .010, Z + .074), (X + .010, Y + .032, Z + .076)], .0035, dk, 5))
+    # the arm: a boxy casting up to the knuckle, its range placard, the bracket on the roof beam
+    kx = X + .125
+    ky = H.roof(kx, Z, CORE) - .055
+    B(K.prism_side("srb", F, K.round_poly([(X - .022, top + .022), (X + .032, top + .022), (kx + .026, ky - .010), (kx - .026, ky + .016)], .006), Z - .021, Z + .021, dk))
+    B(K.lathe("skk", [(0, -.034), (.022, -.034), (.030, -.030), (.030, .030), (.022, .034), (0, .034)], D(kx, ky, Z), sd, dk, 18, caps=False))
+    for k in (-1, 1):
+        B(K.lathe("snu", [(.013, .034), (.013, .042), (0, .043)], D(kx, ky, Z), sd * k, mt, 6, smooth=False, caps=False))
+    ry = H.roof(kx, Z, CORE)
+    B(box("sbk", (kx, (ky + ry) / 2 + .018, Z), (.042, ry - ky + .036, .040), dk, .004), box("sbp", (kx, ry - .004, Z), (.090, .012, .080), dk, .003))
+    d = (D(kx, ky, Z) - D(X, top, Z)).normalized()
+    p = D(X + .045, top + .028, Z + .0225) + d * .006
+    q = d.cross(sd).normalized() * .034
+    pl = S.mesh_object("spl", [p, p + d * .060, p + d * .060 + q, p + q], [(0, 1, 2, 3)], mt, False)
+    if pl.data.polygons[0].normal.dot(sd) < 0:
+        pl.data.flip_normals()
+    B(pl)
 
 
 # --- the cabin ----------------------------------------------------------------------------------------------

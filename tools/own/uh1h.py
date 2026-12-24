@@ -23,7 +23,7 @@ def mats(pre="UH1_"):
     m = {
         "olive": f("Olive", od, .75), "frame": f("Frame", (.048, .048, .028), .7), "edge": f("Edge", (.034, .034, .022), .85), "mesh": f("Mesh", (.022, .022, .020), .85), "hub": f("Hub", (.030, .030, .028), .5, .3),
         "rubber": f("Rubber", (.018, .018, .018), .8), "black": f("Black", (.010, .010, .010), .9), "pipe": f("Pipe", (.30, .24, .18), .4, .8),
-        "steel": f("Steel", (.22, .22, .21), .4, .7), "steel_d": f("SteelDark", (.052, .052, .046), .55, .4), "chrome": f("Chrome", (.6, .6, .6), .2, .9),
+        "steel": f("Steel", (.22, .22, .21), .4, .7), "steel_d": f("SteelDark", (.052, .052, .046), .55, .4), "gunm": f("GunMetal", (.030, .031, .033), .42, .5), "chrome": f("Chrome", (.6, .6, .6), .2, .9),
         "exhaust": f("Exhaust", (.075, .060, .048), .65, .5), "radome": f("Radome", (.045, .045, .036), .6), "round": f("Round", (.20, .21, .13), .55),
         "cabin": f("Cabin", (.17, .18, .16), .8), "lens": f("Lens", (.012, .016, .03), .12, .3), "lamp": f("Lamp", (.55, .55, .5), .15, .5), "red_lamp": f("RedLamp", (.45, .02, .015), .25), "green_lamp": f("GreenLamp", (.02, .30, .06), .25),
         "blade": f("Blade", (.026, .026, .024), .65), "glass": S.glass_material(pre + "Glass", (.07, .09, .08), .26), "gglass": S.glass_material(pre + "GlassGreen", (.03, .16, .07), .50),
@@ -39,7 +39,7 @@ def mats(pre="UH1_"):
 def build(inside=True):
     S.reset()
     b = H.Build(mats())
-    for f in (H.build_pod, H.build_top, H.build_gear, H.build_small, H.build_pods, H.build_rotors):
+    for f in (H.build_pod, H.build_top, H.build_gear, H.build_small, H.build_pods, H.build_guns, H.build_rotors):
         f(b)
     S.delete([b.solid])
     for n in ("body", "door_L", "door_R", "pdoor_L", "pdoor_R"):
@@ -86,6 +86,10 @@ def assemble(b):
     K.join(b, "UH1H_Glass", ("glass", "gglass"), root)
     K.join(b, "UH1H_Cockpit", ("pit",), root)
     K.join(b, "UH1H_Cabin", ("cabin",), root)
+    K.join(b, "UH1H_Sight", ("sight",), root)
+    K.join(b, "UH1H_Sight_Glass", ("sight_glass",), root)          # the game draws the reticle on it
+    for nm in "RL":
+        H.o.m134_nodes(b, "UH1H", nm, b.gun_axis[nm], b.gun_muzzle[nm], root, root)
     sc = bpy.context.scene
     sc.render.fps = 30
     sc.frame_start, sc.frame_end = 1, 61
@@ -124,7 +128,8 @@ VIEWS = {
     "f34": lambda b: ((6.5, 9, 3.4), (0, -.9, 1.7), 40, 1, ()), "r34": lambda b: ((-7, -13, 3.6), (0, -2.6, 1.8), 40, 1, ()), "port": lambda b: ((-18, -2, 2), (0, -2, 2), 45, 1, ()), "nose": lambda b: ((-2.6, 6.6, 1.9), (0, 2.6, 1.4), 45, 1, ()), "front": lambda b: ((0, 9, 1.5), (0, 2.6, 1.6), 60, 1, ()),
     "nose_r": lambda b: ((3.4, 5.6, 1.6), (.3, 2.2, 1.4), 45, 1, ()), "eng": lambda b: ((-3.2, -3.6, 3.4), (0, -1.0, 2.35), 50, 1, ()), "pipe": lambda b: ((1.0, -4.2, 2.9), (0, -2.2, 2.25), 55, 1, ()), "hub": lambda b: ((2.6, 2.0, 4.3), (0, 0, 3.5), 55, 1, ()), "hubs": lambda b: ((3.4, .3, 3.5), (0, 0, 3.4), 60, 1, ()), "hubl": lambda b: ((-1.6, 1.7, 3.0), (0, 0, 3.1), 50, 1, ()),
     "tail": lambda b: ((-3.6, -11.5, 2.9), (0, -7.6, 2.4), 50, 1, ()), "tailr": lambda b: ((3.6, -10.5, 2.9), (0, -7.6, 2.4), 50, 1, ()), "trot": lambda b: ((-1.6, -8.0, 3.7), (-.2, -8.6, 3.2), 50, 1, ()), "elev": lambda b: ((3, -8.2, 2.7), (.3, -5.7, 1.6), 50, 1, ()),
-    "gear": lambda b: ((-4.2, 3.4, .8), (-.9, .6, .5), 45, 1, ()), "pod": lambda b: ((-3.2, 3.6, 1.1), (-1.4, 1.2, .7), 60, 1, ()), "podb": lambda b: ((-3.2, -.8, .9), (-1.4, 1.2, .7), 55, 1, ()), "belly": lambda b: ((-2.6, 4, -2.2), (0, .3, .6), 40, 1, ()), "roof": lambda b: ((2.2, 4.2, 4.2), (0, 1.5, 2.3), 50, 1, ()),
+    "gear": lambda b: ((-4.2, 3.4, .8), (-.9, .6, .5), 45, 1, ()), "gun": lambda b: ((-3.6, 3.4, 1.5), (-1.7, 1.75, .85), 60, 1, ()), "gunb": lambda b: ((3.9, -.6, 1.6), (1.7, 1.6, .85), 60, 1, ()), "gunf": lambda b: ((2.6, 5.5, 1.0), (1.7, 1.6, .85), 60, 1, ()), "sight": lambda b: (H.D(1.9, 1.95, .15), H.D(1.13, 1.98, .55), 40, 1, _G), "sightf": lambda b: (H.D(.2, 1.9, .9), H.D(1.13, 1.98, .55), 60, 1, _G),
+    "pod": lambda b: ((-3.2, 3.6, 1.1), (-1.4, 1.2, .7), 60, 1, ()), "podb": lambda b: ((-3.2, -.8, .9), (-1.4, 1.2, .7), 55, 1, ()), "belly": lambda b: ((-2.6, 4, -2.2), (0, .3, .6), 40, 1, ()), "roof": lambda b: ((2.2, 4.2, 4.2), (0, 1.5, 2.3), 50, 1, ()),
     "doorl": lambda b: ((-5, 1.2, 1.8), (-1, .4, 1.4), 45, 1, ()), "open_l": lambda b: ((-5, 1.4, 1.9), (-1, .2, 1.4), 38, 61, _O), "open_r": lambda b: ((5, 1.4, 1.9), (1, .2, 1.4), 38, 61, _O), "open_b": lambda b: ((3.4, -4.6, 1.9), (1, -.4, 1.4), 45, 61, ()), "mid_r": lambda b: ((5, -1.4, 2.4), (1, 0, 1.4), 38, 24, ()),
     "photo": lambda b: ((-8.0, 7.6, 1.7), (.1, -.9, 1.75), 42, 1, ()),
     "eye": lambda b: _eye(b, (0, 1, -.30)) + (1, _G), "eye_l": lambda b: _eye(b, (-.75, 1, -.38)) + (1, _G), "eye_dn": lambda b: _eye(b, (-.55, .7, -.9)) + (1, _G), "eye_up": lambda b: _eye(b, (-.55, .8, .75)) + (1, _G), "eye_side": lambda b: _eye(b, (1, .35, -.3)) + (1, _G),

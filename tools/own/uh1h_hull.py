@@ -475,6 +475,53 @@ def build_pods(b):
     o.mirror_add(b, "body", parts)
 
 
+GUN_X, GUN_Y, GUN_S = 1.240, .865, 2.085          # the pilot's miniguns: muzzles, their line
+ARM_X, ARM_Y = 1.990, .915
+
+
+def build_guns(b):
+    """The M21 system's miniguns outboard of the pods (DCS UH-1H manual, figures 8.2 and 8.3): a stout arm over
+    the pod's rack, a turret at its end, the gun hung on the turret, the feed chute out of the hull over it all."""
+    m = b.m
+    b.gun_muzzle, b.gun_axis = {}, {}
+    up, side = F.dir(0, 1), lambda sd: F.dir(0, 0, sd)          # noqa: E731
+    parts = []
+    A = parts.append
+    r = POD.half(ARM_X, ARM_Y)
+    A(K.prism_side("arm", F, K.round_poly([(ARM_X - .085, ARM_Y - .050), (ARM_X + .085, ARM_Y - .050), (ARM_X + .085, ARM_Y + .055), (ARM_X - .085, ARM_Y + .055)], .030), r - .03, GUN_S - .155, m["olive"]))
+    for s, e in ((r + .012, .024), (1.50, .012), (GUN_S - .215, .014)):          # root flange, ribs
+        A(K.prism_side("arf", F, K.round_poly([(ARM_X - .085 - e, ARM_Y - .050 - e), (ARM_X + .085 + e, ARM_Y - .050 - e), (ARM_X + .085 + e, ARM_Y + .055 + e), (ARM_X - .085 - e, ARM_Y + .055 + e)], .035), s - .014, s + .014, m["olive"]))
+    for q in (-1, 1):
+        for y in (ARM_Y - .058, ARM_Y + .063):
+            A(K.lathe("arb", [(.010, 0), (.010, .010), (0, .012)], D(ARM_X + q * .092, y, r + .024), side(1), m["steel"], 6, smooth=False, caps=False))
+    A(K.prism_front("arw", F, [(r - .02, ARM_Y - .16), (r + .10, ARM_Y - .052), (r - .02, ARM_Y - .052)], ARM_X - .012, ARM_X + .012, m["olive"]))
+    # the turret: azimuth drum at the arm's end, the elevation gear beside the gun
+    ts = GUN_S - .140
+    A(K.lathe("trd", [(0, -.086), (.052, -.085), (.062, -.074), (.062, -.060), (.082, -.056), (.082, .058), (.074, .066), (.074, .084), (.060, .092), (0, .093)], D(ARM_X, ARM_Y, ts), up, m["olive"], 22, caps=False))
+    for i in range(6):
+        t = 2 * math.pi * i / 6
+        A(K.lathe("trs", [(.007, 0), (.007, .006), (0, .007)], D(ARM_X + .067 * math.cos(t), ARM_Y + .084, ts + .067 * math.sin(t)), up, m["steel"], 6, smooth=False, caps=False))
+    A(K.lathe("tel", [(.050, .0), (.050, .070), (.044, .078), (0, .078)], D(ARM_X, GUN_Y, ts + .010), side(1), m["steel_d"], 18, caps=False))
+    A(tube("tcb", [(ARM_X + .06, ARM_Y + .070, r + .02), (ARM_X + .07, ARM_Y + .078, 1.50), (ARM_X + .06, ARM_Y + .082, ts - .10), (ARM_X + .055, ARM_Y + .10, ts - .02)], .009, m["black"], 6))
+    # the port in the narrow panel the ammunition comes out of
+    px, py = 2.300, 1.050
+    A(box("fpo", (px, py, POD.half(px, py) + .004), (.150, .100, .024), m["steel_d"], .010))
+    o.mirror_add(b, "body", parts)
+    for sd, nm in ((1, "R"), (-1, "L")):
+        A = lambda *q: b.add("m134_" + nm, *q)          # noqa: E731
+        s = sd * GUN_S
+        o.m134(b, "m134_" + nm, "barrels_" + nm, GUN_X, GUN_Y, sd, GUN_S, hider=False)
+        # cradle: a saddle under the housing, cheeks fore and aft, the elevation pin
+        A(box("gcr", (ARM_X + .005, GUN_Y - .086, s - sd * .010), (.270, .018, .130), m["olive"], .005))
+        for x in (ARM_X - .115, ARM_X + .125):
+            A(box("gck", (x, GUN_Y - .045, s - sd * .068), (.030, .090, .020), m["olive"], .004))
+        A(tube("gej", [(GUN_X + .760, GUN_Y - .02, s + sd * .055), (GUN_X + .770, GUN_Y - .10, s + sd * .085), (GUN_X + .790, GUN_Y - .19, s + sd * .10)], .028, m["steel_d"], 8))
+        p = [D(px, py, sd * (POD.half(px, py) + .005)), D(px - .015, py + .045, sd * 1.36), D(px - .060, py + .060, sd * 1.58), D(px - .140, py + .050, sd * 1.78), D(px - .235, py + .010, sd * 1.93), D(GUN_X + .770, GUN_Y + .110, sd * (GUN_S - .085)), D(GUN_X + .760, GUN_Y + .060, sd * (GUN_S - .085))]
+        A(*O.chute(p, .046, m["steel_d"], m["black"]))
+        b.gun_muzzle[nm] = D(GUN_X - .010, GUN_Y, s)
+        b.gun_axis[nm] = D(GUN_X + .30, GUN_Y, s)
+
+
 # --- rotors ---------------------------------------------------------------------------------------------------
 R_MAIN, R_TAIL = 7.355, 1.295
 

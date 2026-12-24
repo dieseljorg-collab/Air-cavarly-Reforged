@@ -114,6 +114,7 @@ var ai_cannon_trigger := false
 var rockets: HeliRockets
 ## The pilot's fixed gun (the Gazelle's 20 mm cannon); fitted() is false on the others.
 var cannon: FixedGun
+var reflex: ReflexSight            # the pilot's gunsight, on aircraft that have one
 ## Guided missiles (the Gazelle's HOT).
 var missiles: HeliMissiles
 ## Flare dispensers (FLARE button; AUTO with a missile warner).
@@ -194,6 +195,7 @@ func _build() -> void:
 		add_child(rockets)
 	rockets.setup(self, def)
 	cannon = FixedGun.new(model, def)
+	reflex = ReflexSight.new(model, def)
 	if missiles == null:
 		missiles = HeliMissiles.new()
 		missiles.name = "Missiles"
@@ -456,6 +458,7 @@ func _moving_parts() -> Array:
 			out.append(g.yaw_node.get_parent())
 	out.append_array(missiles.rail_nodes())
 	out.append_array(cannon.moving_nodes())
+	out.append(reflex.glass)
 	for n in def.cockpit_hide:
 		out.append(model.find_child(n, true, false))
 	out.append_array(model.find_children("*Troop*", "Node3D", true, false))
@@ -1490,6 +1493,8 @@ func _update_sights() -> void:
 		if not cam.is_position_behind(p):
 			controls.gunsight = cam.unproject_position(p)
 			controls.gunsight_range = -1.0 if far else global_position.distance_to(p)
+		if reflex.fitted() and reflex.update(cam, _gun_spot, get_process_delta_time()):
+			controls.gunsight = Vector2.INF          # the pilot has it in his own sight's glass
 	if rockets.has_rockets() and rockets.left > 0 and not controls.gunner_mode and not fm.on_ground:
 		var far := _rocket_spot == Vector3.INF
 		var q := _rocket_spot if far else global_transform * _rocket_spot

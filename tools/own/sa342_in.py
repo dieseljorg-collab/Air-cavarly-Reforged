@@ -21,7 +21,7 @@ SEAT_X, SEAT_Y, SEAT_S, SEAT_W = 1.360, .800, .360, .43
 FACE_X, FOOT_Y, TILT = .620, .970, 4.0         # the panel's face, its foot, how far it leans back
 QUILT_X, PIT_X0 = 1.70, .72
 MID = 510                                      # the photo's column that lies on the aircraft's middle line
-BENCH_X, BENCH_Y, BENCH_S = 2.205, .885, (-.42, 0, .42)          # hips and pan top of the bench
+BENCH_X, BENCH_Y, BENCH_S = 2.205, .820, (-.365, 0, .365)          # hips and pan top of the bench
 at_s = lambda px: (px - MID) * T.Q          # noqa: E731
 
 
