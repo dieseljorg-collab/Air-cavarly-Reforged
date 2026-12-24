@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "ah1z", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -188,7 +188,7 @@ var fire_bottle_success := 0.8
 const COUNTERMEASURES := {
 	"uh60": [30, true, 0.7], "uh1b": [0, false, 1.0], "uh1y": [60, true, 0.8], "ch47": [60, true, 1.2],
 	"ah64": [60, true, 0.6], "ah1z": [60, true, 0.75], "mi8": [64, false, 1.0], "mi17": [64, false, 1.0],
-	"gazelle": [0, false, 0.9], "gazelle_dg": [0, false, 0.9], "mi35": [64, false, 0.9], "mi24a": [64, false, 0.9],
+	"bo105": [0, false, 0.9], "gazelle": [0, false, 0.9], "gazelle_dg": [0, false, 0.9], "mi35": [64, false, 0.9], "mi24a": [64, false, 0.9],
 	"ah6": [30, true, 0.8], "mh6": [30, true, 0.8], "mi2": [0, false, 1.0],
 }
 var flares := 30
@@ -243,6 +243,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._ah64()
 		"ah1z":
 			d._ah1z()
+		"bo105":
+			d._bo105()
 		"mi8":
 			d._mi8()
 		"mi17":
@@ -913,6 +915,93 @@ func _gazelle() -> void:
 	engine_sound_at = Vector3(0, 1.9, 1.3)
 	# the door-gunner fit (gunners, seat, guns) is in the glb; the troop carrier hides it
 	hide_nodes.append("Gz_DoorGuns")
+
+
+## Bo 105 PAH-1, the West German Army's tank hunter of 1980-2006, our own model (tools/own/bo105*.py). Pilot
+## to starboard, the gunner to port behind the roof sight; six HOT on the outriggers and no gun. The cabin
+## behind the seats is full of missile electronics, so it carries no troops.
+func _bo105() -> void:
+	id = "bo105"
+	display_name = "BO 105 PAH-1"
+	fire_bottles = []          # fire lamps and fuel shut-off levers, no engine extinguisher
+	model_path = "res://models/bo105.glb"
+	damage_path = "res://data/damage/bo105.json"
+	rotor_cycles_per_second = 424.0 / 60.0         # clip = 1 turn; 424 rpm
+	main_blades = ["Bo_MainRotor"]
+	tail_blades = ["Bo_TailRotor"]
+	doors = {
+		"door_cockpit_l": "PilotDoor_L_Open",
+		"door_cockpit_r": "PilotDoor_R_Open",
+		"door_cabin_l": "CabinDoor_L_Open",
+		"door_cabin_r": "CabinDoor_R_Open",
+	}
+	cabin_doors = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# Bo 105 PAH-1: 2.4 t with six HOT, two Allison 250-C20B. The hingeless titanium rotor head makes it
+		# answer the stick at once (it loops and rolls), but the missiles' drag holds it to ~125 kt.
+		"mass": 2380.0, "max_thrust_ratio": 1.72, "spool_up_time": 7.0, "spool_down_time": 10.0,
+		"pitch_rate": 1.35, "roll_rate": 2.2, "yaw_rate": 1.5, "response": 4.4,
+		"rotor_diameter": 9.84, "thrust_lag": 0.16, "torque_kick": 0.6,
+		"inertia": Vector3(7600.0, 7200.0, 1700.0),
+		"top_speed_kt": 125.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0, "agile_pitch": 45.0, "agile_bank": 75.0,
+		"max_ang_accel": Vector3(3.2, 2.2, 4.8), "flapback": 0.007, "gust_response": 1.4,
+		"main_rotor_center": Vector3(0.0, 2.82, 0.0), "main_rotor_radius": 4.92,
+		"tail_rotor_center": Vector3(-0.3175, 3.01, 5.99), "tail_rotor_radius": 0.95,
+		"gear_count": 4,
+		"contacts": [
+			[Vector3(-1.25, 0.0, -1.46), "gear"], [Vector3(1.25, 0.0, -1.46), "gear"],
+			[Vector3(-1.25, 0.0, 0.62), "gear"], [Vector3(1.25, 0.0, 0.62), "gear"],
+			[Vector3(0.0, 1.10, -2.35), "fuselage"], [Vector3(0.0, 0.58, -1.75), "fuselage"],
+			[Vector3(-0.72, 1.05, -1.5), "fuselage"], [Vector3(0.72, 1.05, -1.5), "fuselage"],
+			[Vector3(-0.60, 0.56, -0.8), "fuselage"], [Vector3(0.60, 0.56, -0.8), "fuselage"],
+			[Vector3(-0.55, 0.60, 0.8), "fuselage"], [Vector3(0.55, 0.60, 0.8), "fuselage"],
+			[Vector3(-0.50, 1.88, -1.2), "fuselage"], [Vector3(0.50, 1.88, -1.2), "fuselage"],
+			[Vector3(-1.62, 0.85, 0.2), "fuselage"], [Vector3(1.62, 0.85, 0.2), "fuselage"],
+			[Vector3(-0.35, 2.38, 0.5), "fuselage"], [Vector3(0.35, 2.38, 0.5), "fuselage"],
+			[Vector3(0.0, 2.95, 0.0), "fuselage"],
+			[Vector3(0.0, 1.76, 4.8), "tail"], [Vector3(0.0, 2.98, 6.0), "tail"],
+			[Vector3(-1.28, 1.56, 4.62), "tail"], [Vector3(1.28, 1.56, 4.62), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.415, 1.735, -1.21)
+	chase_distance = 12.0
+	chase_height = 3.8
+	chase_focus = 1.7
+	cockpit_hide = ["Bo_Pilot_R"]
+	full_pit = "bo105"
+	full_pit_hides = ["Bo_PitPanel", "Bo_Collective_R"]
+	aim_point = Vector3(0, 1.25, -0.8)
+	cabin_floor = 0.66
+	seats = []                  # the missile racks fill the cabin
+	door_z = -0.67
+	door_half = 0.26
+	cabin_half_width = 0.75
+	rope_anchors = [Vector3(-0.95, 1.8, -0.67), Vector3(0.95, 1.8, -0.67)]
+	hide_nodes = []
+	gauges = {"airspeed_kt": 140.0, "altimeter_ft": 1000.0, "vsi_fpm": 3000.0, "pitch_deg": 30.0, "roll_deg": 30.0}
+	door_gun = "none"
+	gun = {}
+	# six HOT, fired from the outer tubes inward, left and right in turn
+	missile_muzzles = [Vector3(-1.59, 0.93, -0.35), Vector3(1.59, 0.93, -0.35), Vector3(-1.44, 1.115, -0.35),
+		Vector3(1.44, 1.115, -0.35), Vector3(-1.29, 1.30, -0.35), Vector3(1.29, 1.30, -0.35)]
+	missile_kind = "hot"
+	# the APX M397 on the roof: a glass sight with 3x and 10x, no television
+	sight_eye = Vector3(-0.355, 2.285, -1.24)
+	sounds = {
+		"rotor": "uh1y_rotor_loop", "turbine": "littlebird_turbine_loop", "start": "littlebird_startup",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"missile": "hot_launch",
+		"rocket": [], "door_open": "gazelle_door_open", "door_close": "gazelle_door_close",
+	}
+	# four blades at 424 rpm = 28.3 blade passes a second (the UH-1Y loop is 22 Hz at pitch 1)
+	blade_hz_in_loop = 22.0
+	blade_hz_real = 28.3
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 2.8, 0)
+	engine_sound_at = Vector3(0, 2.1, 0.5)
 
 
 ## The Gazelle's other fit: door gunners on the rear bench instead of troops. The rear doors are

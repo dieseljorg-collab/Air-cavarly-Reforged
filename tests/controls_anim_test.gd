@@ -31,7 +31,7 @@ func _where(n: Node3D, local: Vector3, root_node: Node3D) -> Vector3:
 
 
 func _initialize() -> void:
-	for id in ["uh60", "ch47", "mi8", "mi17", "mi35", "gazelle", "ah6", "mh6", "uh1b", "uh1y", "ah64", "ah1z"]:
+	for id in ["uh60", "ch47", "mi8", "mi17", "mi35", "gazelle", "bo105", "ah6", "mh6", "uh1b", "uh1y", "ah64", "ah1z"]:
 		var def := AircraftDef.by_id(id)
 		var model: Node3D = load(def.model_path).instantiate()
 		var anim := HeliAnimator.new(model)

@@ -75,17 +75,21 @@ def panel(b):
     fit(b, "pMain", f, w, h)
     b.live.append(("pMain", f, w, h))
     # hood: a leather-grained lip along the top, deep over the starboard wing
-    lip = [(-w / 2 - .014, -.02, .03), (-w / 2 - .014, h / 2 - .03, .10), (-w / 2 + .015, h / 2 + .012, .13), (.02, h / 2 + .016, .14), (w / 2 - .02, h / 2 - .004, .15), (w / 2 + .012, h / 2 - .05, .15), (w / 2 + .014, .02, .07)]
+    lip = [(-w / 2 - .003, -.02, .02), (-w / 2 - .004, h / 2 - .06, .075), (-w / 2 - .003, h / 2 - .016, .105), (-w / 2 + .014, h / 2 + .002, .125), (.02, h / 2 + .003, .145), (w / 2 - .038, h / 2 + .002, .165), (w / 2 - .012, h / 2 - .014, .175),
+           (w / 2 + .003, h / 2 - .036, .175), (w / 2 + .006, h / 2 - .080, .160), (w / 2 + .006, .060, .085), (w / 2 + .003, .010, .03)]
     n = len(lip)
     vs = []
-    for e in (0, .006):
+    for e in (0, .009):          # the inside, the outside
         for back in (True, False):
             vs += [f.p(u + (e if u > 0 else -e), v + (e if v > .2 else 0), -.115 if back else d) for u, v, d in lip]
     fs = []
     for i in range(n - 1):
-        fs += [(i, i + 1, n + i + 1, n + i), (2 * n + i, 3 * n + i, 3 * n + i + 1, 2 * n + i + 1), (n + i, n + i + 1, 3 * n + i + 1, 3 * n + i)]
-    hd = S.mesh_object("hood", vs, fs, m["hood"], False)
+        fs += [(i, i + 1, n + i + 1, n + i), (2 * n + i, 3 * n + i, 3 * n + i + 1, 2 * n + i + 1), (n + i, n + i + 1, 3 * n + i + 1, 3 * n + i), (i, 2 * n + i, 2 * n + i + 1, i + 1)]
+    fs += [(0, n, 3 * n, 2 * n), (n - 1, 3 * n - 1, 4 * n - 1, 2 * n - 1)]
+    hd = S.mesh_object("hood", vs, fs, m["hood"], True)
     S.fix_normals(hd)
+    hd.data.set_sharp_from_angle(angle=.9)
+    b.add("panel", S.tube("hdr", [f.p(u + (.0045 if u > 0 else -.0045), v + (.0045 if v > .2 else 0), d) for u, v, d in lip], .0075, 6, m["hood"], True))          # its rolled edge
     b.add("panel", hd)
     # visor round the horizon
     u0, v0, r = .185 - w / 2, .400 - h / 2, .056
@@ -145,7 +149,7 @@ def seats(b):
         s = sd * SEAT_S
         b.pans[nm] = D(SEAT_X, SEAT_Y, s)
         A = lambda *q: b.add("pit", *q)          # noqa: E731
-        back = lambda y: SEAT_X + .225 + (y - SEAT_Y) * .16          # noqa: E731
+        back = lambda y: SEAT_X + .175 + (y - SEAT_Y) * .13          # noqa: E731
         A(shell("span", [(SEAT_X - .235, s - w * .44, s + w * .44, SEAT_Y - .080, SEAT_Y - .015), (SEAT_X - .20, s - w * .49, s + w * .49, SEAT_Y - .100, SEAT_Y + .002), (SEAT_X + .16, s - w * .49, s + w * .49, SEAT_Y - .110, SEAT_Y - .010), (SEAT_X + .225, s - w * .47, s + w * .47, SEAT_Y - .105, SEAT_Y - .012)], m["cloth"], .030))
         # the bucket under it, tapering to its floor rails
         A(shell("sbkt", [(SEAT_X - .18, s - .17, s + .17, FLOOR + .03, SEAT_Y - .10), (SEAT_X + .20, s - .18, s + .18, FLOOR + .03, SEAT_Y - .10)], m["pgrey"], .02))
@@ -167,8 +171,8 @@ def seats(b):
             bk.data.set_sharp_from_angle(angle=.8)
             A(bk)
         for q in (-.07, .07):
-            A(tube("hrp", [(back(SEAT_Y + .55) + .02, SEAT_Y + .55, s + q), (back(SEAT_Y + .72) + .02, SEAT_Y + .72, s + q)], .009, m["pmetal"], 6))
-        A(box("hrs", (back(SEAT_Y + .735), SEAT_Y + .735, s), (.058, .150, .220), m["cloth"], .022, -9))
+            A(tube("hrp", [(back(SEAT_Y + .55) + .02, SEAT_Y + .55, s + q), (back(SEAT_Y + .69) + .02, SEAT_Y + .69, s + q)], .009, m["pmetal"], 6))
+        A(box("hrs", (back(SEAT_Y + .700), SEAT_Y + .700, s), (.058, .150, .220), m["cloth"], .022, -9))
         for q in (-w / 2 + .02, w / 2 - .02):
             A(box("rail", (SEAT_X, FLOOR + .016, s + q), (.62, .026, .036), m["pmetal"], .003))
         for q in (-1, 1):          # harness
@@ -182,20 +186,23 @@ def sight(b):
     their forehead pad; and the armrest with his steering stick, over the console's port edge."""
     m = b.m
     A = lambda *q: b.add("pit", *q)          # noqa: E731
-    s = -.375
-    top = H.roof(1.18, s, CORE) + .025
-    A(shell("sgh", [(.985, s - .085, s + .085, 1.700, 1.895), (1.010, s - .100, s + .100, 1.665, top - .035), (1.090, s - .105, s + .105, 1.640, top), (1.200, s - .105, s + .105, 1.640, top), (1.250, s - .090, s + .090, 1.665, top - .01)], m["pdark"], .035))
-    A(shell("sgf", [(1.245, s - .075, s + .075, 1.690, 1.830), (1.268, s - .070, s + .070, 1.695, 1.825)], m["black"], .02))
+    s, e = -.395, -.410          # the housing's middle, the eyepieces'
+    top = H.roof(1.15, s, CORE) + .022
+    A(shell("sgh", [(.960, s - .068, s + .070, 1.692, 1.785), (.985, s - .080, s + .088, 1.665, 1.815), (1.060, s - .090, s + .094, 1.648, 1.858), (1.110, s - .090, s + .094, 1.648, top), (1.160, s - .090, s + .094, 1.648, top), (1.192, s - .078, s + .084, 1.668, top - .015)], m["pdark"], .032))
+    A(shell("sgf", [(1.188, e - .072, e + .072, 1.690, 1.830), (1.208, e - .066, e + .066, 1.695, 1.825)], m["black"], .02))
     for q in (-.033, .033):
-        A(K.lathe("sgy", [(.025, -.02), (.025, .020), (.030, .026), (.030, .044), (.022, .046), (.020, .030), (0, .030)], D(1.262, 1.735, s + q), F.dir(1, 0), m["rubber"], 16, caps=False), K.lathe("sgz", [(.020, .031), (0, .035)], D(1.262, 1.735, s + q), F.dir(1, 0), m["lens"], 14, caps=False))
-    A(tube("sgp", [(1.285, 1.800, s - .070), (1.305, 1.806, s - .030), (1.305, 1.806, s + .030), (1.285, 1.800, s + .070)], .015, m["rubber"], 8))
+        A(K.lathe("sgy", [(.025, -.02), (.025, .020), (.030, .026), (.030, .044), (.022, .046), (.020, .030), (0, .030)], D(1.203, 1.735, e + q), F.dir(1, 0), m["rubber"], 16, caps=False), K.lathe("sgz", [(.020, .031), (0, .035)], D(1.203, 1.735, e + q), F.dir(1, 0), m["lens"], 14, caps=False))
+    A(tube("sgp", [(1.225, 1.800, e - .070), (1.243, 1.806, e - .030), (1.243, 1.806, e + .030), (1.225, 1.800, e + .070)], .014, m["rubber"], 8))
     for q in (-1, 1):          # grab handles, focus knobs
-        A(tube("sgg", [(1.150, 1.800, s + q * .104), (1.150, 1.790, s + q * .128), (1.150, 1.700, s + q * .128), (1.150, 1.690, s + q * .104)], .009, m["black"], 7))
-        A(K.lathe("sgk", [(.016, 0), (.015, .014), (0, .015)], D(1.060, 1.720, s + q * .102), F.dir(0, 0, q), m["pgrey"], 12, caps=False))
-    A(box("sgd", (1.251, 1.655, s), (.012, .030, .120), m["pgrey"], .003))
-    A(tube("sgc", [(1.02, 1.690, s + .09), (.93, 1.600, s + .13), (.80, 1.42, -.215), (.70, 1.25, -.205)], .010, m["black"], 6))
+        k = .092 if q > 0 else .088
+        A(tube("sgg", [(1.110, 1.790, s + q * k), (1.110, 1.782, s + q * (k + .024)), (1.110, 1.700, s + q * (k + .024)), (1.110, 1.690, s + q * k)], .009, m["black"], 7))
+        A(K.lathe("sgk", [(.016, -.006), (.015, .014), (0, .015)], D(1.035, 1.715, s + q * k), F.dir(0, 0, q), m["pgrey"], 12, caps=False))
+    A(box("sgd", (1.189, 1.658, s), (.012, .024, .120), m["pgrey"], .003))
+    # its lead runs down the door post to the floor
+    w = lambda x, y: -(CORE.half(x, y) - .022)          # noqa: E731
+    A(tube("sgc", [(1.000, 1.690, s - .070), (.965, 1.640, w(.965, 1.640) + .02), (.945, 1.560, w(.945, 1.56)), (.935, 1.40, w(.935, 1.40)), (.930, 1.15, w(.930, 1.15)), (.930, .85, w(.930, .85))], .010, m["black"], 6))
     # the control arm
-    q0, q1 = -.150, -.045
+    q0, q1 = -.212, -.107
     A(shell("arb", [(1.000, q0 + .010, q1 - .010, 1.030, 1.110), (1.015, q0, q1, 1.010, 1.122), (1.130, q0, q1, 1.006, 1.128), (1.440, q0 + .012, q1 - .012, 1.050, 1.118), (1.460, q0 + .020, q1 - .020, 1.060, 1.110)], m["pdark"], .010))
     A(shell("arp", [(1.150, q0 + .004, q1 - .004, 1.118, 1.142), (1.180, q0 - .004, q1 + .004, 1.114, 1.158), (1.420, q0 + .002, q1 - .002, 1.108, 1.150), (1.450, q0 + .012, q1 - .012, 1.104, 1.134)], m["cloth"], .016))
     c = (q0 + q1) / 2
@@ -285,7 +292,7 @@ def crew(b, root):
     pan = b.pans["L"]
     y, z = pan.y, pan.z
     fl = D(0, FLOOR).z
-    spec = {"cyclic_at": ((0, y + .335, fl + .010), (0, y + .315, z + .235)), "collective_at": ((-.232, y - .12, z - .145), (-.232, y + .20, z + .035)), "pedals_at": (.115, y + .625, fl + .16)}
+    spec = {"cyclic_at": ((.018, y + .335, fl + .010), (.018, y + .315, z + .235)), "collective_at": ((-.232, y - .12, z - .145), (-.232, y + .20, z + .035)), "pedals_at": (.115, y + .625, fl + .16)}
     keep = C.build_cyclic
     C.build_cyclic = stick
     try:

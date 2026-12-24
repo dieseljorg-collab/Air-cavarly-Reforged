@@ -53,15 +53,15 @@ def panels(a):
     """After photo PAH_Cockpit (Wikimedia Commons): sizes from the three-inch instruments."""
     face = (43, 38, 40)
     p = Pan(a, "pMain", *PANEL, 0, 1030, 1150, face)
-    g = lambda u, v, r, labels, **k: gauge(p, u, v, r, labels, **{"col": INK, **k})          # noqa: E731
+    g = lambda u, v, r, labels, **k: gauge(p, u, v, r, labels, **{"col": INK, "size": .165, **k})          # noqa: E731
     # port strip: fire lamps, test buttons
     for u, t in ((.098, ""), (.250, "")):
-        b = p._box(u, .622, .040, .020); p.d.rectangle(b, fill=(96, 26, 24), outline=(12, 12, 12), width=3)
+        b = p._box(u, .622, .040, .020); p.d.rectangle(b, fill=(150, 34, 28), outline=(12, 12, 12), width=3)
     p.kn(.178, .620, .009, .008); p.text(.178, .640, "TEST IND LIGHTS", .0045); p.kn(.315, .620, .009, .008); p.text(.315, .640, "TEST FIRE WARN 2", .0045); p.kn(.040, .620, .009, .008)
     # mast moment, rotor and turbine speed, airspeed
-    p.plate(.062, .520, .110, .150, (36, 33, 35)); g(.062, .540, .036, ["0", "20", "40", "60", "80", "100"], zero=180, span=270, minor=5, needle=.12, title="MAST MOM", unit="%", arcs=((0, .6, GRN), (.6, .8, AMB)))
+    p.plate(.062, .520, .110, .150, (36, 33, 35)); g(.062, .540, .036, ["0", "20", "40", "60", "80", "100"], zero=180, span=270, minor=5, needle=.12, title="", unit="%", arcs=((0, .6, GRN), (.6, .8, AMB)))
     p.tog(.048, .048, .468, 1, False); p.kn(.092, .470, .008, .006); p.text(.028, .480, "CAL", .0045); p.text(.092, .486, "LIMIT", .0045); p.text(.070, .468, "MM", .008)
-    g(.178, .530, .046, ["0", "20", "40", "60", "80", "100", "120"], zero=180, span=315, minor=5, kind="rpm", full=1.2, title="N2 / ROTOR", unit="%", arcs=((.79, .87, GRN),))
+    g(.178, .530, .046, ["0", "20", "40", "60", "80", "100", "120"], zero=180, span=315, minor=5, kind="rpm", full=1.2, title="RPM", unit="%", arcs=((.79, .87, GRN),))
     g(.300, .530, .046, ["0", "20", "40", "60", "80", "100", "120", "140"], zero=0, span=330, minor=4, kind="airspeed", full=140, unit="KNOTS", arcs=((.14, .93, GRN), (.93, .95, RED)))
     # fuel quantity, horizon, torque
     p.plate(.062, .388, .092, .092, (24, 24, 25)); g(.062, .388, .038, ["0", "1", "2", "3", "4", "5"], zero=215, span=290, minor=5, kind="fuel", full=1.1, title="FUEL", unit="KG x100", arcs=((0, .10, RED),))
@@ -71,8 +71,8 @@ def panels(a):
     PC = [str(i * 10) for i in range(11)]
     for u, t in ((.120, "ENG 1"), (.205, "ENG 2")):
         p.text(u, .325, t, .0055)
-        g(u, .285, .033, PC, zero=0, span=300, minor=2, needle=.62, size=.20, unit="N1 %", arcs=((.62, .97, GRN), (.97, 1, AMB)))
-        g(u, .198, .033, ["1", "2", "3", "4", "5", "6", "7", "8", "9"], zero=215, span=270, minor=2, needle=.55, size=.20, unit="TOT C x100", arcs=((.3, .78, GRN), (.78, .9, AMB)))
+        g(u, .285, .033, PC, zero=0, span=300, minor=2, needle=.62, size=.155, unit="N1 %", arcs=((.62, .97, GRN), (.97, 1, AMB)))
+        g(u, .198, .033, ["1", "2", "3", "4", "5", "6", "7", "8", "9"], zero=215, span=270, minor=2, needle=.55, size=.18, unit="TOT C x100", arcs=((.3, .78, GRN), (.78, .9, AMB)))
     p.plate(.165, .150, .080, .014, (24, 24, 25), screws=False); p.text(.165, .150, "TOT DIFF C", .006)
     for u, v, t in ((.044, .195, "XMSN OIL"), (.044, .115, "OIL PRESS 1"), (.122, .112, "OIL TEMP 1"), (.200, .112, "FUEL PRESS 1"), (.060, .042, "OIL PRESS 2"), (.138, .040, "OIL TEMP 2"), (.215, .040, "FUEL PRESS 2")):
         g(u, v, .025, ["0", "", "5", "", "10"], zero=215, span=290, minor=3, needle=.55, size=.26, arcs=((.25, .75, GRN), (.75, .88, AMB))); p.text(u, v + .034, t, .0042)
@@ -107,7 +107,10 @@ def panels(a):
     for u in (.045, .088, .130):
         p.kn(u, .040, .017, .018)
     for i in range(5):
-        p.guard(.190 + .026 * i, .225 - .010 * (i % 2))
+        u, v = .188 + .027 * i, .226 - .012 * (i % 2)
+        p.plate(u, v, .019, .032, (196, 156, 30), screws=False)
+        for j in range(3):
+            p.d.line((*p.p(u - .009, v - .013 + j * .010), *p.p(u + .009, v - .005 + j * .010)), fill=(20, 20, 20), width=5)
     for u, v, t in ((.200, .170, "BATTERY"), (.235, .170, "EXT PWR"), (.180, .095, "PUMP"), (.205, .095, "PUMP"), (.230, .095, "XFER"), (.255, .095, "ANTI ICE"), (.285, .100, "INV"), (.200, .045, "NAV"), (.240, .045, "STROBE"), (.285, .045, "HOT")):
         p.tog(u, u, v, 1, False); p.text(u, v - .014, t, .0042)
     p.finish()
