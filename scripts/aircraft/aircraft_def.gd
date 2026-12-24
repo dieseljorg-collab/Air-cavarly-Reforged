@@ -1349,9 +1349,9 @@ func _mh6() -> void:
 ## twin-turbine utility helicopter armed as a light gunship: the NR-23 23 mm cannon fixed on the
 ## left of the cabin, fired by the pilot with the nose, and two Mars-2 (UB-16-57) pods of 16 S-5
 ## rockets on the outriggers. Numbers from the published Mi-2 data (rotor 14.5 m, 3 blades at
-## 246 rpm, 2 x GTD-350 of 400 shp, about 3.4 t loaded, 210 km/h). Model: res://models/mi2.glb from
-## helijah's Sketchfab Mi-2 (tools/mi2/mi2_import.py adds the weapons and crew); positions measured
-## on it. Without the glb the enemy wing leaves the Mi-2s out (available() is false).
+## 246 rpm, 2 x GTD-350 of 400 shp, about 3.4 t loaded, 210 km/h). Model: res://models/mi2.glb, our
+## own, built by tools/own/mi2.py from the three-view drawing and photos; its export prints the
+## positions used here.
 func _mi2() -> void:
 	id = "mi2"
 	display_name = "MI-2 HOPLITE"
@@ -1376,28 +1376,28 @@ func _mi2() -> void:
 		"inertia": Vector3(15000.0, 14000.0, 3200.0),
 		"top_speed_kt": 113.0, "max_assist_pitch": 22.0, "max_assist_bank": 40.0, "agile_pitch": 30.0, "agile_bank": 55.0,
 		"max_ang_accel": Vector3(2.0, 1.6, 3.2), "flapback": 0.008, "gust_response": 1.3,
-		"main_rotor_center": Vector3(0.0, 3.22, 0.0), "main_rotor_radius": 7.2,
-		"tail_rotor_center": Vector3(0.46, 2.87, 8.46), "tail_rotor_radius": 1.32,
+		"main_rotor_center": Vector3(0.0, 3.665, 0.0), "main_rotor_radius": 7.25,
+		"tail_rotor_center": Vector3(0.44, 3.027, 8.89), "tail_rotor_radius": 1.345,
 		"gear_count": 4,
 		"contacts": [
 			# twin nose wheels, mains on the outriggers
-			[Vector3(-0.15, 0.0, -1.8), "gear"], [Vector3(0.15, 0.0, -1.8), "gear"],
-			[Vector3(-1.53, 0.0, 0.68), "gear"], [Vector3(1.53, 0.0, 0.68), "gear"],
-			[Vector3(0.0, 0.7, -2.8), "fuselage"],
+			[Vector3(-0.11, 0.0, -1.96), "gear"], [Vector3(0.11, 0.0, -1.96), "gear"],
+			[Vector3(-1.5, 0.0, 0.67), "gear"], [Vector3(1.5, 0.0, 0.67), "gear"],
+			[Vector3(0.0, 1.0, -3.0), "fuselage"],
 			[Vector3(-0.75, 0.45, -1.5), "fuselage"], [Vector3(0.75, 0.45, -1.5), "fuselage"],
 			[Vector3(-0.75, 0.45, 1.0), "fuselage"], [Vector3(0.75, 0.45, 1.0), "fuselage"],
 			[Vector3(-0.7, 1.9, -1.6), "fuselage"], [Vector3(0.7, 1.9, -1.6), "fuselage"],
 			[Vector3(-0.6, 2.4, 0.3), "fuselage"], [Vector3(0.6, 2.4, 0.3), "fuselage"],
-			[Vector3(0.0, 3.3, 0.0), "fuselage"],
-			[Vector3(0.0, 0.96, 6.97), "tail"], [Vector3(0.0, 3.1, 8.5), "tail"],
+			[Vector3(0.0, 3.7, 0.0), "fuselage"],
+			[Vector3(0.0, 0.96, 6.97), "tail"], [Vector3(0.0, 3.1, 8.85), "tail"],
 			[Vector3(0.0, 1.6, 4.5), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(-0.4, 1.38, -2.1)
+	cockpit_eye = Vector3(-0.34, 1.66, -1.705)
 	chase_distance = 15.0
 	chase_height = 4.5
 	chase_focus = 1.8
-	cockpit_hide = ["Mi2_Pilot"]
+	cockpit_hide = ["Mi2_Pilot"]        # its arms and legs hang on the same node
 	aim_point = Vector3(0, 1.3, -0.3)
 	cabin_floor = 0.7
 	seats = []                       # the gunship carries no troops
@@ -1407,10 +1407,10 @@ func _mi2() -> void:
 	gun = {}
 	# NR-23 on the left of the cabin floor: ~850 rds/min, 100 rounds, harmonised a little low
 	fixed_gun = {"fire_rate": 14.0, "rounds": 100, "round": "23x115", "velocity": 690.0, "spread": 0.004,
-		"muzzle": Vector3(-0.95, 0.40, -1.95), "muzzle_node": "Mi2_Cannon_Muzzle", "flash_node": "Mi2_Cannon_Flash",
+		"muzzle": Vector3(-0.80, 0.43, -1.985), "muzzle_node": "Mi2_Cannon_Muzzle", "flash_node": "Mi2_Cannon_Flash",
 		"depression_deg": 1.5}
 	# two Mars-2 pods of 16 S-5 on the outriggers
-	rocket_muzzles = [Vector3(-1.62, 1.02, -0.55), Vector3(1.62, 1.02, -0.55)]
+	rocket_muzzles = [Vector3(-1.165, 0.69, -0.645), Vector3(1.165, 0.69, -0.645)]
 	rockets_per_pod = 16
 	rocket_kind = "s5"
 	sounds = {
@@ -1422,5 +1422,5 @@ func _mi2() -> void:
 	blade_hz_in_loop = 15.0          # the Mi-8 loop, pitched for 3 blades x 246 rpm
 	blade_hz_real = 12.3
 	turbine_pitch_idle = 0.5
-	rotor_sound_at = Vector3(0, 3.2, 0)
+	rotor_sound_at = Vector3(0, 3.66, 0)
 	engine_sound_at = Vector3(0, 2.5, -0.85)
