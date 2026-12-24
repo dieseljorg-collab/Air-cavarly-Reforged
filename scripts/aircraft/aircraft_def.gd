@@ -448,6 +448,8 @@ func _uh1y() -> void:
 	chase_height = 5.0
 	chase_focus = 2.1
 	cockpit_hide = ["UH1Y_Pilot_R"]
+	full_pit = "uh1y"
+	full_pit_hides = ["UH1Y_PitPanel", "UH1Y_Collective_R"]
 	aim_point = Vector3(0, 1.4, -1.2)
 	cabin_floor = 0.70
 	# sling seats round the transmission well: two face forward on its front, three down

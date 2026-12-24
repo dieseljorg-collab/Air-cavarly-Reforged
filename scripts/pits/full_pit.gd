@@ -8,8 +8,9 @@ extends Node
 ## opened in the background the first time you look out of the cockpit, is drawn only then (in the
 ## place of the plain panel) and goes when you change to an aircraft with another cockpit.
 
-const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://scripts/pits/uh1b_systems.gd"}
-const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd"}
+const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://scripts/pits/uh1b_systems.gd",
+	"uh1y": "res://scripts/pits/uh1y_systems.gd"}
+const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd"}
 const ENGINES := ["engine_1", "engine_2"]
 const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
 const IDLE := 1.0 / 12.0                  # and while you look from outside
@@ -211,6 +212,7 @@ func _sense() -> void:
 	a["flares"] = heli.flares.left
 	a["missile"] = heli.incoming_missile_m != INF
 	a["bottles"] = d.bottles_left
+	a["doors"] = heli.door_bits() != 0
 	for e in 2:
 		var z := d.zone(ENGINES[e])
 		a["engine_ok"][e] = z == null or (z.status() != HeliDamageModel.Status.DESTROYED and not z.flamed_out and (not z.shut_down or sys.items.has("fire_t1")))

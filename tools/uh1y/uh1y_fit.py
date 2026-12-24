@@ -13,7 +13,7 @@ from mathutils.bvhtree import BVHTree
 
 # objects whose loose pieces may be snapped (big structure is never moved)
 SNAP_OBJECTS = ("UH1Y_Det", "UH1Y_Light_NavR", "UH1Y_Light_NavL", "UH1Y_Light_Beacon", "UH1Y_Cowl",
-                "UH1Y_Pit", "UH1Y_CabinDetail", "UH1Y_Frame", "UH1Y_TailDrive", "UH1Y_Flir")
+                "UH1Y_Pit", "UH1Y_PitPanel", "UH1Y_CabinDetail", "UH1Y_Frame", "UH1Y_TailDrive", "UH1Y_Flir")
 SNAP_MAX_VERTS = 400          # pieces bigger than this are structure, left alone
 SNAP_MAX_GAP = 0.12           # further than this off anything is a deliberate stand-off (or a bug to fix by hand)
 SNAP_SINK = 0.004
