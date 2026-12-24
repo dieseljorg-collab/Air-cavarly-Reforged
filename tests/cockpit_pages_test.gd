@@ -32,7 +32,7 @@ func _heli(id: String) -> Helicopter:
 func _run() -> void:
 	# [live page atlases, needles]: the imported cockpits get theirs laid over the painted panel
 	var want := {"ah64": [1, 0], "ah1z": [1, 0], "uh1y": [1, 0], "mi35": [1, 10], "uh1b": [0, 11],
-		"uh60": [0, 12], "ch47": [1, 17], "mi8": [0, 15], "mi17": [1, 1], "gazelle": [0, 9], "ah6": [1, 5]}
+		"uh60": [0, 12], "ch47": [1, 17], "mi8": [0, 15], "mi17": [1, 1], "gazelle": [0, 9], "bo105": [0, 8], "ah6": [1, 5]}
 	for id in want:
 		var h := _heli(id)
 		var p := CockpitPages.new()
@@ -64,7 +64,7 @@ func _run() -> void:
 			_check("6600 rpm on the 0-70 scale (%.0f)" % at.call("rpm"), absf(at.call("rpm") - fposmod(215.0 + 290.0 * 66.0 / 70.0, 360.0)) < 2.0)
 		p.queue_free()
 		h.queue_free()
-	for id in ["uh60", "ch47", "uh1b", "mi8", "mi17", "gazelle", "littlebird"]:
+	for id in ["uh60", "ch47", "uh1b", "mi8", "mi17", "gazelle", "bo105", "littlebird"]:
 		_check("measured panel for " + id, not CockpitPages.overlay_data(id).is_empty())
 	print("cockpit pages test: ", "all passed" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)
