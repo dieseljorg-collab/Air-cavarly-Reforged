@@ -98,6 +98,7 @@ def assemble(b):
     K.join(b, "CH47_Body", ("body", "top"), root)
     K.join(b, "CH47_Glass", ("glass",), root)
     K.join(b, "CH47_Cockpit", ("pit",), root)
+    K.join(b, "CH47_PitPanel", ("panel",), root)
     K.join(b, "CH47_Cabin", ("cabin",), root)
     sc = bpy.context.scene
     sc.render.fps = 30
