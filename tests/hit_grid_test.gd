@@ -92,17 +92,11 @@ func _reference(battle: Battlefield, a: Vector3, b: Vector3) -> bool:
 			stop = true
 			break
 	var seg := b - a
-	var len2 := seg.length_squared()
-	if len2 < 1e-6:
+	if seg.length_squared() < 1e-6:
 		return stop
 	for s in battle.soldiers:
 		if not s.alive() or not s.on_ground():
 			continue
-		var top := CombatMath.EYE_CROUCHED + 0.15 if s.crouched else CombatMath.EYE_STANDING + 0.15
-		var c := s.pos + Vector3(0, top * 0.5, 0)
-		var t := clampf((c - a).dot(seg) / len2, 0.0, 1.0)
-		var p := a + seg * t
-		var flat := Vector2(p.x - s.pos.x, p.z - s.pos.z).length()
-		if flat < 0.35 and p.y > s.pos.y and p.y < s.pos.y + top:
+		if Battlefield.round_in_body(s, a, seg):
 			return true
 	return stop
