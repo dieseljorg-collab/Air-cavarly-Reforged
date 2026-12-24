@@ -470,7 +470,10 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 		elif brain.state == SoldierBrain.State.DISMOUNT and brain.exit_delay > 0.0:
 			clip = _sit_clip() if brain.low_seat or brain.exit_delay > _clip_length("StandUp") else "StandUp"
 		elif brain.state == SoldierBrain.State.IN_VEHICLE:
-			clip = "Aim" if brain.is_vehicle_gunner() else "Sit"
+			if brain.vehicle and VehicleBrain.KINDS[brain.vehicle.kind].has("gun_x"):       # an open gun's crew
+				clip = "Treat" if brain.is_vehicle_gunner() else "Idle"
+			else:
+				clip = "Aim" if brain.is_vehicle_gunner() else "Sit"
 		elif brain.state == SoldierBrain.State.TREAT and brain.patient != null and not brain.moving:
 			clip = "Treat"
 		elif brain.moving and _speed > 0.25:

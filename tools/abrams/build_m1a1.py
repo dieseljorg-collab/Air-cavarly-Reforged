@@ -36,6 +36,10 @@ SUNLIT = np.array([.66, .62, .56], np.float32)       # the game's sun is bright:
 SIZE = dict(hull=2048, turret=2048, crew=2048, driver=1024)
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 UV = "UVMap"
+# What lies on the paint (tools/coldwar/ swaps in mud and European green): dust colour on paint and on
+# steel, worn edges, how heavy the dust is, the markings' colour, camouflage [(colour, noise offset,
+# threshold)] and the colour of exhaust soot on the back plate (None: none).
+EARTH = dict(dust=(.50, .405, .27), edge=(.58, .47, .31), dusty=(.36, .285, .19), heavy=1.0, sign=(.022, .021, .020), camo=(), soot=(.045, .038, .030))
 
 
 # --- scene -----------------------------------------------------------------------------------------
@@ -199,6 +203,11 @@ def shade(mat, group, cache, image):
     flat = n.ramp(pn.outputs[2], .5, .95)
     grime = n.ramp(ao, .25, .95, .42 if outside else .50, 1.0)
     if kind == "paint":
+        for k, (tone, shift, over) in enumerate(EARTH["camo"]):
+            at = n.new("ShaderNodeVectorMath", operation="ADD")
+            n.link(pos, at.inputs[0])
+            at.inputs[1].default_value = (shift, shift * 1.7, shift * .6)
+            c = n.mix(n.ramp(n.noise(at.outputs[0], .62, 1.5, .45), over - .006, over + .006), c, tone)
         for name, y, z, w, h, force in DECALS[group]:
             tex = n.new("ShaderNodeTexImage", extension="CLIP", interpolation="Linear")
             tex.image = bpy.data.images.load(os.path.join(cache, name), check_existing=True)
@@ -211,20 +220,21 @@ def shade(mat, group, cache, image):
             n.link(xy.outputs[0], tex.inputs[0])
             side = n.math("GREATER_THAN", n.math("MULTIPLY", pn.outputs[0], sgn), .35)
             f = n.math("MULTIPLY", n.math("MULTIPLY", tex.outputs[0], side), n.ramp(fine, .30, .42, force * .7, force))
-            c = n.mix(f, c, (.022, .021, .020))
+            c = n.mix(f, c, EARTH["sign"])
         # sun-bleached dust on what faces up, road dust thrown up low down, rain and fuel streaks
         c = n.scale(c, n.math("SUBTRACT", 1.0, n.math("MULTIPLY", n.ramp(streak, .50, .72, 0, .22), upright)))
         dust = n.math("MULTIPLY", flat, n.ramp(big, .3, .7, .15, .55))
         low = n.math("MULTIPLY", n.ramp(px.outputs[2], 1.30, .55), n.ramp(big, .25, .7, .35, .85))
-        c = n.mix(n.math("MAXIMUM", dust, low), c, (.50, .405, .27))
-        soot = n.math("MULTIPLY", n.ramp(px.outputs[1], -3.55, -3.80), n.math("MULTIPLY", n.ramp(px.outputs[2], .95, 1.10), n.ramp(big, .3, .6, .35, .8)))
-        c = n.mix(soot, c, (.045, .038, .030))
+        c = n.mix(n.math("MULTIPLY", n.math("MAXIMUM", dust, low), EARTH["heavy"]), c, EARTH["dust"])
+        if EARTH["soot"]:
+            soot = n.math("MULTIPLY", n.ramp(px.outputs[1], -3.55, -3.80), n.math("MULTIPLY", n.ramp(px.outputs[2], .95, 1.10), n.ramp(big, .3, .6, .35, .8)))
+            c = n.mix(soot, c, EARTH["soot"])
         chip = n.math("MULTIPLY", edge, n.ramp(fine, .50, .60))
-        c = n.mix(n.math("MULTIPLY", edge, .30), c, (.58, .47, .31))
+        c = n.mix(n.math("MULTIPLY", edge, .30), c, EARTH["edge"])
         c = n.mix(n.math("MULTIPLY", chip, .75), c, (.075, .060, .047))
     elif kind == "dusty":
         d = n.math("MULTIPLY", n.ramp(big, .3, .7, .12, .50), n.ramp(px.outputs[2], 2.2, .5, .35, 1.0))
-        c = n.mix(d, c, (.36, .285, .19))
+        c = n.mix(d, c, EARTH["dusty"])
         bright = (.30, .28, .25) if mat.name == "Steel" else tuple(v * 1.8 for v in col)
         c = n.mix(n.math("MULTIPLY", edge, .6), c, bright)
         r = n.math("ADD", r, n.math("MULTIPLY", d, .3))

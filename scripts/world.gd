@@ -172,7 +172,7 @@ func _ready() -> void:
 	battle.sites = MapLayout.SITES.duplicate(true)
 	if MapLayout.desert():
 		battle.friendly_vehicles = GulfLayout.FRIENDLY_VEHICLES
-	if MapLayout.peaceful():               # no enemies and no vehicles here yet
+	if MapLayout.peaceful():               # no enemies here yet; VehicleDrill adds the vehicles
 		battle.peaceful = true
 		battle.default_enemies = false
 		battle.friendly_vehicles = []
@@ -350,6 +350,12 @@ func _ready() -> void:
 	elif not coop and not MissionDirector.training():
 		if not MissionDirector.active() and not campaign:
 			_free_flight_marine(heli, battle, controls, layer, cam, audio, night)
+			if MapLayout.peaceful():
+				# the Cold War vehicles in a line at the airfield: MENU > CREW > VEHICLE DRILL
+				var drill := VehicleDrill.new()
+				drill.name = "VehicleDrill"
+				add_child(drill)
+				drill.setup(battle, controls)
 			if TankDirector.available() and not MapLayout.peaceful():
 				# FREE FLIGHT: MENU > CREW > DRIVE THE ABRAMS, parked at the base
 				var td := TankDirector.new()

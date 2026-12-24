@@ -14,7 +14,8 @@ extends Node3D
 ## Enemy: technicals (pickups with a DShK in the bed) sit at the villages with a gunner and a
 ## driver from the garrison. Some positions also keep light armour (ARMOUR_AT): a BRDM-2 scout car
 ## or a BTR-70 with its own crew, the BTR with a section of riflemen in the back; a site's "armour"
-## key can also name a T-72, a ZSU-23-4 Shilka or a Scud launcher (the last two never drive off). When the squad
+## key can also name any other kind: a T-72, T-80BV, BMP-2, Ural truck, or one that never drives off
+## (a Shilka, a Scud or Grad launcher, a D-30 howitzer). When the squad
 ## attacks another enemy position within QRF_RANGE, they drive over as a quick reaction force: the
 ## technical's driver jumps out and the gun keeps firing; the BTR drops its section and both
 ## armoured cars stay buttoned up with the KPVT firing.
@@ -38,8 +39,6 @@ const CONVOY_GAP := 20.0           # metres between trucks on the move
 const FRIENDLY_TRUCKS := [["matv", Vector3(30, 0, 14)], ["gun_truck", Vector3(30, 0, 24)], ["gun_truck", Vector3(30, 0, 34)]]
 ## Light armour kept at enemy positions, by name (a site's own "armour" key wins).
 const ARMOUR_AT := {"Kotal": "btr70", "Hill 412": "brdm2"}
-## The section that rides in the back of a BTR and gets out at the fight.
-const BTR_SECTION := ["rifleman", "machine_gunner", "rifleman", "rpg"]
 
 var bf: Battlefield
 ## Co-op client: vehicles come from the host (mirror_vehicle); nothing drives here.
@@ -59,6 +58,8 @@ var _rng := RandomNumberGenerator.new()
 ## The vehicle whose own rounds (or sight) are being traced now: they don't strike it.
 var firing: VehicleBrain = null
 var router: RoadRouter
+var _wreck_box := {}                 # vehicle id -> the box its wreck blocks
+var ground_fire: GroundFire          # howitzers, rocket launchers and anti-tank missiles (null: co-op client)
 
 
 func setup(p_bf: Battlefield) -> void:
@@ -67,6 +68,8 @@ func setup(p_bf: Battlefield) -> void:
 		return
 	_rng.seed = 4242
 	router = RoadRouter.from_layout()
+	ground_fire = GroundFire.new(self)
+	add_child(ground_fire)
 	for t in bf.friendly_vehicles:
 		var at: Vector3 = t[1]
 		at.y = bf.ground_y(at)
@@ -146,8 +149,7 @@ func _spawn_armour(index: int, kind: String, k := 0) -> void:
 	var roles := ["rifleman", "machine_gunner"]           # driver, gunner
 	if not v.armed():
 		roles = ["rifleman", "rifleman"]
-	if kind == "btr70":
-		roles.append_array(BTR_SECTION)
+	roles.append_array(VehicleBrain.KINDS[kind].get("section", []))
 	var site_name: String = bf._site_names[index] if index < bf._site_names.size() else "Armour"
 	for i in roles.size():
 		var b := SoldierBrain.new(bf.soldiers.size(), SoldierBrain.ENEMY, at)
@@ -166,7 +168,7 @@ func _spawn_armour(index: int, kind: String, k := 0) -> void:
 		v.seats[seat] = b
 		b.enter_vehicle()
 		b.pos = v.seat_point(seat)
-	if v.armed() and not bool(VehicleBrain.KINDS[kind].get("stays", false)):      # a Scud launcher or a Shilka stays put
+	if (v.armed() or VehicleBrain.KINDS[kind].has("section")) and not bool(VehicleBrain.KINDS[kind].get("stays", false)):      # a Scud launcher or a Shilka stays put
 		_qrf[v.id] = {"state": "waiting", "site": -1, "home_site": index}
 
 
@@ -356,7 +358,7 @@ func _hurt(v: VehicleBrain, amount: float, is_blast: bool) -> void:
 
 
 func _destroyed(v: VehicleBrain) -> void:
-	bf._say("%s DESTROYED" % (v.display_name() if v.team == SoldierBrain.FRIENDLY else "ENEMY " + v.display_name()), 2.5)
+	bf._say("TARGET HIT: %s" % v.display_name() if v.drill else "%s DESTROYED" % (v.display_name() if v.team == SoldierBrain.FRIENDLY else "ENEMY " + v.display_name()), 2.5)
 	bf._spawn_blast(v.pos + Vector3(0, 1, 0))
 	for seat in v.seats.size():
 		var s: SoldierBrain = v.seats[seat]
@@ -373,12 +375,31 @@ func _destroyed(v: VehicleBrain) -> void:
 		elif roll < 0.7:
 			s.health = 1.0
 			s.on_shot_at(v.pos, true, 50.0)        # likely wounded
+	var burns: Array = VehicleBrain.KINDS[v.kind].get("burns", [])
+	if not burns.is_empty():         # fuel, or a load of rockets, goes up a moment later
+		bf._in_flight.append([0.7, func() -> void: bf.blast_at(v.pos + Vector3(0, 1, 0), burns[0], burns[1], v.pos, "blast")])
 	# the wreck blocks sight and movement from now on
 	var size := Vector3(float(v.stat("width")), float(v.stat("height")) * 0.7, float(v.stat("length")))
 	var ext := (Basis(Vector3.UP, v.heading) * Vector3(size.x, 0, size.z)).abs()
 	var box := AABB(Vector3(v.pos.x - ext.x * 0.5, v.pos.y, v.pos.z - ext.z * 0.5), Vector3(ext.x, size.y, ext.z))
 	bf.all_obstacles.append(box)
 	bf.obstacles.append(box)
+	_wreck_box[v.id] = box
+
+
+## Put a wreck back as it was new (the targets of VehicleDrill).
+func restore(v: VehicleBrain) -> void:
+	if _wreck_box.has(v.id):
+		bf.all_obstacles.erase(_wreck_box[v.id])
+		bf.obstacles.erase(_wreck_box[v.id])
+		_wreck_box.erase(v.id)
+	v.health = float(v.stat("health"))
+	if not v.destroyed:
+		return
+	v.destroyed = false
+	(views[v.id] as Node).queue_free()
+	views[v.id] = VehicleView.new(v)
+	add_child(views[v.id])
 
 
 func _ground_at(p: Vector3) -> Vector3:
@@ -406,6 +427,7 @@ func update(dt: float) -> void:
 	_update_convoy(dt)
 	_update_qrf()
 	_keep_spacing()
+	ground_fire.update(dt)
 	var ground := Callable(self, "vehicle_ground")
 	_step_n += 1
 	for v in vehicles:
@@ -578,7 +600,7 @@ func _squad() -> Squad:
 
 
 func _friendly_trucks() -> Array:
-	return vehicles.filter(func(v): return v.team == SoldierBrain.FRIENDLY and not v.player)
+	return vehicles.filter(func(v): return v.team == SoldierBrain.FRIENDLY and not v.player and not v.drill)
 
 
 ## The player's tank within `radius` of `at` (it holds ground like men on foot do).
@@ -705,7 +727,7 @@ func _update_qrf() -> void:
 				if v.arrived() or not v.can_drive():
 					q["state"] = "done"
 					# armour stays buttoned up and drops its section; a technical's driver gets out
-					var out: Array = range(2, v.seats.size()) if v.enclosed() else [VehicleBrain.DRIVER]
+					var out: Array = range(2 if v.armed() else 1, v.seats.size()) if v.enclosed() else [VehicleBrain.DRIVER]
 					for seat in out:
 						var d: SoldierBrain = v.seats[seat]
 						if d and d.state == SoldierBrain.State.IN_VEHICLE:
@@ -744,7 +766,7 @@ func _process(dt: float) -> void:
 			if s and bf.nodes.has(s.id):
 				# passengers and drivers are inside; the gunner stands up in the hatch / bed, or
 				# sits inside the turret of the armoured cars
-				(bf.nodes[s.id] as Node3D).visible = (seat == VehicleBrain.GUNNER and not v.enclosed()) or s.state != SoldierBrain.State.IN_VEHICLE
+				(bf.nodes[s.id] as Node3D).visible = ((seat == VehicleBrain.GUNNER or VehicleBrain.KINDS[v.kind].has("gun_x")) and not v.enclosed()) or s.state != SoldierBrain.State.IN_VEHICLE
 	for s in bf.soldiers:
 		if s.vehicle == null and bf.nodes.has(s.id) and s.state != SoldierBrain.State.RIDING:
 			(bf.nodes[s.id] as Node3D).visible = true

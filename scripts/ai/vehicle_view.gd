@@ -3,7 +3,8 @@ extends Node3D
 ## Draws a VehicleBrain with its model (models/vehicles/<kind>.glb, built by
 ## tools/vehicles/build_vehicles.gd): Humvee, M-ATV, pickup technical, BRDM-2 or BTR-70; or by
 ## tools/vehicles/import_sketchfab.py: the 1991 Humvee, T-72M1 and Scud launcher; or by
-## tools/shilka/build_zsu234.py: the ZSU-23-4.
+## tools/shilka/build_zsu234.py: the ZSU-23-4; or by tools/coldwar/build.py: the 1988 vehicles, whose
+## tracks run (track.gdshader).
 ## The body follows the slope, the wheels turn, the turret follows the gunner and the gun lifts
 ## toward his target, a muzzle flash shows while he fires, and a destroyed vehicle becomes a
 ## burnt-out wreck.
@@ -12,9 +13,12 @@ extends Node3D
 ## wheels, all sharing one small palette texture, so a vehicle costs ~10-20 draw calls.
 
 const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36,
-	"humvee": 0.45, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175, "zsu234": 0.335}
+	"humvee": 0.45, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175, "zsu234": 0.335}      # the others are measured
 ## How far up a gun points at an aircraft (rad), where it isn't the usual 0.6.
-const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45}
+const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45, "bmp2": 1.29}
+const TRACK_SHADER := preload("res://scripts/ai/track.gdshader")
+## A tank gun or howitzer firing rocks the vehicle back this far (rad) for about half a second.
+const KICK := 0.022
 ## A searching radar dish turns this fast (rad/s).
 const SWEEP := 1.3
 
@@ -25,13 +29,21 @@ var _gun: Node3D
 var _radar: Node3D                   # the dish's mount on the turret (turns), with the dish in it (tilts)
 var _dish: Node3D
 var _wheels: Array[Node3D] = []
-var _wheel_r := 0.45
-var _wheel_angle := 0.0
+var _wheel_r := 0.45                 # the road wheels'
+var _wheel_rs := PackedFloat32Array()    # each wheel's
+var _run := 0.0                      # metres driven
+var _track: ShaderMaterial           # both tracks, where the model has them
+var _track_run := Vector2.ZERO       # metres each has run: left, right
+var _track_heading := INF
+var _shoe := 0.15                    # length of one shoe
+var _shot_seen := -INF
+var _kick := 0.0
 var _wrecked := false
 var _flash: MeshInstance3D
 
 static var _models := {}             # kind -> PackedScene (or null when missing)
 static var _mats := {}
+static var _shoes := {}              # kind -> length of a track shoe
 
 
 static func _mat(key: String, col: Color, emissive := false) -> StandardMaterial3D:
@@ -71,6 +83,12 @@ func _ready() -> void:
 	for c in _model.get_children():
 		if c.name.begins_with("Wheel_"):
 			_wheels.append(c)
+			_wheel_rs.append(_wheel_r if WHEEL_RADIUS.has(v.kind) or not c is MeshInstance3D else (c as MeshInstance3D).get_aabb().size.y * 0.5)
+	if not WHEEL_RADIUS.has(v.kind) and not _wheels.is_empty():
+		_wheel_r = _wheel_rs[0]
+	var track := _model.get_node_or_null("Track") as MeshInstance3D
+	if track:
+		_set_up_track(track)
 	_flash = MeshInstance3D.new()
 	var fm := SphereMesh.new()
 	fm.radius = 0.15
@@ -154,12 +172,26 @@ func _lay_on_slope() -> void:
 func _sync_parts(dt: float) -> void:
 	if _wrecked:
 		return
-	_wheel_angle = wrapf(_wheel_angle - v.speed * dt / _wheel_r, -TAU, TAU)
 	if v.speed != 0.0:
-		for w in _wheels:
-			w.rotation.x = _wheel_angle
+		_run += v.speed * dt
+		for i in _wheels.size():
+			_wheels[i].rotation.x = wrapf(-_run / _wheel_rs[i], -TAU, TAU)
+	if _track:
+		_run_track(dt)
+	_rock(dt)
 	var g := v.gunner()
-	if g and g.state == SoldierBrain.State.IN_VEHICLE:
+	if v.lay != Vector2.INF:
+		# GroundFire has the gun: cranked round and up at a steady rate
+		if _turret:
+			_turret.rotation.y = rotate_toward(_turret.rotation.y, wrapf(v.lay.x - v.heading, -PI, PI), GroundFire.SLEW * dt)
+		if _gun:
+			_gun.rotation.x = move_toward(_gun.rotation.x, v.lay.y, GroundFire.SLEW * dt)
+	elif (v.drill or not v.armed()) and _turret:
+		# a launcher goes back to rest between missions
+		_turret.rotation.y = rotate_toward(_turret.rotation.y, 0.0, GroundFire.SLEW * dt)
+		if _gun:
+			_gun.rotation.x = move_toward(_gun.rotation.x, 0.0, GroundFire.SLEW * dt)
+	elif g and g.state == SoldierBrain.State.IN_VEHICLE:
 		var k := 1.0 - exp(-dt * (4.0 if v.enclosed() else 8.0))     # a hand-cranked turret is slower
 		if _turret:
 			_turret.rotation.y = lerp_angle(_turret.rotation.y, wrapf(g.facing - v.heading, -PI, PI), k)
@@ -175,11 +207,52 @@ func _sync_parts(dt: float) -> void:
 			_gun.rotation.x = lerpf(_gun.rotation.x, elev, k)
 		if _radar:
 			_turn_radar(dt, g, k)
-		_flash.visible = g.firing and not _flash.visible     # flicker while the gun runs
-	else:
-		_flash.visible = false
+	var big := Time.get_ticks_msec() - v.last_shot < 90.0
+	# flicker while a machine gun runs
+	_flash.visible = big or (g != null and v.lay == Vector2.INF and g.state == SoldierBrain.State.IN_VEHICLE and g.firing and not _flash.visible)
 	if v.destroyed and not _wrecked:
 		_wreck()
+
+
+func _set_up_track(track: MeshInstance3D) -> void:
+	var m := track.mesh.surface_get_material(0) as BaseMaterial3D
+	_track = ShaderMaterial.new()
+	_track.shader = TRACK_SHADER
+	_track.set_shader_parameter("albedo_tex", m.albedo_texture)
+	_track.set_shader_parameter("orm_tex", m.roughness_texture)
+	track.material_override = _track
+	if not _shoes.has(v.kind):
+		# on the straight run along the ground the next shoe is level, one length ahead
+		var way: PackedVector2Array = track.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+		var most := 0.0
+		for w in way:
+			if absf(w.y) < 0.0005:
+				most = maxf(most, w.x)
+		_shoes[v.kind] = most
+	_shoe = _shoes[v.kind]
+
+
+## Each track runs at the speed of its own side: faster outside in a turn.
+func _run_track(dt: float) -> void:
+	var turn := 0.0 if _track_heading == INF else angle_difference(_track_heading, v.heading)
+	_track_heading = v.heading
+	if v.speed == 0.0 and turn == 0.0:
+		return
+	var half := turn * float(v.stat("width")) * 0.4
+	_track_run += Vector2(v.speed * dt - half, v.speed * dt + half)
+	_track.set_shader_parameter("phase", Vector2(fposmod(-_track_run.x / _shoe, 1.0), fposmod(-_track_run.y / _shoe, 1.0)))
+
+
+func _rock(dt: float) -> void:
+	if v.last_shot > _shot_seen:
+		_shot_seen = v.last_shot
+		_kick = 1.0
+	if _kick <= 0.0:
+		return
+	_kick = maxf(_kick - dt * 1.8, 0.0)
+	var a := wrapf(_turret.rotation.y, -PI, PI) if _turret else 0.0
+	var lean := KICK * _kick * sin(_kick * PI * 3.0) * (0.35 if not v.armed() else 1.0)
+	_model.rotation = Vector3(lean * cos(a), 0, -lean * sin(a))
 
 
 ## The dish goes round until the radar has an aircraft, then looks at it with the guns.
@@ -196,13 +269,18 @@ func _turn_radar(dt: float, g: SoldierBrain, k: float) -> void:
 ## Burnt out: everything black and rust, tyres gone, turret knocked askew.
 func _wreck() -> void:
 	_wrecked = true
+	_model.rotation = Vector3.ZERO
 	_flash.visible = false
 	var burnt := _mat("wreck", Color(0.09, 0.08, 0.07))
 	for n in _model.find_children("*", "MeshInstance3D", true, false):
 		(n as MeshInstance3D).material_override = burnt
 	for w in _wheels:
 		w.scale = Vector3(1.0, 0.8, 0.8)       # tyres burnt down to the rims
-	if _turret:
+	if _turret and VehicleBrain.KINDS[v.kind].has("era") and v.id % 2 == 0:
+		# the ammunition ring under the turret goes: it lands beside the hull, upside down or not
+		_turret.position = Vector3(float(v.stat("width")) * 0.5 + 1.0, 0.25, 1.4)
+		_turret.rotation = Vector3(0.16, 1.1, -0.2)
+	elif _turret:
 		_turret.rotation.y += 0.6
 		_turret.position.y -= 0.05
 	if _gun:

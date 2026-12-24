@@ -50,6 +50,10 @@ const ROLE_FIRE := {
 	# and an aircraft down low is lost in the ground clutter
 	"shilka": {"round": "23x152", "burst": Vector2i(14, 24), "gap": 0.03, "spread": 0.18, "damage": 60.0,
 		"rest": Vector2(1.6, 3.0), "range": 3.6, "range_error": 0.02, "tracer": 3, "lead_sight": true, "radar": true},
+	# 2A42 on the BMP-2: 30 mm shells in short bursts at the slow rate, a gun sight that can look up
+	# but no radar and no lead computer: dangerous to a helicopter that hovers or flies straight
+	"2a42": {"round": "30x165", "burst": Vector2i(4, 8), "gap": 0.16, "spread": 0.28, "damage": 95.0,
+		"rest": Vector2(1.6, 3.2), "range": 2.6, "range_error": 0.08, "tracer": 2},
 	"rpg": {"round": "pg7v", "burst": Vector2i(1, 1), "spread": 1.2, "damage": 150.0, "rest": Vector2(9.0, 14.0),
 		"range": 0.75, "rocket": true, "tracer": 1},
 	# HeliHunters: marksmen with a scoped SVD picking off the pilot from far out, and RPG teams
@@ -143,7 +147,7 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 	var max_range := range_airborne if airborne else range_landed
 	for b: SoldierBrain in shooters:
 		var mounted := b.is_vehicle_gunner()
-		if not b.fighting() or not (b.on_ground() or mounted):
+		if not b.fighting() or not (b.on_ground() or mounted) or (mounted and String(b.vehicle.stat("aa_fire")) == ""):
 			forget(b.id)
 			continue
 		var st: Dictionary = _state.get(b.id, {"cd": _rng.randf_range(0.0, rest.y), "left": 0, "n": 0})
