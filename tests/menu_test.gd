@@ -133,13 +133,13 @@ func _run() -> void:
 	# drag up from the middle of the list
 	var from := pk.list_rect.get_center()
 	_touch(pk, from, true)
-	for i in 20:
+	for i in 30:
 		var d := InputEventScreenDrag.new()
 		d.position = from - Vector2(0, (i + 1) * 30.0)
 		d.relative = Vector2(0, -30.0)
 		d.velocity = Vector2(0, -600.0)
 		pk._input(d)
-	_touch(pk, from - Vector2(0, 600.0), false)
+	_touch(pk, from - Vector2(0, 900.0), false)
 	_check("a drag is not a tap", GameSettings.aircraft() == "uh60" and pk.visible)
 	await process_frame
 	_check("dragged to the bottom (scroll %.0f of %.0f)" % [pk.scroll, pk.max_scroll()], is_equal_approx(pk.scroll, pk.max_scroll()))

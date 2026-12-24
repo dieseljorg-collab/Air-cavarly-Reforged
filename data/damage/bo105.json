@@ -1,0 +1,32 @@
+{
+ "_comment": "Hit zones (see blackhawk.json for what every field means). Model frame: -Z nose, +Y up, +X right, origin on the ground under the mast. Measured on tools/own/bo105*.py (Bo 105 PAH-1).",
+ "aircraft": "Bo 105 PAH-1",
+ "fuel_kg": 456.0,
+ "fuel_burn_kg_s": 0.055,
+ "armour": "Bo 105 PAH-1: light and unarmoured, fuel cells under the cabin floor without self-sealing. What saves it are two engines, two hydraulic systems side by side and a rotor head forged from one piece of titanium.",
+ "boost_off": {
+  "authority": 0.6,
+  "lag": 0.45,
+  "pedals": 0.75,
+  "stick_rate": 1.0,
+  "lever_rate": 0.45
+ },
+ "hydraulics": "Two hydraulic systems, one takes over from the other by itself; with both gone the controls are heavy but flyable (boost_off).",
+ "zones": [
+  {"id": "fuselage", "name": "FUSELAGE", "system": "structure", "shape": "box", "center": [0, 1.25, -0.55], "size": [1.5, 1.4, 3.5], "hp": 400, "armor": 0.35, "pass_through": 0.85},
+  {"id": "tail_boom", "name": "TAIL BOOM", "system": "tail_boom", "shape": "box", "center": [0, 1.86, 2.95], "size": [0.45, 0.42, 3.8], "hp": 130, "armor": 0.6, "pass_through": 0.6, "params": {"jam_chance": 0.05}},
+  {"id": "tail_fin", "name": "TAIL FIN", "system": "structure", "shape": "box", "center": [0, 2.45, 5.5], "size": [0.2, 1.2, 1.1], "hp": 90, "armor": 1.0, "pass_through": 0.5, "params": {"critical": false}},
+  {"id": "pilot", "name": "PILOT", "system": "crew", "shape": "box", "center": [0.415, 1.36, -1.12], "size": [0.5, 0.95, 0.6], "hp": 100, "armor": 0.8, "params": {"role": "pilot", "wounded_below": 0.6, "takeover_s": 2.5}},
+  {"id": "copilot", "name": "GUNNER", "system": "crew", "shape": "box", "center": [-0.415, 1.36, -1.12], "size": [0.5, 0.95, 0.6], "hp": 100, "armor": 0.8, "params": {"role": "copilot", "wounded_below": 0.6, "takeover_s": 2.5}},
+  {"id": "engine_1", "name": "ENGINE 1", "system": "engine", "shape": "box", "center": [-0.24, 2.16, 0.52], "size": [0.4, 0.4, 0.95], "hp": 100, "armor": 1.0, "pass_through": 0.25, "params": {"power_share": 0.5, "damaged_power": 0.65, "fire_chance": 0.15, "fire_dps": 5.0}},
+  {"id": "engine_2", "name": "ENGINE 2", "system": "engine", "shape": "box", "center": [0.24, 2.16, 0.52], "size": [0.4, 0.4, 0.95], "hp": 100, "armor": 1.0, "pass_through": 0.25, "params": {"power_share": 0.5, "damaged_power": 0.65, "fire_chance": 0.15, "fire_dps": 5.0}},
+  {"id": "transmission", "name": "MAIN XMSN", "system": "transmission", "shape": "box", "center": [0, 2.14, -0.12], "size": [0.6, 0.42, 0.6], "hp": 120, "armor": 1.0, "params": {"oil_leak_below": 0.6, "run_dry_s": 60.0, "seized_rotor_brake": 0.35}},
+  {"id": "hyd_1", "name": "NO 1 HYD", "system": "hydraulics", "shape": "box", "center": [-0.13, 2.12, -0.62], "size": [0.24, 0.34, 0.45], "hp": 50, "armor": 1.0, "pass_through": 0.6, "params": {"leak_below": 0.75, "leak_s": 60.0}},
+  {"id": "hyd_2", "name": "NO 2 HYD", "system": "hydraulics", "shape": "box", "center": [0.13, 2.12, -0.62], "size": [0.24, 0.34, 0.45], "hp": 50, "armor": 1.0, "pass_through": 0.6, "params": {"leak_below": 0.75, "leak_s": 60.0}},
+  {"id": "main_rotor", "name": "MAIN ROTOR", "system": "main_rotor", "shape": "disc", "center": [0, 2.82, 0], "axis": [0, 1, 0], "radius": 4.92, "thickness": 0.4, "hp": 170, "armor": 1.0, "pass_through": 1.0, "coverage": 0.08, "params": {"min_lift": 0.8, "vibration": 0.4}},
+  {"id": "rotor_head", "name": "ROTOR HEAD", "system": "main_rotor", "shape": "box", "center": [0, 2.72, 0], "size": [0.6, 0.5, 0.6], "part_of": "main_rotor", "armor": 0.8},
+  {"id": "tail_rotor", "name": "TAIL ROTOR", "system": "tail_rotor", "shape": "disc", "center": [-0.3175, 3.01, 5.99], "axis": [1, 0, 0], "radius": 0.95, "thickness": 0.3, "hp": 80, "armor": 1.0, "pass_through": 1.0, "coverage": 0.25, "params": {"min_authority": 0.3, "jam_chance": 0.08, "gearbox_leak_below": 0.5, "gearbox_run_dry_s": 75.0}},
+  {"id": "fuel", "name": "FUEL TANK", "system": "fuel", "shape": "box", "center": [0, 0.64, -0.55], "size": [1.15, 0.2, 1.3], "hp": 120, "armor": 1.0, "params": {"leak_kg_s_per_hit": 1.0, "self_seal_chance": 0.0, "leak_kg_s_destroyed": 4.0, "seals_up_to_mm": 0.0}},
+  {"id": "cabin", "name": "CABIN", "system": "cabin", "shape": "box", "center": [0, 1.25, -0.3], "size": [1.4, 1.1, 0.8], "hp": 1000, "armor": 1.0, "pass_through": 0.8, "params": {"passenger_hit_chance": 0.0}}
+ ]
+}
