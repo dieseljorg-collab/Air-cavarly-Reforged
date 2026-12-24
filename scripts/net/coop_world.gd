@@ -418,7 +418,7 @@ func _soldier_record(s: SoldierBrain) -> Dictionary:
 		"crouched": s.crouched, "moving": s.moving, "firing": s.firing, "wounded": s.wounded,
 		"carried": s.carried_by != null, "vehicle": -1, "seat": -1,
 		"squad": int(battle.squad_of.get(s.id, -1)) if s.team == SoldierBrain.FRIENDLY else -1,
-		"replaced": battle._replaced.has(s.id), "low_seat": s.low_seat, "act": act[0], "act_a": act[1], "act_b": act[2]}
+		"replaced": battle._replaced.has(s.id), "low_seat": s.low_seat, "low_roof": s.low_roof, "act": act[0], "act_a": act[1], "act_b": act[2]}
 	if s.state == SoldierBrain.State.RIDING and battle._seat_of.has(s.id):
 		# riders: the seat in their pilot's cabin, in that aircraft's frame (`seat` = its slot)
 		var sq := battle.squad_for(s)

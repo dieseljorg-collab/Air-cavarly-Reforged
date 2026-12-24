@@ -131,7 +131,8 @@ static func write_soldiers(list: Array) -> PackedByteArray:
 		_v3(b, d["pos"])
 		b.put_u8(int(round(fposmod(float(d["facing"]), TAU) / TAU * 256.0)) % 256)
 		var f := int(d["crouched"]) | int(d["moving"]) << 1 | int(d["firing"]) << 2 | int(d["wounded"]) << 3 | int(d["carried"]) << 4 \
-			| int(d.get("replaced", false)) << 5 | int(d.get("low_seat", false)) << 6
+			| int(d.get("replaced", false)) << 5 | int(d.get("low_seat", false)) << 6 \
+			| int(d.get("low_roof", false)) << 7
 		b.put_u8(f)
 		b.put_u8(int(d["vehicle"]) + 1)
 		b.put_u8(int(d["seat"]) + 1)
@@ -168,6 +169,7 @@ static func read_soldiers(bytes: PackedByteArray) -> Array:
 		d["carried"] = f & 16 != 0
 		d["replaced"] = f & 32 != 0
 		d["low_seat"] = f & 64 != 0
+		d["low_roof"] = f & 128 != 0
 		d["vehicle"] = b.get_u8() - 1
 		d["seat"] = b.get_u8() - 1
 		d["squad"] = b.get_u8() - 1

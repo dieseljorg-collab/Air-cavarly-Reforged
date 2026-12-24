@@ -25,6 +25,7 @@ const RUN_ABOVE := 3.0           # m/s: faster than this plays Run instead of Wa
 const LOOPED := ["Idle", "Aim", "Walk", "Run", "Crouch", "CrouchWalk", "Sit", "Wounded", "Carried", "Treat", "Rope", "SitLean"]
 ## One-shot clips drawn while getting in: the jump from the ground to the sill, and sitting down.
 const JUMP_IN := 0.45
+const LOW_ROOF_BEND := 0.50     # rad more at the waist under a low roof
 const SIT_DOWN := 0.57
 ## Longest a man takes from the ground to his seat through a side door.
 const CLIMB_TIME := 1.6
@@ -47,6 +48,7 @@ var variant := ""
 var _model: Node3D
 var _anim: AnimationPlayer
 var _skel: Skeleton3D
+var _bent := 0.0
 var _gun: Node3D
 var _round: Node3D               # the RPG-7's rocket, hidden while the tube is empty
 var _flash: MeshInstance3D
@@ -517,4 +519,23 @@ func _animate(dt: float) -> void:
 	if (_frame + brain.id) % every != 0:
 		return
 	_anim.advance(_anim_dt)
+	_bend(_anim_dt)
 	_anim_dt = 0.0
+
+
+## Under a low cabin roof he folds further forward than the clips do, so his helmet stays inside; he
+## straightens up again as he jumps clear.
+func _bend(dt: float) -> void:
+	var want := 0.0
+	if brain.low_roof:
+		if _clip in ["CrouchWalk", "StandUp", "SitDown"]:
+			want = 1.0
+		elif _clip == "JumpOut":
+			want = 1.0 - smoothstep(0.25, 0.7, brain.hop / maxf(brain.hop_time, 0.1))
+	_bent = move_toward(_bent, want, dt * 6.0)
+	if _bent <= 0.0:
+		return
+	var b := _skel.find_bone("spine")
+	var up := _skel.get_bone_global_pose(_skel.get_bone_parent(b)).basis.orthonormalized()
+	var turn := up.inverse() * Basis(Vector3.RIGHT, LOW_ROOF_BEND * _bent) * up
+	_skel.set_bone_pose_rotation(b, turn.get_rotation_quaternion() * _skel.get_bone_pose_rotation(b))
