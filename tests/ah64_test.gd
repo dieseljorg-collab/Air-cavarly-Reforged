@@ -1,5 +1,5 @@
 extends SceneTree
-## The AH-64D: godot --headless --path . --script res://tests/ah64_test.gd
+## The AH-64A: godot --headless --path . --script res://tests/ah64_test.gd
 ## Model and spin clips load, the rotors turn about the right axes, the M230 works as the CPG's
 ## gun station (30 mm, forward under the chin), 2 x 19 Hydra and 8 Hellfires are fitted, a Hellfire
 ## fired through the TADS lands on the dot, and the aircraft stands on its wheels.

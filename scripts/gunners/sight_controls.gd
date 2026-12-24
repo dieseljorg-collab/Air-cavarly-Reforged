@@ -160,7 +160,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _fire() -> void:
-	var why := heli.missiles.fire()
+	var why := heli.missiles.fire() if heli.missiles_safe == "" else heli.missiles_safe
 	if why != "":
 		controls.show_message(why, 1.5)
 	else:

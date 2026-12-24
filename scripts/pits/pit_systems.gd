@@ -41,6 +41,7 @@ var landing_light := false
 var flares_auto := false
 var no_guns := ""                         # why the fixed guns will not fire ("" = they do)
 var no_rockets := ""
+var no_missiles := ""
 var salvo := 1                            # pairs of rockets for one press
 var horn_off := false                     # the low rotor horn is silenced
 

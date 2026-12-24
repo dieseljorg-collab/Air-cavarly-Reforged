@@ -112,6 +112,7 @@ var _cannon_trigger := false
 # set by the full cockpit's armament panel (FullPit): why a weapon is held back, "" = free to fire
 var guns_safe := ""
 var rockets_safe := ""
+var missiles_safe := ""
 var rocket_salvo := 1                 # pairs of rockets that one press sends off
 var horn_off := false                 # the low rotor horn is switched off
 var _salvo_left := 0
@@ -635,7 +636,7 @@ func _on_action(id: String) -> void:
 			controls.show_message("FLARES AUTO: the missile warner throws them when it sees a launch" if flares.auto
 					else "FLARES MANUAL: press FLARE when a missile is called", 2.5)
 		"missile":
-			var why := missiles.fire()
+			var why := missiles.fire() if missiles_safe == "" else missiles_safe
 			if why != "":
 				controls.show_message(why, 1.5)
 			elif sight and sight.active:

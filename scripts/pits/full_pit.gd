@@ -9,9 +9,9 @@ extends Node
 ## place of the plain panel) and goes when you change to an aircraft with another cockpit.
 
 const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://scripts/pits/uh1b_systems.gd",
-	"uh1y": "res://scripts/pits/uh1y_systems.gd", "ch47": "res://scripts/pits/ch47_systems.gd"}
+	"uh1y": "res://scripts/pits/uh1y_systems.gd", "ch47": "res://scripts/pits/ch47_systems.gd", "ah64": "res://scripts/pits/ah64_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
-	"ch47": "res://scripts/pits/ch47_screens.gd"}
+	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd"}
 const ENGINES := ["engine_1", "engine_2"]
 const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
 const IDLE := 1.0 / 12.0                  # and while you look from outside
@@ -76,7 +76,7 @@ func _build() -> void:
 		steps = null
 		_drop()
 		heli.fm.governor = 1.0
-		_weapons("", "", 1, false)
+		_weapons("", "", "", 1, false)
 		return
 	if heli.def.full_pit != id:
 		_drop()
@@ -115,9 +115,10 @@ func _start_over() -> void:
 
 
 ## What the armament panel lets through.
-func _weapons(no_guns: String, no_rockets: String, salvo: int, horn_off: bool) -> void:
+func _weapons(no_guns: String, no_rockets: String, no_missiles: String, salvo: int, horn_off: bool) -> void:
 	heli.guns_safe = no_guns
 	heli.rockets_safe = no_rockets
+	heli.missiles_safe = no_missiles
 	heli.rocket_salvo = salvo
 	heli.horn_off = horn_off
 
@@ -211,6 +212,8 @@ func _sense() -> void:
 	a["fuel_kg"] = d.fuel
 	a["fuel_full"] = d.fuel_capacity
 	a["flares"] = heli.flares.left
+	a["rockets"] = heli.rockets.left if heli.rockets else 0
+	a["hover"] = heli.hover.engaged
 	a["missile"] = heli.incoming_missile_m != INF
 	a["bottles"] = d.bottles_left
 	a["doors"] = heli.door_bits() != 0
@@ -254,7 +257,7 @@ func _act() -> void:
 	elif _shaky:
 		fm.assist = controls.assist_mode != "off"
 	_shaky = shaky
-	_weapons(sys.no_guns, sys.no_rockets, sys.salvo, sys.horn_off)
+	_weapons(sys.no_guns, sys.no_rockets, sys.no_missiles, sys.salvo, sys.horn_off)
 	if sys.nav_lights != _lights:
 		_lights = sys.nav_lights
 		heli.lights_on = _lights
@@ -272,6 +275,9 @@ func _act() -> void:
 			"bottle":
 				if heli.damage.any_fire(): heli._fire_ext()
 				else: touch.say("FIRE EXTGH: nothing is burning, the bottle stays full")
+			"hover":
+				if heli.hover.engaged: heli._hover_off("AUTO HOVER OFF")
+				else: heli._hover_on()
 	sys.asks.clear()
 	for w in sys.says: touch.say(w)
 	sys.says.clear()
