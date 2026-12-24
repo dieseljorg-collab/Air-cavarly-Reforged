@@ -16,9 +16,9 @@ import uh1h_paint as T
 GA = "/mnt/project-files/uh1own/ref/draw/Bell_UH-1H_Iroquois_3-view_line_drawing.png"
 
 
-def mats():
+def mats(pre="UH1_"):
     def f(n, c, r=.7, mt=0.0, **k):
-        return S.material("UH1_" + n, c, r, mt, **k)
+        return S.material(pre + n, c, r, mt, **k)
     od = (.061, .061, .034)
     m = {
         "olive": f("Olive", od, .75), "frame": f("Frame", (.048, .048, .028), .7), "edge": f("Edge", (.034, .034, .022), .85), "mesh": f("Mesh", (.022, .022, .020), .85), "hub": f("Hub", (.030, .030, .028), .5, .3),
@@ -26,7 +26,7 @@ def mats():
         "steel": f("Steel", (.22, .22, .21), .4, .7), "steel_d": f("SteelDark", (.052, .052, .046), .55, .4), "chrome": f("Chrome", (.6, .6, .6), .2, .9),
         "exhaust": f("Exhaust", (.075, .060, .048), .65, .5), "radome": f("Radome", (.045, .045, .036), .6), "round": f("Round", (.20, .21, .13), .55),
         "cabin": f("Cabin", (.17, .18, .16), .8), "lens": f("Lens", (.012, .016, .03), .12, .3), "lamp": f("Lamp", (.55, .55, .5), .15, .5), "red_lamp": f("RedLamp", (.45, .02, .015), .25), "green_lamp": f("GreenLamp", (.02, .30, .06), .25),
-        "blade": f("Blade", (.026, .026, .024), .65), "glass": S.glass_material("UH1_Glass", (.07, .09, .08), .26), "gglass": S.glass_material("UH1_GlassGreen", (.03, .16, .07), .50),
+        "blade": f("Blade", (.026, .026, .024), .65), "glass": S.glass_material(pre + "Glass", (.07, .09, .08), .26), "gglass": S.glass_material(pre + "GlassGreen", (.03, .16, .07), .50),
     }
     m.update({k: v for k, v in P.mats(soviet=False).items() if k not in m})
     m.update({"pit": f("Pit", (.020, .020, .021), .7), "pdark": f("PitDark", (.014, .015, .016), .65), "hood": f("Hood", (.020, .020, .021), .9), "pgrey": f("PitGrey", (.17, .18, .175), .7), "pmetal": f("PitMetal", (.34, .35, .35), .45, .6),

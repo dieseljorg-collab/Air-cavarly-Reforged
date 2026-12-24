@@ -2,25 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://tgc1xgjumldt"
-path.s3tc="res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.s3tc.ctex"
-path.etc2="res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.etc2.ctex"
+uid="uid://rmc7xt2o1e6d"
+path="res://.godot/imported/gazelle_gz_paint_orm.png-e59d7cb5fc07bc7fdf0ecedd3b6ed1ad.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "948e9cecd322c9c06f841541cfd107c2"
+"md5": "36e69d2f9f3d752ddf63b76ae74d7937"
 }
 
 [deps]
 
-source_file="res://models/gazelle_gazelle_skin.png"
-dest_files=["res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.s3tc.ctex", "res://.godot/imported/gazelle_gazelle_skin.png-40d9f4cfcfed316c01834185d15fcfbf.etc2.ctex"]
+source_file="res://models/gazelle_gz_paint_orm.png"
+dest_files=["res://.godot/imported/gazelle_gz_paint_orm.png-e59d7cb5fc07bc7fdf0ecedd3b6ed1ad.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

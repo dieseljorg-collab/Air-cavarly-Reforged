@@ -26,6 +26,10 @@ const LOOPED := ["Idle", "Aim", "Walk", "Run", "Crouch", "CrouchWalk", "Sit", "W
 ## One-shot clips drawn while getting in: the jump from the ground to the sill, and sitting down.
 const JUMP_IN := 0.45
 const LOW_ROOF_BEND := 0.50     # rad more at the waist under a low roof
+## Under a low roof on a low bench (the Gazelle's): how far his hips sink below the usual seat, and
+## how far his thighs tip up for his boots to stay on the floor.
+const LOW_BENCH := 0.12
+const LOW_BENCH_KNEES := 0.29
 const SIT_DOWN := 0.57
 ## Longest a man takes from the ground to his seat through a side door.
 const CLIMB_TIME := 1.6
@@ -49,6 +53,7 @@ var _model: Node3D
 var _anim: AnimationPlayer
 var _skel: Skeleton3D
 var _bent := 0.0
+var _sunk := 0.0                    # 0..1 down on a low bench
 var _gun: Node3D
 var _round: Node3D               # the RPG-7's rocket, hidden while the tube is empty
 var _flash: MeshInstance3D
@@ -533,9 +538,25 @@ func _bend(dt: float) -> void:
 		elif _clip == "JumpOut":
 			want = 1.0 - smoothstep(0.25, 0.7, brain.hop / maxf(brain.hop_time, 0.1))
 	_bent = move_toward(_bent, want, dt * 6.0)
-	if _bent <= 0.0:
-		return
-	var b := _skel.find_bone("spine")
+	if _bent > 0.0:
+		_turn_bone("spine", LOW_ROOF_BEND * _bent)
+	var sink := brain.low_roof and brain.low_seat and _clip in ["Sit", "SitLean", "SitDown"]
+	var tuck := 0.0                 # off that bench he leaves the door in a crouch and stretches his legs outside
+	if brain.low_roof and brain.low_seat and _clip == "JumpOut":
+		tuck = 1.0 - smoothstep(0.35, 0.75, brain.hop / maxf(brain.hop_time, 0.1))
+	_sunk = move_toward(_sunk, 1.0 if sink else 0.0, dt * 4.0)
+	if _sunk > 0.0 or tuck > 0.0:
+		var hips := _skel.find_bone("hips")
+		var up := _skel.get_bone_global_pose(_skel.get_bone_parent(hips)).basis.orthonormalized()
+		_skel.set_bone_pose_position(hips, _skel.get_bone_pose_position(hips) + up.inverse() * Vector3(0, -LOW_BENCH * _sunk - 0.42 * tuck, 0))
+		for side in ["_L", "_R"]:
+			_turn_bone("thigh" + side, -LOW_BENCH_KNEES * _sunk - 1.25 * tuck)
+			_turn_bone("shin" + side, LOW_BENCH_KNEES * _sunk + 1.7 * tuck)
+
+
+## Tips a bone (and all it carries) forward by `angle` round the man's left-right axis, on top of the clip.
+func _turn_bone(bone: String, angle: float) -> void:
+	var b := _skel.find_bone(bone)
 	var up := _skel.get_bone_global_pose(_skel.get_bone_parent(b)).basis.orthonormalized()
-	var turn := up.inverse() * Basis(Vector3.RIGHT, LOW_ROOF_BEND * _bent) * up
+	var turn := up.inverse() * Basis(Vector3.RIGHT, angle) * up
 	_skel.set_bone_pose_rotation(b, turn.get_rotation_quaternion() * _skel.get_bone_pose_rotation(b))

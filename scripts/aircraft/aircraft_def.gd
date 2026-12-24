@@ -815,37 +815,40 @@ func _gazelle() -> void:
 		"inertia": Vector3(6500.0, 6200.0, 1400.0),
 		"top_speed_kt": 140.0, "max_assist_pitch": 25.0, "max_assist_bank": 50.0, "agile_pitch": 40.0, "agile_bank": 70.0,
 		"max_ang_accel": Vector3(2.8, 2.2, 4.4), "flapback": 0.007, "gust_response": 1.6,
-		"main_rotor_center": Vector3(0.0, 2.53, 0.0), "main_rotor_radius": 5.25,
-		"tail_rotor_center": Vector3(-0.09, 1.57, 5.70), "tail_rotor_radius": 0.37,
+		"main_rotor_center": Vector3(0.0, 2.79, 0.0), "main_rotor_radius": 5.25,
+		"tail_rotor_center": Vector3(0.0, 1.725, 5.815), "tail_rotor_radius": 0.355,
 		"gear_count": 4,
 		"contacts": [
-			[Vector3(-1.0, 0.0, -1.6), "gear"], [Vector3(1.0, 0.0, -1.6), "gear"],
-			[Vector3(-1.0, 0.0, 0.8), "gear"], [Vector3(1.0, 0.0, 0.8), "gear"],
-			[Vector3(0.0, 1.15, -2.86), "fuselage"],
-			[Vector3(-0.72, 0.6, -1.5), "fuselage"], [Vector3(0.72, 0.6, -1.5), "fuselage"],
-			[Vector3(-0.72, 0.6, 0.3), "fuselage"], [Vector3(0.72, 0.6, 0.3), "fuselage"],
-			[Vector3(-0.6, 1.7, -1.5), "fuselage"], [Vector3(0.6, 1.7, -1.5), "fuselage"],
-			[Vector3(-0.4, 2.1, 0.5), "fuselage"], [Vector3(0.4, 2.1, 0.5), "fuselage"],
-			[Vector3(0.0, 2.65, 0.0), "fuselage"],
-			[Vector3(0.0, 1.0, 5.7), "tail"], [Vector3(0.0, 3.15, 6.5), "tail"],
-			[Vector3(-1.0, 1.45, 4.8), "tail"], [Vector3(1.0, 1.45, 4.8), "tail"],
+			[Vector3(-1.0, 0.0, -1.55), "gear"], [Vector3(1.0, 0.0, -1.55), "gear"],
+			[Vector3(-1.0, 0.0, 0.78), "gear"], [Vector3(1.0, 0.0, 0.78), "gear"],
+			[Vector3(0.0, 0.95, -2.80), "fuselage"], [Vector3(0.0, 0.54, -2.30), "fuselage"],
+			[Vector3(-0.72, 0.95, -1.5), "fuselage"], [Vector3(0.72, 0.95, -1.5), "fuselage"],
+			[Vector3(-0.55, 0.46, -0.9), "fuselage"], [Vector3(0.55, 0.46, -0.9), "fuselage"],
+			[Vector3(-0.45, 0.50, 0.5), "fuselage"], [Vector3(0.45, 0.50, 0.5), "fuselage"],
+			[Vector3(-0.45, 1.75, -1.4), "fuselage"], [Vector3(0.45, 1.75, -1.4), "fuselage"],
+			[Vector3(-1.29, 1.17, 0.3), "fuselage"], [Vector3(1.29, 1.17, 0.3), "fuselage"],
+			[Vector3(-0.3, 2.15, 0.9), "fuselage"], [Vector3(0.3, 2.15, 0.9), "fuselage"],
+			[Vector3(0.0, 2.92, 0.0), "fuselage"],
+			[Vector3(0.0, 0.98, 5.85), "tail"], [Vector3(0.0, 3.2, 6.2), "tail"],
+			[Vector3(-0.93, 1.06, 4.8), "tail"], [Vector3(0.93, 1.06, 4.8), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.333, 1.58, -1.55)
+	cockpit_eye = Vector3(0.36, 1.60, -1.56)
 	chase_distance = 12.0
 	chase_height = 3.8
 	chase_focus = 1.6
 	cockpit_hide = ["Gz_Pilot_R"]
 	aim_point = Vector3(0, 1.15, -0.8)
-	cabin_floor = 0.52
+	cabin_floor = 0.585
 	# 3 seats on the rear bench (a 5-seater: 2 crew + 3)
-	seats = [Vector3(-0.4, 0.45, -0.72), Vector3(0.0, 0.45, -0.72), Vector3(0.4, 0.45, -0.72)]
+	seats = [Vector3(-0.42, 0.585, -0.595), Vector3(0.0, 0.585, -0.595), Vector3(0.42, 0.585, -0.595)]
 	low_cabin = true
+	low_roof = true             # and the bench is low: they sit with their knees up
 	seat_yaws = [0.0, 0.0, 0.0]
-	door_z = -0.68
-	door_half = 0.3
+	door_z = -0.64
+	door_half = 0.26
 	cabin_half_width = 0.72
-	rope_anchors = [Vector3(-0.9, 1.75, -0.68), Vector3(0.9, 1.75, -0.68)]
+	rope_anchors = [Vector3(-0.9, 1.75, -0.64), Vector3(0.9, 1.75, -0.64)]
 	hide_nodes = ["Gz_Cannon_Flash"]
 	gauges = {"airspeed_kt": 200.0, "altimeter_ft": 1000.0, "vsi_fpm": 2000.0, "pitch_deg": 30.0, "roll_deg": 30.0}
 	door_gun = "none"
@@ -854,17 +857,17 @@ func _gazelle() -> void:
 	# 20x102 HEI, ~750 rds/min, 240 rounds; harmonised a little below the nose so the rounds
 	# meet the sight in a shallow dive.
 	fixed_gun = {"fire_rate": 12.5, "rounds": 240, "round": "20x102", "velocity": 1005.0, "spread": 0.0035,
-		"muzzle": Vector3(0.80, 0.85, -0.38), "muzzle_node": "Gz_Cannon_Muzzle", "flash_node": "Gz_Cannon_Flash",
+		"muzzle": Vector3(1.105, 0.85, -0.35), "muzzle_node": "Gz_Cannon_Muzzle", "flash_node": "Gz_Cannon_Flash",
 		"depression_deg": 1.0}
 	# 68 mm SNEB, 12 in the pod under the left outrigger (flies like the FFAR)
-	rocket_muzzles = [Vector3(-1.44, 0.71, -0.83)]
+	rocket_muzzles = [Vector3(-1.105, 0.80, -0.32)]
 	rockets_per_pod = 12
 	rocket_kind = "sneb68"
 	# HOT: 4 wire-guided anti-tank missiles, outer tubes first
-	missile_muzzles = [Vector3(-1.21, 1.15, -0.35), Vector3(1.21, 1.15, -0.35), Vector3(-1.0, 1.15, -0.35), Vector3(1.0, 1.15, -0.35)]
+	missile_muzzles = [Vector3(-1.215, 1.175, -0.355), Vector3(1.215, 1.175, -0.355), Vector3(-1.0, 1.175, -0.355), Vector3(1.0, 1.175, -0.355)]
 	missile_kind = "hot"
 	# the gunner's roof sight, above the left (gunner's) seat, ahead of the rotor mast
-	sight_eye = Vector3(-0.34, 2.12, -1.15)
+	sight_eye = Vector3(-0.33, 2.11, -1.46)
 	sounds = {
 		"rotor": "gazelle_rotor_loop", "turbine": "gazelle_turbine_loop", "start": "gazelle_startup",
 		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
@@ -874,19 +877,19 @@ func _gazelle() -> void:
 	blade_hz_in_loop = 19.0
 	blade_hz_real = 18.9         # 3 blades x 378 rpm
 	turbine_pitch_idle = 0.5
-	rotor_sound_at = Vector3(0, 2.7, 0)
-	engine_sound_at = Vector3(0, 1.8, 1.5)
+	rotor_sound_at = Vector3(0, 2.8, 0)
+	engine_sound_at = Vector3(0, 1.9, 1.3)
 	# the door-gunner fit (gunners, seat, guns) is in the glb; the troop carrier hides it
 	hide_nodes.append("Gz_DoorGuns")
 
 
 ## The Gazelle's other fit: door gunners on the rear bench instead of troops. The rear doors are
-## locked open (no door buttons for them), and nobody rides in the back.
+## off (no door buttons for them), the bench makes way for a seat back to back, and nobody rides.
 func _gazelle_door_guns() -> void:
 	id = "gazelle_dg"
 	display_name = "SA.342M GAZELLE DOOR GUNS"
 	# the rear doors come off for the door-gun fit (the open doors stood in the gunners' view)
-	hide_nodes = ["Gz_Cannon_Flash", "DoorGun_Flash_L", "DoorGun_Flash_R", "Gz_RearDoorHinge_L", "Gz_RearDoorHinge_R"]
+	hide_nodes = ["Gz_Cannon_Flash", "DoorGun_Flash_L", "DoorGun_Flash_R", "Gz_RearDoorHinge_L", "Gz_RearDoorHinge_R", "Gz_Bench"]
 	seats = []
 	doors.erase("door_cabin_l")
 	doors.erase("door_cabin_r")

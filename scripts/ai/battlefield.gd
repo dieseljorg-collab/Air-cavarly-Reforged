@@ -3000,7 +3000,10 @@ func _process(dt: float) -> void:
 			var frame := h.global_transform if h else Transform3D.IDENTITY
 			node.sync(dt, frame * Transform3D(Basis(Vector3.UP, s.facing), s.pos), true)
 		else:
-			node.sync(dt, _seat_xf(s, squad_for(s)), true)
+			var sq := squad_for(s)
+			s.low_seat = sq.def().low_cabin
+			s.low_roof = sq.def().low_roof
+			node.sync(dt, _seat_xf(s, sq), true)
 	if mirror:
 		_mirror_draw_ropes()
 	_update_tracers(dt)
