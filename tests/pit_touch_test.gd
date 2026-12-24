@@ -144,6 +144,22 @@ func _go() -> void:
 	h.damage.zone("engine_1").shut_down = true
 	await wait(0.5)
 	ok(not h.fm.engine_on, "an engine shut down by the damage drill stays shut down")
+	h.change_aircraft(AircraftDef.by_id("uh1y"))
+	full.cam.gun_controls.guns = h.guns
+	full.cam.apply_aircraft()
+	while not full.cam.pilot_view(): full.cam.cycle_view()
+	for i in 300:
+		await process_frame
+		if full.shown: break
+	ok(full.id == "uh1y" and full.shown and full.screens != null and full.screens.size == Vector2i(1024, 512), "the Venom's cockpit opens, with its wide sheet of displays")
+	c.action.emit("engine")
+	await wait(11.0)
+	ok(full.sys.call("displays") and h.fm.engine_on, "running: the displays are alive")
+	full.cam.look_to(deg_to_rad(22), deg_to_rad(-37), 45.0, Vector3(-0.22, -0.14, 0.02))
+	for i in 90: await process_frame
+	tap(at("m3_sys"))
+	await wait(0.3)
+	ok(full.sys.get("page")["m3"] == "sys", "a finger on a key changes the page")
 	h.change_aircraft(AircraftDef.by_id("ch47"))
 	full.cam.gun_controls.guns = h.guns
 	full.cam.apply_aircraft()

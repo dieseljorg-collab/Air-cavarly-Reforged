@@ -11,12 +11,13 @@ var _t := 0.0
 
 
 func setup(painter: Control) -> void:
-	size = Vector2i(PX, PX)
+	var wide: Vector2i = painter.call("sheet_size")
+	size = wide
 	disable_3d = true
 	transparent_bg = false
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 	sheet = painter
-	sheet.size = Vector2(PX, PX)
+	sheet.size = Vector2(wide)
 	add_child(sheet)
 
 
@@ -46,6 +47,10 @@ class Painter:
 
 	func _init() -> void:
 		font = MenuCanvas.ui_font()
+
+	## The sheet's size, for a cockpit that needs more than the usual one.
+	static func sheet_size() -> Vector2i:
+		return Vector2i(PX, PX)
 
 	func put(at: Vector2, s: String, fs: int, col: Color) -> void:
 		draw_string(font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
