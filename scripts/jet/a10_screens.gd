@@ -26,16 +26,19 @@ class Sheet extends Node2D:
 		paint.call(self)
 
 
-func build(systems: A10Systems, cockpit: A10Cockpit) -> void:
+func setup(systems: A10Systems, cockpit: A10Cockpit) -> void:
 	s = systems
+	if pit: return
 	pit = cockpit
 	_font = MenuCanvas.ui_font()
 	var c: Array = pit.hud["c"]
 	_tilt = rad_to_deg(atan2(c[1] - pit.eye.y, pit.eye.z - c[2]))
-	_view("hud", Vector2i(HUD_PX, HUD_PX), 0.05, _paint_hud)
+	pit.mesh("hud").visible = false
+
+
+func build_tubes() -> void:
 	_view("rwr", Vector2i(256, 256), 0.12, _paint_rwr)
 	_view("ins", Vector2i(320, 248), 0.3, _paint_ins)
-	hud_view = _views["hud"][0]
 	tv_view = SubViewport.new()
 	tv_view.size = Vector2i(224, 208)
 	tv_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -48,10 +51,17 @@ func build(systems: A10Systems, cockpit: A10Cockpit) -> void:
 	tv_cam.far = 9000.0
 	tv_view.add_child(tv_cam)
 	_views["tvm"] = [tv_view, null, 0.14, 0.05]
-	pit.mesh("hud").material_override = _hud_glass()
-	pit.mesh("hud").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for n: String in ["rwr", "ins", "tvm"]:
 		pit.mesh("scr_" + n).material_override = _tube(n)
+
+
+## The head-up display, on its own because it is the most unusual of them.
+func build_hud() -> void:
+	_view("hud", Vector2i(HUD_PX, HUD_PX), 0.05, _paint_hud)
+	hud_view = _views["hud"][0]
+	pit.mesh("hud").material_override = _hud_glass()
+	pit.mesh("hud").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pit.mesh("hud").visible = true
 
 
 func _view(id: String, size: Vector2i, every: float, paint: Callable) -> void:
@@ -72,12 +82,12 @@ func _hud_glass() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode blend_premul_alpha, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, shadows_disabled;
 uniform sampler2D pic : source_color, filter_linear, repeat_disable;
 uniform float tilt;
 uniform float half_fov;
 varying vec3 ray;
-void vertex() { ray = VERTEX - (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz; }
+void vertex() { ray = VERTEX - (CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz); }
 void fragment() {
 	float x = atan(ray.x, -ray.z);
 	float y = atan(ray.y, length(ray.xz)) - tilt;
@@ -86,7 +96,7 @@ void fragment() {
 	if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) g = texture(pic, q).g;
 	float rim = smoothstep(0.47, 0.5, max(abs(UV.x - 0.5), abs(UV.y - 0.5)));
 	ALBEDO = vec3(0.30, 1.0, 0.36) * g * 1.5 + vec3(0.10, 0.16, 0.13) * (0.10 + 0.5 * rim);
-	ALPHA = 0.10 + 0.35 * rim;
+	ALPHA = 1.0;
 }"""
 	var m := ShaderMaterial.new()
 	m.shader = sh
@@ -132,6 +142,7 @@ void fragment() {
 
 ## Redraw what is due. One picture a frame at most, so the cost is spread out.
 func step(dt: float) -> void:
+	if not _mats.has("tvm"): return
 	_mats["rwr"].set_shader_parameter("power", (0.3 + 1.3 * s.knob("rwr_int")) if s.rwr > 0.0 else 0.0)
 	_mats["ins"].set_shader_parameter("power", 0.15 + 1.5 * s.knob("ins_brt") if s.at("ins_mode") > 0 and s.ac_ess else 0.0)
 	var tv := tv_live()
