@@ -14,6 +14,7 @@ extends RefCounted
 ## rockets for RPG gunners (slow and arcing: much harder to lead, but it hurts). Gunners on the
 ## technicals' DShK fire 12.7x108 armour-piercing incendiary: the round that gets through the
 ## armour plate the rifles cannot. ZU-23-2 crews fire 23x152 from twin barrels, far out.
+## A ZSU-23-4 Shilka lays four of those barrels by radar: see RADAR_*.
 
 const MUZZLE_VELOCITY := 715.0       # m/s, the AK's 7.62x39 (the default round)
 const ROUND := "762x39"
@@ -45,6 +46,10 @@ const ROLE_FIRE := {
 	# out the lead, and reach out to ~1,200 m: the one gun here that is built to kill aircraft
 	"zu23": {"round": "23x152", "burst": Vector2i(8, 14), "gap": 0.035, "spread": 0.15, "damage": 75.0,
 		"rest": Vector2(1.5, 3.2), "range": 3.2, "range_error": 0.05, "tracer": 3, "lead_sight": true},
+	# ZSU-23-4: four barrels laid by radar. It has to track an aircraft for a while first ("radar"),
+	# and an aircraft down low is lost in the ground clutter
+	"shilka": {"round": "23x152", "burst": Vector2i(14, 24), "gap": 0.03, "spread": 0.18, "damage": 60.0,
+		"rest": Vector2(1.6, 3.0), "range": 3.6, "range_error": 0.02, "tracer": 3, "lead_sight": true, "radar": true},
 	"rpg": {"round": "pg7v", "burst": Vector2i(1, 1), "spread": 1.2, "damage": 150.0, "rest": Vector2(9.0, 14.0),
 		"range": 0.75, "rocket": true, "tracer": 1},
 	# HeliHunters: marksmen with a scoped SVD picking off the pilot from far out, and RPG teams
@@ -59,6 +64,19 @@ const ROLE_FIRE := {
 const SETTLE_AIM := Vector2(1.8, 0.45)
 ## Without his loader an RPG hunter rests this much longer between rockets.
 const NO_LOADER_REST := 1.7
+
+## Radar guns ("radar" in ROLE_FIRE): seconds of unbroken track before they fire, the height above
+## the ground (m) an aircraft has to be at to be tracked, how fast the track fades once it is lost
+## (times real time), and the range (m) inside which the gunner needs no radar.
+const RADAR_LOCK := 2.5
+const RADAR_FLOOR := 20.0
+const RADAR_FADE := 2.0
+const RADAR_BLIND := 450.0
+
+## Brain ids whose radar is following an aircraft, after the last `update`; and those that picked it
+## up just now (SoldierBrains).
+var tracking := {}
+var new_tracks: Array[SoldierBrain] = []
 
 ## How fast a shoulder-fired burst opens up (times 1 - the side's recoil trait, per round).
 const SPRAY_CLIMB := 1.2
@@ -90,16 +108,43 @@ var _longest := 0.0
 ## `id` is nowhere near an aircraft: his burst is over.
 func forget(id: int) -> void:
 	_state.erase(id)
+	tracking.erase(id)
+
+
+## One step of a radar gun's tracking; true once it may fire. Line of sight is looked at a few
+## times a second.
+func _radar(dt: float, b: SoldierBrain, st: Dictionary, dist: float, clear_of_ground: bool, eye: Vector3, at: Vector3,
+		obstacles: Array[AABB]) -> bool:
+	st["look"] = float(st.get("look", 0.0)) - dt
+	if float(st["look"]) <= 0.0:
+		st["look"] = 0.25
+		st["sees"] = CombatMath.has_los(eye, at, obstacles)
+	var lock := float(st.get("lock", 0.0))
+	if bool(st.get("sees", false)) and (clear_of_ground or dist < RADAR_BLIND):
+		lock = minf(lock + dt, RADAR_LOCK)
+		if not tracking.has(b.id):
+			tracking[b.id] = true
+			new_tracks.append(b)
+	else:
+		lock = maxf(lock - dt * RADAR_FADE, 0.0)
+		if lock <= 0.0:
+			tracking.erase(b.id)
+		st["lock"] = lock
+		return false
+	st["lock"] = lock
+	return lock >= RADAR_LOCK
 
 
 func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airborne: bool, obstacles: Array[AABB],
 		crew_point := Vector3.INF, settle := 0.0) -> Array:
 	var shots := []
+	new_tracks.clear()
+	var clear_of_ground := airborne and aim_point.y - CombatMath.ground_y(aim_point.x, aim_point.z) > RADAR_FLOOR
 	var max_range := range_airborne if airborne else range_landed
 	for b: SoldierBrain in shooters:
 		var mounted := b.is_vehicle_gunner()
 		if not b.fighting() or not (b.on_ground() or mounted):
-			_state.erase(b.id)
+			forget(b.id)
 			continue
 		var st: Dictionary = _state.get(b.id, {"cd": _rng.randf_range(0.0, rest.y), "left": 0, "n": 0})
 		_state[b.id] = st
@@ -118,8 +163,15 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 		var reach := range_airborne if hunter or b.has_meta("lz_threat") else max_range
 		if dist > reach * float(rf.get("range", 1.0)):
 			st["left"] = 0
+			tracking.erase(b.id)
+			st["lock"] = 0.0
 			continue
-		if b.target != null and b.target.alive() and (mounted or b.target.pos.distance_to(b.pos) < ground_fight_range):
+		if rf.has("radar"):
+			if not _radar(dt, b, st, dist, clear_of_ground, eye, target_point, obstacles):
+				st["left"] = 0
+				continue
+			b.target = null         # the aircraft comes first
+		elif b.target != null and b.target.alive() and (mounted or b.target.pos.distance_to(b.pos) < ground_fight_range):
 			continue      # busy with the fight on the ground (a mounted gun has one barrel)
 		if float(st["cd"]) > 0.0:
 			continue

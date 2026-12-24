@@ -1,8 +1,8 @@
 class_name VehicleBrain
 extends RefCounted
 ## One ground vehicle: friendly M1151 Humvees and an M-ATV, enemy pickup technicals, BRDM-2 scout
-## cars and BTR-70 personnel carriers; for the 1991 desert, unarmed Humvees, T-72M1 tanks and Scud
-## launchers. Plain data and logic, no scene nodes, so it ports to Unity as
+## cars and BTR-70 personnel carriers; for the 1991 desert, unarmed Humvees, T-72M1 tanks, ZSU-23-4
+## Shilkas and Scud launchers. Plain data and logic, no scene nodes, so it ports to Unity as
 ## a plain C# class. The MotorPool decides who gets in and where it drives; a VehicleView draws it.
 ##
 ## Seats: DRIVER, GUNNER (standing in the hatch or the bed on the mounted gun, or inside the
@@ -27,6 +27,7 @@ const KINDS := {
 	# the ground; gun_z: how far behind the middle the gun ring is (negative = ahead).
 	# gun_round: the mounted gun's cartridge; gun_view: how far the gunner spots targets;
 	# gun_falloff: hit chance drop-off with range. aa_fire: EnemyAntiAir.ROLE_FIRE entry.
+	# stays: true for one that guards its own position and never joins a quick reaction force.
 	# armed: false for a vehicle without a gun (its seat 1 is one more passenger).
 	# cannon: a tank gun that fires single shells: rest (s) between them, blast radius (m) and
 	# damage of the burst among infantry. splinter_proof: small cannon shells (20-30 mm HE) bursting
@@ -79,6 +80,14 @@ const KINDS := {
 		"max_speed": 0.0, "accel": 0.0, "length": 4.57, "width": 1.83, "height": 1.3,
 		"gun_height": 0.62, "gun_z": 0.35, "enclosed": false, "gun_round": "23x152",
 		"gun_view": 350.0, "gun_falloff": 650.0, "aa_fire": "zu23", "static": true},
+	# ZSU-23-4 "Shilka": four 23 mm barrels and a radar on a light tracked hull, 6.26 x 3.13 x 2.58 m
+	# (3.8 m with the dish up). Thin steel, 9 mm on the turret and up to 15 mm in front: rifles and
+	# 7.62 door guns bounce off, a .50 goes through. Guards its position and never drives off.
+	"zsu234": {"name": "SHILKA", "seats": 4, "health": 480.0, "blast": 0.5,
+		"armour": {"front": 12.0, "side": 9.0, "rear": 8.0, "top": 8.0},
+		"max_speed": 12.0, "accel": 2.2, "length": 6.26, "width": 3.13, "height": 2.58,
+		"gun_height": 0.9, "gun_z": -0.14, "enclosed": true, "gun_round": "23x152",
+		"gun_view": 200.0, "gun_falloff": 650.0, "aa_fire": "shilka", "stays": true},
 	# M998-type Humvee of 1991, hard-top troop carrier without a gun: thin aluminium and steel
 	# doors, stops nothing much. 4.72 x 2.16 (2.88 over the mirrors) x 1.86 m
 	"humvee": {"name": "HUMVEE", "seats": 4, "health": 260.0, "blast": 0.9,
@@ -249,6 +258,11 @@ func can_drive() -> bool:
 ## A gun emplacement (ZU-23-2) that never moves.
 func is_static() -> bool:
 	return bool(KINDS[kind].get("static", false))
+
+
+## Its gun is laid by radar (ZSU-23-4): EnemyAntiAir's "radar" rules, and a dish to turn.
+func has_radar() -> bool:
+	return bool(EnemyAntiAir.ROLE_FIRE.get(String(stat("aa_fire")), {}).get("radar", false))
 
 
 ## The gunner sits inside a turret (BRDM-2, BTR-70) rather than standing in a hatch.

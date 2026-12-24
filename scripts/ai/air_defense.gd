@@ -21,6 +21,7 @@ var night: NightWorld
 ## How long since a hunter last got a call-out, per aircraft and kind (sniper / rpg).
 var _called := {}
 const CALL_GAP := 45.0
+const RADAR_CALL_GAP := 15.0
 var _time := 0.0
 var _base_range := -1.0
 var _range_k := 1.0
@@ -97,6 +98,8 @@ func _physics_process(dt: float) -> void:
 			if d < bd:
 				bd = d
 				best = h
+		if s.vehicle and s.vehicle.has_radar() and not logic.tracking.has(s.id):
+			s.air_aim = Vector3.INF      # nothing on the radar: the dish goes back to searching
 		if bd > far2:
 			_far_until[s.id] = _time + FAR_LOOK * (0.75 + 0.5 * float(s.id % 8) / 7.0)
 			logic.forget(s.id)
@@ -120,6 +123,11 @@ func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 		logic.range_airborne = _base_range * _range_k * night.enemy_range(target)
 	var shots := logic.update(dt, shooters, target.aim_point(), target.fm.vel, not target.fm.on_ground, battle.obstacles,
 		target.crew_point(), battle.hunters.settle(target.get_instance_id()))
+	for b: SoldierBrain in logic.new_tracks:
+		_call_out(target, "radar", b.pos)
+	for b: SoldierBrain in shooters:
+		if logic.tracking.has(b.id):       # the turret and the dish follow the aircraft, firing or not
+			_lay_on(b, target)
 	for shot: Dictionary in shots:
 		var b: SoldierBrain = shot["shooter"]
 		var from: Vector3 = shot["from"]
@@ -131,10 +139,14 @@ func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 		if shot.get("hunter", false):
 			_call_out(target, "rpg" if shot.get("rocket", false) else "sniper", from)
 		# face the aircraft while shooting, and show the muzzle flash
-		var flat := target.global_position - b.pos
-		b.facing = atan2(-flat.x, -flat.z)
+		_lay_on(b, target)
 		b.firing = true
-		b.air_aim = target.global_position
+
+
+func _lay_on(b: SoldierBrain, target: Helicopter) -> void:
+	var flat := target.global_position - b.pos
+	b.facing = atan2(-flat.x, -flat.z)
+	b.air_aim = target.global_position
 
 
 ## Snipers and RPG teams (HeliHunters): how settled each aircraft is, and the RPG teams going
@@ -154,7 +166,7 @@ func _update_hunters(dt: float, aircraft: Array) -> void:
 ## The crew (or the squad on the radio) shout a warning, not more often than CALL_GAP.
 func _call_out(h: Helicopter, kind: String, from: Vector3) -> void:
 	var k := "%d:%s" % [h.get_instance_id(), kind]
-	if _time - float(_called.get(k, -INF)) < CALL_GAP:
+	if _time - float(_called.get(k, -INF)) < (RADAR_CALL_GAP if kind == "radar" else CALL_GAP):
 		return
 	_called[k] = _time
 	var d := from - h.global_position
@@ -163,5 +175,6 @@ func _call_out(h: Helicopter, kind: String, from: Vector3) -> void:
 	match kind:
 		"sniper": text = "SNIPER %s - keep moving!" % where
 		"rpg": text = "RPG launch %s - break, break!" % where
+		"radar": text = "RADAR GUN %s - get low or get behind cover!" % where
 		"rpg_moving": text = "RPG team moving on us from %s - don't hang about" % where
 	battle.warn_aircraft(h, text)

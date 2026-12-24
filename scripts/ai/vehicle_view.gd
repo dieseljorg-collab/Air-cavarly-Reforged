@@ -2,7 +2,8 @@ class_name VehicleView
 extends Node3D
 ## Draws a VehicleBrain with its model (models/vehicles/<kind>.glb, built by
 ## tools/vehicles/build_vehicles.gd): Humvee, M-ATV, pickup technical, BRDM-2 or BTR-70; or by
-## tools/vehicles/import_sketchfab.py: the 1991 Humvee, T-72M1 and Scud launcher.
+## tools/vehicles/import_sketchfab.py: the 1991 Humvee, T-72M1 and Scud launcher; or by
+## tools/shilka/build_zsu234.py: the ZSU-23-4.
 ## The body follows the slope, the wheels turn, the turret follows the gunner and the gun lifts
 ## toward his target, a muzzle flash shows while he fires, and a destroyed vehicle becomes a
 ## burnt-out wreck.
@@ -11,12 +12,18 @@ extends Node3D
 ## wheels, all sharing one small palette texture, so a vehicle costs ~10-20 draw calls.
 
 const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36,
-	"humvee": 0.45, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175}
+	"humvee": 0.45, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175, "zsu234": 0.335}
+## How far up a gun points at an aircraft (rad), where it isn't the usual 0.6.
+const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45}
+## A searching radar dish turns this fast (rad/s).
+const SWEEP := 1.3
 
 var v: VehicleBrain
 var _model: Node3D
 var _turret: Node3D
 var _gun: Node3D
+var _radar: Node3D                   # the dish's mount on the turret (turns), with the dish in it (tilts)
+var _dish: Node3D
 var _wheels: Array[Node3D] = []
 var _wheel_r := 0.45
 var _wheel_angle := 0.0
@@ -59,6 +66,8 @@ func _ready() -> void:
 	add_child(_model)
 	_turret = _model.find_child("Turret", true, false) as Node3D
 	_gun = _model.find_child("Gun", true, false) as Node3D
+	_radar = _model.find_child("Radar", true, false) as Node3D
+	_dish = _model.find_child("Dish", true, false) as Node3D
 	for c in _model.get_children():
 		if c.name.begins_with("Wheel_"):
 			_wheels.append(c)
@@ -156,7 +165,7 @@ func _sync_parts(dt: float) -> void:
 			_turret.rotation.y = lerp_angle(_turret.rotation.y, wrapf(g.facing - v.heading, -PI, PI), k)
 		if _gun:
 			var elev := 0.0
-			var max_elev := 1.45 if v.kind == "zu23" else 0.6     # an AA gun points straight up
+			var max_elev := float(MAX_ELEVATION.get(v.kind, 0.6))
 			if g.target and g.target.alive():
 				var to := g.target.pos - g.pos
 				elev = clampf(atan2(to.y + 0.8, Vector2(to.x, to.z).length()), -0.1, max_elev)
@@ -164,11 +173,24 @@ func _sync_parts(dt: float) -> void:
 				var to := g.air_aim - g.pos
 				elev = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.1, max_elev)
 			_gun.rotation.x = lerpf(_gun.rotation.x, elev, k)
+		if _radar:
+			_turn_radar(dt, g, k)
 		_flash.visible = g.firing and not _flash.visible     # flicker while the gun runs
 	else:
 		_flash.visible = false
 	if v.destroyed and not _wrecked:
 		_wreck()
+
+
+## The dish goes round until the radar has an aircraft, then looks at it with the guns.
+func _turn_radar(dt: float, g: SoldierBrain, k: float) -> void:
+	if g.air_aim == Vector3.INF:
+		_radar.rotation.y = wrapf(_radar.rotation.y + SWEEP * dt, -PI, PI)
+		_dish.rotation.x = lerpf(_dish.rotation.x, 0.1, k)
+		return
+	var to := g.air_aim - _dish.global_position
+	_radar.rotation.y = lerp_angle(_radar.rotation.y, wrapf(atan2(-to.x, -to.z) - v.heading - _turret.rotation.y, -PI, PI), k)
+	_dish.rotation.x = lerpf(_dish.rotation.x, clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.1, 1.3), k)
 
 
 ## Burnt out: everything black and rust, tyres gone, turret knocked askew.
