@@ -936,12 +936,12 @@ func _gazelle_door_guns() -> void:
 	sounds["gun_loop"] = "m60_burst_loop"
 
 
-## AH-64D Apache (imported model, see tools/ah64/ah64_import.py; model by Muhamad Mirza Arrafi,
+## AH-64A Apache (a D without its radar, see tools/ah64/ah64_import.py; model by Muhamad Mirza Arrafi,
 ## CC-BY-4.0). Tandem crew: the pilot flies from the back seat, the CPG in front works the M230
 ## chin gun (gun station L) and the Hellfires through the TADS sight; M261 pods outboard.
 func _ah64() -> void:
 	id = "ah64"
-	display_name = "AH-64D APACHE"
+	display_name = "AH-64A APACHE"
 	fire_bottles = ["PRI", "RES"]
 	model_path = "res://models/ah64.glb"
 	damage_path = "res://data/damage/ah64.json"
@@ -954,7 +954,7 @@ func _ah64() -> void:
 	gun_needs_door = false
 	flight = flight.duplicate(true)
 	flight.merge({
-		# AH-64D: ~8 t combat weight, two T700-701Cs, a stiff four-blade 14.6 m rotor. Powerful and
+		# AH-64A: ~8 t combat weight, two T700-701s, a stiff four-blade 14.6 m rotor. Powerful and
 		# agile for its size, quick in roll, cruises ~145 kt, ~160 kt flat out with stores.
 		"mass": 8000.0, "max_thrust_ratio": 1.7, "spool_up_time": 10.0, "spool_down_time": 16.0,
 		"pitch_rate": 1.05, "roll_rate": 1.7, "yaw_rate": 1.2, "response": 3.2,
@@ -973,7 +973,7 @@ func _ah64() -> void:
 			[Vector3(0.0, 2.6, -2.6), "fuselage"], [Vector3(0.0, 2.9, -0.8), "fuselage"],
 			[Vector3(-1.3, 2.3, 0.5), "fuselage"], [Vector3(1.3, 2.3, 0.5), "fuselage"],
 			[Vector3(-2.95, 1.2, -0.2), "fuselage"], [Vector3(2.95, 1.2, -0.2), "fuselage"],
-			[Vector3(0.0, 4.6, 0.0), "fuselage"],
+			[Vector3(0.0, 3.85, 0.0), "fuselage"],
 			[Vector3(0.0, 1.3, 7.8), "tail"], [Vector3(0.0, 3.8, 9.4), "tail"],
 			[Vector3(-2.0, 0.85, 9.3), "tail"], [Vector3(2.0, 0.85, 9.3), "tail"],
 		],
@@ -986,7 +986,6 @@ func _ah64() -> void:
 	# the TEDAC: the CPG's sight display under its hood (tools/ah64/ah64_cockpit.py)
 	sight_display = {"center": Vector3(0.0, 1.812, -2.877), "normal": Vector3(0.0, 0.242, 0.970),
 		"up": Vector3(0.0, 0.970, -0.242), "size": Vector2(0.20, 0.17), "eye": Vector3(0.0, 2.24, -2.42), "sensor": "TADS"}
-	sight_radar = true
 	# TADS FLIR: Wide, Medium, Narrow, Zoom
 	sight_fovs = [50.0, 10.1, 3.1, 1.6]
 	sight_fov_names = ["W", "M", "N", "Z"]
@@ -994,6 +993,8 @@ func _ah64() -> void:
 	chase_height = 5.5
 	chase_focus = 2.2
 	cockpit_hide = ["AH64_Pilot"]
+	full_pit = "ah64"
+	full_pit_hides = ["AH64_PitPanel", "AH64_PitScreensR", "AH64_Collective_R"]
 	aim_point = Vector3(0, 1.6, -1.5)
 	cabin_floor = 1.0
 	seats = []                  # the gunship carries no troops

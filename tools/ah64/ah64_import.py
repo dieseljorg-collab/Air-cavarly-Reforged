@@ -1,4 +1,4 @@
-"""AH-64D Apache from an imported Sketchfab model, prepared for the game.
+"""AH-64A Apache from an imported Sketchfab model of the D, prepared for the game.
 
 Source: "Boeing AH-64D Apache Combat Helicopter" by Muhamad Mirza Arrafi
 (https://sketchfab.com/3d-models/boeing-ah-64d-apache-combat-helicopter-c3b58008c46b45048fdd7dd283a3c8c8),
@@ -6,8 +6,7 @@ CC-BY-4.0. The glTF (scene.gltf + scene.bin + textures/) is not in the repo; poi
 
 What this does: imports it, scales it to full size (the main rotor to 7.315 m radius) and moves it into
 the game frame (nose +Y, starboard +X, ground z 0, main rotor hub on the Z axis), then splits the
-pieces that move out of the merged meshes: the main rotor (blades + hub, not the Longbow radar,
-which sits still on its mast), the tail rotor and the M230 under the chin. It then adds the
+pieces that move out of the merged meshes: the main rotor (blades + hub, not the mast), the tail rotor and the M230 under the chin. It then adds the
 nodes the game reads: AH64_Rotor > AH64_Rotor_Spin, AH64_TailRotor > AH64_TailRotor_Spin, the
 DoorGun_Mount_L > Yaw > Pitch hierarchy for the gun, the two crew and the spin clips.
 
@@ -149,6 +148,40 @@ def _split(ob):
     return out
 
 
+def take_off_radar(body, m):
+    """The game's Apache is the A of the 1980s: the D's radar dome goes, and the A's little air data
+    sensor takes its place on top of the fixed mast."""
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    seen, drop = set(), []
+    for v in bm.verts:
+        if v in seen:
+            continue
+        st, isl = [v], []
+        seen.add(v)
+        while st:
+            a = st.pop()
+            isl.append(a)
+            for e in a.link_edges:
+                b = e.other_vert(a)
+                if b not in seen:
+                    seen.add(b)
+                    st.append(b)
+        if min(q.co.z for q in isl) > 3.6 and all(math.hypot(q.co.x, q.co.y) < 1.1 for q in isl):
+            drop += isl
+    assert drop, "no radar dome found"
+    bmesh.ops.delete(bm, geom=drop, context='VERTS')
+    bm.to_mesh(body.data)
+    top = max(v.co.z for v in bm.verts if math.hypot(v.co.x, v.co.y) < 0.12)
+    bm.free()
+    dark = L.material("AH64_AirData", (0.05, 0.055, 0.045), 0.6)
+    return [B.cyl("AH64_AirData_Neck", (0, 0, top - 0.02), (0, 0, top + 0.10), 0.075, 0.05, segs=14, mat=dark),
+            B.cyl("AH64_AirData_Head", (0, 0, top + 0.10), (0, 0, top + 0.19), 0.065, 0.055, segs=14, mat=dark),
+            B.cyl("AH64_AirData_Arm", (-0.17, 0, top + 0.145), (0.17, 0, top + 0.145), 0.016, 0.016, segs=8, mat=dark),
+            B.cyl("AH64_AirData_TipL", (-0.20, 0, top + 0.145), (-0.15, 0, top + 0.145), 0.028, 0.028, segs=10, mat=dark),
+            B.cyl("AH64_AirData_TipR", (0.15, 0, top + 0.145), (0.20, 0, top + 0.145), 0.028, 0.028, segs=10, mat=dark)]
+
+
 def import_model(path):
     L.clear(["AH64", "Object_", "Sketchfab", "DoorGun", "TailBlade", "Blade_", "Cube"])
     before = set(bpy.data.objects)
@@ -218,6 +251,8 @@ def build_all(path):
     see_through_glass()
     root = L.empty("AH64", (0, 0, 0), col=COL, size=1.0)
     body = parts["body"]
+    sensor = take_off_radar(body, m)
+    body = L.join("AH64_Body", [body] + sensor)
     body.parent = root
     hellfires = []
     for i in range(len(HELLFIRES)):

@@ -1,6 +1,6 @@
 {
  "_comment": "Hit zones (see blackhawk.json for what every field means). Model frame: -Z nose, +Y up, +X right, origin on the ground under the mast.",
- "aircraft": "AH-64D Apache",
+ "aircraft": "AH-64A Apache",
  "fuel_kg": 1150.0,
  "fuel_burn_kg_s": 0.14,
  "armour": "AH-64: built to take 12.7 mm hits anywhere and keep flying, with the critical parts (rotor, gearbox, controls, crew) rated against 23 mm HEI; boron armour round the crew seats and floor, a blast shield between the cockpits, self-sealing tanks up to 12.7 mm, gearbox run-dry 30 min, two T700s far apart. 14.5 mm and 23 mm still hurt the engines and tail; RPGs do real damage.",

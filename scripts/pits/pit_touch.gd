@@ -19,6 +19,9 @@ const VIEWS := {
 		"CONSOLE": [16, -66, 62, Vector3(-0.42, -0.06, 0.06)], "OVERHEAD": [4, 66, 62, Vector3(-0.48, -0.34, 0.16)]},
 	"ch47": {"FRONT": [0, -8, 80, Vector3.ZERO], "PANEL": [22, -36, 58, Vector3(-0.28, -0.18, -0.02)],
 		"CONSOLE": [16, -66, 62, Vector3(-0.46, -0.06, 0.02)], "OVERHEAD": [0, 72, 66, Vector3(-0.54, -0.16, 0.26)]},
+	"ah64": {"FRONT": [0, -12, 80, Vector3.ZERO], "PANEL": [0, -34, 58, Vector3(0.0, -0.10, -0.10)],
+		"CONSOLE": [28, -66, 62, Vector3(-0.22, -0.08, -0.12)], "RIGHT": [-30, -62, 62, Vector3(0.22, -0.10, -0.04)],
+		"PEDESTAL": [-6, -52, 62, Vector3(0.02, -0.14, -0.22)], "BREAKERS": [90, 28, 66, Vector3(0.12, 0.02, -0.18)]},
 }
 
 var full: FullPit
@@ -82,6 +85,8 @@ func _lay_out() -> void:
 
 func card_rect() -> Rect2:
 	var x := 590.0                                  # between the squad's lines and the buttons
+	if full.heli.def.sight_gun != "":              # a gunship has one button more up there: the card goes under them
+		return Rect2(x, 80.0, 500.0, 96.0)
 	return Rect2(x, 10.0, clampf(size.x - 526.0 - x, 480.0, 640.0), 96.0)
 
 

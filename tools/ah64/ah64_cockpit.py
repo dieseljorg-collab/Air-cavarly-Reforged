@@ -374,6 +374,9 @@ def _liner(ins, m):
             for j in range(nz + 1):
                 z = fl + (sill - fl) * j / nz
                 w, g = ins.wall(y, min(z, sill - 0.01), side)
+                if z > 1.88 or z < 1.62:              # where the hull steps in: stay clear of its nearest part
+                    near = [ins.wall(y + a, min(z + b, sill - 0.01), side)[0] for a in (-0.06, -0.03, 0.0, 0.03, 0.06) for b in (-0.05, 0.0, 0.05)]
+                    w = min(q for q in near if q is not None)
                 w = min(w if w is not None else MAX_HW, MAX_HW) - 0.02
                 verts.append((side * w, y, z))
         for i in range(len(ys) - 1):
@@ -522,8 +525,14 @@ def build(body, m):
             parts.append(_sphere("AH64_Pit_PowerKnob%s%d" % (tag, j), p0 + Vector((0, 0.07, 0.08)), 0.017, m["dark"], 8, 6))
         parts += _seat("AH64_Seat_" + tag, s, fl, m)
 
-    pit = L.join("AH64_Pit", [o for o in parts if o is not None])
-    scr = L.join("AH64_PitScreens", screens)          # kept apart: joining into UV-less boxes loses the UVs
-    info = {"stripped_faces": killed, "pit_tris": sum(len(p.vertices) - 2 for p in pit.data.polygons)}
+    # the pilot's panel and side consoles stand apart: the player's full cockpit (tools/pits/build_ah64.py)
+    # takes their place
+    parts = [o for o in parts if o is not None]
+    plain = [o for o in parts if o.name.startswith(("AH64_Panel_R", "AH64_Pit_ConR", "AH64_Pit_PowerR", "AH64_Pit_PowerKnobR"))]
+    panel = L.join("AH64_PitPanel", plain)
+    pit = L.join("AH64_Pit", [o for o in parts if o not in plain])
+    scr_r = L.join("AH64_PitScreensR", screens[:2])
+    scr = L.join("AH64_PitScreens", screens[2:])      # kept apart: joining into UV-less boxes loses the UVs
+    info = {"stripped_faces": killed, "pit_tris": sum(len(p.vertices) - 2 for o in (pit, panel) for p in o.data.polygons)}
     print("AH64 cockpit:", info)
-    return [pit, scr, shield]
+    return [pit, panel, scr, scr_r, shield]

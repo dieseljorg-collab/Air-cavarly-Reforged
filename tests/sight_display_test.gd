@@ -60,7 +60,7 @@ func _covers(d: AircraftDef) -> String:
 func _run() -> void:
 	for id in ["ah64", "ah1z", "mi35", "gazelle", "gazelle_dg"]:
 		_check(id + " has a gunner's sight screen", not AircraftDef.by_id(id).sight_display.is_empty())
-	_check("only the Apache has the radar", AircraftDef.by_id("ah64").sight_radar and not AircraftDef.by_id("ah1z").sight_radar)
+	_check("no radar on the A model Apache", not AircraftDef.by_id("ah64").sight_radar and not AircraftDef.by_id("ah1z").sight_radar)
 
 	var h := _heli("ah64")
 	var sd := h.sight_display
