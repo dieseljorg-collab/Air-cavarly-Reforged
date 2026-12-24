@@ -86,6 +86,10 @@ var chase_height := 5.0
 var chase_focus := 2.2
 ## Hidden while you look out of the cockpit (the pilot whose head the camera sits in).
 var cockpit_hide: Array[String] = []
+## The full cockpit the player gets (data/cockpits/full/<name>.json, see FullPit), "" = none, and the
+## model's plain instrument panels it takes the place of while you look out of the cockpit.
+var full_pit := ""
+var full_pit_hides: Array[String] = []
 ## Where enemies aim (middle of the cabin).
 var aim_point := Vector3(0, 1.4, 0)
 ## Cabin floor height, the 8 troop seats, the middle of the cabin doors along Z, and where
@@ -594,6 +598,8 @@ func _uh60() -> void:
 	]
 	cockpit_eye = Vector3(0.58, 1.86, -2.89)
 	cockpit_hide = ["UH60_Pilot_R"]
+	full_pit = "uh60"
+	full_pit_hides = ["UH60_PitPanel"]
 	cabin_floor = 0.745
 	# two rows of four facing each other across the doors
 	seats = []
