@@ -279,8 +279,6 @@ def wsec(s):
     t = (s - BEND) / (TIP - BEND)
     return (6.95 + .47 * t, 9.93 - .43 * t, 1.80 + RISE * t, s, .50 - .16 * t, .17 - .05 * t, -.13)
 
-
-TIPS = [(a, b, y - .052, *r) for a, b, y, *r in [(7.42, 9.50, 2.525, 8.38, .34, .12, -.13), (7.44, 9.50, 2.530, 8.47, .335, .115, .0), (7.53, 9.49, 2.50, 8.58, .30, .10, .35), (7.72, 9.48, 2.44, 8.68, .24, .08, .7), (8.02, 9.47, 2.36, 8.735, .16, .05, 1.0), (8.45, 9.46, 2.29, 8.755, .06, .02, 1.2)]]
 FLAP_X, AIL_X = 9.02, 8.72
 FLAPS = ((.98, 2.80), (2.99, 5.04))
 AIL = (5.14, 7.98)
@@ -309,6 +307,105 @@ def on_chord(sec, x, side=0.0):
     return D(x, y, s) + Vector((math.sin(lean) * (1 if s >= 0 else -1), 0, math.cos(lean))) * k
 
 
+def wing_tip(m):
+    """The drooped tip, from close-up photos: the upper skin rolls over and down to a lower edge as thick as a finger, hollow
+    underneath. Seen from the side it is a long lens, from behind a hook."""
+    sec = wsec(TIP)
+    xl, xt, y0 = sec[:3]
+    ch, n, k1, k2 = xt - xl, 16, 9, 7
+    rows = []
+    for i in range(n + 1):
+        t = (1 - math.cos(math.pi * i / n)) / 2 * .996 + .002
+        x = xl + ch * t
+        up, lo = F.inv(on_chord(sec, x, 1.0)), F.inv(on_chord(sec, x, -1.0))
+        out = .05 + .325 * math.sqrt(max(0.0, 1 - (1 - min(t / .26, 1)) ** 2)) - .05 * max(0.0, (t - .8) / .2) ** 2
+        drop = .035 + .155 * math.sin(math.pi / 2 * min(t / .38, 1)) - .05 * max(0.0, (t - .72) / .28)
+        edge = (y0 - drop, TIP + out)
+        thick = .020 + .055 * _prof(t)
+        row = []
+        for j in range(k1 + 1):                                 # over the top and down the outside
+            q = math.pi / 2 * j / k1
+            row.append((x, edge[0] + (up[1] - edge[0]) * math.cos(q) ** .85, TIP + out * math.sin(q) ** .95))
+        inner = (edge[0], edge[1] - thick)
+        row.append((x, edge[0] - .008, edge[1] - thick * .5))
+        for j in range(k2 + 1):                                 # back up the hollow inside
+            q = math.pi / 2 * j / k2
+            row.append((x, inner[0] + (lo[1] - inner[0]) * math.sin(q), TIP + (inner[1] - TIP) * math.cos(q)))
+        rows.append(row)
+    c = len(rows[0])
+    v = [D(*q) for r in rows for q in r]
+    f = [(i * c + j, i * c + (j + 1) % c, (i + 1) * c + (j + 1) % c, (i + 1) * c + j) for i in range(n) for j in range(c)]
+    # the ends: a strip between the outside and the inside
+    for i in (0, n):
+        o = i * c
+        for j in range(k1):
+            a, b2 = o + j, o + j + 1
+            u1, u2 = (o + c - 1 - round(j * k2 / k1)), (o + c - 1 - round((j + 1) * k2 / k1))
+            q = [a, b2, u2, u1] if u1 != u2 else [a, b2, u1]
+            f.append(tuple(q if i else q[::-1]))
+        f.append((o + k1, o + k1 + 1, o + k1 + 2) if i else (o + k1 + 2, o + k1 + 1, o + k1))
+    ob = S.mesh_object("A10_WingTip", v, f, m["skin"], True)
+    S.fix_normals(ob)
+    ob.data.set_sharp_from_angle(angle=math.radians(50))
+    return ob
+
+
+def slab(name, s0, s1, x0, x1, h0, h1, mat, skin=False):
+    """A block in the aileron between s0 and s1, from h0 to h1 above its middle: metres, or with skin -1 the lower skin
+    and 1 the upper."""
+    v = []
+    for s in (s0, s1):
+        for x, h in ((x0, h0), (x1, h0), (x1, h1), (x0, h1)):
+            v.append(on_chord(wsec(s), x, h) if skin else on_chord(wsec(s), x, 0.0) + Vector((0, 0, h)))
+    ob = S.mesh_object(name, v, [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], mat, False)
+    S.fix_normals(ob)
+    return ob
+
+
+RODS, ROD_X = (5.57, 6.5, 7.49), AIL_X + .16
+BAYS = ((5.22, 5.92), (6.02, 6.98), (7.08, 7.90))
+
+
+def aileron_middle(b, key, fix):
+    """What shows between the open speed brakes: the aileron's nose box, as tall as the wing is thick there and open to the
+    rear in three long bays with ribs, lightening holes, a hydraulic line and the hinge fittings. The upper brake hinges on
+    its top edge, the lower one on its bottom edge."""
+    m = b.m
+    x0, x1, h = AIL_X + .012, AIL_X + .10, .84
+    box = slab("ailbox", AIL[0] + .01, AIL[1] - .01, x0, x1, -h, h, m["olive"], True)
+    for s0, s1 in BAYS:
+        K.boolean(box, slab("bay", s0, s1, x0 + .012, x1 + .05, -h + .14, h - .14, m["well"], True))
+    b.add(key, fix(box))
+    for s0, s1 in BAYS:
+        n = 5 if s1 - s0 > .9 else 3
+        for i in range(1, n):
+            s = s0 + (s1 - s0) * i / n
+            b.add(key, fix(slab("ailrib", s - .007, s + .007, x0 + .010, x1 - .010, -h + .12, h - .12, m["white_g"], True)))
+        for i in range(n):
+            s = s0 + (s1 - s0) * (i + .5) / n
+            b.add(key, fix(K.lathe("ailhole", [(.048, 0), (.044, .006), (.036, .006)], on_chord(wsec(s), x0 + .013, .0), F.dir(1, 0), m["white_g"], 12, caps=False)))
+            b.add(key, fix(K.lathe("ailhole2", [(.037, .005), (.001, .005)], on_chord(wsec(s), x0 + .013, .0), F.dir(1, 0), m["black"], 12, caps=False)))
+        c0, c1 = (on_chord(wsec(s), x0 + .05, -.52) for s in (s0 + .02, s1 - .02))
+        ln = (c1 - c0).length
+        b.add(key, fix(K.lathe("ailline", [(.001, 0), (.011, 0), (.011, ln), (.001, ln)], c0, (c1 - c0).normalized(), m["steel"], 8, caps=False)))
+    for s in (5.18, 5.97, 7.03, 7.94):
+        for sg in (-1, 1):
+            b.add(key, fix(slab("ailhinge", s - .024, s + .024, x0 + .02, x1 + .028, sg * .62, sg * .90, m["steel_d"], True)))
+
+
+def dark_inside(ob, n, upper, whole, mat):
+    """The faces two brake halves turn to each other are painted dark grey. whole: the piece runs to the trailing edge."""
+    ob.data.materials.append(mat)
+    k = 2 * (n + 1) - (1 if whole else 0)
+    for q in ob.data.polygons:
+        idx = [v % k for v in q.vertices]
+        if len(idx) == 4 and all(i >= (n if whole else n + 1) if upper else i <= n for i in idx):
+            q.material_index = 1
+
+
+TAB = (5.14, 6.52, .16)                 # trim tab on the inboard half: it stays with the lower half
+
+
 def build_wings(b):
     m = b.m
     sk = m["skin"]
@@ -327,7 +424,7 @@ def build_wings(b):
             b.add("wing", fix(P("A10_Wing", [wsec(s) for s in (s0, *mid, s1)], 0.0, cut - .006)))
         for s0, s1 in ((2.80 + gap, 2.99 - gap), (5.04 + gap, 5.14 - gap), (7.98 + gap, TIP)):
             b.add("wing", fix(P("A10_Wing", [wsec(s) for s in ((s0, 2.9, s1) if s0 < 2.9 < s1 else (s0, s1))], 0.0, 1.0)))
-        b.add("wing", fix(P("A10_WingTip", TIPS)))
+        b.add("wing", fix(wing_tip(m)))
         # flap track fairings: thin fins between the surfaces
         for s, x1 in ((2.895, 10.02), (5.09, 9.83)):
             y = wsec(s)[2]
@@ -336,16 +433,33 @@ def build_wings(b):
             key = "flap%d_%s" % (i + 1, nm)
             b.add(key, fix(P("A10_Flap", [wsec(s) for s in (s0, (s0 + s1) / 2, s1)], FLAP_X, 1.0, n=5, nose=.07)))
             b.hinges[key] = [side(on_chord(wsec(s), FLAP_X + .02, -.9)) for s in (s0, s1)]
+        inner = [wsec(s) for s in (AIL[0], 5.8, TAB[1])]
+        outer = [wsec(s) for s in (TAB[1], 7.2, AIL[1])]
+        short = [q[1] - TAB[2] for q in inner]
         for half, lo, hi in (("up", 0.0, 1.0), ("low", -1.0, 0.0)):
             key = "ail_%s_%s" % (half, nm)
-            b.add(key, fix(P("A10_Aileron", [wsec(s) for s in (AIL[0], 6.55, AIL[1])], AIL_X, 1.0, n=5, lo=lo, hi=hi, nose=.03)))
-            b.hinges[key] = [side(on_chord(wsec(s), AIL_X, .0)) for s in AIL]
+            for secs, zz in ((inner, short), (outer, None)):
+                o = piece("A10_Aileron", secs, sk, AIL_X, zz, n=5, lo=lo, hi=hi)
+                dark_inside(o, 5, half == "up", zz is None, m["frame"])
+                b.add(key, fix(o))
+            sg = 1 if half == "up" else -1
+            b.hinges[key] = [side(on_chord(wsec(s), AIL_X + .01, sg * .97)) for s in AIL]
+            # rod fittings on the inside
+            for s in RODS:
+                for q in (-.024, .024):         # a forked horn that the push rod pulls on
+                    b.add(key, fix(slab("rodlug", s + q - .006, s + q + .006, ROD_X - .035, ROD_X + .030, sg * .01, sg * -.085, m["steel_d"])))
+        b.add("ail_low_" + nm, fix(piece("A10_AileronTab", inner, sk, [q + .006 for q in short], 1.0, n=2)))
+        b.hinges["ail_mid_" + nm] = [side(on_chord(wsec(s), AIL_X, .0)) for s in AIL]
+        aileron_middle(b, "ail_mid_" + nm, fix)
         # aileron actuator fairings on top
         for s in (5.86, 7.28):
             p = F.inv(on_chord(wsec(s), 8.6, 1.0))
             b.add("wing", shell("act", [(8.42, sd * (s - .02), sd * (s + .02), p[1] - .04, p[1] + .005), (8.55, sd * (s - .05), sd * (s + .05), p[1] - .04, p[1] + .045), (8.70, sd * (s - .05), sd * (s + .05), p[1] - .05, p[1] + .035)], m["olive"], .02))
         # navigation light in the tip, chaff boxes in the tip and landing gear pod
-        b.add("wing", K.lathe("nav", [(.001, -.075), (.022, -.06), (.030, 0), (.024, .06), (.001, .08)], D(8.45, 2.40, sd * 8.752), F.dir(1, 0), m["red_lamp" if sd < 0 else "green_lamp"], 10, caps=False))
+        b.add("wing", K.lathe("nav", [(.001, -.075), (.022, -.06), (.030, 0), (.024, .06), (.001, .08)], D(8.72, 2.40, sd * 8.742), F.dir(1, 0), m["red_lamp" if sd < 0 else "green_lamp"], 10, caps=False))
+        for x, r, mt in ((7.80, .055, "black"), (8.42, .022, "steel_d"), (8.90, .022, "steel_d")):      # the side window and two fittings
+            b.add("wing", K.lathe("tipwin", [(r * 1.35, -.004), (r * 1.3, .008), (r, .010), (.001, .010)], D(x, 2.41, sd * (8.735 if x > 8 else 8.728)), (sd, 0, .12), m["steel_d"], 14, caps=False))
+            b.add("wing", K.lathe("tipwin2", [(r * .95, .011), (.001, .013)], D(x, 2.41, sd * (8.735 if x > 8 else 8.728)), (sd, 0, .12), m[mt], 14, caps=False))
     # pitot boom ahead of the starboard wing
     s = 8.05
     q = F.inv(on_chord(wsec(s), wsec(s)[0] + .05, 0))

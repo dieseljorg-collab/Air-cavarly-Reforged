@@ -135,6 +135,8 @@ def build(b):
         s = PYLONS[n][0]
         mid, y = pylon(b, n)
         o = []
+        if n in (1, 11):                        # the outer stores hang forward, clear of the open speed brakes
+            mid -= .50
         if n == 1:
             o = ecm(b, mid, y - .015, s)
         elif n in (3, 9):
@@ -151,7 +153,7 @@ def build(b):
         elif n in (5, 7):
             o = mk82(b, mid, y - .150, s)
         elif n == 11:
-            b.add("pylons", H.box("dra", (mid, y - .03, s), (.62, .06, .10), m["steel_d"], .01), H.box("draw", (mid, y - .055, s), (.40, .035, .52), m["white_g"], .008))
+            b.add("pylons", H.box("dra", (mid + .30, y - .03, s), (.62, .06, .10), m["steel_d"], .01), H.box("draw", (mid + .30, y - .055, s), (.40, .035, .52), m["white_g"], .008))
             for q in (-1, 1):                   # two rails side by side under a cross beam
                 rs = s + q * .26
                 b.add("pylons", H.shell("lau", [(mid - 1.05, rs - .02, rs + .02, y - .115, y - .065), (mid - .92, rs - .036, rs + .036, y - .125, y - .03), (mid + .95, rs - .036, rs + .036, y - .125, y - .03), (mid + 1.05, rs - .02, rs + .02, y - .11, y - .04)], m["white_g"], .012))

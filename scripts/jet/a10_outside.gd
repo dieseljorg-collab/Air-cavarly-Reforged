@@ -20,6 +20,7 @@ var _shown := {}                          # eased values
 var _fall := {}                           # station -> [speed, seconds]
 var _glow := {}                           # light -> Array of MeshInstance3D
 var _ladder := 0.0
+var _rods := {}                           # "L_up" -> [node, foot on the aileron's nose box, head on the brake]
 
 
 func _ready() -> void:
@@ -44,6 +45,7 @@ func _ready() -> void:
 			elif mat is BaseMaterial3D:
 				# the desert sun is set for the dark cockpit; out here it would bleach the camouflage
 				m.set_surface_override_material(k, _shaded(mat, dim))
+	_make_rods()
 	_make_glows()
 	view(true)
 
@@ -74,6 +76,13 @@ func _hinge(id: String, deg: float) -> void:
 	_n[id].transform = Transform3D(r.basis * Basis(Vector3.RIGHT, deg_to_rad(deg) * way), r.origin)
 
 
+## A speed brake half: it opens on its own hinge at the skin and goes along with the whole aileron.
+func _brake(id: String, side: String, deg: float) -> void:
+	_hinge(id, deg)
+	var mid := "A10_Aileron_mid_" + side
+	_n[id].transform = _n[mid].transform * (_rest[mid] as Transform3D).affine_inverse() * _n[id].transform
+
+
 func _ease(id: String, goal: float, dt: float, rate: float) -> float:
 	_shown[id] = move_toward(_shown.get(id, goal), goal, rate * dt)
 	return _shown[id]
@@ -86,10 +95,13 @@ func step(s: A10Systems, stick: Vector2, pedals: float, lights: Dictionary, dt: 
 	var pull := _ease("pull", (stick.y + s.trim["pitch"] * 0.25) * power, dt, 5.0)
 	var yaw := _ease("yaw", (pedals + s.trim["yaw"] * 0.25) * power, dt, 5.0)
 	var air := s.brakes_air * 80.0
+	_shown["brake"] = s.brakes_air
 	for side: String in ["L", "R"]:
 		var a := roll * 20.0 * (1.0 if side == "L" else -1.0)
-		_hinge("A10_Aileron_up_" + side, a - air)
-		_hinge("A10_Aileron_low_" + side, a + air)
+		_hinge("A10_Aileron_mid_" + side, a)
+		_brake("A10_Aileron_up_" + side, side, -air)
+		_brake("A10_Aileron_low_" + side, side, air)
+		_push_rods(side)
 		_hinge("A10_Flap1_" + side, s.flaps)
 		_hinge("A10_Flap2_" + side, s.flaps)
 		_hinge("A10_Elevator_" + side, -pull * (25.0 if pull > 0.0 else 10.0))
@@ -139,6 +151,65 @@ func _loads(s: A10Systems, dt: float) -> void:
 			o.visible = f[1] < 20.0
 
 
+# --- the push rods of the speed brakes ---------------------------------------------------------------------
+const RODS := [5.57, 6.5, 7.49]           # metres out from the middle, as in tools/a10/ext/a10_hull.py
+
+
+## Three rods to each half of each aileron, one mesh a half: they run from the nose box to the brake's inside.
+func _make_rods() -> void:
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.42, 0.43, 0.44)
+	steel.metallic = 0.6
+	steel.roughness = 0.35
+	for side: String in ["L", "R"]:
+		var hinge: Transform3D = _rest["A10_Aileron_mid_" + side]
+		var along := hinge.basis.x.normalized() * signf(hinge.basis.x.x)      # toward starboard
+		var up := Vector3.BACK.cross(along).normalized()
+		var mid: float = absf(hinge.origin.x)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for out: float in RODS:
+			var x := (out - mid) / absf(along.x) * (1.0 if side == "R" else -1.0)
+			for part: Array in [[0.0, 0.42, 0.019], [0.4, 1.0, 0.012]]:          # jack, then its bright rod
+				_tube(st, x, part[0], part[1], part[2])
+		var o := MeshInstance3D.new()
+		o.mesh = st.commit()
+		o.material_override = steel
+		o.visible = false
+		model.add_child(o)
+		for half: String in ["up", "low"]:
+			var r := o if half == "up" else o.duplicate() as MeshInstance3D
+			if half == "low": model.add_child(r)
+			var s := 1.0 if half == "up" else -1.0
+			_rods[side + "_" + half] = [r, hinge.origin + Vector3.BACK * 0.11 + up * 0.02 * s, hinge.origin + Vector3.BACK * 0.16 - up * 0.07 * s, along]
+
+
+## A tube of radius r at x, from share a to share b of the rod's length (its z axis, 0..1).
+func _tube(st: SurfaceTool, x: float, a: float, b: float, r: float) -> void:
+	for k in 8:
+		var p := TAU * k / 8.0
+		var q := TAU * (k + 1) / 8.0
+		var u := Vector3(cos(p), sin(p), 0)
+		var v := Vector3(cos(q), sin(q), 0)
+		for e: Array in [[u, a], [u, b], [v, a], [v, a], [u, b], [v, b]]:
+			st.set_normal(e[0])
+			st.add_vertex(Vector3(x, 0, e[1]) + e[0] * r)
+
+
+func _push_rods(side: String) -> void:
+	for half: String in ["up", "low"]:
+		var rod: Array = _rods[side + "_" + half]
+		var box := "A10_Aileron_mid_" + side
+		var brake := "A10_Aileron_%s_%s" % [half, side]
+		var foot: Vector3 = _n[box].transform * ((_rest[box] as Transform3D).affine_inverse() * rod[1])
+		var head: Vector3 = _n[brake].transform * ((_rest[brake] as Transform3D).affine_inverse() * rod[2])
+		var way := head - foot
+		var node: MeshInstance3D = rod[0]
+		node.visible = _shown.get("brake", 0.0) > 0.03
+		var x: Vector3 = rod[3]
+		node.transform = Transform3D(Basis(x, way.cross(x).normalized(), way), foot)
+
+
 # --- lights --------------------------------------------------------------------------------------------------
 func _make_glows() -> void:
 	var g := Gradient.new()
@@ -152,9 +223,9 @@ func _make_glows() -> void:
 	tex.width = 64
 	tex.height = 64
 	# light, metres aft of the muzzle, up, starboard, size, colour, on the front part
-	for v: Array in [["position", 8.45, 2.35, -8.80, 0.5, Color(1, 0.10, 0.05), false], ["position", 8.45, 2.35, 8.80, 0.5, Color(0.1, 1, 0.3), false], ["position", 16.24, 2.225, 0, 0.4, Color.WHITE, false],
+	for v: Array in [["position", 8.72, 2.40, -8.80, 0.5, Color(1, 0.10, 0.05), false], ["position", 8.72, 2.40, 8.80, 0.5, Color(0.1, 1, 0.3), false], ["position", 16.24, 2.225, 0, 0.4, Color.WHITE, false],
 			["position", 15.76, 4.36, -2.90, 0.3, Color.WHITE, false], ["position", 15.76, 4.36, 2.90, 0.3, Color.WHITE, false],
-			["anti", 5.76, 3.40, 0, 1.1, Color(1, 0.96, 0.92), false], ["anti", 11.4, 1.64, 0, 1.1, Color(1, 0.96, 0.92), false], ["anti", 8.45, 2.35, -8.80, 1.1, Color(1, 0.96, 0.92), false], ["anti", 8.45, 2.35, 8.80, 1.1, Color(1, 0.96, 0.92), false],
+			["anti", 5.76, 3.40, 0, 1.1, Color(1, 0.96, 0.92), false], ["anti", 11.4, 1.64, 0, 1.1, Color(1, 0.96, 0.92), false], ["anti", 8.72, 2.40, -8.80, 1.1, Color(1, 0.96, 0.92), false], ["anti", 8.72, 2.40, 8.80, 1.1, Color(1, 0.96, 0.92), false],
 			["landing", 3.03, 1.33, 0.34, 1.3, Color(1, 0.96, 0.85), true], ["taxi", 3.03, 0.90, 0.34, 1.0, Color(1, 0.96, 0.85), true], ["receiver", 1.0, 2.62, 0, 0.35, Color(1, 0.96, 0.85), true]]:
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE * float(v[4])
