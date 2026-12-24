@@ -159,7 +159,7 @@ G = inst("i_code", 556, 418, 36, 58, light="COPILOT")
 text(*G(0, -23), "IFF CODE", 2.4); toggle("iff_hold", *G(0, -4), "IFF CODE HOLD", ["HOLD", "OFF"], 1, size=2.2, gap=8.5); lamp("IFF_HOLD", *G(0, 20), 14, 9, "HOLD", GRN, "IFF CODE HOLD", 3.6)
 G = inst("i_slave", 788, 562, 64, 46, light="PILOT")
 text(*G(0, -17), "COMPASS SLAVING", 2.6); toggle("slave", *G(0, 2), "COMPASS: slaved to magnetic north, or a free gyro", ["MAG", "DG"], 0, side=True, size=2.8)
-G = inst("i_check", 782, 440, 78, 174, light="", lift=.002, base=(26, 26, 27))
+G = inst("i_check", 782, 440, 78, 174, light="", lift=.002, base=(40, 40, 40))
 _u, _v = G(0, -78)
 for _k, _s in enumerate("PILOT'S CHECK LIST||BEFORE TAKE-OFF|1. RPM - 6600|2. SYSTEMS - CHECK|3. AVIONICS - SET|4. CREW - CHECK||BEFORE LANDING|1. RPM - 6600|2. SYSTEMS - CHECK|3. CREW - ALERT||ENGINE SHUTDOWN|1. THROTTLE - IDLE 2 MIN|2. FORCE TRIM - ON|3. THROTTLE - OFF|4. SWITCHES - OFF".split("|")):
     if _s:

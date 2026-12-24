@@ -579,6 +579,24 @@ def geo():
 SOFTEN = 1.0                  # below 1 the baked shade is lighter (the colours are squared in the shader)
 
 
+GODOT = dict(glb=("scene", "PackedScene", """meshes/ensure_tangents=false
+meshes/generate_lods=false
+meshes/create_shadow_meshes=false
+meshes/force_disable_compression=true
+animation/import=false
+gltf/naming_version=2"""), png=("texture", "CompressedTexture2D", """compress/mode=2
+mipmaps/generate=true
+detect_3d/compress_to=0"""))
+
+
+def import_settings(path):
+    """A new cockpit's files: tell Godot how to take them in (small textures, part numbers kept exactly)."""
+    if not os.path.exists(path + ".import"):
+        a, b, c = GODOT[path.rsplit(".", 1)[1]]
+        with open(path + ".import", "w") as f:
+            f.write(f'[remap]\n\nimporter="{a}"\ntype="{b}"\n\n[deps]\n\nsource_file=""\n\n[params]\n\n{c}\n')
+
+
 def write(g, model, data, cell=.13, **about):
     """Bakes the shading in and writes <model>.glb, <model>.png and the table `data`."""
     atlas.im.save(model + ".png")
@@ -594,6 +612,7 @@ def write(g, model, data, cell=.13, **about):
     body[:, 8:11] *= np.where(glow, 1, np.where((kind == SHELL) | ~lit, soft, .55 + .45 * soft))[:, None]
     meshes["body"] = body
     write_glb(model + ".glb", meshes)
+    import_settings(model + ".glb"); import_settings(model + ".png")
     ids = {}
     for n, r in enumerate(RECORDS):
         assert r["id"] not in ids, r["id"]
