@@ -207,8 +207,8 @@ def trim(b):
         for poly in (W_TRI, W_PIL):
             b.add("pdoor_" + nm, frame_line("wf", poly, sd, .008, fr, .03, .002))
         B(frame_line("wf", W_FWD, sd, .009, fr, .05, .002))
-        # the pilot's sliding pane: its top bar and pull
-        b.add("pdoor_" + nm, tube("wbar", [on(1.350, 1.955, sd, -.004), on(1.752, 1.935, sd, -.004)], .009, fr, 5), box("wpul", on(1.40, 1.66, sd, .002), (.03, .07, .012), m["pmetal"], .003))
+        # the pilot's sliding pane: its top bar with the latch on it
+        b.add("pdoor_" + nm, tube("wbar", [on(1.350, 1.955, sd, -.004), on(1.752, 1.935, sd, -.004)], .009, fr, 5), box("wpul", on(1.42, 1.944, sd, -.008), (.05, .028, .022), m["black"], .004))
         B(o.nose_line("wsf", K.round_poly(WS, .03) + K.round_poly(WS, .03)[:1], sd, .009, fr, x1=1.4))
         cp = K.round_poly([(.99, .768), (.70, .765), (.50, .790), (.34, .850), (.27, .930), (.27, 1.160), (.99, 1.160)], .06)[4:-4]
         s0 = POD.half(CHIN_X, .768)

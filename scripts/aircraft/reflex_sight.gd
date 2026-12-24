@@ -10,6 +10,7 @@ const MIL := 0.001
 const KNOB := Vector2(-160.0, 20.0)  # what the elevation knob can do (mils)
 
 const PATTERNS := ["xm60", "pkv", "asp17", "sfom"]
+const OUTER := [25.0, 100.0, 40.0, 35.0]          # each pattern's largest ring or arm (mils from its middle)
 const CODE := "
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
@@ -68,6 +69,7 @@ static var _shader: Shader
 
 var glass: MeshInstance3D
 var seen := false                    # the pilot has the reticle in the glass now
+var _lowest := KNOB.x
 var knob := -20.0                    # the reticle's middle, mils above the aircraft's nose line
 var _model: Node3D
 var _def: AircraftDef
@@ -94,10 +96,32 @@ func _init(model: Node3D, def: AircraftDef) -> void:
 	var box := glass.get_aabb()
 	_middle = model.global_transform.affine_inverse() * (glass.global_transform * box.get_center())
 	_reach = maxf(box.size.x, 0.02) * 0.5
+	# the knob's lower stop: no further down than the whole pattern still lies on the glass
+	while _lowest < KNOB.y and inside(_lowest) < 1.0:
+		_lowest += 5.0
 
 
 func fitted() -> bool:
 	return glass != null
+
+
+## The share of the pattern's largest ring that lies on the glass as the pilot sees it, 0..1. The test asks for all.
+func inside(at_knob := knob) -> float:
+	if glass == null:
+		return 0.0
+	var to := _model.global_transform.affine_inverse() * glass.global_transform
+	var tris := glass.mesh.get_faces()
+	var eye := _def.cockpit_eye
+	var hit := 0
+	for i in 72:
+		var a := TAU * i / 72.0
+		var p: Vector2 = Vector2(cos(a), sin(a)) * OUTER[maxi(PATTERNS.find(_def.reticle), 0)]
+		var d := Vector3(p.x * MIL, (at_knob + p.y) * MIL, -1.0)
+		for t in range(0, tris.size(), 3):
+			if Geometry3D.ray_intersects_triangle(eye, d, to * tris[t], to * tris[t + 1], to * tris[t + 2]) != null:
+				hit += 1
+				break
+	return hit / 72.0
 
 
 ## Is the camera at the pilot's eye? The game's own camera follows a frame behind the aircraft, so it is
@@ -117,7 +141,7 @@ func update(cam: Camera3D, strike: Vector3, dt: float) -> bool:
 	var eye := _def.cockpit_eye
 	if strike != Vector3.INF:
 		var to := strike - eye
-		var want := clampf(to.y / maxf(-to.z, 1.0) / MIL, KNOB.x, KNOB.y)
+		var want := clampf(to.y / maxf(-to.z, 1.0) / MIL, _lowest, KNOB.y)
 		knob = lerpf(knob, want, 1.0 - exp(-8.0 * dt))
 	var b := _model.global_transform.basis.orthonormalized()
 	var ahead := (-b.z + b.y * knob * MIL).normalized()

@@ -357,8 +357,8 @@ class Own:
         """Objects of a pilot's minigun: <pre>_M134_<nm>, its barrels (turning about their own Z), a muzzle
         empty and the flash under the root."""
         K.join(b, "%s_M134_%s" % (pre, nm), ("m134_" + nm,), parent)
-        pv = S.empty("%s_Pivot_%s" % (pre, nm), axis, parent, .1)          # a node lying along the gun's line
-        pv.rotation_euler = (math.radians(90), 0, 0)
+        # The exporter turns Blender's Y (the line the gun lies along) into the game's Z, so the node stays unturned.
+        pv = S.empty("%s_Pivot_%s" % (pre, nm), axis, parent, .1)
         bpy.context.view_layer.update()
         q = K.join(b, "%s_M134_Barrels_%s" % (pre, nm), ("barrels_" + nm,), pv)
         q.data.transform(pv.matrix_world.inverted() @ q.matrix_world)

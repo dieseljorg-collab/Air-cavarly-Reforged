@@ -55,6 +55,9 @@ func _run() -> void:
 	_check("the reticle is in the glass from the pilot's eye", seen)
 	var to := strike - h.def.cockpit_eye
 	_check("and on the strike (%.0f mils down)" % -h.reflex.knob, absf(h.reflex.knob - to.y / -to.z * 1000.0) < 1.0)
+	for i in 120:
+		h.reflex.update(cam, h.def.cockpit_eye + Vector3(0, -40, -60), 0.1)
+	_check("the whole reticle stays on the glass at its lowest setting (%.0f mils)" % h.reflex.knob, h.reflex.inside() == 1.0)
 	cam.global_position += Vector3(0, 3, 15)
 	_check("not used from outside", not h.reflex.update(cam, strike, 0.1))
 	_check("other aircraft have none", not ReflexSight.new(h.model, AircraftDef.by_id("uh60")).fitted())
