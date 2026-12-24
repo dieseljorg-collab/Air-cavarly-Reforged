@@ -591,43 +591,43 @@ func _ch47() -> void:
 	engine_sound_at = Vector3(0, 3.4, 4.5)
 
 
-## UH-60M from the Sketchfab model (tools/heli/uh60.py): the class defaults above are the UH-60's
-## handling; this puts its crew, troops, rotors and wheels where the new model has them.
+## UH-60L, our own model (tools/hawk): the class defaults above are the UH-60's handling; this puts
+## its crew, troops, rotors and wheels where the model has them.
 func _uh60() -> void:
 	model_path = "res://models/uh60.glb"
 	damage_path = "res://data/damage/uh60.json"
 	main_blades = ["UH60_MainRotor"]
 	tail_blades = ["UH60_TailRotor"]
 	flight = flight.duplicate(true)
-	flight["main_rotor_center"] = Vector3(0.0, 3.59, 0.0)
-	flight["main_rotor_radius"] = 7.58
-	flight["tail_rotor_center"] = Vector3(0.31, 3.69, 9.84)
-	flight["tail_rotor_radius"] = 1.29
+	flight["main_rotor_center"] = Vector3(0.0, 3.55, 0.0)
+	flight["main_rotor_radius"] = 8.18
+	flight["tail_rotor_center"] = Vector3(0.415, 3.692, 9.973)
+	flight["tail_rotor_radius"] = 1.68
 	flight["contacts"] = [
-		[Vector3(-1.42, 0.0, -1.17), "gear"], [Vector3(1.42, 0.0, -1.17), "gear"], [Vector3(0.0, 0.0, 7.43), "gear"],
-		[Vector3(0.0, 0.6, -4.6), "fuselage"],
-		[Vector3(-1.1, 0.5, -3.2), "fuselage"], [Vector3(1.1, 0.5, -3.2), "fuselage"],
-		[Vector3(-1.1, 0.5, 2.6), "fuselage"], [Vector3(1.1, 0.5, 2.6), "fuselage"],
-		[Vector3(-1.1, 2.3, -2.6), "fuselage"], [Vector3(1.1, 2.3, -2.6), "fuselage"],
-		[Vector3(-1.0, 2.8, 1.8), "fuselage"], [Vector3(1.0, 2.8, 1.8), "fuselage"],
-		[Vector3(0.0, 3.9, 0.0), "fuselage"],
-		[Vector3(0.0, 1.6, 9.6), "tail"], [Vector3(0.05, 4.9, 9.9), "tail"],
-		[Vector3(-1.7, 2.9, 10.0), "tail"], [Vector3(1.7, 2.9, 10.0), "tail"],
+		[Vector3(-1.34, 0.0, -1.14), "gear"], [Vector3(1.34, 0.0, -1.14), "gear"], [Vector3(0.0, 0.0, 7.72), "gear"],
+		[Vector3(0.0, 0.65, -4.4), "fuselage"],
+		[Vector3(-1.1, 0.6, -3.0), "fuselage"], [Vector3(1.1, 0.6, -3.0), "fuselage"],
+		[Vector3(-1.1, 0.55, 1.8), "fuselage"], [Vector3(1.1, 0.55, 1.8), "fuselage"],
+		[Vector3(-1.1, 2.2, -2.6), "fuselage"], [Vector3(1.1, 2.2, -2.6), "fuselage"],
+		[Vector3(-1.1, 2.9, 1.8), "fuselage"], [Vector3(1.1, 2.9, 1.8), "fuselage"],
+		[Vector3(0.0, 3.8, 0.0), "fuselage"],
+		[Vector3(0.0, 0.95, 8.6), "tail"], [Vector3(0.1, 5.2, 9.97), "tail"],
+		[Vector3(-2.15, 1.6, 9.4), "tail"], [Vector3(2.15, 1.6, 9.4), "tail"],
 	]
-	cockpit_eye = Vector3(0.66, 2.10, -2.72)
+	cockpit_eye = Vector3(0.58, 1.86, -2.89)
 	cockpit_hide = ["UH60_Pilot_R"]
-	cabin_floor = 0.69
-	# eight troops on the two wall benches aft of the doors, facing in
+	cabin_floor = 0.745
+	# two rows of four facing each other across the doors
 	seats = []
 	seat_yaws = []
-	for side in [-1.0, 1.0]:
-		for z in [2.35, 1.85, 1.35, 0.88]:
-			seats.append(Vector3(0.74 * side, 0.85, z))
-			seat_yaws.append(PI / 2.0 * side)       # left seats face +X (starboard), right seats -X
-	door_z = -0.28
-	door_half = 0.85
-	cabin_half_width = 1.05
-	rope_anchors = [Vector3(-1.71, 2.56, -0.30), Vector3(1.71, 2.56, -0.30)]  # under the FRIES bars
+	for row in [[0.734, 1.03, 0.0], [0.751, -0.49, PI]]:      # seat point (pan - 0.42), z, yaw
+		for x in [-0.84, 0.84, -0.28, 0.28]:
+			seats.append(Vector3(x, row[0], row[1]))
+			seat_yaws.append(row[2])
+	door_z = 0.0
+	door_half = 0.6
+	cabin_half_width = 1.12
+	rope_anchors = [Vector3(-1.65, 2.22, 0.03), Vector3(1.65, 2.22, 0.03)]  # under the FRIES bars
 
 
 func _mi8() -> void:

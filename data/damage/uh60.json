@@ -1,6 +1,6 @@
 {
 	"_comment": "Hit zones of the UH-60 Black Hawk. Positions are metres in the model's frame: -Z is the nose, +Y up, +X right, origin on the wheel contact plane. Zones are boxes (center, size) or discs (center, axis, radius, thickness). A round enters zones in the order it meets them; a zone with part_of passes its damage to that zone (several shapes, one system). A zone with pass_through > 0 lets that fraction of the damage carry on to whatever is behind it (thin skin), others stop it. coverage < 1 is the chance a round crossing the zone touches something (rotor blades fill only a little of the disc). armor scales the damage taken. The system decides what the damage does; its numbers are under params. Armour: plate_mm (steel-equivalent plate in front of the zone, mm) stops rounds that penetrate no more than that from the plate_faces sides (below/above/left/right/front/rear) with chance plate_cover; tolerant_mm: the part keeps working after hits up to this calibre, taking only `tolerance` of the damage (HEAT warheads ignore it); params.seals_up_to_mm: fuel cells self-seal only up to that calibre. A future Mi-24 gets a titanium tub: plate_mm ~25 on every face, front windscreen rated against 12.7 mm.",
-	"aircraft": "UH-60M Black Hawk",
+	"aircraft": "UH-60L Black Hawk",
 	"fuel_kg": 1100.0,
 	"fuel_burn_kg_s": 0.13,
 	"armour": "UH-60: built to keep flying after 7.62 mm hits anywhere and 23 mm HEI hits on the critical parts (rotor blades, rotor head, gearbox, tail rotor, airframe); gearbox runs ~30 min with no oil (game time compressed); crashworthy self-sealing fuel cells (12.7 mm); armoured crew seats (stop 7.62 mm AP from below, behind and the sides; the windscreen is plain glass).",
@@ -20,13 +20,13 @@
 			"shape": "box",
 			"center": [
 				0.0,
-				1.6,
-				-0.7
+				1.45,
+				-0.6
 			],
 			"size": [
-				2.2,
-				2.2,
-				7.8
+				2.4,
+				1.85,
+				8.0
 			],
 			"hp": 900,
 			"armor": 0.35,
@@ -40,13 +40,13 @@
 			"shape": "box",
 			"center": [
 				0.0,
-				1.5,
+				1.35,
 				5.8
 			],
 			"size": [
-				0.9,
-				1.2,
-				5.4
+				0.85,
+				1.15,
+				4.6
 			],
 			"hp": 260,
 			"armor": 0.6,
@@ -63,14 +63,14 @@
 			"system": "structure",
 			"shape": "box",
 			"center": [
-				0.07,
-				2.8,
-				9.5
+				0.0,
+				2.6,
+				9.4
 			],
 			"size": [
-				0.47,
-				2.8,
-				3.0
+				0.4,
+				2.6,
+				2.8
 			],
 			"hp": 200,
 			"armor": 1.0,
@@ -86,9 +86,9 @@
 			"system": "crew",
 			"shape": "box",
 			"center": [
-				0.66,
-				1.65,
-				-2.72
+				0.58,
+				1.5,
+				-2.8
 			],
 			"size": [
 				0.5,
@@ -117,9 +117,9 @@
 			"system": "crew",
 			"shape": "box",
 			"center": [
-				-0.66,
-				1.65,
-				-2.72
+				-0.58,
+				1.5,
+				-2.8
 			],
 			"size": [
 				0.5,
@@ -148,14 +148,14 @@
 			"system": "engine",
 			"shape": "box",
 			"center": [
-				-0.72,
-				3.1,
-				0.9
+				-0.86,
+				2.63,
+				0.75
 			],
 			"size": [
 				0.75,
-				0.8,
-				2.4
+				0.7,
+				2.2
 			],
 			"hp": 140,
 			"armor": 1.0,
@@ -175,14 +175,14 @@
 			"system": "engine",
 			"shape": "box",
 			"center": [
-				0.72,
-				3.1,
-				0.9
+				0.86,
+				2.63,
+				0.75
 			],
 			"size": [
 				0.75,
-				0.8,
-				2.4
+				0.7,
+				2.2
 			],
 			"hp": 140,
 			"armor": 1.0,
@@ -203,8 +203,8 @@
 			"shape": "box",
 			"center": [
 				0.0,
-				3.2,
-				-0.1
+				2.7,
+				-0.05
 			],
 			"size": [
 				1.0,
@@ -226,14 +226,14 @@
 			"system": "hydraulics",
 			"shape": "box",
 			"center": [
-				-0.75,
-				3.1,
-				0.1
+				-0.4,
+				2.7,
+				-0.75
 			],
 			"size": [
 				0.45,
-				0.5,
-				0.8
+				0.45,
+				0.7
 			],
 			"hp": 60,
 			"armor": 1.0,
@@ -251,14 +251,14 @@
 			"system": "hydraulics",
 			"shape": "box",
 			"center": [
-				0.75,
-				3.1,
-				0.1
+				0.4,
+				2.7,
+				-0.75
 			],
 			"size": [
 				0.45,
-				0.5,
-				0.8
+				0.45,
+				0.7
 			],
 			"hp": 60,
 			"armor": 1.0,
@@ -276,13 +276,13 @@
 			"system": "hydraulics",
 			"shape": "box",
 			"center": [
-				0.55,
-				3.1,
+				0.3,
+				2.6,
 				1.7
 			],
 			"size": [
 				0.45,
-				0.5,
+				0.45,
 				0.8
 			],
 			"hp": 60,
@@ -302,7 +302,7 @@
 			"shape": "disc",
 			"center": [
 				0.0,
-				3.59,
+				3.55,
 				0.0
 			],
 			"axis": [
@@ -310,7 +310,7 @@
 				1.0,
 				0.0
 			],
-			"radius": 7.58,
+			"radius": 8.18,
 			"thickness": 0.5,
 			"hp": 220,
 			"armor": 1.0,
@@ -349,16 +349,16 @@
 			"system": "tail_rotor",
 			"shape": "disc",
 			"center": [
-				0.31,
-				3.69,
-				9.84
+				0.415,
+				3.692,
+				9.973
 			],
 			"axis": [
-				1.0,
-				0.0,
+				0.94,
+				0.342,
 				0.0
 			],
-			"radius": 1.29,
+			"radius": 1.68,
 			"thickness": 0.4,
 			"hp": 70,
 			"armor": 1.0,
@@ -380,13 +380,13 @@
 			"shape": "box",
 			"center": [
 				0.0,
-				0.85,
-				2.3
+				1.1,
+				2.2
 			],
 			"size": [
-				1.9,
+				1.8,
 				0.8,
-				1.5
+				1.0
 			],
 			"hp": 180,
 			"armor": 1.0,
@@ -406,12 +406,12 @@
 			"shape": "box",
 			"center": [
 				0.0,
-				1.6,
-				-0.3
+				1.55,
+				0.0
 			],
 			"size": [
-				2.0,
-				1.8,
+				2.2,
+				1.6,
 				3.7
 			],
 			"hp": 1000,

@@ -2,25 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bve6x7fhu4qls"
-path.s3tc="res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.s3tc.ctex"
-path.etc2="res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.etc2.ctex"
+uid="uid://bg8yimvxxgi1x"
+path="res://.godot/imported/uh60_uh60_paint_orm.png-ccf299afb1a74c23aca26569f6c51230.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "1410325d741bbcd93ad7f70dda5054ab"
+"md5": "df19280733340a1f9aa42a72bc8ec0eb"
 }
 
 [deps]
 
-source_file="res://models/uh60_mat_0-Plt.jpg"
-dest_files=["res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.s3tc.ctex", "res://.godot/imported/uh60_mat_0-Plt.jpg-0c14f6b22a17a436a9d429e436f152cf.etc2.ctex"]
+source_file="res://models/uh60_uh60_paint_orm.png"
+dest_files=["res://.godot/imported/uh60_uh60_paint_orm.png-ccf299afb1a74c23aca26569f6c51230.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
