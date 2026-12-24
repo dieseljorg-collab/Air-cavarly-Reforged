@@ -192,16 +192,16 @@ def previews(b, out, views):
 
 # live dials, in the order they are drawn: port pilot's eleven or so, starboard's, then the engine block
 DIALS = {"pMain": {}}
-for _k, _o in (("L", 0), ("R", 10)):
-    DIALS["pMain"].update({_o + i: n for i, n in enumerate(("radalt", "airspeed", "attitude", "altitude", "clock", "torque", "rpm", "heading", "vsi"))})
+for _k, _o in (("L", 0), ("R", 9)):
+    DIALS["pMain"].update({_o + i: n for i, n in enumerate(("radalt", "airspeed", "attitude", "altitude", "clock", "torque", "rpm", "vsi"))})
 
-DIALS["pMain"].update({22: "rpm", 23: "rpm", 36: "fuel"})
+DIALS["pMain"].update({20: "rpm", 21: "rpm", 34: "fuel"})
 
 
 def export(b, path):
     S.export(path, b.root)
     print([(i, tuple(round(x, 3) for x in d[:3])) for i, d in enumerate(b.atlas.dials["pMain"])])
-    K.write_dials("ch47", b, DIALS)
+    K.write_dials("ch47", b, DIALS, {"pMain": b.atlas.screens})
     g = lambda v: tuple(round(x, 3) for x in (v.x, v.z, -v.y))          # noqa: E731
     D = H.D
     print("HUBS", g(H.HUB_F), g(H.HUB_A), "EYE", g(P.eye_of(b.pans["R"])), "FLOOR", g(D(3.0, H.FLOOR)), g(D(7.58, H.FLOOR)), g(D(11.7, H.FLOOR)))

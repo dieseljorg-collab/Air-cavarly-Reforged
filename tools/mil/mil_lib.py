@@ -800,16 +800,24 @@ def sheet(b, views, out, names, cols=2):
     W.save(out)
 
 
-def write_dials(name, b, kinds):
-    """data/cockpits entry: which painted dials the game draws live, and where (Godot frame)."""
+def write_dials(name, b, kinds, screens=None):
+    """data/cockpits entry: which painted dials the game draws live, and where (Godot frame).
+    screens: {region: [(u, v, w, h, page)]} painted displays that get a live page."""
     import json
     import os
     g = lambda v: [round(v.x, 4), round(v.z, 4), round(-v.y, 4)]       # noqa: E731
-    out = []
+    out, scr = [], []
     for rg, f, w, h in b.live:
+        for u, v, sw, sh, page in (screens or {}).get(rg, []):
+            scr.append({"center": g(f.p(u - w / 2, v - h / 2, .0025)), "normal": g(f.n), "up": g(f.up), "size": [round(sw, 4), round(sh, 4)], "page": page})
         for i, kind in kinds.get(rg, {}).items():
             u, v, r, _ = b.atlas.dials[rg][i]
-            out.append({"center": g(f.p(u - w / 2, v - h / 2, .0025)), "normal": g(f.n), "up": g(f.up), "radius": round(r, 4), "kind": kind})
+            d = {"center": g(f.p(u - w / 2, v - h / 2, .0025)), "normal": g(f.n), "up": g(f.up), "radius": round(r, 4)}
+            if isinstance(kind, tuple):          # (kind, zero, sweep, full): the painted face stays, with its own scale
+                d["scale"] = [round(q, 4) for q in kind[1:]]
+                kind = kind[0]
+            d["kind"] = kind
+            out.append(d)
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "cockpits", name + ".json")
     with open(path, "w") as f:
-        f.write('{\n "screens": [],\n "dials": [\n  ' + ",\n  ".join(json.dumps(d) for d in out) + "]\n}\n")
+        f.write('{\n "screens": [' + ("\n  " + ",\n  ".join(json.dumps(d) for d in scr) if scr else "") + '],\n "dials": [\n  ' + ",\n  ".join(json.dumps(d) for d in out) + "]\n}\n")

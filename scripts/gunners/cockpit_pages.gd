@@ -108,7 +108,9 @@ func _page_viewport(pages: Array, mono: bool, sensor: String, page_w := PAGE_PX)
 ## over each painted display, a dial face and needle over each painted gauge. Their places come
 ## from data/cockpits/<model file name>.json (model frame, measured by ray casts off the model):
 ## {"screens": [{"center", "normal", "up", "size": [w, h], "page": "flt" / "tsd" / "eng"}],
-##  "dials": [{"center", "normal", "radius", "kind" (dial_angle)}]}
+##  "dials": [{"center", "normal", "radius", "kind" (dial_angle), "scale"}]}
+## A dial with a "scale" [zero, sweep, full] keeps its painted face, and its needle reads on that:
+## degrees clockwise from twelve o'clock where it starts, how far it turns to `full` (dial_value).
 static func overlay_data(id: String) -> Dictionary:
 	var path := "res://data/cockpits/%s.json" % id
 	if not FileAccess.file_exists(path):
@@ -122,7 +124,8 @@ static func overlay_data(id: String) -> Dictionary:
 		out["screens"].append({"center": v3.call(sc["center"]), "normal": v3.call(sc["normal"]), "up": v3.call(sc["up"]),
 			"size": Vector2(sc["size"][0], sc["size"][1]), "page": sc["page"]})
 	for dl in j.get("dials", []):
-		out["dials"].append({"center": v3.call(dl["center"]), "normal": v3.call(dl["normal"]), "radius": float(dl["radius"]), "kind": dl["kind"]})
+		out["dials"].append({"center": v3.call(dl["center"]), "normal": v3.call(dl["normal"]), "radius": float(dl["radius"]),
+			"kind": dl["kind"], "scale": dl.get("scale", [])})
 	return out
 
 
@@ -167,6 +170,9 @@ func _add_overlays(h: Helicopter) -> void:
 		var r: float = dl["radius"]
 		if dl["kind"] == "attitude":
 			_add_horizon(h.model, xf, r)
+			continue
+		if not (dl["scale"] as Array).is_empty():
+			_make_needle(h.model, xf, r, dl["kind"], dl["scale"])
 			continue
 		var face := MeshInstance3D.new()
 		face.name = "LiveDial_" + String(dl["kind"])
@@ -346,7 +352,7 @@ func _add_needles(mi: MeshInstance3D, si: int) -> void:
 
 
 ## A needle turning in the plane of `xf` (x = 3 o'clock, z out of the dial) round its origin.
-func _make_needle(parent: Node3D, xf: Transform3D, r: float, kind: String) -> void:
+func _make_needle(parent: Node3D, xf: Transform3D, r: float, kind: String, scale: Array = []) -> void:
 	var pivot := Node3D.new()
 	pivot.name = "Needle_" + kind
 	pivot.transform = xf
@@ -372,7 +378,7 @@ func _make_needle(parent: Node3D, xf: Transform3D, r: float, kind: String) -> vo
 	hub.rotation = Vector3(PI / 2, 0, 0)
 	hub.material_override = _needle_mat()
 	pivot.add_child(hub)
-	_needles.append({"arm": arm, "kind": kind})
+	_needles.append({"arm": arm, "kind": kind, "scale": scale})
 	_overlays.append(pivot)
 
 
@@ -416,6 +422,48 @@ func dial_angle(kind: String) -> float:
 	return 0.0
 
 
+## A needle's angle: on its painted scale where it has one.
+func needle_angle(n: Dictionary) -> float:
+	var sc: Array = n["scale"]
+	if sc.is_empty():
+		return dial_angle(n["kind"])
+	var v := dial_value(n["kind"]) / float(sc[2])
+	match n["kind"]:
+		"altitude", "heading", "clock":
+			v = fposmod(v, 1.0)                      # round and round
+		"vsi":
+			v = 0.5 + 0.5 * clampf(v, -1.0, 1.0)     # zero in the middle of the scale
+		_:
+			v = clampf(v, 0.0, 1.0)
+	return deg_to_rad(90.0 - float(sc[0]) - float(sc[1]) * v)
+
+
+## What a dial with its own scale reads, in the units its "full" is given in.
+func dial_value(kind: String) -> float:
+	var fm := heli.fm
+	match kind:
+		"airspeed":
+			return fm.airspeed_kt()
+		"altitude":
+			return fm.altitude_ft()
+		"vsi":
+			return fm.vertical_speed_fpm()
+		"heading":
+			return fm.heading_deg()
+		"rpm":
+			return fm.rpm
+		"torque":
+			return torque()
+		"fuel":
+			var d := heli.damage
+			return d.fuel / maxf(d.fuel_capacity, 1.0) if d else 0.0
+		"radalt":
+			return fm.radar_alt_ft()
+		"clock":
+			return fmod(_clock, 60.0)
+	return 0.0
+
+
 ## Engine torque, 0..1 (as the Black Hawk's gauge clip uses it).
 func torque() -> float:
 	var fm := heli.fm
@@ -432,7 +480,7 @@ func _process(dt: float) -> void:
 	var s := 1.0 - exp(-dt * 10.0)
 	for n in _needles:
 		var arm: Node3D = n["arm"]
-		var want: float = dial_angle(n["kind"]) - PI / 2.0     # the needle mesh points up (12 o'clock)
+		var want: float = needle_angle(n) - PI / 2.0     # the needle mesh points up (12 o'clock)
 		arm.rotation.z = lerp_angle(arm.rotation.z, want, s)
 	if _horizon:
 		var b := heli.fm.basis

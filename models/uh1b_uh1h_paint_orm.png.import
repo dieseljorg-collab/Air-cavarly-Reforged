@@ -2,25 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmaro7qm0ke57"
-path.s3tc="res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.s3tc.ctex"
-path.etc2="res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.etc2.ctex"
+uid="uid://bk3s8ieao0vhh"
+path="res://.godot/imported/uh1b_uh1h_paint_orm.png-8f002c2da23863e91aa44e68fdd0d2ac.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "02b57a6461422fa890ca27ee1eef1743"
+"md5": "0bc93e50efe30077431ebb1e914fb998"
 }
 
 [deps]
 
-source_file="res://models/uh1b_uh1_dials.png"
-dest_files=["res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.s3tc.ctex", "res://.godot/imported/uh1b_uh1_dials.png-ed723436d82687c19a9827654e603db9.etc2.ctex"]
+source_file="res://models/uh1b_uh1h_paint_orm.png"
+dest_files=["res://.godot/imported/uh1b_uh1h_paint_orm.png-8f002c2da23863e91aa44e68fdd0d2ac.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

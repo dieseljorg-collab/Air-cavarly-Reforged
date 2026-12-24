@@ -34,7 +34,6 @@ const CREDITS := [
 	["T-72 MODEL", "Based on \"T-72M1\" by ballbusta (sketchfab.com/ballbusta), CC BY 4.0. Reduced for phones, painted, turret, gun and wheels split off."],
 	["SCUD MODEL", "Based on \"Textured Scud Launcher\" by Stellarstro (sketchfab.com/stellarstro), CC BY 4.0. Reduced for phones, repainted, wheels and missile cradle split off."],
 	["HUMVEE MODEL", "Based on \"Humvee Transport\" by karmy2k (sketchfab.com/karmy2k), CC BY 4.0. Reduced for phones, repainted, wheels split off."],
-	["HUEY MODEL", "Based on \"Bell UH-1D HUEY Vietnam 1st Cavalry\" by eiji-kun (cgtrader.com/designers/eiji-kun), royalty free. Rebuilt for the game: rotors split and animated, the model's own sliding cabin doors and pilot doors made to move, new pilots, M60 door guns and XM-3 rocket pods. The model may not be extracted from the game or reused on its own."],
 	["MI-2 MODEL", "Based on \"Mil Mi 2 Hopelite\" by helijah, Emmanuel Barangeur (sketchfab.com/helijah), Sketchfab Standard licence. Armed as the Mi-2URN for the game. The model may not be extracted from the game or reused on its own."],
 	["LOGO", "Original artwork for this game. It is not the insignia of any real military unit, and the game is not affiliated with any armed force or aircraft maker."],
 ]

@@ -2,21 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c5560i21t4sa4"
-path.s3tc="res://.godot/imported/uh1b_uh1b_skin.png-6c6e6e65f399d0743c0ca5329dedc554.s3tc.ctex"
-path.etc2="res://.godot/imported/uh1b_uh1b_skin.png-6c6e6e65f399d0743c0ca5329dedc554.etc2.ctex"
+uid="uid://dc26pwvopnm3o"
+path.s3tc="res://.godot/imported/uh1b_uh1h_paint_paint.png-f560ba929b571ac88a687f185d922984.s3tc.ctex"
+path.etc2="res://.godot/imported/uh1b_uh1h_paint_paint.png-f560ba929b571ac88a687f185d922984.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "48cba76143a009bceed66734869610dc"
+"md5": "028b85db3a2b1b5217b19fc6b65bf10c"
 }
 
 [deps]
 
-source_file="res://models/uh1b_uh1b_skin.png"
-dest_files=["res://.godot/imported/uh1b_uh1b_skin.png-6c6e6e65f399d0743c0ca5329dedc554.s3tc.ctex", "res://.godot/imported/uh1b_uh1b_skin.png-6c6e6e65f399d0743c0ca5329dedc554.etc2.ctex"]
+source_file="res://models/uh1b_uh1h_paint_paint.png"
+dest_files=["res://.godot/imported/uh1b_uh1h_paint_paint.png-f560ba929b571ac88a687f185d922984.s3tc.ctex", "res://.godot/imported/uh1b_uh1h_paint_paint.png-f560ba929b571ac88a687f185d922984.etc2.ctex"]
 
 [params]
 

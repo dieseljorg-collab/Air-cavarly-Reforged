@@ -89,9 +89,12 @@ def main_panel(b):
     b.add("pit", ob)
     o.bezels(b, "pit", "pMain", f, w, h)
     b.live.append(("pMain", f, w, h))
-    for u, v, s in b.atlas.dials_sq:              # square cases round horizons and HSIs
+    for u, v, s in b.atlas.dials_sq:              # square cases round the horizons
         for du, dv, sw, sh in ((-s, 0, .007, 2 * s + .007), (s, 0, .007, 2 * s + .007), (0, s, 2 * s, .007), (0, -s, 2 * s, .007)):
             b.add("pit", f.box("sq", u - w / 2 + du, v - h / 2 + dv, .008, (sw, sh, .012), m["pdark"]))
+    for u, v, sw, sh, _ in b.atlas.screens:       # raised frames round the glass of the two screens
+        for du, dv, bw, bh in ((-sw / 2 - .007, 0, .010, sh + .024), (sw / 2 + .007, 0, .010, sh + .024), (0, sh / 2 + .007, sw + .004, .010), (0, -sh / 2 - .007, sw + .004, .010)):
+            b.add("pit", f.box("scr", u - w / 2 + du, v - h / 2 + dv, .005, (bw, bh, .010), m["pdark"], .002))
     for sd in (-1, 1):                          # joints between the three panels
         b.add("pit", f.box("pj", sd * .232, 0, .002, (.006, h - .02, .010), m["black"]))
     for u, v, r_, hh in b.atlas.knobs["pMain"]:
