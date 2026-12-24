@@ -157,7 +157,7 @@ def export(b, path):
     g = lambda v: tuple(round(x, 3) for x in (v.x, v.z, -v.y))          # noqa: E731
     D = H.D
     print("HUB", g(H.HUB), "TAIL", g(H.TR_HUB), "EYE", g(P.eye_of(b.pans["R"])), "FLOOR", g(D(2.4, H.FL(2.4))), g(D(4.0, H.FL(4.0))))
-    print("SEATS", [g(D(x, H.FL(x) + I.PAN_UP, s)) for x in I.ROWS for s in I.ROW_S])
+    print("SEATS", [g(D(x, H.FL(x) + up, s)) for x, d, up in I.ROWS for s in I.ROW_S])
     print("SKIDS", [g(D(x, 0, H.SKID_S)) for x in (1.62, *H.CROSS, 4.7)], "POD", g(b.pod_muzzle), "GUN", {k: g(v) for k, v in b.mounts.items()})
     print("BODY", {k: g(D(*v)) for k, v in dict(nose=(0, 1.15), chin=(.6, .73), belly1=(1.8, .55, .6), belly2=(4.6, .49, .6), side1=(1.4, 2.2, .8), side2=(4.4, 2.1, .8), cowl=(5.4, 2.55, .2), tail=(11.4, 1.62), skid=(12.6, 1.55), fin=(12.6, 3.3), elev=(9.5, 1.58, 1.39), door1=(2.53, .775, 1.1), door2=(4.42, .69, 1.1), rail=(3.4, 2.09, 1.1)).items()})
     K.stats(b.root)

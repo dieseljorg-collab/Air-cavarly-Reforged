@@ -341,16 +341,17 @@ func _uh1b() -> void:
 	cockpit_hide = ["UH1H_Pilot_R"]
 	aim_point = Vector3(0, 1.4, -0.9)
 	cabin_floor = 0.75
-	# two rows of four on the model's own canvas seats, all facing the nose; the door gunners have
-	# the wells aft of them. Seat point = pan - 0.42 (the Sit pose).
+	# two rows of four on the model's own canvas seats, facing each other across the doors: one
+	# with its back to the pilots, one against the transmission; the door gunners have the wells
+	# aft of them. Seat point = pan - 0.42 (the Sit pose).
 	seats = []
 	seat_yaws = []
-	for row: Vector2 in [Vector2(0.811, -1.30), Vector2(0.773, -0.49)]:
+	for row in [[0.772, -0.46, 0.0], [0.794, -1.36, PI]]:      # height, z, yaw
 		for x: float in [-0.725, 0.725, -0.245, 0.245]:
-			seats.append(Vector3(x, row.x, row.y))
-			seat_yaws.append(0.0)
-	door_z = -0.6
-	door_half = 0.45
+			seats.append(Vector3(x, row[0], row[1]))
+			seat_yaws.append(row[2])
+	door_z = -0.8
+	door_half = 0.35
 	cabin_half_width = 1.10
 	rope_anchors = [Vector3(-1.38, 2.10, -0.6), Vector3(1.38, 2.10, -0.6)]
 	gauges = {"airspeed_kt": 150.0, "altimeter_ft": 1000.0, "vsi_fpm": 2000.0, "pitch_deg": 30.0, "roll_deg": 30.0}

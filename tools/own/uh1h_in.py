@@ -21,9 +21,9 @@ PANEL_X, PANEL_Y, PANEL_TILT = .835, 1.478, 5.0
 PED_W, OVER_W = .40, .56
 PIT_X0, QUILT_X = 1.06, 2.03                  # the floor's front lip; where black paint gives way to quilt
 BOX_X, BOX_S = 3.58, .46                      # the transmission's box
-ROWS = (2.36, 3.17)                           # hips of the two rows, both facing the nose
+ROWS = ((2.300, -1, .422), (3.200, 1, .442))    # hips, which way the backs lie, pan above the floor there
+BACK = .355                                   # hip to seat back: the packs just fit
 ROW_S = (-.725, -.245, .245, .725)       # the outboard boots stay on the floor, which is narrower than the hips
-PAN_UP = .442
 GUN_IN, GUN_DY, GUN_DZ = .06, -1.36, -.012                 # the old gun stations, moved to the wells
 SLOPE = -.0464
 
@@ -48,7 +48,9 @@ def cockpit(b):
     for sd, nm in ((-1, "L"), (1, "R")):
         pan = D(SEAT_X, SEAT_Y, sd * SEAT_S)
         b.pans[nm] = pan
-        b.add("pit", *P.seat("seat", pan, fl, ms))
+        b.add("pit", *P.seat("seat", pan, fl, ms, armour=False))
+        # the armoured back, short and close behind the frame: the troop bench's back stands right after it
+        b.add("pit", K.prism_side("sback", F, K.round_poly([(1.846, 1.13), (1.874, 1.13), (1.930, 1.70), (1.902, 1.70)], .008), sd * SEAT_S - .255, sd * SEAT_S + .255, m["armour"]), *[box("swing", (SEAT_X + .08, SEAT_Y + .14, sd * SEAT_S + k * .255), (.40, .30, .03), m["armour"], .008) for k in (-1, 1)])
         # the sliding side armour outboard, seat rails
         b.add("pit", K.prism_side("sarm", F, K.round_poly([(1.36, 1.20), (1.88, 1.16), (1.95, 1.74), (1.80, 1.76), (1.70, 1.52), (1.40, 1.44)], .05), sd * (SEAT_S + .292), sd * (SEAT_S + .308), m["armour"]))
         for y in (1.27, 1.40):
@@ -81,7 +83,7 @@ def cockpit(b):
         b.add("pit", tube("jet", [wall(.985, 1.33, .005), wall(.985, 1.33, .045), wall(1.01, 1.23, .045), wall(1.01, 1.23, .005)], .009, m["pyel"], 6))
         b.add("pdoor_" + nm, box("dpk", wall(1.46, 1.06, .022), (.34, .17, .035), m["pdark"], .006), tube("dhi", [wall(1.60, 1.26, -.004), wall(1.60, 1.26, .035), wall(1.70, 1.255, .035), wall(1.70, 1.255, -.004)], .009, m["pmetal"], 6))
         b.add("pit", box("ics", wall(1.92, 1.98, .040), (.10, .13, .06), m["pdark"], .008), tube("lead", [wall(1.92, 1.92, .05), wall(1.95, 1.62, .06), wall(1.90, 1.40, .09), wall(1.90, 1.72, .10), wall(1.88, 1.90, .07)], .007, m["black"], 5))
-        b.add("pit", tube("pbk", [(1.985, FL(1.985) + .01, sd * .30), (1.985, 2.20, sd * .30)], .014, m["pdark"], 7))
+        b.add("pit", tube("pbk", [(1.915, FL(1.915) + .01, sd * .245), (1.915, 2.20, sd * .245)], .014, m["pdark"], 7))
         # stencil along the door's front post, laid on in short lengths so it follows the curve
         a0, a1 = Vector((.922, 1.45)), Vector((1.128, 1.88))
         d = (a1 - a0).normalized()
@@ -312,41 +314,43 @@ def cabin(b):
 
 
 def seats(b):
-    """Two rows of four canvas seats on tube frames, all facing the nose."""
+    """Two rows of four canvas seats on tube frames, facing each other: one with its back to the
+    pilots, the other against the transmission box."""
     m = b.m
-    for hx in ROWS:
-        y = FL(hx) + PAN_UP
-        xf, xb = hx - .30, hx + .375               # front rail, back frame
-        ty = y + .80
+    for hx, d, up in ROWS:
+        y = FL(hx) + up
+        xf, xb = hx - d * .30, hx + d * BACK               # front rail, back frame
+        high = .80 if d > 0 else .68
+        ty = y + high
         ends = .985
-        tb = xb + .012
-        b.add("cabin", tube("bf", [(xf, y - .012, -ends), (xf, y - .012, ends)], .014, m["pmetal"], 7), tube("br", [(xb - .02, y - .012, -ends), (xb - .02, y - .012, ends)], .014, m["pmetal"], 6))
+        tb = xb + d * .008
+        b.add("cabin", tube("bf", [(xf, y - .012, -ends), (xf, y - .012, ends)], .014, m["pmetal"], 7), tube("br", [(xb - d * .02, y - .012, -ends), (xb - d * .02, y - .012, ends)], .014, m["pmetal"], 6))
         b.add("cabin", tube("bt", [(tb, ty, -ends + .02), (tb, ty, ends - .02)], .013, m["pmetal"], 6))
         for s in (-ends, -.485, 0, .485, ends):
-            b.add("cabin", tube("ls", [(xf, y - .012, s), (xb - .02, y - .012, s)], .012, m["pmetal"], 6))
-            b.add("cabin", tube("lg", [(xf + .10, y - .015, s), (xf + .14, FL(xf + .14) + .004, s)], .012, m["pmetal"], 6), tube("lg2", [(xb - .02, y - .015, s), (xb - .02, FL(xb) + .004, s)], .012, m["pmetal"], 6), tube("lg3", [(xf + .13, FL(xf) + .08, s), (xb - .04, y - .04, s)], .008, m["pmetal"], 5))
+            b.add("cabin", tube("ls", [(xf, y - .012, s), (xb - d * .02, y - .012, s)], .012, m["pmetal"], 6))
+            b.add("cabin", tube("lg", [(xf + d * .10, y - .015, s), (xf + d * .14, FL(xf + d * .14) + .004, s)], .012, m["pmetal"], 6), tube("lg2", [(xb - d * .02, y - .015, s), (xb - d * .02, FL(xb) + .004, s)], .012, m["pmetal"], 6), tube("lg3", [(xf + d * .13, FL(xf) + .08, s), (xb - d * .04, y - .04, s)], .008, m["pmetal"], 5))
             q = math.copysign(min(abs(s), ends - .02), s)
-            b.add("cabin", tube("bp", [(xb - .02, y - .012, s), (tb, ty, q)], .012, m["pmetal"], 6))
+            b.add("cabin", tube("bp", [(xb - d * .02, y - .012, s), (tb, ty, q)], .012, m["pmetal"], 6))
         for s in ROW_S:
             hw = .232
             vs = []
             for i in range(4):                       # pan sagging a little between its rails
-                x = xf + (xb - .02 - xf) * i / 3
+                x = xf + (xb - d * .02 - xf) * i / 3
                 vs += [D(x, y + (.004 if i in (0, 3) else -.012), s - hw), D(x, y + (.0 if i in (0, 3) else -.022), s), D(x, y + (.004 if i in (0, 3) else -.012), s + hw)]
             pan = S.mesh_object("span", vs, [(i * 3 + j, i * 3 + j + 1, i * 3 + j + 4, i * 3 + j + 3) for i in range(3) for j in range(2)], m["canvas"], True)
             S.solidify(pan, .008)
             S.apply_mods(pan)
             S.fix_normals(pan)
             b.add("cabin", pan)
-            k = lambda yy: xb - .012 + (tb - xb + .012) * (yy - y) / .80          # noqa: E731
-            vs = [D(k(yy) + g, yy, s + u * hw) for yy, g in ((y + .05, 0), (y + .30, .012), (y + .60, .010), (ty - .02, 0)) for u in (-1, 1)]
+            k = lambda yy: xb - d * .012 + (tb - xb + d * .012) * (yy - y) / high          # noqa: E731
+            vs = [D(k(yy) + d * g, yy, s + u * hw) for yy, g in ((y + .05, 0), (y + .30, .012), (y + high - .20, .010), (ty - .02, 0)) for u in (-1, 1)]
             bk = S.mesh_object("sbk", vs, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(3)], m["canvas"], False)
             S.solidify(bk, .008)
             S.apply_mods(bk)
             S.fix_normals(bk)
             b.add("cabin", bk)
             for u in (-.15, .15):                    # webbing sewn down the back
-                b.add("cabin", box("stp", (k(y + .40) - .004, y + .40, s + u), (.004, .72, .035), m["strap"], 0, -1))
+                b.add("cabin", box("stp", (k(y + high / 2) + d * .003, y + high / 2, s + u), (.004, high - .08, .035), m["strap"], 0, -1))
             b.add("cabin", box("belt", (hx + .02, y + .004, s), (.045, .006, .44), m["strap"]), box("bkl", (hx + .02, y + .010, s + .03), (.05, .012, .055), m["pmetal"]))
 
 
