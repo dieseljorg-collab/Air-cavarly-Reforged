@@ -221,6 +221,9 @@ var _slider_touch := -1
 var _pedal_touch := -1
 var _right_touch := -1
 var _look_touches := {}            # index -> last position
+## A full cockpit under the fingers (PitTouch): asked about a touch nothing else on the screen took.
+var pit: Object
+var _pinch := 1.0                  # how two looking fingers spread since it was last taken
 var _pressed_button := {}          # touch index -> button id
 var _font: Font
 
@@ -771,7 +774,21 @@ func _touch_down(index: int, p: Vector2) -> void:
 		_right_touch = index
 		_touch_move(index, p)
 		return
+	if pit and pit.touch_down(index, p):
+		return
 	_look_touches[index] = p
+
+
+## The cockpit gives a finger back: it was a look round, not a switch.
+func look_with(index: int, p: Vector2) -> void:
+	_look_touches[index] = p
+
+
+## How far two fingers moved apart since the last call: below 1 looks closer.
+func take_pinch() -> float:
+	var x := _pinch
+	_pinch = 1.0
+	return x
 
 
 func _touch_move(index: int, p: Vector2) -> void:
@@ -792,8 +809,17 @@ func _touch_move(index: int, p: Vector2) -> void:
 			# the fallback cyclic stick gets the same RESPONSE curve as the tilt
 			cyclic = Vector2(signf(v.x) * response(absf(v.x)), -signf(v.y) * response(absf(v.y)))
 	elif _look_touches.has(index):
-		look_delta += p - (_look_touches[index] as Vector2)
+		var by: Vector2 = p - (_look_touches[index] as Vector2)
+		if _look_touches.size() == 2 and pit:
+			var other: Vector2 = _look_touches.values()[0 if _look_touches.keys()[1] == index else 1]
+			var gap := other.distance_to(p)
+			if gap > 20.0:
+				_pinch *= clampf(other.distance_to(_look_touches[index]) / gap, 0.5, 2.0)
+			by *= 0.5
+		look_delta += by
 		_look_touches[index] = p
+	elif pit:
+		pit.touch_move(index, p)
 
 
 func _touch_up(index: int) -> void:
@@ -814,6 +840,8 @@ func _touch_up(index: int) -> void:
 		_right_touch = -1
 		cyclic = Vector2.ZERO
 		aim_stick = Vector2.ZERO
+	if pit:
+		pit.touch_up(index)
 	_look_touches.erase(index)
 	_pressed_button.erase(index)
 
@@ -835,6 +863,8 @@ func release_all() -> void:
 		aim_stick = Vector2.ZERO
 	_look_touches.clear()
 	_pressed_button.clear()
+	if pit:
+		pit.release_all()
 
 
 func take_look_delta() -> Vector2:

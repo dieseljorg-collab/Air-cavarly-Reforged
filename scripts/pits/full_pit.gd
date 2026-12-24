@@ -1,0 +1,386 @@
+class_name FullPit
+extends Node
+## The player's own helicopter gets a full cockpit: every switch works, and the engines can be
+## started by hand. Only World makes one, for the aircraft the player flies; AI, wingmen, parked and
+## other players' aircraft keep the plain panel.
+##
+## To stay cheap: the switches' logic runs a few times a second and has no nodes; the model is
+## opened in the background the first time you look out of the cockpit, is drawn only then (in the
+## place of the plain panel) and goes when you change to an aircraft with another cockpit.
+
+const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd"}
+const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd"}
+const ENGINES := ["engine_1", "engine_2"]
+const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
+const IDLE := 1.0 / 12.0                  # and while you look from outside
+
+var heli: Helicopter
+var cam: HeliCamera
+var controls: TouchControls
+var night: NightWorld
+var touch: PitTouch
+var id := ""
+var sys: PitSystems
+var steps: PitChecklist
+var pit: PitModel
+var screens: PitScreens
+var shown := false
+
+var _hides: Array[Node3D] = []
+var _loading := false
+var _acc := 0.0
+var _wrote := false                       # what these systems last made of fm.engine_on
+var _lights := true
+var _landing := false
+var _flares := false
+var _was_ok := [true, true]
+var _shut := [false, false]
+var _shaky := false
+var _players := {}
+var _loops := {}
+
+
+## Has this aircraft a full cockpit in the game's files?
+static func fitted(def: AircraftDef) -> bool:
+	return def.full_pit != "" and SYSTEMS.has(def.full_pit) and ResourceLoader.exists(PitModel.model_path(def.full_pit))
+
+
+func setup(h: Helicopter, camera: HeliCamera, c: TouchControls, n: NightWorld, layer: Node) -> void:
+	heli = h
+	cam = camera
+	controls = c
+	night = n
+	touch = PitTouch.new()
+	touch.name = "PitTouch"
+	touch.full = self
+	layer.add_child(touch)
+	layer.move_child(touch, controls.get_index())   # under the flight controls
+	controls.pit = touch
+	heli.aircraft_changed.connect(_build)
+	heli.was_reset.connect(func() -> void:
+		if sys: _start_over())
+	_build()
+
+
+func _build() -> void:
+	_show(false)
+	_hides.clear()
+	for name_ in heli.def.full_pit_hides:
+		var node := heli.model.find_child(name_, true, false) as Node3D
+		if node: _hides.append(node)
+	if not fitted(heli.def):
+		id = ""
+		sys = null
+		steps = null
+		_drop()
+		heli.fm.governor = 1.0
+		return
+	if heli.def.full_pit != id:
+		_drop()
+		id = heli.def.full_pit
+		sys = (load(SYSTEMS[id]) as GDScript).new()
+		sys.setup(PitModel.table(id))
+		steps = PitChecklist.new(sys)
+	_start_over()
+
+
+func _drop() -> void:
+	if pit:
+		pit.queue_free()
+		pit = null
+	if screens:
+		screens.queue_free()
+		screens = null
+	_loading = false
+
+
+## Cold and dark, or running when the aircraft is.
+func _start_over() -> void:
+	_sense()
+	sys.cold()
+	steps.restart()
+	_wrote = false
+	_was_ok = [true, true]
+	_shut = [false, false]
+	_shaky = false
+	_acc = 0.0
+	_lights = heli.lights_on
+	_landing = night != null and night.landing_light_on
+	_flares = heli.flares.auto
+	if _lights: sys.put("lt_anti2", 0)
+	if _flares: _arm_flares(true)
+
+
+func _arm_flares(on: bool) -> void:
+	sys.put("cm_prog", "PGRM" if on else "MAN")
+	if on: sys.put("cm_arm_sw", "ARM")
+
+
+# --- the aircraft and its switches ---------------------------------------------------------------------
+func _physics_process(dt: float) -> void:
+	if sys == null or heli.remote or heli.autopilot.is_valid() or heli.resting or heli.dormant:
+		return
+	var fm := heli.fm
+	# something else than the switches changed the aircraft: the MENU, a hit, a mission
+	if fm.engine_on != _wrote:
+		if fm.engine_on:
+			sys.quick_start(fm.rpm)
+			steps.finish()
+		elif heli.damage.fuel > 0.0 and not fm.crashed:
+			sys.quick_stop()
+		_wrote = fm.engine_on
+		_acc = 1.0
+	if heli.lights_on != _lights:
+		_lights = heli.lights_on
+		sys.put("lt_anti2", (2 if _dark() else 0) if _lights else 1)
+		if not _lights: sys.put("lt_pos", 1)
+	if night and night.landing_light_on != _landing:
+		_landing = night.landing_light_on
+		sys.put("lt_srch", 0 if _landing else 1)
+	if heli.flares.auto != _flares:
+		_flares = heli.flares.auto
+		_arm_flares(_flares)
+	_handles()
+	_acc += dt
+	if _acc < (BUSY if shown else IDLE):
+		return
+	var step := minf(_acc, 0.2)
+	_acc = 0.0
+	_sense()
+	sys.step(step)
+	_act()
+	if steps.update() and shown:
+		Haptics.buzz(30, 0.5)
+		play("tone")
+
+
+func _dark() -> bool:
+	return night != null and night.is_dark()
+
+
+## The fire handles and the damage model's shut-down engines go together, whoever moved first.
+func _handles() -> void:
+	for e in 2:
+		var z := heli.damage.zone(ENGINES[e])
+		if z == null:
+			continue
+		var handle := "fire_t%d" % (e + 1)
+		if z.shut_down != _shut[e]:
+			sys.put(handle, 1.0 if z.shut_down else 0.0)
+		elif (sys.at(handle) == 1) != z.shut_down:
+			z.shut_down = sys.at(handle) == 1
+		_shut[e] = z.shut_down
+		# mended at the base with its lever still forward: it runs again
+		var ok := z.status() != HeliDamageModel.Status.DESTROYED and not z.flamed_out
+		if ok and not _was_ok[e] and heli.fm.engine_on:
+			sys.quick_start(heli.fm.rpm)
+		_was_ok[e] = ok
+
+
+func _sense() -> void:
+	var fm := heli.fm
+	var d := heli.damage
+	var a := sys.air
+	var tilt := fm.basis.inverse() * Vector3.DOWN
+	a["on_ground"] = fm.on_ground
+	a["at_base"] = Vector2(fm.pos.x, fm.pos.z).distance_to(Vector2(heli.spawn.x, heli.spawn.z)) < 120.0
+	a["crashed"] = fm.crashed
+	a["rpm"] = fm.rpm
+	a["collective"] = fm.collective
+	a["ias"] = fm.airspeed_kt()
+	a["alt"] = fm.altitude_ft()
+	a["agl"] = fm.radar_alt_ft()
+	a["fpm"] = fm.vertical_speed_fpm() if not fm.on_ground else 0.0
+	a["pitch"] = fm.pitch_deg()
+	a["bank"] = fm.bank_deg()
+	a["hdg"] = fm.heading_deg()
+	a["stab"] = fm.stabilator_deg()
+	a["slip"] = lerpf(a["slip"], clampf(tilt.x * 1.6 + fm.ang_vel.y * maxf(-(fm.basis.inverse() * fm.vel).z, 0.0) / HeliFlightModel.G, -1.0, 1.0), 0.2)
+	a["pos"] = fm.pos
+	a["vel"] = fm.vel
+	a["base"] = Vector3(MapLayout.FOB.x, 0.0, MapLayout.FOB.y)
+	a["night"] = _dark()
+	a["fuel_kg"] = d.fuel
+	a["fuel_full"] = d.fuel_capacity
+	a["flares"] = heli.flares.left
+	a["missile"] = heli.incoming_missile_m != INF
+	a["bottles"] = d.bottles_left
+	for e in 2:
+		var z := d.zone(ENGINES[e])
+		a["engine_ok"][e] = z == null or (z.status() != HeliDamageModel.Status.DESTROYED and not z.flamed_out)
+		a["engine_hurt"][e] = z != null and z.status() >= HeliDamageModel.Status.DAMAGED
+		a["fire"][e] = z != null and z.on_fire
+	var n := 0
+	for k: String in ["hyd_1", "hyd_2", "hyd_backup"]:
+		var z := d.zone(k)
+		a["hyd"][n] = z == null or not z.depressurised
+		n += 1
+	var tx := d._first("transmission")
+	a["xmsn"] = tx.fraction() if tx else 1.0
+	a["xmsn_dry"] = d.oil_time > 0.0 or d.seized
+	var tr := d._first("tail_rotor")
+	a["tail"] = tr.fraction() if tr else 1.0
+	a["tail_leak"] = tr != null and tr.leak_t > 0.0
+	var now := Time.get_time_dict_from_system()
+	a["hour"] = now.hour
+	a["minute"] = now.minute
+
+
+func _act() -> void:
+	var fm := heli.fm
+	if not fm.crashed:
+		fm.engine_on = sys.running and heli.damage.fuel > 0.0
+		_wrote = fm.engine_on
+	fm.governor = sys.governor if sys.running else 1.0
+	for e in 2:
+		heli.damage.throttles[ENGINES[e]] = sys.share[e]
+	heli.damage.pit_boost = sys.boost if not fm.on_ground else 1.0
+	# no stability system at all: the aircraft answers the bare stick, as with ASSIST OFF
+	var shaky := not sys.stab_ok and not fm.on_ground and not fm.crashed
+	if shaky:
+		if not _shaky and heli.hover.engaged: heli._hover_off("")
+		if not _shaky: touch.say("NO STABILITY SYSTEM: SAS 1, SAS 2 and FPS are all off")
+		fm.assist = false
+	elif _shaky:
+		fm.assist = controls.assist_mode != "off"
+	_shaky = shaky
+	if sys.nav_lights != _lights:
+		_lights = sys.nav_lights
+		heli.lights_on = _lights
+	if night and night.is_dark() and sys.landing_light != _landing:
+		_landing = sys.landing_light
+		night._on_action("landing_light")
+	if sys.dc and sys.flares_auto != _flares and heli.flares.fitted() and heli.def.missile_warner:
+		_flares = sys.flares_auto
+		heli.flares.auto = _flares
+	for ask in sys.asks:
+		match ask:
+			"flare":
+				var why := heli.flares.fire()
+				if why != "" and why != "BUSY": touch.say(why)
+			"bottle":
+				if heli.damage.any_fire(): heli._fire_ext()
+				else: touch.say("FIRE EXTGH: nothing is burning, the bottle stays full")
+	sys.asks.clear()
+	for w in sys.says: touch.say(w)
+	sys.says.clear()
+	for k in sys.sounds: play(k)
+	sys.sounds.clear()
+
+
+# --- the model --------------------------------------------------------------------------------------------
+func _process(dt: float) -> void:
+	if sys == null:
+		return
+	var want := cam.pilot_view() and not heli.remote and heli.model != null and heli.is_visible_in_tree()
+	if want and pit == null:
+		_open()
+	_show(want and pit != null)
+	_hear(want)
+	if not shown:
+		return
+	if not sys.changed.is_empty():
+		for k in sys.changed: pit.moved(k)
+		sys.changed.clear()
+	pit.pose_controls(sys.sw, dt)
+	pit.pose_lamps(sys.lit)
+	pit.pose_readings(sys.val)
+	var c := sys.circuits()
+	var glow := false
+	for k in range(1, 7):
+		glow = glow or absf(pit.circuits[k] - float(c[k])) > 0.004
+		pit.circuits[k] = c[k]
+	var fl := sys.flood()
+	if glow or fl != _flood:
+		_flood = fl
+		pit.light(fl, Vector3(0.62, 1.0, 0.72))
+	pit.flush()
+	if screens:
+		screens.refresh(dt)
+
+var _flood := Vector3(-1, 0, 0)
+
+
+func _open() -> void:
+	var paths := [PitModel.model_path(id), "res://models/pits/%s.png" % id]
+	if not _loading:
+		_loading = true
+		for p: String in paths:
+			ResourceLoader.load_threaded_request(p)
+		return
+	for p: String in paths:
+		if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+	_loading = false
+	var scene := ResourceLoader.load_threaded_get(paths[0]) as PackedScene
+	var art := ResourceLoader.load_threaded_get(paths[1]) as Texture2D
+	if scene == null or art == null:
+		push_warning("full cockpit %s did not load" % id)
+		sys = null
+		return
+	pit = PitModel.new()
+	pit.name = "FullPitModel"
+	pit.visible = false
+	heli.add_child(pit)
+	pit.setup(id, scene, art)
+	_flood = Vector3(-1, 0, 0)
+	if pit.screens and SCREENS.has(id):
+		screens = PitScreens.new()
+		var paint: PitScreens.Painter = (load(SCREENS[id]) as GDScript).new()
+		paint.heli = heli
+		paint.set("s", sys)
+		screens.setup(paint)
+		add_child(screens)
+		pit.screens.material_override = screens.material()
+
+
+func _show(on: bool) -> void:
+	if on == shown:
+		return
+	shown = on
+	cam.full_pit = on
+	if is_instance_valid(pit): pit.visible = on
+	for n in _hides:
+		if is_instance_valid(n): n.visible = not on
+	if cam._pages: cam._pages.set_shown(not on)
+	touch.on_shown(on)
+
+
+# --- sounds ------------------------------------------------------------------------------------------------
+const SHOTS := {"click": "a10_click", "relay": "a10_relay", "light": "a10_light", "tone": "a10_tone"}
+
+func play(k: String) -> void:
+	if not shown or not SHOTS.has(k):
+		return
+	var p: AudioStreamPlayer = _players.get(k)
+	if p == null:
+		p = _player(SHOTS[k], false)
+		_players[k] = p
+	p.play()
+
+
+func _player(file: String, loop: bool) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	var st: AudioStream = load("res://audio/%s.ogg" % file)
+	if loop:
+		st = st.duplicate()
+		st.set("loop", true)
+	p.stream = st
+	p.bus = "Aircraft" if AudioServer.get_bus_index("Aircraft") != -1 else "Master"
+	add_child(p)
+	return p
+
+
+## The auxiliary power unit whines behind the cabin roof.
+func _hear(inside: bool) -> void:
+	var x: float = sys.call("hum").get("apu", 0.0) if sys.has_method("hum") else 0.0
+	var p: AudioStreamPlayer = _loops.get("apu")
+	if x < 0.03:
+		if p and p.playing: p.stop()
+		return
+	if p == null:
+		p = _player("a10_apu_loop", true)
+		_loops["apu"] = p
+	p.pitch_scale = 0.35 + 0.65 * x
+	p.volume_db = (-15.0 if inside else -11.0) + linear_to_db(clampf(x * x, 0.001, 1.0))
+	if not p.playing: p.play()

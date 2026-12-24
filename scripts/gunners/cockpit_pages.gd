@@ -32,6 +32,7 @@ var _needles: Array = []             # [{arm: Node3D, kind}]
 var _overlays: Array = []            # nodes this added to the model (freed on attach)
 var _t := 0.0
 var _clock := 0.0
+var _away := false
 
 
 ## Find the screens and dials on the helicopter's model (again after an aircraft swap).
@@ -45,6 +46,7 @@ func attach(h: Helicopter) -> void:
 	_screens.clear()
 	_needles.clear()
 	_horizon = null
+	_away = false
 	heli = h
 	if h == null or h.model == null:
 		return
@@ -71,6 +73,16 @@ func attach(h: Helicopter) -> void:
 	for d in dial_meshes:
 		_add_needles(d[0], d[1])
 	_add_overlays(h)
+
+
+## Off while a full cockpit (FullPit) stands in the panel's place.
+func set_shown(on: bool) -> void:
+	if on == not _away:
+		return
+	_away = not on
+	for o in _overlays:
+		if is_instance_valid(o) and o is Node3D:
+			(o as Node3D).visible = on
 
 
 func _live_material(nm: String) -> StandardMaterial3D:
@@ -470,7 +482,7 @@ func torque() -> float:
 
 
 func _process(dt: float) -> void:
-	if heli == null or not is_instance_valid(heli) or heli.model == null:
+	if _away or heli == null or not is_instance_valid(heli) or heli.model == null:
 		return
 	_clock += dt
 	var cam := get_viewport().get_camera_3d()

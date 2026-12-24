@@ -87,6 +87,9 @@ var gear_up := false                 # retractable gear raised (or on its way): 
 ## landing the player is told about)}].
 var impacts: Array = []
 
+## Rotor speed the engines hold, 0..1: below 1 with the power levers back at ground idle (FullPit).
+var governor := 1.0
+
 # Damage hooks, written every step by HeliDamageModel (or anything else). Undamaged values are
 # the defaults, so the flight model flies exactly as before without a damage model.
 var power_available := 1.0           # fraction of full engine power (0 = both engines out)
@@ -239,11 +242,13 @@ func step(dt: float) -> void:
 	var height := pos.y - gh
 	var vb0 := basis.inverse() * vel
 	var power := power_available if engine_on else 0.0
+	if governor < 1.0 and rpm > governor + 0.01:
+		power = 0.0                       # levers at idle: the rotor coasts down to what they hold
 	if power > 0.0:
 		# the engines hold full RPM while they have the power for the collective pulled; with
 		# one engine out, pulling hard droops the rotor (hover is about half collective)
 		var demand := maxf(collective * 1.1, 0.05)
-		var hold := minf(1.0, power / demand)
+		var hold := minf(governor, power / demand)
 		if rpm < hold:
 			rpm = minf(hold, rpm + dt / spool_up_time)
 		else:

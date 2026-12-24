@@ -2,7 +2,8 @@
 hooded panel with round dials and vertical tapes, the centre and overhead consoles, armoured seats,
 the quilted cabin with its high-backed troop seats, and the crew on their moving controls.
 
-Everything still goes on two nodes, `pit` and `cabin`. Drawing frame as in uh60_hull."""
+Everything goes on three nodes: `cabin`, `pit` and `panel` (instrument panel, console and overhead,
+which the player's full cockpit of tools/pits takes the place of). Drawing frame as in uh60_hull."""
 import math
 import os
 import subprocess
@@ -183,20 +184,20 @@ def main_panel(b):
     lo = -h / 2
     # lower edge: deep in the middle, arched up over each pilot's knees
     out = [(-w / 2, lo + .055), (-.50, lo + .055), (-.38, lo + .045), (-.27, lo + .012), (-.24, lo), (.24, lo), (.27, lo + .012), (.38, lo + .045), (.50, lo + .055), (w / 2, lo + .055), (w / 2, h / 2 - .06), (w / 2 - .05, h / 2), (-w / 2 + .05, h / 2), (-w / 2, h / 2 - .06)]
-    b.add("pit", face_poly(b, "pMain", f, w, h, out))
+    b.add("panel", face_poly(b, "pMain", f, w, h, out))
     # its body, 10 cm deep, with a rolled lower lip
     n = len(out)
     c = [f.p(u, v, 0) for u, v in out] + [f.p(u * .98, v, -.10) for u, v in out]
     ob = S.mesh_object("pbody", c, [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [tuple(range(n, 2 * n))], m["pdark"], False)
     S.fix_normals(ob)
-    b.add("pit", ob)
-    b.add("pit", S.tube("lip", [f.p(u, v, .004) for u, v in out[:10]], .012, 6, m["pdark"], True))
-    bezels(b, "pit", "pMain", f, w, h)
+    b.add("panel", ob)
+    b.add("panel", S.tube("lip", [f.p(u, v, .004) for u, v in out[:10]], .012, 6, m["pdark"], True))
+    bezels(b, "panel", "pMain", f, w, h)
     b.live.append(("pMain", f, w, h))
     # square cases round the horizon and the compass card, standing proud
     for u, v, s in b.atlas.dials_sq:
         for du, dv, sw, sh in ((-s, 0, .008, 2 * s + .008), (s, 0, .008, 2 * s + .008), (0, s, 2 * s, .008), (0, -s, 2 * s, .008)):
-            b.add("pit", f.box("sq", u - w / 2 + du, v - h / 2 + dv, .010, (sw, sh, .012), m["pdark"]))
+            b.add("panel", f.box("sq", u - w / 2 + du, v - h / 2 + dv, .010, (sw, sh, .012), m["pdark"]))
     # the glare shield: an eyebrow rolling over the panel and down past its ends
     path = [(-.755, -.115), (-.765, .02), (-.745, .13), (-.69, .205), (-.60, .245), (-.42, .272), (-.21, .285), (0, .288)]
     path += [(-u, v) for u, v in reversed(path[:-1])]
@@ -250,16 +251,16 @@ def console(b):
     head = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
     q = lambda p, s, d=0.0: D(p[0], p[1] + d, s)          # noqa: E731
     h = w / 2
-    b.add("pit", quad(b, "pCon", [q(p1, -h), q(p1, h), q(p0, h), q(p0, -h)], v0=L - head, h=head), quad(b, "pCon", [q(p2, -h), q(p2, h), q(p1, h), q(p1, -h)], v0=0, h=L - head))
+    b.add("panel", quad(b, "pCon", [q(p1, -h), q(p1, h), q(p0, h), q(p0, -h)], v0=L - head, h=head), quad(b, "pCon", [q(p2, -h), q(p2, h), q(p1, h), q(p1, -h)], v0=0, h=L - head))
     e = h + .008
     side = [(p0[0], p0[1] - .003), (p1[0], p1[1] - .003), (p2[0], p2[1] - .003), (p2[0], PIT_Y), (1.08, PIT_Y), (1.02, .45)]
-    b.add("pit", K.prism_side("conb", F, side, -e, e, m["pit"]))
+    b.add("panel", K.prism_side("conb", F, side, -e, e, m["pit"]))
     for sd in (1, -1):
-        b.add("pit", tube("coner", [(x, y + .002, sd * h) for x, y in (p0, p1, p2)], .006, m["pdark"], 5))
+        b.add("panel", tube("coner", [(x, y + .002, sd * h) for x, y in (p0, p1, p2)], .006, m["pdark"], 5))
         for k in range(14):                                # quarter-turn fasteners along both edges
             t = (k + .5) / 14
             x, y = (p0[0] + (p1[0] - p0[0]) * t * 3, p0[1] + (p1[1] - p0[1]) * t * 3) if t < 1 / 3 else (p1[0] + (p2[0] - p1[0]) * (t - 1 / 3) * 1.5, p1[1] + (p2[1] - p1[1]) * (t - 1 / 3) * 1.5)
-            b.add("pit", box("fst", (x, y + .004, sd * (h - .010)), (.010, .006, .010), m["pmetal"]))
+            b.add("panel", box("fst", (x, y + .004, sd * (h - .010)), (.010, .006, .010), m["pmetal"]))
     # things that stand up from it: knobs on the radios, guarded switches, the parking brake T, toggles
     def at(u, v, d=0.0):                                   # u, v as in the picture, from its lower left
         if v > L - head:
@@ -270,15 +271,15 @@ def console(b):
     b.con_at = at
     for u, v, r_, hh in a.knobs["pCon"]:
         n = Vector(D(*at(u, v, 1.0))) - Vector(D(*at(u, v)))
-        b.add("pit", K.lathe("kn", [(r_, 0), (r_ * .92, hh), (0, hh)], D(*at(u, v)), n, m["pdark"], 9, smooth=False, caps=False))
+        b.add("panel", K.lathe("kn", [(r_, 0), (r_ * .92, hh), (0, hh)], D(*at(u, v)), n, m["pdark"], 9, smooth=False, caps=False))
     for u, v in a.guards["pCon"]:
         c = at(u, v, .012)
-        b.add("pit", box("grd", c, (.034, .020, .016), m["pred"], .003, -8))
+        b.add("panel", box("grd", c, (.034, .020, .016), m["pred"], .003, -8))
     for u, v in a.toggles["pCon"]:
-        b.add("pit", tube("tg", [at(u, v), at(u, v + .004, .020)], .0032, m["pmetal"], 4))
-    b.add("pit", tube("pbk", [at(.205, .37), at(.205, .37, .075)], .009, m["pmetal"], 7), tube("pbt", [at(.165, .37, .080), at(.245, .37, .080)], .012, m["pdark"], 8))
+        b.add("panel", tube("tg", [at(u, v), at(u, v + .004, .020)], .0032, m["pmetal"], 4))
+    b.add("panel", tube("pbk", [at(.205, .37), at(.205, .37, .075)], .009, m["pmetal"], 7), tube("pbt", [at(.165, .37, .080), at(.245, .37, .080)], .012, m["pdark"], 8))
     # fuel boost and stick-trim quadrant box at the front left, as in the photo
-    b.add("pit", box("fbx", at(.075, .40, .035), (.09, .07, .12), m["olive"], .006))
+    b.add("panel", box("fbx", at(.075, .40, .035), (.09, .07, .12), m["olive"], .006))
 
 
 def overhead(b):
@@ -291,23 +292,23 @@ def overhead(b):
     q = quad(b, "pOver", [D(*pt(0, h)), D(*pt(w, h)), D(*pt(w, 0)), D(*pt(0, 0))])
     if q.data.polygons[0].normal.z > 0:
         q.data.flip_normals()
-    b.add("pit", q)
+    b.add("panel", q)
     vs = [D(*pt(u, v, -.003)) for u, v in ((0, 0), (w, 0), (w, h), (0, h))] + [D(x, y, s) for x, y, s in ((x0 + .06, 1.70, -w / 2), (x0 + .06, 1.70, w / 2), (x1, 1.775, w / 2), (x1, 1.775, -w / 2))]
     bx = S.mesh_object("ovb", vs, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m["pit"], False)
     S.fix_normals(bx)
-    b.add("pit", bx)
+    b.add("panel", bx)
     o = lambda u, v, d=0.0: pt(u, h - v, d)                       # noqa: E731  picture coordinates
     for u, v in a.toggles["pOver"]:
-        b.add("pit", tube("tg", [o(u, v), o(u, v - .006, .020)], .0032, m["pmetal"], 4))
+        b.add("panel", tube("tg", [o(u, v), o(u, v - .006, .020)], .0032, m["pmetal"], 4))
     for u, v, r_, hh in a.knobs["pOver"]:
-        b.add("pit", K.lathe("kn", [(r_, 0), (r_ * .92, hh), (0, hh)], D(*o(u, v)), F.dir(.08, -1), m["pdark"], 9, smooth=False, caps=False))
+        b.add("panel", K.lathe("kn", [(r_, 0), (r_ * .92, hh), (0, hh)], D(*o(u, v)), F.dir(.08, -1), m["pdark"], 9, smooth=False, caps=False))
     # the engine quadrant at the front: power control levers, fuel selectors, the two fire T-handles
-    b.add("pit", K.prism_side("quad", F, [(1.40, 1.655), (1.445, 1.585), (1.53, 1.575), (1.56, 1.615), (1.50, 1.68)], -.13, .13, m["pdark"]))
+    b.add("panel", K.prism_side("quad", F, [(1.40, 1.655), (1.445, 1.585), (1.53, 1.575), (1.56, 1.615), (1.50, 1.68)], -.13, .13, m["pdark"]))
     for sd in (1, -1):
-        b.add("pit", tube("pcl", [(1.475, 1.585, sd * .045), (1.445, 1.515, sd * .045), (1.44, 1.485, sd * .06)], .008, m["pmetal"], 6), K.lathe("pclk", [(0, -.022), (.017, -.02), (.019, .015), (0, .02)], D(1.44, 1.478, sd * .062), F.dir(0, 0, 1), m["pdark"], 10))
-        b.add("pit", tube("fsl", [(1.51, 1.58, sd * .095), (1.505, 1.535, sd * .10)], .006, m["pmetal"], 5), S.uv_sphere("fslk", D(1.505, 1.53, sd * .10), .013, 8, 6, m["yellow"]))
-        b.add("pit", tube("fire", [(1.40, 1.615, sd * .20), (1.44, 1.585, sd * .20)], .008, m["pmetal"], 6), tube("firet", [(1.445, 1.58, sd * .165), (1.445, 1.58, sd * .235)], .011, m["pred"], 8))
-        b.add("pit", box("fireb", (1.42, 1.635, sd * .20), (.09, .05, .09), m["pit"], .006))
+        b.add("panel", tube("pcl", [(1.475, 1.585, sd * .045), (1.445, 1.515, sd * .045), (1.44, 1.485, sd * .06)], .008, m["pmetal"], 6), K.lathe("pclk", [(0, -.022), (.017, -.02), (.019, .015), (0, .02)], D(1.44, 1.478, sd * .062), F.dir(0, 0, 1), m["pdark"], 10))
+        b.add("panel", tube("fsl", [(1.51, 1.58, sd * .095), (1.505, 1.535, sd * .10)], .006, m["pmetal"], 5), S.uv_sphere("fslk", D(1.505, 1.53, sd * .10), .013, 8, 6, m["yellow"]))
+        b.add("panel", tube("fire", [(1.40, 1.615, sd * .20), (1.44, 1.585, sd * .20)], .008, m["pmetal"], 6), tube("firet", [(1.445, 1.58, sd * .165), (1.445, 1.58, sd * .235)], .011, m["pred"], 8))
+        b.add("panel", box("fireb", (1.42, 1.635, sd * .20), (.09, .05, .09), m["pit"], .006))
 
 
 # --- cabin -------------------------------------------------------------------------------------------------

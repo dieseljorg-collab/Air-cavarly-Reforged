@@ -38,6 +38,7 @@ class Geo:
         self.mx = eye()
         self.item = 0
         self.tris = 0
+        self.coarse = 1.0             # below 1: rounder things get fewer sides
 
     def add(self, verts, faces, mat, smooth=40.0, uv=None, col=None):
         """uv: one (u, v) per vertex. smooth: degrees below which neighbours share a normal."""
@@ -107,6 +108,9 @@ class Geo:
 
     def lathe(self, prof, mat, at=(0, 0, 0), seg=16, axis="z", smooth=40.0, cap=(False, True), col=None, sx=1.0):
         """(radius, height) pairs from the bottom up, spun round `axis`."""
+        if self.coarse < 1:
+            seg = max(6, round(seg * self.coarse))
+
         def q(r, h, a):
             x, y = r * math.cos(a) * sx, r * math.sin(a)
             p = {"z": (x, y, h), "x": (h, x, y), "y": (y, h, x)}[axis]

@@ -118,6 +118,7 @@ def assemble(b):
     K.join(b, "UH60_Body", ("body", "top", "fin", "stab"), root)
     K.join(b, "UH60_Glass", ("glass",), root)
     K.join(b, "UH60_Cockpit", ("pit",), root)
+    K.join(b, "UH60_PitPanel", ("panel",), root)
     K.join(b, "UH60_Cabin", ("cabin",), root)
     K.join(b, "UH60_MainRotor", ("rotor",), spin)
     K.join(b, "UH60_TailRotor", ("tail",), tspin)

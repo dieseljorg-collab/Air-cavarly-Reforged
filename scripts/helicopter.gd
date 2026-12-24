@@ -158,6 +158,8 @@ const SIGHT_STANDOFF_GROUND := 300.0
 ## The pilot took another aircraft at the base (Hangar): `def` and everything built from it
 ## (model, flight model, guns, rockets, damage zones) are new; the node stays the same.
 signal aircraft_changed
+## Back at the start after a crash or a RESET, cold.
+signal was_reset
 ## The crew or the missile warner called a missile launch at this aircraft (the warning tone).
 signal missile_warned
 
@@ -459,7 +461,7 @@ func _moving_parts() -> Array:
 	out.append_array(missiles.rail_nodes())
 	out.append_array(cannon.moving_nodes())
 	out.append(reflex.glass)
-	for n in def.cockpit_hide:
+	for n in def.cockpit_hide + def.full_pit_hides:
 		out.append(model.find_child(n, true, false))
 	out.append_array(model.find_children("*Troop*", "Node3D", true, false))
 	if def.hoist_node != "":
@@ -723,6 +725,7 @@ func _reset() -> void:
 	fm.rpm = 0.0
 	if controls:
 		controls.collective = 0.0
+	was_reset.emit()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
