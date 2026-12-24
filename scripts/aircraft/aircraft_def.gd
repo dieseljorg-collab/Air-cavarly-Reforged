@@ -492,6 +492,8 @@ func _ch47() -> void:
 	display_name = "CH-47D CHINOOK"
 	fire_bottles = ["MAIN", "RESERVE"]
 	model_path = "res://models/ch47.glb"
+	full_pit = "ch47"
+	full_pit_hides = ["CH47_PitPanel", "CH47_Collective_R"]
 	damage_path = "res://data/damage/ch47.json"
 	rotor_cycles_per_second = 225.0 / 60.0          # clip = 1 turn of both rotors; 225 rpm
 	main_blades = ["CH47_RotorF_Blades", "CH47_RotorA_Blades"]

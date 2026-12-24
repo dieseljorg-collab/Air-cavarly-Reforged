@@ -74,6 +74,7 @@ def cockpit(b):
     companion(b)
 
 
+# What the full cockpit (tools/pits/ch47_layout.py) replaces for the player goes into the node "panel".
 def main_panel(b):
     m = b.m
     w, h = PANEL_W, PANEL_H
@@ -81,28 +82,28 @@ def main_panel(b):
     lo = -h / 2
     # corners cut away over the outboard dials, a straight foot, the middle panel a step lower
     out = [(-w / 2, lo + .055), (-w / 2 + .06, lo + .010), (-.235, lo + .010), (-.230, lo), (.230, lo), (.235, lo + .010), (w / 2 - .06, lo + .010), (w / 2, lo + .055), (w / 2, h / 2 - .135), (w / 2 - .07, h / 2 - .065), (w / 2 - .22, h / 2 - .020), (.45, h / 2), (-.45, h / 2), (-w / 2 + .22, h / 2 - .020), (-w / 2 + .07, h / 2 - .065), (-w / 2, h / 2 - .135)]
-    b.add("pit", o.face_poly(b, "pMain", f, w, h, out))
+    b.add("panel", o.face_poly(b, "pMain", f, w, h, out))
     n = len(out)
     c = [f.p(u, v, 0) for u, v in out] + [f.p(u * .985, v, -.09) for u, v in out]
     ob = S.mesh_object("pbody", c, [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [tuple(range(n, 2 * n))], m["pdark"], False)
     S.fix_normals(ob)
     b.add("pit", ob)
-    o.bezels(b, "pit", "pMain", f, w, h)
+    o.bezels(b, "panel", "pMain", f, w, h)
     b.live.append(("pMain", f, w, h))
     for u, v, s in b.atlas.dials_sq:              # square cases round the horizons
         for du, dv, sw, sh in ((-s, 0, .007, 2 * s + .007), (s, 0, .007, 2 * s + .007), (0, s, 2 * s, .007), (0, -s, 2 * s, .007)):
-            b.add("pit", f.box("sq", u - w / 2 + du, v - h / 2 + dv, .008, (sw, sh, .012), m["pdark"]))
+            b.add("panel", f.box("sq", u - w / 2 + du, v - h / 2 + dv, .008, (sw, sh, .012), m["pdark"]))
     for u, v, sw, sh, _ in b.atlas.screens:       # raised frames round the glass of the two screens
         for du, dv, bw, bh in ((-sw / 2 - .007, 0, .010, sh + .024), (sw / 2 + .007, 0, .010, sh + .024), (0, sh / 2 + .007, sw + .004, .010), (0, -sh / 2 - .007, sw + .004, .010)):
-            b.add("pit", f.box("scr", u - w / 2 + du, v - h / 2 + dv, .005, (bw, bh, .010), m["pdark"], .002))
+            b.add("panel", f.box("scr", u - w / 2 + du, v - h / 2 + dv, .005, (bw, bh, .010), m["pdark"], .002))
     for sd in (-1, 1):                          # joints between the three panels
-        b.add("pit", f.box("pj", sd * .232, 0, .002, (.006, h - .02, .010), m["black"]))
+        b.add("panel", f.box("pj", sd * .232, 0, .002, (.006, h - .02, .010), m["black"]))
     for u, v, r_, hh in b.atlas.knobs["pMain"]:
-        b.add("pit", K.lathe("kn", [(r_, 0), (r_ * .92, hh), (0, hh)], f.p(u - w / 2, v - h / 2), f.n, m["pdark"], 9, smooth=False, caps=False))
+        b.add("panel", K.lathe("kn", [(r_, 0), (r_ * .92, hh), (0, hh)], f.p(u - w / 2, v - h / 2), f.n, m["pdark"], 9, smooth=False, caps=False))
     for u, v in b.atlas.toggles["pMain"]:
-        b.add("pit", S.tube("tg", [f.p(u - w / 2, v - h / 2), f.p(u - w / 2, v - h / 2 + .004, .018)], .003, 4, m["pmetal"], True))
+        b.add("panel", S.tube("tg", [f.p(u - w / 2, v - h / 2), f.p(u - w / 2, v - h / 2 + .004, .018)], .003, 4, m["pmetal"], True))
     for u in (-.075, .075):                       # the fire pull handles, lit bars standing proud
-        b.add("pit", f.box("fire", u, .121, .016, (.082, .017, .020), m["white"], .003), f.box("fires", u, .121, .004, (.02, .012, .014), m["pmetal"]))
+        b.add("panel", f.box("fire", u, .121, .016, (.082, .017, .020), m["white"], .003), f.box("fires", u, .121, .004, (.02, .012, .014), m["pmetal"]))
     # glare shield: two arches, one over each pilot's panel, meeting low in the middle under the compass
     path = [(-.845, .050), (-.815, .090), (-.765, .128), (-.66, .176), (-.52, .213), (-.40, .222), (-.29, .214), (-.21, .200), (-.10, .196), (0, .196)]
     path += [(-u, v) for u, v in reversed(path[:-1])]
@@ -148,7 +149,8 @@ def main_panel(b):
         ob.data.flip_normals()
     b.add("pit", ob)
     # standby compass on the hood, panel legs and looms
-    b.add("pit", box("cmpb", (.735, .352, 0), (.09, .030, .10), m["pdark"], .006), box("cmp", (.745, .405, 0), (.075, .085, .085), m["pdark"], .012), box("cmpf", (.7845, .412, 0), (.004, .032, .056), m["pgrey"]))
+    b.add("pit", box("cmpb", (.735, .352, 0), (.09, .030, .10), m["pdark"], .006), box("cmp", (.745, .405, 0), (.075, .085, .085), m["pdark"], .012))
+    b.add("panel", box("cmpf", (.7845, .412, 0), (.004, .032, .056), m["pgrey"]))
     for sd in (1, -1):
         b.add("pit", tube("pst", [(.80, -.05, sd * .70), (.80, -.30, sd * .74), (.86, PIT_Y - .02, sd * .80)], .016, m["pdark"], 7))
         b.add("pit", tube("loom", [(.77, .02, sd * .34), (.70, -.12, sd * .31), (.74, -.40, sd * .28)], .022, m["black"], 7))
@@ -159,7 +161,7 @@ HEAD = ((.850, -.076), (.945, -.330))
 LOW = ((.985, -.300), (1.800, -.400))
 
 
-def _run(b, region, p0, p1, w, node="pit"):
+def _run(b, region, p0, p1, w, node="panel"):
     """A console face from p0 (upper, forward) to p1 (lower, aft), its picture's top at p0. Returns at(u, v, d)."""
     r = b.atlas.regions[region]
     L = r["h"] / r["ppm"]
@@ -193,22 +195,22 @@ def head(b):
     e = CON_W / 2
     b.add("pit", K.prism_side("hbox", F, [(x0 - .002, y0 - .002), (x1 - .003, y1 - .002), (x1 - .02, y1 - .03), (.80, y1 - .02), (.79, y0)], -e, e, m["pdark"]))
     # the striped checklist cover and the air control pull knobs beside it
-    b.add("pit", tube("hrod", [at(.445, .02, .010), at(.445, .24, .010)], .004, m["pred"], 5))
+    b.add("panel", tube("hrod", [at(.445, .02, .010), at(.445, .24, .010)], .004, m["pred"], 5))
     x, y, _ = at(0, .13)
-    b.add("pit", box("acp", (x + .004, y, e + .024), (.012, .20, .044), m["pdark"], .004, 20))
+    b.add("panel", box("acp", (x + .004, y, e + .024), (.012, .20, .044), m["pdark"], .004, 20))
     for k in (-.06, 0, .06):
         p = (x + .010 - k * .35, y + k * .95, e + .024)
-        b.add("pit", tube("ack", [p, (p[0] + .035, p[1] + .012, p[2])], .005, m["pmetal"], 5), tube("act", [(p[0] + .036, p[1] + .012, p[2] - .022), (p[0] + .036, p[1] + .012, p[2] + .022)], .006, m["pmetal"], 6))
+        b.add("panel", tube("ack", [p, (p[0] + .035, p[1] + .012, p[2])], .005, m["pmetal"], 5), tube("act", [(p[0] + .036, p[1] + .012, p[2] - .022), (p[0] + .036, p[1] + .012, p[2] + .022)], .006, m["pmetal"], 6))
     c = [D(*at(u, v, d)) for d in (.002, .020) for u, v in ((.004, .012), (.146, .012), (.146, .165), (.004, .165))]
     ck = S.mesh_object("chk", c, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m["yellow"], False)
     S.fix_normals(ck)
-    b.add("pit", ck)
+    b.add("panel", ck)
     lay = lambda p: S.mesh_object("chs", [D(*at(u, v, .0215)) for u, v in p], [tuple(range(len(p)))], m["black"], False)          # noqa: E731
     for p in ([(.004, .165), (.004, .125), (.110, .012), (.146, .012), (.146, .018), (.040, .165)],):
         q = lay(p)
         if q.data.polygons[0].normal.dot(F.dir(1, .4)) < 0:
             q.data.flip_normals()
-        b.add("pit", q)
+        b.add("panel", q)
 
 
 def low(b):
@@ -218,8 +220,8 @@ def low(b):
     e = LOW_W / 2
     b.add("pit", K.prism_side("lbox", F, [(x0, y0 - .003), (x1, y1 - .003), (x1 + .04, PIT_Y), (.90, PIT_Y), (.90, -.34)], -e, e, m["pit"]))
     # the big steering wheel control and the raised instrument
-    b.add("pit", K.lathe("strk", [(.052, 0), (.052, .008), (.043, .012), (.041, .038), (.036, .043), (0, .043)], D(*at(.078, .335)), F.dir(.12, 1), m["pdark"], 22, caps=False))
-    b.add("pit", box("strw", at(.078, .335, .0445), (.040, .003, .008), m["white"]))
+    b.add("panel", K.lathe("strk", [(.052, 0), (.052, .008), (.043, .012), (.041, .038), (.036, .043), (0, .043)], D(*at(.078, .335)), F.dir(.12, 1), m["pdark"], 22, caps=False))
+    b.add("panel", box("strw", at(.078, .335, .0445), (.040, .003, .008), m["white"]))
     b.add("pit", tube("pbk", [(1.86, PIT_Y, .10), (1.84, -.30, .10)], .010, m["pmetal"], 7), tube("pbt", [(1.84, -.295, .055), (1.84, -.295, .145)], .013, m["pdark"], 8))
 
 
@@ -234,7 +236,7 @@ def overhead(b):
     q = o.quad(b, "pOver", [D(*pt(0, h)), D(*pt(w, h)), D(*pt(w, 0)), D(*pt(0, 0))])
     if q.data.polygons[0].normal.z > 0:
         q.data.flip_normals()
-    b.add("pit", q)
+    b.add("panel", q)
     ceil = lambda x: H.roof(x, .24, CORE) + .02          # noqa: E731
     vs = [D(*pt(u, v, -.003)) for u, v in ((0, 0), (w, 0), (w, h), (0, h))] + [D(x, ceil(x), s) for x, s in ((x0 + .05, -w / 2), (x0 + .05, w / 2), (x1 + .06, w / 2), (x1 + .06, -w / 2))]
     bx = S.mesh_object("ovb", vs, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m["quiltc"], False)
@@ -243,16 +245,16 @@ def overhead(b):
     b.add("pit", tube("ovr", [pt(0, 0, .002), pt(0, h, .002), pt(w, h, .002), pt(w, 0, .002), pt(0, 0, .002)], .012, m["quiltc"], 6))
     g = lambda u, v, d=0.0: pt(u, h - v, d)          # noqa: E731  picture coordinates: its top is the front edge
     for u, v in a.toggles["pOver"]:
-        b.add("pit", tube("tg", [g(u, v), g(u, v - .005, .018)], .003, m["pmetal"], 4))
+        b.add("panel", tube("tg", [g(u, v), g(u, v - .005, .018)], .003, m["pmetal"], 4))
     for u, v, r_, hh in a.knobs["pOver"]:
-        b.add("pit", K.lathe("kn", [(r_, 0), (r_ * .90, hh), (0, hh)], D(*g(u, v)), F.dir(uy, -ux), m["pgrey"], 10, smooth=False, caps=False))
+        b.add("panel", K.lathe("kn", [(r_, 0), (r_ * .90, hh), (0, hh)], D(*g(u, v)), F.dir(uy, -ux), m["pgrey"], 10, smooth=False, caps=False))
     for u, v in a.guards["pOver"]:
-        b.add("pit", tube("grd", [g(u, v + .016, .004), g(u, v - .018, .014)], .010, m["pred"], 4))
+        b.add("panel", tube("grd", [g(u, v + .016, .004), g(u, v - .018, .014)], .010, m["pred"], 4))
     # engine condition levers in their slots, the rotor brake handle hanging to starboard, crew mirror, lamp
     for sd in (-1, 1):
         u = w / 2 + sd * .021
-        b.add("pit", tube("ecl", [g(u, .205, 0), g(u, .190, .030)], .006, m["pmetal"], 6))
-        b.add("pit", tube("eck", [g(u, .204, .040), g(u, .160, .036)], .017, m["pmetal"], 10))
+        b.add("panel", tube("ecl", [g(u, .205, 0), g(u, .190, .030)], .006, m["pmetal"], 6))
+        b.add("panel", tube("eck", [g(u, .204, .040), g(u, .160, .036)], .017, m["pmetal"], 10))
     b.add("pit", tube("rbk", [(1.70, 1.165, .335), (1.40, 1.030, .335), (1.34, 1.005, .335)], .013, m["pdark"], 8), tube("rbh", [(1.34, .995, .290), (1.30, .975, .290), (1.30, .975, .380), (1.34, .995, .380), (1.34, .995, .290)], .009, m["black"], 6))
     b.add("pit", box("mir", (1.18, .955, .16), (.012, .075, .20), m["pdark"], .010, -12), box("mirf", (1.1875, .954, .16), (.002, .058, .18), m["chrome"], 0, -12), tube("mirs", [(1.17, .985, .16), (1.22, 1.085, .16)], .008, m["pdark"], 5))
     for sd in (1, -1):
