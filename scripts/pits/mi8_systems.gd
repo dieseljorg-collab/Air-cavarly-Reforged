@@ -44,6 +44,7 @@ var gangs := {}
 var _gang_was := {}
 var _said := {}
 var _wipers := [0, 0]
+var _tick := 0
 
 
 func _init() -> void:
@@ -333,8 +334,10 @@ func step(dt: float) -> void:
 	_engines(dt)
 	_controls(dt)
 	_avionics(dt)
-	_weapons()
-	_lamps()
+	_tick += 1
+	if _tick % 3 == 0:                        # a tenth of a second is soon enough for these
+		_weapons()
+		_lamps()
 	_readings(dt)
 
 
