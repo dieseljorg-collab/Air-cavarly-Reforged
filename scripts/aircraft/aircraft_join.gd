@@ -28,8 +28,13 @@ const RANGE := 500.0                 # an aircraft further off than this is left
 const SMALL := 0.6
 const MEDIUM := 1.5
 
+## How soon the shadow's shape is simplified (1 = like the aircraft itself): it falls on the ground
+## in a coarse shadow map, where the detail is lost anyway.
+static var SHADOW_DETAIL := 0.2
+
 static var enabled := true
 static var _surfaces := {}           # "mesh id/surface" -> arrays read back
+static var _simpler := {}            # the same -> [[edge length, indices], ...], finest first
 static var _built := {}              # signature -> [[ArrayMesh, materials], ...]
 static var _learned := {}            # model path -> {node name: true}
 static var _plain := {}              # cull mode -> the one material of every plain surface
@@ -259,15 +264,18 @@ func _read() -> void:
 		var k := _sk(r[0], r[1])
 		if not _surfaces.has(k):
 			_surfaces[k] = (r[0] as Mesh).surface_get_arrays(r[1])
+			_simpler[k] = simpler_versions(r[0], r[1])
 	if not _todo.is_empty():
 		return
+	_stored.clear()
 	var jobs := []
 	for g: Dictionary in _groups:
 		var parts := []
 		for it: Array in g["items"]:
 			var m := it[3] as BaseMaterial3D
 			parts.append([_surfaces[_sk(it[0], it[1])], it[2],
-				m.albedo_color if m else Color.WHITE, Vector2(m.roughness, m.metallic) if m else Vector2.ONE])
+				m.albedo_color if m else Color.WHITE, Vector2(m.roughness, m.metallic) if m else Vector2.ONE,
+				_simpler[_sk(it[0], it[1])]])
 		jobs.append({"parts": parts, "plain": g["plain"], "shadow": g["shadow"]})
 	_state = 2
 	_task = WorkerThreadPool.add_task(func() -> void: _result = _build_all(jobs))
@@ -278,11 +286,83 @@ static func _build_all(jobs: Array) -> Array:
 	for j: Dictionary in jobs:
 		var arr := join_arrays(j["parts"], j["plain"], j["shadow"])
 		var im := ImporterMesh.new()
-		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr)
-		# simpler versions for further away, as the importer makes for the separate parts
-		if (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 900:
-			im.generate_lods(60.0, 25.0, [])
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr, [], join_lods(j["parts"], (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size()))
 		out.append([im])
+	return out
+
+
+## Edge lengths (m) of the joined mesh's simpler versions, for further and further away.
+const LOD_STEPS := [0.004, 0.008, 0.016, 0.03, 0.06, 0.12, 0.25]
+
+## The simpler versions the importer made of each part, put together the way the parts are: at every
+## step each part gives the simplest version that is still that fine. (Simplifying the joined mesh
+## afresh hardly works: its many small loose parts keep it from getting simpler.)
+static func join_lods(parts: Array, full: int) -> Dictionary:
+	var out := {}
+	var last := full
+	for step: float in LOD_STEPS:
+		var idx := PackedInt32Array()
+		var first := 0
+		for p: Array in parts:
+			var a: Array = p[0]
+			var n := (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var xf: Transform3D = p[1]
+			var size := xf.basis.get_scale().abs().x
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(n))
+			var pick: Array = []
+			for l: Array in p[4]:
+				if float(l[0]) * size <= step:
+					pick = l
+			if not pick.is_empty():
+				ix = _indices(pick[1], pick[2])
+			_append(idx, ix, first, xf.basis.determinant() < 0.0)
+			first += n
+		if idx.size() < last * 0.9 and idx.size() > 0:
+			out[step] = idx
+			last = idx.size()
+	return out
+
+
+static func _indices(raw: PackedByteArray, small: bool) -> PackedInt32Array:
+	if not small:
+		return raw.to_int32_array()
+	var ix := PackedInt32Array()
+	ix.resize(raw.size() / 2)
+	for i in ix.size():
+		ix[i] = raw.decode_u16(i * 2)
+	return ix
+
+
+static func _append(idx: PackedInt32Array, ix: PackedInt32Array, first: int, flip: bool) -> void:
+	var at := idx.size()
+	idx.resize(at + ix.size())
+	var b := 2 if flip else 1
+	var c := 1 if flip else 2
+	for i in range(0, ix.size(), 3):
+		idx[at + i] = ix[i] + first
+		idx[at + i + 1] = ix[i + b] + first
+		idx[at + i + 2] = ix[i + c] + first
+
+
+static var _stored := {}             # Mesh id -> its surfaces as stored (only while reading)
+
+## The level-of-detail index lists of a surface: [[edge length, raw indices, 16 bit?], ...], finest
+## first; unpacked by _indices() on the worker thread.
+## (Taken from the mesh's stored form: RenderingServer.mesh_get_surface returns broken ones in 4.5.)
+static func simpler_versions(mesh: Mesh, s: int) -> Array:
+	var id := mesh.get_instance_id()
+	if not _stored.has(id):
+		var got: Variant = mesh.get("_surfaces")
+		_stored[id] = got if got is Array else []
+	if s >= (_stored[id] as Array).size():
+		return []
+	var d: Dictionary = _stored[id][s]
+	var small := int(d.get("vertex_count", 0)) <= 65535
+	var lods: Array = d.get("lods", [])
+	var out := []
+	for k in range(0, lods.size() - 1, 2):
+		out.append([float(lods[k]), lods[k + 1], small])
+	out.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 	return out
 
 
@@ -306,12 +386,7 @@ static func join_arrays(parts: Array, plain: bool, shadow: bool) -> Array:
 		verts.append_array(xf * v)
 		var flip := xf.basis.determinant() < 0.0
 		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
-		var at := idx.size()
-		idx.resize(at + ix.size())
-		for i in range(0, ix.size(), 3):
-			idx[at + i] = ix[i] + first
-			idx[at + i + 1] = ix[i + (2 if flip else 1)] + first
-			idx[at + i + 2] = ix[i + (1 if flip else 2)] + first
+		_append(idx, ix, first, flip)
 		if shadow:
 			continue
 		var nb := xf.basis.inverse().transposed()
@@ -404,6 +479,7 @@ func _install() -> void:
 		p.mesh = made[i]
 		if g["shadow"]:
 			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			p.lod_bias = SHADOW_DETAIL
 		else:
 			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var m0: BaseMaterial3D = (g["items"][0] as Array)[3] as BaseMaterial3D

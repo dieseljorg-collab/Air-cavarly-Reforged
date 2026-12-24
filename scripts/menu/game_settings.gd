@@ -62,6 +62,8 @@ static func load_settings(path: String = "") -> void:
 	show_fps = bool(cfg.get_value("game", "show_fps", false))
 	battery_id = str(cfg.get_value("game", "battery", ""))
 	FramePace.level = clampi(int(cfg.get_value("game", "pace", 0)), 0, FramePace.MAX_LEVEL)
+	if int(cfg.get_value("game", "pace_tuning", 0)) != FramePace.TUNING:
+		FramePace.level = 0
 
 
 static func save_settings(path: String = "") -> void:
@@ -82,6 +84,7 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "show_fps", show_fps)
 	cfg.set_value("game", "battery", battery_id)
 	cfg.set_value("game", "pace", FramePace.level)
+	cfg.set_value("game", "pace_tuning", FramePace.TUNING)
 	cfg.save(path)
 
 

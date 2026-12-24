@@ -25,6 +25,9 @@ var cpu_breakdown := true
 
 
 func _initialize() -> void:
+	GameSettings.ensure_loaded()
+	FramePace.hold = true
+	FramePace.level = 0          # a saved step-down would halve the simulation and hide the shadows
 	OS.low_processor_usage_mode_sleep_usec = 0   # headless sleeps 6.9 ms a frame otherwise
 	for a in OS.get_cmdline_user_args():
 		if a == "profile":
@@ -43,6 +46,10 @@ func _initialize() -> void:
 			GameSettings.ensure_loaded()
 			GameSettings.battery_id = a.substr(8)
 			Engine.physics_ticks_per_second = BatterySaver.target_ticks(true)
+		elif a.begins_with("pace="):
+			FramePace.level = int(a.substr(5))
+		elif a.begins_with("aircraft="):
+			GameSettings.aircraft_id = a.substr(9)
 		elif a.begins_with("quality="):
 			GameSettings.ensure_loaded()
 			GameSettings.graphics_id = a.substr(8)

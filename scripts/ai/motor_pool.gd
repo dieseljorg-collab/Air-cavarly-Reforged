@@ -714,6 +714,12 @@ func _update_qrf() -> void:
 
 
 # --- drawing --------------------------------------------------------------------------------
+const FAR_VIEW := 350.0              # m: vehicles further away are moved every FAR_EVERY frames
+const FAR_EVERY := 3
+const SHOW_EVERY := 4                # frames between looks at who is visible in the vehicles
+var _show_n := 0
+var _far_dt := {}                    # vehicle id -> time not yet given to its view
+
 func _process(dt: float) -> void:
 	if mirror:
 		# carry on at the last reported speed between the host's snapshots
@@ -721,8 +727,18 @@ func _process(dt: float) -> void:
 			if not v.destroyed and absf(v.speed) > 0.05:
 				v.pos += v.forward() * v.speed * dt
 				v.pos.y = vehicle_ground(v.pos.x, v.pos.z)
+	_show_n += 1
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	for v in vehicles:
-		(views[v.id] as VehicleView).sync(dt)
+		if cam and (_show_n + v.id) % FAR_EVERY != 0 and cam.global_position.distance_squared_to(v.pos) > FAR_VIEW * FAR_VIEW:
+			_far_dt[v.id] = float(_far_dt.get(v.id, 0.0)) + dt     # a few pixels tall: every few frames
+			continue
+		(views[v.id] as VehicleView).sync(dt + float(_far_dt.get(v.id, 0.0)))
+		_far_dt[v.id] = 0.0
+	# who is seen on or in a vehicle changes when they get in or out: no need to look every frame
+	if _show_n % SHOW_EVERY != 1 and cam:
+		return
+	for v in vehicles:
 		for seat in v.seats.size():
 			var s: SoldierBrain = v.seats[seat]
 			if s and bf.nodes.has(s.id):
