@@ -168,6 +168,7 @@ VIEWS = {
     "hubs": lambda b: ((4.5, 6.2, 4.6), (0, 5.8, 4.1), 55, 1, ()), "hubt": lambda b: ((1.5, 8.2, 5.8), (0, 5.8, 4.0), 50, 1, ()), "hubas": lambda b: ((4.5, -5.8, 6.2), (0, -5.9, 5.5), 55, 1, ()), "gearf": lambda b: ((-3.6, 4.2, .8), (-1.5, 1.9, .5), 50, 1, ()), "geara": lambda b: ((-3.6, -7.2, .7), (-1.5, -4.9, .6), 50, 1, ()), "noseb": lambda b: ((-2.4, 9.8, .6), (0, 6, 1.0), 40, 1, ()), "belly": lambda b: ((-4, 5, -2.5), (0, 0, 1), 35, 1, ()),
     "stbd": lambda b: ((9, 6.5, 2.6), (1, 4, 2), 45, 1, ()), "open_l": lambda b: ((-5, 6.6, 2.6), (-1, 4.4, 2.1), 42, 61, _O), "open_r": lambda b: ((5, 6.6, 2.6), (1, 4.4, 2.1), 42, 61, _O),
     "ropen": lambda b: ((3.2, -14, 2.4), (0, -5, 1.7), 40, 61, ()), "ropen2": lambda b: ((0, -11.5, 2.2), (0, 0, 1.9), 26, 61, ()), "rside": lambda b: ((-7, -8.5, 1.2), (0, -6.6, 1.2), 42, 61, ()), "rmid": lambda b: ((3.2, -14, 2.4), (0, -5, 1.7), 40, 26, ()),
+    "photo": lambda b: ((13.5, 12.5, 2.2), (.4, .2, 2.75), 38, 1, ()),
     "eye": lambda b: _eye(b, (0, 1, -.30)) + (1, _G), "eye_l": lambda b: _eye(b, (-.75, 1, -.38)) + (1, _G), "eye_dn": lambda b: _eye(b, (-.55, .7, -.9)) + (1, _G), "eye_up": lambda b: _eye(b, (-.55, .8, .75)) + (1, _G), "eye_side": lambda b: _eye(b, (1, .35, -.3)) + (1, _G),
     "pit_back": lambda b: (H.D(2.1, .72, 0), H.D(.85, .08, 0), 17, 1, _O), "pit_rear": lambda b: (H.D(.95, .75, 0), H.D(2.4, 0, 0), 16, 1, _O + ("CH47_Body",)),
     "cab_aft": lambda b: (H.D(2.9, .75, 0), H.D(8, 0, 0), 17, 1, _O), "cab_fwd": lambda b: (H.D(9.0, .75, 0), H.D(2.4, 0, 0), 20, 1, _O), "comp": lambda b: (H.D(4.4, .6, 0), H.D(2.4, 0, 0), 18, 1, _O), "tailin": lambda b: (H.D(10.5, .5, 0), H.D(14, .2, 0), 18, 1, _O),
@@ -184,7 +185,8 @@ def previews(b, out, views):
         if v in ("side", "plan"):
             overlay(out, v)
             continue
-        e, t, l = VIEWS[v](b)[:3]
+        e, t, l, fr = VIEWS[v](b)[:4]
+        bpy.context.scene.frame_set(fr)
         K.beauty(os.path.join(out, v + ".png"), e, t, l)
 
 
