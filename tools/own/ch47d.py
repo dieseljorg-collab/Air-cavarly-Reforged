@@ -193,6 +193,8 @@ DIALS = {"pMain": {}}
 for _k, _o in (("L", 0), ("R", 10)):
     DIALS["pMain"].update({_o + i: n for i, n in enumerate(("radalt", "airspeed", "attitude", "altitude", "clock", "torque", "rpm", "heading", "vsi"))})
 
+DIALS["pMain"].update({22: "rpm", 23: "rpm", 36: "fuel"})
+
 
 def export(b, path):
     S.export(path, b.root)
