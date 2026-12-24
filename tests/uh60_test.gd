@@ -1,5 +1,5 @@
 extends SceneTree
-## The rebuilt UH-60M: godot --headless --path . --script res://tests/uh60_test.gd
+## The UH-60L (our own model): godot --headless --path . --script res://tests/uh60_test.gd
 ## Model and clips load (rotors, sliding doors both sides, rear clamshells (all added)), the rotor
 ## hubs sit at the preset's centres, both door guns work, the pilot's eye is inside the glass and
 ## clear of his own body, the squad seats are inside the cabin and the gear contacts touch the wheels.
@@ -59,7 +59,7 @@ func _run() -> void:
 	# seats inside the cabin, between the door and the back
 	var ok := d.seats.size() == 8
 	for s in d.seats:
-		ok = ok and absf(s.x) < d.cabin_half_width and s.z > d.door_z and s.z < 3.0
+		ok = ok and absf(s.x) < d.cabin_half_width and s.z > -1.0 and s.z < 1.8
 	_check("8 seats inside the cabin", ok)
 	var gear := 0
 	for c in d.flight["contacts"]:

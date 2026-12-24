@@ -2,21 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cwcakvg7po6d"
-path.s3tc="res://.godot/imported/uh60_mat_4-pal.jpg-df66e37aa7fc98da97984ac4cacc990f.s3tc.ctex"
-path.etc2="res://.godot/imported/uh60_mat_4-pal.jpg-df66e37aa7fc98da97984ac4cacc990f.etc2.ctex"
+uid="uid://b3glo3vy8mb1w"
+path.s3tc="res://.godot/imported/uh60_uh60_paint_paint.png-ad955ccc1f355fdd8a22730a69cf462d.s3tc.ctex"
+path.etc2="res://.godot/imported/uh60_uh60_paint_paint.png-ad955ccc1f355fdd8a22730a69cf462d.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "9ce65e37f8cb500a9dca9463fbbdea74"
+"md5": "3d83c1cba6d852de432bf7bed40df411"
 }
 
 [deps]
 
-source_file="res://models/uh60_mat_4-pal.jpg"
-dest_files=["res://.godot/imported/uh60_mat_4-pal.jpg-df66e37aa7fc98da97984ac4cacc990f.s3tc.ctex", "res://.godot/imported/uh60_mat_4-pal.jpg-df66e37aa7fc98da97984ac4cacc990f.etc2.ctex"]
+source_file="res://models/uh60_uh60_paint_paint.png"
+dest_files=["res://.godot/imported/uh60_uh60_paint_paint.png-ad955ccc1f355fdd8a22730a69cf462d.s3tc.ctex", "res://.godot/imported/uh60_uh60_paint_paint.png-ad955ccc1f355fdd8a22730a69cf462d.etc2.ctex"]
 
 [params]
 

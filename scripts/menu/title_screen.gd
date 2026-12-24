@@ -29,7 +29,6 @@ const CREDITS := [
 	["AH-64 MODEL", "Based on \"Boeing AH-64D Apache Combat Helicopter\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Scaled and split into moving parts for the game."],
 	["CH-47 MODEL", "Based on \"Boeing CH-47 Chinook Military Transport Aircraft\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Rebuilt for the game: rotors, ramp, crew door and window split out and animated, pilots and door-gun stations added."],
 	["GAZELLE MODEL", "Based on \"SA.342M Gazelle\" by Jeyhun1985 (sketchfab.com/Jeyhun1985), CC BY 4.0. Rotors, doors and cockpit reworked for the game."],
-	["UH-60 MODEL", "Based on \"Sikorsky UH-60M Blackhawk\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Rebuilt for the game: moving rotors, sliding cabin doors and cockpit doors cut from the skin, M134 door guns, troop benches."],
 	["OIL PUMP MODEL", "Based on \"Oil Pump Jack\" by Machine Meza (sketchfab.com/maurib98), CC BY 4.0. Split into moving parts and textures reduced for the game."],
 	["OIL TANK MODELS", "Based on \"Large Industrial Storage Tanks\" by Duane's Mind (sketchfab.com/duanesmind), CC BY 4.0. Regrouped and textures reduced for the game."],
 	["LITTLE BIRD MODEL", "Based on \"MH-6 Little Bird [Low Poly]\" by Muhamad Mirza Arrafi (sketchfab.com/MirzaArrafiERV_45), CC BY 4.0. Rebuilt for the game: rotors split and animated, the model's own cockpit with new pilots, AH-6 weapons and MH-6 benches added."],
