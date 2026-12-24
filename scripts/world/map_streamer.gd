@@ -6,6 +6,10 @@ extends Node
 ## frees what the camera has left behind. Everything that is not near yet still has a coarse
 ## horizon mesh, made at start for the whole map (it is cheap).
 ##
+## The Germany map is 9 times as big, so there only what is near the camera is looked at at all:
+## sections (with their houses, Job.TOWN) in the 3 km blocks round it, and one mesh per block (Job.BLOCK)
+## from there to as far as the camera sees. Far sections' heights are dropped again.
+##
 ## Heights are kept once made (4 MB for the whole map) and keep being made in the background
 ## after the near work is done, so far-off soldiers and trucks find their ground ready.
 
@@ -18,12 +22,19 @@ const VEG_DROP := 3900.0
 const MAX_PENDING := 4
 const INSTALL_BUDGET_USEC := 4000
 const PLAN_EVERY := 0.25
+## Germany: blocks with their middle nearer than this are drawn section by section, the rest whole.
+const BLOCK_NEAR := 5200.0
+const BLOCK_FAR := 11200.0
+const GERMAN_VEG_RANGE := 2900.0
+const GERMAN_VEG_DROP := 3400.0
+const HEIGHTS_DROP := 5500.0
 
-enum Job { LOD0, LOD1, LOD2, VEG, HEIGHTS }
+enum Job { LOD0, LOD1, LOD2, VEG, HEIGHTS, TOWN, BLOCK }
 
 var terrain: Terrain
 var view: TerrainView
 var veg: Vegetation                 # optional
+var towns: GermanyTowns             # the Germany map's houses (set before setup())
 ## Where to stream round: the current camera if there is one, else `center`.
 var center := Vector3.ZERO
 ## Background thread; false does the work on the main thread within a per-frame budget.
@@ -70,6 +81,9 @@ func _exit_tree() -> void:
 func load_now(at: Vector3) -> void:
 	_focus = at
 	var c := Vector2(at.x, at.z)
+	if terrain.germany:
+		_load_germany(c)
+		return
 	terrain.build_near(c, LOD_RANGE[0] + 900.0)
 	var store := terrain.snapshot()
 	for sz in terrain.sections:
@@ -214,6 +228,8 @@ func _lod_for(d: float) -> int:
 ## `background`: also the heights of the whole map, after everything else.
 func _wanted(at: Vector3, background: bool) -> Array:
 	var c := Vector2(at.x, at.z)
+	if terrain.germany:
+		return _wanted_germany(c)
 	var out := []
 	var seen := {}
 	for sz in terrain.sections:
@@ -256,13 +272,16 @@ func _want(out: Array, seen: Dictionary, key: Vector3i, prio: float) -> void:
 
 
 func _payload(key: Vector3i) -> Array:
-	if key.z == Job.HEIGHTS or key.z == Job.LOD2:
+	if key.z == Job.HEIGHTS or key.z == Job.LOD2 or key.z == Job.TOWN or key.z == Job.BLOCK:
 		return []
 	return terrain.snapshot()
 
 
 func _update_visible() -> void:
 	var c := Vector2(_focus.x, _focus.z)
+	if terrain.germany:
+		_show_germany(c)
+		return
 	for sz in terrain.sections:
 		for sx in terrain.sections:
 			var s := Vector2i(sx, sz)
@@ -271,6 +290,9 @@ func _update_visible() -> void:
 
 func _unload_far() -> void:
 	var c := Vector2(_focus.x, _focus.z)
+	if terrain.germany:
+		_unload_germany(c)
+		return
 	for key: Vector3i in view.meshes.keys():
 		if key.z >= 2:
 			continue
@@ -283,6 +305,115 @@ func _unload_far() -> void:
 				veg.unload(s)
 
 
+# --- the Germany map ---------------------------------------------------------------------------
+static func _block_centre(origin: Vector2, b: Vector2i) -> Vector2:
+	return origin + (Vector2(b) + Vector2(0.5, 0.5)) * GermanyGround.BLOCK_SIZE
+
+
+## Blocks with their middle within `r` of c, the land beyond the map's edge included.
+func _blocks_near(c: Vector2, r: float) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var past := int(terrain.germany.margin / GermanyGround.BLOCK_SIZE)
+	var last := terrain.sections / GermanyGround.BLOCK - 1 + past
+	var q := (c - terrain.origin) / GermanyGround.BLOCK_SIZE
+	var k := int(ceil(r / GermanyGround.BLOCK_SIZE)) + 1
+	for z in range(maxi(int(floor(q.y)) - k, -past), mini(int(floor(q.y)) + k, last) + 1):
+		for x in range(maxi(int(floor(q.x)) - k, -past), mini(int(floor(q.x)) + k, last) + 1):
+			if _block_centre(terrain.origin, Vector2i(x, z)).distance_to(c) < r:
+				out.append(Vector2i(x, z))
+	return out
+
+
+## Drawn section by section: near, and on the map.
+func _split(b: Vector2i, c: Vector2) -> bool:
+	var n := terrain.sections / GermanyGround.BLOCK
+	return b.x >= 0 and b.y >= 0 and b.x < n and b.y < n and _block_centre(terrain.origin, b).distance_to(c) < BLOCK_NEAR
+
+
+func _wanted_germany(c: Vector2) -> Array:
+	var out := []
+	var seen := {}
+	for b in _blocks_near(c, BLOCK_FAR):
+		var bd := _block_centre(terrain.origin, b).distance_to(c)
+		if not view.blocks.has(b):
+			_want(out, seen, Vector3i(b.x, b.y, Job.BLOCK), bd * 0.3)
+		if not _split(b, c):
+			continue
+		for j in GermanyGround.BLOCK:
+			for i in GermanyGround.BLOCK:
+				var s := b * GermanyGround.BLOCK + Vector2i(i, j)
+				var d := terrain.section_center(s).distance_to(c)
+				var lod := _lod_for(d)
+				if lod < 2 and not view.meshes.has(Vector3i(s.x, s.y, lod)):
+					_want_with_heights(out, seen, s, lod, d * (0.5 if lod == 0 else 0.8))
+				if not view.meshes.has(Vector3i(s.x, s.y, 2)):
+					_want(out, seen, Vector3i(s.x, s.y, Job.LOD2), d * 0.4)
+				if veg and d < GERMAN_VEG_RANGE and not veg.is_loaded(s):
+					_want(out, seen, Vector3i(s.x, s.y, Job.VEG), d + 300.0)
+				if towns and d < GermanyTowns.RANGE and not towns.is_loaded(s):
+					_want(out, seen, Vector3i(s.x, s.y, Job.TOWN), d * 0.9 + 100.0)
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return out
+
+
+func _show_germany(c: Vector2) -> void:
+	for b: Vector2i in view.blocks:
+		var whole := not _split(b, c)
+		if not whole:
+			# until its sections are there the block fills in for them
+			for j in GermanyGround.BLOCK:
+				for i in GermanyGround.BLOCK:
+					var s := b * GermanyGround.BLOCK + Vector2i(i, j)
+					if not view.meshes.has(Vector3i(s.x, s.y, 2)):
+						whole = true
+		view.blocks[b].visible = whole
+		view.blocks[b].set_meta("whole", whole)
+	for key: Vector3i in view.meshes:
+		if key.z != 2:
+			continue
+		var s := Vector2i(key.x, key.y)
+		var b := s / GermanyGround.BLOCK
+		var want := _lod_for(terrain.section_center(s).distance_to(c))
+		var shown := view.show_level(s, want)
+		if view.blocks.has(b) and view.blocks[b].visible and shown >= 0:
+			view.meshes[Vector3i(s.x, s.y, shown)].visible = false
+
+
+func _unload_germany(c: Vector2) -> void:
+	for key: Vector3i in view.meshes.keys():
+		var d := terrain.section_center(Vector2i(key.x, key.y)).distance_to(c)
+		if d > (LOD_RANGE[key.z] + LOD_HYSTERESIS if key.z < 2 else BLOCK_NEAR + 2800.0):
+			view.unload(key)
+	for b: Vector2i in view.blocks.keys():
+		if _block_centre(terrain.origin, b).distance_to(c) > BLOCK_FAR + 1000.0:
+			view.unload_block(b)
+	if veg:
+		for s: Vector2i in veg._loaded.keys():
+			if terrain.section_center(s).distance_to(c) > GERMAN_VEG_DROP:
+				veg.unload(s)
+	if towns:
+		for s: Vector2i in towns._loaded.keys():
+			if terrain.section_center(s).distance_to(c) > GermanyTowns.DROP:
+				towns.unload(s)
+	terrain.drop_far(c, HEIGHTS_DROP)
+
+
+func _load_germany(c: Vector2) -> void:
+	terrain.build_near(c, LOD_RANGE[0] + 900.0)
+	var store := terrain.snapshot()
+	for job: Array in _wanted_germany(c):
+		var key: Vector3i = job[1]
+		if key.z == Job.LOD1 or key.z == Job.HEIGHTS:
+			continue
+		if key.z == Job.VEG and terrain.section_center(Vector2i(key.x, key.y)).distance_to(c) > 900.0:
+			continue
+		if key.z == Job.TOWN and terrain.section_center(Vector2i(key.x, key.y)).distance_to(c) > 1500.0:
+			continue
+		_install(key, _run(key, store))
+	# LOD0 jobs only turn up once their heights are there: they were made above
+	_update_visible()
+
+
 # --- the work (any thread) -----------------------------------------------------------------
 func _run(key: Vector3i, store: Array) -> Variant:
 	var s := Vector2i(key.x, key.y)
@@ -291,6 +422,10 @@ func _run(key: Vector3i, store: Array) -> Variant:
 			return terrain.make_section(s.x, s.y)
 		Job.VEG:
 			return veg.section_buffers(store, s)
+		Job.TOWN:
+			return towns.section_buffers(s)
+		Job.BLOCK:
+			return view.germany.block_arrays(s)
 		_:
 			return view.chunk_arrays(store, s, key.z)
 
@@ -303,6 +438,10 @@ func _install(key: Vector3i, res: Variant) -> void:
 		Job.VEG:
 			if veg:
 				veg.install(s, res)
+		Job.TOWN:
+			towns.install(s, res)
+		Job.BLOCK:
+			view.install_block(s, res)
 		_:
 			view.install(key, res)
 			view.show_level(s, _lod_for(terrain.section_center(s).distance_to(Vector2(_focus.x, _focus.z))))

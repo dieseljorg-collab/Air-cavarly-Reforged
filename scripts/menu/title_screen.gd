@@ -21,6 +21,8 @@ const MODES := [
 ## Along the top right.
 const TOOLS := [["jet", "A-10 WARTHOG"], ["tilt", "TILT SETUP"], ["settings", "SETTINGS"], ["credits", "CREDITS"]]
 
+const NOT_HERE := "Not on this map yet: pick FREE FLIGHT"
+
 const CREDITS := [
 	["AERIAL ASSAULT", "An original helicopter game for Android."],
 	["ENGINE", "Made with the Godot Engine (godotengine.org), MIT licence. Godot Engine contributors and Juan Linietsky, Ariel Manzur."],
@@ -35,6 +37,7 @@ const CREDITS := [
 	["SCUD MODEL", "Based on \"Textured Scud Launcher\" by Stellarstro (sketchfab.com/stellarstro), CC BY 4.0. Reduced for phones, repainted, wheels and missile cradle split off."],
 	["HUMVEE MODEL", "Based on \"Humvee Transport\" by karmy2k (sketchfab.com/karmy2k), CC BY 4.0. Reduced for phones, repainted, wheels split off."],
 	["MI-2 MODEL", "Based on \"Mil Mi 2 Hopelite\" by helijah, Emmanuel Barangeur (sketchfab.com/helijah), Sketchfab Standard licence. Armed as the Mi-2URN for the game. The model may not be extracted from the game or reused on its own."],
+	["FULDA GAP MAP", "Roads, towns, rivers and woods: © OpenStreetMap contributors (openstreetmap.org/copyright), Open Database Licence, by way of the Overture Maps Foundation. Land cover: © ESA WorldCover project, CC BY 4.0. Heights: Terrain Tiles on AWS (Mapzen, Tilezen; EU-DEM produced using Copernicus data and information funded by the European Union; SRTM courtesy of the U.S. Geological Survey). Changed for the game to look like 1988."],
 	["LOGO", "Original artwork for this game. It is not the insignia of any real military unit, and the game is not affiliated with any armed force or aircraft maker."],
 ]
 
@@ -122,6 +125,9 @@ func _ready() -> void:
 func _read_campaign() -> void:
 	MapLayout.use(GameSettings.map())
 	_campaign_line = "Take %s back, town by town" % MapLayout.INFO[MapLayout.current]["land"]
+	if MapLayout.peaceful():
+		_campaign_line = NOT_HERE
+		return
 	var saved := CampaignState.load_or_null(MapLayout.SITES)
 	if saved and saved.clock > 0.0:
 		_campaign_line = ("Won: %s is yours" % MapLayout.title()) if saved.won \
@@ -387,6 +393,8 @@ func _on_pressed(id: String) -> void:
 		"start":
 			screen = "main"
 		"marine":
+			if MapLayout.peaceful():
+				return
 			screen = "marine"
 			marine_menu.open()
 		"missions", "training":
@@ -394,6 +402,8 @@ func _on_pressed(id: String) -> void:
 			MissionMenu.training = id == "training"
 			get_tree().change_scene_to_file(MISSIONS_SCENE)
 		"campaign":
+			if MapLayout.peaceful():
+				return
 			CampaignDirector.state = CampaignDirector.load_or_new()
 			screen = "campaign"
 			campaign_map.open(CampaignDirector.state)
@@ -538,6 +548,8 @@ func _paint_card(m: Array, r: Rect2, primary: bool, held: bool, k: float) -> voi
 	var line: String = m[2]
 	if m[0] == "campaign" and _campaign_line != "":
 		line = _campaign_line
+	elif m[0] == "marine" and MapLayout.peaceful():
+		line = NOT_HERE
 	var loading: bool = _loading and m[0] == ("marine" if MarineDirector.on else ("campaign" if CampaignDirector.on else "free"))
 	var fs := int(clampf(r.size.y * 0.24, 32.0, 46.0))
 	text(Vector2(r.position.x + 24.0, r.end.y - 50.0), "LOADING..." if loading else m[1], fs, ink)

@@ -11,6 +11,10 @@ const CELL := 32.0
 
 var _cells := {}          # Vector2i -> Array of [AABB, kind, group]
 var _groups := {}         # group -> Array of Vector2i cells it touches
+## Boxes handed over in bulk and only unpacked into _cells when something looks at their cell:
+## Vector2i cell -> Array of [PackedFloat32Array (6 floats a box), kind, group].
+var _lazy := {}
+var _lazy_groups := {}    # group -> Array of cells
 
 
 ## Add a box. `group` lets a whole batch (a map section's trees) be dropped together.
@@ -29,15 +33,60 @@ func add(box: AABB, kind: String, group: Variant = null) -> void:
 
 
 func remove_group(group: Variant) -> void:
+	if _lazy_groups.has(group):
+		for key: Vector2i in _lazy_groups[group]:
+			if _lazy.has(key):
+				var left: Array = (_lazy[key] as Array).filter(func(e: Array) -> bool: return not is_same(e[2], group))
+				if left.is_empty():
+					_lazy.erase(key)
+				else:
+					_lazy[key] = left
+		_lazy_groups.erase(group)
 	if not _groups.has(group):
 		return
 	for key: Vector2i in _groups[group]:
 		var keep := []
 		for e: Array in _cells[key]:
-			if e[2] != group:
+			if not is_same(e[2], group):
 				keep.append(e)
 		_cells[key] = keep
 	_groups.erase(group)
+
+
+## Add many boxes at once, sorted into cells by put_lazy() (on a worker thread). Costs next to
+## nothing until an aircraft comes near a cell.
+func add_lazy(cells: Dictionary, kind: String, group: Variant) -> void:
+	for key: Vector2i in cells:
+		if not _lazy.has(key):
+			_lazy[key] = []
+		(_lazy[key] as Array).append([cells[key], kind, group])
+	if not _lazy_groups.has(group):
+		_lazy_groups[group] = []
+	(_lazy_groups[group] as Array).append_array(cells.keys())
+
+
+## Sort `box` into every cell of `cells` it touches, for add_lazy(). Any thread.
+static func put_lazy(cells: Dictionary, box: AABB) -> void:
+	var f := PackedFloat32Array([box.position.x, box.position.y, box.position.z, box.size.x, box.size.y, box.size.z])
+	for cz in range(int(floor(box.position.z / CELL)), int(floor(box.end.z / CELL)) + 1):
+		for cx in range(int(floor(box.position.x / CELL)), int(floor(box.end.x / CELL)) + 1):
+			var key := Vector2i(cx, cz)
+			var a: PackedFloat32Array = cells.get(key, PackedFloat32Array())
+			a.append_array(f)
+			cells[key] = a
+
+
+func _unpack(key: Vector2i) -> void:
+	for e: Array in _lazy[key]:
+		var f: PackedFloat32Array = e[0]
+		if not _cells.has(key):
+			_cells[key] = []
+		if not _groups.has(e[2]):
+			_groups[e[2]] = {}
+		_groups[e[2]][key] = true
+		for i in range(0, f.size(), 6):
+			(_cells[key] as Array).append([AABB(Vector3(f[i], f[i + 1], f[i + 2]), Vector3(f[i + 3], f[i + 4], f[i + 5])), e[1], e[2]])
+	_lazy.erase(key)
 
 
 ## Take one box out again (a wall knocked down: Destructibles).
@@ -62,6 +111,8 @@ func near(center: Vector3, radius: float) -> Array:
 	for cz in range(int(floor(r2.position.y / CELL)), int(floor(r2.end.y / CELL)) + 1):
 		for cx in range(int(floor(r2.position.x / CELL)), int(floor(r2.end.x / CELL)) + 1):
 			var key := Vector2i(cx, cz)
+			if _lazy.has(key):
+				_unpack(key)
 			if not _cells.has(key):
 				continue
 			for e: Array in _cells[key]:

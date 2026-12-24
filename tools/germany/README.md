@@ -1,0 +1,19 @@
+# Fulda Gap map data
+
+`fetch.py <folder>` downloads the real-world data; `build_map.py <folder>` turns it into what the
+game reads: `data/germany/fulda.bin` (ground, land cover, roads, rivers, buildings, trees, one
+compressed blob per 768 m section), `data/germany/fulda.json` (place names, main roads, border) and
+`textures/germany/ground.webp` (the land seen from the air, 6 m a pixel).
+
+Needs `pip install numpy scipy pillow shapely pyarrow zstandard`.
+
+World coordinates: metres, +X east, +Z south, (0, 0) = the main pad of Sickels Army Airfield, Fulda.
+Real scale. The map runs from (-6144, -27648) to (30720, 9216).
+
+Sources: Overture Maps (OpenStreetMap contributors, ODbL; land cover from ESA WorldCover, CC BY 4.0)
+and the AWS Terrain Tiles (see models/licenses/germany_map_data.txt).
+
+What is invented or changed on purpose: the A7 is straightened a little (up to 30 m) for the 1.6 km
+highway strip; the 1996+ housing on the old airfield is removed; the A66 (built later) is left out;
+the airfield's buildings are placed by reasoning (only the tower's and the runway's place and
+length are known); field colours are random.

@@ -4,8 +4,8 @@ extends RefCounted
 ## roads between them. Plain data (world x/z, -Z is north), so the same layout can drive a
 ## Unity scene later.
 ##
-## There are two maps (MAPS), picked with use(): the province below, and the Gulf War desert
-## (GulfLayout). The base (FOB, its wall and gates) is the same on both; everything else is read
+## There are three maps (MAPS), picked with use(): the province below, the Gulf War desert
+## (GulfLayout) and the Fulda Gap (GermanyLayout, real scale, no enemies yet). The base (FOB, its wall and gates) is the same on both; everything else is read
 ## through the static variables OBJECTIVE, VILLAGES, SITES, ..., which hold the map in use.
 ##
 ## Zarghun Province is a made-up mountain province 12 x 12 km: the FOB sits in the middle of a farmed river basin (the old 6 km map, unchanged); round it mountain
@@ -13,11 +13,12 @@ extends RefCounted
 ## mountains along the edge of the map.
 
 ## The maps to choose from, in menu order. `enemy`: what the radio and the news call them.
-const MAPS := ["zarghun", "gulf"]
+const MAPS := ["zarghun", "gulf", "germany"]
 const DEFAULT := "zarghun"
 const INFO := {
 	"zarghun": {"name": "MOUNTAINS", "title": "Zarghun Province", "land": "Zarghun", "enemy": "insurgents", "hills": "the hills"},
 	"gulf": {"name": "GULF WAR", "title": "Kuwait 1991", "land": "Kuwait", "enemy": "Iraqi troops", "hills": "the desert"},
+	"germany": {"name": "COLD WAR", "title": "Fulda Gap 1988", "land": "West Germany", "enemy": "Soviet troops", "hills": "the East"},
 }
 
 ## The map in use (a MAPS id). Set with use(), never directly.
@@ -169,6 +170,17 @@ const ZARGHUN_ROADS := [
 ## Switch every table above to map `id`.
 static func use(id: String) -> void:
 	current = id if INFO.has(id) else DEFAULT
+	Terrain.WATER_LEVEL = Terrain.RIVER_LEVEL
+	if current == "germany":
+		GermanyLayout.load_places()
+		Terrain.WATER_LEVEL = Terrain.NO_WATER
+		OBJECTIVE = GermanyLayout.OBJECTIVE
+		VILLAGES = GermanyLayout.villages
+		SITES = []
+		CAPITALS = []
+		LANDING_ZONES = GermanyLayout.landing_zones
+		ROADS = GermanyLayout.roads
+		return
 	var gulf := current == "gulf"
 	OBJECTIVE = GulfLayout.OBJECTIVE if gulf else ZARGHUN_OBJECTIVE
 	VILLAGES = GulfLayout.VILLAGES if gulf else ZARGHUN_VILLAGES
@@ -197,6 +209,15 @@ static func desert() -> bool:
 	return current == "gulf"
 
 
+static func germany() -> bool:
+	return current == "germany"
+
+
+## Nobody to fight here yet: the Germany map is for flying round until its armies are built.
+static func peaceful() -> bool:
+	return germany()
+
+
 static func title() -> String:
 	return INFO[current]["title"]
 
@@ -208,6 +229,20 @@ static func enemy() -> String:
 ## Feed the terrain everything that shapes it.
 static func apply(t: Terrain) -> void:
 	t.zones.clear()
+	t.germany = null
+	if germany():
+		var data := GermanyData.new()
+		data.open()
+		t.germany = data
+		t.size = data.size
+		t.roads.clear()
+		t.valley_lines = []
+		t.berms.clear()
+		t.desert = false
+		t.has_river = false
+		# the ground is level in the data already; this keeps the grass off the airfield's concrete
+		t.zones.append({"center": FOB, "inner": 160.0, "outer": 170.0, "height": 0.0})
+		return
 	t.zones.append({"center": FOB, "inner": 120.0, "outer": 240.0, "height": 0.0})
 	t.zones.append({"center": approach_field(), "inner": 90.0, "outer": 170.0})   # before the objective: it wins
 	t.zones.append({"center": OBJECTIVE, "inner": 45.0, "outer": 120.0})
@@ -261,6 +296,8 @@ static func approach_field() -> Vector2:
 ## Places to keep trees off: the base, villages, positions, LZs and the field the squad crosses
 ## from the pad to the default objective.
 static func clearings() -> Array:
+	if germany():
+		return LANDING_ZONES.map(func(lz: Dictionary) -> Dictionary: return {"center": lz["center"], "radius": 40.0})
 	var out := [
 		{"center": FOB, "radius": 170.0},
 		{"center": OBJECTIVE, "radius": 70.0},
