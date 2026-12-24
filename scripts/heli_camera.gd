@@ -24,6 +24,7 @@ const FIRST_PERSON_HIDDEN := DoorGunner.BODY_HIDDEN_LAYER
 var _yaw := 0.0          # look offsets, radians
 var _pitch := -0.12
 var _smooth_yaw := 0.0
+var _drop := 0.0
 var _cockpit_hidden: Array[Node3D] = []
 var _pages: CockpitPages   # live MFD pages and gauge needles in the player's cockpit
 var _display_t := 0.0     # 0 in the gunner's seat .. 1 up close to his screen (DISPLAY)
@@ -240,8 +241,9 @@ func _process(dt: float) -> void:
 	_smooth_yaw = lerp_angle(_smooth_yaw, _heading_angle(), 1.0 - exp(-dt * 2.5))
 	var yaw := _smooth_yaw + _yaw
 	var dir := Vector3(sin(yaw), 0.0, cos(yaw)) * cos(_pitch) + Vector3(0, -sin(_pitch), 0)
-	var focus := t.origin + Vector3(0, chase_focus, 0)
-	var pos := focus + dir * distance + Vector3(0, height * 0.3, 0)
+	_drop = lerpf(_drop, target.load_drop, 1.0 - exp(-dt * 1.5))      # room for a load underneath
+	var focus := t.origin + Vector3(0, chase_focus - _drop * 0.45, 0)
+	var pos := focus + dir * (distance + _drop * 0.9) + Vector3(0, height * 0.3, 0)
 	pos.y = maxf(pos.y, float(target.fm.ground_height.call(pos)) + 1.0)
 	global_position = pos
 	look_at(focus, Vector3.UP)

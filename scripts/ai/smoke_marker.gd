@@ -21,17 +21,17 @@ static func pop(parent: Node, at: Vector3, colour: Color, burn := BURN) -> Smoke
 	s.preprocess = 2.0
 	s.local_coords = false
 	s.direction = Vector3.UP
-	s.spread = 25.0
+	s.spread = 14.0
 	s.initial_velocity_min = 2.0
 	s.initial_velocity_max = 3.6
 	s.gravity = Vector3(0.6, 0.25, 0.2)       # a little breeze
 	s.damping_min = 0.2
 	s.damping_max = 0.4
-	s.scale_amount_min = 1.2
-	s.scale_amount_max = 2.0
+	s.scale_amount_min = 0.8
+	s.scale_amount_max = 1.2
 	var grow := Curve.new()
-	grow.add_point(Vector2(0, 0.8))
-	grow.add_point(Vector2(1, 6.0))
+	grow.add_point(Vector2(0, 0.45))
+	grow.add_point(Vector2(1, 2.2))
 	s.scale_amount_curve = grow
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.15, 1.0])
@@ -43,6 +43,7 @@ static func pop(parent: Node, at: Vector3, colour: Color, burn := BURN) -> Smoke
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.billboard_keep_scale = true            # or puffs still waiting to rise show as a black ball
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_texture = _puff()
 	q.material = mat

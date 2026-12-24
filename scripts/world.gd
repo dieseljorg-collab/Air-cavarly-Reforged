@@ -357,6 +357,12 @@ func _ready() -> void:
 				drill.name = "VehicleDrill"
 				add_child(drill)
 				drill.setup(battle, controls)
+				# guns, ammunition and fuel to carry on the hook: MENU > CREW > SLING LOAD
+				var sling := SlingOps.new()
+				sling.name = "SlingOps"
+				add_child(sling)
+				sling.setup(heli, battle, controls, drill, audio, obstacle_index.near)
+				replay.sling = sling
 			if TankDirector.available() and not MapLayout.peaceful():
 				# FREE FLIGHT: MENU > CREW > DRIVE THE ABRAMS, parked at the base
 				var td := TankDirector.new()

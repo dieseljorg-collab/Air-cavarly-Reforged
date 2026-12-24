@@ -404,13 +404,26 @@ func _destroyed(v: VehicleBrain) -> void:
 	var burns: Array = VehicleBrain.KINDS[v.kind].get("burns", [])
 	if not burns.is_empty():         # fuel, or a load of rockets, goes up a moment later
 		bf._in_flight.append([0.7, func() -> void: bf.blast_at(v.pos + Vector3(0, 1, 0), burns[0], burns[1], v.pos, "blast")])
-	# the wreck blocks sight and movement from now on
+	_block(v)
+
+
+## The wreck of `v` blocks sight and movement where it lies now.
+func _block(v: VehicleBrain) -> void:
 	var size := Vector3(float(v.stat("width")), float(v.stat("height")) * 0.7, float(v.stat("length")))
 	var ext := (Basis(Vector3.UP, v.heading) * Vector3(size.x, 0, size.z)).abs()
 	var box := AABB(Vector3(v.pos.x - ext.x * 0.5, v.pos.y, v.pos.z - ext.z * 0.5), Vector3(ext.x, size.y, ext.z))
 	bf.all_obstacles.append(box)
 	bf.obstacles.append(box)
 	_wreck_box[v.id] = box
+
+
+## `v` has been carried somewhere else and put down: its wreck, if it is one, blocks the way there.
+func moved(v: VehicleBrain) -> void:
+	if _wreck_box.has(v.id):
+		bf.all_obstacles.erase(_wreck_box[v.id])
+		bf.obstacles.erase(_wreck_box[v.id])
+		_block(v)
+	_refresh_near()
 
 
 ## Put a wreck back as it was new (the targets of VehicleDrill).
@@ -457,6 +470,8 @@ func update(dt: float) -> void:
 	var ground := Callable(self, "vehicle_ground")
 	_step_n += 1
 	for v in vehicles:
+		if v.slung:
+			continue
 		# one that is parked only settles on the ground again now and then
 		if v.parked() and (_step_n + v.id) % PARKED_EVERY != 0:
 			continue

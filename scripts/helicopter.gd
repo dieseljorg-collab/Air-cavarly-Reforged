@@ -63,6 +63,15 @@ var resting := false
 ## damage model, the door guns and their AI crew work as on the player's own aircraft.
 var autopilot: Callable
 
+## Moves what hangs on the cargo hook before each step of the flight model (SlingOps), with dt.
+var load_step: Callable
+## What SlingOps shows of the load: where the one to hook up is (for the hover box), a line under the
+## flight data, RELEASE flashing, and how far it hangs below (the chase camera backs off for it).
+var hook_aid := {}
+var load_line := ""
+var load_alert := false
+var load_drop := 0.0
+
 var fm := HeliFlightModel.new()
 ## Hover hold (AUTO HOVER in the menu): holds height, spot and heading until you move a control.
 var hover := AutoHover.new()
@@ -795,6 +804,9 @@ func _physics_process(dt: float) -> void:
 			damage_event.emit(e)
 	# burnt fuel is weight gone: a long sortie ends lighter than it started
 	fm.mass = fuel_mass()
+	fm.lift_mass = _full_mass
+	if load_step.is_valid():
+		load_step.call(dt)
 	fm.step(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
 	for e: Dictionary in fm.pop_impacts():
@@ -1414,6 +1426,7 @@ func _update_hud() -> void:
 		"fire_ext": fire and has_ext and damage.bottles_left > 0,
 		"engine": fire and fm.engine_on and (not has_ext or damage.bottles_left == 0),
 		"flare": _missile_alert > 0.0 and flares.left > 0,
+		"release": load_alert,
 	}
 	var status := "ON GROUND" if fm.on_ground else "AIRBORNE"
 	if fm.engine_on and fm.rpm < 0.95:
@@ -1432,12 +1445,14 @@ func _update_hud() -> void:
 		status = "BOOST OFF: small, slow inputs"
 	# hover box close to the ground (and whenever the hover hold is on)
 	var alt := fm.radar_alt_ft()
-	if not fm.crashed and not fm.tumbling and fm.rpm > 0.5 and ((not fm.on_ground and alt < 50.0) or hover.engaged):
+	if not fm.crashed and not fm.tumbling and fm.rpm > 0.5 and ((not fm.on_ground and (alt < 50.0 or not hook_aid.is_empty())) or hover.engaged):
 		var f := Vector3(-fm.basis.z.x, 0.0, -fm.basis.z.z).normalized()
 		var r := Vector3(fm.basis.x.x, 0.0, fm.basis.x.z).normalized()
 		var v := Vector3(fm.vel.x, 0.0, fm.vel.z)
 		controls.landing_aid = {"alt_ft": alt, "drift": Vector2(v.dot(r), v.dot(f)),
 			"vs_fpm": fm.vertical_speed_fpm(), "hover": hover.engaged}
+		if not hook_aid.is_empty():
+			controls.landing_aid["load"] = hook_aid
 	else:
 		controls.landing_aid = {}
 	_update_sights()
@@ -1446,6 +1461,8 @@ func _update_hud() -> void:
 			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),
 			int(fm.vertical_speed_fpm()), int(fm.heading_deg()), WeatherDef.report(fm.wind), status],
 	])
+	if load_line != "":
+		controls.hud_lines.append(load_line)
 
 
 ## The autorotation coach: with no engine power in the air, what to do now (lever down and
