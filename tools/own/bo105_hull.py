@@ -178,6 +178,9 @@ def trim(b):
     B = lambda *q: b.add("body", *q)          # noqa: E731
     nx = lambda s, y: o.nose_x(s, y, 1.25)          # noqa: E731
     for sd, nm in ((1, "R"), (-1, "L")):
+        # post behind the seam of the two doors, so that no daylight shows between them
+        ys = [.80, .95, 1.10, 1.25, 1.40, 1.50, 1.60, 1.70, 1.78, 1.84, 1.88, 1.91, 1.935, 1.955]
+        B(tube("dps", [(1.503, y, sd * (CORE.half(1.503, y) - .011)) for y in ys], .018, fr, 8))
         b.add("pdoor_" + nm, frame_line("wf", W_FRONT, sd, .008, fr, .055, .001))
         b.add("sdoor_" + nm, frame_line("wf", W_SLIDE, sd, .008, fr, .055, .001))
         # sliding pane of the front door: its two rails
@@ -241,13 +244,17 @@ def build_top(b):
     skn = m["skin"]
     # the air box over the cabin, round in front, open mesh in its sides
     bx = shell("BO105_AirBox", [(1.165, -.36, .36, 1.94, 2.060), (1.185, -.45, .45, 1.92, 2.100), (1.250, -.525, .525, 1.90, 2.135), (1.45, -.555, .555, 1.88, 2.150), (2.00, -.570, .570, 1.88, 2.155), (2.31, -.560, .560, 1.88, 2.150)], skn, .060)
+    under = lambda f, n: f.normal.z < -.25 and f.calc_center_median().z < D(0, 1.96).z          # noqa: E731
+    K.drop_faces(bx, under)          # its open underside would show below the cabin ceiling
     B(bx)
     for sd in (1, -1):
         for i in range(9):
             x = 1.62 + .072 * i
             B(box("abs", (x, 2.055, sd * .567), (.030, .105, .014), m["black"], .004))
         B(box("abt", (1.92, 2.119, sd * .566), (.66, .010, .016), m["olive"], .003))
-    B(shell("nib", [(1.080, -.075, .075, 1.965, 2.035), (1.105, -.095, .095, 1.95, 2.085), (1.30, -.100, .100, 1.95, 2.150)], m["olive"], .030))
+    nib = shell("nib", [(1.080, -.075, .075, 1.965, 2.035), (1.105, -.095, .095, 1.95, 2.085), (1.30, -.100, .100, 1.95, 2.150)], m["olive"], .030)
+    K.drop_faces(nib, lambda f, n: f.normal.z < -.25)
+    B(nib)
     # cowling with the slot louvres and the hand holds on its flanks
     cut = K.skin("c", F, K.Loft(POD.st, .012), [q for q in pod_xs() if 1.9 < q < 4.1], N, m["olive"])
     c = K.skin("BO105_Cowl", F, COWL, [2.28, 2.30, 2.4, 2.5, 2.6, 2.7, 2.85, 3.0, 3.1, 3.2, 3.25, 3.28, 3.30], 22, skn)

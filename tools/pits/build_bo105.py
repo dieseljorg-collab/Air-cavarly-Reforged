@@ -133,7 +133,7 @@ def console(g):
 def overhead(g):
     g.mx = kit.np.eye(4)
     w = L.OW / 2000 + .002
-    f, a, h = L.FRONT, L.AFT, .055
+    f, a, h = L.FRONT, L.AFT, .118
     v = [(-w, *f[1:]), (w, *f[1:]), (w, *a[1:]), (-w, *a[1:])]
     v += [(x, y, z + h) for x, y, z in v]
     g.add(v, [(0, 1, 2, 3), (4, 5, 1, 0), (5, 6, 2, 1), (6, 7, 3, 2), (7, 4, 0, 3)], "PitDark", 0)
