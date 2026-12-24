@@ -288,15 +288,16 @@ func available() -> bool:
 	return ResourceLoader.exists(model_path)
 
 
+## UH-1H Iroquois, our own model (tools/own/uh1h.py); its id stays uh1b for the saves.
 func _uh1b() -> void:
 	id = "uh1b"
-	display_name = "UH-1B HUEY"
+	display_name = "UH-1H HUEY"
 	fire_bottles = []       # FIRE warning light only; a hand extinguisher in the cabin is no use in flight
 	model_path = "res://models/uh1b.glb"
 	damage_path = "res://data/damage/uh1b.json"
 	rotor_cycles_per_second = 324.0 / 60.0          # clip = 1 turn; 324 rpm
-	main_blades = ["UH_MainRotor"]
-	tail_blades = ["UH_TailRotor"]
+	main_blades = ["UH1H_Rotor_Blades"]
+	tail_blades = ["UH1H_TailRotor_Blades"]
 	doors = {
 		"door_cockpit_l": "PilotDoor_L_Open",
 		"door_cockpit_r": "PilotDoor_R_Open",
@@ -307,56 +308,59 @@ func _uh1b() -> void:
 	gun_needs_door = true
 	flight = flight.duplicate(true)
 	flight.merge({
-		# UH-1B gunship: light but underpowered (one T53), loaded with guns and rockets, so it is
+		# UH-1H with guns and rockets ("Bushranger" fit): light but underpowered (one T53), so it is
 		# the slowest (~110 kt) and sits high on the collective. The two-blade teetering rotor
 		# has little control power: soft, floaty answers to the stick, a lot of nose-up flapback
 		# at speed, and its low weight gets bounced about by gusts.
-		"mass": 3850.0, "max_thrust_ratio": 1.68, "spool_up_time": 11.0, "spool_down_time": 14.0,
+		"mass": 4100.0, "max_thrust_ratio": 1.68, "spool_up_time": 11.0, "spool_down_time": 14.0,
 		"pitch_rate": 0.9, "roll_rate": 1.3, "yaw_rate": 1.15, "response": 2.7,
-		"rotor_diameter": 13.4, "thrust_lag": 0.32, "torque_kick": 0.85,
+		"rotor_diameter": 14.71, "thrust_lag": 0.32, "torque_kick": 0.85,
 		"inertia": Vector3(20000.0, 19000.0, 3300.0),
 		"top_speed_kt": 114.0, "max_assist_pitch": 20.0, "max_assist_bank": 35.0, "agile_pitch": 30.0, "agile_bank": 55.0,
 		"max_ang_accel": Vector3(1.7, 2.3, 2.6), "flapback": 0.014, "gust_response": 1.35,
-		"main_rotor_center": Vector3(0.0, 3.72, 0.0), "main_rotor_radius": 6.7,
-		"tail_rotor_center": Vector3(-0.4, 3.32, 7.93), "tail_rotor_radius": 1.3,
+		"main_rotor_center": Vector3(0.0, 3.715, -0.06), "main_rotor_radius": 7.355,
+		"tail_rotor_center": Vector3(-0.4, 3.215, 8.625), "tail_rotor_radius": 1.295,
 		"gear_count": 4,
 		"contacts": [
 			[Vector3(-1.25, 0.0, -2.0), "gear"], [Vector3(1.25, 0.0, -2.0), "gear"],
-			[Vector3(-1.25, 0.0, 0.8), "gear"], [Vector3(1.25, 0.0, 0.8), "gear"],
-			[Vector3(0.0, 0.9, -3.48), "fuselage"],
-			[Vector3(-1.1, 0.5, -2.6), "fuselage"], [Vector3(1.1, 0.5, -2.6), "fuselage"],
-			[Vector3(-1.1, 0.5, 0.4), "fuselage"], [Vector3(1.1, 0.5, 0.4), "fuselage"],
-			[Vector3(-1.1, 2.2, -2.0), "fuselage"], [Vector3(1.1, 2.2, -2.0), "fuselage"],
-			[Vector3(-0.5, 2.5, 1.5), "fuselage"], [Vector3(0.5, 2.5, 1.5), "fuselage"],
-			[Vector3(0.0, 3.85, 0.0), "fuselage"],
-			[Vector3(0.0, 1.55, 8.2), "tail"], [Vector3(0.0, 3.2, 8.0), "tail"],
-			[Vector3(-1.32, 1.32, 5.0), "tail"], [Vector3(1.32, 1.32, 5.0), "tail"],
+			[Vector3(-1.25, 0.0, 1.0), "gear"], [Vector3(1.25, 0.0, 1.0), "gear"],
+			[Vector3(0.0, 1.15, -3.66), "fuselage"], [Vector3(0.0, 0.73, -3.06), "fuselage"],
+			[Vector3(-0.6, 0.55, -1.86), "fuselage"], [Vector3(0.6, 0.55, -1.86), "fuselage"],
+			[Vector3(-0.6, 0.49, 0.94), "fuselage"], [Vector3(0.6, 0.49, 0.94), "fuselage"],
+			[Vector3(-0.8, 2.2, -2.26), "fuselage"], [Vector3(0.8, 2.2, -2.26), "fuselage"],
+			[Vector3(-0.8, 2.1, 0.74), "fuselage"], [Vector3(0.8, 2.1, 0.74), "fuselage"],
+			[Vector3(0.0, 2.55, 1.74), "fuselage"], [Vector3(0.0, 3.85, -0.06), "fuselage"],
+			[Vector3(0.0, 1.55, 8.94), "tail"], [Vector3(0.0, 3.3, 8.94), "tail"],
+			[Vector3(-1.39, 1.58, 5.84), "tail"], [Vector3(1.39, 1.58, 5.84), "tail"],
 		],
 	}, true)
-	cockpit_eye = Vector3(0.52, 1.84, -2.05)
+	cockpit_eye = Vector3(0.55, 1.95, -2.20)
 	chase_distance = 15.0
 	chase_height = 4.5
 	chase_focus = 1.9
-	cockpit_hide = ["UH_Pilot_R"]
+	cockpit_hide = ["UH1H_Pilot_R"]
 	aim_point = Vector3(0, 1.4, -0.9)
 	cabin_floor = 0.75
-	seats = [
-		Vector3(-0.4, 0.75, -1.3), Vector3(0.4, 0.75, -1.3),
-		Vector3(-0.4, 0.75, -0.8), Vector3(0.4, 0.75, -0.8),
-		Vector3(-0.6, 0.75, -0.25), Vector3(-0.2, 0.75, -0.25),
-		Vector3(0.2, 0.75, -0.25), Vector3(0.6, 0.75, -0.25),
-	]
-	door_z = -0.9
+	# two rows of four on the model's own canvas seats, all facing the nose; the door gunners have
+	# the wells aft of them. Seat point = pan - 0.42 (the Sit pose).
+	seats = []
+	seat_yaws = []
+	for row: Vector2 in [Vector2(0.811, -1.30), Vector2(0.773, -0.49)]:
+		for x: float in [-0.725, 0.725, -0.245, 0.245]:
+			seats.append(Vector3(x, row.x, row.y))
+			seat_yaws.append(0.0)
+	door_z = -0.6
 	door_half = 0.45
-	cabin_half_width = 1.05
-	rope_anchors = [Vector3(-1.35, 2.05, -0.9), Vector3(1.35, 2.05, -0.9)]
-	hide_nodes = ["Mi8_Troop_L1", "Mi8_Troop_L2", "Mi8_Troop_R1", "Mi8_Troop_R2"]
+	cabin_half_width = 1.10
+	rope_anchors = [Vector3(-1.38, 2.10, -0.6), Vector3(1.38, 2.10, -0.6)]
 	gauges = {"airspeed_kt": 150.0, "altimeter_ft": 1000.0, "vsi_fpm": 2000.0, "pitch_deg": 30.0, "roll_deg": 30.0}
 	door_gun = "m60"
 	gun = {"fire_rate": 9.2, "rounds": 1500, "muzzle": Vector3(0.0, 0.035, -0.71), "spread": 0.003, "spin_up": 0.0,
-		"round": "762x51", "velocity": 853.0}
-	rocket_muzzles = [Vector3(-1.47, 1.06, -0.82), Vector3(1.47, 1.06, -0.82)]
-	rockets_per_pod = 24
+		"round": "762x51", "velocity": 853.0,
+		# door shut: the gun is swung aft against the wall, muzzle down
+		"stow": {"in": 0.05, "aft": true, "pitch_deg": -62.0}}
+	rocket_muzzles = [Vector3(-1.66, 0.56, -2.46), Vector3(1.66, 0.56, -2.46)]
+	rockets_per_pod = 19            # an M200 on each side
 	rocket_kind = "ffar"
 	sounds = {
 		"rotor": "uh1b_rotor_loop", "turbine": "uh1b_turbine_loop", "start": "uh1b_startup",
@@ -368,48 +372,6 @@ func _uh1b() -> void:
 	turbine_pitch_idle = 0.45
 	rotor_sound_at = Vector3(0, 3.7, 0)
 	engine_sound_at = Vector3(0, 2.3, 1.6)
-	if ResourceLoader.exists(HUEY_MODEL):
-		_huey_model()
-
-
-## UH-1D Huey model (tools/heli/huey.py) from eiji-kun's CGTrader "Bell UH-1D HUEY Vietnam 1st
-## Cavalry" (royalty free, not CC): kept encrypted in assets/licensed/ and decrypted at build time
-## (tools/licensed_models.sh). Without it the old res://models/uh1b.glb and the values above stay.
-const HUEY_MODEL := "res://models/huey.glb"
-
-func _huey_model() -> void:
-	model_path = HUEY_MODEL
-	damage_path = "res://data/damage/huey.json"
-	main_blades = ["HUEY_MainRotor"]
-	tail_blades = ["HUEY_TailRotor"]
-	flight.merge({
-		"main_rotor_center": Vector3(0.0, 4.32, -0.01), "main_rotor_radius": 6.78,
-		"tail_rotor_center": Vector3(0.33, 3.74, 9.21), "tail_rotor_radius": 1.44,
-		"contacts": [
-			[Vector3(-1.40, 0.0, -2.6), "gear"], [Vector3(1.40, 0.0, -2.6), "gear"],
-			[Vector3(-1.40, 0.0, 0.8), "gear"], [Vector3(1.40, 0.0, 0.8), "gear"],
-			[Vector3(0.0, 1.0, -4.9), "fuselage"],
-			[Vector3(-1.2, 0.7, -3.8), "fuselage"], [Vector3(1.2, 0.7, -3.8), "fuselage"],
-			[Vector3(-1.4, 0.5, 0.0), "fuselage"], [Vector3(1.4, 0.5, 0.0), "fuselage"],
-			[Vector3(-1.3, 2.4, -2.0), "fuselage"], [Vector3(1.3, 2.4, -2.0), "fuselage"],
-			[Vector3(-0.6, 3.2, 1.5), "fuselage"], [Vector3(0.6, 3.2, 1.5), "fuselage"],
-			[Vector3(0.0, 4.45, 0.0), "fuselage"],
-			[Vector3(0.0, 1.6, 8.0), "tail"], [Vector3(0.0, 3.6, 9.4), "tail"],
-			[Vector3(-0.4, 2.1, 5.0), "tail"], [Vector3(0.4, 2.1, 5.0), "tail"],
-		],
-	}, true)
-	cockpit_eye = Vector3(0.54, 1.87, -2.98)
-	cockpit_hide = ["HUEY_Pilot_R"]
-	cabin_floor = 0.87
-	seats = []
-	for z in [-1.37, -0.62]:
-		for x in [-0.6, -0.2, 0.2, 0.6]:
-			seats.append(Vector3(x, 0.84, z))
-	door_z = -0.25
-	door_half = 0.9
-	cabin_half_width = 1.2
-	rope_anchors = [Vector3(-1.4, 2.3, -0.25), Vector3(1.4, 2.3, -0.25)]
-	rocket_muzzles = [Vector3(-1.62, 1.18, -0.82), Vector3(1.62, 1.18, -0.82)]
 
 
 ## UH-1Y Venom (USMC): the modern Huey. Two T700s, a four-blade hingeless composite rotor,
