@@ -4,6 +4,7 @@ config_version=5
 [application]
 
 config/name="Aerial Assault"
+config/version="dev"
 config/description="Flyable Black Hawk with touch controls for every animation."
 run/main_scene="res://scenes/title.tscn"
 config/quit_on_go_back=false
@@ -12,6 +13,10 @@ boot_splash/bg_color=Color(0.113725, 0.133333, 0.156863, 1)
 boot_splash/image="res://assets/ui/splash.png"
 boot_splash/fullsize=false
 config/icon="res://assets/ui/icon.png"
+
+[debug]
+
+file_logging/enable_file_logging=true
 
 [display]
 

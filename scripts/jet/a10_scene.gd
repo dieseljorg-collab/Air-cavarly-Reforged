@@ -30,28 +30,23 @@ var _gone := 0.0                          # seconds since the ejection
 
 
 var ready_to_use := false
-var _note := ""
 var _wait: Label
 
 
 ## Everything at once on a computer; on a phone one part after the other (see A10Loader).
 func _ready() -> void:
 	set_process(false)
-	var died := A10Loader.begin()
 	var phone := OS.has_feature("mobile") or OS.get_environment("A10_STEPS") != ""
-	cam = Camera3D.new()
-	cam.near = 0.03
-	cam.far = 9000.0
-	cam.position = Vector3(0, 1.1, 0.66)
-	cam.fov = fov
-	add_child(cam)
-	cam.make_current()
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	var back := ColorRect.new()
 	if phone:
+		back.color = Color(0.05, 0.06, 0.07)
+		back.set_anchors_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(back)
 		_wait = Label.new()
 		_wait.add_theme_font_override("font", MenuCanvas.ui_font())
-		_wait.add_theme_font_size_override("font_size", 34)
+		_wait.add_theme_font_size_override("font_size", 46)
 		_wait.add_theme_color_override("font_outline_color", Color.BLACK)
 		_wait.add_theme_constant_override("outline_size", 8)
 		_wait.position = Vector2(60, 40)
@@ -62,17 +57,19 @@ func _ready() -> void:
 		if phone:
 			A10Loader.opening(part)
 			_wait.text = "OPENING THE A-10   %d / %d   %s" % [n, A10Loader.PARTS.size(), A10Loader.PARTS[part]]
-			if part == "running": _wait.queue_free()
-			await _drawn(2)
+			await _drawn(2 if A10Loader.fine else 14)      # the first time slowly enough to read the name
+			back.color.a = 0.0
 		_open(part, layer)
 		if phone:
+			if part == "running": _wait.queue_free()
 			await _drawn(12)
 	if phone:
 		await _drawn(90)
-	if died != "":
-		_note = "Last time the game closed while opening: %s. Please tell Claude this name." % A10Loader.PARTS[died]
-		touch.say(_note)
-	A10Loader.done()
+		if is_inside_tree(): A10Loader.done(true)
+	if not A10Loader.plain.is_empty():
+		var less := PackedStringArray()
+		for part: String in A10Loader.plain: less.append(A10Loader.name_of(part))
+		touch.say("Simpler on this phone: " + ", ".join(less))
 
 
 func _drawn(frames: int) -> void:
@@ -87,10 +84,18 @@ func _open(part: String, layer: CanvasLayer) -> void:
 		"sky":
 			ramp = A10Ramp.new()
 			add_child(ramp)
+			cam = Camera3D.new()              # only now: before this there is nothing to draw
+			cam.near = 0.03
+			cam.far = 9000.0
+			cam.position = Vector3(0, 1.1, 0.66)
+			cam.fov = fov
+			add_child(cam)
+			cam.make_current()
 			GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), ramp.sun, ramp.env)
 			# small lettering needs a sharp picture, and this scene is light enough to afford it
 			if get_viewport().msaa_3d == Viewport.MSAA_DISABLED:
 				get_viewport().scaling_3d_scale = clampf(950.0 / maxf(DisplayServer.window_get_size().y, 1.0), 0.5, 1.0)
+			if A10Loader.plain.has(part): ramp.sun.shadow_enabled = false
 			if ramp.sun.shadow_enabled:       # only the cockpit itself throws a shadow
 				ramp.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 				ramp.sun.directional_shadow_max_distance = 6.0
@@ -101,6 +106,7 @@ func _open(part: String, layer: CanvasLayer) -> void:
 			add_child(pit)
 			cam.position = pit.eye
 			cam.rotation_degrees = Vector3(look.y, look.x, 0)
+			pit.model.visible = A10Loader.plain.get(part, 0) < 2
 		"glass":
 			pit.mesh("glass").visible = not A10Loader.plain.has(part)
 		"hud":
@@ -239,12 +245,13 @@ func show_control(id: String) -> void:
 
 
 func leave() -> void:
+	A10Loader.done()
 	TitleScreen.start_at_menu = true
 	get_tree().change_scene_to_file(TitleScreen.SCENE)
 
 
 func _exit_tree() -> void:
-	A10Loader.done()                          # left on purpose
+	A10Loader.note("scene closed")
 	get_viewport().msaa_3d = GraphicsQuality.preset()["msaa"]
 	GraphicsQuality.apply_pace(get_viewport(), null)
 
@@ -252,5 +259,7 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		leave()
-	elif what == NOTIFICATION_APPLICATION_PAUSED and is_inside_tree():
-		A10Loader.done()                      # put away by the player: if it is closed now, that is no crash
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		A10Loader.note("put away")
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		A10Loader.note("asked to close")

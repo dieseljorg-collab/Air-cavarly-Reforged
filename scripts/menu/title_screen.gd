@@ -79,6 +79,7 @@ func _ready() -> void:
 		screen = "main"
 		_anim = 1.0
 	_read_campaign()
+	CrashPanel.show_if_needed(self)
 	setup = TouchControls.new()
 	setup.setup_only = true
 	setup.visible = false
@@ -409,6 +410,9 @@ func _on_pressed(id: String) -> void:
 			get_tree().change_scene_to_file(GAME_SCENE)
 		"jet":
 			_loading = true
+			A10Loader.press()
+			await get_tree().process_frame    # show LOADING first
+			await get_tree().process_frame
 			get_tree().change_scene_to_file(A10Scene.SCENE)
 		"tilt":
 			screen = "tilt"

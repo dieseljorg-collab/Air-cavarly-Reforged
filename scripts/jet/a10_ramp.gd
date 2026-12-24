@@ -34,8 +34,11 @@ func _ready() -> void:
 	_stars = ImageTexture.create_from_image(dots)
 	env.sky = Sky.new()
 	env.sky.sky_material = _sky
-	env.sky.radiance_size = Sky.RADIANCE_SIZE_32
-	env.sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_64      # and the same settings: the sky's own QUALITY mode is used nowhere else
+	if A10Loader.plain.has("sky"):            # a phone that went down drawing it gets one flat colour
+		env.background_mode = Environment.BG_COLOR
+		env.sky = null
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 1.4
@@ -47,8 +50,12 @@ func _ready() -> void:
 
 ## The apron, the buildings and the aircraft's lights on them.
 func lay_ground() -> void:
-	if A10Loader.plain.has("ground"): _plain_ground()
-	else: _make_ground()
+	var less: int = A10Loader.plain.get("ground", 0)
+	if less > 1: return
+	if less > 0:
+		_plain_ground()
+		return
+	_make_ground()
 	_make_base()
 	_make_lamps()
 	set_night(night)
@@ -61,6 +68,7 @@ func set_night(on: bool) -> void:
 	env.ambient_light_color = Color(0.25, 0.32, 0.5) if on else Color(0.86, 0.88, 0.92)
 	env.ambient_light_energy = 0.16 if on else 0.95
 	var low := Color(0.03, 0.03, 0.05) if on else Color(0.80, 0.76, 0.68)
+	env.background_color = Color(0.03, 0.03, 0.05) if on else Color(0.42, 0.55, 0.70)
 	_sky.sky_top_color = Color(0.006, 0.01, 0.03) if on else Color(0.16, 0.36, 0.66)
 	_sky.sky_horizon_color = low
 	_sky.ground_horizon_color = low
