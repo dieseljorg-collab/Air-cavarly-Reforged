@@ -1320,13 +1320,52 @@ func _round_meets(s: SoldierBrain, a: Vector3, seg: Vector3, len2: float, shoote
 	var t := clampf((c - a).dot(seg) / len2, 0.0, 1.0)
 	var p := a + seg * t
 	var flat := Vector2(p.x - s.pos.x, p.z - s.pos.z).length()
-	if flat < 0.35 and p.y > s.pos.y and p.y < s.pos.y + top:
+	if round_in_body(s, a, seg):
 		if not mirror:
-			s.on_shot_at(shooter, true, _rng.randf_range(45.0, 70.0))
+			s.on_shot_at(shooter, true, _gun_damage(s))
 		return true
 	if flat < 3.0 and p.y < s.pos.y + top + 2.0 and not mirror:
 		s.suppress(0.08)
 	return false
+
+
+## Does a round's step (from a, along seg) pass through this man? His body is an upright cylinder
+## from his boots to the top of his head: the part of the step between those heights has to come
+## within BODY_RADIUS of his middle, so a round coming down steeply counts on the head and legs too.
+const BODY_RADIUS := 0.35
+
+static func round_in_body(s: SoldierBrain, a: Vector3, seg: Vector3) -> bool:
+	var top := CombatMath.EYE_CROUCHED + 0.15 if s.crouched else CombatMath.EYE_STANDING + 0.15
+	var lo := s.pos.y - a.y
+	var hi := lo + top
+	var t0 := 0.0
+	var t1 := 1.0
+	if absf(seg.y) < 1e-6:
+		if lo > 0.0 or hi < 0.0:
+			return false
+	else:
+		t0 = maxf(0.0, minf(lo / seg.y, hi / seg.y))
+		t1 = minf(1.0, maxf(lo / seg.y, hi / seg.y))
+		if t0 > t1:
+			return false
+	var to := Vector2(s.pos.x - a.x, s.pos.z - a.z)
+	var along := Vector2(seg.x, seg.z)
+	var l2 := along.length_squared()
+	var t := clampf(to.dot(along) / l2, t0, t1) if l2 > 1e-9 else t0
+	return to.distance_squared_to(along * t) < BODY_RADIUS * BODY_RADIUS
+
+
+## What an aircraft's gun round (Bullets.step_round) does to the man it hits. An insurgent has no
+## body armour: one full-power 7.62 mm round or bigger kills him outright (over 200 = dead, not
+## wounded). Our own men keep the chance their plates and the medics give them.
+const GUN_KILL_CAL := 7.62
+const GUN_KILL := 250.0
+
+func _gun_damage(s: SoldierBrain) -> float:
+	var rid := Bullets.step_round if Bullets.step_round != "" else "762x51"
+	if s.team == SoldierBrain.ENEMY and float(Ballistics.terminal(rid).get("cal", 7.62)) >= GUN_KILL_CAL:
+		return GUN_KILL
+	return _rng.randf_range(45.0, 70.0)
 
 
 ## Rounds in flight: hundreds of steps a frame (every AI door gun too), each looking only at the
