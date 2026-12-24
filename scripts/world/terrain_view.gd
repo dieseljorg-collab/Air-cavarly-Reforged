@@ -15,6 +15,10 @@ const HIGHWAY_HALF := 8.5                  # metres from an asphalt road's middl
 const SKIRT := 10.0                        # metres the chunk edges hang down, hides LOD cracks
 
 var terrain: Terrain
+## The Germany map draws its own ground (null on the others).
+var germany: GermanyGround
+## Germany: far blocks of 4 x 4 sections, Vector2i -> MeshInstance3D.
+var blocks := {}
 var _mat: StandardMaterial3D
 var _road_mat: StandardMaterial3D
 var _dry := FastNoiseLite.new()
@@ -31,6 +35,9 @@ var meshes := {}
 
 func setup(t: Terrain) -> void:
 	terrain = t
+	if t.germany:
+		germany = GermanyGround.new(t)
+		return
 	_make_material()
 	_road_mat = MeshBatch.vertex_color_material(0.95, true)
 	_dry.seed = 77
@@ -91,6 +98,9 @@ func _make_material() -> void:
 func install(key: Vector3i, data: Dictionary) -> void:
 	if meshes.has(key):
 		return
+	if germany:
+		_install_germany(key, data)
+		return
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data["terrain"])
 	m.surface_set_material(0, _mat)
@@ -106,6 +116,42 @@ func install(key: Vector3i, data: Dictionary) -> void:
 	mi.visible = false
 	add_child(mi)
 	meshes[key] = mi
+
+
+func _install_germany(key: Vector3i, data: Dictionary) -> void:
+	var m := ArrayMesh.new()
+	for part: Array in [["terrain", germany.ground_mat], ["road", germany.road_mat], ["river", germany.river_mat], ["solid", germany.solid_mat],
+			["fence", germany.fence_mat]]:
+		if data.has(part[0]):
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data[part[0]])
+			m.surface_set_material(m.get_surface_count() - 1, part[1])
+	meshes[key] = _place(m, "Chunk_%d_%d_%d" % [key.x, key.y, key.z], key.z == 0)
+
+
+func _place(m: ArrayMesh, node_name: String, shadow: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	add_child(mi)
+	return mi
+
+
+## Germany's far ground: a 3 km block.
+func install_block(b: Vector2i, arrays: Array) -> void:
+	if blocks.has(b):
+		return
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.surface_set_material(0, germany.ground_mat)
+	blocks[b] = _place(m, "Block_%d_%d" % [b.x, b.y], false)
+
+
+func unload_block(b: Vector2i) -> void:
+	if blocks.has(b):
+		blocks[b].queue_free()
+		blocks.erase(b)
 
 
 func unload(key: Vector3i) -> void:
@@ -134,6 +180,8 @@ func show_level(s: Vector2i, want: int) -> int:
 ## Terrain.snapshot() that holds the section and its neighbours); level 2 samples the ground
 ## itself, so the whole map has a horizon long before its heights are made.
 func chunk_arrays(store: Array, s: Vector2i, lod: int) -> Dictionary:
+	if germany:
+		return germany.section_arrays(store, s, lod)
 	var t := terrain
 	var step: int = LOD_STEPS[lod]
 	var cells := CHUNK_CELLS / step
@@ -214,6 +262,8 @@ func chunk_arrays(store: Array, s: Vector2i, lod: int) -> Dictionary:
 ## a green, field-patched belt along the river and round the villages (irrigated); scree and
 ## banded rock on the steep slopes, grey rock high up, snow on the peaks.
 func _color(x: float, z: float, h: float, up: float, zl: PackedInt32Array) -> Color:
+	if germany:
+		return germany.colour_at(x, z)
 	if terrain.desert:
 		return _desert_color(x, z, h, up, zl)
 	var grass := Color(0.30, 0.40, 0.17)

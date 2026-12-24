@@ -1,0 +1,69 @@
+class_name GermanyLayout
+extends RefCounted
+## The Cold War map: the Fulda Gap in the autumn of 1988, 37 x 37 km at real scale, from Fulda in
+## the south-west to Point Alpha and Geisa behind the inner German border in the north-east.
+## World (0, 0) is the main pad of Sickels Army Airfield. The ground, roads, houses and border are
+## in GermanyData; this holds the named places (data/germany/fulda.json, from tools/germany) in the
+## same form as MapLayout's tables.
+
+const PLACES := "res://data/germany/fulda.json"
+## Nobody holds it: where a squad would walk to from the airfield, for code that needs a spot.
+const OBJECTIVE := Vector2(900, -900)
+## The runway of Sickels: 600 m of asphalt, a few degrees off east-west.
+const RUNWAY_CENTRE := Vector2(-5, 118)
+const RUNWAY_LENGTH := 600.0
+const RUNWAY_WIDTH := 24.0
+const RUNWAY_YAW := 0.079
+## Radar domes on the Wasserkuppe, the Rhoen's highest hill.
+const RADOMES := [Vector2(21560, 4715), Vector2(21625, 4690), Vector2(21690, 4735), Vector2(21600, 4775)]
+const TOWER := Vector2(-189, -143)            # where the airfield's control tower still stands
+
+static var villages: Array = []
+static var landing_zones: Array = []
+static var roads: Array = []                  # the Autobahn and the federal roads, as control points
+static var strip := {}                        # the highway strip: a, b (its ends), grade, h0
+static var alpha := Vector2.ZERO              # Observation Post Alpha
+static var watchtowers: Array = []            # [x, z, kind]
+static var border: Array = []                 # Array of PackedVector2Array
+
+
+static func load_places() -> void:
+	if not villages.is_empty():
+		return
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PLACES))
+	for p: Dictionary in d["places"]:
+		var pop := float(p["pop"])
+		if p["kind"] in ["town", "village", "locality"] or pop > 0.0:
+			villages.append({"name": p["name"], "center": Vector2(p["x"], p["z"]), "radius": clampf(sqrt(pop) * 6.0, 120.0, 1500.0), "style": "german"})
+	for z: Dictionary in d["lzs"]:
+		landing_zones.append({"name": z["name"], "center": Vector2(z["x"], z["z"])})
+	for r: Dictionary in d["roads"]:
+		roads.append((r["points"] as Array).map(func(q: Array) -> Vector2: return Vector2(q[0], q[1])))
+	var s: Dictionary = d["strip"]
+	strip = {"a": Vector2(s["a"][0], s["a"][1]), "b": Vector2(s["b"][0], s["b"][1]), "grade": s["grade"], "h0": s["h0"]}
+	alpha = Vector2(d["alpha"][0], d["alpha"][1])
+	watchtowers = d["watchtowers"]
+	for l: Array in d["border"]:
+		var line := PackedVector2Array()
+		for q: Array in l:
+			line.append(Vector2(q[0], q[1]))
+		border.append(line)
+
+
+## Height of the highway strip's surface `s` metres along it from end a.
+static func strip_height(s: float) -> float:
+	return float(strip["h0"]) + float(strip["grade"]) * s
+
+
+## Metres from the border at (x, z): positive in the East.
+static func east_of_border(p: Vector2) -> float:
+	var best := INF
+	var side := 0.0
+	for line: PackedVector2Array in border:
+		for i in line.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])
+			var d := p.distance_to(q)
+			if d < best:
+				best = d
+				side = (line[i + 1] - line[i]).cross(p - line[i])
+	return best * signf(side)

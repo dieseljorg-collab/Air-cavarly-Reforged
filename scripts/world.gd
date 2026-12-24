@@ -43,9 +43,10 @@ func _ready() -> void:
 	view.name = "Terrain"
 	add_child(view)
 	view.setup(terrain)
-	var horizon := Horizon.new()           # the mountains beyond the map's edge
-	horizon.build(terrain, view)
-	add_child(horizon)
+	if terrain.germany == null:            # (Germany's own far ground runs on past the edge)
+		var horizon := Horizon.new()       # the mountains beyond the map's edge
+		horizon.build(terrain, view)
+		add_child(horizon)
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
 	add_child(veg)
@@ -70,6 +71,12 @@ func _ready() -> void:
 	streamer = MapStreamer.new()
 	streamer.name = "MapStreamer"
 	add_child(streamer)
+	if terrain.germany:
+		var towns := GermanyTowns.new()
+		towns.name = "Towns"
+		add_child(towns)
+		towns.setup(terrain, obstacle_index)
+		streamer.towns = towns
 	streamer.setup(terrain, view, veg, start)
 	_helipad()
 	# wind, sky, fog, cloud and dust (co-op: the host's weather)
@@ -82,6 +89,8 @@ func _ready() -> void:
 	night.name = "Night"
 	add_child(night)
 	night.setup(NightWorld.choose(), env, get_node("Sun") as DirectionalLight3D, weather, settlements)
+	if streamer.towns:
+		streamer.towns.set_dark(float(night.t["dark"]) if night.is_dark() else 0.0)     # lit windows
 	print("World built in %d ms (setup %d, settlements %d, near map %d): %d of %d sections, %d trees, %d bushes, %d rocks, %d obstacles" % [
 		Time.get_ticks_msec() - t0, t1 - t0, t2 - t1, Time.get_ticks_msec() - t2,
 		terrain.ready_count(), terrain.sections * terrain.sections,
@@ -163,12 +172,16 @@ func _ready() -> void:
 	battle.sites = MapLayout.SITES.duplicate(true)
 	if MapLayout.desert():
 		battle.friendly_vehicles = GulfLayout.FRIENDLY_VEHICLES
+	if MapLayout.peaceful():               # no enemies and no vehicles here yet
+		battle.peaceful = true
+		battle.default_enemies = false
+		battle.friendly_vehicles = []
 	battle.world_obstacles = settlements.obstacles
 	battle.destructibles = settlements.destructibles
 	battle.roofs = settlements.roofs_near      # where enemy snipers climb up in the villages
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
 	# the dynamic campaign (single player, not in a mission): who holds which position, from the save
-	var campaign := CampaignDirector.on and not coop and not MissionDirector.active() and not marine
+	var campaign := CampaignDirector.on and not MapLayout.peaceful() and not coop and not MissionDirector.active() and not marine
 	if campaign:
 		if CampaignDirector.state == null:
 			CampaignDirector.state = CampaignDirector.load_or_new()
@@ -187,7 +200,7 @@ func _ready() -> void:
 		radio_calls.name = "RadioCalls"
 		add_child(radio_calls)
 		radio_calls.setup(battle, heli, controls, layer)
-		if not coop and not MissionDirector.active() and not marine:
+		if not coop and not MissionDirector.active() and not marine and not MapLayout.peaceful():
 			# now and then a friendly helicopter goes down and its crew need picking up
 			var csar := CsarDirector.new()
 			csar.name = "CSAR"
@@ -253,7 +266,7 @@ func _ready() -> void:
 	add_child(audio)
 	audio.setup(heli, battle)
 	# the enemy's Mi-8s at their capitals (single player for now; never in training)
-	if not coop and not MissionDirector.training():
+	if not coop and not MissionDirector.training() and not MapLayout.peaceful():
 		var wing := EnemyAirWing.new()
 		wing.name = "EnemyAir"
 		add_child(wing)
@@ -337,7 +350,7 @@ func _ready() -> void:
 	elif not coop and not MissionDirector.training():
 		if not MissionDirector.active() and not campaign:
 			_free_flight_marine(heli, battle, controls, layer, cam, audio, night)
-			if TankDirector.available():
+			if TankDirector.available() and not MapLayout.peaceful():
 				# FREE FLIGHT: MENU > CREW > DRIVE THE ABRAMS, parked at the base
 				var td := TankDirector.new()
 				td.name = "Tank"

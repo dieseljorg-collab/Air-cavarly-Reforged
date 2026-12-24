@@ -13,7 +13,11 @@ extends RefCounted
 ## further out with valleys cut along the roads and the river, a ring of high mountains at the
 ## edge, and flat ground under the base, villages, firing positions, landing zones and roads.
 
-const WATER_LEVEL := -6.0
+## The surface of the river and the sea. One level for a whole map; the Germany map's rivers run
+## downhill, so it has none (far below the ground) and draws its own.
+const RIVER_LEVEL := -6.0
+const NO_WATER := -500.0
+static var WATER_LEVEL := RIVER_LEVEL
 const SECTION_CELLS := 64        # grid cells along a section edge (768 m)
 const VALLEY_CELL := 128.0       # metres between points of the coarse valley map
 
@@ -33,6 +37,8 @@ var has_river := true            # the river runs west to east along river_z(x)
 ## The Gulf War map: a flat gravel desert with a ridge, a wadi, dunes and the sea (see _desert)
 ## in place of the mountains.
 var desert := false
+## The Germany map: real heights and everything on them, read from a file.
+var germany: GermanyData
 ## Sand banks and ditches: {points: PackedVector2Array, height (negative = ditch), width}. Roads cut
 ## through them.
 var berms: Array = []
@@ -212,19 +218,29 @@ func store_section(sx: int, sz: int, h: PackedFloat32Array) -> void:
 		_sec[k] = h
 
 
+## Germany: forget the heights of sections further than `r` from c (height() makes them again).
+func drop_far(c: Vector2, r: float) -> void:
+	for sz in sections:
+		for sx in sections:
+			var k := sz * sections + sx
+			if not (_sec[k] as PackedFloat32Array).is_empty() and section_center(Vector2i(sx, sz)).distance_to(c) > r:
+				_sec[k] = PackedFloat32Array()
+
+
 # --- building ----------------------------------------------------------------------------
 ## Set up the grid and everything the sections are made from (roads, zones, valleys). Cheap;
 ## nothing is made yet. Call after MapLayout.apply().
 func prepare() -> void:
 	n = int(size / cell) + 1
-	origin = Vector2(-size * 0.5, -size * 0.5)
+	origin = Vector2(-size * 0.5, -size * 0.5) if germany == null else germany.origin
 	sections = (n - 1) / SECTION_CELLS
 	row = SECTION_CELLS + 1
 	_sec.clear()
 	_sec.resize(sections * sections)
 	for k in _sec.size():
 		_sec[k] = PackedFloat32Array()
-	_build_valleys()
+	if germany == null:
+		_build_valleys()
 	_zone_target.resize(zones.size())
 	for k in zones.size():
 		var zn: Dictionary = zones[k]
@@ -278,6 +294,8 @@ func _sections_touching(c: Vector2, r: float) -> PackedInt32Array:
 
 ## The heights of one section (row x row points). Thread-safe: reads only what prepare() set.
 func make_section(sx: int, sz: int) -> PackedFloat32Array:
+	if germany:
+		return germany.section(sx, sz)["heights"]
 	var out := PackedFloat32Array()
 	out.resize(row * row)
 	var gx0 := sx * SECTION_CELLS
@@ -317,6 +335,8 @@ func make_section(sx: int, sz: int) -> PackedFloat32Array:
 
 ## The ground at one point without the road cuttings (far terrain, fallbacks). Thread-safe.
 func point_height(x: float, z: float) -> float:
+	if germany:
+		return germany.far_height(x, z)
 	var s := section_of(x, z)
 	var h := _unbermed(x, z, s)
 	var bl: Array = _berms_of_section[s.y * sections + s.x]
@@ -408,6 +428,8 @@ func _zone(k: int, x: float, z: float, h: float) -> float:
 ## mountain ranges beyond the old valley with valleys along the roads and the river, and high
 ## mountains round the edge. Inside 1.7 km it is exactly the old 6 km map.
 func _natural(x: float, z: float) -> float:
+	if germany:
+		return germany.far_height(x, z)
 	if desert:
 		return _desert(x, z)
 	var r := Vector2(x, z).length()

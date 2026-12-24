@@ -145,6 +145,8 @@ func cloud_density(x: float, z: float) -> float:
 func surface_dust(x: float, z: float) -> float:
 	if terrain and terrain.is_water(x, z):
 		return 0.0
+	if MapLayout.germany():
+		return 0.1 if MapLayout.FOB_WALL.has_point(Vector2(x, z)) else 0.45      # damp autumn grass
 	if MapLayout.FOB_WALL.has_point(Vector2(x, z)):
 		return 0.55
 	return 1.0
@@ -189,6 +191,8 @@ func _sky_and_light() -> void:
 	_base_sky_affect = env.fog_sky_affect
 	env.fog_aerial_perspective = lerpf(0.18, 0.05, haze)
 	env.fog_sun_scatter = lerpf(0.25, 0.05, haze)
+	if MapLayout.germany():
+		env.fog_height = -130.0              # its valleys lie far below the airfield
 	if w["id"] == "low_cloud":
 		# mist lying in the valleys under the deck
 		env.fog_height = 35.0
@@ -235,7 +239,8 @@ func _build_clouds() -> void:
 		m.set_shader_parameter("col_bottom", layer[3])
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(0.0, base + depth * float(layer[0]), 0.0)
+		var middle := terrain.origin + Vector2(size, size) * 0.5 if terrain else Vector2.ZERO
+		mi.position = Vector3(middle.x, base + depth * float(layer[0]), middle.y)
 		mi.name = "CloudDeck"
 		add_child(mi)
 		_cloud_mats.append(m)

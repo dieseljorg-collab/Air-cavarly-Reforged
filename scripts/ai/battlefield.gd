@@ -74,6 +74,8 @@ signal collapsed(at: Vector3, big: bool)
 var squad_size := SQUAD_SIZE
 ## Whether the default enemy position (`enemy_position`) is manned.
 var default_enemies := true
+## A map with nobody to fight: no enemy position is built (Germany, for now).
+var peaceful := false
 ## Friendly teams already on the ground, holding their position until picked up (set before
 ## setup()): [{name, center: Vector2, roles: [..], wounded: int, bleed: seconds}].
 var friendly_groups: Array = []
@@ -256,14 +258,18 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		_site_pos.append(Vector3(sc.x, CombatMath.ground_y(sc.x, sc.y), sc.y))
 	_scan_buildings(scan_root)
 	obstacles.append_array(world_obstacles)
-	_build_enemy_position()
-	_build_field_cover()
+	if not peaceful:
+		_build_enemy_position()
+		_build_field_cover()
 	for i in sites.size():
 		if sites[i]["kind"] == "village":
 			_build_village_nests(_site_pos[i + 1])
 	_cover = CombatMath.cover_spots(obstacles)
 	all_obstacles = obstacles.duplicate()
-	_build_flags()
+	if peaceful:
+		_flag_pos.append(enemy_position)
+	else:
+		_build_flags()
 	var place := destructibles.begin_place() if destructibles else -1
 	if destructibles:
 		for r: Array in _breakables:
@@ -3176,7 +3182,7 @@ func _update_label() -> void:
 		var what := "%d left" % left if left > 0 else "clear, raise the flag %d%%" % int(100.0 * flag_progress(near))
 		lines.append("ENEMY  %s: %s   (%d m %s)" % [_site_names[near].to_upper(), what,
 			int(Vector2(sp.x - heli.global_position.x, sp.z - heli.global_position.z).length()), _compass(sp - heli.global_position)])
-	elif not mirror or not _mirror_left.is_empty():
+	elif not peaceful and (not mirror or not _mirror_left.is_empty()):
 		lines.append("ENEMY  all positions captured")
 	if heli.is_landed() and not boarding:
 		if fit_n > 0:

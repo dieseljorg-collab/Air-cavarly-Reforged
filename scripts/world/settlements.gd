@@ -43,6 +43,12 @@ func build(t: Terrain) -> void:
 	destructibles.obstacle_list = obstacles
 	add_child(destructibles)
 	_place = destructibles.begin_place()
+	if t.germany:                               # its towns are streamed (GermanyTowns)
+		GermanyScenery.new(self).build()
+		for lz in MapLayout.LANDING_ZONES:
+			_build_lz(lz)
+		destructibles.register_rest(obstacles)
+		return
 	_build_fob()
 	var gulf: GulfScenery = GulfScenery.new(self) if t.desert else null
 	for v in MapLayout.VILLAGES:

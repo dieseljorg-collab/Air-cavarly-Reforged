@@ -1,0 +1,175 @@
+extends SceneTree
+## The Cold War map (Fulda Gap): godot --headless --path . --script res://tests/germany_map_test.gd
+## 1. Switching: its tables, no water level, and the other maps get theirs back.
+## 2. The data: sections join up, the airfield, runway and highway strip are level and clear, roads lie
+##    on the ground, named places are on the map, the border has the right towns on each side.
+## 3. The game: starts with no enemies, streams while an aircraft crosses the map without keeping
+##    everything, houses and trees can be hit, and the border's far end is as well built as the base.
+
+var fails := 0
+
+
+func _initialize() -> void:
+	_main.call_deferred()
+
+
+func _check(what: String, ok: bool, detail := "") -> void:
+	print("%s  %s%s" % ["ok  " if ok else "FAIL", what, "  (%s)" % detail if detail != "" else ""])
+	if not ok:
+		fails += 1
+
+
+func _main() -> void:
+	var kept := GameSettings.map()
+	_switching()
+	_data()
+	GameSettings.map_id = "germany"       # not saved: only this run
+	MissionDirector.selected = ""
+	await _game()
+	GameSettings.map_id = kept
+	MapLayout.use(MapLayout.DEFAULT)
+	print("FAILURES: %d" % fails)
+	quit(1 if fails > 0 else 0)
+
+
+func _switching() -> void:
+	MapLayout.use("germany")
+	_check("the Germany map has its places and nobody on them", MapLayout.VILLAGES.size() > 200 and MapLayout.LANDING_ZONES.size() == 8
+		and MapLayout.SITES.is_empty() and MapLayout.CAPITALS.is_empty() and MapLayout.peaceful(), "%d places" % MapLayout.VILLAGES.size())
+	_check("it has no single water level", Terrain.WATER_LEVEL < -400.0)
+	MapLayout.use("zarghun")
+	_check("the valley gets its river back", Terrain.WATER_LEVEL == -6.0 and not MapLayout.peaceful() and MapLayout.SITES.size() > 5)
+	var t := Terrain.new()
+	MapLayout.apply(t)
+	_check("and its own ground", t.germany == null and t.size == 12288.0)
+
+
+func _data() -> void:
+	MapLayout.use("germany")
+	var t := Terrain.new()
+	MapLayout.apply(t)
+	t.prepare()
+	var g := t.germany
+	_check("37 km of sections", t.sections == 48 and t.size == 36864.0)
+	# neighbours share their edge exactly
+	var worst := 0.0
+	for s: Vector2i in [Vector2i(8, 36), Vector2i(10, 24), Vector2i(34, 9), Vector2i(36, 40)]:
+		var a: PackedFloat32Array = g.section(s.x, s.y)["heights"]
+		var e: PackedFloat32Array = g.section(s.x + 1, s.y)["heights"]
+		var d: PackedFloat32Array = g.section(s.x, s.y + 1)["heights"]
+		for k in 65:
+			worst = maxf(worst, maxf(absf(a[k * 65 + 64] - e[k * 65]), absf(a[64 * 65 + k] - d[k])))
+	_check("sections join up", worst < 0.001, "%.3f m" % worst)
+	# the airfield
+	var lo := INF
+	var hi := -INF
+	var along := Vector2(cos(GermanyLayout.RUNWAY_YAW), -sin(GermanyLayout.RUNWAY_YAW))
+	for k in range(-10, 11):
+		for w: float in [-14.0, 0.0, 14.0]:
+			var p := GermanyLayout.RUNWAY_CENTRE + along * k * 30.0 + Vector2(-along.y, along.x) * w
+			lo = minf(lo, t.height(p.x, p.y))
+			hi = maxf(hi, t.height(p.x, p.y))
+	_check("the runway is level at the pad's height", lo > -0.1 and hi < 0.1, "%.2f to %.2f" % [lo, hi])
+	# the highway strip
+	var a: Vector2 = GermanyLayout.strip["a"]
+	var b: Vector2 = GermanyLayout.strip["b"]
+	var len := a.distance_to(b)
+	var off := 0.0
+	var trees := 0
+	for k in 81:
+		for w: float in [-18.0, 0.0, 18.0]:
+			var d := (b - a) / len
+			var p := a + d * len * k / 80.0 + Vector2(-d.y, d.x) * w
+			off = maxf(off, absf(t.height(p.x, p.y) - GermanyLayout.strip_height(len * k / 80.0)))
+			if g.cover_at(p.x, p.y) in [GermanyData.Cover.CONIFER, GermanyData.Cover.BROAD]:
+				trees += 1
+	_check("the highway strip is 1.6 km, even and clear", len > 1500.0 and off < 0.4 and trees == 0, "%.0f m, %.2f m off, %d in the woods" % [len, off, trees])
+	# roads on the ground, bridges above it
+	var n := 0
+	var far := 0
+	var decks := 0
+	for s: Vector2i in [Vector2i(8, 33), Vector2i(11, 26), Vector2i(20, 20), Vector2i(35, 10), Vector2i(13, 35)]:
+		var o := t.origin + Vector2(s) * 768.0
+		for r: Dictionary in g.section(s.x, s.y)["roads"]:
+			if int(r["cls"]) >= 20:
+				continue
+			for i in range(int(r["from"]), int(r["to"]) + 1):
+				var p: Vector3 = r["pts"][i]
+				var gap := p.y - t.height(p.x + o.x, p.z + o.y)
+				if r["bridge"][i]:
+					decks += 1
+				else:
+					n += 1
+					far += 1 if absf(gap) > 1.5 else 0
+	_check("roads lie on the ground", n > 1000 and far < n * 0.03, "%d of %d more than 1.5 m off, %d bridge samples" % [far, n, decks])
+	# the coarse far grid agrees with the ground
+	var gap := 0.0
+	for k in 200:
+		var p := t.origin + Vector2(fposmod(k * 977.0, 36000.0), fposmod(k * 1531.0, 36000.0)).snapped(Vector2(96, 96))
+		gap = maxf(gap, absf(g.far_height(p.x, p.y) - t.height(p.x, p.y)))
+	_check("the far ground is the same ground", gap < 0.1, "%.2f m" % gap)
+	# places
+	var half := Rect2(t.origin, Vector2(t.size, t.size)).grow(-300.0)
+	var out := MapLayout.VILLAGES.filter(func(v: Dictionary) -> bool: return not half.has_point(v["center"]))
+	_check("every place is on the map", out.size() < 4, str(out.map(func(v: Dictionary) -> String: return v["name"])))
+	var side := func(name: String) -> float:
+		for v: Dictionary in MapLayout.VILLAGES:
+			if v["name"] == name:
+				return GermanyLayout.east_of_border(v["center"])
+		return NAN
+	var geisa: float = side.call("Geisa")
+	var fulda: float = side.call("Fulda")
+	var rasdorf: float = side.call("Rasdorf")
+	_check("Geisa is in the East; Fulda and Rasdorf in the West", geisa * fulda < 0.0 and fulda * rasdorf > 0.0, "%.0f, %.0f, %.0f m" % [geisa, fulda, rasdorf])
+	_check("Point Alpha looks over the border from the West", GermanyLayout.east_of_border(GermanyLayout.alpha) * fulda > 0.0
+		and absf(GermanyLayout.east_of_border(GermanyLayout.alpha)) < 150.0, "%.0f m" % GermanyLayout.east_of_border(GermanyLayout.alpha))
+	for lz: Dictionary in MapLayout.LANDING_ZONES:
+		var c: Vector2 = lz["center"]
+		var tilt := t.normal(c.x, c.y)
+		_check("%s can be landed on" % lz["name"], tilt.y > 0.985 and not g.cover_at(c.x, c.y) in [GermanyData.Cover.CONIFER, GermanyData.Cover.BROAD, GermanyData.Cover.WATER],
+			"%.1f degrees" % rad_to_deg(acos(clampf(tilt.y, -1.0, 1.0))))
+
+
+func _game() -> void:
+	var world: Node3D = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	for i in 10:
+		await process_frame
+	var heli: Helicopter = world.get_node("BlackHawk")
+	var battle: Battlefield = world.get_node("Battlefield")
+	var streamer: MapStreamer = world.streamer
+	_check("the aircraft stands on its pad", absf(heli.global_position.y) < 3.0 and Vector2(heli.global_position.x, heli.global_position.z).length() < 5.0, str(heli.global_position))
+	var foes := battle.soldiers.filter(func(s: SoldierBrain) -> bool: return s.team == SoldierBrain.ENEMY)
+	_check("no enemies and no vehicles", foes.is_empty() and battle.motor_pool.vehicles.is_empty() and world.get_node_or_null("EnemyAir") == null,
+		"%d enemies, %s vehicles, %s" % [foes.size(), str(battle.motor_pool.vehicles.map(func(v: VehicleBrain) -> String: return "%s %s" % [v.kind, v.pos])), world.get_node_or_null("EnemyAir")])
+	streamer.settle(Vector3(0, 60, 0))
+	var towns: GermanyTowns = world.get_node("Towns")
+	_check("Fulda's houses are there", towns.house_count > 8000, "%d" % towns.house_count)
+	# a house can be hit
+	var s: Vector2i = world.terrain.section_of(2400, -800)
+	streamer.settle(Vector3(2400, 60, -800))
+	var src: PackedFloat32Array = world.terrain.germany.section(s.x, s.y)["houses"]
+	var o: Vector2 = world.terrain.origin + Vector2(s) * 768.0
+	var at := Vector3(src[0] + o.x, 0, src[1] + o.y)
+	at.y = world.terrain.height(at.x, at.z) + 2.0
+	_check("an aircraft can hit a house", world.obstacle_index.near(at, 1.0).any(func(e: Array) -> bool: return (e[0] as AABB).has_point(at) and e[1] == "solid"))
+	# across the whole map and back again, at 90 m/s with the worker thread, sped up: what is loaded stays small
+	var most := 0
+	var t0 := Time.get_ticks_msec()
+	for k in 25:
+		var p := Vector2(0, 0).lerp(Vector2(24000, -22000), k / 24.0)
+		streamer.settle(Vector3(p.x, 400, p.y))
+		streamer._unload_far()
+		most = maxi(most, world.terrain.ready_count())
+	print("      25 stops across the map in %d ms" % (Time.get_ticks_msec() - t0))
+	_check("only the land near by is kept", most < 260 and world.get_node("Terrain").meshes.size() < 420 and towns._loaded.size() < 160,
+		"%d sections of heights, %d meshes, %d towns" % [most, world.get_node("Terrain").meshes.size(), towns._loaded.size()])
+	streamer.settle(Vector3(0, 60, 0))
+	streamer._unload_far()
+	_check("and it comes back", streamer.work_left() == 0 and absf(world.terrain.height(0, 0)) < 0.1)
+	# the ground under the aircraft answers anywhere, loaded or not
+	var h: float = world.terrain.height(21700, -18600)
+	_check("Geisa's ground is found without loading it first", h > -90.0 and h < 60.0, "%.1f m" % h)
+	world.queue_free()
+	for i in 5:
+		await process_frame

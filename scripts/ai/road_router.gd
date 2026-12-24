@@ -26,7 +26,7 @@ var links: Array = []         # per node: Array of [other node, cost]
 
 static func from_layout() -> RoadRouter:
 	var roads: Array = []
-	for r in MapLayout.ROADS:
+	for r in MapLayout.ROADS if not MapLayout.peaceful() else []:
 		roads.append(MapLayout.smooth_path(r, 8.0))
 	return RoadRouter.new(roads, MapLayout.FOB_WALL, MapLayout.FOB_GATES)
 

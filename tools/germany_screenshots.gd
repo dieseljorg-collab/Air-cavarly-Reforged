@@ -1,0 +1,72 @@
+extends SceneTree
+## Screenshots of the Germany map (writes /tmp/shots/de_*.png):
+## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/germany_screenshots.gd -- [view names]
+var world: Node3D
+var cam: Camera3D
+
+
+func _initialize() -> void:
+	GameSettings.ensure_loaded()
+	GameSettings.map_id = "germany"      # not saved
+	world = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	_main.call_deferred()
+
+
+func _main() -> void:
+	DirAccess.make_dir_recursive_absolute("/tmp/shots")
+	for i in 5:
+		await process_frame
+	for c in world.get_children():
+		if c is Camera3D:
+			cam = c
+			c.set_process(false)
+			c.set_physics_process(false)
+		if c is CanvasLayer:
+			c.visible = false
+	var t: Terrain = world.terrain
+	var a: Vector2 = GermanyLayout.strip["a"]
+	var b: Vector2 = GermanyLayout.strip["b"]
+	var al := GermanyLayout.alpha
+	# name, eye (x, height over the ground, z), target the same way
+	var views := {
+		"base": [Vector3(-330, 90, 260), Vector3(40, 0, -30)],
+		"base_high": [Vector3(500, 700, 1500), Vector3(0, 0, -200)],
+		"tower": [Vector3(-120, 14, -60), Vector3(-190, 10, -143)],
+		"pad": [Vector3(30, 3, 40), Vector3(-60, 6, -92)],
+		"fulda": [Vector3(1300, 260, 700), Vector3(2700, 0, -700)],
+		"fulda_street": [Vector3(2420, 70, -700), Vector3(2650, 5, -1000)],
+		"strip": [Vector3(a.x - 120, 130, a.y - 350), Vector3(lerpf(a.x, b.x, 0.4), 0, lerpf(a.y, b.y, 0.4))],
+		"strip_low": [Vector3(b.x + 25, 12, b.y + 60), Vector3(lerpf(a.x, b.x, 0.7), 0, lerpf(a.y, b.y, 0.7))],
+		"autobahn": [Vector3(2600, 60, -6900), Vector3(2650, 0, -7400)],
+		"alpha": [Vector3(al.x - 160, 60, al.y + 140), Vector3(al.x + 60, 0, al.y - 60)],
+		"fence": [Vector3(al.x + 95, 7, al.y - 60), Vector3(al.x + 160, 1, al.y + 160)],
+		"fence_top": [Vector3(al.x + 100, 25, al.y - 40), Vector3(al.x + 110, 0, al.y - 5)],
+		"bridge": [Vector3(3500, 60, -6200), Vector3(3150, 0, -6450)],
+		"border": [Vector3(al.x + 40, 45, al.y - 250), Vector3(al.x + 150, 0, al.y + 500)],
+		"geisa": [Vector3(20900, 330, -18000), Vector3(22000, 0, -18300)],
+		"hunfeld": [Vector3(8300, 420, -10000), Vector3(9500, 0, -11500)],
+		"kuppe": [Vector3(20900, 120, 5300), Vector3(21620, 0, 4700)],
+		"village": [Vector3(17300, 60, -18900), Vector3(17600, 0, -19300)],
+		"wood": [Vector3(4300, 40, -13000), Vector3(4800, 0, -13600)],
+		"river": [Vector3(-2600, 50, -9000), Vector3(-2900, 0, -9500)],
+	}
+	var only := OS.get_cmdline_user_args()
+	for id: String in views:
+		if not only.is_empty() and id not in only:
+			continue
+		var from: Vector3 = views[id][0]
+		var to: Vector3 = views[id][1]
+		from.y += t.height(from.x, from.z)
+		to.y += t.height(to.x, to.z)
+		cam.global_position = from
+		cam.look_at(to, Vector3.UP)
+		var t0 := Time.get_ticks_msec()
+		world.settle_map(from)
+		var ms := Time.get_ticks_msec() - t0
+		for i in 8:
+			await process_frame
+		root.get_viewport().get_texture().get_image().save_jpg("/tmp/shots/de_%s.jpg" % id, 0.9)
+		print("%s: settled in %d ms, %d draws, %d k triangles, %d trees, %d houses" % [id, ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, world.get_node("Vegetation").tree_count, world.get_node("Towns").house_count])
+	quit()
