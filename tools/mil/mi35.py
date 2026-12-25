@@ -69,15 +69,17 @@ def build(inside=True):
     return b
 
 
-SEG = {"3": "abgcd", "5": "afgcd"}
+SEG = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg"}
+NUMBER = "35"
+EXTRA = []                                    # more moving nodes of a variant: f(b), before the paint is baked
 
 
 def number(b):
-    """The side number 35, block digits on both engine cowlings."""
+    """The side number, block digits on both engine cowlings."""
     w, h, t = .15, .25, .036
-    lines = {"a": ((0, h), (w, h)), "b": ((w, h), (w, h / 2)), "c": ((w, h / 2), (w, 0)), "d": ((0, 0), (w, 0)), "f": ((0, h), (0, h / 2)), "g": ((0, h / 2), (w, h / 2))}
+    lines = {"a": ((0, h), (w, h)), "b": ((w, h), (w, h / 2)), "c": ((w, h / 2), (w, 0)), "d": ((0, 0), (w, 0)), "e": ((0, h / 2), (0, 0)), "f": ((0, h), (0, h / 2)), "g": ((0, h / 2), (w, h / 2))}
     for sd in (-1, 1):
-        for i, ch in enumerate("35"):
+        for i, ch in enumerate(NUMBER):
             for k in SEG[ch]:
                 (u0, v0), (u1, v1) = lines[k]
                 if v0 == v1:
@@ -138,6 +140,8 @@ def assemble(b):
             keys = ("door_%s_%s" % (half, nm),) + (("doorglass_" + nm,) if half == "Up" else ())
             J(b, "Mi35_CabinDoor_%s_%s" % (half, nm), keys, piv)
             S.clip(piv, "CabinDoor_%s_Open" % nm, [(1, 0.0), (61, math.radians(ang) * sd)], index=1, interp='BEZIER')
+    for f in EXTRA:
+        f(b)
     sc.frame_set(1)
     b.mat = K.finish_paint(b.atlas, root, "Mi35_Paint")
 

@@ -235,7 +235,12 @@ def build_top(b):
     for x in (4.75, 5.05, 6.7, 7.0):
         for sd in (1, -1):
             b.add("cowl", tube("grip", [(x, 2.30, sd * .30), (x + .02, 2.33, sd * .325), (x + .13, 2.33, sd * .325), (x + .15, 2.30, sd * .30)], .009, m["steel"], 5))
-    # wings
+    wings(b)
+    fin_and_stab(b)
+
+
+def wings(b):
+    m, sk = b.m, b.m["skin"]
     for sd in (1, -1):
         secs = []
         for s, le, te, th in ((.70, (6.10, 1.29), (7.67, .80), .20), (2.36, (6.24, .97), (7.44, .60), .145), (2.41, (6.30, .945), (7.38, .61), .11)):
@@ -248,6 +253,10 @@ def build_top(b):
         # hangers and the fairing where the wing meets the hull
         for s in (1.72,):
             b.add("wing", shell("pyl", [(5.98, sd * (s - .05), sd * (s + .05), .74, .84), (6.12, sd * (s - .075), sd * (s + .075), .66, .98), (6.95, sd * (s - .075), sd * (s + .075), .66, .86), (7.25, sd * (s - .04), sd * (s + .04), .68, .76)], m["olive"], .03))
+
+
+def fin_and_stab(b):
+    m, sk = b.m, b.m["skin"]
     # fin: swept, cambered; the tail rotor's gearbox near its top
     fin = []
     for le, te, y, th in ((14.30, 15.93, 1.50, .24), (14.50, 16.02, 1.90, .235), (15.02, 16.33, 2.35, .21), (15.60, 16.68, 2.86, .18), (16.12, 17.00, 3.32, .155), (16.36, 17.20, 3.55, .14), (16.46, 17.24, 3.60, .06)):
@@ -373,7 +382,7 @@ def build_gear(b):
         b.add("body", tube("lug", [(6.50, .48, sd * .80), (6.50, .48, sd * .92)], .055, m["steel"], 10))
 
 
-def build_small(b):
+def sensors(b):
     m = b.m
     # --- sensors under the nose: the stabilised ball on its box to starboard, the sight pod to port
     b.add("body", shell("ballbox", [(.66, .22, .52, -.42, -.20), (.72, .14, .60, -.46, -.18), (.84, .12, .63, -.475, -.16), (1.24, .12, .63, -.475, -.16), (1.36, .16, .58, -.45, -.18), (1.42, .24, .50, -.42, -.22)], m["olive"], .07))
@@ -383,6 +392,11 @@ def build_small(b):
     b.add("body", K.lathe("pod", [(.174, .245), (.176, .27), (.172, .30), (.168, .50), (.150, .72), (.11, .88), (.05, .96), (0, .975)], p0, ax, m["olive"], 22, caps=False))
     b.add("body", shell("podm", [(.62, -.42, -.24, -.50, -.30), (.70, -.45, -.21, -.52, -.28), (1.08, -.45, -.21, -.52, -.28), (1.18, -.42, -.24, -.50, -.30)], m["olive"], .04))
     b.sight = D(.42, -.60, -.33)
+
+
+def build_small(b):
+    m = b.m
+    sensors(b)
     # air data boom over the gunner's canopy (starboard), its vanes
     b.add("body", tube("boom", [(.42, .785, .15), (.05, .775, .15), (-1.15, .75, .15)], .022, m["olive"], 8, [.028, .024, .014]))
     b.add("body", tube("vane", [(-.98, .67, .15), (-.98, .83, .15)], .007, m["steel"], 5), tube("vane", [(-.90, .755, .06), (-.90, .755, .24)], .007, m["steel"], 5))
@@ -433,6 +447,23 @@ ATAKA_X = (5.90, 7.73)
 ATAKA_AT = [(sd * (2.10 + .20 * c), y) for y in (.50, .29) for c in (0, 1) for sd in (-1, 1)]      # upper row first, port then starboard
 
 
+def rocket_pod(b, s, y, x0):
+    """A B-8V20A with its nose at x0; returns the middle of its face."""
+    m = b.m
+    c = D(x0, y, s)
+    L = POD_X[1] - POD_X[0]
+    fw = F.dir(-1, 0)
+    b.add("wing", K.lathe("b8", [(.235, .0), (.258, .012), (.262, .05), (.262, L * .30), (.268, L * .31), (.268, L * .33), (.262, L * .34), (.262, L * .66), (.268, L * .67), (.268, L * .69), (.262, L * .70), (.26, L * .84), (.235, L * .95), (.19, L)], c, -fw, m["pod"], 28, caps=False))
+    b.add("wing", K.lathe("b8f", [(0, .004), (.236, .004)], c, -fw, m["pod_d"], 28, caps=False), K.lathe("b8r", [(.192, L - .01), (0, L - .02)], c, -fw, m["pod_d"], 24, caps=False))
+    u, r = F.dir(0, 1), F.dir(0, 0, 1)
+    for n, rad in ((1, 0), (7, .092), (12, .183)):
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            p = c + (u * math.sin(a) + r * math.cos(a)) * rad
+            b.add("wing", K.lathe("t", [(.034, .004), (.036, -.013), (.0405, -.012), (.0405, .02)], p, -fw, m["steel_d"], 8, caps=False), K.lathe("th", [(0, -.004), (.036, -.004)], p, -fw, m["black"], 8, caps=False))
+    return c
+
+
 def build_weapons(b):
     m = b.m
     # NPPU-23: a ball turret in the chin, the twin-barrelled GSh-23L
@@ -455,20 +486,9 @@ def build_weapons(b):
     fw = F.dir(-1, 0)
     b.pods = []
     for sd in (-1, 1):
-        x0, x1 = POD_X
-        c = D(x0, POD_Y, sd * POD_S)
-        L = x1 - x0
-        b.add("wing", K.lathe("b8", [(.235, .0), (.258, .012), (.262, .05), (.262, L * .30), (.268, L * .31), (.268, L * .33), (.262, L * .34), (.262, L * .66), (.268, L * .67), (.268, L * .69), (.262, L * .70), (.26, L * .84), (.235, L * .95), (.19, L)], c, -fw, m["pod"], 28, caps=False))
-        b.add("wing", K.lathe("b8f", [(0, .004), (.236, .004)], c, -fw, m["pod_d"], 28, caps=False), K.lathe("b8r", [(.192, L - .01), (0, L - .02)], c, -fw, m["pod_d"], 24, caps=False))
-        u, r = F.dir(0, 1), F.dir(0, 0, 1)
-        for n, rad in ((1, 0), (7, .092), (12, .183)):
-            for k in range(n):
-                a = 2 * math.pi * k / n
-                p = c + (u * math.sin(a) + r * math.cos(a)) * rad
-                b.add("wing", K.lathe("t", [(.034, .004), (.036, -.013), (.0405, -.012), (.0405, .02)], p, -fw, m["steel_d"], 8, caps=False), K.lathe("th", [(0, -.004), (.036, -.004)], p, -fw, m["black"], 8, caps=False))
+        b.pods.append(rocket_pod(b, sd * POD_S, POD_Y, POD_X[0]))
         for x in (6.25, 6.85):
             b.add("wing", box("lugb", (x, .655, sd * POD_S), (.10, .06, .06), m["steel"], .008))
-        b.pods.append(c)
     # Ataka rack: a beam under the wing tip carrying the tubes two over two
     for sd in (-1, 1):
         b.add("wing", shell("rackb", [(6.10, sd * 2.12, sd * 2.28, .60, .70), (6.22, sd * 2.10, sd * 2.30, .58, .80), (7.10, sd * 2.10, sd * 2.30, .58, .72), (7.25, sd * 2.14, sd * 2.26, .60, .66)], m["olive"], .02))
