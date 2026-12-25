@@ -169,7 +169,7 @@ func quick_start(speed: float) -> void:
 	if knob("hud_sym") < 0.3: put("hud_sym", 0.8)
 	_cut = false
 	batt = maxf(batt, 0.8)
-	if (air["engine_ok"] as Array)[0]: engine.set_running(speed)
+	if (air["engine_ok"] as Array)[0]: engine.set_running(maxf(speed, 0.9))      # it pulls at once
 	flcs_ok = true
 	bit_t = -1.0
 	align = 60.0
@@ -248,12 +248,12 @@ func _osb(d: int, k: int) -> void:
 		13: pages[d] = "HSD"
 		14: pages[d] = "FCR"
 		15: pages.reverse(); scale.reverse()
-		18: scale[d] = maxi(scale[d] - 1, 0)
-		19: scale[d] = mini(scale[d] + 1, RANGES.size() - 1)
+		19: scale[d] = maxi(scale[d] - 1, 0)
+		20 when pages[d] != "SMS": scale[d] = mini(scale[d] + 1, RANGES.size() - 1)
 		6 when pages[d] == "SMS": asks.append("pick_gun")
 		7 when pages[d] == "SMS": asks.append("pick_bomb")
 		8 when pages[d] == "SMS": asks.append("pick_aim9")
-		20 when pages[d] == "SMS": ripple = ripple % 3 + 1
+		10 when pages[d] == "SMS": ripple = ripple % 3 + 1
 
 
 func _key(k: String) -> void:
@@ -503,8 +503,16 @@ func hud_light() -> float:
 func hud_modes() -> Dictionary:
 	return {"scales": at("h_vv") != 2, "vv": at("h_vv") == 0, "ladder": at("h_fpm") == 0 and level(), "fpm": at("h_fpm") < 2 and level(), "speed": at("h_spd"),
 		"radar_alt": ralt_on() and (at("h_alt") == 0 or at("h_alt") == 2 and float(air["agl"]) < 1500.0), "ralt": ralt_on(), "reticle": at("h_ret") < 2, "drop": knob("hud_dep"),
-		"heading": level(), "arm": String(["ARM", "SAFE", "SIM"][at("master_arm")]) if at("av_sms") == 0 else "SAFE",
-		"stpt": "%d>%d" % [roundi(float(val.get("_nm10", 0.0)) / 10.0), stpt], "warn": _warned() and at("drift") != 2, "test": at("h_test") < 2, "alow": LOWS[low]}
+		"heading": level(), "arm": String(["ARM", "", "SIM"][at("master_arm")]) if at("av_sms") == 0 else "",
+		"scales_move": true, "caged": at("drift") == 0, "mode": master_mode(), "fuel": "FUEL" if float(air["fuel_kg"]) * LB < bingo else "", "bearing": to_place(goal())[0],
+		"time": _arrive(to_place(goal())[1]) if String(air["weapon"]) != "bomb" else "%02d" % roundi(float(air.get("bomb_time", 0.0))),
+		"stpt": "%03d>%02d" % [roundi(float(val.get("_nm10", 0.0)) / 10.0), stpt], "warn": _warned() and at("drift") != 2, "test": at("h_test") < 2, "alow": LOWS[low]}
+
+
+## The word for it on the glass: landing, or what FIRE sends off.
+func master_mode() -> String:
+	if not air["gear_up"] and not air["on_ground"]: return "NAV"
+	return {"aim9": "SRM", "bomb": "CCIP"}.get(String(air["weapon"]), "EEGS")
 
 
 func _warned() -> bool:

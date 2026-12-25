@@ -8,6 +8,7 @@ const MFD := [Rect2(0, 0, 320, 320), Rect2(320, 0, 320, 320)]
 const RWR := Vector2(80, 400)
 const DED := Rect2(160, 320, 320, 100)
 const PFL := Rect2(160, 420, 320, 60)
+const KEYS := [43.0, 101.5, 160.0, 218.5, 277.0]     # where the five keys of a side stand beside the picture
 
 
 static func sheet_size() -> Vector2i:
@@ -42,19 +43,20 @@ func _mfd(r: Rect2, page: String, nm: int, col: Color) -> void:
 		"FCR": radar(r, nm, col, _radar_words(), String(s.air["weapon"]) == "bomb")
 		"HSD": situation(r, nm, col)
 		"SMS": _sms(r, col)
-	for k in 3:                                    # keys 12 to 14 are under the picture, from the right
-		var x: float = o.x + 215.0 - 55.0 * k
-		var name_: String = ["SMS", "HSD", "FCR"][k]
-		if name_ == page:
-			draw_rect(Rect2(x - 23, o.y + 294, 46, 22), col)
-			centre(Vector2(x, o.y + 312), name_, 19, Color(0, 0.02, 0))
-		else: centre(Vector2(x, o.y + 312), name_, 19, col)
-	centre(Vector2(o.x + 270, o.y + 312), "SWAP", 17, col)
-	if page != "SMS":
-		put(o + Vector2(6, 108), str(nm), 24, col)
+	var row := {"FCR": ["CRM", "GMT" if String(s.air["weapon"]) == "bomb" else "RWS", "NORM", "", ""], "HSD": ["DEP", "", "NORM", "", ""], "SMS": []}[page] as Array
+	for k in row.size(): centre(Vector2(o.x + KEYS[k], o.y + 20), row[k], 18, col)
+	for k in 4:                                    # keys 15 to 12 under the picture, from the left
+		var at := Vector2(o.x + KEYS[k], o.y + 312)
+		var name_: String = ["SWAP", "FCR", "HSD", "SMS"][k]
+		if name_ == page: draw_rect(Rect2(at.x - 23, o.y + 295, 46, 21), col)
+		centre(at, name_, 18, Color(0, 0.02, 0) if name_ == page else col)
+	if page != "SMS":                              # the range between keys 20 and 19
+		put(o + Vector2(6, 79), str(nm), 22, col)
 		for up: float in [1.0, -1.0]:
-			var p := o + Vector2(18, 98 - 34 * up)
+			var p := o + Vector2(17, 72 - 28 * up)
 			draw_polyline(PackedVector2Array([p + Vector2(-8, 7 * up), p + Vector2(0, -7 * up), p + Vector2(8, 7 * up), p + Vector2(-8, 7 * up)]), col, 2.0)
+	if page == "FCR":
+		for k in 2: put(o + Vector2(6, KEYS[2 + k] + 6), ["A6", "4B"][k], 18, col)
 
 
 func _radar_words() -> String:
@@ -68,22 +70,21 @@ func _sms(r: Rect2, col: Color) -> void:
 		centre(r.get_center(), "SMS OFF", 26, col)
 		return
 	var w := String(s.air["weapon"])
-	put(o + Vector2(44, 24), {"aim9": "AAM", "bomb": "CCIP"}.get(w, "GUN"), 22, col)
-	centre(o + Vector2(160, 24), "INV", 20, col)
-	var arm: String = ["ARM", "SAFE", "SIM"][s.at("master_arm")]
-	put(o + Vector2(226, 24), arm, 22, col)
-	var left := {"gun": "%d GUN" % int(s.air["gun"]), "bomb": "%d MK82" % heli.bombs.left, "aim9": "%d AIM9L" % heli.weapons.left("aim9")}
+	put(o + Vector2(24, 24), {"aim9": "AAM", "bomb": "A-G  CCIP"}.get(w, "GUN"), 20, col)
+	centre(o + Vector2(160, 24), "INV" if w != "bomb" else "", 20, col)
+	var ready: String = ["RDY", "", "SIM"][s.at("master_arm")]
+	put(o + Vector2(210, 24), ready, 20, col)
+	centre(o + Vector2(160, 290), ready, 18, col)
+	var left := {"gun": "%dGUN" % (int(s.air["gun"]) / 10), "bomb": "%dM82" % heli.bombs.left, "aim9": "%dA-9LM" % heli.weapons.left("aim9")}
 	var k := 0
 	for id: String in ["gun", "bomb", "aim9"]:         # beside the keys 6 to 8 on the right
-		var at := o + Vector2(208, 76 + k * 53)
 		var wide := font.get_string_size(left[id], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-		var x := r.end.x - 10.0 - wide
-		if id == w:
-			draw_rect(Rect2(x - 4, at.y - 19, wide + 8, 26), col)
-			put(Vector2(x, at.y + 1), left[id], 20, Color(0, 0.02, 0))
-		else: put(Vector2(x, at.y + 1), left[id], 20, col)
+		var at := Vector2(r.end.x - 10.0 - wide, o.y + KEYS[k] + 7)
+		if id == w: draw_rect(Rect2(at.x - 4, at.y - 20, wide + 8, 26), col)
+		put(at, left[id], 20, Color(0, 0.02, 0) if id == w else col)
 		k += 1
-	put(o + Vector2(6, 78), "RP %d" % (s.ripple * 2), 20, col)       # beside key 20
+	centre(Vector2(r.end.x - 26, o.y + KEYS[4] - 12), "RP", 18, col)          # key 10: bombs for one press
+	centre(Vector2(r.end.x - 26, o.y + KEYS[4] + 8), str(s.ripple * 2), 20, col)
 	# the aircraft from behind: a wing, and what is still on it
 	var y := o.y + 218.0
 	draw_line(Vector2(o.x + 28, y), Vector2(o.x + 292, y), col, 2.0)
@@ -98,4 +99,3 @@ func _sms(r: Rect2, col: Color) -> void:
 		var side := -1.0 if m % 2 == 0 else 1.0
 		var p := Vector2(o.x + 160 + side * (110.0 + 22.0 * floorf(m / 2.0)), y + 16)
 		if m < heli.weapons.left("aim9"): draw_line(p - Vector2(0, 9), p + Vector2(0, 9), col, 5.0)
-	centre(o + Vector2(160, 272), "PRESS 6, 7 OR 8 TO PICK", 16, col * Color(1, 1, 1, 0.7))

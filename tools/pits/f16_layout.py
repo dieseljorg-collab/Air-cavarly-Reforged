@@ -80,7 +80,7 @@ def mfd(id, u0, region, who):
     front(id + "_p", u0, 83, 150, 150, who + " display", lift=.012, base=(26, 27, 28))
     screen(id + "_scr", 75, 75, 104, 104, who + " multifunction display", region)
     spots = [(75 + 19 * (k - 2), 11) for k in range(5)] + [(139, 75 + 19 * (k - 2)) for k in range(5)] + [(75 - 19 * (k - 2), 139) for k in range(5)] + [(11, 75 - 19 * (k - 2)) for k in range(5)]
-    words = {0: "the first page's mode", 11: "the page on the right of the three", 12: "the page in the middle", 13: "the page on the left", 14: "swaps the two displays", 17: "closer map scale", 18: "wider map scale"}
+    words = {0: "the first page's mode", 11: "the page on the right of the three", 12: "the page in the middle", 13: "the page on the left", 14: "swaps the two displays", 18: "shorter range", 19: "longer range"}
     for k, (u, v) in enumerate(spots):
         button(f"{id}_{k + 1}", u, v, f"{who} display, key {k + 1}" + (": " + words[k] if k in words else ""), 13, 12, **KEY)
     for s, u, v, n in (("gain", 13, 14, "GAIN"), ("sym", 137, 14, "SYM"), ("con", 13, 136, "CON"), ("brt", 137, 136, "BRT")):

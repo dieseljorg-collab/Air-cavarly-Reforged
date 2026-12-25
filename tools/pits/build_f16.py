@@ -128,12 +128,41 @@ def consoles(g):
         g.tube([D(2.99, .28, s * .150), D(2.95, .20, s * .150)], .009, "DarkSteel", 8)
 
 
+def walls(g):
+    """The side walls from the consoles up to the canopy's rail: painted plates with ribs, bolts and the canopy's hook
+    slots, and to starboard the utility light on its coiled cord."""
+    half = lambda x: float(kit.np.interp(x, (2.9, 3.0, 3.8, 4.45), (.351, .374, .374, .336)))      # just inside tools/jets/f16.py's cut           # noqa: E731
+    rail = lambda x: float(kit.np.interp(x, (2.93, 3.5, 4.2), (.800, .828, .912)))                                  # noqa: E731
+    xs = [2.94, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.13]
+    for s in (-1, 1):
+        def strip(rows, mat):
+            pts = [D(*p) for r in rows for p in r]; n = len(rows[0])
+            g.add(pts, [((i * n + k, i * n + k + 1, (i + 1) * n + k + 1, (i + 1) * n + k) if s < 0 else (i * n + k, (i + 1) * n + k, (i + 1) * n + k + 1, i * n + k + 1)) for i in range(len(rows) - 1) for k in range(n - 1)], mat, 0)
+        strip([[(x, y, s * w) for y, w in ((.41, .4235), (.622, .4235), (.6225, half(x)), (rail(x) + .012, half(x)))] for x in xs[1:]], "Pit")
+        for x0, x1, y0, y1, a in ((2.992, 2.998, .38, .624, .4235), (2.930, 2.936, .58, .735, .358)):                 # ahead, beside the panel
+            g.box(D((x0 + x1) / 2, (y0 + y1) / 2, s * (a + .29) / 2), (a - .29, x1 - x0, y1 - y0), "Pit")
+        for x in (3.10, 3.42, 3.74, 4.06):                                       # ribs with their bolts
+            h, y0, y1 = half(x) - .003, .640, rail(x) - .012
+            g.box(D(x, (y0 + y1) / 2, s * h), (.006, .030, y1 - y0), "PitDark", .002)
+            for y in (y0 + .02, (y0 + y1) / 2, y1 - .02):
+                g.lathe([(.0045, 0), (.0045, .002), (.003, .003)], "DarkSteel", D(x, y, s * (h - .003)), 8, axis="x", cap=(True, True)) if s < 0 else g.lathe([(.003, -.003), (.0045, -.002), (.0045, 0)], "DarkSteel", D(x, y, s * (h - .003)), 8, axis="x", cap=(True, True))
+        for x in (3.26, 3.58, 3.90):                                             # where the canopy's hooks go in
+            g.box(D(x, rail(x) - .040, s * (half(x) - .001)), (.004, .074, .030), "DarkSteel", .001); g.box(D(x, rail(x) - .040, s * (half(x) - .0025)), (.003, .052, .012), "Void")
+        g.tube([D(x, .634, s * (half(x) - .008)) for x in xs[1:]], .005, "Black", 6)                                       # a wire bundle on the ledge
+    # the utility light in its clip
+    x, h = 3.66, half(3.66)
+    g.box(D(x, .706, h - .006), (.012, .034, .030), "DarkSteel", .002)
+    g.tube([D(x + .034, .706, h - .026), D(x - .030, .706, h - .026)], .0125, "Black", 12); g.tube([D(x - .030, .706, h - .026), D(x - .040, .706, h - .026)], .0145, "KnobGrey", 12)
+    n = 46
+    g.tube([D(x + .036 + .11 * k / n, .706 - .050 * math.sin(math.pi * .5 * k / n) + .006 * math.sin(k * 1.9), h - .020 + .006 * math.cos(k * 1.9)) for k in range(n + 1)], .0018, "Black", 5)
+
+
 def stick(g):
     """The side stick on its housing: it only feels the hand's force and hardly moves."""
     x, s = 3.425, .318
     g.mx = move(*D(x, L.CY, s)) @ kit.np.diag([.001, .001, .001, 1])
     g.prism([(-68, -58), (-54, -70), (54, -70), (68, -58), (68, 58), (54, 70), (-54, 70), (-68, 58)], 0, 34, "Pit", bevel=3)
-    g.lathe([(40, 34), (40, 40), (35, 44), (35, 58), (38, 60), (38, 66), (31, 72), (24, 76)], "Steel", (0, 0, 0), 28, cap=(False, True))
+    g.lathe([(40, 34), (40, 40), (35, 44), (35, 58), (38, 60), (38, 66), (31, 72), (24, 76)], "KnobGrey", (0, 0, 0), 28, cap=(False, True))
     g.lathe([(27, 72), (23, 80), (25, 84), (20, 92), (21, 96), (17, 104)], "Rubber", (0, 0, 0), 20, cap=(False, True))
     for a in range(8):
         q = a * math.tau / 8; g.lathe([(3, 66), (3, 68.5)], "DarkSteel", (34 * math.cos(q), 34 * math.sin(q), 0), 6)
@@ -162,7 +191,7 @@ def main():
     jet.begin(g)
     kit.controls(g); print({k: v for k, v in sorted(kit.COUNT.items(), key=lambda q: -q[1])})
     n = g.tris
-    for part in (main_panel, bulkhead, coaming, consoles, stick, rest):
+    for part in (main_panel, bulkhead, coaming, consoles, walls, stick, rest):
         flat(); part(g)
     flat(); jet.seat(); flat(); jet.fasteners(L.PANELS, ("wall_l",))
     flat(); print("housings", g.tris - n, "all", g.tris)

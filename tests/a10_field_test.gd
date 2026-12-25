@@ -186,6 +186,8 @@ func _numbers_inside() -> bool:
 		for y: float in [214.0 - GlassHud.BOX.y, 214.0 + GlassHud.BOX.y, 320.0]:
 			pts.append(Vector2(256.0 + side * (GlassHud.SIDE + GlassHud.BOX.x), y))
 		pts.append(Vector2(256.0 + side * (GlassHud.TAPE + 18.0), 44.0))
+	if full.shown:                      # moving scales with boxes outside them, two lists below
+		pts = [Vector2(39, 195), Vector2(39, 233), Vector2(481, 195), Vector2(481, 233), Vector2(66, 90), Vector2(166, 34), Vector2(346, 34), Vector2(48, GlassHud.LISTS + 94), Vector2(476, GlassHud.LISTS + 94)]
 	return pts.all(func(p: Vector2) -> bool: return Geometry2D.is_point_in_polygon(p, rim))
 
 
@@ -203,7 +205,7 @@ func _attack() -> void:
 	for i in 200: await process_frame
 	if id != "a10":
 		glass = cam.get_node("GlassHud")
-		_check("the head-up display is on its glass", glass.glass != null and glass.glass.material_override is ShaderMaterial and not full.shown)
+		_check("the head-up display is on its glass", glass.glass != null and glass.glass.material_override is ShaderMaterial and full.shown == FullPit.fitted(heli.def))
 		_check("its numbers stand inside the frame", _numbers_inside())
 	else:
 		_check("the full cockpit is there", full.pit is A10PitModel and full.shown and full.screens is A10PitScreens)
@@ -293,8 +295,8 @@ func _defense() -> void:
 	heli.controls.cyclic = Vector2.ZERO
 	for i in int(40.0 / DT):
 		await physics_frame
-		if heli.bombs.left == 8: break
-	_check("back at Sickels the ground crew hangs new bombs (%d, %s)" % [heli.bombs.left, fm.crash_reason], heli.bombs.left == 8)
+		if heli.bombs.left == bombs: break
+	_check("back at Sickels the ground crew hangs new bombs (%d, %s)" % [heli.bombs.left, fm.crash_reason], heli.bombs.left == bombs)
 	DefenseDirector.on = false
 
 
