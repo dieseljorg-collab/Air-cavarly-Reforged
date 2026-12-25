@@ -8,6 +8,7 @@ var fails := 0
 
 func _initialize() -> void:
 	_aircraft()
+	_health()
 	_soldiers()
 	_vehicles()
 	_buffer()
@@ -36,6 +37,26 @@ func _aircraft() -> void:
 	_check("flags, doors, guns", r["flags"] == s["flags"] and r["doors"] == s["doors"]
 		and (r["gun_l"] as Vector2).distance_to(s["gun_l"]) < 0.001 and (r["gun_r"] as Vector2).distance_to(s["gun_r"]) < 0.001)
 	_check("a short packet is refused", NetProto.read_aircraft(bytes.slice(0, 20)).is_empty())
+
+
+## What a gunner is told about the aircraft he sits in.
+func _health() -> void:
+	var file := AircraftDef.by_id("uh60").damage_path
+	var a := HeliDamageModel.from_file(file, 1)
+	var b := HeliDamageModel.from_file(file, 2)
+	a.damage_zone(a.zone("engine_1"), 9999.0)
+	a.damage_zone(a.zone("tail_rotor"), a.zone("tail_rotor").max_hp * 0.4)
+	a.fuel *= 0.5
+	a.bottles_left = 1
+	a.bent = true
+	var bytes := NetProto.write_health(a)
+	_check("damage in %d bytes" % bytes.size(), bytes.size() == 12 + a.zones.size() and NetProto.read_health(bytes, b))
+	_check("fuel, bottles, bent airframe", is_equal_approx(a.fuel, b.fuel) and b.bottles_left == 1 and b.bent)
+	var ok := true
+	for i in a.zones.size():
+		ok = ok and absf(a.zones[i].hp - b.zones[i].hp) <= a.zones[i].max_hp / 100.0 and a.zones[i].on_fire == b.zones[i].on_fire
+	_check("every part as it is there", ok and b.zone("engine_1").hp <= 0.0)
+	_check("damage of another aircraft is refused", not NetProto.read_health(bytes.slice(0, bytes.size() - 1), b))
 
 
 func _soldiers() -> void:

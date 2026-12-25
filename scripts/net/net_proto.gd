@@ -8,14 +8,15 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 11
+const VERSION := 12
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
 const REJECT := "reject"         # host -> client: [REJECT, reason]
-const PLAYERS := "players"       # host -> all: [PLAYERS, {peer id: {name, aircraft, slot}}]
+const PLAYERS := "players"       # host -> all: [PLAYERS, {peer id: {name, aircraft, slot, crew (the pilot they ride with, 0 = flies), took (whose aircraft they took over)}}]
 const START := "start"           # host -> all: [START, weather id, weather seed, time of day, map id]
 const AIRCRAFT := "aircraft"     # client -> host: [AIRCRAFT, id] (changed in the lobby)
+const CREW := "crew"             # client -> host: [CREW, pilot's peer id] be that pilot's gunner (0 = fly my own)
 # in the game (CoopWorld)
 const AC := "ac"                 # anyone: [AC, peer id, sender time, bytes] an aircraft's state
 const WORLD := "world"           # host -> clients: [WORLD, time, soldier bytes, vehicle bytes, site counts]
@@ -38,6 +39,14 @@ const RADARS := "radars"         # host -> owner: [RADARS, [vehicle id, ...], [p
 const JAMMERS := "jam"           # anyone: [JAMMERS, peer id, radar jammer on, infrared jammer on]
 const CHAFF := "chaff"           # anyone: [CHAFF, peer id] one bundle thrown
 const BENT := "bent"             # anyone: [BENT, peer id, [blow, ...]] what has bent their airframe so far (AirframeWreck)
+# two or more players in one aircraft (CoopCrew)
+const GUNNER := "gunner"         # gunner -> their pilot: [GUNNER, peer id, station, yaw, pitch, firing, [rounds fired L, R], missiles fired]
+const SEATS := "seats"           # pilot -> their gunners: [SEATS, peer id, {seat: peer id}, [ammo L, R], missiles left, {gunner: [L, R, missiles] counted}, health bytes]
+const CALL := "call"             # pilot -> their gunners: [CALL, peer id, text] a warning in the cockpit
+# guided missiles (whoever fires one flies it; the others draw a copy)
+const ATGM := "atgm"             # anyone: [ATGM, peer id, aim point] one fired
+const ATGM_AT := "atgmat"        # anyone: [ATGM_AT, peer id, aim point] where it is being guided to
+const BURST := "burst"           # client -> host: [BURST, peer id, at] it went off there: the host does the damage
 const MISSILES := "mis"          # host -> clients: [MISSILES, [id, ...], [pos, velocity, ...]] all in the air (empty: none left)
 
 # events inside EVENTS
@@ -122,6 +131,47 @@ static func read_aircraft(bytes: PackedByteArray) -> Dictionary:
 	if b.get_available_bytes() > 0:
 		s["doors"] = int(s["doors"]) | (b.get_u8() << 8)
 	return s
+
+
+# --- damage, for the others in the same aircraft -----------------------------------------------
+## Fuel, who flies, and every hit zone's state: one byte each, bit 7 = on fire.
+static func write_health(d: HeliDamageModel) -> PackedByteArray:
+	var b := StreamPeerBuffer.new()
+	b.put_float(d.fuel)
+	b.put_float(d.fuel_leak)
+	b.put_u8(["", "pilot", "copilot"].find(d.flying) + 1)
+	b.put_u8(d.bottles_left)
+	b.put_u8(int(d.pedals_jammed) | int(d.bent) << 1)
+	b.put_u8(d.zones.size())
+	for z: HeliDamageModel.Zone in d.zones:
+		var hp := clampi(ceili(z.hp / maxf(z.max_hp, 0.001) * 127.0), 0, 127)
+		b.put_u8(hp | (128 if z.on_fire else 0))
+	return b.data_array
+
+
+## Onto our picture of the same aircraft. False when it is not that aircraft's.
+static func read_health(bytes: PackedByteArray, d: HeliDamageModel) -> bool:
+	if bytes.size() != 12 + d.zones.size() or bytes[11] != d.zones.size():
+		return false
+	var b := StreamPeerBuffer.new()
+	b.data_array = bytes
+	var fuel := b.get_float()
+	var leak := b.get_float()
+	if not is_finite(fuel) or not is_finite(leak):
+		return false
+	d.fuel = clampf(fuel, 0.0, d.fuel_capacity)
+	d.fuel_leak = maxf(leak, 0.0)
+	d.flying = ["", "", "pilot", "copilot"][clampi(b.get_u8(), 0, 3)]
+	d.bottles_left = b.get_u8()
+	var f := b.get_u8()
+	d.pedals_jammed = f & 1 != 0
+	d.bent = f & 2 != 0
+	b.get_u8()
+	for z: HeliDamageModel.Zone in d.zones:
+		var v := b.get_u8()
+		z.hp = z.max_hp * (v & 127) / 127.0
+		z.on_fire = v & 128 != 0
+	return true
 
 
 # --- soldiers --------------------------------------------------------------------------------

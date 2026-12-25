@@ -70,6 +70,7 @@ const MENU_ITEMS := [
 	["wingmen", "WINGMEN", "crew"],
 	["hangar", "SWAP AIRCRAFT", "crew"],
 	["troops", "REQUEST TROOPS", "crew"],
+	["seat", "FLY MY OWN", "crew"],
 	["marine", "PLAY AS MARINE", "crew"],
 	["walk", "GET OUT ON FOOT", "crew"],
 	["tank", "DRIVE THE ABRAMS", "crew"],
@@ -111,7 +112,7 @@ const MENU_HINTS := {
 	"fire_ext": "pull the fire handle", "tilt_setup": "sensitivity, curve, centre", "fine_aim": "FIRE steadies the nose",
 	"flaps": "half to take off, full to land", "air_brake": "slow down, dive steeply",
 	"doors_all": "open / close every door", "hoist": "rescue winch", "drop": "squad out at the LZ", "defense_map": "send help to a position", "team": "they get out where you land",
-	"roster": "who flies with you", "hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "walk": "walk, take a vehicle", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "cargo": "what goes in the hold", "dropzone": "yellow smoke marks it", "airlift": "cargo to the drop zone", "soviet_lift": "from the ground: a camera on it", "air_strike": "they practise on the range", "nato_strike": "they practise on the range", "air_combat": "F-15s against MiG-29s", "station": "gunner's seat and screen",
+	"roster": "who flies with you", "hangar": "at the base", "troops": "at the base", "seat": "co-op, land first", "marine": "AI crew flies, you ride in back", "walk": "walk, take a vehicle", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "cargo": "what goes in the hold", "dropzone": "yellow smoke marks it", "airlift": "cargo to the drop zone", "soviet_lift": "from the ground: a camera on it", "air_strike": "they practise on the range", "nato_strike": "they practise on the range", "air_combat": "F-15s against MiG-29s", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
 	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
 	"flares_auto": "missile warner throws flares", "jam_auto": "against gun radars", "ir_jam": "misleads heat seekers", "voice": "the cockpit speaks up", "radar_drill": "Shilkas track you, no live fire", "replay": "watch the last minute", "reset": "back to the base",
@@ -189,6 +190,9 @@ var sight_mode := false
 ## picture is on the gunner's screen in the cockpit (SightControls sets it).
 var sight_mask := true
 var aim_stick := Vector2.ZERO     # x right, y up, -1..1
+## Co-op: another player flies and we ride as the gunner. No flight controls, and only these in the menu.
+var crew_seat := false
+const CREW_SEAT_ITEMS := ["seat", "station", "flir", "fcr", "display_zoom", "nvg"]
 
 ## Rocket fire button (set by the helicopter): shown when the aircraft has pods.
 var rockets_fitted := false
@@ -225,7 +229,7 @@ var lit := {}
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 ## SWAP AIRCRAFT and REQUEST TROOPS show only while landed at the base; the night items only at dusk and night.
-var hidden_buttons := {"flaps": true, "air_brake": true, "defense_map": true, "team": true, "hangar": true, "troops": true, "marine": true, "walk": true, "tank": true, "drill": true, "sling": true, "cargo": true, "dropzone": true, "airlift": true, "soviet_lift": true, "air_strike": true, "nato_strike": true, "air_combat": true, "radar_drill": true, "nvg": true, "landing_light": true, "illum": true}
+var hidden_buttons := {"flaps": true, "air_brake": true, "defense_map": true, "team": true, "hangar": true, "troops": true, "seat": true, "marine": true, "walk": true, "tank": true, "drill": true, "sling": true, "cargo": true, "dropzone": true, "airlift": true, "soviet_lift": true, "air_strike": true, "nato_strike": true, "air_combat": true, "radar_drill": true, "nvg": true, "landing_light": true, "illum": true}
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0
@@ -413,7 +417,7 @@ func _update_fine_aim(delta: float) -> void:
 ## The round thumbstick bottom right: the gun aim stick at a door gun, or the cyclic stick
 ## when there is no tilt steering.
 func stick_shown() -> bool:
-	return gunner_mode or not tilt_enabled or not tilt_available
+	return gunner_mode or (not crew_seat and (not tilt_enabled or not tilt_available))
 
 
 func set_tilt(on: bool) -> void:
@@ -654,7 +658,7 @@ func menu_tabs() -> Array:
 func _tab_items(tab: String) -> Array:
 	var out := []
 	for it in MENU_ITEMS:
-		if it[2] == tab and not hidden_buttons.has(it[0]):
+		if it[2] == tab and not hidden_buttons.has(it[0]) and (not crew_seat or it[0] in CREW_SEAT_ITEMS):
 			out.append(it)
 	return out
 
@@ -784,12 +788,12 @@ func _touch_down(index: int, p: Vector2) -> void:
 			action.emit(wid)
 			return
 	var r := _stick_radius()
-	if _slider_touch == -1 and not sight_mode and _slider_rect().grow_individual(30, 20, 40, 20).has_point(p):
+	if _slider_touch == -1 and not sight_mode and not crew_seat and _slider_rect().grow_individual(30, 20, 40, 20).has_point(p):
 		_slider_touch = index
 		_touch_move(index, p)
 		return
 	var pc := _pedal_center()
-	if _pedal_touch == -1 and not sight_mode and absf(p.y - pc.y) < 60.0 and absf(p.x - pc.x) < _pedal_half() + 30.0:
+	if _pedal_touch == -1 and not sight_mode and not crew_seat and absf(p.y - pc.y) < 60.0 and absf(p.x - pc.x) < _pedal_half() + 30.0:
 		_pedal_touch = index
 		_touch_move(index, p)
 		return
@@ -918,7 +922,7 @@ func _draw() -> void:
 	if sight_mode:
 		if sight_mask:
 			_draw_sight_mask()
-	else:
+	elif not crew_seat:
 		_draw_flight_levers(ring, fill, knob)
 	_draw_stick_and_weapons(r, ring, fill, knob)
 
@@ -972,7 +976,7 @@ func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) ->
 		var sv := aim_stick if gunner_mode else cyclic_input()
 		draw_circle(rc + Vector2(sv.x, -sv.y) * r, r * 0.32, knob)
 		_text(rc + Vector2(-r, r + 22), "AIM" if gunner_mode else ("YOKE" if lever_name == "POWER" else "CYCLIC"), 19)
-	else:
+	elif not crew_seat:
 		var half := r * 0.7
 		var box := Rect2(rc - Vector2(half, half), Vector2(half, half) * 2.0)
 		draw_rect(box, fill, true)
