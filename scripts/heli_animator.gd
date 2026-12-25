@@ -13,7 +13,7 @@ extends RefCounted
 ## values past 1 and keep turning; spin channels (main and tail rotor) take a phase in turns.
 
 const CENTERED := ["Cyclic_Pitch", "Cyclic_Roll", "Pedals", "Gauge_AttitudePitch", "Gauge_AttitudeRoll", "Gauge_VerticalSpeed",
-	"Aileron", "Elevator", "Rudder"]
+	"Aileron", "Elevator", "Rudder", "Wing_Sweep"]
 const WRAPPING := ["Gauge_Clock", "Gauge_Heading", "Gauge_Altimeter"]
 const SPINS := ["Rotor_Spin", "TailRotor_Spin"]
 

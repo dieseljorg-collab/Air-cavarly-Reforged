@@ -2,12 +2,20 @@ class_name JetWeapons
 extends RefCounted
 ## What a jet's pilot shoots with: one FIRE button and one WEAPON button that goes through what it carries (gun,
 ## bombs, Mavericks, the kinds of air missile). Missiles look for their target by themselves: with one of them picked the
-## seeker takes whatever is nearest to the nose, and once it has a LOCK, FIRE sends it off.
+## seeker takes whatever is nearest to the nose, and once it has a lock, FIRE sends it off. Nothing is written on the
+## screen about it: the seeker's tone and the box on the head-up display tell the pilot.
 ##   air missiles  AircraftDef.air_missiles, flown by EnemyMissiles (`air`), the same as the computer's fighters fire
 ##   Maverick      AircraftDef.missile_kind "agm65", flown by HeliMissiles; it follows its own vehicle, nobody has to steer
 ## Targets are always the other side's, whichever side the player is on: world.gd gives `prey` and `vehicles`.
 
-const NAMES := {"gun": "GUN", "bomb": "BOMBS", "agm65": "MAVERICK", "aim9": "AIM-9", "aim7": "AIM-7", "r60": "R-60", "r27": "R-27"}
+## The pictures of the place `at` are safe; `seen` = the enemy vehicles on them.
+signal photos_home(at: Vector3, seen: Array)
+signal photo_taken
+
+const NAMES := {"gun": "GUN", "bomb": "BOMBS", "agm65": "MAVERICK", "aim9": "AIM-9", "aim7": "AIM-7", "r60": "R-60", "r27": "R-27", "camera": "CAMERA"}
+## A picture shows what stands within `half` metres of the place under the aircraft; it has to fly between these heights
+## and not lean over more than `bank` degrees. The pictures count once they are `away` metres from there, or on the ground.
+const PHOTO := {"half": 420.0, "low": 60.0, "high": 1200.0, "bank": 35.0, "gap": 0.7, "away": 4200.0}
 const GROUND := {"reach": Vector2(500.0, 7000.0), "cone": 0.30, "lock_time": 1.2}
 const LOOK := 0.1                    # s between two looks round
 const LET_GO := 1.25                 # how much further off the nose a target it already has may get
@@ -23,9 +31,10 @@ var missiles: Array = []             # [kind, node or null], the ones still on t
 var prey: Callable
 var vehicles: Callable
 var air: EnemyMissiles
+var film := 0
+var photos: Array = []               # [place, vehicles] of the pictures not yet home
 var _look_t := 0.0
 var _again := 0.0
-var _was_locked := false
 
 
 func setup(h: Helicopter) -> void:
@@ -39,6 +48,8 @@ func setup(h: Helicopter) -> void:
 	if h.cannon.fitted(): carried.append("gun")
 	if h.bombs.fitted(): carried.append("bomb")
 	if h.missiles.has_missiles(): carried.append(d.missile_kind)
+	if d.cameras > 0: carried.append("camera")
+	photos.clear()
 	for m: Array in d.air_missiles:
 		if m[0] not in carried: carried.append(m[0])
 	rearm()
@@ -50,6 +61,7 @@ static func fitted_on(d: AircraftDef) -> bool:
 
 
 func rearm() -> void:
+	film = heli.def.cameras if heli else 0
 	missiles.clear()
 	for m: Array in (heli.def.air_missiles if not carried.is_empty() else []):
 		var node := heli.model.find_child(m[1], true, false) as Node3D
@@ -76,11 +88,12 @@ func left(id := "") -> int:
 		"gun": return heli.cannon.ammo
 		"bomb": return heli.bombs.left
 		"agm65": return heli.missiles.left
+		"camera": return film
 	return missiles.filter(func(m: Array) -> bool: return m[0] == (id if id != "" else current())).size()
 
 
 func seeks() -> bool:
-	return current() not in ["", "gun", "bomb"]
+	return current() not in ["", "gun", "bomb", "camera"]
 
 
 func locked() -> bool:
@@ -100,6 +113,8 @@ func pick(id: String) -> void:
 
 ## FIRE for what goes off one at a time (the gun fires while FIRE is held: Helicopter). Returns "" or why not.
 func shoot() -> String:
+	if current() == "camera":
+		return _photograph()
 	if not seeks() or _again > 0.0:
 		return ""
 	var id := current()
@@ -131,6 +146,45 @@ func shoot() -> String:
 	return ""
 
 
+## The cameras under the aircraft: "" or why there is no picture.
+func _photograph() -> String:
+	if _again > 0.0 or film <= 0 or heli.fm.on_ground:
+		return ""
+	var h := heli.fm.radar_alt_ft() / 3.281
+	if h < float(PHOTO["low"]) or h > float(PHOTO["high"]):
+		return "CAMERAS: FLY BETWEEN 200 AND 4,000 FT OVER IT"
+	if absf(heli.fm.bank_deg()) > float(PHOTO["bank"]):
+		return "CAMERAS: WINGS LEVEL"
+	_again = PHOTO["gap"]
+	film -= 1
+	var at := heli.fm.pos
+	var seen: Array = []
+	for v: VehicleBrain in (vehicles.call() if vehicles.is_valid() else []):
+		if not v.destroyed and Vector2(v.pos.x - at.x, v.pos.z - at.z).length() < float(PHOTO["half"]):
+			seen.append(v)
+	# one place, however many pictures of it
+	for p: Array in photos:
+		if (p[0] as Vector3).distance_to(at) < float(PHOTO["half"]) * 1.5:
+			for v: VehicleBrain in seen:
+				if v not in p[1]: p[1].append(v)
+			photo_taken.emit()
+			return ""
+	photos.append([at, seen])
+	photo_taken.emit()
+	return ""
+
+
+## The pictures come home once nobody there can stop them any more.
+func _develop() -> void:
+	if photos.is_empty() or heli.fm.crashed:
+		return
+	for i in range(photos.size() - 1, -1, -1):
+		var p: Array = photos[i]
+		if heli.fm.on_ground or heli.fm.pos.distance_to(p[0]) > float(PHOTO["away"]):
+			photos.remove_at(i)
+			photos_home.emit(p[0], p[1])
+
+
 static func is_radar(id: String) -> bool:
 	return Manpads.TYPES.has(id) and bool(Manpads.TYPES[id].get("radar", false))
 
@@ -149,6 +203,7 @@ func step(dt: float) -> void:
 		air.step(dt, prey.call().filter(func(h: Variant) -> bool: return is_instance_valid(h) and not h.fm.crashed))
 	if not fitted():
 		return
+	_develop()
 	_look_t -= dt
 	if _look_t > 0.0:
 		return
@@ -181,15 +236,11 @@ func _look(dt: float) -> void:
 		target = now
 		lock = 0.0
 	lock = minf(1.0, lock + dt / float(_seeker()["lock_time"]))
-	if locked() and not _was_locked and heli.controls:
-		heli.controls.show_message("%s LOCK: %s %.1f KM" % [title(), target_name(), distance() / 1000.0], 1.5)
-	_was_locked = locked()
 
 
 func _drop_target() -> void:
 	target = null
 	lock = 0.0
-	_was_locked = false
 
 
 func _seeker() -> Dictionary:
@@ -246,15 +297,3 @@ func target_name() -> String:
 	if target is VehicleBrain:
 		return String((target as VehicleBrain).kind).to_upper().replace("_", "-")
 	return (target as Helicopter).def.display_name.split(" ")[0]
-
-
-## For the line at the bottom of the screen.
-func line() -> String:
-	if not fitted():
-		return ""
-	var t := "WEAPON %s %d" % [title(), left()]
-	if seeks() and left() > 0:
-		if locked(): t += "   LOCK %s %.1f KM" % [target_name(), distance() / 1000.0]
-		elif _still_there(target): t += "   LOCKING %s" % target_name()
-		else: t += "   NO TARGET AHEAD"
-	return t

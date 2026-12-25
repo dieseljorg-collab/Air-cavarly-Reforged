@@ -21,7 +21,7 @@ JETS = {
         fuel=[(0, 2.1, -1.0), (1.2, .7, 3.6)], tanks=[(0, 1.79, 1.4), (6.0, .2, 1.8)]),
     'tornado': dict(name='TORNADO GR.1', kg=4600, burn=1.2, systems='Two systems, one on each engine; it needs one of them.', authority=.3,
         armour='Tornado GR.1: hardly any armour; speed at treetop height is its protection. Two small engines side by side.',
-        fuselage=[(0, 2.0, -1.5), (1.5, 1.5, 13.0), 1250], wing=[(3.8, 2.44, 1.6), (4.4, .3, 2.2), 480], boom=[(0, 2.3, 5.6), (1.8, 1.0, 2.6), 420],
+        fuselage=[(0, 2.0, -1.5), (1.5, 1.5, 13.0), 1250], wing=[(3.8, 2.44, 1.6), (4.4, .3, 2.2), 480], boom=[(0, 2.3, 4.9), (1.8, 1.0, 1.8), 420],
         fin=[(0, 4.5, 5.4), (.25, 3.0, 2.6), 260], pilot=(0, 2.75, -4.8), engine=[(.56, 2.2, 3.2), (1.0, 1.1, 4.2), 220], hyd=(.4, 1.7, .6),
         fuel=[(0, 2.3, -.8), (1.3, .8, 4.0)], tanks=[(0, 2.44, 1.4), (6.0, .2, 1.4)]),
     'su24': dict(name='SU-24M', kg=8000, burn=2.2, systems='Three systems; any one of them flies it.', authority=.4,

@@ -1,5 +1,5 @@
 """Builds a jet from a table of measurements (F-15C, Tornado, RF-4C, MiG-29, Su-24M, Su-17M4R): each of those modules
-holds only what was read off its drawing, its colours and its own small parts. Flown by the computer, seen from outside.
+holds only what was read off its drawing, its colours and its own small parts. The computer and the player fly them.
 
 The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
   body, hump    lofts: (x, bottom, widest y, top, half width, n top, n bottom); the hump is canopy and spine
@@ -7,11 +7,19 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
                 stands behind the upper one, fade: how far back the skin still leans
   glass         [(x from, x to)], the windscreen first; crew: eyes (x, y, s)
   wings         {name: [(s, leading x, trailing x, y, thickness)]}; stab the same; fin [(y, leading x, trailing x, s, thickness)]
-  nozzles       [(x, y, s, radius, radius at the end, length)], the port one is mirrored"""
+  nozzles       [(x, y, s, radius, radius at the end, length)], the port one is mirrored
+  moves         what moves (moving.py): flap, aileron (wing, s from, s to, part of the chord where the hinge is); stab: the
+                part of its root chord where the tailplane turns; roll: the tailplanes help to roll; rudder (y from, y to,
+                part of the chord); sweep (wing, pivot x, s, degrees forward to landing, degrees back to full sweep)
+  brakes        [(where, x from the hinge, x to, s or y from, to, degrees)], where: over, under, side, wing
+  office        the plain cockpit, see office.py"""
 import math
+import os
 
 import jet_lib as L
+import moving as M
 from jet_lib import Image, K, Matrix, P, S, Vector, W, bpy, np
+from office import COCKPITS, Office
 
 
 def swung(lead, trail, pivot, deg, root, y, th, tip=.18):
@@ -69,6 +77,7 @@ class Maker:
         self.Z = L.Blotches(q["paint"], q.get("seed", 5), q.get("cell", 2.4))
         self.length = max(q["body"][-1][0], max(r[2] for r in q["fin"]), max(r[2] for r in q["stab"]))
         self.b = None
+        self.office = Office(self, q["office"])
 
     # --- measuring ------------------------------------------------------------------------------------------------
     @staticmethod
@@ -194,15 +203,14 @@ class Maker:
     def pit(self):
         q, b, m = self.q, self.b, self.b.m
         A = lambda *o: b.add("pit", *o)                    # noqa: E731
+        self.office.build()
         for i, (x, y, s) in enumerate(q["crew"]):
-            wide = min(self.hump.sec(x - .8)[3], .42) * 1.7 if len({c[0] for c in q["crew"]}) == len(q["crew"]) else .62
-            xp = x - .74
-            top = min(self.hump.sec(xp)[2] - .10, y - .12)
-            A(self.box("hood", (xp - .10, top, s), (.34, .05, wide * .86), m["coam"], .02, -6), self.box("panel", (xp + .06, top - .22, s), (.03, .40, wide * .92), m["pgrey"], .004, -6))
-            for dy, ds, r in ((.12, 0, .05), (.26, 0, .05), (.12, .15, .04), (.12, -.15, .04), (.26, .15, .04), (.26, -.15, .04)):
-                A(self.J.lathe("dial", [(r * 1.1, 0), (r * 1.05, .010), (.001, .010)], (xp + .077, top - dy, s + ds), m["dial"], 12))
-            if i == 0:
-                A(self.box("sight", (xp - .1, top + .05, s), (.14, .06, .12), m["black"], .01), self.box("sightglass", (xp - .10, top + .14, s), (.006, .13, .13), m["hudglass"], 0, 30))
+            if x > q["crew"][0][0]:                 # the back seat's panel
+                xp = x - .74
+                wide, top = min(self.hump.sec(xp)[3], .42) * 1.7, min(self.hump.sec(xp)[2] - .10, y - .12)
+                A(self.box("hood", (xp - .10, top, s), (.34, .05, wide * .86), m["coam"], .02, -6), self.box("panel", (xp + .06, top - .22, s), (.03, .40, wide * .92), m["pgrey"], .004, -6))
+                for dy, ds, r in ((.12, 0, .05), (.26, 0, .05), (.12, .15, .04), (.12, -.15, .04), (.26, .15, .04), (.26, -.15, .04)):
+                    A(self.J.lathe("dial", [(r * 1.1, 0), (r * 1.05, .010), (.001, .010)], (xp + .077, top - dy, s + ds), m["dial"], 12))
             have = set(b.nodes.get("pilot", []))
             havep = set(b.nodes.get("pit", []))
             self.J.pilot(b, (x, y))
@@ -327,22 +335,134 @@ class Maker:
 
     # --- wings and tail -------------------------------------------------------------------------------------------------------
     def surfaces(self):
-        q, b, m = self.q, self.b, self.b.m
-        X1 = self.X1
-        for sd in (1, -1):
-            for nm, secs in q["wings"].items():
-                o = self.J.wing(self.n + "_Wing" + nm, secs, m["skin"], 10, sd)
-                self.uv(o, lambda p: (lambda v, r="wingt" if p.normal.z > 0 else "wingb": self.a.uv(r, abs(v[0]), X1 - self.F.inv(v)[0])))
-                b.add("body", o)
-            o = self.J.wing(self.n + "_Stab", q["stab"], m["skin"], 7, sd)
-            self.uv(o, lambda p: (lambda v: self.a.uv("stab", abs(v[0]), self.X2 - self.F.inv(v)[0])))
-            b.add("body", o)
-        twin = q["fin"][0][3] > .3
+        """Wings, tailplanes and fins, with what moves on them cut out and hung on its hinge."""
+        q, b, m, n = self.q, self.b, self.b.m, self.n
+        mv, X1 = q["moves"], self.X1
+        hinged = lambda *a: M.hinged(self.J, b, *a)                    # noqa: E731
+        skin = lambda o, fn: (self.uv(o, fn), o)[1]                   # noqa: E731
+        wing_uv = lambda p: (lambda v, r="wingt" if p.normal.z > 0 else "wingb": self.a.uv(r, abs(v[0]), X1 - self.F.inv(v)[0]))       # noqa: E731
+        stab_uv = lambda p: (lambda v: self.a.uv("stab", abs(v[0]), self.X2 - self.F.inv(v)[0]))       # noqa: E731
+        fin_uv = lambda p: (lambda v: self.a.uv("fin", self.F.inv(v)[0], self.F.inv(v)[1]))            # noqa: E731
+        sweep = mv.get("sweep")
+        st, root = q["stab"], q["stab"][0]
+        fi = q["fin"]
+        for sg, nm in ((1, "R"), (-1, "L")):
+            fix = (lambda o: o) if sg > 0 else K.mirrored
+            turn = lambda p, r: [p, r][::sg]                             # a hinge that runs to starboard        # noqa: E731, B023
+            for wing, secs in q["wings"].items():
+                w = self.J.wing(n + "_Wing" + wing, secs, m["skin"], 10)
+                at = lambda s, f, e=secs: self.sect(e, s)[0] + (self.sect(e, s)[1] - self.sect(e, s)[0]) * f          # noqa: E731
+                cuts = [(key, (e[1], at(e[1], e[3])), (e[2], at(e[2], e[3]))) for key, e in ((c, mv.get(c)) for c in ("flap", "aileron")) if e and e[0] == wing]
+                cuts.sort(key=lambda c: c[1][0])
+                swings = bool(sweep and sweep[0] == wing)
+                node = "wing_" + nm if swings else "body"
+                if not cuts:
+                    b.add(node, skin(fix(w), wing_uv))
+                    pieces = {}
+                else:
+                    pieces, fixed = M.strips(self.J, w, n + "_Wing" + wing, secs[0][3], cuts)
+                    b.add(node, *[skin(fix(o), wing_uv) for o in fixed])
+                    S.delete([w])
+                self.moving_wing.append((sg, nm, node, {k_: skin(fix(o), wing_uv) for k_, o in pieces.items()}, cuts, secs))
+            b.add("stab_" + nm, skin(self.J.wing(n + "_Stab", st, m["skin"], 7, sg), stab_uv))
+            px = root[1] + (root[2] - root[1]) * mv["stab"]
+            line = turn((px, root[3], sg * root[0]), (px, root[3], sg * (root[0] + .6)))
+            tail = hinged("%s_Elevator_%s" % (n, nm), None, *line, "Elevator", [(1, 10), (31, 0), (61, -20)], b.root)
+            self.tails.append((nm, line, tail, mv.get("roll", 0) * sg))
+        twin = fi[0][3] > .3
+        y0, y1, f = mv["rudder"]
+        hx = lambda y: self.sect(fi, y)[0] + (self.sect(fi, y)[1] - self.sect(fi, y)[0]) * f          # noqa: E731
         for sd in ((1, -1) if twin else (1,)):
-            o = self.J.fin(self.n + "_Fin", [(y, a, c, s * (1 if sd > 0 or not twin else -1), t) for y, a, c, s, t in q["fin"]], m["skin"], 9)
+            side = sd if twin else 0
+            o = self.J.fin(n + "_FinWhole", [(y, a, c, s * side, t) for y, a, c, s, t in fi], m["skin"], 9)
             S.fix_normals(o)
-            self.uv(o, lambda p: (lambda v: self.a.uv("fin", self.F.inv(v)[0], self.F.inv(v)[1])))
-            b.add("body", o)
+            x0, x1, s0, s1 = hx(y0), hx(y1), self.sect(fi, y0)[2] * side, self.sect(fi, y1)[2] * side
+            back, ahead = (y1 - y0, -(x1 - x0), 0), (-(y1 - y0), x1 - x0, 0)
+            cut = lambda planes, name: skin(M.carve(self.J, o, planes, n + name), fin_uv)            # noqa: E731, B023
+            b.add("body", cut([((x0, y0, 0), ahead), ((x0, y0, 0), (0, 1, 0)), ((x0, y1, 0), (0, -1, 0))], "_FinFore"), cut([((x0, y1, 0), (0, 1, 0))], "_FinTop"))
+            if y0 > fi[0][0] + .01:
+                b.add("body", cut([((x0, y0, 0), (0, -1, 0))], "_FinRoot"))
+            tag = {1: "_R", -1: "_L", 0: ""}[side]
+            b.add("rudder" + tag, cut([((x0 + .004, y0, 0), back), ((x0, y0 + .008, 0), (0, 1, 0)), ((x0, y1 - .008, 0), (0, -1, 0))], "_FinRudder"))
+            hinged(n + "_Rudder" + tag, "rudder" + tag, (x0, y0, s0), (x1, y1, s1), "Rudder", [(1, -25), (31, 0), (61, 25)], b.root)
+            S.delete([o])
+        self.brakes()
+
+    def hang_wings(self):
+        """After the small parts and the markings have joined the wings: wings that swing, their flaps, the tail."""
+        q, b, n, mv = self.q, self.b, self.n, self.q["moves"]
+        hinged = lambda *a: M.hinged(self.J, b, *a)                    # noqa: E731
+        bpy.context.scene.frame_set(31)                     # what hangs on a moving part is placed while that part stands in the middle
+        for sg, nm, node, pieces, cuts, secs in self.moving_wing:
+            root = b.root
+            if node != "body":
+                _, px, ps, fore, aft = mv["sweep"]
+                p, r = self.D(px, secs[0][3], sg * ps), self.D(px, secs[0][3] + 1, sg * ps)
+                fr = S.axis_empty("%s_Sweep_%s_Hinge" % (n, nm), p, r - p, b.root, .2)
+                root = self.J._pivot("%s_Sweep_%s" % (n, nm), p, fr)
+                self.J._joined(b, "%s_Sweep_%s_Mesh" % (n, nm), node, root)
+                S.clip(root, "Wing_Sweep", [(1, math.radians(fore * sg)), (31, 0), (61, math.radians(-aft * sg))], index=2, interp='LINEAR')
+            for key, (s0, x0), (s1, x1) in cuts:
+                line = [(x0, self.sect(secs, s0)[2], sg * s0), (x1, self.sect(secs, s1)[2], sg * s1)][::sg]
+                b.add("%s_%s" % (key, nm), pieces[key])
+                if key == "flap":
+                    hinged("%s_Flap_%s" % (n, nm), "flap_" + nm, *line, "Flaps_Down", [(1, 0), (61, 35)], root)
+                else:
+                    hinged("%s_Aileron_%s" % (n, nm), "aileron_" + nm, *line, "Aileron", [(1, 18 * sg), (31, 0), (61, -18 * sg)], root)
+        for nm, line, tail, roll in self.tails:
+            if roll:
+                hinged("%s_Taileron_%s" % (n, nm), "stab_" + nm, *line, "Aileron", [(1, roll), (31, 0), (61, -roll)], tail)
+            else:
+                self.J._joined(b, "%s_Elevator_%s_Mesh" % (n, nm), "stab_" + nm, tail)
+        bpy.context.scene.frame_set(1)
+
+    def brakes(self):
+        """Plates that lie on the skin and lift at their back edge, with the dark hole under them."""
+        b, m = self.b, self.b.m
+        tabs = {"body": K.girth_table(self.body), "hump": K.girth_table(self.hump)}
+
+        def over(x, s):
+            y = -9
+            for lo in (self.body, self.hump):
+                if lo.x0 <= x <= lo.x1 and abs(s) < lo.sec(x)[3]:
+                    _, yc, yt, w, nt, _ = lo.sec(x)
+                    y = max(y, yc + (yt - yc) * max(1 - (abs(s) / w) ** nt, 0) ** (1 / nt))
+            return y
+        for i, (where, x0, x1, a0, a1, deg) in enumerate(self.q.get("brakes", [])):
+            for sd in ((1, -1) if a0 >= 0 or where == "side" else (1,)):
+                at = {"over": lambda x, t, h: (x, over(x, t) + h, sd * t), "under": lambda x, t, h: (x, self.under(x, t) - h, sd * t), "side": lambda x, t, h: (x, t, sd * (self.body.half(x, t) + h)),
+                      "wing": lambda x, t, h: (x, self.wing_y(x, t, -1) - h, sd * t)}[where]                    # noqa: B023
+                xs, ts = [x0 + (x1 - x0) * k / 5 for k in range(6)], [a0 + (a1 - a0) * k / 6 for k in range(7)]
+                rows = lambda h, xs=xs, at=at: [[at(x, t, h) for t in ts] for x in xs]                         # noqa: E731, B023
+                for f in (False, True):
+                    b.add("body", self.J.grid("well", rows(.004), m["black"], f))
+                key = "brake_%d%s" % (i, "R" if sd > 0 else "L")
+                out = self.J.grid("brake", rows(.016), m["skin"])
+                # the outside must look away from the aircraft
+                p = out.data.polygons[len(out.data.polygons) // 2]
+                mid = self.D((x0 + x1) / 2, .3, 0)
+                if p.normal.dot(p.center - mid) < 0:
+                    out.data.flip_normals()
+                if where == "wing":
+                    self.uv(out, lambda p: (lambda v: self.a.uv("wingb", abs(v[0]), self.X1 - self.F.inv(v)[0])))
+                else:
+                    lo = "hump" if where == "over" and over(x0, a0) - .01 > self.body.sec(x0)[2] else "body"
+                    self.uv(out, lambda p, lo=lo: (lambda v: self.a.uv("hump" if lo == "hump" else "hull" if self.F.inv(p.center)[0] < self.mid else "tail", self.F.inv(v)[0], K.girth(tabs[lo], *self.F.inv(v)))))
+                inn = self.J.grid("brakein", rows(.008), m["gear"])
+                if inn.data.polygons[0].normal.dot(out.data.polygons[0].normal) > 0:
+                    inn.data.flip_normals()
+                b.add(key, out, inn)
+                c0, c1 = at(x0, a0, .01), at(x0, a1, .01)
+                p, r = (c0, c1) if self.D(*c1).x >= self.D(*c0).x or where == "side" else (c1, c0)
+                nm = "%s_Brake_%s" % (self.n, key[6:])
+                pv = self.J._pivot(nm, self.D(*p), S.axis_empty(nm + "_Hinge", self.D(*p), self.D(*r) - self.D(*p), b.root, .2))
+                self.J._joined(b, nm + "_Mesh", key, pv)
+                # open: the back edge goes away from the skin
+                ax = (self.D(*r) - self.D(*p)).normalized()
+                v = self.D(*at(x1, (a0 + a1) / 2, .01)) - self.D(*at(x0, (a0 + a1) / 2, .01))
+                far = self.D(*at(x1, (a0 + a1) / 2, 1.0)) - self.D(*at(x1, (a0 + a1) / 2, 0))
+                way = 1 if ax.cross(v).dot(far) > 0 else -1
+                S.clip(pv, "SpeedBrake", [(1, 0), (61, math.radians(deg * way))], index=2, interp='LINEAR')
 
     # --- wheels ---------------------------------------------------------------------------------------------------------------
     def gear(self):
@@ -496,7 +616,7 @@ class Maker:
         k = 1.25
         rng = np.random.default_rng(1)
         while True:
-            px = sorted([(int(h * p * k) + 2, int(w * p * k) + 2, n, u, v, p * k) for n, w, h, u, v, p in it] + [(214, 540, "decal", 0, 0, 180)], key=lambda r: -r[0])
+            px = sorted([(int(h * p * k) + 2, int(w * p * k) + 2, n, u, v, p * k) for n, w, h, u, v, p in it] + [(214, 540, "decal", 0, 0, 180)] + [(h, w, n, 0, 0, 800) for n, w, h in self.office.regions()], key=lambda r: -r[0])
             place = self.pack(px, size, size - 74)
             for _ in range(60):                       # another order may fit better
                 if place:
@@ -697,7 +817,9 @@ class Maker:
             size, draw = {"star": lambda: L.red_star(88), "us": lambda: us_star(q["ink"]), "raf": lambda: roundel(84)}.get(what, lambda: L.text(what, 46, q["num"] + (255,), q.get("num_edge") and q["num_edge"] + (255,)))()
             if where in ("top", "under"):
                 sg = 1 if where == "top" else -1
-                L.decal(self.J, self.a, self.b, "body", size, draw, at, wide, None, under(where), seen=seen, up=(lambda x, s, sg=sg: self.wing_y(x, s, sg), sg))
+                swing = q["moves"].get("sweep")
+                for one in seen:
+                    L.decal(self.J, self.a, self.b, "wing_" + one if swing else "body", size, draw, at, wide, None, under(where), seen=one, up=(lambda x, s, sg=sg: self.wing_y(x, s, sg), sg))
             else:
                 L.decal(self.J, self.a, self.b, "body", size, draw, at, wide, outs[where], under(where), seen=seen, nu=8)
 
@@ -718,6 +840,7 @@ class Maker:
         b = self.b = K.Build(m)
         b.root = S.empty(n, (0, 0, 0), size=1.0)
         b.loads, self.count = [], 0
+        self.moving_wing, self.tails = [], []
         a = self.a = b.atlas = K.Atlas()
         self.layout()
         self.skin_paint()
@@ -732,10 +855,13 @@ class Maker:
                 self.uv(o, lambda p: (lambda v: a.uv("hump", self.F.inv(v)[0], K.girth(th, *self.F.inv(v)))))
         q["extra"](self)
         self.markings()
-        L.finish(self.J, b, ("body",))
+        self.office.paint(a)
+        self.hang_wings()
+        L.finish(self.J, b, ("body",), (("HudGlass", "hud"),) if "hud" in b.nodes else ())
         return b
 
     def report(self, b):
+        self.office.write(os.path.join(COCKPITS, self.n.lower() + ".json"))
         g, D, q = L.godot, self.D, self.q
         st = [w for secs in q["wings"].values() for w in secs]
         t = max(st)
@@ -758,6 +884,11 @@ class Maker:
         v["intake"] = ((e.x + 2.6, e.y + 5.0, e.z + .7), tuple(e), 45)
         e = D(nz[0], nz[1] + .3, 0)
         v["exh"] = ((-3.4, e.y - 6.4, e.z + 1.3), tuple(e), 45)
+        e = D(*self.q["crew"][0])
+        for nm, to in (("ahead", (0, 1, -.22)), ("panel", (0, 1, -.85)), ("consl", (-.5, .7, -.9)), ("consr", (.5, .7, -.9))):
+            v[nm] = (tuple(e), tuple(e + Vector(to)), 24)
+        v["moved"] = ((-9 * k, -13 * k, 5), (0, -1.5, 1.9), 42, 61)
+        v["moved1"] = ((-9 * k, -13 * k, 5), (0, -1.5, 1.9), 42, 1)
         e = D((self.q["nose"]["x"] + self.q["main"]["x"]) / 2, self.q["ground"] + .8, 0)
         v["gear"] = ((-7.0, e.y + 5.5, .8), tuple(e), 42)
         return {n: (lambda b, w=w: w) for n, w in v.items()}

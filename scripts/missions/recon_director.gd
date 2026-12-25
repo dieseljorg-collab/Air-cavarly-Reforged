@@ -202,6 +202,14 @@ func _identify(dt: float) -> void:
 			controls.show_message("FOUND: %s. PRESS ARTY" % g["name"], 4.0)
 
 
+## A photo jet's pictures show these vehicles.
+func photographed(seen: Array) -> void:
+	for g: Dictionary in groups:
+		if not g["found"] and not g["dead"] and _living(g).any(func(v: VehicleBrain) -> bool: return v in seen):
+			g["found"] = true
+			controls.show_message("FOUND: %s. PRESS ARTY" % g["name"], 4.0)
+
+
 func _watch(dt: float) -> void:
 	var at := heli.global_position
 	var nearest := INF

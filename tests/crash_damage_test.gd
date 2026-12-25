@@ -39,6 +39,7 @@ func _settle(h: Helicopter) -> void:
 		await process_frame
 		if h.fx.wreck.settled() and i > 3:
 			return
+		OS.delay_msec(2)                      # the metal is bent on a worker thread, in its own time
 
 
 func _crash(h: Helicopter, vel: Vector3, from := 3.0) -> void:
