@@ -37,6 +37,7 @@ var empty := {}
 var crash_note := ""
 
 var _layer: CanvasLayer
+var _warner: VoiceWarnings           # the cockpit's own voice, where there is one
 var _panel: CrewPanel
 var _look_t := 0.0
 var _call_t := 0.0
@@ -63,6 +64,7 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, layer: CanvasLayer =
 	if audio:
 		audio.crew_speaks = true
 		voice.busy = audio.radio_busy
+		_warner = audio.voice
 	heli.damage_event.connect(_on_damage_event)
 	heli.aircraft_changed.connect(_new_aircraft)
 	heli.was_reset.connect(_new_aircraft)
@@ -333,7 +335,7 @@ func _speaker(but := "") -> CrewRoster.Member:
 
 
 func _on_missile() -> void:
-	if not on_duty():
+	if not on_duty() or (_warner and _warner.calls_missiles()):
 		return
 	var m := _speaker()
 	if m and _time - float(_called.get("break", -INF)) > 4.0:
