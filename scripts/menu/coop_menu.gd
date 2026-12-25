@@ -21,6 +21,8 @@ func _ready() -> void:
 	picker.planes = false
 	picker.visible = false
 	picker.pressed.connect(func(id: String) -> void:
+		if id.begins_with("side:"):
+			return
 		if id.begins_with("pick:"):
 			GameSettings.set_aircraft(id.substr(5))
 			NetSession.session().set_aircraft(id.substr(5))
