@@ -6,7 +6,9 @@ textures/damage/skin_color.png   rgb: bare metal, soot, the dark hole; a: how mu
 textures/damage/skin_shape.png   rg: normal; b: bare metal; a: how much of the mark there is at all
 textures/damage/glass.png        rgb: the crack's shade, a: how much it hides
 
-The skin sheet is 4 x 4 cells, the glass sheet 2 x 2 (see CELLS in damage_marks.gd).
+textures/damage/patch_color.png, patch_shape.png   the same for the field repairs: riveted plates, tape, primer
+
+The skin sheet is 4 x 4 cells, the glass and patch sheets 2 x 2 (see CELLS in damage_marks.gd).
 """
 import os
 import numpy as np
@@ -186,6 +188,80 @@ def scrape():
     g = 0.5 + 0.25 * fine
     col, hide = paint([((0.2, 0.15, 0.1), patch * 0.45 * fbm(rng, 9)), ((0.42, 0.43, 0.33), f * 0.8), (np.dstack([g, g, g]), s)])
     return cell(h, col, hide, s * 0.8, smooth(1.0, 0.6, R))
+
+
+def rivets(h, col_layers, points, r=0.035):
+    """Domed heads at `points`, each with a dark ring of dirt round it."""
+    dirt = np.zeros((M, M))
+    for px, py in points:
+        d = np.hypot(X - px, Y - py)
+        h = h + 0.022 * np.clip(1 - (d / r) ** 2, 0, 1) ** 0.5
+        dirt = np.maximum(dirt, np.exp(-((d - r * 1.25) / (r * 0.4)) ** 2))
+    col_layers.append(((0.05, 0.045, 0.04), dirt * 0.55))
+    return h
+
+
+def plate(seed, round_=False):
+    """A doubler riveted over a hole, in primer or a coat of paint that doesn't quite match."""
+    rng = np.random.default_rng(seed)
+    half = 0.8
+    if round_:
+        d = R / half
+    else:
+        k = 0.16                                       # rounded corners
+        qx, qy = np.abs(X) - (half - k), np.abs(Y) - (half - k)
+        d = (np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) + half - k) / half
+    on = smooth(1.0, 0.975, d)
+    h = 0.028 * on + 0.004 * (fbm(rng, 5) - 0.5) * on
+    inner = half - 0.13
+    if round_:
+        pts = [(inner * np.cos(a), inner * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 13)[:-1]]
+    else:
+        t = np.linspace(-inner, inner, 6)
+        pts = [(a, s * inner) for a in t for s in (-1, 1)] + [(s * inner, a) for a in t[1:-1] for s in (-1, 1)]
+    streak = fbm(rng, 9)
+    if round_:
+        g = 0.52 + 0.2 * streak + 0.08 * noise(rng, 60)[:, :1].repeat(M, 1)
+        face, much, shine = np.dstack([g, g * 1.01, g]), 0.92, 0.75        # bare metal, brushed
+    else:
+        face, much, shine = np.dstack([0.27 + 0.08 * streak, 0.29 + 0.08 * streak, 0.18 + 0.05 * streak]), 0.75, 0.0
+    chips = smooth(0.72, 0.8, noise(rng, 34)) * smooth(0.8, 0.98, d) * on
+    layers = [((0.05, 0.045, 0.04), 0.45 * smooth(1.17, 1.0, d) * (0.6 + 0.5 * fbm(rng, 8))),
+              (face, on * much), ((0.6, 0.6, 0.58), chips)]
+    h = rivets(h, layers, pts)
+    col, hide = paint(layers)
+    return cell(h, col, hide, on * shine + chips * 0.7, smooth(1.2, 1.02, d))
+
+
+def tape(seed):
+    """Two strips of metal tape crossed over the hole, creased, the edges lifting."""
+    rng = np.random.default_rng(seed)
+    h = np.zeros((M, M))
+    on = np.zeros((M, M))
+    crease = np.zeros((M, M))
+    for a, ln in ((0.12, 0.88), (0.12 + np.pi / 2 - 0.2, 0.8)):
+        u = X * np.cos(a) + Y * np.sin(a)
+        v = -X * np.sin(a) + Y * np.cos(a)
+        end = ln + 0.035 * (noise(rng, 40) - 0.5)
+        strip = smooth(1.0, 0.97, np.maximum(np.abs(u) / end, np.abs(v) / 0.33))
+        h = h * (1 - strip) + (h + 0.016) * strip
+        crease = crease * (1 - strip) + strip * smooth(0.6, 0.95, 1 - np.abs(noise(rng, 7) - 0.5) * 6)
+        on = np.maximum(on, strip)
+    h -= 0.008 * crease
+    h -= 0.03 * np.exp(-(R / 0.13) ** 2)                # pressed into the hole
+    g = 0.55 + 0.14 * fbm(rng, 12) - 0.14 * crease
+    col, hide = paint([((0.05, 0.045, 0.04), 0.35 * smooth(0.3, 1, gaussian_filter(on, 9))), (np.dstack([g, g, g * 1.02]), on * 0.95)])
+    return cell(h, col, hide, on * 0.8, smooth(0.02, 0.3, gaussian_filter(on, 7)))
+
+
+def primer(seed):
+    """A scratch filed down and dabbed with zinc chromate."""
+    rng = np.random.default_rng(seed)
+    d = np.hypot(X, Y * 1.9) * (0.8 + 0.4 * fbm(rng, 6))
+    on = smooth(0.8, 0.7, d + 0.06 * noise(rng, 50))
+    v = 0.9 + 0.2 * noise(rng, 45)[:, :1].repeat(M, 1)
+    col, hide = paint([(np.dstack([0.33 * v, 0.35 * v, 0.19 * v]), on * 0.9)])
+    return cell(0.004 * on + 0.003 * noise(rng, 60) * on, col, hide, on * 0, smooth(1.0, 0.85, d))
 
 
 # --- glass --------------------------------------------------------------------------------------
@@ -374,3 +450,6 @@ if __name__ == "__main__":
     save("skin_color.png", [c[0] for c in skin], 4)
     save("skin_shape.png", [c[1] for c in skin], 4)
     save("glass.png", [laminated(1), laminated(2, 17), acrylic(3), crazed(4)], 2)
+    patch = [plate(31), plate(32, True), tape(33), primer(34)]
+    save("patch_color.png", [c[0] for c in patch], 2)
+    save("patch_shape.png", [c[1] for c in patch], 2)

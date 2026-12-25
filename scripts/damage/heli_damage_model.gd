@@ -166,6 +166,20 @@ var _jam_pending := false
 var _surge_t := 0.0
 var _boost_hands := {}           # cyclic and lever as the heavy controls let them move
 
+## An aircraft that remembers (AirframeLog): the ground crew only patches up what was shot, so part of
+## every hit stays on that zone as wear until it is repaired properly. Zone id -> share of its hit
+## points a field repair can't give back. Worn parts lift and pull a little less, and now and then
+## a patch gives way in the air.
+var keep_wear := false
+var wear := {}
+const WEAR_SHARE := 0.3          # of the hit points a zone loses, this much stays lost
+const MAX_WEAR := 0.3
+const WORN_POWER := 0.25         # an engine loses this share of its wear in power
+const GIVES_WAY_FROM := 0.12     # parts less worn than this hold
+const GIVES_WAY := 0.05          # chance a minute in the air, times all the wear over that
+const GIVING_WAY := ["engine", "hydraulics", "tail_rotor", "fuel"]
+var _gave_way := false
+
 var _events: Array = []          # [{text, level, type, zone}]
 var _frozen := {}                # control positions held while the controls change hands
 var _rng := RandomNumberGenerator.new()
@@ -229,10 +243,49 @@ static func _vec(a: Array) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
 
 
-## Repaired, refuelled, both pilots fit, fire bottles full.
-func reset() -> void:
+## The hit points the ground crew at the base can bring a zone back to.
+func patched_hp(z: Zone) -> float:
+	return z.max_hp * (1.0 - float(wear.get(z.id, 0.0))) if keep_wear else z.max_hp
+
+
+## The most wear a zone takes: never so much that a patched system leaks or fails by itself.
+static func max_wear(z: Zone) -> float:
+	match z.system:
+		"crew", "cabin": return 0.0
+		"hydraulics": return clampf(1.0 - float(z.p("leak_below", 0.75)) - 0.05, 0.0, MAX_WEAR)
+		"tail_rotor": return clampf(1.0 - float(z.p("gearbox_leak_below", 0.5)) - 0.05, 0.0, MAX_WEAR)
+		"transmission": return clampf(1.0 - float(z.p("oil_leak_below", 0.6)) - 0.05, 0.0, MAX_WEAR)
+	return MAX_WEAR
+
+
+func _wear_out(z: Zone, lost: float) -> void:
+	if keep_wear and lost > 0.0 and max_wear(z) > 0.0:
+		wear[z.id] = minf(max_wear(z), float(wear.get(z.id, 0.0)) + WEAR_SHARE * lost / z.max_hp)
+
+
+## The worn parts worth telling the player about, worst first: [[zone id, name, wear 0..MAX_WEAR], ...].
+func worn_parts(from := 0.03) -> Array:
+	var out := []
 	for z in zones:
-		z.hp = z.max_hp
+		if keep_wear and float(wear.get(z.id, 0.0)) >= from:
+			out.append([z.id, z.name, float(wear[z.id])])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[2] > b[2])
+	return out
+
+
+## Anything the ground crew at the base could still put right.
+func needs_repair() -> bool:
+	for z in zones:
+		if z.hp < patched_hp(z) - z.max_hp * 0.001:
+			return true
+	return bent
+
+
+## Repaired (as far as the ground crew can: `wear`), refuelled, both pilots fit, fire bottles full.
+func reset() -> void:
+	_gave_way = false
+	for z in zones:
+		z.hp = patched_hp(z)
 		_fire_out(z)
 		z.shut_down = false
 		z.flamed_out = false
@@ -272,9 +325,10 @@ func repair_step(dt: float, fraction_per_s: float, fuel_per_s: float) -> bool:
 		_fire_out(z)
 		z.shut_down = false
 		z.flamed_out = false            # relit on the ground
-		if z.hp < z.max_hp:
-			z.hp = minf(z.max_hp, z.hp + z.max_hp * fraction_per_s * dt)
-			done = done and z.hp >= z.max_hp
+		var whole := patched_hp(z)
+		if z.hp < whole:
+			z.hp = minf(whole, z.hp + z.max_hp * fraction_per_s * dt)
+			done = done and z.hp >= whole
 	fuel_leak = 0.0
 	# filled to the load asked for (or drained down to it: a lighter aircraft for a hot day)
 	var want := fuel_capacity * fuel_load
@@ -292,7 +346,7 @@ func repair_step(dt: float, fraction_per_s: float, fuel_per_s: float) -> bool:
 				or (z.system == "tail_rotor" and z.fraction() >= float(z.p("gearbox_leak_below", 0.5))):
 			z.leak_t = 0.0
 			z.depressurised = false
-		if pedals_jammed and z.system in ["tail_rotor", "tail_boom"] and z.hp >= z.max_hp:
+		if pedals_jammed and z.system in ["tail_rotor", "tail_boom"] and z.hp >= patched_hp(z):
 			pedals_jammed = false
 	if flying == "" or zone(flying) == null or zone(flying).hp <= 0.0:
 		for role in ["pilot", "copilot"]:
@@ -456,6 +510,7 @@ func damage_zone(z: Zone, amount: float, from_fire: bool = false, cal := 0.0) ->
 		return
 	var before := z.status()
 	var before_frac := z.fraction()
+	_wear_out(z, minf(amount, z.hp))
 	z.hp = maxf(0.0, z.hp - amount)
 	var after := z.status()
 	match z.system:
@@ -677,6 +732,7 @@ func update(dt: float, fm: HeliFlightModel) -> void:
 			oil_time += dt * (2.0 if fm.rpm > 0.5 else 0.3)
 			if oil_time >= float(tx.p("run_dry_s", 60.0)):
 				seized = true
+				_wear_out(tx, tx.hp)
 				tx.hp = 0.0
 				_event("TRANSMISSION SEIZED", 2, "destroyed", tx)
 	# hydraulic fluid running out of the holes, tail gearbox oil
@@ -689,6 +745,7 @@ func update(dt: float, fm: HeliFlightModel) -> void:
 		elif z.system == "tail_rotor" and z.hp > 0.0 \
 				and z.leak_t >= float(z.p("gearbox_run_dry_s", 90.0)) * (1.0 if fm.rpm > 0.5 else 4.0):
 			z.leak_t = 0.0
+			_wear_out(z, z.hp)
 			z.hp = 0.0
 			_event("TAIL ROTOR DRIVE FAILED", 2, "destroyed", z)
 	if _jam_pending:
@@ -696,6 +753,8 @@ func update(dt: float, fm: HeliFlightModel) -> void:
 		pedals_jammed = true
 		jammed_pedals = clampf(fm.pedals, -1.0, 1.0)
 		_event("RUDDER JAMMED" if plane else "TAIL ROTOR CONTROL JAMMED", 2, "tr_jam", null)
+	if keep_wear and not fm.on_ground:
+		_hold_together(dt)
 	_surge_t += dt
 	if takeover_left > 0.0:
 		takeover_left -= dt
@@ -703,6 +762,33 @@ func update(dt: float, fm: HeliFlightModel) -> void:
 			var c := zone(flying)
 			_event((c.name if c else "COPILOT") + " HAS THE CONTROLS", 1, "takeover", c)
 	_apply(fm)
+
+
+## A patched part may give way in the air, once a flight: the worse worn, the sooner.
+func _hold_together(dt: float) -> void:
+	if _gave_way:
+		return
+	var weak := []
+	var over := 0.0
+	for z in zones:
+		if z.system in GIVING_WAY and z.hp > z.max_hp * 0.5 and float(wear.get(z.id, 0.0)) >= GIVES_WAY_FROM:
+			weak.append(z)
+			over += float(wear[z.id])
+	if not weak.is_empty() and _rng.randf() < over * GIVES_WAY * dt / 60.0:
+		give_way(weak[_rng.randi() % weak.size()])
+
+
+## The patch on `z` fails: an engine surges, hydraulics or a fuel cell leak, the tail rotor bites less.
+func give_way(z: Zone) -> void:
+	_gave_way = true
+	_event(z.name + ": A FIELD REPAIR GAVE WAY", 1, "gave_way", z)
+	var to: float = {"engine": 0.3, "hydraulics": float(z.p("leak_below", 0.75)) - 0.1,
+		"tail_rotor": float(z.p("gearbox_leak_below", 0.5)) + 0.05}.get(z.system, 0.6)
+	damage_zone(z, z.hp - z.max_hp * to, true)
+	if z.system == "hydraulics" and z.leak_t <= 0.0 and not z.depressurised:
+		z.leak_t = 0.001
+	elif z.system == "fuel":
+		fuel_leak += float(z.p("leak_kg_s_per_hit", 0.5))
 
 
 func _apply(fm: HeliFlightModel) -> void:
@@ -724,6 +810,8 @@ func _apply(fm: HeliFlightModel) -> void:
 				share *= float(z.p("damaged_power", 0.7)) * lerpf(1.0, 0.75, surge)
 		if z.shut_down or z.flamed_out:
 			share = 0.0
+		if keep_wear:
+			share *= 1.0 - WORN_POWER * float(wear.get(z.id, 0.0))
 		share *= float(throttles.get(z.id, 1.0))
 		if z.on_fire:
 			share *= 0.8
@@ -949,7 +1037,7 @@ func _update_fires(dt: float, engines_on: bool) -> void:
 ## fire_ext_failed, leak, passenger_hit, crew_killed, crew_wounded,
 ## uncontrolled, takeover, destroyed, critical, damaged, bingo, fuel_low, fuel_out,
 ## engine_out (flameout), hyd_leak, hyd_press (one system gone), hyd_fail (all gone: boost off),
-## tr_oil (tail gearbox leaking), tr_jam (tail rotor pitch control jammed).
+## tr_oil (tail gearbox leaking), tr_jam (tail rotor pitch control jammed), gave_way (a worn part).
 func pop_events() -> Array:
 	var e := _events
 	_events = []
@@ -980,12 +1068,12 @@ func warnings(fm: HeliFlightModel = null) -> Array:
 					out.append(["XMSN OIL PRESS  %ds" % int(maxf(0.0, float(z.p("run_dry_s", 60.0)) - oil_time) / 2.0), 2])
 			"main_rotor":
 				if s == Status.DESTROYED: out.append(["MAIN ROTOR FAILURE", 2])
-				elif s >= Status.DAMAGED: out.append(["ROTOR DAMAGE", 1 if s == Status.DAMAGED else 2])
+				elif s >= Status.DAMAGED and z.hp < patched_hp(z) - 0.01: out.append(["ROTOR DAMAGE", 1 if s == Status.DAMAGED else 2])
 			"tail_rotor":
 				if s == Status.DESTROYED: out.append(["TAIL ROTOR FAILURE", 2])
 				elif z.leak_t > 0.0:
 					out.append(["TAIL GBX OIL  %ds" % int(maxf(0.0, float(z.p("gearbox_run_dry_s", 90.0)) - z.leak_t)), 2])
-				elif s >= Status.DAMAGED: out.append(["TAIL ROTOR DAMAGE", 1])
+				elif s >= Status.DAMAGED and z.hp < patched_hp(z) - 0.01: out.append(["TAIL ROTOR DAMAGE", 1])
 			"hydraulics":
 				if z.depressurised:
 					if not hydraulics_failed(): out.append([z.name + " PRESS", 1])
