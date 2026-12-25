@@ -322,6 +322,22 @@ Burning Sky are flown there; the others stay in the valley. Each map keeps its o
   by `tools/oilfield/build_oilfield.py` from two Sketchfab downloads (CC BY 4.0, `models/licenses/`).
 - Test: `tests/gulf_map_test.gd`. Screenshots: `tools/map_screenshots.gd -- gulf [views]`.
 
+### Reconnaissance and night raids (Germany, 1988)
+
+Four missions on the Germany map (`scripts/missions/germany_missions.gd`), each from a small forward base close to
+the border.
+
+- **Eyes on the Border, Tank Hunt**: Soviet units stand in fields behind the border, somewhere else every time. Find
+  them with the gunner's SIGHT, hold the crosshair on a vehicle until it is identified and press ARTY: six real
+  howitzers 7 to 12 km away fire at the laser dot, or one laser-guided round at a time against armour, which needs
+  the laser on the vehicle until it hits. High up you are noticed from 3 km, in the treetops from under 1 km; once
+  seen, the enemy drives off. `recon_director.gd`, `recon_watch.gd`, `fire_support.gd`.
+- **Scud Hunters, Stolen Maps**: put a special forces team down in the dark, stay out of earshot while it does its job
+  and pick it up at another landing zone before dawn (the sky really pales). Come too near and the alarm goes.
+  `raid_director.gd`, `NightWorld.set_dawn`.
+- An aircraft that can't do the job (no sight, no seats) is replaced by the Bo 105 or the Black Hawk; the menu says so.
+- Tests: `tests/recon_test.gd`, `tests/raid_test.gd`. Pictures: `tools/recon_screenshots.gd`, `tools/raid_screenshots.gd`.
+
 ## Infantry (the squad in the cabin)
 
 Eight soldiers ride in the cabin. Land, press DROP, and they get out of both doors, regroup beside the
