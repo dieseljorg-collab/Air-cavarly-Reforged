@@ -54,3 +54,6 @@ identifiers, warning tones, breathing, air, gun, switch clicks) are synthesised 
 The crew's voices (`crew_voice_0..4.ogg`) are made by `tools/audio/make_crew_voices.py` with Piper
 (https://github.com/rhasspy/piper, MIT) and its "en-us-libritts-high" voice, trained on LibriTTS
 (Zen et al., http://www.openslr.org/60/), which is licensed CC BY 4.0.
+
+The cockpit's warning voice (`cockpit_voice.ogg`) is made by `tools/audio/make_cockpit_voice.py` with the
+same Piper voice, so the same CC BY 4.0 credit applies.

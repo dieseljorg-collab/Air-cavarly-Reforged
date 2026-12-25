@@ -10,7 +10,7 @@ var fob: FobService
 func _ready() -> void:
 	super()
 	title = "HANGAR: CHANGE AIRCRAFT"
-	footer = "The aircraft you leave is repaired in the hangar for as long as its damage takes."
+	footer = "The aircraft you leave is repaired properly in the hangar, for as long as its damage and wear take."
 
 
 func current_aircraft() -> String:
@@ -32,6 +32,9 @@ func rows() -> Array:
 		elif not c["ready"]:
 			status = "IN REPAIR  " + MenuCanvas.clock(float(c["seconds"]))
 			col = BAD
+		elif c["worn"]:
+			status = "WORN"
+			col = AMBER
 		out.append({"id": c["id"], "name": c["name"], "role": c["role"], "enabled": c["ready"],
 			"current": c["current"], "status": status, "status_color": col})
 	return out

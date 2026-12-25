@@ -71,6 +71,13 @@ var ang_vel := Vector3.ZERO          # body rates: x pitch (nose up +), y yaw (l
 var rpm := 0.0                       # rotor speed, 0..1 of nominal
 var on_ground := true
 var in_vortex_ring := false          # settling with power: read by the HUD
+## The dangerous side of the rotor, for a player at the controls (Helicopter sets it): a vortex ring
+## that builds up and then takes the lift away however far the lever is pulled, and a retreating blade
+## that stalls and rolls the aircraft. Off for the computer's pilots, who keep the mild versions.
+var dangers := false
+var vortex := 0.0                    # 0..1, how far the vortex ring has built up
+var blade_stall := 0.0               # 0..1, how much of the retreating side has stalled
+var in_blade_stall := false          # read by the HUD, the voice and the vibration
 ## Wrecked: it can't fly any more (rotor gone, airframe broken). The physics keeps running, so
 ## a wreck slides and rolls to a stop; restarting is up to the player.
 var crashed := false
@@ -209,6 +216,9 @@ func reset(at: Vector3, heading_deg: float = 0.0) -> void:
 	_torque_yaw = 0.0
 	_heading_hold = INF
 	in_vortex_ring = false
+	vortex = 0.0
+	blade_stall = 0.0
+	in_blade_stall = false
 	tumbling = false
 	main_rotor_struck = false
 	tail_rotor_struck = false
@@ -352,8 +362,21 @@ func step(dt: float) -> void:
 	var sink := -air.y
 	var horiz := Vector2(air.x, air.z).length()
 	var vrs := smoothstep(3.5, 7.0, sink) * (1.0 - smoothstep(5.0, 9.0, horiz)) * smoothstep(0.25, 0.4, _thrust_frac)
-	in_vortex_ring = vrs > 0.3 and not on_ground
-	thrust *= 1.0 - vrs_loss * vrs
+	if dangers:
+		vrs = _build_vortex(dt, sink, horiz, height, 1.0 - freewheel)
+		in_vortex_ring = vortex > 0.2 and not on_ground
+		# the blades churn their own downwash: more pitch only feeds the ring, so the lift stays
+		# under half of what holds the aircraft up until it flies out sideways
+		var churned := minf(thrust * 0.6, VORTEX_LIFT * (weight - minf(ext_force.y, 0.0)))
+		thrust = lerpf(thrust, minf(thrust, churned), vrs)
+	else:
+		in_vortex_ring = vrs > 0.3 and not on_ground
+		thrust *= 1.0 - vrs_loss * vrs
+
+	# retreating blade stall (dangers): some of the lift goes, more of it on a tandem, which has a
+	# stalled side on each rotor and so sinks instead of rolling
+	var load := thrust / maxf(weight, 1.0)
+	thrust *= 1.0 - blade_stall * (0.35 if TANDEM else 0.25)
 
 	var up := basis.y
 	var force := up * thrust + Vector3.DOWN * weight
@@ -373,9 +396,14 @@ func step(dt: float) -> void:
 	# retreating blade stall past the top speed: a wall of drag, and the aircraft shudders
 	var v_top := top_speed_kt / KT
 	var over := maxf(-vb.z - v_top, 0.0)
-	drag_b.z += k.z * over * over * 12.0
-	_blade_stall = smoothstep(0.0, 4.0, over)
-	drag_b.y -= mass * 0.5 * vy_climb * rpm    # rotor heave damping
+	if dangers:
+		drag_b.z += k.z * over * over * 3.0       # a dive can take it well past the limit
+		_stall_blades(dt, Vector2(vb.y, vb.z).length() if vb.z < 0.0 else 0.0, load)
+	else:
+		drag_b.z += k.z * over * over * 12.0
+		_blade_stall = smoothstep(0.0, 4.0, over)
+	# rotor heave damping (a rotor in its own wake has little)
+	drag_b.y -= mass * 0.5 * vy_climb * rpm * (1.0 - 0.8 * vortex)
 	force += basis * drag_b + ext_force
 
 	vel += force / mass * dt
@@ -404,8 +432,15 @@ func step(dt: float) -> void:
 		# a light hand on it (SAS): drifts back toward level, faster the further it is off
 		target.x -= pitch * RATE_SAS
 		target.z += bank * RATE_SAS
-	target.x *= control_authority
-	target.z *= control_authority
+	var hold := control_authority * (1.0 - 0.45 * blade_stall) * (1.0 - 0.35 * vortex)
+	target.x *= hold
+	target.z *= hold
+	if blade_stall > 0.0:
+		# the retreating side stops lifting; a quarter turn later the disc tips back and to that side:
+		# nose up, rolling left on an anticlockwise rotor, right on a clockwise one
+		target.x += STALL_PITCH * blade_stall
+		if not TANDEM:
+			target.z -= STALL_ROLL * blade_stall * _torque_sign()
 	if pedals_jammed:
 		# the pedals do nothing: the blades stay where they were when the control went. In fast
 		# flight the fin and the airflow straighten the nose, so a jammed pedal matters less there
@@ -562,6 +597,60 @@ func _gather_near(dt: float) -> void:
 		for o: Array in obstacles.call(pos, reach):
 			if (o[0] as AABB).end.y > lowest:
 				_near.append(o)
+
+
+const VORTEX_LIFT := 0.45            # of the weight: all a rotor deep in the ring can hold
+const STALL_ROLL := 1.1              # rad/s
+const STALL_PITCH := 0.35            # rad/s
+
+## The speed of the air the rotor pushes down in a hover, m/s: what a descent is measured against.
+func downwash() -> float:
+	var disc := PI * MAIN_ROTOR_RADIUS * MAIN_ROTOR_RADIUS * (1.8 if TANDEM else 1.0)
+	return sqrt((mass * G - minf(ext_force.y, 0.0)) / (2.0 * 1.225 * disc))
+
+
+## The vortex ring builds up over a second or two while the aircraft sinks into its own downwash with
+## the power on (from about half the downwash speed: some 1,100 ft/min in a UH-60, under about 20 kt), and
+## clears once it flies out of it or the lever is down. Close to the ground there is no room for one.
+## Returns how much of the lift it takes, 0..1: the first third only shakes.
+func _build_vortex(dt: float, sink: float, horiz: float, height: float, driven: float) -> float:
+	var w := downwash()
+	var feed := smoothstep(0.42, 0.7, sink / w) * (1.0 - smoothstep(0.6, 0.95, horiz / w)) \
+			* smoothstep(0.12, 0.25, _thrust_frac) * smoothstep(0.3, 0.7, height / rotor_diameter) * driven
+	if on_ground or tumbling or crashed or main_rotor_struck:
+		feed = 0.0
+	vortex = move_toward(vortex, feed, dt / (VORTEX_BUILDS if feed > vortex else VORTEX_CLEARS))
+	return smoothstep(0.3, 1.0, vortex)
+
+
+## Somebody else flies it (an autopilot): no player's dangers.
+func still_rotor_dangers() -> void:
+	dangers = false
+	vortex = 0.0
+	blade_stall = 0.0
+	in_vortex_ring = false
+	in_blade_stall = false
+
+
+const VORTEX_BUILDS := 2.2           # s
+const VORTEX_CLEARS := 1.2
+
+
+## The airspeed at which the retreating blade starts to stall, m/s: a little over the top speed in
+## level flight, less when the blades work harder (hard turns, pulled lever, a load) or turn slower.
+func stall_speed_now(load: float) -> float:
+	return top_speed_kt / KT * (1.12 - 0.17 * clampf(load - 1.15, 0.0, 1.5)) * clampf(rpm, 0.6, 1.0)
+
+
+func _stall_blades(dt: float, speed: float, load: float) -> void:
+	var at := stall_speed_now(load)
+	var want := smoothstep(1.0, 1.15, speed / at)
+	if on_ground or tumbling or crashed or main_rotor_struck or rpm < 0.4:
+		want = 0.0
+	blade_stall = move_toward(blade_stall, want, dt / (1.0 if want > blade_stall else 0.6))
+	in_blade_stall = blade_stall > 0.08
+	# it shudders before it lets go
+	_blade_stall = 0.0 if on_ground else maxf(blade_stall, 0.35 * smoothstep(0.97, 1.0, speed / at))
 
 
 ## The weight that full collective lifts max_thrust_ratio times, N. It goes from the weight now to the

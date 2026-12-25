@@ -225,6 +225,14 @@ func repaired() -> void:
 	_whole = true
 
 
+## Patched up in the field: flying again, with plates and tape where the holes were.
+func patched() -> void:
+	var list := marks.patches() if marks else []
+	repaired()
+	if marks:
+		marks.put_on(list)
+
+
 func _tail_state() -> bool:
 	if forced_tail >= 0:
 		return forced_tail != 0
@@ -255,7 +263,10 @@ func _process(_dt: float) -> void:
 			marks.warm()        # one mesh every few frames, before rounds start landing
 	if not mirror and forced_smoke < 0 and not _whole and damage.rounds_hit == 0 and not damage.tail_separated and not damage.bent:
 		# the damage model was reset (FOB repair finished, new flight)
-		repaired()
+		if damage.keep_wear:
+			patched()
+		else:
+			repaired()
 	if forced_smoke >= 0:
 		for id: String in _smoke:
 			(_smoke[id] as CPUParticles3D).emitting = forced_smoke & (1 << int(_index[id])) != 0

@@ -11,6 +11,8 @@ var footer := ""
 var count_word := "AIRCRAFT"
 ## Aeroplanes need the Germany map's runway, and fly alone: co-op leaves them out.
 var planes := true
+## Shows how each aircraft stands after its last flight (AirframeLog); co-op has no use for it.
+var airframes := false
 ## The side whose aircraft are listed, "" for a list without the two tabs.
 var side := Sides.NATO
 
@@ -23,8 +25,10 @@ func rows() -> Array:
 		if not d.available() or (d.plane and not planes) or Sides.of_aircraft(id) != side:
 			continue
 		var cur := id == GameSettings.aircraft()
+		var state := AirframeLog.current().summary(id) if airframes else ""
 		out.append({"id": id, "name": d.display_name, "role": d.role_text(), "enabled": true, "current": cur,
-			"status": "SELECTED" if cur else ("GERMANY MAP" if d.plane and GameSettings.map() != "germany" else ""), "status_color": AMBER})
+			"status": state if state != "" else ("SELECTED" if cur else ("GERMANY MAP" if d.plane and GameSettings.map() != "germany" else "")),
+			"status_color": MenuCanvas.BAD if state.begins_with("IN THE") else AMBER})
 	return out
 
 

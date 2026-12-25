@@ -55,7 +55,12 @@ func _brief_rect() -> Rect2:
 	return Rect2(x, list_rect.position.y, size.x - maxf(size.x * 0.035, 44.0) - x, list_rect.size.y)
 
 
-func _on_pressed(id: String) -> void:
+func _process(dt: float) -> void:
+	AirframeLog.current().tick()
+	super(dt)
+
+
+func _on_pressed(id: String, asked := false) -> void:
 	if _loading:
 		return
 	if id == "back":
@@ -63,6 +68,11 @@ func _on_pressed(id: String) -> void:
 	elif id.begins_with("m"):
 		_pick = int(id.substr(1))
 	elif id == "start":
+		if not asked and not training:
+			var flies := MissionDirector.aircraft_for(_missions[_pick], GameSettings.aircraft())
+			# (a mission that gives him its own aircraft has one ready)
+			if flies == GameSettings.aircraft() and AirframePanel.ask(self, flies, _on_pressed.bind("start", true), _back):
+				return
 		MissionDirector.selected = _missions[_pick]["id"]
 		_loading = true
 		# draw "LOADING" first: building the valley takes a couple of seconds
@@ -78,7 +88,7 @@ func _back() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _loading:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _loading and not AirframePanel.is_over(self):
 		_back()
 
 

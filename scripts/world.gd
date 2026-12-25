@@ -125,6 +125,18 @@ func _ready() -> void:
 			heli.def = AircraftDef.by_id(MissionDirector.aircraft_for(MissionDefs.find(MissionDirector.selected), heli.def.id))
 		if home != Vector2.INF:
 			heli.spawn = Vector3(home.x, ground_height(start), home.y)
+	# the player's own aircraft keeps its patches and wear from flight to flight (AirframeKeeper)
+	var keeps_log := not coop and not marine and not MissionDirector.training()
+	var in_shop := ""
+	if keeps_log:
+		var ready_id := AirframeLog.current().ready_or_other(heli.def.id, DefenseDirector.NOT_HERE if defense else [])
+		if ready_id != heli.def.id:
+			var wanted := heli.def
+			heli.def = AircraftDef.by_id(ready_id)
+			if MissionDirector.active():
+				heli.def = AircraftDef.by_id(MissionDirector.aircraft_for(MissionDefs.find(MissionDirector.selected), ready_id))
+			# (a mission may need just that one: then he is lent another of the type)
+			in_shop = wanted.display_name if heli.def.id != wanted.id else ""
 	if heli.def.plane:
 		var rw: Array = MapLayout.runway_start() if not coop else []
 		if rw.is_empty():
@@ -290,6 +302,13 @@ func _ready() -> void:
 		fob.not_here = DefenseDirector.NOT_HERE
 		fob.team_size = 8
 	fob.rearmed.connect(night.rearm)
+	if keeps_log:
+		var keeper := AirframeKeeper.new()
+		keeper.name = "Airframe"
+		add_child(keeper)
+		keeper.setup(heli, AirframeLog.current(), controls)
+		fob.keeper = keeper
+		fob.hangar = keeper.airframes.hangar
 	if not coop:
 		# the hangar: take another aircraft at the base (co-op: everyone keeps the one they picked)
 		fob.swap_to = func(id: String) -> void:
@@ -357,6 +376,8 @@ func _ready() -> void:
 			battle.hit_passenger())     # one of the troops riding in the cabin (co-op: the host's game)
 	controls.show_message("MENU > ENGINE and FLAPS half, then POWER up and tilt back at the speed it says" if heli.def.plane
 			else "Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
+	if in_shop != "":
+		controls.show_message("%s STILL IN THE WORKSHOP: TODAY YOU FLY THE %s" % [in_shop.to_upper(), heli.def.display_name.to_upper()], 6.0)
 	if GameSettings.show_fps:
 		var fps := FpsCounter.new()
 		layer.add_child(fps)
