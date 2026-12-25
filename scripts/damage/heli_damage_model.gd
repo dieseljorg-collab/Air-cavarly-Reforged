@@ -132,6 +132,8 @@ var seized := false
 ## The tail boom broke off (a heavy round or a warhead finished it): no tail rotor, no fin, and
 ## the nose drops. Rifle fire that shoots the boom to pieces only cuts the drive shaft.
 var tail_separated := false
+## A crash bent the airframe (AirframeWreck shows it): straightened out once everything is repaired.
+var bent := false
 ## Calibre (mm) from which a round can tear a wrecked boom off; params.tear_mm on the boom zone.
 const TEAR_MM := 12.0
 
@@ -250,6 +252,7 @@ func reset() -> void:
 	oil_time = 0.0
 	seized = false
 	tail_separated = false
+	bent = false
 	takeover_left = 0.0
 	_frozen.clear()
 	_events.clear()
