@@ -3,7 +3,10 @@ sections in "Aviatsiya i Vremya" 3/99 (164 px/m). x metres aft of the radome's t
 ground is at -1.62), s metres to starboard."""
 import math
 
+import bmesh
+
 from mathutils import Vector
+from PIL import Image, ImageDraw, ImageFont
 
 import jet_lib as L
 from jet_lib import K, P, S, W, np
@@ -81,8 +84,10 @@ def hull(b):
     for sd in (1, -1):
         b.add("body", tube("aoa", [(1.47, .20, sd * .49), (1.47, .19, sd * .60)], .014, m["steel_d"], 6), J.lathe("blister", [(0, -.24), (.035, -.18), (.055, -.05), (.055, .05), (.03, .18), (0, .24)], (1.98, .38, sd * .505), m["grey"], 10))
         # the shelf beside the engine with its split air brake
-        b.add("body", shell("shelf", [(12.55, sd * .50, sd * 1.07, .19, .325), (13.0, sd * .62, sd * 1.07, .195, .315), (13.3, sd * .68, sd * 1.07, .205, .305), (13.63, sd * .72, sd * 1.065, .225, .285)], m["grey"], .03))
-        b.add("body", box("brakeslit", (13.3, .255, sd * 1.069), (.66, .008, .006), m["black"]))
+        b.add("body", shell("shelf", [(12.55, sd * .50, sd * 1.07, .19, .325), (12.94, sd * .61, sd * 1.07, .194, .316)], m["grey"], .03))
+        for half, lo, hi in (("up", .258, 1), ("low", .254, 0)):
+            rows = [(12.95, .61, .194, .316), (13.3, .68, .205, .305), (13.63, .72, .225, .285)]
+            b.add("brake_%s_%s" % (half, "R" if sd > 0 else "L"), shell("brake", [(x, sd * s0, sd * 1.07, *((lo, y1) if hi else (y0, lo))) for x, s0, y0, y1 in rows], m["grey"], .02))
         # ventral fins
         v = [(9.98, -.36, .40), (11.38, -.34, .40), (11.38, -.87, .565), (10.38, -1.09, .63)]
         t = Vector((sd * .012, 0, .003))
@@ -174,27 +179,265 @@ def canopy(b):
     b.add("body", box("deck", (4.80, 1.00, 0), (.40, .10, .44), m["coam"], .02))
 
 
+# --- the office: the front panel is a leaning plane, (u right, v up) from its middle ---------------------------------------
+PANEL, LEAN = (3.0, .62), math.radians(14)
+PW, PV = .32, (-.20, .235)                  # half its width, its lower and upper edge
+EYE = (3.60, 1.14)
+HUD = ((3.05, 1.195), (2.90, .945), .115)   # the glass: its upper and lower edge, half its width
+
+
+def on_panel(u, v, out=0.0):
+    c, n = math.cos(LEAN), math.sin(LEAN)
+    return PANEL[0] - v * n + out * c, PANEL[1] + v * c + out * n, u
+
+
+def plate(b, name, corners, mat):
+    """Four drawing points, seen counter-clockwise from the pilot's side, the first at the lower left."""
+    o = S.mesh_object(name, [D(*c) for c in corners], [(0, 1, 2, 3)], b.m[mat], False)
+    b.add("pit", o)
+    return o
+
+
 def pit(b):
     m = b.m
     A = lambda *o: b.add("pit", *o)                    # noqa: E731
-    A(box("hood", (2.80, .80, 0), (.44, .06, .46), m["coam"], .02, -8), box("panel", (3.02, .66, 0), (.03, .34, .52), m["pgrey"], .004, -10), box("hud", (2.86, .87, 0), (.22, .10, .16), m["black"], .01), box("hudglass", (2.86, .99, 0), (.006, .19, .16), m["hudglass"], 0, 32))
+    tilt = -math.degrees(LEAN)
+    P_ = lambda n, u, v, w, h, d, mat, out=0.0, r=.003: box(n, on_panel(u, v, out + d / 2), (d, h, w), m[mat], r, tilt)       # noqa: E731
+    # the glare shield, the back of the panel and the head-up display on it
+    A(shell("hood", [(2.56, -.15, .15, .80, .845), (2.72, -.25, .25, .80, .865), (2.90, -.325, .325, .81, .878), (2.985, -.335, .335, .835, .872)], m["coam"], .025))
+    A(P_("panelback", 0, (PV[0] + PV[1]) / 2, 2 * PW, PV[1] - PV[0], .04, "pgrey", -.043))
+    A(shell("hudpod", [(2.66, -.055, .055, .85, .89), (2.78, -.085, .085, .85, .935), (3.0, -.085, .085, .85, .925), (3.03, -.08, .08, .86, .915)], m["black"], .02), J.lathe("hudlens", [(0, .003), (.052, .003), (.058, 0), (.058, -.02)], (2.90, .938, 0), m["steel_d"], 20, F.dir(0, 1)))
+    (xt, yt), (xb, yb), hw = HUD
+    for sd in (1, -1):                                 # the two posts that carry the glass
+        A(tube("hudpost", [(xb + .02, yb - .055, sd * .070), (xb + .01, yb + .02, sd * (hw + .004)), (xt - .06, yt - .10, sd * (hw + .004))], .006, m["black"], 8))
+    n = 7                                              # rounded upper corners
+    top = [(hw - .035 + .035 * math.sin(i / (n - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(i / (n - 1) * math.pi / 2))) for i in range(n)]
+    rim = [(-hw, 0), (hw, 0)] + top[::-1] + [(-u, t) for u, t in top]
+    g = S.mesh_object("hudglass", [D(xb + (xt - xb) * t, yb + (yt - yb) * t, u) for u, t in rim], [tuple(range(len(rim)))], m["hudglass"], False)
+    uv = g.data.uv_layers.new(name="UVMap")
+    for lp in g.data.loops:
+        u, t = rim[lp.vertex_index]
+        uv.data[lp.index].uv = (.5 + u / (2 * hw), t)
+    b.add("hud", g)
+    # what stands out of the panel: the screens' frames, the keypad under the display, the gear handle
+    for sd in (1, -1):
+        for (u, v, w, h) in ((0, .062, .136, .012), (0, -.062, .136, .012), (.062, 0, .012, .112), (-.062, 0, .012, .112)):
+            A(P_("mfd", sd * .170 + u, .025 + v, w, h, .012, "black"))
+        for i in range(5):
+            q = (i - 2) * .021
+            for u, v in ((q, .062), (q, -.062), (.062, q), (-.062, q)):
+                A(P_("key", sd * .170 + u, .025 + v, .010, .010, .016, "pgrey", 0, .001))
+    A(P_("icp", 0, .176, .136, .082, .030, "pdark"))
+    for i in range(4):
+        for j in range(3):
+            A(P_("ikey", -.039 + i * .022, .155 + j * .021, .017, .016, .035, "coam", 0, .002))
+    A(P_("iknob", .050, .176, .018, .060, .036, "black"))
+    A(tube("gearh", [on_panel(-.287, .02, 0), on_panel(-.287, .02, .045)], .006, m["steel"], 8), J.lathe("gearw", [(0, -.008), (.017, -.008), (.017, .008), (0, .008)], on_panel(-.287, .02, .052), m["red_lamp"], 14, F.dir(0, 0, 1)))
+    A(J.lathe("ejhandle", [(.030, -.006), (.036, 0), (.030, .006), (.026, 0), (.030, -.006)], (3.40, .52, 0), m["yellow"] if "yellow" in m else m["red_lamp"], 14, F.dir(0, 0, 1)))
+    # consoles with the throttle on the left, the stick on the right
     for s in (-1, 1):
-        A(box("mfd", (3.04, .66, s * .15), (.012, .13, .13), m["dial"]), box("mfds", (3.047, .66, s * .15), (.004, .10, .10), m["black"]))
-        A(box("console", (3.62, .50, s * .29), (.95, .20, .12), m["pdark"], .006))
-    A(tube("stick", [(3.42, .60, .27), (3.41, .74, .27)], .016, m["black"], 8))
-    J.pilot(b, (3.60, 1.14))
+        A(shell("console", [(3.06, s * .185, s * .335, .38, .60), (3.5, s * .185, s * .335, .38, .64), (4.15, s * .185, s * .335, .38, .66)], m["pdark"], .008))
+        A(tube("sill", [(2.92, .806, s * .347), (3.5, .832, s * .352), (4.2, .915, s * .350)], .022, m["coam"], 8))
+    A(shell("armrest", [(3.52, .20, .32, .64, .70), (3.62, .195, .325, .64, .725), (3.90, .20, .32, .645, .735)], m["coam"], .02))
+    A(J.lathe("stickb", [(.045, 0), (.038, .02), (.020, .035), (.016, .06)], (3.42, .636, .262), m["black"], 14, F.dir(0, 1)))
+    A(tube("stick", [(3.42, .68, .262), (3.41, .73, .260), (3.395, .79, .255), (3.385, .825, .252)], .02, m["coam"], 10, [.016, .021, .019, .021]), box("trim", (3.392, .842, .252), (.012, .012, .012), m["steel"], .002), tube("trigger", [(3.375, .775, .255), (3.366, .755, .256)], .006, m["steel_d"], 6))
+    A(shell("quadrant", [(3.22, -.31, -.215, .60, .645), (3.55, -.31, -.215, .62, .668)], m["black"], .012))
+    A(tube("throttle", [(3.33, .65, -.262), (3.33, .725, -.262)], .014, m["steel_d"], 8), tube("grip", [(3.325, .735, -.300), (3.325, .745, -.225)], .024, m["coam"], 10))
+    # the floor between the consoles, the pedals
+    A(box("floor", (3.35, .17, 0), (1.5, .02, .40), m["pdark"]))
+    for s in (-1, 1):
+        A(box("pedal", (2.98, .32, s * .10), (.02, .12, .085), m["steel_d"], .004, 20))
+    J.pilot(b, EYE)
+
+
+GREEN, WHITE_, DIM = (120, 230, 130), (214, 216, 208), (150, 152, 146)
+
+
+def _font(px):
+    return ImageFont.truetype(L.FONT, px)
+
+
+def art(a, b):
+    """The front panel's and the consoles' faces, painted: what moves on them is laid over by the game (data/cockpits/f16.json)."""
+    k = 1600.0
+    img = Image.new("RGB", (int(2 * PW * k), int((PV[1] - PV[0]) * k)), (58, 61, 63))
+    d = ImageDraw.Draw(img)
+    X = lambda u: (u + PW) * k                          # noqa: E731
+    Y = lambda v: (PV[1] - v) * k                       # noqa: E731
+
+    def bx(u, v, w, h, fill, line=(26, 27, 28)):
+        d.rectangle((X(u - w / 2), Y(v + h / 2), X(u + w / 2), Y(v - h / 2)), fill=fill, outline=line)
+
+    def tx(u, v, t, px=9, col=WHITE_):
+        d.text((X(u), Y(v)), t, font=_font(int(px * k / 1100)), fill=col, anchor="mm")
+
+    def dial(u, v, rad, n=12, big=(), sweep=(0, 360), name=""):
+        for q, c in ((rad * 1.12, (26, 27, 28)), (rad, (9, 10, 10))):
+            d.ellipse((X(u - q), Y(v + q), X(u + q), Y(v - q)), fill=c)
+        for i in range(n + (0 if sweep[1] == 360 else 1)):
+            an = math.radians(sweep[0] + sweep[1] * i / n)
+            f = rad * (.80 if i % 2 == 0 else .88)
+            d.line((X(u + f * math.sin(an)), Y(v + f * math.cos(an)), X(u + rad * .97 * math.sin(an)), Y(v + rad * .97 * math.cos(an))), fill=WHITE_, width=1)
+        for i, t in enumerate(big):
+            an = math.radians(sweep[0] + sweep[1] * i / (len(big) if sweep[1] == 360 else len(big) - 1))
+            tx(u + rad * .60 * math.sin(an), v + rad * .60 * math.cos(an), t, max(7, int(rad * 1100 * .30)))
+        if name:
+            tx(u, v - rad * .32, name, max(6, int(rad * 1100 * .2)), DIM)
+    for sd in (1, -1):
+        bx(sd * .170, .025, .145, .145, (20, 21, 22)); bx(sd * .170, .025, .108, .108, (4, 8, 7))
+    bx(0, -.03, .176, .33, (50, 53, 55))
+    dial(-.046, .098, .036, 16, "0 1 2 3 4 5 6 7".split(), name="KNOTS")
+    dial(.046, .098, .036, 10, "0 1 2 3 4 5 6 7 8 9".split(), name="ALT")
+    dial(0, .012, .042, 12)
+    dial(0, -.088, .045, 36, "N 3 6 E 12 15 S 21 24 W 30 33".split())
+    for u, t in ((-.064, "AOA"), (.064, "VVI")):
+        bx(u, .010, .022, .070, (9, 10, 10)); tx(u, -.034, t, 8, DIM)
+    bx(.064, -.088, .03, .06, (40, 42, 44)); bx(-.064, -.088, .03, .06, (40, 42, 44))
+    # the threat scope and its lamps, the data display
+    dial(-.135, .168, .036, 12, name=""); bx(-.215, .168, .05, .075, (34, 36, 37))
+    for i in range(3):
+        bx(-.215, .192 - i * .024, .040, .018, (14, 15, 15)); tx(-.215, .192 - i * .024, ("HANDOFF", "LAUNCH", "MODE")[i], 7, (196, 170, 70))
+    bx(.175, .166, .180, .070, (16, 17, 18)); bx(.175, .166, .160, .054, (5, 14, 8))
+    for i, t in enumerate(("UHF 251.00   STPT 1", "VHF 124.00   09:14", "M1 3 C 6400  T 31X")):
+        tx(.175, .183 - i * .017, t, 11, GREEN)
+    # engine instruments down the right, landing gear and stores on the left
+    for i, t in enumerate(("OIL", "NOZ", "RPM", "FTIT")):
+        dial(.284, .104 - i * .047, .0205, 10, "0 50 100".split(), (0, 300), t)
+    dial(.284, -.085, .0225, 10, "E 1/2 F".split(), (225, 270), "FUEL")
+    bx(-.284, .015, .060, .165, (44, 46, 48)); tx(-.284, .088, "GEAR", 9)
+    for u, v in ((-.284, .068), (-.297, .050), (-.271, .050)):
+        d.ellipse((X(u - .006), Y(v + .006), X(u + .006), Y(v - .006)), fill=(46, 120, 58))
+    tx(-.284, -.052, "STORES", 8); bx(-.284, -.105, .058, .075, (24, 25, 26))
+    for i in range(3):
+        for j in range(2):
+            q = (-.297 + j * .026, -.083 - i * .022)
+            d.ellipse((X(q[0] - .006), Y(q[1] + .006), X(q[0] + .006), Y(q[1] - .006)), fill=(8, 8, 8), outline=DIM)
+    for i in range(12):                                          # screws
+        d.ellipse((X(-.30 + i * .0545) - 2, Y(-.185) - 2, X(-.30 + i * .0545) + 2, Y(-.185) + 2), fill=(30, 31, 32))
+    tx(-.170, -.075, "MASTER ARM", 8); bx(-.170, -.100, .05, .03, (24, 25, 26)); tx(.170, -.075, "AIR COND", 8); bx(.170, -.105, .09, .04, (24, 25, 26))
+    lay(a, "panel", img)
+    e = .0015
+    o = plate(b, "panel", [on_panel(-PW, PV[0], e), on_panel(PW, PV[0], e), on_panel(PW, PV[1], e), on_panel(-PW, PV[1], e)], "skin")
+    region_uv(a, o, "panel")
+    # the consoles: rows of small panels, each with its name, knobs and switches
+    names = {"conl": ("FLT CONTROL", "MANUAL TRIM", "FUEL", "AUX COMM", "EXT LIGHTING", "EPU", "ELEC", "AVTR", "ECM"), "conr": ("SENSOR POWER", "HUD", "INTR LIGHTS", "AIR COND", "AVIONICS", "OXYGEN", "ZEROIZE", "KY-58", "ANTI ICE")}
+    for key, sd in (("conl", -1), ("conr", 1)):
+        x0, y0, w, h = 0, 0, 180, 1320
+        img = Image.new("RGB", (w, h), (40, 42, 44))
+        d = ImageDraw.Draw(img)
+        rows = 9
+        for i, t in enumerate(names[key]):
+            y1 = y0 + h * i / rows
+            d.rectangle((x0 + 4, y1 + 3, x0 + w - 5, y1 + h / rows - 3), fill=(54, 57, 59), outline=(22, 23, 24))
+            d.text((x0 + w / 2, y1 + 11), t, font=_font(11), fill=WHITE_, anchor="mm")
+            for j in range(2 + i % 3):
+                cx, cy = x0 + w * (j + .5) / (2 + i % 3), y1 + h / rows * .60
+                if (i + j) % 2:
+                    d.ellipse((cx - 12, cy - 12, cx + 12, cy + 12), fill=(14, 15, 15), outline=DIM); d.line((cx, cy, cx + 6, cy - 9), fill=WHITE_, width=2)
+                else:
+                    d.rectangle((cx - 5, cy - 14, cx + 5, cy + 14), fill=(16, 17, 17)); d.rectangle((cx - 3, cy - 12, cx + 3, cy), fill=(176, 178, 172))
+                    d.text((cx, cy + 20), "OFF", font=_font(8), fill=DIM, anchor="mm")
+        lay(a, key, img)
+        zs = [(3.08, .6018), (3.5, .6418), (4.12, .6595)]
+        i0, i1 = (.195, .325) if sd > 0 else (-.325, -.195)
+        for (xa, ya), (xb, yb) in zip(zs, zs[1:]):
+            o = plate(b, "conart", [(xb, yb + .001, i0), (xb, yb + .001, i1), (xa, ya + .001, i1), (xa, ya + .001, i0)], "skin")
+            v0, v1 = (xa - 3.08) / 1.04, (xb - 3.08) / 1.04
+            region_uv(a, o, key, v0, v1)
+
+
+def lay(a, key, img):
+    """A picture into its region, turned a quarter to the left."""
+    r = a.regions[key]
+    a.img.paste(img.resize((r["h"], r["w"]), Image.LANCZOS).transpose(Image.ROTATE_90), (r["x"], r["y"]))
+
+
+def region_uv(a, o, key, v0=0.0, v1=1.0):
+    """A plate() over the piece of a lay()n picture between v0 (its upper edge) and v1 of its height."""
+    r = a.regions[key]
+    X = lambda v: (r["x"] + 1 + (r["w"] - 2) * v) / a.SIZE               # noqa: E731
+    left, right = 1 - (r["y"] + r["h"] - 1) / a.SIZE, 1 - (r["y"] + 1) / a.SIZE
+    uv = o.data.uv_layers.new(name="UVMap")
+    for lp, q in zip(o.data.loops, ((X(v1), left), (X(v1), right), (X(v0), right), (X(v0), left))):
+        uv.data[lp.index].uv = q
+
+
+def carve(o, planes, name):
+    """What lies behind all of `planes` [(drawing point, drawing direction)], as a closed piece of its own."""
+    me = o.data.copy()
+    q = S.mesh_object(name, [], [], None, False)
+    q.data = me
+    q.name = name
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for at, n in planes:
+        g = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=D(*at), plane_no=F.dir(*n), clear_outer=False, clear_inner=True)
+        ed = [e for e in g["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+        if ed:
+            bmesh.ops.holes_fill(bm, edges=ed, sides=0)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    me.set_sharp_from_angle(angle=math.radians(40))
+    return q
+
+
+FLAP = ((1.38, 9.63), (3.65, 9.86))              # the flaperon's hinge (s, x)
+RUD = ((1.46, 12.70), (3.41, 13.99))             # the rudder's (y, x)
 
 
 def surfaces(b):
     m = b.m
-    for sd in (1, -1):
-        b.add("body", J.wing("F16_Wing", WING, m["skin"], 10, sd), J.wing("F16_Stab", STAB, m["skin"], 7, sd))
-        b.add("body", tube("staract", [(12.95, .26, sd * .98), (12.95, .26, sd * 1.10)], .10, m["greyd"], 12))
+    (s0, x0), (s1, x1) = FLAP
+    fy = .29
+    for sd in (0, 1):
+        nm, sg = ("L", -1) if sd else ("R", 1)
+        fix = K.mirrored if sd else (lambda o: o)
+        w = J.wing("F16_WingWhole", WING, m["skin"], 10)
+        aft = (x1 - x0, 0, s1 - s0)                                # along the hinge
+        back, ahead = (aft[2], 0, -aft[0]), (-aft[2], 0, aft[0])
+        b.add("flap_" + nm, fix(carve(w, [((x0 + .004, fy, s0), back), ((9.8, fy, s0 + .006), (0, 0, 1)), ((9.8, fy, s1 - .006), (0, 0, -1))], "F16_WingFlap")))
+        b.add("body", fix(carve(w, [((x0, fy, s0), ahead), ((9.8, fy, s1), (0, 0, -1))], "F16_WingIn")), fix(carve(w, [((9.8, fy, s1), (0, 0, 1))], "F16_WingOut")), fix(carve(w, [((9.8, fy, s0), (0, 0, -1)), ((x0, fy, s0), back)], "F16_WingRoot")))
+        S.delete([w])
+        b.add("stab_" + nm, J.wing("F16_Stab", STAB, m["skin"], 7, sg), tube("staract", [(12.95, .26, sg * .98), (12.95, .26, sg * 1.10)], .10, m["greyd"], 12))
         for s in (2.35, 3.25, 3.9):                   # static wicks
-            b.add("body", tube("wick", [(10.33, .29, sd * s), (10.50, .29, sd * s)], .005, m["black"], 5))
-        b.add("body", J.lathe("wtnav", [(0, 0), (.012, .02), (.02, .06), (0, .16)], (9.06, .278, sd * 4.62), m["green_lamp" if sd > 0 else "red_lamp"], 8))
-    b.add("body", J.fin("F16_Fin", FIN, m["skin"], 9))
+            b.add("body" if s > s1 else "flap_" + nm, tube("wick", [(10.33, .29, sg * s), (10.50, .29, sg * s)], .005, m["black"], 5))
+        b.add("body", J.lathe("wtnav", [(0, 0), (.012, .02), (.02, .06), (0, .16)], (9.06, .278, sg * 4.62), m["green_lamp" if sg > 0 else "red_lamp"], 8))
+    (y0, rx0), (y1, rx1) = RUD
+    f = J.fin("F16_FinWhole", FIN, m["skin"], 9)
+    back, ahead = (y1 - y0, -(rx1 - rx0), 0), (-(y1 - y0), rx1 - rx0, 0)
+    b.add("rudder", carve(f, [((rx0 + .004, y0, 0), back), ((13, y1 - .006, 0), (0, -1, 0)), ((13, y0 + .02, 0), (0, 1, 0))], "F16_FinRudder"))
+    b.add("body", carve(f, [((rx0, y0, 0), ahead), ((13, y1, 0), (0, -1, 0))], "F16_FinFore"), carve(f, [((13, y1, 0), (0, 1, 0))], "F16_FinTop"), carve(f, [((13, y0 + .015, 0), (0, -1, 0)), ((rx0, y0, 0), back)], "F16_FinRoot"))
+    S.delete([f])
     b.add("body", box("rwr", (14.56, 3.49, 0), (.09, .14, .075), m["greyd"], .02), box("rwrf", (13.86, 3.60, 0), (.16, .07, .07), m["greyd"], .02))
+
+
+def hinged(b, name, key, p, q, clip, keys, root):
+    """`key` turned by a clip about the line p-q (drawing points, q to starboard or up). Degrees: + trailing edge down, or to
+    starboard. Returns its node."""
+    p, q = D(*p), D(*q)
+    fr = S.axis_empty(name + "_Hinge", p, q - p, root, .2)
+    pv = J._pivot(name, p, fr)
+    if key:
+        J._joined(b, name + "_Mesh", key, pv)
+    way = -1 if abs((q - p).normalized().z) < .5 else 1
+    S.clip(pv, clip, [(f, math.radians(d * way)) for f, d in keys], index=2, interp='LINEAR')
+    return pv
+
+
+def moving(b):
+    """The clips as on the A-10: Aileron, Elevator and Rudder stand in the middle at rest (1 stick left, forward, left
+    pedal; 61 right, back, right). Flaps_Down and SpeedBrake go from shut to open."""
+    for sg, nm in ((1, "R"), (-1, "L")):
+        (s0, x0), (s1, x1) = FLAP
+        ends = [(x0, .29, sg * s0), (x1, .285, sg * s1)][::sg]
+        mid = hinged(b, "F16_Flap_" + nm, None, *ends, "Flaps_Down", [(1, 0), (61, 20)], b.root)
+        hinged(b, "F16_Aileron_" + nm, "flap_" + nm, *ends, "Aileron", [(1, 18 * sg), (31, 0), (61, -18 * sg)], mid)
+        hinged(b, "F16_Elevator_" + nm, "stab_" + nm, *[(12.95, .27, sg * 1.0), (12.95, .20, sg * 1.6)][::sg], "Elevator", [(1, 10), (31, 0), (61, -20)], b.root)
+        for half, d in (("up", -50), ("low", 50)):
+            hinged(b, "F16_Brake_%s_%s" % (half, nm), "brake_%s_%s" % (half, nm), *[(12.95, .31 if half == "up" else .20, sg * .62), (12.95, .31 if half == "up" else .20, sg * 1.07)][::sg], "SpeedBrake", [(1, 0), (61, d)], b.root)
+    (y0, x0), (y1, x1) = RUD
+    hinged(b, "F16_Rudder", "rudder", (x0, y0, 0), (x1, y1, 0), "Rudder", [(1, -25), (31, 0), (61, 25)], b.root)
 
 
 def weapons(b):
@@ -279,6 +522,9 @@ def layout(a):
     a.region("fin", 964, 938, 700, 410, 10.80, 0, 180)
     a.region("wingt", 0, 1158, 600, 684, 1.13, 0, 172)
     a.region("wingb", 629, 1352, 600, 684, 1.13, 0, 172)
+    a.region("panel", 1672, 944, 374, 550)              # these three lie on their side
+    a.region("conl", 1264, 424, 780, 106)
+    a.region("conr", 1264, 532, 780, 106)
 
 
 INK = (40, 43, 46)
@@ -432,7 +678,9 @@ def build():
             K.loft_normals(o, F, BELLY)
     unwrap(a, b)
     markings(a, b)
-    L.finish(J, b, ("body",))
+    art(a, b)
+    moving(b)
+    L.finish(J, b, ("body",), (("HudGlass", "hud"),))
     return b
 
 
@@ -441,7 +689,19 @@ SHEETS = {
     "plan": ("/tmp/ref/f16_plan.png", (0, 0, 2465, 1620), (91, 811), 164.0, "plan"),
     "front": ("/tmp/ref/dl/BLUEPRINT.png", (0, 2270, 1600, 3160), (792, 2795), 164.0, "front"),
 }
+def seat(at, lens, f=1):
+    e = D(EYE[0], EYE[1], 0)
+
+    def view(b):
+        for o in b.root.children_recursive:
+            if o.name.startswith("F16_Pilot"):
+                o.hide_render = True
+        return tuple(e), tuple(e + Vector(at)), lens, f
+    return view
+
+
 VIEWS = {
+    "ahead": seat((0, 1, -.22), 22), "panel": seat((0, 1, -.85), 26), "consl": seat((-.5, .7, -.9), 26), "consr": seat((.5, .7, -.9), 26), "moved": lambda b: ((-7, -10, 5), (0, -3.0, 2.0), 42, 61),
     "f34": lambda b: ((-8, 13, 3.4), (0, .1, 1.7), 42), "r34": lambda b: ((-9, -13, 5), (0, -.6, 1.9), 42), "f34r": lambda b: ((7, 13, 1.0), (0, .3, 1.7), 42), "side": lambda b: ((-20, 0, 1.9), (0, 0, 1.9), 48), "front": lambda b: ((0, 22, 1.9), (0, 0, 1.9), 48),
     "nose": lambda b: ((-3.6, 9.8, 2.9), (0, 4.6, 1.8), 45), "canopy": lambda b: ((-2.4, 6.6, 3.8), (0, 4.0, 2.6), 50), "top": lambda b: ((-4, 3, 15), (0, -.2, 2), 40), "under": lambda b: ((-6, 8, -.6), (0, .3, 1.5), 34), "up": lambda b: ((-6, 9, -3.5), (0, .3, 1.5), 40, 61),
     "gear": lambda b: ((-5.0, 6.2, .8), (-.3, 1.2, .9), 45), "intake": lambda b: ((-1.6, 6.6, .9), (0, 3.6, 1.35), 48), "exh": lambda b: ((-2.6, -9.6, 2.6), (0, -5.0, 1.9), 48), "tail": lambda b: ((-6.5, -9.0, 4.0), (0, -4.4, 3.0), 45), "stores": lambda b: ((-8, 4.6, 1.0), (-3.0, -.6, 1.6), 45),

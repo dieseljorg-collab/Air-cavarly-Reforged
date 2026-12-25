@@ -1,18 +1,22 @@
 extends SceneTree
-## Pictures of the player's A-10 on the Germany map (writes /tmp/shots/a10f_*.jpg):
-## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/a10_flight_screenshots.gd -- [shot names]
+## Pictures of the player's A-10, or with `f16` the F-16C, on the Germany map (writes /tmp/shots/<id>_*.jpg):
+## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/a10_flight_screenshots.gd -- [f16] [shot names]
 var world: Node3D
 var cam: HeliCamera
 var heli: Helicopter
 var hud: CanvasLayer
 var only: PackedStringArray
+var craft := "a10"
 
 
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
 	GameSettings.map_id = "germany"      # neither is saved
-	GameSettings.aircraft_id = "a10"
 	only = OS.get_cmdline_user_args()
+	if "f16" in only:
+		craft = "f16"
+		only.remove_at(only.find("f16"))
+	GameSettings.aircraft_id = craft
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	_main.call_deferred()
@@ -24,7 +28,7 @@ func _save(id: String) -> void:
 	world.settle_map(heli.global_position)
 	for i in 4:
 		await process_frame
-	root.get_viewport().get_texture().get_image().save_jpg("/tmp/shots/a10f_%s.jpg" % id, 0.9)
+	root.get_viewport().get_texture().get_image().save_jpg("/tmp/shots/%s_%s.jpg" % [craft, id], 0.9)
 	print(id, "  ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " draws")
 
 

@@ -27,6 +27,7 @@ var _smooth_yaw := 0.0
 var _drop := 0.0
 var _cockpit_hidden: Array[Node3D] = []
 var _pages: CockpitPages   # live MFD pages and gauge needles in the player's cockpit
+var _hud: GlassHud         # the head-up display of an aircraft without a full cockpit (AircraftDef.hud_glass)
 var _display_t := 0.0     # 0 in the gunner's seat .. 1 up close to his screen (DISPLAY)
 const STATION_FOV := 60.0
 
@@ -45,7 +46,7 @@ func look_to(yaw: float, pitch: float, to_fov: float, to_lean := Vector3.ZERO) -
 
 func _turn_head(dt: float, dragged: bool) -> void:
 	if not full_pit:
-		zoom_fov = COCKPIT_FOV
+		zoom_fov = target.def.cockpit_fov if target and target.def else COCKPIT_FOV
 		lean = Vector3.ZERO
 		_going = {}
 		return
@@ -93,6 +94,12 @@ func apply_aircraft() -> void:
 		_pages.name = "CockpitPages"
 		add_child(_pages)
 	_pages.attach(target)
+	if _hud == null:
+		_hud = GlassHud.new()
+		_hud.name = "GlassHud"
+		_hud.cam = self
+		add_child(_hud)
+	_hud.attach(target)
 	var h: Helicopter = target
 	if h.def:
 		cockpit_eye = h.def.cockpit_eye
@@ -119,7 +126,7 @@ func cycle_view() -> void:
 	zoom_fov = COCKPIT_FOV
 	lean = Vector3.ZERO
 	_yaw = 0.0
-	_pitch = -0.10 if mode == Mode.COCKPIT else -0.12
+	_pitch = target.def.cockpit_look if mode == Mode.COCKPIT else -0.12
 	_flyby_spot = Vector3.INF
 	_label()
 	controls.show_message("CAMERA: " + MODE_NAMES[mode], 1.2)

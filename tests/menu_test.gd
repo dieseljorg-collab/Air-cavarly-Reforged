@@ -52,6 +52,18 @@ func _run() -> void:
 	for b in ui.buttons:
 		ids.append(b[0])
 	_check("main menu has every item", ids == ["defense", "campaign", "missions", "marine", "free", "coop", "training", "map", "aircraft", "weather", "time", "credits", "settings", "tilt", "jet"])
+	# an aeroplane needs the runway of the Germany map
+	var kept := [GameSettings.file, GameSettings.map(), GameSettings.aircraft()]
+	GameSettings.file = "user://menu_test_plane.cfg"
+	GameSettings.set_map("zarghun")
+	ui.picker.pressed.emit("pick:f16")
+	_check("picking the F-16C brings the Germany map", GameSettings.aircraft() == "f16" and GameSettings.map() == "germany")
+	ui._on_pressed("map")
+	_check("and another map puts the Black Hawk back (%s)" % GameSettings.map(), GameSettings.map() != "germany" and GameSettings.aircraft() == AircraftDef.DEFAULT)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.file))
+	GameSettings.file = kept[0]
+	GameSettings.map_id = kept[1]
+	GameSettings.aircraft_id = kept[2]
 	for a in ui.buttons.size():
 		for b in a:
 			if (ui.buttons[a][2] as Rect2).intersects(ui.buttons[b][2]):

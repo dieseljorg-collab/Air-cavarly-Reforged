@@ -622,7 +622,7 @@ class Pages:
 		_text(Vector2(r.position.x + 6, by), "R%d" % int(fm.radar_alt_ft()), 12, Color(0.6, 1.0, 0.6))
 		var vs := fm.vertical_speed_fpm()
 		_center(Vector2(c.x, by), "VS %+d" % int(round(vs / 10.0) * 10), 12, w)
-		_right(Vector2(r.end.x - 6, by), "TQ %d%%" % int(owner_pages.torque() * 100.0), 12, Color(0.6, 1.0, 0.6))
+		_right(Vector2(r.end.x - 6, by), ("PWR %d%%" if h.def.plane else "TQ %d%%") % int(owner_pages.torque() * 100.0), 12, Color(0.6, 1.0, 0.6))
 		_label(r, "FLT")
 
 	# --- TSD: heading-up moving map ------------------------------------------------------------
