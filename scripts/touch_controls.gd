@@ -66,6 +66,7 @@ const MENU_ITEMS := [
 	["team", "TAKE ALONG: NOBODY", "crew"],
 	["drop", "DROP TROOPS", "crew"],
 	["crew", "GUNNERS: FREE", "crew"],
+	["roster", "MY CREW", "crew"],
 	["wingmen", "WINGMEN", "crew"],
 	["hangar", "SWAP AIRCRAFT", "crew"],
 	["troops", "REQUEST TROOPS", "crew"],
@@ -108,7 +109,7 @@ const MENU_HINTS := {
 	"fire_ext": "pull the fire handle", "tilt_setup": "sensitivity, curve, centre", "fine_aim": "FIRE steadies the nose",
 	"flaps": "half to take off, full to land", "air_brake": "slow down, dive steeply",
 	"doors_all": "open / close every door", "hoist": "rescue winch", "drop": "squad out at the LZ", "defense_map": "send help to a position", "team": "they get out where you land",
-	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "cargo": "what goes in the hold", "dropzone": "yellow smoke marks it", "airlift": "cargo to the drop zone", "soviet_lift": "from the ground: a camera on it", "air_strike": "they practise on the range", "nato_strike": "they practise on the range", "air_combat": "F-15s against MiG-29s", "station": "gunner's seat and screen",
+	"roster": "who flies with you", "hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "cargo": "what goes in the hold", "dropzone": "yellow smoke marks it", "airlift": "cargo to the drop zone", "soviet_lift": "from the ground: a camera on it", "air_strike": "they practise on the range", "nato_strike": "they practise on the range", "air_combat": "F-15s against MiG-29s", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
 	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
 	"flares_auto": "missile warner throws flares", "jam_auto": "against gun radars", "ir_jam": "misleads heat seekers", "radar_drill": "Shilkas track you, no live fire", "replay": "watch the last minute", "reset": "back to the base",
@@ -1026,6 +1027,14 @@ func _draw_rest() -> void:
 			hint_col = Color(1, 0.8, 0.4)
 		var tw2 := _font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 		_text(Vector2(cr.get_center().x - tw2 * 0.5, cr.position.y + 110.0), hint, 18, hint_col)
+		if crash_dialog.has("crew"):
+			# who of the crew came through; three names get long, so the letters shrink to fit
+			var crew_line := str(crash_dialog["crew"])
+			var fs := 18
+			while fs > 11 and _font.get_string_size(crew_line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > cr.size.x - 24.0:
+				fs -= 1
+			var tw3 := _font.get_string_size(crew_line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			_text(Vector2(cr.get_center().x - tw3 * 0.5, cr.position.y + 133.0), crew_line, fs, Color(1, 0.62, 0.5))
 	if calib_open:
 		_draw_calib_panel()
 	_draw_buttons()

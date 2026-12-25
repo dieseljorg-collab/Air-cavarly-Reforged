@@ -176,8 +176,14 @@ func _process(dt: float) -> void:
 		return
 	var d := controls.take_look_delta() if controls else Vector2.ZERO
 	var at_gun := target.guns != null and target.guns.station != ""
+	# the pilot is dead and the co-pilot flies: you look out of that seat, at the empty hands beside you
+	var other := target.other_seat_eye()
+	var in_seat := not at_gun and mode == Mode.COCKPIT
 	for n in _cockpit_hidden:
-		n.visible = at_gun or mode != Mode.COCKPIT
+		n.visible = not in_seat or other != Vector3.INF
+	var cop: CrewFigure = target.crew_figures.get("copilot")
+	if cop:
+		cop.body.visible = not (in_seat and other != Vector3.INF)
 	var sd: SightDisplay = target.sight_display
 	_display_t = move_toward(_display_t, 1.0 if sd and sd.zoomed else 0.0, dt * 3.0)
 	if controls and controls.sight_mode and target.sight and target.sight.active and sd:
@@ -227,7 +233,7 @@ func _process(dt: float) -> void:
 
 	if mode == Mode.COCKPIT:
 		_yaw = clampf(_yaw, -2.6, 2.6)
-		global_position = t * (cockpit_eye + lean)
+		global_position = t * ((cockpit_eye if other == Vector3.INF else other) + lean)
 		var b := t.basis.orthonormalized() * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 		global_basis = b
 		return

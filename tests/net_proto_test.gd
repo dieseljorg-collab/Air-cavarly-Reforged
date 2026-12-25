@@ -25,10 +25,10 @@ func _aircraft() -> void:
 	var q := Basis.from_euler(Vector3(0.1, 2.0, -0.2)).get_rotation_quaternion()
 	var s := {"pos": Vector3(120.5, 33.25, -870.0), "rot": q, "vel": Vector3(30, -2, 5), "rpm": 1.02,
 		"collective": 0.61, "cyclic": Vector2(-0.3, 0.8), "pedals": 0.25,
-		"flags": NetProto.F_ENGINE | NetProto.F_GUN_R, "doors": 0b01100, "gun_l": Vector2(0.4, -0.2), "gun_r": Vector2(-0.7, 0.1)}
+		"flags": NetProto.F_ENGINE | NetProto.F_GUN_R, "doors": 0b01100 | 0b01_10_00_01 << 8, "gun_l": Vector2(0.4, -0.2), "gun_r": Vector2(-0.7, 0.1)}
 	var bytes := NetProto.write_aircraft(s)
 	var r := NetProto.read_aircraft(bytes)
-	_check("aircraft state is %d bytes" % bytes.size(), bytes.size() == 55)
+	_check("aircraft state is %d bytes" % bytes.size(), bytes.size() == 56)
 	_check("position and velocity exact", r["pos"] == s["pos"] and (r["vel"] as Vector3).is_equal_approx(s["vel"]))
 	_check("rotation", (r["rot"] as Quaternion).is_equal_approx(q))
 	_check("levers within 1 %", absf(r["rpm"] - 1.02) < 0.01 and absf(r["collective"] - 0.61) < 0.01

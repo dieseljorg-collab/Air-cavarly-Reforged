@@ -96,6 +96,7 @@ static func write_aircraft(s: Dictionary) -> PackedByteArray:
 		var g: Vector2 = s.get(k, Vector2.ZERO)
 		b.put_16(int(clampf(g.x, -PI, PI) * 10000.0))
 		b.put_16(int(clampf(g.y, -PI, PI) * 10000.0))
+	b.put_u8((int(s["doors"]) >> 8) & 0xff)        # the crew's wounds; older games don't read it
 	return b.data_array
 
 
@@ -117,6 +118,8 @@ static func read_aircraft(bytes: PackedByteArray) -> Dictionary:
 	s["doors"] = b.get_u8()
 	s["gun_l"] = Vector2(b.get_16() / 10000.0, b.get_16() / 10000.0)
 	s["gun_r"] = Vector2(b.get_16() / 10000.0, b.get_16() / 10000.0)
+	if b.get_available_bytes() > 0:
+		s["doors"] = int(s["doors"]) | (b.get_u8() << 8)
 	return s
 
 
