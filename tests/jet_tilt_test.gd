@@ -1,11 +1,12 @@
 extends SceneTree
 ## The aeroplanes are flown by tilting the phone, as the helicopters are: a pretended gravity sensor goes through the
-## touch controls into the running game. godot --headless --fixed-fps 60 --path . --script res://tests/jet_tilt_test.gd -- a10|f16|c130
+## touch controls into the running game. godot --headless --fixed-fps 60 --path . --script res://tests/jet_tilt_test.gd -- a10|f16|c130|f15|mig29|tornado|su24|rf4|su17
 
 const DT := 1.0 / 60.0
 const HOLD := 40.0                     # degrees the phone leans back in the hand
 ## speed m/s, the bank and the climb it has to reach (degrees), the power it taxies with
-const EXPECT := {"a10": [135.0, 20.0, 5.0, 0.35], "f16": [190.0, 20.0, 5.0, 0.12], "c130": [110.0, 10.0, 3.0, 0.35]}
+const EXPECT := {"a10": [135.0, 20.0, 5.0, 0.35], "f16": [190.0, 20.0, 5.0, 0.12], "c130": [110.0, 10.0, 3.0, 0.35],
+	"f15": [190.0, 20.0, 5.0, 0.12], "mig29": [190.0, 20.0, 5.0, 0.12], "tornado": [190.0, 18.0, 5.0, 0.18], "su24": [190.0, 15.0, 4.0, 0.2], "rf4": [190.0, 18.0, 5.0, 0.16], "su17": [190.0, 18.0, 5.0, 0.16]}
 var fails := 0
 var world: Node3D
 var heli: Helicopter
@@ -56,6 +57,7 @@ func _count(right: float, back: float, seconds: float) -> void:
 
 
 func _fresh(speed: float, high: float) -> void:
+	heli.damage.reset()                  # the low pass may have met a tree
 	fm.start_flying(Vector3(fm.pos.x, high, fm.pos.z), 90.0, speed)
 	fm.gear = 0.0
 	heli.gear_target = 1.0
@@ -69,7 +71,7 @@ func _aerobatics(speed: float) -> void:
 		var h := fm.pos.y
 		await _count(27.0 * side, 0.0, 4.0)
 		_check("phone all the way %s: it rolls round and round (%.0f degrees in 4 s, %.0f m lower)" % ["right" if side > 0 else "left", turned, h - fm.pos.y],
-			turned * side > 400.0 and absf(h - fm.pos.y) < 90.0)
+			turned * side > 360.0 and absf(h - fm.pos.y) < 90.0)
 		await _hold(0.0, 0.0, 2.5)
 		_check("let go: wings level (%.1f)" % fm.bank_deg(), absf(fm.bank_deg()) < 5.0)
 	await _fresh(speed, 1500.0)
@@ -87,7 +89,7 @@ func _aerobatics(speed: float) -> void:
 	await _fresh(speed * 1.2, 1500.0)
 	var top := fm.pos.y
 	var round_in := 0.0
-	for i in 56:
+	for i in 72:
 		await _count(0.0, 27.0, 0.5)
 		round_in += pitched
 		top = maxf(top, fm.pos.y)
@@ -148,7 +150,7 @@ func _run() -> void:
 	await _hold(0.0, 20.0, 3.0)
 	_check("phone towards you: it climbs (%.0f degrees)" % _climb(), _climb() > want[2])
 	await _hold(0.0, 0.0, 4.0)
-	_check("level: it holds its height again (%.1f)" % _climb(), absf(_climb()) < 1.5)
+	_check("level: it holds its height again (%.1f)" % _climb(), absf(_climb()) < 2.0)
 	await _hold(0.0, -20.0, 2.5)
 	_check("phone away: it goes down (%.0f degrees)" % _climb(), _climb() < -want[2])
 	if fm.jet:

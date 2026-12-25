@@ -1,6 +1,6 @@
 extends SceneTree
-## Pictures of the player's A-10, or with `f16` the F-16C, on the Germany map (writes /tmp/shots/<id>_*.jpg):
-## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/a10_flight_screenshots.gd -- [f16] [shot names]
+## Pictures of the player's A-10, or of the jet whose id is given, on the Germany map (writes /tmp/shots/<id>_*.jpg):
+## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/a10_flight_screenshots.gd -- [f16|f15|mig29|...] [shot names]
 var world: Node3D
 var cam: HeliCamera
 var heli: Helicopter
@@ -13,9 +13,10 @@ func _initialize() -> void:
 	GameSettings.ensure_loaded()
 	GameSettings.map_id = "germany"      # neither is saved
 	only = OS.get_cmdline_user_args()
-	if "f16" in only:
-		craft = "f16"
-		only.remove_at(only.find("f16"))
+	for a: String in only.duplicate():
+		if a in AircraftDef.ORDER:
+			craft = a
+			only.remove_at(only.find(a))
 	GameSettings.aircraft_id = craft
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
@@ -94,7 +95,7 @@ func _main() -> void:
 		heli._animate(0.05)
 	await _player("dive", HeliCamera.Mode.COCKPIT, Vector2(0, -7), 78.0)
 	await _player("glass", HeliCamera.Mode.COCKPIT, Vector2(0, -4), 32.0)
-	if craft == "f16":                 # as it is played: the pilot's own view, in a turn
+	if craft != "a10":                 # as it is played: the pilot's own view, in a turn
 		fm.basis = fm.basis * Basis(Vector3.BACK, deg_to_rad(-14.0))
 		heli.global_transform = Transform3D(fm.basis, fm.pos)
 		await _player("turn", HeliCamera.Mode.COCKPIT, Vector2(0, -8), 56.0)
@@ -122,6 +123,10 @@ func _main() -> void:
 		fm.basis = held
 		heli.global_transform = Transform3D(fm.basis, fm.pos)
 	await _player("chase", HeliCamera.Mode.CHASE)
+	if "moves" in only or only.is_empty():      # flaps and speed brakes out, stick back and to the right
+		for k: Array in [["Flaps_Down", 1.0], ["SpeedBrake", 1.0], ["Aileron", 1.0], ["Elevator", 1.0], ["Rudder", 1.0], ["Wing_Sweep", 0.0]]: heli.anim.set_value(k[0], k[1])
+		heli.anim.apply()
+		await _outside("moves", Vector3(-9, 5, 17), Vector3(0, 1.8, 1.5))
 	await _outside("rails", Vector3(-7.5, 1.2, -6.5), Vector3(-3.5, 1.6, 0.5), 45.0)
 	await _outside("side", Vector3(-16, 4, -14), Vector3(0, 2, 1))
 	quit()

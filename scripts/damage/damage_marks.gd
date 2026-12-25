@@ -21,7 +21,7 @@ const SKIP := ["Gunner", "Pilot", "Troop", "Crew", "Soldier", "Blur", "Flash", "
 const NOT_SKIPPED := ["PilotDoor", "CrewDoor"]
 ## Aircraft with plexiglass windows: a clean hole and a few long cracks. The others have windscreens
 ## of laminated glass, which breaks into a dense web that holds together.
-const ACRYLIC := ["uh1b", "bo105", "gazelle", "gazelle_dg", "ah6", "mh6", "mi2", "ah1f", "f16", "a10", "su25"]
+const ACRYLIC := ["uh1b", "bo105", "gazelle", "gazelle_dg", "ah6", "mh6", "mi2", "ah1f", "f16", "a10", "su25", "f15", "mig29", "tornado", "su24", "rf4", "su17"]
 ## kind -> the cells it is drawn from (4 x 4 sheet; glass 2 x 2) and the squares its patch is made of
 ## (each way): more follow a curved surface better.
 const CELLS := {

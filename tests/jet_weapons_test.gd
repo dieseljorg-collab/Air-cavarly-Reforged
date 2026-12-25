@@ -69,7 +69,7 @@ func _run() -> void:
 	_check("one FIRE button and one WEAPON button", c.weapon_button_shown("jet_fire") and c.weapon_button_shown("jet_weapon")
 		and not c.weapon_buttons.has("cannon") and not c.weapon_buttons.has("bomb"))
 	for k: String in w.carried:
-		_check("a node for every %s" % w.title(k), k in ["gun"] or (heli.missiles.rail_nodes() + heli.bombs.nodes() + w.missiles.map(func(m: Array) -> Node3D: return m[1])).all(func(n: Node3D) -> bool: return n != null))
+		_check("a node for every %s" % w.title(k), k in ["gun", "camera"] or (heli.missiles.rail_nodes() + heli.bombs.nodes() + w.missiles.map(func(m: Array) -> Node3D: return m[1])).all(func(n: Node3D) -> bool: return n != null))
 	var seen: Array = []
 	for i in w.carried.size():
 		seen.append(w.current())
@@ -83,6 +83,7 @@ func _run() -> void:
 	for k: String in w.carried:
 		if k in ["gun", "bomb"]: continue
 		if k == "agm65": await _maverick()
+		elif k == "camera": await _cameras()
 		else: await _air(k)
 	_check("nothing broke (%s)" % fm.crash_reason, not fm.crashed)
 	print("FAILURES: ", fails)
@@ -117,6 +118,24 @@ func _air(kind: String) -> void:
 		down = not is_instance_valid(foe) or foe.fm.crashed or foe.damage.zones.any(func(z: HeliDamageModel.Zone) -> bool: return z.status() == HeliDamageModel.Status.DESTROYED)
 		if down: break
 	_check("it brings the jet down or cripples it (%d hits)" % w.air.hits, down and w.air.hits > 0)
+
+
+## A photo jet over the wrecks: the pictures show them, and count once it is well away.
+func _cameras() -> void:
+	var hulks: Array = world.get_node("AirStrike")._drill.hulks
+	w.pick("camera")
+	var home: Array = []
+	w.photos_home.connect(func(at: Vector3, seen: Array) -> void: home.append([at, seen]))
+	var goal: VehicleBrain = hulks[0]
+	var film := w.left()
+	_fly(goal.pos + Vector3(0, 300, 100), goal.pos + Vector3(0, 300, -4000), 200.0)
+	_press("jet_fire")
+	_check("FIRE takes a picture (%d left)" % w.left(), w.left() == film - 1 and w.photos.size() == 1 and goal in w.photos[0][1])
+	for i in 30: await physics_frame
+	_check("near the enemy it does not count yet", home.is_empty())
+	_fly(goal.pos + Vector3(0, 900, -4600), goal.pos + Vector3(0, 900, -9000), 200.0)
+	for i in 10: await physics_frame
+	_check("away from there it does: %s" % heli.controls.message, home.size() == 1 and goal in home[0][1] and heli.controls.message.begins_with("PHOTOS: "))
 
 
 func _maverick() -> void:

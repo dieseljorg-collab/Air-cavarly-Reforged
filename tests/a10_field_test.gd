@@ -1,5 +1,5 @@
 extends SceneTree
-## The player's A-10 (or with `f16` the F-16C: field and attack only) on the Germany map: godot --headless --fixed-fps 60 --path . --script res://tests/a10_field_test.gd -- [f16] [touch] [field] [attack] [defense]
+## The player's A-10 (or with the id of another jet: field, and attack for those with bombs) on the Germany map: godot --headless --fixed-fps 60 --path . --script res://tests/a10_field_test.gd -- [f16|f15|mig29|tornado|su24|rf4|su17] [touch] [field] [attack] [defense]
 ## touch: fingers on the switches of its cockpit, cold on the runway.
 ## field: it takes off from Sickels, lands there again and stops; the same on the highway strip.
 ## attack: flown by hand in the running game: a gun run and a bomb run on wrecks, aimed by the marks on the glass.
@@ -7,6 +7,8 @@ extends SceneTree
 
 const DT := 1.0 / 60.0
 const KT := HeliFlightModel.KT
+## The other jets: bombs, shells, approach speed m/s.
+const JETS := {"f16": [6, 511, 70.0], "f15": [0, 940, 72.0], "mig29": [0, 150, 72.0], "tornado": [4, 180, 76.0], "su24": [6, 500, 82.0], "rf4": [0, 0, 76.0], "su17": [0, 160, 76.0]}
 var fails := 0
 var id := "a10"
 var bombs := 8
@@ -18,11 +20,12 @@ var fm: PlaneFlightModel
 
 
 func _initialize() -> void:
-	if "f16" in OS.get_cmdline_user_args():
-		id = "f16"
-		bombs = 6
-		shells = 511
-		approach = 70.0
+	for a: String in OS.get_cmdline_user_args():
+		if JETS.has(a):
+			id = a
+			bombs = JETS[a][0]
+			shells = JETS[a][1]
+			approach = JETS[a][2]
 	GameSettings.ensure_loaded()
 	GameSettings.map_id = "germany"          # neither is saved
 	GameSettings.aircraft_id = id
@@ -44,7 +47,7 @@ func _run() -> void:
 	heli = world.get_node("BlackHawk")
 	fm = heli.wings()
 	_check("the game starts in it, cold, with its bombs and shells", heli.def.id == id and not fm.engine_on and heli.bombs.left == bombs and heli.cannon.ammo == shells)
-	var only := Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return a != "f16")
+	var only := Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return not JETS.has(a))
 	if only.is_empty() or "touch" in only: await _touch()
 	if only.is_empty() or "field" in only: await _field()
 	if only.is_empty() or "attack" in only: await _attack()
@@ -102,7 +105,7 @@ func _field() -> void:
 		if fm.airspeed_kt() > fm.rotate_speed() * KT: fm.cyclic.y = -0.8
 		fm.step(DT)
 		if run == 0.0 and not fm.on_ground: run = fm.pos.distance_to(p0)
-	_check("it leaves the runway after %d m" % int(run), run > 200.0 and run < 560.0)
+	_check("it leaves the runway after %d m" % int(run), run > 200.0 and run < (900.0 if id in ["tornado", "su24"] else 560.0))
 	_check("and climbs away over the trees and houses (%d m, %s)" % [int(fm.pos.y), fm.crash_reason], not fm.crashed and fm.pos.y > 80.0)
 	var f := Vector3(sin(deg_to_rad(float(start[1]))), 0.0, -cos(deg_to_rad(float(start[1]))))
 	_approach(start[0], (start[0] as Vector3) + f * 500.0)
@@ -198,7 +201,7 @@ func _attack() -> void:
 	fm.engine_on = true
 	fm.rpm = 1.0
 	for i in 200: await process_frame
-	if id == "f16":
+	if id != "a10":
 		glass = cam.get_node("GlassHud")
 		_check("the head-up display is on its glass", glass.glass != null and glass.glass.material_override is ShaderMaterial and not full.shown)
 		_check("its numbers stand inside the frame", _numbers_inside())

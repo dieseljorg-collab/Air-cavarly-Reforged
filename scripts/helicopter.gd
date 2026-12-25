@@ -120,6 +120,7 @@ var _prop_blur: PropBlur                # an aeroplane's spinning propellers
 var _nav_mats: Array[StandardMaterial3D] = []
 var _strobe_mats: Array[StandardMaterial3D] = []
 var _strobe_t := 0.0
+var _sweep := -1.0                    # the swinging wings, 0 forward to 1 back; -1 = not looked yet
 var _keys_collective := 0.0
 var _assist_before_hover := true
 var _was_gunner := false
@@ -978,8 +979,11 @@ func _fire_picked() -> void:
 		"bomb":
 			drop_bombs()
 		_:
-			weapons.shoot()
-			if missiles_safe != "":
+			var why := weapons.shoot()
+			if weapons.current() == "camera":
+				if why != "":
+					controls.show_message(why, 1.5)
+			elif missiles_safe != "":
 				controls.show_message(missiles_safe, 1.5)
 
 
@@ -1710,6 +1714,11 @@ func _wing_surfaces() -> void:
 	anim.set_value("Aileron", 0.5 + 0.5 * _vis_cyclic.x)
 	anim.set_value("Elevator", 0.5 - 0.5 * _vis_cyclic.y)
 	anim.set_value("Rudder", 0.5 + 0.5 * _vis_pedals)
+	# wings that swing: forward to land, take off and turn slowly, back at speed
+	var kt := fm.airspeed_kt()
+	var back := 0.0 if w.flap > 0.02 or w.gear > 0.5 else 0.5 * smoothstep(300.0, 380.0, kt) + 0.5 * smoothstep(480.0, 580.0, kt)
+	_sweep = back if _sweep < 0.0 else move_toward(_sweep, back, get_process_delta_time() / 7.0)
+	anim.set_value("Wing_Sweep", _sweep)
 	if _prop_blur:
 		_prop_blur.show_speed(fm.rpm)
 

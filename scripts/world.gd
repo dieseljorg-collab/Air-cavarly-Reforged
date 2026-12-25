@@ -316,6 +316,8 @@ func _ready() -> void:
 	var audio := GameAudio.new()
 	audio.name = "GameAudio"
 	add_child(audio)
+	heli.weapons.photo_taken.connect(func() -> void: audio.play_ui("a10_click", 4.0))
+	heli.weapons.photos_home.connect(func(at: Vector3, seen: Array) -> void: _photos_home(at, seen, controls))
 	audio.setup(heli, battle)
 	# the enemy's Mi-8s at their capitals (single player for now; never in training)
 	if not coop and not MissionDirector.training() and not MapLayout.peaceful():
@@ -675,3 +677,22 @@ func _box(at: Vector3, size: Vector3, mat: Material) -> void:
 	mi.material_override = mat
 	mi.position = at
 	add_child(mi)
+
+
+## The player's reconnaissance pictures are safe: what they show, and what comes of it.
+func _photos_home(at: Vector3, seen: Array, controls: TouchControls) -> void:
+	var defense := get_node_or_null("Defense") as DefenseDirector
+	if defense and not seen.is_empty():
+		defense.player_photos(at)
+		return
+	var count := {}
+	for v: VehicleBrain in seen:
+		var n := v.display_name()
+		count[n] = int(count.get(n, 0)) + 1
+	var parts := PackedStringArray()
+	for n: String in count:
+		parts.append("%d %s" % [count[n], n])
+	controls.show_message("PHOTOS: " + (", ".join(parts) if not parts.is_empty() else "NOTHING THERE"), 4.0)
+	var found := get_tree().root.find_children("*", "ReconDirector", true, false)
+	if not found.is_empty():
+		(found[0] as ReconDirector).photographed(seen)
