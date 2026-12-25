@@ -392,6 +392,11 @@ func _ready() -> void:
 				airlift.name = "Airlift"
 				add_child(airlift)
 				airlift.setup(heli, battle, controls, drill, audio, cargo)
+				# and behind the border the other side's Mi-6s: MENU > CREW > WATCH THE MI-6
+				var lift := SovietLift.new()
+				lift.name = "SovietLift"
+				add_child(lift)
+				lift.setup(heli, battle, controls, audio)
 			if TankDirector.available() and not MapLayout.peaceful():
 				# FREE FLIGHT: MENU > CREW > DRIVE THE ABRAMS, parked at the base
 				var td := TankDirector.new()

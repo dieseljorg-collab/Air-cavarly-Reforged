@@ -575,6 +575,7 @@ func _build_lz(lz: Dictionary) -> void:
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm.billboard_keep_scale = true             # or puffs still waiting to rise show as a black ball
 	sm.vertex_color_use_as_albedo = true
 	sm.albedo_texture = DamageFx._soft_dot()
 	qm.material = sm
