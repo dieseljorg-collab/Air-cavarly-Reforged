@@ -603,6 +603,8 @@ func _ch53() -> void:
 	model_path = "res://models/ch53.glb"
 	hook = Vector3(0, 0.14, 0.05)
 	hook_limit = 7300.0
+	full_pit = "ch53"
+	full_pit_hides = ["CH53_PitPanel", "CH53_Collective_R"]
 	damage_path = "res://data/damage/ch53.json"
 	rotor_cycles_per_second = 185.0 / 60.0          # clip = 1 turn; 185 rpm
 	main_blades = ["CH53_Rotor_Blades"]

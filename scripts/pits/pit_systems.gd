@@ -28,7 +28,7 @@ var air := {"on_ground": true, "at_base": true, "crashed": false, "rpm": 0.0, "c
 	"pos": Vector3.ZERO, "vel": Vector3.ZERO, "base": Vector3.ZERO, "oat": 25.0, "night": false,
 	"fuel_kg": 1100.0, "fuel_full": 1100.0, "leak": false, "engine_ok": [true, true], "engine_hurt": [false, false], "fire": [false, false],
 	"hyd": [true, true, true], "xmsn": 1.0, "xmsn_dry": false, "tail": 1.0, "tail_leak": false, "bottles": 2, "flares": 0,
-	"doors": false, "hook": false, "missile": false, "hour": 12, "minute": 0}
+	"doors": false, "ramp": false, "hook": false, "hook_kg": 0.0, "missile": false, "hour": 12, "minute": 0}
 
 # what the aircraft makes of it
 var running := false                      # an engine turns the rotor

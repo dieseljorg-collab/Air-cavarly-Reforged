@@ -10,7 +10,8 @@ extends Node
 
 const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://scripts/pits/uh1b_systems.gd",
 	"uh1y": "res://scripts/pits/uh1y_systems.gd", "ch47": "res://scripts/pits/ch47_systems.gd", "ah64": "res://scripts/pits/ah64_systems.gd",
-	"mi8": "res://scripts/pits/mi8_systems.gd", "bo105": "res://scripts/pits/bo105_systems.gd"}
+	"mi8": "res://scripts/pits/mi8_systems.gd", "bo105": "res://scripts/pits/bo105_systems.gd",
+	"ch53": "res://scripts/pits/ch53_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
 	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd"}
 const ENGINES := ["engine_1", "engine_2"]
@@ -219,6 +220,8 @@ func _sense() -> void:
 	a["missile"] = heli.incoming_missile_m != INF
 	a["bottles"] = d.bottles_left
 	a["doors"] = heli.door_bits() != 0
+	a["ramp"] = heli.door_bits() & (1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
+	a["hook_kg"] = fm.ext_force.length() / HeliFlightModel.G
 	for e in 2:
 		var z := d.zone(ENGINES[e])
 		a["engine_ok"][e] = z == null or (z.status() != HeliDamageModel.Status.DESTROYED and not z.flamed_out and (not z.shut_down or sys.items.has("fire_t1")))
@@ -281,6 +284,8 @@ func _act() -> void:
 			"hover":
 				if heli.hover.engaged: heli._hover_off("AUTO HOVER OFF")
 				else: heli._hover_on()
+			"release", "door_rear":
+				controls.action.emit(ask)             # the same as the MENU's button
 	sys.asks.clear()
 	for w in sys.says: touch.say(w)
 	sys.says.clear()
