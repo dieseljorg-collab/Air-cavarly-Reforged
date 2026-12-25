@@ -21,6 +21,7 @@ const GREEN := Color(0, 1, 0)
 var cam: HeliCamera
 var heli: Helicopter
 var glass: MeshInstance3D
+var sys: PitSystems                   # a full cockpit's switches (F16Systems.hud_light, hud_modes); null = it just works
 # what the marks were drawn at, degrees right and up of the nose; INF = none
 var path := Vector2.INF
 var gun_spot := Vector2.INF
@@ -28,6 +29,8 @@ var bomb_spot := Vector2.INF
 var _view: SubViewport
 var _sheet: Control
 var _mat: ShaderMaterial
+var _to_glass := Transform3D.IDENTITY
+var _modes := {}
 var _odd := false
 var _t := 0.0
 var _font: Font = ThemeDB.fallback_font
@@ -48,8 +51,8 @@ func attach(h: Helicopter) -> void:
 		_build()
 	glass.material_override = _mat
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var to_glass := (h.model.global_transform.affine_inverse() * glass.global_transform).affine_inverse()
-	_mat.set_shader_parameter("eye", to_glass * h.def.cockpit_eye)
+	_to_glass = (h.model.global_transform.affine_inverse() * glass.global_transform).affine_inverse()
+	_mat.set_shader_parameter("eye", _to_glass * h.def.cockpit_eye)
 
 
 func _build() -> void:
@@ -94,7 +97,8 @@ func _process(dt: float) -> void:
 	if not is_instance_valid(heli) or cam == null:
 		return
 	var on := cam.pilot_view()
-	_mat.set_shader_parameter("lit", 1.0 if on else 0.0)       # from outside the glass is clear
+	_mat.set_shader_parameter("lit", (float(sys.call("hud_light")) if sys else 1.0) if on else 0.0)       # from outside the glass is clear
+	if on and sys: _mat.set_shader_parameter("eye", _to_glass * (heli.def.cockpit_eye + cam.lean))      # the head moves, the marks stay on the world
 	_t -= dt
 	if not on or _t > 0.0:
 		return
@@ -140,7 +144,8 @@ func _txt(at: Vector2, t: String, fs: int) -> void:
 func _paint() -> void:
 	var c := _sheet
 	c.draw_rect(Rect2(0, 0, PX, PX), Color.BLACK)
-	if not is_instance_valid(heli) or not heli.fm.engine_on:
+	_modes = sys.call("hud_modes") if sys else {}
+	if not is_instance_valid(heli) or not heli.fm.engine_on and sys == null:
 		return
 	var fm := heli.fm
 	var g := GREEN
@@ -148,6 +153,7 @@ func _paint() -> void:
 	var middle := _spot(0, 0)
 	var turn := Transform2D(deg_to_rad(-fm.bank_deg()), middle)
 	for deg in range(-90, 100, 10):
+		if not _shows("ladder"): break
 		var y := (_spot(0, float(deg) - fm.pitch_deg()) - middle).y
 		var at := turn * Vector2(0, y)
 		if at.y < 100.0 or at.y > 420.0:
@@ -169,24 +175,61 @@ func _paint() -> void:
 	c.draw_line(middle - Vector2(0, 10), middle + Vector2(0, 10), g, LINE)
 	# flight path marker
 	var fp := _spot(clampf(path.x, -4.5, 4.5), clampf(path.y, TILT - 7.5, TILT + 8.5))
-	c.draw_arc(fp, 10.0, 0, TAU, 24, g, LINE)
-	for d: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1)]:
-		c.draw_line(fp + d * 10.0, fp + d * 24.0, g, LINE)
+	if _shows("fpm"):
+		c.draw_arc(fp, 10.0, 0, TAU, 24, g, LINE)
+		for d: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1)]:
+			c.draw_line(fp + d * 10.0, fp + d * 24.0, g, LINE)
 	# speed left, altitude right (height over the ground below it), heading at the top
-	_box(Vector2(256 - SIDE, 214), str(roundi(fm.airspeed_kt())))
-	_box(Vector2(256 + SIDE, 214), str(roundi(fm.altitude_ft() / 10.0) * 10))
-	_txt(Vector2(256 + SIDE, 260), "R %d" % (roundi(fm.radar_alt_ft() / 10.0) * 10), 34)
+	if _shows("scales"):
+		_box(Vector2(256 - SIDE, 214), str(roundi(_speed())))
+		var low: bool = _modes.get("radar_alt", false)
+		_box(Vector2(256 + SIDE, 214), str(roundi((fm.radar_alt_ft() if low else fm.altitude_ft()) / 10.0) * 10))
+		if _shows("ralt"): _txt(Vector2(256 + SIDE, 260), "R %d" % (roundi(fm.radar_alt_ft() / 10.0) * 10), 34)
 	_txt(Vector2(256 - SIDE, 260), "%.1f G" % heli.wings().load_g, 34)
+	if sys: _paint_modes()
 	var hdg := fm.heading_deg()
 	for k in range(-1, 2):
+		if not _shows("heading"): break
 		var mark := roundf(hdg / 10.0) * 10.0 + k * 10.0
 		var x := 256.0 + (mark - hdg) * 8.0
 		if absf(x - 256.0) > TAPE:
 			continue
 		c.draw_line(Vector2(x, 82), Vector2(x, 94), g, LINE)
 		_txt(Vector2(x, 60), "%02d" % (int(fposmod(mark, 360.0)) / 10), 32)
-	c.draw_line(Vector2(256, 98), Vector2(256, 110), g, LINE)
+	if _shows("heading"): c.draw_line(Vector2(256, 98), Vector2(256, 110), g, LINE)
 	_paint_aim(fp)
+
+
+## A mark the cockpit's switches have not taken away.
+func _shows(what: String) -> bool:
+	return bool(_modes.get(what, true))
+
+
+## CAS, TAS or over the ground, as the VELOCITY switch says.
+func _speed() -> float:
+	var fm := heli.fm
+	match int(_modes.get("speed", 0)):
+		1: return fm.airspeed_kt() * (1.0 + 0.02 * fm.altitude_ft() / 1000.0)
+		2: return Vector2(fm.vel.x, fm.vel.z).length() * 1.944
+	return fm.airspeed_kt()
+
+
+## What only the full cockpit's glass shows: master arm, way to the steerpoint, climb scale, spare reticle, WARN.
+func _paint_modes() -> void:
+	var c := _sheet
+	_txt(Vector2(256 - SIDE, 336), String(_modes["arm"]), 30)
+	_txt(Vector2(256 + SIDE, 336), String(_modes["stpt"]), 30)
+	if _modes["vv"]:
+		var y := clampf(heli.fm.vertical_speed_fpm() / 1000.0, -3.0, 3.0) * 16.0
+		var x := 256.0 + SIDE - BOX.x - 12.0
+		c.draw_line(Vector2(x, 214), Vector2(x, 214.0 - y), GREEN, LINE)
+		c.draw_line(Vector2(x - 5, 214), Vector2(x + 5, 214), GREEN, 3.0)
+	if _modes["reticle"]:
+		var p := _spot(0, -9.0 * float(_modes["drop"]))
+		c.draw_arc(p, 36.0, 0, TAU, 40, GREEN, 3.0)
+		c.draw_circle(p, 4.0, GREEN)
+	if _modes["warn"] and Time.get_ticks_msec() % 600 < 400:
+		_txt(Vector2(256, 180), "WARN", 46)
 
 
 func _box(at: Vector2, t: String) -> void:

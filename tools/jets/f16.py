@@ -77,7 +77,9 @@ def fin_half(x, y):
 def hull(b):
     m = b.m
     o = K.skin("F16_Hull", F, BODY, BODY_X, 40, m["skin"])
-    K.boolean(o, K.prism_top("cut", F, [(2.58, -.20), (2.58, .20), (2.9, .34), (4.45, .34), (4.45, -.34), (2.9, -.34)], .10, 1.6, m["pit"]))
+    K.boolean(o, K.prism_top("cut", F, [(2.58, -.20), (2.58, .20), (2.9, .355), (3.0, .378), (3.8, .378), (4.45, .34), (4.45, -.34), (3.8, -.378), (3.0, -.378), (2.9, -.355)], .10, 1.6, m["pit"]))
+    # below the sills the office is as wide as its consoles
+    K.boolean(o, K.prism_top("cutlow", F, [(2.99, -.426), (2.99, .426), (4.14, .426), (4.14, -.426)], .10, .625, m["pit"]))
     b.add("body", o)
     b.add("body", K.skin("F16_Belly", F, BELLY, BELLY_X, 18, m["skin"], closed=False))
     # pitot and the two probes by the nose
@@ -173,10 +175,11 @@ def canopy(b):
     for sd in (0, 1):
         fix = K.mirrored if sd else (lambda o: o)
         sg = -1 if sd else 1
-        b.add("glass", fix(J.grid("bubble", [[can(x, q) for q in qs] for x in cx], m["glass"])))
+        b.add("canopy", fix(J.grid("bubble", [[can(x, q) for q in qs] for x in cx], m["glass"])))
         b.add("body", fix(J.grid("aft", [[can(x, q) for q in qs] for x in ax], m["grey"])), fix(J.grid("aftin", [[can(x, q, -.012) for q in qs] for x in ax], m["coam"], True)))
         T_ = lambda pts, r, mt="grey": tube("frame", [(x, y, s * sg) for x, y, s in pts], r, m[mt], 6)            # noqa: E731, B023
-        b.add("body", T_([can(x, 1, .012) for x in cx + ax], .028), T_([can(BOW, q, .003) for q in qs], .026))
+        b.add("canopy", T_([can(x, 1, .012) for x in cx], .028), T_([can(BOW, q, .003) for q in qs], .026))
+        b.add("body", T_([can(x, 1, .012) for x in ax], .028), T_([can(BOW + .035, q, -.022) for q in qs], .020, "coam"))
     b.add("body", box("deck", (4.80, 1.00, 0), (.40, .10, .44), m["coam"], .02))
 
 
@@ -239,8 +242,9 @@ def pit(b):
     A(J.lathe("ejhandle", [(.030, -.006), (.036, 0), (.030, .006), (.026, 0), (.030, -.006)], (3.40, .52, 0), m["yellow"] if "yellow" in m else m["red_lamp"], 14, F.dir(0, 0, 1)))
     # consoles with the throttle on the left, the stick on the right
     for s in (-1, 1):
-        A(shell("console", [(3.06, s * .185, s * .335, .38, .60), (3.5, s * .185, s * .335, .38, .64), (4.15, s * .185, s * .335, .38, .66)], m["pdark"], .008))
-        A(tube("sill", [(2.92, .806, s * .347), (3.5, .832, s * .352), (4.2, .915, s * .350)], .022, m["coam"], 8))
+        A(shell("console", [(3.06, s * .185, s * .335, .18, .60), (3.5, s * .185, s * .335, .18, .64), (4.13, s * .185, s * .335, .18, .66)], m["pdark"], .008))
+        A(shell("shelf", [(3.05, s * .33, s * .424, .18, .55), (4.13, s * .33, s * .424, .18, .58)], m["pdark"], .004), box("wing", on_panel(s * .345, .0, -.02), (.02, .46, .06), m["pgrey"], .003, -math.degrees(LEAN)))
+        A(tube("sill", [(2.92, .806, s * .360), (3.5, .832, s * .366), (4.2, .915, s * .350)], .022, m["coam"], 8))
     A(shell("armrest", [(3.52, .20, .32, .64, .70), (3.62, .195, .325, .64, .725), (3.90, .20, .32, .645, .735)], m["coam"], .02))
     A(J.lathe("stickb", [(.045, 0), (.038, .02), (.020, .035), (.016, .06)], (3.42, .636, .262), m["black"], 14, F.dir(0, 1)))
     A(tube("stick", [(3.42, .68, .262), (3.41, .73, .260), (3.395, .79, .255), (3.385, .825, .252)], .02, m["coam"], 10, [.016, .021, .019, .021]), box("trim", (3.392, .842, .252), (.012, .012, .012), m["steel"], .002), tube("trigger", [(3.375, .775, .255), (3.366, .755, .256)], .006, m["steel_d"], 6))
@@ -392,6 +396,8 @@ def moving(b):
         hinged(b, "F16_Elevator_" + nm, "stab_" + nm, *[(12.95, .27, sg * 1.0), (12.95, .20, sg * 1.6)][::sg], "Elevator", [(1, 10), (31, 0), (61, -20)], b.root)
         for half, d in (("up", -50), ("low", 50)):
             hinged(b, "F16_Brake_%s_%s" % (half, nm), "brake_%s_%s" % (half, nm), *[(12.95, .31 if half == "up" else .20, sg * .62), (12.95, .31 if half == "up" else .20, sg * 1.07)][::sg], "SpeedBrake", [(1, 0), (61, d)], b.root)
+    y = can(BOW, 1)[1]
+    hinged(b, "F16_Canopy", "canopy", (BOW + .10, y + .02, -.3), (BOW + .10, y + .02, .3), "Canopy_Open", [(1, 0), (61, 30)], b.root)
     (y0, x0), (y1, x1) = RUD
     hinged(b, "F16_Rudder", "rudder", (x0, y0, 0), (x1, y1, 0), "Rudder", [(1, -25), (31, 0), (61, 25)], b.root)
 
@@ -661,7 +667,7 @@ def seat(at, lens, f=1):
 VIEWS = {
     "ahead": seat((0, 1, -.22), 22), "panel": seat((0, 1, -.85), 26), "consl": seat((-.5, .7, -.9), 26), "consr": seat((.5, .7, -.9), 26), "moved": lambda b: ((-7, -10, 5), (0, -3.0, 2.0), 42, 61),
     "f34": lambda b: ((-8, 13, 3.4), (0, .1, 1.7), 42), "r34": lambda b: ((-9, -13, 5), (0, -.6, 1.9), 42), "f34r": lambda b: ((7, 13, 1.0), (0, .3, 1.7), 42), "side": lambda b: ((-20, 0, 1.9), (0, 0, 1.9), 48), "front": lambda b: ((0, 22, 1.9), (0, 0, 1.9), 48),
-    "nose": lambda b: ((-3.6, 9.8, 2.9), (0, 4.6, 1.8), 45), "canopy": lambda b: ((-2.4, 6.6, 3.8), (0, 4.0, 2.6), 50), "top": lambda b: ((-4, 3, 15), (0, -.2, 2), 40), "under": lambda b: ((-6, 8, -.6), (0, .3, 1.5), 34), "up": lambda b: ((-6, 9, -3.5), (0, .3, 1.5), 40, 61),
+    "nose": lambda b: ((-3.6, 9.8, 2.9), (0, 4.6, 1.8), 45), "open": lambda b: ((-3.4, 7.6, 3.4), (0, 4.2, 2.9), 45, 61), "canopy": lambda b: ((-2.4, 6.6, 3.8), (0, 4.0, 2.6), 50), "top": lambda b: ((-4, 3, 15), (0, -.2, 2), 40), "under": lambda b: ((-6, 8, -.6), (0, .3, 1.5), 34), "up": lambda b: ((-6, 9, -3.5), (0, .3, 1.5), 40, 61),
     "gear": lambda b: ((-5.0, 6.2, .8), (-.3, 1.2, .9), 45), "intake": lambda b: ((-1.6, 6.6, .9), (0, 3.6, 1.35), 48), "exh": lambda b: ((-2.6, -9.6, 2.6), (0, -5.0, 1.9), 48), "tail": lambda b: ((-6.5, -9.0, 4.0), (0, -4.4, 3.0), 45), "stores": lambda b: ((-8, 4.6, 1.0), (-3.0, -.6, 1.6), 45),
 }
 

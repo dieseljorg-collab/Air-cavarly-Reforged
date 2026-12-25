@@ -167,6 +167,11 @@ func set_radar_jam(_mode: String) -> void:
 	pass
 
 
+## The radar jammer has its switch in here.
+func jammer() -> bool:
+	return items.has("rdrcm")
+
+
 func arm_flares(_yes: bool) -> void:
 	pass
 
