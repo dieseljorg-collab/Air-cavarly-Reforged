@@ -1991,6 +1991,10 @@ func _f16() -> void:
 	cockpit_hide = ["F16_Pilot"]
 	cockpit_fov = 56.0
 	cockpit_look = -0.14
+	doors = {"door_cockpit_l": "Canopy_Open"}
+	door_labels = {"door_cockpit_l": "CANOPY"}
+	full_pit = "f16"
+	full_pit_hides = ["F16_Pit"]
 	hud_glass = "F16_HudGlass"
 	aim_point = Vector3(0, 1.8, 0.0)
 	fixed_gun = {"fire_rate": 100.0, "rounds": 511, "round": "20x102", "velocity": 1030.0, "spread": 0.003, "muzzle": Vector3(-0.775, 2.045, -3.6)}

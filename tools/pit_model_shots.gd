@@ -141,6 +141,27 @@ const VIEWS := {
 		"cocks": [Vector3(-0.22, 2.42, -3.45), Vector3(-0.22, 2.80, -3.76), 50.0],
 		"side": [Vector3(0.15, 2.30, -3.60), Vector3(-0.75, 2.35, -4.5), 80.0],
 	},
+	"f16": {
+		"pilot": [Vector3(0.0, 2.76, -4.30), Vector3(0.0, 2.45, -4.92), 85.0],
+		"panel": [Vector3(0.0, 2.72, -4.32), Vector3(0.0, 2.24, -4.90), 56.0],
+		"icp": [Vector3(0.0, 2.52, -4.62), Vector3(0.0, 2.36, -4.92), 50.0],
+		"left": [Vector3(-0.22, 2.42, -4.50), Vector3(-0.23, 2.27, -4.90), 48.0],
+		"right": [Vector3(0.22, 2.42, -4.50), Vector3(0.23, 2.27, -4.90), 48.0],
+		"ped": [Vector3(0.0, 2.45, -4.50), Vector3(0.0, 2.17, -4.86), 44.0],
+		"laux": [Vector3(-0.24, 2.48, -4.55), Vector3(-0.32, 2.09, -4.70), 52.0],
+		"raux": [Vector3(0.20, 2.48, -4.55), Vector3(0.32, 2.09, -4.70), 52.0],
+		"cl1": [Vector3(-0.20, 2.42, -4.42), Vector3(-0.32, 2.04, -4.42), 52.0, Vector3(-1, 0, 0)],
+		"cl2": [Vector3(-0.20, 2.42, -4.10), Vector3(-0.32, 2.04, -4.10), 52.0, Vector3(-1, 0, 0)],
+		"cl3": [Vector3(-0.20, 2.42, -3.85), Vector3(-0.32, 2.04, -3.85), 52.0, Vector3(-1, 0, 0)],
+		"cr1": [Vector3(0.20, 2.42, -4.28), Vector3(0.32, 2.04, -4.28), 52.0, Vector3(1, 0, 0)],
+		"cr2": [Vector3(0.20, 2.42, -4.00), Vector3(0.32, 2.04, -4.00), 52.0, Vector3(1, 0, 0)],
+		"look_l": [Vector3(0.0, 2.76, -4.30), Vector3(-0.32, 2.08, -4.35), 70.0],
+		"look_r": [Vector3(0.0, 2.76, -4.30), Vector3(0.32, 2.08, -4.35), 70.0],
+		"grip": [Vector3(-0.05, 2.55, -4.12), Vector3(-0.34, 2.14, -4.46), 44.0],
+		"stick": [Vector3(0.05, 2.55, -4.12), Vector3(0.32, 2.16, -4.48), 44.0],
+		"back": [Vector3(0.30, 3.05, -4.95), Vector3(0.0, 2.2, -4.15), 66.0],
+		"hood": [Vector3(0.35, 3.0, -4.35), Vector3(0.0, 2.5, -4.95), 56.0],
+	},
 }
 var id := "uh60"
 
@@ -205,7 +226,7 @@ func _go() -> void:
 		var s: Array = VIEWS[id][v]
 		cam.position = s[0]
 		var up := Vector3.UP if absf((s[1] - s[0]).normalized().y) < 0.93 else Vector3(0, 0, 1)
-		cam.look_at(s[1], up)
+		cam.look_at(s[1], s[3] if s.size() > 3 else up)
 		cam.fov = s[2]
 		for i in 3:
 			await process_frame
