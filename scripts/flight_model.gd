@@ -81,11 +81,18 @@ var tumbling := false
 var main_rotor_struck := false       # blades hit the ground: no lift, the rotor stops
 var tail_rotor_struck := false
 var gear_collapsed := false          # a crash landing flattened the gear: it sits on its belly
+var legs_flat := false               # and a crash broke the legs off flat against it
 var gear_up := false                 # retractable gear raised (or on its way): lands on its belly too
 ## Things that happened on contact since the last pop_impacts(): [{text, level (1 caution,
 ## 2 warning), part (gear, fuselage, main_rotor, tail_rotor), speed (m/s), crash (bool: a crash
 ## landing the player is told about)}].
 var impacts: Array = []
+## Hits hard enough to bend the airframe, since the last pop_blows(): [where on it (model frame), the
+## way the surface pushed back (model frame), speed (m/s), the slide along it (model frame), part].
+var blows: Array = []
+const BEND_SPEED := 5.0              # m/s from which metal bends (wheels: once they collapse)
+var _crumple := PackedVector3Array() # how far each contact point has been pushed in
+var _blow_at := {}                   # part -> [time, speed] of its last blow
 
 ## Rotor speed the engines hold, 0..1: below 1 with the power levers back at ground idle (FullPit).
 var governor := 1.0
@@ -184,6 +191,7 @@ var ditched := false                 # came down in water deep enough to flood t
 var _near: Array = []                # obstacles near the aircraft this step
 var _prev_pos := Vector3.ZERO
 var _prev_basis := Basis.IDENTITY
+var _hit_r := Vector3.ZERO           # and where on the airframe (model frame)
 var _hit_probe: Array = []           # [depth, normal, surface] of the last _first_contact() hit
 
 
@@ -205,12 +213,14 @@ func reset(at: Vector3, heading_deg: float = 0.0) -> void:
 	main_rotor_struck = false
 	tail_rotor_struck = false
 	gear_collapsed = false
+	legs_flat = false
 	worst_impact = 0.0
 	ditched = false
 	_near = []
 	_prev_pos = pos
 	_prev_basis = basis
 	impacts.clear()
+	straighten()
 	_air_time = 0.0
 	ext_force = Vector3.ZERO
 	ext_moment = Vector3.ZERO
@@ -237,6 +247,49 @@ func pop_impacts() -> Array:
 	var out := impacts.duplicate()
 	impacts.clear()
 	return out
+
+
+func pop_blows() -> Array:
+	var out := blows.duplicate()
+	blows.clear()
+	return out
+
+
+## The dents beaten out again.
+func straighten() -> void:
+	blows.clear()
+	_crumple.clear()
+	_blow_at.clear()
+
+
+## How far (m) a hit at `speed` m/s pushes the skin in.
+static func crumple_depth(speed: float) -> float:
+	return clampf((speed - 3.5) * 0.045, 0.05, 0.65)
+
+
+## The airframe hit something at `r` (model frame) with `speed`; `n`, `slide`: world frame.
+func _note_blow(part: String, surface: String, r: Vector3, n: Vector3, slide: Vector3, speed: float) -> void:
+	if surface == "water" or surface == "foliage" or surface == "" or speed < (float(gear_limits[1]) if part == "gear" else BEND_SPEED):
+		return
+	var last: Array = _blow_at.get(part, [-10.0, 0.0])
+	if _t - float(last[0]) < 0.5 and speed < float(last[1]) * 1.25:
+		return
+	_blow_at[part] = [_t, speed]
+	var to_body := basis.inverse()
+	var nb := (to_body * n).normalized()
+	if nb.y > 0.5 and speed > float(gear_limits[2]) * (1.0 if part == "gear" else 0.8):
+		legs_flat = true
+		gear_collapsed = true
+	blows.append([r, nb, speed, to_body * slide, part])
+	if part == "gear":
+		return
+	# the points near it are pushed in as well, so the wreck lies lower and the metal takes up the blow
+	if _crumple.size() != CONTACTS.size():
+		_crumple.resize(CONTACTS.size())
+	for i in range(GEAR_COUNT, CONTACTS.size()):
+		var d := (CONTACTS[i][0] as Vector3).distance_to(r)
+		var p := _crumple[i] + nb * crumple_depth(speed) * (1.0 - smoothstep(0.5, 2.0, d))
+		_crumple[i] = p.limit_length(0.6)
 
 
 func step(dt: float) -> void:
@@ -468,7 +521,7 @@ func step(dt: float) -> void:
 		return
 	# sitting on the wheels
 	gh = _solid_h(pos)
-	var rest := gh - (belly_drop if _on_belly() else 0.0)
+	var rest := gh - (leg_drop() if _on_belly() else 0.0)
 	if pos.y <= rest:
 		pos.y = rest
 		vel.y = maxf(vel.y, 0.0)
@@ -575,8 +628,21 @@ func _rotate(dt: float) -> void:
 func _contact_point(i: int) -> Vector3:
 	var p: Vector3 = CONTACTS[i][0]
 	if _on_belly() and i < GEAR_COUNT:
-		p.y += belly_drop
+		p.y += leg_drop()
+	elif i < _crumple.size():
+		p += _crumple[i]
 	return p
+
+
+## How much lower than its wheels it lies on its belly: the legs folded up part of the way, or
+## flattened altogether.
+func leg_drop() -> float:
+	if not legs_flat:
+		return belly_drop
+	var belly := INF
+	for i in range(GEAR_COUNT, CONTACTS.size()):
+		belly = minf(belly, (CONTACTS[i][0] as Vector3).y)
+	return maxf(belly_drop, belly) if belly < INF else belly_drop
 
 
 func _on_belly() -> bool:
@@ -592,6 +658,7 @@ func _first_contact(first: int) -> int:
 		var pr := _probe(pos + basis * _contact_point(i))
 		if pr[0] > 0.0:
 			_hit_probe = pr
+			_hit_r = _contact_point(i)
 			return i
 	return -1
 
@@ -608,7 +675,11 @@ func _start_tumbling(part: String, probe: Array = []) -> void:
 		var surface: String = probe[2] if probe.size() == 3 else "ground"
 		var vn := minf(vel.dot(n), 0.0)
 		var hit := _hit_part(part, surface, n)
-		_classify_hit(hit, _hit_speed(hit, vn, (vel - n * vel.dot(n)).length()), surface)
+		var slide := vel - n * vel.dot(n)
+		var hs := _hit_speed(hit, vn, slide.length())
+		if probe.size() == 3:
+			_note_blow(hit, surface, _hit_r, n, slide, hs)
+		_classify_hit(hit, hs, surface)
 
 
 ## How the airframe meets a surface: the wheels only soak up a hit from below; anything coming
@@ -690,6 +761,7 @@ func _rigid_step(dt: float) -> void:
 	var n_sub := 4
 	var h := dt / n_sub
 	var worst := {}
+	var worst_at := {}                       # the same -> [where on it, normal, slide]
 	var any := false
 	for _s in n_sub:
 		var force := Vector3.ZERO
@@ -715,6 +787,7 @@ func _rigid_step(dt: float) -> void:
 			var wkey := part + "/" + surface
 			if hs > float(worst.get(wkey, 0.0)):
 				worst[wkey] = hs
+				worst_at[wkey] = [r, n, vp - n * vn]
 			if surface == "water" or surface == "foliage":
 				# water: a little buoyancy (it sinks: the cabin floods) and heavy drag; a tree
 				# crown: springy branches that drag at the airframe and give way
@@ -745,6 +818,8 @@ func _rigid_step(dt: float) -> void:
 	on_ground = any
 	for wkey: String in worst:
 		var bits := wkey.split("/")
+		var w: Array = worst_at[wkey]
+		_note_blow(bits[0], bits[1], w[0], w[1], w[2], worst[wkey])
 		_classify_hit(bits[0], worst[wkey], bits[1])
 
 
@@ -910,6 +985,7 @@ func _sweep_obstacles() -> bool:
 	# back to where it touched, a hair outside
 	pos = _prev_pos.lerp(pos, maxf(first_t - 0.02, 0.0))
 	_hit_probe = [0.0, first_n, first_kind]
+	_hit_r = _contact_point(first_i)
 	_start_tumbling(CONTACTS[first_i][1], _hit_probe)
 	return true
 

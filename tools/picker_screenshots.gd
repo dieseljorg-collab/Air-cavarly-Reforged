@@ -33,6 +33,8 @@ func _main() -> void:
 	await _shot("menu_list_mid")
 	_to_bottom(ui.picker)
 	await _shot("menu_list_bottom")
+	ui.picker._on_pressed("side:russian")
+	await _shot("menu_russian")
 	ui.go_back()
 	scene.queue_free()
 	await process_frame

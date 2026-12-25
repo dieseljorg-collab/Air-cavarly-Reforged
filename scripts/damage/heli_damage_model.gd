@@ -132,6 +132,8 @@ var seized := false
 ## The tail boom broke off (a heavy round or a warhead finished it): no tail rotor, no fin, and
 ## the nose drops. Rifle fire that shoots the boom to pieces only cuts the drive shaft.
 var tail_separated := false
+## A crash bent the airframe (AirframeWreck shows it): straightened out once everything is repaired.
+var bent := false
 ## Calibre (mm) from which a round can tear a wrecked boom off; params.tear_mm on the boom zone.
 const TEAR_MM := 12.0
 
@@ -250,6 +252,7 @@ func reset() -> void:
 	oil_time = 0.0
 	seized = false
 	tail_separated = false
+	bent = false
 	takeover_left = 0.0
 	_frozen.clear()
 	_events.clear()
@@ -504,8 +507,13 @@ func damage_zone(z: Zone, amount: float, from_fire: bool = false, cal := 0.0) ->
 				_event(z.name + " KILLED", 2, "crew_killed", z)
 				if flying == z.id:
 					_hand_over()
-			elif before_frac >= float(z.p("wounded_below", 0.6)) and z.fraction() < float(z.p("wounded_below", 0.6)):
+				return
+			if before_frac >= float(z.p("wounded_below", 0.6)) and z.fraction() < float(z.p("wounded_below", 0.6)):
 				_event(z.name + " WOUNDED", 1, "crew_wounded", z)
+			if flying == z.id and z.fraction() < GIVES_UP_CONTROLS and takeover_left <= 0.0:
+				var other := _other_pilot()
+				if other and other.fraction() > z.fraction() + 0.3:
+					_hand_over()          # too badly hurt to fly on: the other pilot takes it
 			return
 	if z.system == "tail_boom" and after == Status.DESTROYED and not from_fire:
 		_maybe_tear_tail(z, cal, amount)
@@ -566,18 +574,80 @@ func _crew(role: String) -> Zone:
 	return null
 
 
-func _hand_over() -> void:
-	var other: Zone = null
+## The other seat with controls, while whoever sits there lives (door gunners can't fly).
+func _other_pilot() -> Zone:
 	for z in zones:
-		if z.system == "crew" and z.hp > 0.0 and z.id != flying:
-			other = z
-			break
+		if z.system == "crew" and z.hp > 0.0 and z.id != flying and String(z.p("role", "")) in ["pilot", "copilot"]:
+			return z
+	return null
+
+
+func _hand_over() -> void:
+	var other := _other_pilot()
 	if other:
 		flying = other.id
 		takeover_left = float(other.p("takeover_s", 2.5))
 	else:
 		flying = ""
 		_event("NOBODY AT THE CONTROLS", 2, "uncontrolled", null)
+
+
+# --- the crew ------------------------------------------------------------------------------
+## The crew seats in the order crew_bits() packs them.
+const CREW_SEATS := ["pilot", "copilot", "gunner_l", "gunner_r"]
+## A pilot hurt worse than this lets the other one fly.
+const GIVES_UP_CONTROLS := 0.35
+## A door gunner stands in the open doorway with a vest on: a few rifle rounds.
+const GUNNER_HP := 45.0
+
+
+## A door gunner's body as a hit zone (his seat comes from the model, not from the JSON).
+func add_gunner(side: String, center: Vector3, size: Vector3) -> Zone:
+	var z := Zone.new()
+	z.id = "gunner_" + side.to_lower()
+	z.name = "LEFT GUNNER" if side == "L" else "RIGHT GUNNER"
+	z.system = "crew"
+	z.center = center
+	z.size = size
+	z.max_hp = GUNNER_HP
+	z.hp = GUNNER_HP
+	z.coverage = 0.7                 # a man doesn't fill his box
+	z.pass_through = 0.4
+	z.params = {"role": "gunner", "wounded_below": 0.75}
+	zones.append(z)
+	by_id[z.id] = z
+	return z
+
+
+## 0 = fit (or no such seat), 1 = wounded, 2 = dead.
+func crew_state(id: String) -> int:
+	var z := zone(id)
+	if z == null or z.system != "crew":
+		return 0
+	if z.hp <= 0.0:
+		return 2
+	return 1 if z.fraction() < float(z.p("wounded_below", 0.6)) else 0
+
+
+## All of it in two bits a seat, for co-op and the replay.
+func crew_bits() -> int:
+	var bits := 0
+	for i in CREW_SEATS.size():
+		bits |= crew_state(CREW_SEATS[i]) << (i * 2)
+	return bits
+
+
+## The aircraft crashed: everyone but the pilot at the controls is thrown about (his own luck is
+## the player's, EvadeDirector). `odds`: x = the chance to be killed, y = to be hurt.
+func crash_crew(odds: Vector2) -> void:
+	for z in zones:
+		if z.system != "crew" or z.hp <= 0.0 or z.id == flying:
+			continue
+		var roll := _rng.randf()
+		if roll < odds.x:
+			damage_zone(z, z.max_hp * 2.0)
+		elif roll < odds.x + odds.y:
+			damage_zone(z, maxf(0.0, z.hp - z.max_hp * 0.3))
 
 
 # --- per step ----------------------------------------------------------------------------

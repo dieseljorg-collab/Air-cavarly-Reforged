@@ -95,6 +95,8 @@ func _ready() -> void:
 	picker = AircraftPicker.new()
 	picker.visible = false
 	picker.pressed.connect(func(id: String) -> void:
+		if id.begins_with("side:"):
+			return                                   # the picker shows the other list
 		if id.begins_with("pick:"):
 			GameSettings.set_aircraft(id.substr(5))
 			if AircraftDef.by_id(id.substr(5)).plane and not MapLayout.has_runway(GameSettings.map()):

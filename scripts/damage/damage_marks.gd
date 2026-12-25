@@ -1,47 +1,87 @@
 class_name DamageMarks
 extends Node3D
-## Battle damage you can see on the model: bullet holes where rounds went in, cracked glass where
-## they went through a window, and soot where a warhead burst or a fire has been burning.
+## Battle damage you can see on the skin: bullet holes with the metal bent in round them, gouges from
+## rounds that skipped off, torn holes where a round came out again, cracked windows, and the soot and
+## stove-in metal of a warhead. A crash adds scraped and buckled skin (AirframeWreck).
 ##
 ## Each round is traced against the real meshes (a TriangleMesh per mesh, built the first time
 ## that mesh is hit), so a hole sits on the skin exactly where the round struck, and on the part
-## it struck: a hole in a door swings open with the door. Sizes follow the calibre: a 7.62 makes
-## a small hole, a 12.7 a bigger, torn one, a 23 mm a ragged gash; warheads leave a scorched
-## blast hole. Textures are drawn in code, so any aircraft gets them with no extra assets.
+## it struck: a hole in a door swings open with the door. The bigger marks are laid over the surface
+## point by point and follow its curves. They are drawn from two sheets made by
+## tools/damage/make_marks.py; the paint under a dent comes from the aircraft's own texture.
+## All the marks on one part are one mesh, so 160 of them cost a few draw calls.
 ## Child of the model node.
 
-## Oldest marks go first past this many (each is one small quad; phones count draw calls).
-const MAX_MARKS := 90
+## Oldest marks go first past this many.
+const MAX_MARKS := 160
 ## Meshes never marked: crew and troops, rotor blur, muzzle flashes, gauges.
 const SKIP := ["Gunner", "Pilot", "Troop", "Crew", "Soldier", "Blur", "Flash", "Needle", "Gauge",
 	"ADI_", "HSI_", "Seat_"]
+## Part of the names in SKIP that are airframe all the same.
+const NOT_SKIPPED := ["PilotDoor", "CrewDoor"]
+## Aircraft with plexiglass windows: a clean hole and a few long cracks. The others have windscreens
+## of laminated glass, which breaks into a dense web that holds together.
+const ACRYLIC := ["uh1b", "bo105", "gazelle", "gazelle_dg", "ah6", "mh6", "mi2", "ah1f", "f16", "a10", "su25"]
+## kind -> the cells it is drawn from (4 x 4 sheet; glass 2 x 2) and the squares its patch is made of
+## (each way): more follow a curved surface better.
+const CELLS := {
+	"hole": [0, 1, 2, 3], "torn": [4, 5], "gash": [6, 7], "graze": [8, 9], "exit": [10], "exit_big": [11],
+	"blast": [12, 13], "soot": [14], "scrape": [15],
+	"crack": [0, 1], "crack_acrylic": [2], "crazed": [3],
+}
+const SQUARES := {"gash": 3, "blast": 8, "soot": 7, "scrape": 8, "crack": 6, "crack_acrylic": 6, "crazed": 7}
+
+## Marks are only made on aircraft the camera is within this many metres of: a hole on a
+## Mi-8 a few hundred metres off is less than a pixel, and tracing each round against the meshes
+## is what made close fights with enemy helicopters stutter.
+const MARK_RANGE := 150.0
+## Laying marks over the skin stops for this frame after so long (microseconds); a burst that strikes
+## all at once is spread over the next few frames.
+const LAY_TIME := 1200
+
+
+class Mark extends RefCounted:
+	var kind := ""
+	var mi: MeshInstance3D
+	var at := Vector3.ZERO                 # in the mesh's own space
+	var normal := Vector3.UP
+	var size := 0.1
+	var paint: Texture2D                   # the aircraft's texture under it (null: glass or plain paint)
+	var arrays := []                       # its patch, in the mesh's own space
+
+	func glass() -> bool:
+		return kind.begins_with("crack") or kind == "crazed"
+
+	func where() -> Vector3:
+		return mi.global_transform * at if is_instance_valid(mi) else Vector3.INF
+
 
 var model: Node3D
-var marks: Array[Node3D] = []
+var acrylic := false
+var marks: Array[Mark] = []
 var _meshes: Array[MeshInstance3D] = []
+var _batches := {}             # MeshInstance3D -> the MeshInstance3D with its marks
+var _dirty := {}               # MeshInstance3D -> true: its marks changed
+var _to_lay: Array[Array] = []         # [mark, u, v, face, tint, mesh] still to be laid over the skin (_patch)
 ## Shared by every aircraft of a type (they share their meshes), so each mesh is read back from the
 ## GPU and triangulated once a game, not once per aircraft: on a phone that read-back stalls the frame.
 static var _tri := {}          # Mesh -> TriangleMesh
 static var _surf_end := {}     # Mesh -> PackedInt32Array, last face index + 1 of each surface
-static var _quads := {}        # kind -> QuadMesh 1 m across (marks are scaled, so all share one)
-## Marks are only made on aircraft the camera is within this many metres of: a 9 cm hole on a
-## Mi-8 a few hundred metres off is less than a pixel, and tracing each round against the meshes
-## and adding a node for it is what made close fights with enemy helicopters stutter.
-const MARK_RANGE := 150.0
+static var _mats := {}         # paint texture (or "glass") -> ShaderMaterial
 ## Meshes still to triangulate ahead of the first hit on them (warm()).
 var _cold: Array[MeshInstance3D] = []
 var _rng := RandomNumberGenerator.new()
 
-static var _mats := {}         # kind -> StandardMaterial3D
 
-
-func setup(m: Node3D) -> void:
+func setup(m: Node3D, aircraft_id := "") -> void:
 	model = m
 	name = "DamageMarks"
+	acrylic = aircraft_id in ACRYLIC
 	_rng.seed = 7
 	_meshes.clear()
 	_collect(model)
 	_cold = _meshes.duplicate()
+	set_process(false)
 
 
 ## Whether the camera is near enough for marks to show (no camera, as in tests: yes).
@@ -54,65 +94,127 @@ func in_view_range() -> bool:
 ## first round to strike that mesh doesn't have to (DamageFx calls it every few frames).
 func warm() -> void:
 	while not _cold.is_empty():
-		var mi: MeshInstance3D = _cold.pop_back()
-		if is_instance_valid(mi) and mi.mesh != null and not _tri.has(mi.mesh):
-			_triangles(mi.mesh)
-			return
+		var mi: MeshInstance3D = _cold.back() if is_instance_valid(_cold.back()) else null
+		if mi and mi.mesh != null:
+			if not _tri.has(mi.mesh):
+				_triangles(mi.mesh)
+				return
+			for s in mi.mesh.get_surface_count():
+				if not AircraftJoin.has_arrays(mi.mesh, s):
+					AircraftJoin.arrays_of(mi.mesh, s)
+					return
+		_cold.pop_back()
 
 
 func _collect(n: Node) -> void:
-	if n is MeshInstance3D and not _skipped(n.name):
+	if n is MeshInstance3D and not skipped(n.name):
 		_meshes.append(n)
 	for c in n.get_children():
 		if c != self and not (c is DamageFx):
 			_collect(c)
 
 
-static func _skipped(n: String) -> bool:
+static func skipped(n: String) -> bool:
+	for s: String in NOT_SKIPPED:
+		if n.contains(s):
+			return false
 	for s: String in SKIP:
 		if n.contains(s):
 			return true
 	return false
 
 
+# --- making marks -----------------------------------------------------------------------------
 ## A round struck at `point` travelling along `dir` (both in the model frame).
 ## `cal`: calibre in mm; `heat`: a warhead that burst there. Returns the mark, or null if the
 ## ray found no skin near the point (a hit zone sticks out past the mesh there).
-func add_hit(point: Vector3, dir: Vector3, cal: float, heat := false) -> Node3D:
+func add_hit(point: Vector3, dir: Vector3, cal: float, heat := false) -> Mark:
 	if dir.length_squared() < 1e-6 or not in_view_range():
 		return null
 	dir = dir.normalized()
 	var hit := surface_hit(point - dir * 2.5, dir, 6.0)
 	if hit.is_empty():
 		return null
-	var glass: bool = hit["glass"]
-	var kind := "hole"
-	var size := 0.09        # a touch bigger than the real thing, so it reads on a phone
+	var mark: Mark
 	if heat:
-		kind = "blast"
-		size = _rng.randf_range(0.4, 0.5)       # flat quad: bigger would stand off a thin boom
-	elif glass:
-		kind = "crack"
-		size = clampf(0.28 + cal * 0.012, 0.3, 0.7) * _rng.randf_range(0.85, 1.2)
-	elif cal >= 20.0:
-		kind = "gash"
-		size = _rng.randf_range(0.2, 0.28)
-	elif cal >= 12.0:
-		size = 0.14
-	size *= _rng.randf_range(0.85, 1.15)
-	var mark := _place(hit, kind, size)
-	if heat:
+		mark = _place(hit, "blast", _rng.randf_range(1.0, 1.25))
 		# the burst also peppers the skin round it with fragment holes
-		for i in 5:
-			var off := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.9
+		for i in 7:
+			var off := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.95
 			var h2 := surface_hit(point + off - dir * 2.5, dir, 6.0)
-			if not h2.is_empty() and not h2["glass"]:
-				_place(h2, "hole", 0.08)
+			if not h2.is_empty():
+				if h2["glass"]:
+					_crack(h2, 12.7)
+				else:
+					_place(h2, "hole", _rng.randf_range(0.09, 0.17))
+		return mark
+	if hit["glass"]:
+		mark = _crack(hit, cal)
+	else:
+		mark = _punch(hit, dir, cal)
+	# a rifle round goes through a cabin and out the other side: the metal there is bent outwards
+	if cal < 20.0 and mark and mark.kind != "graze" and _rng.randf() < 0.4:
+		var far := surface_hit((hit["point"] as Vector3) + dir * 4.5, -dir, 4.0)
+		if not far.is_empty() and not far["glass"]:
+			_place(far, "exit_big" if cal >= 12.0 else "exit", _rng.randf_range(0.3, 0.36) if cal >= 12.0 else _rng.randf_range(0.15, 0.2))
 	return mark
 
 
+## The hole in the metal: round when hit square on, stretched when hit at a slant, a gouge when the
+## round only skipped off.
+func _punch(hit: Dictionary, dir: Vector3, cal: float) -> Mark:
+	var kind := "hole"
+	var size := _rng.randf_range(0.15, 0.2)       # the dent and all; the hole itself is an eighth of it
+	if cal >= 20.0:
+		kind = "gash"
+		size = _rng.randf_range(0.42, 0.55)
+	elif cal >= 12.0:
+		kind = "torn"
+		size = _rng.randf_range(0.27, 0.34)
+	var n: Vector3 = hit["normal"]
+	var square := absf(dir.dot(n))
+	var along := dir - n * dir.dot(n)
+	if along.length() < 0.1:
+		return _place(hit, kind, size)
+	if square < 0.28 and cal < 20.0:
+		return _place(hit, "graze", size * _rng.randf_range(1.9, 2.8), along.normalized(), 1.0, 0.45)
+	if _rng.randf() < 0.5:
+		along = -along                            # twice as many different holes
+	return _place(hit, kind, size, along.normalized(), clampf(1.0 / square, 1.0, 1.8))
+
+
+## A window: a crack for each round; one hit again close to the last goes milky all over.
+func _crack(hit: Dictionary, cal: float) -> Mark:
+	var kind := "crack_acrylic" if acrylic else "crack"
+	var size := clampf(0.42 + cal * 0.016, 0.5, 0.95) * (1.35 if acrylic else 1.0) * _rng.randf_range(0.85, 1.2)
+	var mi: MeshInstance3D = hit["mesh"]
+	var at := _to_mesh(mi) * (hit["point"] as Vector3)
+	for m in marks:
+		if m.mi == mi and m.glass() and m.at.distance_to(at) < 0.3:
+			if m.kind == "crazed":
+				size *= 0.6                       # it can't get much worse: one more hole in it
+			else:
+				marks.erase(m)
+				kind = "crazed"
+				size = maxf(size, m.size) * 1.25
+			break
+	return _place(hit, kind, size)
+
+
+## A window broken all over at `hit` by the shock of a crash.
+func add_shatter(hit: Dictionary, size: float) -> Mark:
+	return _place(hit, "crack_acrylic" if acrylic and _rng.randf() < 0.5 else "crazed", size)
+
+
+## Skin dragged and buckled along the ground. `along`: the way it slid (model frame).
+func add_scrape(hit: Dictionary, along: Vector3, size: float) -> Mark:
+	var n: Vector3 = hit["normal"]
+	along -= n * along.dot(n)
+	return _place(hit, "scrape", size, along.normalized() if along.length() > 0.05 else Vector3.ZERO)
+
+
 ## Soot on the skin above a zone that has been burning (model frame centre).
-func add_scorch(above: Vector3, size: float) -> Node3D:
+func add_scorch(above: Vector3, size: float) -> Mark:
 	if not in_view_range():
 		return null
 	var hit := surface_hit(above + Vector3(0, 3.0, 0), Vector3.DOWN, 5.0)
@@ -122,7 +224,7 @@ func add_scorch(above: Vector3, size: float) -> Node3D:
 
 
 ## Nearest mesh surface along a ray in the model frame:
-## {point, normal (model frame), mesh: MeshInstance3D, glass: bool}, or {} if none within max_dist.
+## {point, normal (model frame), mesh: MeshInstance3D, glass: bool, face}, or {} if none within max_dist.
 func surface_hit(from: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
 	var best := {}
 	var best_d := max_dist
@@ -151,11 +253,11 @@ func surface_hit(from: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
 		var nrm := (xf.basis.inverse().transposed() * (r["normal"] as Vector3)).normalized()
 		if nrm.dot(dir) > 0.0:
 			nrm = -nrm                     # face the side the round came from
-		best = {"point": p, "normal": nrm, "mesh": mi, "glass": _is_glass(mi, int(r["face_index"]))}
+		best = {"point": p, "normal": nrm, "mesh": mi, "face": int(r["face_index"]), "glass": _is_glass(mi, int(r["face_index"]))}
 	return best
 
 
-func _triangles(mesh: Mesh) -> TriangleMesh:
+static func _triangles(mesh: Mesh) -> TriangleMesh:
 	if not _tri.has(mesh):
 		_tri[mesh] = mesh.generate_triangle_mesh()
 		var ends := PackedInt32Array()
@@ -178,207 +280,381 @@ func _triangles(mesh: Mesh) -> TriangleMesh:
 	return _tri[mesh]
 
 
-func _is_glass(mi: MeshInstance3D, face: int) -> bool:
-	var ends: PackedInt32Array = _surf_end.get(mi.mesh, PackedInt32Array())
+## The meshes made for one wreck are gone: so is what was worked out from them.
+static func forget(mesh: Mesh) -> void:
+	_tri.erase(mesh)
+	_surf_end.erase(mesh)
+
+
+static func _surface_of(mesh: Mesh, face: int) -> int:
+	var ends: PackedInt32Array = _surf_end.get(mesh, PackedInt32Array())
 	var s := 0
 	while s < ends.size() - 1 and face >= ends[s]:
 		s += 1
-	var mat := mi.get_active_material(s)
+	return s
+
+
+static func _is_glass(mi: MeshInstance3D, face: int) -> bool:
+	return is_glass_material(mi.get_active_material(_surface_of(mi.mesh, face)))
+
+
+static func is_glass_material(mat: Material) -> bool:
 	if mat == null:
 		return false
 	var n := mat.resource_name.to_lower()
 	return n.contains("glass") or n.contains("canopy") or n.contains("window")
 
 
-func _place(hit: Dictionary, kind: String, size: float) -> Node3D:
+func _to_mesh(mi: MeshInstance3D) -> Transform3D:
+	return mi.global_transform.affine_inverse() * model.global_transform
+
+
+# --- the patch of a mark ------------------------------------------------------------------------
+## The triangle `face` of a mesh as [p0, p1, p2, n0, n1, n2, uv0, uv1, uv2].
+static func _corners(mesh: Mesh, face: int) -> Array:
+	var s := _surface_of(mesh, face)
+	var a := AircraftJoin.arrays_of(mesh, s)
+	var first: int = (_surf_end[mesh] as PackedInt32Array)[s - 1] if s > 0 else 0
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var i := (face - first) * 3
+	var c := [i, i + 1, i + 2]
+	if a[Mesh.ARRAY_INDEX] != null and not (a[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		c = [ix[i], ix[i + 1], ix[i + 2]]
+	var out := [v[c[0]], v[c[1]], v[c[2]]]
+	if a[Mesh.ARRAY_NORMAL] != null:
+		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		out.append_array([n[c[0]], n[c[1]], n[c[2]]])
+	else:
+		var n := (out[2] - out[0] as Vector3).cross(out[1] - out[0]).normalized()
+		out.append_array([n, n, n])
+	if a[Mesh.ARRAY_TEX_UV] != null:
+		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		out.append_array([u[c[0]], u[c[1]], u[c[2]]])
+	else:
+		out.append_array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	return out
+
+
+## Where `p` is on the triangle, as shares of its corners (also a little outside it).
+static func _shares(t: Array, p: Vector3) -> Vector3:
+	var e0: Vector3 = t[1] - t[0]
+	var e1: Vector3 = t[2] - t[0]
+	var e2: Vector3 = p - t[0]
+	var a := e0.dot(e0)
+	var b := e0.dot(e1)
+	var c := e1.dot(e1)
+	var d := e2.dot(e0)
+	var e := e2.dot(e1)
+	var k := a * c - b * b
+	if absf(k) < 1e-14:
+		return Vector3(1, 0, 0)
+	var v := (c * d - b * e) / k
+	var w := (a * e - b * d) / k
+	return Vector3(1.0 - v - w, v, w)
+
+
+static func _normal_in(t: Array, s: Vector3) -> Vector3:
+	s = s.clamp(Vector3.ZERO, Vector3.ONE)
+	return (t[3] * s.x + t[4] * s.y + t[5] * s.z as Vector3).normalized()
+
+
+static func _uv_in(t: Array, s: Vector3) -> Vector2:
+	return t[6] * s.x + t[7] * s.y + t[8] * s.z
+
+
+## `along`: the direction (model frame) the mark's picture runs in (zero: any), `stretch` / `narrow`:
+## how much longer that way and how much shorter across it is than `size`.
+func _place(hit: Dictionary, kind: String, size: float, along := Vector3.ZERO, stretch := 1.0, narrow := 1.0) -> Mark:
 	var mi: MeshInstance3D = hit["mesh"]
+	var to_mesh := _to_mesh(mi)
+	var m := Mark.new()
+	m.kind = kind
+	m.mi = mi
+	m.size = size
+	m.at = to_mesh * (hit["point"] as Vector3)
 	var nrm: Vector3 = hit["normal"]
-	var q := MeshInstance3D.new()
-	q.name = "Mark_" + kind
-	q.set_meta("damage_mark", kind)
-	if not _quads.has(kind):
-		var qm := QuadMesh.new()
-		qm.size = Vector2.ONE
-		_quads[kind] = qm
-	q.mesh = _quads[kind]
-	q.material_override = material(kind)
-	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.add_child(q, true)
-	# the quad faces +Z: turn it to the surface normal, spin it at random so no two look alike
-	var up := Vector3.UP if absf(nrm.dot(Vector3.UP)) < 0.95 else Vector3.FORWARD
-	var b := Basis.looking_at(-nrm, up).rotated(nrm, _rng.randf() * TAU)
-	var lift := 0.006 if kind == "crack" else 0.004 + 0.002 * (marks.size() % 3)
-	var at: Vector3 = (hit["point"] as Vector3) + nrm * lift
-	q.global_transform = Transform3D((model.global_basis * b).orthonormalized().scaled_local(Vector3(size, size, 1.0)), model.global_transform * at)
-	marks.append(q)
+	if along == Vector3.ZERO:
+		var any := Vector3.UP if absf(nrm.dot(Vector3.UP)) < 0.95 else Vector3.FORWARD
+		along = any.cross(nrm).normalized().rotated(nrm, _rng.randf() * TAU)
+	m.normal = (to_mesh.basis.inverse().transposed() * nrm).normalized()
+	var u := to_mesh.basis * (along * size * stretch)
+	var v := to_mesh.basis * (nrm.cross(along).normalized() * size * narrow)
+	var mat := mi.get_active_material(_surface_of(mi.mesh, hit["face"]))
+	var tint := Color.WHITE
+	if not m.glass() and mat is BaseMaterial3D:
+		m.paint = (mat as BaseMaterial3D).albedo_texture
+		tint = (mat as BaseMaterial3D).albedo_color
+		tint.a = 1.0
+	_to_lay.append([m, u, v, int(hit["face"]), tint, mi.mesh])
+	set_process(true)
+	marks.append(m)
 	while marks.size() > MAX_MARKS:
-		var old: Node3D = marks.pop_front()
-		if is_instance_valid(old):
-			old.queue_free()
-	return q
+		var old: Mark = marks.pop_front()
+		if is_instance_valid(old.mi):
+			_changed(old.mi)
+	return m
+
+
+## Lays the mark's picture over the surface. `u`, `v`: its width and height, in the mesh's space.
+func _patch(m: Mark, u: Vector3, v: Vector3, face: int, tint: Color) -> void:
+	var glass := m.glass()
+	var cells: Array = CELLS[m.kind]
+	var cell: int = cells[_rng.randi() % cells.size()]
+	var per_row := 2 if glass else 4
+	var cell_at := Vector2(cell % per_row, cell / per_row) / per_row
+	var n: int = SQUARES.get(m.kind, 2)
+	var mesh := m.mi.mesh
+	var tm := _triangles(mesh)
+	var reach := maxf(u.length(), v.length()) * 0.5
+	var seen := {}                       # face -> its corners
+	var tri_at := func(f: int) -> Array:
+		if not seen.has(f):
+			seen[f] = _corners(mesh, f)
+		return seen[f]
+	# a whole surface may be modelled with its normals the other way round to the side hit
+	var pts := []                        # [position, normal, face] or null where there is no surface
+	var tangent := u.normalized()
+	var flat := _normal_in(tri_at.call(face), Vector3.ONE / 3.0)
+	var side := 1.0 if flat.dot(m.normal) >= 0.0 else -1.0
+	for j in n + 1:
+		for i in n + 1:
+			var p := m.at + u * (float(i) / n - 0.5) + v * (0.5 - float(j) / n)
+			var r := tm.intersect_ray(p + m.normal * reach, -m.normal)
+			if r.is_empty() or (r["position"] as Vector3 - p).dot(m.normal) < -reach:
+				pts.append(null)
+				continue
+			var f := int(r["face_index"])
+			var rn: Vector3 = r["normal"]
+			if absf(rn.dot(m.normal)) < 0.2 or _is_glass(m.mi, f) != glass:
+				pts.append(null)
+				continue
+			pts.append([r["position"], side * _normal_in(tri_at.call(f), _shares(tri_at.call(f), r["position"])), f])
+	var pos := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var tan := PackedFloat32Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var col := PackedColorArray()        # a: whether the paint under it is known
+	var idx := PackedInt32Array()
+	for j in n:
+		for i in n:
+			var q := [pts[j * (n + 1) + i], pts[j * (n + 1) + i + 1], pts[(j + 1) * (n + 1) + i + 1], pts[(j + 1) * (n + 1) + i]]
+			if q[0] == null or q[1] == null or q[2] == null or q[3] == null:
+				continue
+			# the paint under it, where all four corners lie in the same piece of the texture; across a
+			# seam there is no telling what is between them, so only the mark itself is drawn there
+			var t: Array = tri_at.call(q[0][2])
+			var uvs := []
+			var spread := 0.0
+			var off := 0.0
+			for k in 4:
+				var tk: Array = tri_at.call(q[k][2])
+				uvs.append(_uv_in(tk, _shares(tk, q[k][0])))
+				var guess := _uv_in(t, _shares(t, q[k][0]))
+				spread = maxf(spread, guess.distance_to(uvs[0]))
+				off = maxf(off, guess.distance_to(uvs[k]))
+			var known := m.paint == null or off < spread * 0.35
+			var first := pos.size()
+			for k in 4:
+				var p: Vector3 = q[k][0]
+				var nk: Vector3 = q[k][1]
+				pos.append(p + m.normal * 0.002)
+				nor.append(nk)
+				var tk := (tangent - nk * tangent.dot(nk)).normalized()
+				tan.append_array([tk.x, tk.y, tk.z, 1.0])
+				uv.append(uvs[k])
+				col.append(Color(tint, 1.0 if known else 0.0))
+				var c := Vector2(i + (1 if k == 1 or k == 2 else 0), j + (1 if k >= 2 else 0)) / n
+				# (kept off the very edge, where the next cell would bleed in)
+				uv2.append(cell_at + (c * 0.98 + Vector2(0.01, 0.01)) / per_row)
+			idx.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+	m.arrays = [pos, nor, tan, col, uv, uv2, idx]
+
+
+# --- drawing ------------------------------------------------------------------------------------
+func _changed(mi: MeshInstance3D) -> void:
+	_dirty[mi] = true
+	set_process(true)
+
+
+func _process(_dt: float) -> void:
+	lay(LAY_TIME)
+	for mi in _dirty:
+		if is_instance_valid(mi):
+			_redraw(mi)
+	_dirty.clear()
+	set_process(not _to_lay.is_empty())
+
+
+## Lays waiting marks over the skin, at least one, for `time` microseconds (0: all of them, to be
+## called before the meshes they are on change).
+func lay(time := 0) -> void:
+	var start := Time.get_ticks_usec()
+	var done := 0
+	while done < _to_lay.size():
+		var w: Array = _to_lay[done]
+		done += 1
+		var m: Mark = w[0]
+		if not m in marks:
+			continue
+		if is_instance_valid(m.mi) and m.mi.mesh == w[5]:
+			_patch(m, w[1], w[2], w[3], w[4])
+			_changed(m.mi)
+		else:
+			marks.erase(m)                # the part broke in the meantime
+		if time > 0 and Time.get_ticks_usec() - start > time:
+			break
+	_to_lay = _to_lay.slice(done)
+
+
+func _redraw(mi: MeshInstance3D) -> void:
+	var here: Array[Mark] = []
+	for m in marks:
+		if m.mi == mi and not m.arrays.is_empty():
+			here.append(m)
+	var b: MeshInstance3D = _batches.get(mi)
+	if here.is_empty():
+		if b and is_instance_valid(b):
+			b.queue_free()
+		_batches.erase(mi)
+		return
+	if b == null or not is_instance_valid(b):
+		b = MeshInstance3D.new()
+		b.name = "Marks"
+		b.set_meta("damage_mark", true)
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_child(b, true)
+		_batches[mi] = b
+	b.mesh = _mesh_of(here)
+
+
+## One mesh of many marks: a surface per texture under them, and one for the glass.
+static func _mesh_of(list: Array[Mark]) -> ArrayMesh:
+	var by := {}
+	for m in list:
+		var k: Variant = "glass" if m.glass() else m.paint
+		if not by.has(k):
+			by[k] = []
+		(by[k] as Array).append(m)
+	var out := ArrayMesh.new()
+	for k: Variant in by:
+		var pos := PackedVector3Array()
+		var nor := PackedVector3Array()
+		var tan := PackedFloat32Array()
+		var col := PackedColorArray()
+		var uv := PackedVector2Array()
+		var uv2 := PackedVector2Array()
+		var idx := PackedInt32Array()
+		for m: Mark in by[k]:
+			var a := m.arrays
+			var first := pos.size()
+			pos.append_array(a[0])
+			nor.append_array(a[1])
+			tan.append_array(a[2])
+			col.append_array(a[3])
+			uv.append_array(a[4])
+			uv2.append_array(a[5])
+			for i: int in a[6]:
+				idx.append(i + first)
+		if idx.is_empty():
+			continue
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pos
+		arr[Mesh.ARRAY_NORMAL] = nor
+		arr[Mesh.ARRAY_TANGENT] = tan
+		arr[Mesh.ARRAY_COLOR] = col
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_TEX_UV2] = uv2
+		arr[Mesh.ARRAY_INDEX] = idx
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(out.get_surface_count() - 1, _material(k))
+	return out
+
+
+static func _material(k: Variant) -> ShaderMaterial:
+	if _mats.has(k):
+		return _mats[k]
+	var m := ShaderMaterial.new()
+	if k is String:
+		m.shader = load("res://scripts/damage/glass_mark.gdshader")
+		m.set_shader_parameter("cracks", load("res://textures/damage/glass.png"))
+		m.render_priority = 2
+	else:
+		m.shader = load("res://scripts/damage/skin_mark.gdshader")
+		m.set_shader_parameter("mark_color", load("res://textures/damage/skin_color.png"))
+		m.set_shader_parameter("mark_shape", load("res://textures/damage/skin_shape.png"))
+		if k != null:
+			m.set_shader_parameter("paint", k)
+		m.render_priority = 1
+	_mats[k] = m
+	return m
+
+
+## The metal under them was bent by a crash (AirframeWreck.push): they go with it, and cracks in
+## glass that fell out go altogether.
+func bend(blows: Array, crew: PackedVector3Array) -> void:
+	lay()
+	var to_model := model.global_transform.affine_inverse()
+	for m: Mark in marks.duplicate():
+		if not is_instance_valid(m.mi) or m.arrays.is_empty():
+			continue
+		var xf := to_model * m.mi.global_transform
+		var inv := xf.affine_inverse()
+		var pos: PackedVector3Array = m.arrays[0]
+		var worst := 0.0
+		for b: Array in blows:
+			var c := AirframeWreck.push(xf * m.at, b, crew)
+			worst = maxf(worst, c.w)
+			m.at = inv * Vector3(c.x, c.y, c.z)
+			for i in pos.size():
+				var p := AirframeWreck.push(xf * pos[i], b, crew)
+				if p.w > 0.0:
+					pos[i] = inv * Vector3(p.x, p.y, p.z)
+		m.arrays[0] = pos
+		if m.glass() and worst > AirframeWreck.TORN * 0.8:
+			marks.erase(m)
+		_changed(m.mi)
+
+
+## Takes the marks on `mi` that lie behind z = `cut` (model frame) off the aircraft, as a piece for the
+## wreckage that carries them away: [mesh, materials], or [] if there are none.
+func cut_off(mi: MeshInstance3D, xf: Transform3D, cut: float) -> Array:
+	lay()
+	var gone: Array[Mark] = []
+	for m in marks:
+		if m.mi == mi and (xf * m.at).z > cut:
+			gone.append(m)
+	if gone.is_empty():
+		return []
+	for m in gone:
+		marks.erase(m)
+	_changed(mi)
+	var mesh := _mesh_of(gone)
+	if mesh.get_surface_count() == 0:
+		return []
+	var mats := []
+	for s in mesh.get_surface_count():
+		mats.append(mesh.surface_get_material(s))
+	return [mesh, mats]
 
 
 ## All mended (FOB repair, reset).
 func clear() -> void:
-	for m in marks:
-		if is_instance_valid(m):
-			m.queue_free()
 	marks.clear()
+	_to_lay.clear()
+	_dirty.clear()
+	for b: Variant in _batches.values():
+		if is_instance_valid(b):
+			(b as Node).queue_free()
+	_batches.clear()
 
 
+## How many marks there are; `kind`: of one kind ("crack": any broken glass).
 func count(kind := "") -> int:
 	var n := 0
 	for m in marks:
-		if is_instance_valid(m) and not m.is_queued_for_deletion() and (kind == "" or m.get_meta("damage_mark", "") == kind):
+		if kind == "" or m.kind == kind or (kind == "crack" and m.glass()):
 			n += 1
 	return n
-
-
-# --- textures, drawn once ---------------------------------------------------------------------
-static func material(kind: String) -> StandardMaterial3D:
-	if _mats.has(kind):
-		return _mats[kind]
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.9
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	match kind:
-		"crack":
-			m.albedo_texture = ImageTexture.create_from_image(_crack_image(256, 11))
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED      # seen from the cockpit too
-			m.roughness = 0.2
-			m.render_priority = 2
-		"blast":
-			m.albedo_texture = ImageTexture.create_from_image(_hole_image(128, 0.22, 0.55, 3))
-		"gash":
-			m.albedo_texture = ImageTexture.create_from_image(_hole_image(96, 0.3, 0.42, 5))
-		"soot":
-			m.albedo_texture = ImageTexture.create_from_image(_soot_image(128))
-		_:
-			m.albedo_texture = ImageTexture.create_from_image(_hole_image(64, 0.2, 0.42, 1))
-	m.render_priority = maxi(m.render_priority, 1)
-	_mats[kind] = m
-	return m
-
-
-## A punched hole: black middle with a ragged edge, a ring of bare metal where the paint
-## flaked off, and a faint soot halo. `hole` / `halo`: radii as a fraction of the image.
-static func _hole_image(n: int, hole: float, halo: float, seed_value: int) -> Image:
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var petals := rng.randi_range(5, 8)
-	var phase := rng.randf() * TAU
-	var rough := []
-	for i in 32:
-		rough.append(rng.randf_range(0.8, 1.2))
-	for y in n:
-		for x in n:
-			var dx := (x + 0.5) / n * 2.0 - 1.0
-			var dy := (y + 0.5) / n * 2.0 - 1.0
-			var r := sqrt(dx * dx + dy * dy)
-			var a := atan2(dy, dx)
-			var k := int((a + PI) / TAU * 32.0) % 32
-			var edge := hole * (1.0 + 0.25 * sin(a * petals + phase)) * float(rough[k])
-			var c := Color(0, 0, 0, 0)
-			if r < edge * 0.8:
-				c = Color(0.02, 0.02, 0.02, 1.0)
-			elif r < edge:
-				c = Color(0.08, 0.07, 0.06, 1.0)            # torn lip
-			elif r < edge + 0.12:
-				var t := (r - edge) / 0.12
-				c = Color(0.62, 0.62, 0.6, 1.0 - t * 0.6)   # bare metal
-			elif r < halo + edge * 0.6:
-				var t := (r - edge - 0.12) / maxf(halo + edge * 0.6 - edge - 0.12, 0.01)
-				c = Color(0.05, 0.05, 0.04, 0.55 * (1.0 - t))
-			img.set_pixel(x, y, c)
-	img.generate_mipmaps()
-	return img
-
-
-## A round through laminated glass: a small pale hole, radial cracks running out of it and
-## rings of short cracks between them, like a spider's web.
-static func _crack_image(n: int, seed_value: int) -> Image:
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	img.fill(Color(1, 1, 1, 0))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var c := Vector2(n, n) * 0.5
-	var spokes := rng.randi_range(11, 15)
-	var angles := []
-	var lengths := []
-	for i in spokes:
-		var a := TAU * i / spokes + rng.randf_range(-0.2, 0.2)
-		angles.append(a)
-		var l := n * rng.randf_range(0.32, 0.49)
-		lengths.append(l)
-		# each spoke wanders a little as it runs out
-		var p := c
-		var dir := Vector2.from_angle(a)
-		var steps := 6
-		for s in steps:
-			dir = dir.rotated(rng.randf_range(-0.25, 0.25))
-			var q := p + dir * l / steps
-			_line(img, p, q, 0.95 - 0.08 * s)
-			p = q
-	for ring in [0.12, 0.22, 0.33]:
-		for i in spokes:
-			if rng.randf() < 0.25:
-				continue
-			var a0: float = angles[i]
-			var a1: float = angles[(i + 1) % spokes]
-			if a1 < a0:
-				a1 += TAU
-			var rr: float = n * ring * rng.randf_range(0.85, 1.15)
-			if rr > minf(lengths[i], lengths[(i + 1) % spokes]):
-				continue
-			var mid := (a0 + a1) * 0.5
-			var p0 := c + Vector2.from_angle(a0) * rr
-			var pm := c + Vector2.from_angle(mid) * rr * rng.randf_range(0.92, 1.0)
-			var p1 := c + Vector2.from_angle(a1) * rr
-			_line(img, p0, pm, 0.7)
-			_line(img, pm, p1, 0.7)
-	# crushed glass round the hole
-	for y in n:
-		for x in n:
-			var r := Vector2(x, y).distance_to(c) / n
-			if r < 0.05:
-				img.set_pixel(x, y, Color(0.05, 0.05, 0.05, 0.95) if r < 0.02 else Color(0.92, 0.94, 0.95, 0.85))
-			elif r < 0.09:
-				var old := img.get_pixel(x, y)
-				img.set_pixel(x, y, Color(0.9, 0.92, 0.94, maxf(old.a, 0.55 * (1.0 - (r - 0.05) / 0.04))))
-	img.generate_mipmaps()
-	return img
-
-
-static func _line(img: Image, a: Vector2, b: Vector2, alpha: float) -> void:
-	var n := img.get_width()
-	var steps := int(ceil(a.distance_to(b))) + 1
-	for i in steps + 1:
-		var p := a.lerp(b, float(i) / steps)
-		for o: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)]:
-			var x: int = int(p.x) + o.x
-			var y: int = int(p.y) + o.y
-			if x < 0 or y < 0 or x >= n or y >= n:
-				continue
-			var al := alpha * (1.0 if o == Vector2i.ZERO else 0.45)
-			var old := img.get_pixel(x, y)
-			img.set_pixel(x, y, Color(0.93, 0.95, 0.97, maxf(old.a, al)))
-
-
-## Soot: a blotchy dark stain fading out at the edge.
-static func _soot_image(n: int) -> Image:
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var noise := FastNoiseLite.new()
-	noise.seed = 3
-	noise.frequency = 0.06
-	for y in n:
-		for x in n:
-			var dx := (x + 0.5) / n * 2.0 - 1.0
-			var dy := (y + 0.5) / n * 2.0 - 1.0
-			var r := sqrt(dx * dx + dy * dy)
-			var v := noise.get_noise_2d(x, y) * 0.5 + 0.5
-			var a := clampf((1.0 - r) * 1.6, 0.0, 1.0) * (0.45 + 0.55 * v)
-			img.set_pixel(x, y, Color(0.03, 0.03, 0.03, a * 0.9))
-	img.generate_mipmaps()
-	return img

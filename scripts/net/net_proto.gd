@@ -37,6 +37,7 @@ const THREAT := "threat"         # host -> owner: [THREAT, metres, where] the ne
 const RADARS := "radars"         # host -> owner: [RADARS, [vehicle id, ...], [pos, ...], [level, ...]] the radars your receiver hears
 const JAMMERS := "jam"           # anyone: [JAMMERS, peer id, radar jammer on, infrared jammer on]
 const CHAFF := "chaff"           # anyone: [CHAFF, peer id] one bundle thrown
+const BENT := "bent"             # anyone: [BENT, peer id, [blow, ...]] what has bent their airframe so far (AirframeWreck)
 const MISSILES := "mis"          # host -> clients: [MISSILES, [id, ...], [pos, velocity, ...]] all in the air (empty: none left)
 
 # events inside EVENTS
@@ -96,6 +97,7 @@ static func write_aircraft(s: Dictionary) -> PackedByteArray:
 		var g: Vector2 = s.get(k, Vector2.ZERO)
 		b.put_16(int(clampf(g.x, -PI, PI) * 10000.0))
 		b.put_16(int(clampf(g.y, -PI, PI) * 10000.0))
+	b.put_u8((int(s["doors"]) >> 8) & 0xff)        # the crew's wounds; older games don't read it
 	return b.data_array
 
 
@@ -117,6 +119,8 @@ static func read_aircraft(bytes: PackedByteArray) -> Dictionary:
 	s["doors"] = b.get_u8()
 	s["gun_l"] = Vector2(b.get_16() / 10000.0, b.get_16() / 10000.0)
 	s["gun_r"] = Vector2(b.get_16() / 10000.0, b.get_16() / 10000.0)
+	if b.get_available_bytes() > 0:
+		s["doors"] = int(s["doors"]) | (b.get_u8() << 8)
 	return s
 
 
@@ -239,3 +243,15 @@ static func _unit(x: float) -> int:
 ## A message from the network: an Array starting with a String type. Anything else is dropped.
 static func valid(msg: Variant) -> bool:
 	return msg is Array and not (msg as Array).is_empty() and (msg as Array)[0] is String
+
+
+## The blows of a BENT message, without anything that isn't one.
+static func clean_blows(list: Array) -> Array:
+	var out := []
+	for b: Variant in list.slice(0, AirframeWreck.MAX_BLOWS):
+		if b is Array and b.size() >= 5 and b[0] is Vector3 and b[1] is Vector3 and b[3] is Vector3 \
+				and (b[2] is float or b[2] is int) and b[4] is int:
+			if (b[0] as Vector3).is_finite() and (b[1] as Vector3).is_finite() and (b[3] as Vector3).is_finite() \
+					and (b[1] as Vector3).length() > 0.5:
+				out.append([b[0], (b[1] as Vector3).normalized(), clampf(float(b[2]), 0.0, 60.0), b[3], b[4]])
+	return out

@@ -84,6 +84,11 @@ func launch(from: Vector3, vel: Vector3, kind: String, target: Helicopter, guide
 	target.missile_launched(from)
 
 
+## Its smoke still hangs in the air.
+func smoking() -> bool:
+	return not _puffs.is_empty()
+
+
 ## How many still home on `target`.
 func flying_at(target: Helicopter) -> int:
 	var key := target.get_instance_id()
@@ -118,10 +123,7 @@ func step(dt: float, aircraft: Array) -> void:
 				h.missile_launched(l["from"])      # co-op: goes on to the player flying it
 	for k in by_key:
 		var h: Helicopter = by_key[k]["heli"]
-		h.incoming_missile_m = logic.incoming(k, h.global_position)
-		h.incoming_missile_at = logic.incoming_at(k, h.global_position)
-		if h.flares:
-			h.flares.threat_m = h.incoming_missile_m
+		h.hear_missile(get_instance_id(), logic.incoming(k, h.global_position), logic.incoming_at(k, h.global_position))
 	if logic.missiles.is_empty() and _puffs.is_empty():
 		return
 	var ground := func(p: Vector3) -> float: return CombatMath.ground_y(p.x, p.z)

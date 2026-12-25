@@ -49,3 +49,7 @@ here with its source and licence). GameAudio picks up whatever is in the folder 
 The A-10 cockpit's sounds (`a10_*.ogg`: APU and engine whine, static, seeker growl, Morse
 identifiers, warning tones, breathing, air, gun, switch clicks) are synthesised from scratch by
 `tools/audio/make_a10_sounds.py`, also CC0.
+
+The crew's voices (`crew_voice_0..4.ogg`) are made by `tools/audio/make_crew_voices.py` with Piper
+(https://github.com/rhasspy/piper, MIT) and its "en-us-libritts-high" voice, trained on LibriTTS
+(Zen et al., http://www.openslr.org/60/), which is licensed CC BY 4.0.

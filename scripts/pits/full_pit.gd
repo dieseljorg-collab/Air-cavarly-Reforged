@@ -248,7 +248,7 @@ func _sense() -> void:
 	a["hover"] = heli.hover.engaged
 	a["missile"] = heli.incoming_missile_m != INF
 	a["bottles"] = d.bottles_left
-	a["doors"] = heli.door_bits() != 0
+	a["doors"] = heli.door_bits() & 0xff != 0
 	a["ramp"] = heli.door_bits() & (1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
 	a["hook_kg"] = fm.ext_force.length() / HeliFlightModel.G
 	if heli.def.plane: _sense_plane(a)
@@ -282,7 +282,7 @@ func _sense_plane(a: Dictionary) -> void:
 	a["gear"] = w.gear
 	a["gear_up"] = heli.gear_target > 0.5
 	a["ramp"] = heli.ramp_wanted()
-	a["doors"] = heli.door_bits() & ~(1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
+	a["doors"] = heli.door_bits() & 0xff & ~(1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
 	a["cargo_kg"] = heli.cargo_kg
 	a["g"] = w.load_g
 	a["air_brake"] = w.air_brake
@@ -303,6 +303,12 @@ func _sense_aim(a: Dictionary) -> void:
 	var on := {}
 	for n in heli.def.bomb_stations: on[n] = heli.bombs.on_station(n)
 	a["stations"] = on
+	a["weapon"] = heli.weapons.current()
+	a["weapon_text"] = "%s %d" % [heli.weapons.title(), heli.weapons.left()]
+	a["locked"] = heli.weapons.locked()
+	a["target_spot"] = heli.weapons.target_spot()
+	a["missile_nodes"] = heli.missiles.rail_nodes().map(func(n: Variant) -> bool: return n != null and (n as Node3D).visible)
+	a["aim9_left"] = heli.weapons.left("aim9")
 	var v := fm.basis.inverse() * fm.vel
 	a["path"] = Vector2(rad_to_deg(atan2(v.x, -v.z)), rad_to_deg(atan2(v.y, Vector2(v.x, v.z).length()))) if v.length() > 15.0 else Vector2(0.0, -fm.pitch_deg())
 	a["alpha"] = -a["path"].y if v.length() > 15.0 else 0.0

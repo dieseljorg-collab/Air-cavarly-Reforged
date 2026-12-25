@@ -11,6 +11,9 @@ var vel := Vector3.ZERO
 var spin := Vector3.ZERO
 var ground: Callable
 var resting := false
+var smoking := true
+var corners := PackedVector3Array()   # points on it, in its own frame
+var _flat := Vector3.UP               # its thinnest way through: what lies down does so on its flat side
 var _t := 0.0
 var _radius := 1.0
 var _smoke: CPUParticles3D
@@ -29,23 +32,23 @@ func build(pieces: Array, model_xf: Transform3D, cut: float, v: Vector3, g: Call
 		box = b if first else box.merge(b)
 		first = false
 	var centre := box.get_center()
-	_radius = maxf(box.size.length() * 0.25, 0.6)
+	_radius = maxf(box.size.length() * 0.25, 0.6) if smoking else maxf(box.size[box.size.min_axis_index()], 0.08)
+	_flat = Vector3.ZERO
+	_flat[box.size.min_axis_index()] = 1.0
 	global_transform = model_xf * Transform3D(Basis(), centre)
 	for p: Array in pieces:
 		var mi := MeshInstance3D.new()
 		mi.mesh = p[0]
 		var mats: Array = p[1]
-		if mats.size() == 1 and (p[0] as Mesh).get_surface_count() == 1 and mi.mesh is QuadMesh:
-			mi.material_override = mats[0]
-		else:
-			for i in mini(mats.size(), mi.mesh.get_surface_count()):
-				mi.set_surface_override_material(i, mats[i])
+		for i in mini(mats.size(), mi.mesh.get_surface_count()):
+			mi.set_surface_override_material(i, mats[i])
 		mi.transform = Transform3D(Basis(), -centre) * (p[2] as Transform3D)
 		add_child(mi)
 	vel = v + model_xf.basis * Vector3(randf_range(-2.0, 2.0), 1.5, 3.0)
 	# torque from the main rotor and the shock of the break set it spinning
 	spin = model_xf.basis * Vector3(randf_range(-1.5, -0.6), randf_range(-2.5, 2.5), randf_range(-1.0, 1.0))
-	_smoke = _smoke_at(Vector3(0, 0, cut - centre.z))
+	if smoking:
+		_smoke = _smoke_at(Vector3(0, 0, cut - centre.z))
 
 
 func _smoke_at(at: Vector3) -> CPUParticles3D:
@@ -99,6 +102,27 @@ func _physics_process(dt: float) -> void:
 		global_position.y = g + _radius * 0.4
 		if vel.length() < 2.5:
 			resting = true
+			if not smoking:
+				_lie_down(g)
 			return
 		vel = Vector3(vel.x * 0.45, absf(vel.y) * 0.25, vel.z * 0.45)
 		spin *= 0.4
+
+
+## A door, a blade or a bit of skin comes to rest on its flat side.
+func _lie_down(g: float) -> void:
+	var up := Vector3.UP
+	if ground.is_valid():
+		var d := 0.7
+		var p := global_position
+		up = Vector3(float(ground.call(p - Vector3(d, 0, 0))) - float(ground.call(p + Vector3(d, 0, 0))), 2.0 * d,
+			float(ground.call(p - Vector3(0, 0, d))) - float(ground.call(p + Vector3(0, 0, d)))).normalized()
+	var f := (global_basis * _flat).normalized()
+	if f.dot(up) < 0.0:
+		f = -f
+	if f.dot(up) < 0.9999:
+		global_basis = Basis(Quaternion(f, up)) * global_basis
+	var low := INF
+	for c in corners:
+		low = minf(low, (global_basis * c).y)
+	global_position.y = g + (_radius * 0.5 if low == INF else -low)

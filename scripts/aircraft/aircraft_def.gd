@@ -1945,7 +1945,7 @@ func _strike_jet(aircraft: String, title: String) -> void:
 
 
 ## F-16C Fighting Falcon, NATO's fighter-bomber, for the player and the computer. M61 Vulcan with 511
-## rounds in the port shoulder, six Mk 82, four Sidewinders (for show), jamming pod. Model: tools/jets/f16.py
+## rounds in the port shoulder, six Mk 82, four Sidewinders, jamming pod. Model: tools/jets/f16.py
 func _f16() -> void:
 	_strike_jet("f16", "F-16C FALCON")
 	fire_bottles = []
@@ -1970,7 +1970,7 @@ func _f16() -> void:
 			"cd0": 0.03, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.8,
 			"jet": true, "lever_lag": 1.4, "static_thrust": 120000.0, "reverse_thrust": 0.0, "air_brake_cd": 0.18, "air_brake_dump": 0.7, "wheel_brakes": 0.56,
 			"wheelbase": 4.04, "main_z": 0.9, "wing_y": 1.9, "tail_strike": deg_to_rad(14.0),
-			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "roll_gain": 2.2, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
+			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "max_g": 7.5, "roll_gain": 2.2, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
 			"glide_kt": 200.0, "engine_out_kt": 160.0, "gear_kt": 250.0,
 		},
 	}
@@ -1984,12 +1984,13 @@ func _f16() -> void:
 	rocket_muzzles = []
 	bomb_nodes = ["F16_Bomb_1", "F16_Bomb_4", "F16_Bomb_2", "F16_Bomb_5", "F16_Bomb_3", "F16_Bomb_6"]
 	bomb_kind = "mk82"
+	air_missiles = [["aim9", "F16_Missile_1"], ["aim9", "F16_Missile_2"], ["aim9", "F16_Missile_3"], ["aim9", "F16_Missile_4"]]
 	rotor_sound_at = Vector3(0, 1.9, 5.5)
 	engine_sound_at = Vector3(0, 1.9, 5.5)
 
 
-## A-10A Thunderbolt II, for the player and the computer. GAU-8/A with 1,174 shells and eight Mk 82; the Mavericks
-## and Sidewinders are for show. Model: tools/jets/a10_strike.py, cockpit: tools/a10/ and scripts/jet/.
+## A-10A Thunderbolt II, for the player and the computer. GAU-8/A with 1,174 shells and eight Mk 82, two Mavericks
+## and two Sidewinders. Model: tools/jets/a10_strike.py, cockpit: tools/a10/ and scripts/jet/.
 func _a10() -> void:
 	_strike_jet("a10", "A-10 WARTHOG")
 	model_path = "res://models/a10_strike.glb"
@@ -2014,7 +2015,7 @@ func _a10() -> void:
 			"cd0": 0.04, "gear_cd": 0.015, "flap_cd": 0.05, "oswald": 0.85,
 			"jet": true, "lever_lag": 1.1, "static_thrust": 80600.0, "reverse_thrust": 0.0, "air_brake_cd": 0.14, "air_brake_dump": 0.6, "wheel_brakes": 0.52,
 			"wheelbase": 5.53, "main_z": 0.73, "wing_y": 1.95, "tail_strike": deg_to_rad(12.0),
-			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "push_g": 2.0, "roll_gain": 2.2, "climb_gain": 1.2, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
+			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "push_g": 2.0, "max_g": 5.5, "roll_gain": 2.2, "climb_gain": 1.2, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
 			"glide_kt": 150.0, "engine_out_kt": 140.0, "gear_kt": 190.0,
 		},
 	}
@@ -2031,6 +2032,10 @@ func _a10() -> void:
 	bomb_nodes = ["A10_Bomb_1", "A10_Bomb_4", "A10_Bomb_7", "A10_Bomb_8", "A10_Bomb_2", "A10_Bomb_6", "A10_Bomb_3", "A10_Bomb_5"]
 	bomb_stations = [4, 8, 5, 7, 4, 8, 4, 8]
 	bomb_kind = "mk82"
+	missile_kind = "agm65"
+	missile_nodes = ["A10_Maverick_1", "A10_Maverick_2"]
+	missile_muzzles = [Vector3(-3.63, 1.235, -0.14), Vector3(3.63, 1.235, -0.14)]
+	air_missiles = [["aim9", "A10_Missile_1"], ["aim9", "A10_Missile_2"]]
 	sounds["cannon_loop"] = "a10_gun_loop"
 	rotor_sound_at = Vector3(0, 3.0, 4.6)
 	engine_sound_at = Vector3(0, 3.0, 4.6)

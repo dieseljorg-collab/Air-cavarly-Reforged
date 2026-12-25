@@ -63,6 +63,17 @@ var stow_yaw := 0.0
 var stow_pitch := 0.0                # radians, for a gun too long to lie level
 var stow_in := 0.0                   # metres the whole mount is drawn in from the sill first
 var _mount_at := Vector3.INF
+## The man at the gun: 0 = fit, 1 = wounded (unsteady aim, a hand on the wound), 2 = dead (slumped
+## over, the gun hangs). `busy`: he has other work (the front-seater flying for a dead pilot).
+var crew_state := 0
+var busy := false
+var _wound := 0.0                    # 0..1 how far he is into the wounded pose
+var _slump := 0.0                    # 0..1 and into the dead one
+var _slump_v := 0.0
+var _pose_t := 0.0
+var _jolt := 0.0
+const WOUNDED_SPREAD := 3.0
+const WOUNDED_SWAY := 0.014          # rad the barrels wander
 var _stow_amount := 0.0
 @export var yaw_limits_deg := Vector2(-45.0, 45.0)
 @export var pitch_limits_deg := Vector2(-45.0, 15.0)
@@ -90,6 +101,7 @@ var shots_fired := 0
 var arms := {}                  # "L"/"R" -> [upper, fore, hand] bone ids
 var head_bone := -1
 var chest_bone := -1
+var spine_bone := -1
 var first_person := false
 ## Eye in the yaw node's frame: where the gunner's eyes are with the gun centred. The eye
 ## turns with the gun (the gunner leans with it) but does not tilt up and down with it, so the
@@ -214,6 +226,7 @@ func setup() -> void:
 	if skeleton:
 		head_bone = skeleton.find_bone("Head")
 		chest_bone = skeleton.find_bone("Chest")
+		spine_bone = skeleton.find_bone("Spine")
 		for hand in ["L", "R"]:
 			var ids := [_bone("UpperArm", hand), _bone("Forearm", hand), _bone("Hand", hand)]
 			if not ids.has(-1):
@@ -285,6 +298,16 @@ func configure(kind: String, g: Dictionary) -> void:
 
 func is_ready() -> bool:
 	return _ready_done
+
+
+## Somebody able to fire it.
+func manned() -> bool:
+	return crew_state < 2 and not busy
+
+
+## He was hit just now.
+func jolt() -> void:
+	_jolt = 1.0
 
 
 ## Swipe on screen turns the gun. Swipe right aims right, up aims up.
@@ -376,7 +399,20 @@ func update(dt: float, trigger: bool, heli_vel: Vector3, bullets: Bullets) -> vo
 	if not _ready_done or not is_inside_tree():
 		return
 	firing = trigger and ammo > 0
-	firing = firing and not stowed and _stow_amount < 0.01
+	firing = firing and not stowed and _stow_amount < 0.01 and manned()
+	_pose_t += dt
+	_jolt = move_toward(_jolt, 0.0, dt / 0.45)
+	_wound = move_toward(_wound, 1.0 if crew_state == 1 else 0.0, dt / 0.5)
+	if crew_state == 2:                  # sinks back from the gun, bounces a little; the muzzle drops
+		_slump_v += ((1.0 - _slump) * 22.0 - _slump_v * 5.0) * minf(dt, 0.05)
+		_slump = clampf(_slump + _slump_v * minf(dt, 0.05), 0.0, 1.15)
+		if not stowed:
+			pitch = move_toward(pitch, maxf(pitch_limits.x, -0.22), dt * 0.4)
+	else:
+		_slump = move_toward(_slump, 0.0, dt / 0.5)
+		_slump_v = 0.0
+	var sway := Vector2(sin(_pose_t * 2.3) + 0.5 * sin(_pose_t * 5.1), sin(_pose_t * 1.7 + 1.0) + 0.5 * sin(_pose_t * 4.3)) \
+			* WOUNDED_SWAY * _wound
 	if spin_up_time <= 0.0:
 		spin = 1.0 if firing else 0.0
 	else:
@@ -384,8 +420,8 @@ func update(dt: float, trigger: bool, heli_vel: Vector3, bullets: Bullets) -> vo
 	spin_phase = fposmod(spin_phase + spin * barrel_revs * dt, 1.0)
 	_stow_amount = move_toward(_stow_amount, 1.0 if stowed else 0.0, dt / 1.2)
 	var k := smoothstep(0.0, 1.0, _stow_amount)
-	yaw_node.quaternion = yaw_base * Quaternion(Vector3.UP, lerpf(yaw, stow_yaw, k))
-	pitch_node.quaternion = pitch_base * Quaternion(Vector3.RIGHT, lerpf(pitch, stow_pitch, k))
+	yaw_node.quaternion = yaw_base * Quaternion(Vector3.UP, lerpf(yaw + sway.x, stow_yaw, k))
+	pitch_node.quaternion = pitch_base * Quaternion(Vector3.RIGHT, lerpf(pitch + sway.y, stow_pitch, k))
 	if stow_in > 0.0:
 		var mount := yaw_node.get_parent_node_3d()
 		if _mount_at == Vector3.INF:
@@ -405,7 +441,8 @@ func update(dt: float, trigger: bool, heli_vel: Vector3, bullets: Bullets) -> vo
 			shots_fired += 1
 			if bullets:
 				# about 2 mils of dispersion, like a pintle-mounted minigun
-				var off := Vector3(_rng.randfn(0.0, spread), _rng.randfn(0.0, spread), _rng.randfn(0.0, spread))
+				var wide := spread * (WOUNDED_SPREAD if crew_state == 1 else 1.0)
+				var off := Vector3(_rng.randfn(0.0, wide), _rng.randfn(0.0, wide), _rng.randfn(0.0, wide))
 				bullets.fire(at, (dir + off).normalized(), heli_vel, shots_fired % 5 == 0, round_id, muzzle_velocity)
 	else:
 		shot_timer = 0.0
@@ -430,7 +467,7 @@ func _pose(rest_eye: bool) -> void:
 	if skeleton == null:
 		return
 	var sk := skeleton
-	for b in [chest_bone, head_bone]:
+	for b in [chest_bone, head_bone, spine_bone]:
 		if b >= 0:
 			sk.set_bone_pose_rotation(b, sk.get_bone_rest(b).basis.get_rotation_quaternion())
 	if rest_eye and head_bone >= 0:
@@ -445,9 +482,45 @@ func _pose(rest_eye: bool) -> void:
 	var up_axis := (to_sk * yaw_node.get_parent_node_3d().global_basis.y).normalized() \
 			if yaw_node.get_parent_node_3d() else Vector3.UP
 	var side_axis := (to_sk * yaw_node.global_basis.x).normalized()
-	_turn_bone(chest_bone, Basis(up_axis, yaw * CHEST_FOLLOW) * Basis(side_axis, pitch * CHEST_FOLLOW * 0.5))
-	_turn_bone(head_bone, Basis(up_axis, yaw * HEAD_FOLLOW) * Basis(side_axis, pitch * HEAD_FOLLOW))
+	var follow := 1.0 - clampf(_slump, 0.0, 1.0)
+	if not rest_eye and _hurt() > 0.0:
+		_bend_hurt(up_axis, side_axis)
+	_turn_bone(chest_bone, Basis(up_axis, yaw * CHEST_FOLLOW * follow) * Basis(side_axis, pitch * CHEST_FOLLOW * 0.5 * follow))
+	_turn_bone(head_bone, Basis(up_axis, yaw * HEAD_FOLLOW * follow) * Basis(side_axis, pitch * HEAD_FOLLOW * follow))
 	_pose_arms()
+
+
+func _hurt() -> float:
+	return maxf(maxf(_wound, _slump), _jolt)
+
+
+## Wounded: hunched over, breathing hard, a stab of pain now and then. Dead: sunk back from
+## the gun and to the side in his straps, chin on his chest. A hit throws him back first.
+func _bend_hurt(up_axis: Vector3, side_axis: Vector3) -> void:
+	var pain := pow(maxf(0.0, sin(_pose_t * 1.3)), 24.0)
+	var breath := sin(_pose_t * 3.1)
+	var jerk := sin(_jolt * PI) * 0.35
+	var fwd := _slump * 0.30 - _wound * (0.16 + 0.02 * breath + 0.08 * pain) + jerk
+	var roll := -_slump * 0.34 - _wound * 0.08
+	var ahead := up_axis.cross(side_axis).normalized()
+	_turn_bone(spine_bone, Basis(ahead, roll) * Basis(side_axis, fwd))
+	_turn_bone(chest_bone, Basis(ahead, roll * 0.4) * Basis(side_axis, fwd * 0.6 - _slump * 0.40))
+	_turn_bone(head_bone, Basis(ahead, roll * 0.5) * Basis(side_axis, -_slump * 0.8 - _wound * (0.25 + 0.2 * pain)))
+
+
+## Where a hurt man's hand goes instead of the grip (skeleton space).
+func _hurt_hand(hand: String, grip: Vector3, shoulder: Vector3) -> Vector3:
+	var sk := skeleton
+	var to_sk := sk.global_transform.affine_inverse().basis
+	var up := (to_sk * yaw_node.get_parent_node_3d().global_basis.y).normalized()
+	var fwd := (to_sk * -(yaw_node.get_parent_node_3d().global_basis * Basis(yaw_base)).z).normalized()
+	var out := grip
+	if _wound > 0.0 and hand == "L" and not first_person:
+		var chest := sk.get_bone_global_pose(chest_bone).origin if chest_bone >= 0 else shoulder
+		out = out.lerp(chest + fwd * 0.17 - up * 0.10, smoothstep(0.0, 1.0, _wound))
+	if _slump > 0.0:
+		out = out.lerp(shoulder - up * 0.52 + fwd * 0.10, clampf(_slump, 0.0, 1.0))
+	return out
 
 
 ## Rotate a bone by `rot` (skeleton space) on top of its rest pose.
@@ -481,6 +554,8 @@ func _pose_arms() -> void:
 		var gf := sk.get_bone_global_pose(fore)
 		var gh := sk.get_bone_global_pose(hnd)
 		var s := gu.origin
+		if _wound > 0.0 or _slump > 0.0:
+			target = _hurt_hand(hand, target, s)
 		var e0 := gf.origin
 		var h0 := gh.origin
 		var a := s.distance_to(e0)
