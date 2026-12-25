@@ -1,0 +1,209 @@
+class_name GlassHud
+extends Node
+## The head-up display of an aircraft that has the plain cockpit (the F-16C): green symbols on its combiner glass
+## (AircraftDef.hud_glass), nothing on the screen itself. The glass looks the picture up by the direction you see
+## through it, so the symbols lie on the world outside: the flight path marker is where the aircraft goes, the ring
+## where the shells strike, the cross where the next bomb would. The A-10's own is in scripts/jet/a10_screens.gd.
+
+const PX := 512                       # what the symbols are drawn in
+const VIEW_PX := 384                  # what the picture has: near what it takes up on a phone, or thin lines break up
+const LINE := 5.0
+const FOV := 22.0                     # degrees across the picture
+const TILT := -5.5                    # its middle, degrees over the nose line
+const RATE := 0.05                    # seconds between redraws
+const GREEN := Color(0, 1, 0)
+
+var cam: HeliCamera
+var heli: Helicopter
+var glass: MeshInstance3D
+# what the marks were drawn at, degrees right and up of the nose; INF = none
+var path := Vector2.INF
+var gun_spot := Vector2.INF
+var bomb_spot := Vector2.INF
+var _view: SubViewport
+var _sheet: Control
+var _mat: ShaderMaterial
+var _odd := false
+var _t := 0.0
+var _font: Font = ThemeDB.fallback_font
+
+
+## The glass on this aircraft's model (again after a swap).
+func attach(h: Helicopter) -> void:
+	heli = h
+	glass = null
+	if h == null or h.model == null or h.def.hud_glass == "":
+		set_process(false)
+		return
+	glass = h.model.find_child(h.def.hud_glass, true, false) as MeshInstance3D
+	set_process(glass != null)
+	if glass == null:
+		return
+	if _view == null:
+		_build()
+	glass.material_override = _mat
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var to_glass := (h.model.global_transform.affine_inverse() * glass.global_transform).affine_inverse()
+	_mat.set_shader_parameter("eye", to_glass * h.def.cockpit_eye)
+
+
+func _build() -> void:
+	_view = SubViewport.new()
+	_view.size = Vector2i(VIEW_PX, VIEW_PX)
+	_view.disable_3d = true
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_view)
+	_sheet = Control.new()
+	_sheet.size = Vector2(PX, PX)
+	_sheet.scale = Vector2.ONE * VIEW_PX / PX
+	_sheet.draw.connect(_paint)
+	_view.add_child(_sheet)
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, unshaded, cull_disabled, shadows_disabled;
+uniform sampler2D pic : source_color, filter_linear, repeat_disable;
+uniform float tilt;
+uniform float half_fov;
+uniform vec3 eye;
+uniform float lit = 1.0;
+varying vec3 ray;
+void vertex() { ray = VERTEX - eye; }
+void fragment() {
+	float x = atan(ray.x, -ray.z);
+	float y = atan(ray.y, length(ray.xz)) - tilt;
+	vec2 q = vec2(0.5 + x / (2.0 * half_fov), 0.5 - y / (2.0 * half_fov));
+	float g = 0.0;
+	if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) g = texture(pic, q).g * lit;
+	ALBEDO = mix(vec3(0.20, 0.32, 0.27), vec3(0.10, 1.0, 0.22), g);
+	ALPHA = mix(0.07, 0.95, g);
+}"""
+	_mat = ShaderMaterial.new()
+	_mat.shader = sh
+	_mat.set_shader_parameter("tilt", deg_to_rad(TILT))
+	_mat.set_shader_parameter("half_fov", deg_to_rad(FOV * 0.5))
+	_mat.set_shader_parameter("pic", _view.get_texture())
+
+
+func _process(dt: float) -> void:
+	if not is_instance_valid(heli) or cam == null:
+		return
+	var on := cam.pilot_view()
+	_mat.set_shader_parameter("lit", 1.0 if on else 0.0)       # from outside the glass is clear
+	_t -= dt
+	if not on or _t > 0.0:
+		return
+	_t = RATE
+	_sense()
+	_sheet.queue_redraw()
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Where the aircraft goes and its shells and bombs would strike. The two take turns, for the way down is worked out
+## step by step.
+func _sense() -> void:
+	var fm := heli.fm
+	var v := fm.basis.inverse() * fm.vel
+	path = Vector2(rad_to_deg(atan2(v.x, -v.z)), rad_to_deg(atan2(v.y, Vector2(v.x, v.z).length()))) if v.length() > 15.0 else Vector2(0.0, -fm.pitch_deg())
+	_odd = not _odd
+	if fm.on_ground or fm.crashed:
+		gun_spot = Vector2.INF
+		bomb_spot = Vector2.INF
+	elif _odd:
+		gun_spot = seen_from_seat(heli.cannon.impact_point(fm.vel, fm.ground_height, 5.0)) if heli.cannon.ammo > 0 else Vector2.INF
+	else:
+		bomb_spot = seen_from_seat(heli.bombs.impact_point()) if heli.bombs.fitted() and heli.bombs.left > 0 else Vector2.INF
+
+
+## A place in the world as the pilot sees it: degrees right and up of the nose line.
+func seen_from_seat(at: Vector3) -> Vector2:
+	if at == Vector3.INF:
+		return Vector2.INF
+	var d := heli.fm.basis.inverse() * (at - heli.fm.pos) - heli.def.cockpit_eye
+	return Vector2(rad_to_deg(atan2(d.x, -d.z)), rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length())))
+
+
+func _spot(right: float, up: float) -> Vector2:
+	return Vector2(0.5 + right / FOV, 0.5 - (up - TILT) / FOV) * PX
+
+
+func _txt(at: Vector2, t: String, fs: int) -> void:
+	var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_sheet.draw_string(_font, at + Vector2(-w * 0.5, fs * 0.35), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GREEN)
+
+
+func _paint() -> void:
+	var c := _sheet
+	c.draw_rect(Rect2(0, 0, PX, PX), Color.BLACK)
+	if not is_instance_valid(heli) or not heli.fm.engine_on:
+		return
+	var fm := heli.fm
+	var g := GREEN
+	# the pitch ladder hangs on the horizon and turns with the wings; dashed below it
+	var middle := _spot(0, 0)
+	var turn := Transform2D(deg_to_rad(-fm.bank_deg()), middle)
+	for deg in range(-90, 100, 10):
+		var y := (_spot(0, float(deg) - fm.pitch_deg()) - middle).y
+		var at := turn * Vector2(0, y)
+		if at.y < 100.0 or at.y > 420.0:
+			continue
+		for side: float in [-1.0, 1.0]:
+			var a := turn * Vector2(side * 34.0, y)
+			var b := turn * Vector2(side * (150.0 if deg == 0 else 84.0), y)
+			if deg < 0:
+				c.draw_dashed_line(a, b, g, LINE, 11.0)
+			else:
+				c.draw_line(a, b, g, LINE)
+			if deg != 0:
+				c.draw_line(b, turn * Vector2(side * 84.0, y + (10.0 if deg > 0 else -10.0)), g, LINE)
+				_txt(turn * Vector2(side * 110.0, y), str(absi(deg)), 30)
+	# the gun cross, straight ahead
+	c.draw_line(middle - Vector2(10, 0), middle + Vector2(10, 0), g, LINE)
+	c.draw_line(middle - Vector2(0, 10), middle + Vector2(0, 10), g, LINE)
+	# flight path marker
+	var fp := _spot(clampf(path.x, -6.0, 6.0), clampf(path.y, TILT - 7.5, TILT + 8.5))
+	c.draw_arc(fp, 10.0, 0, TAU, 24, g, LINE)
+	for d: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1)]:
+		c.draw_line(fp + d * 10.0, fp + d * 24.0, g, LINE)
+	# speed left, altitude right (height over the ground below it), heading at the top
+	_box(Vector2(70, 214), str(roundi(fm.airspeed_kt())))
+	_box(Vector2(442, 214), str(roundi(fm.altitude_ft() / 10.0) * 10))
+	_txt(Vector2(442, 262), "R %d" % (roundi(fm.radar_alt_ft() / 10.0) * 10), 30)
+	_txt(Vector2(70, 262), "%.1f G" % heli.wings().load_g, 30)
+	var hdg := fm.heading_deg()
+	for k in range(-1, 2):
+		var mark := roundf(hdg / 10.0) * 10.0 + k * 10.0
+		var x := 256.0 + (mark - hdg) * 9.0
+		if absf(x - 256.0) > 105.0:
+			continue
+		c.draw_line(Vector2(x, 62), Vector2(x, 74), g, LINE)
+		_txt(Vector2(x, 40), "%02d" % (int(fposmod(mark, 360.0)) / 10), 32)
+	c.draw_line(Vector2(256, 80), Vector2(256, 94), g, LINE)
+	_paint_aim(fp)
+
+
+func _box(at: Vector2, t: String) -> void:
+	_txt(at, t, 42)
+	_sheet.draw_rect(Rect2(at - Vector2(60, 24), Vector2(120, 48)), GREEN, false, 4.0)
+
+
+## The ring with its dot lies where the shells strike, the cross at the end of the fall line where the next bomb
+## would. Too far below for the glass the line is dashed: dive steeper until the cross comes up.
+func _paint_aim(fp: Vector2) -> void:
+	var c := _sheet
+	if gun_spot != Vector2.INF:
+		var p := _spot(gun_spot.x, gun_spot.y)
+		c.draw_arc(p, 26.0, 0, TAU, 40, GREEN, LINE)
+		c.draw_circle(p, 5.0, GREEN)
+	if bomb_spot == Vector2.INF:
+		return
+	var b := _spot(bomb_spot.x, bomb_spot.y)
+	var from := fp + (b - fp).normalized() * 10.0
+	if b.y > 410.0:
+		b = from.lerp(b, clampf((410.0 - from.y) / maxf(b.y - from.y, 1.0), 0.0, 1.0))
+		c.draw_dashed_line(from, b, GREEN, LINE, 14.0)
+	else:
+		c.draw_line(from, b, GREEN, LINE)
+		for d: Vector2 in [Vector2(12, 12), Vector2(-12, 12)]:
+			c.draw_line(b - d, b + d, GREEN, LINE)
+	_txt(Vector2(442, 304), "%d S" % roundi(heli.bombs.falls_for), 30)

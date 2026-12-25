@@ -220,6 +220,10 @@ static func peaceful() -> bool:
 	return germany()
 
 
+static func has_runway(map: String) -> bool:
+	return map == "germany"
+
+
 ## Where an aeroplane starts its take-off: [position, heading in degrees], or [] on a map without a runway.
 static func runway_start() -> Array:
 	return GermanyLayout.runway_start() if germany() else []
