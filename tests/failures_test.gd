@@ -303,6 +303,8 @@ func _autorotation() -> int:
 	print("== autorotation")
 	var fails := 0
 	for id in AircraftDef.ORDER:
+		if AircraftDef.by_id(id).plane:
+			continue    # no rotor to come down on: plane_flight_test flies it with an engine out
 		var r := autorotate(id)
 		fails += _check("%s: engine out at 1000 ft, flown down: lands (impact %.1f m/s, rotor low %d%%, %.0f s)" % [id, r[1], int(r[2] * 100), r[3]],
 			not r[0] and float(r[1]) < 7.0)

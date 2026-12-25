@@ -2,7 +2,7 @@
  "_comment": "Hit zones (see blackhawk.json for what every field means). Model frame: -Z nose, +Y up, +X right, origin on the ground between the main wheels. C-130H: zones measured off models/c130.glb, our own model (tools/own/c130h.py).",
  "aircraft": "C-130H",
  "plane": true,
- "fuel_kg": 13600.0,
+ "fuel_kg": 8800.0,
  "fuel_burn_kg_s": 0.72,
  "armour": "C-130H: no armour to speak of but some plate at the crew's feet and backs. It is big, and it stands a lot of holes: four engines far apart (it flies on two), three hydraulic systems. Fire in the wing tanks is what brings it down.",
  "boost_off": {

@@ -1174,9 +1174,9 @@ func _c130() -> void:
 	prop_radius = 2.057
 	ramp_level = 37.0 / 60.0
 	flight = {
-		# C-130H: four Allison T56-A-15 of 4,508 shp. 50 t is a tactical load of fuel and an empty hold; the
+		# C-130H: four Allison T56-A-15 of 4,508 shp. 46 t is part-full tanks (8.8 t) and an empty hold; the
 		# most it may weigh is 70 t (79 t in war). Its wing, speeds and power are PlaneFlightModel's defaults.
-		"mass": 50000.0, "spool_up_time": 14.0, "spool_down_time": 26.0,
+		"mass": 46000.0, "spool_up_time": 14.0, "spool_down_time": 26.0,
 		"pitch_rate": 0.35, "roll_rate": 0.62, "yaw_rate": 0.4, "response": 3.0,
 		"inertia": Vector3(1.6e6, 2.6e6, 1.35e6),
 		"top_speed_kt": 320.0, "max_assist_pitch": 12.0, "max_assist_bank": 35.0, "agile_pitch": 20.0, "agile_bank": 55.0,
