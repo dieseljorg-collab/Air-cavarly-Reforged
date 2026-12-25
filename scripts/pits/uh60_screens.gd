@@ -5,7 +5,6 @@ extends PitScreens.Painter
 
 const GREEN := Color(0.35, 1.0, 0.45)
 const AMBER := Color(1.0, 0.7, 0.2)
-const RWR_KM := 8.0
 
 var s: Uh60Systems
 
@@ -41,19 +40,7 @@ func _rwr(r: Rect2) -> void:
 	draw_arc(c, 36, 0, TAU, 32, g * 0.5, 1.5)
 	draw_line(c + Vector2(-7, 0), c + Vector2(7, 0), g, 2.0)
 	draw_line(c + Vector2(0, -7), c + Vector2(0, 7), g, 2.0)
-	var src := heli._contact_source
-	if src.is_valid():
-		for ct: Dictionary in src.call(heli.fm.pos, RWR_KM * 1000.0):
-			var node: Object = ct["node"]
-			var tag := ""
-			if ct["air"]: tag = "H"
-			elif node is VehicleBrain and (node as VehicleBrain).has_radar(): tag = "23"
-			if tag == "":
-				continue                       # only what has a radar shows up
-			var to := s.to_place(ct["pos"])
-			var a := deg_to_rad(float(to[0]) - heli.fm.heading_deg())
-			var p := c + Vector2(sin(a), -cos(a)) * (28.0 + 70.0 * clampf(float(to[1]) / (RWR_KM * 1000.0), 0.0, 1.0))
-			centre(p + Vector2(0, 8), tag, 24, g)
+	radars(c, 100.0, 24, g)
 	if s.air["missile"] and fmod(s.t, 0.4) < 0.25:
 		centre(c + Vector2(0, 70), "MISSILE", 26, g)
 

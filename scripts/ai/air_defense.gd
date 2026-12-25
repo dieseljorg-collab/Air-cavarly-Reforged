@@ -27,6 +27,11 @@ var _called := {}
 const CALL_GAP := 45.0
 const RADAR_CALL_GAP := 15.0
 var _time := 0.0
+## The radars each aircraft's warning receiver hears.
+var _picture := RadarPicture.new()
+var _aimed_at := {}                  # gunner's id -> the aircraft his radar goes for
+var _hear_t := 0.0
+const HEAR_EVERY := 0.2
 var _base_range := -1.0
 var _range_k := 1.0
 
@@ -127,6 +132,20 @@ func _physics_process(dt: float) -> void:
 		groups[best].append(s)
 	for h: Helicopter in groups:
 		_volley(dt, h, groups[h])
+	_hear_t -= dt
+	if side == SoldierBrain.ENEMY and _hear_t <= 0.0:
+		_hear_t = HEAR_EVERY
+		_tell_receivers(aircraft)
+
+
+## Every aircraft's warning receiver hears the radars that look at it.
+func _tell_receivers(aircraft: Array) -> void:
+	var radars := battle.motor_pool.vehicles.filter(func(v: VehicleBrain) -> bool:
+		return v.team == side and not v.drill and v.has_radar()) if battle.motor_pool else []
+	for h: Helicopter in aircraft:
+		if h.radar.receiver:
+			var key := h.get_instance_id()
+			h.radar.hear("battle", _picture.of(key, h.aim_point(), radars, logic, _aimed_at, battle.obstacles, _time))
 
 
 ## An enemy further than his longest reach plus FAR_MARGIN from every aircraft looks up again
@@ -139,8 +158,11 @@ var _far_until := {}                 # soldier id -> _time he looks again
 func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 	if night:
 		logic.range_airborne = _base_range * _range_k * night.enemy_range(target)
+	for b: SoldierBrain in shooters:
+		if b.vehicle and b.vehicle.has_radar():
+			_aimed_at[b.id] = target.get_instance_id()
 	var shots := logic.update(dt, shooters, target.aim_point(), target.fm.vel, not target.fm.on_ground, battle.obstacles,
-		target.crew_point(), battle.hunters.settle(target.get_instance_id()) if side == SoldierBrain.ENEMY else 0.0)
+		target.crew_point(), battle.hunters.settle(target.get_instance_id()) if side == SoldierBrain.ENEMY else 0.0, target.radar)
 	for b: SoldierBrain in logic.new_tracks:
 		_call_out(target, "radar", b.pos)
 	for b: SoldierBrain in shooters:

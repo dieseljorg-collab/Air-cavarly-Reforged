@@ -184,7 +184,9 @@ func press(id: String) -> void:
 		"flare":
 			if not dc or not cb("cb_ale47"): say("FLARES: no power")
 			elif is_at("cm", "OFF"): say("FLARES: the ALE-47 switch stands at OFF")
-			else: asks.append("flare")
+			else:
+				asks.append("flare")
+				if not (air["radars"] as Array).is_empty(): asks.append("chaff")
 		"alt_hold": hold_ft = roundf(float(air["alt"]) / 10.0) * 10.0
 		"hdg_hold": hold_hdg = float(air["hdg"])
 		"jett_test": say("JETTISON circuit good" if dc else "JETTISON: no power")
@@ -440,6 +442,7 @@ func _avionics(dt: float) -> void:
 	gyro = minf(gyro + dt, 60.0) if power else maxf(gyro - dt * 0.3, 0.0)
 	nav_lights = dc and cb("cb_lts") and (held("lt_anti") or held("lt_pos"))
 	landing_light = dc and cb("cb_lts") and (on("lt_ldg") or on("srch_sw"))
+	rwr_on = dc and held("rwr") and cb("cb_apr39")
 	flares_auto = dc and is_at("cm", "AUTO") and held("mws") and cb("cb_ale47") and cb("cb_aar47")
 	horn_off = held("horn") or not dc
 	salvo = [1, 2, 4][clampi(at("salvo"), 0, 2)]

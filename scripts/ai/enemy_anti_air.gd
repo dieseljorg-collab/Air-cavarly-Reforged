@@ -84,6 +84,12 @@ const RADAR_LOCK := 2.5
 const RADAR_FLOOR := 20.0
 const RADAR_FADE := 2.0
 const RADAR_BLIND := 450.0
+## Against an aircraft that jams (RadarDefence): the lock builds this much slower and holds only this
+## long before it breaks. A bundle of chaff breaks the track this often and blinds the radar a while (s).
+const JAM_SLOWS := 0.35
+const JAM_HOLD := 1.6
+const CHAFF_BREAKS := 0.65
+const CHAFF_BLINDS := 2.5
 
 ## Brain ids whose radar is following an aircraft, after the last `update`; and those that picked it
 ## up just now (SoldierBrains).
@@ -106,7 +112,7 @@ func _init(seed_value: int = 99) -> void:
 ## {shooter, from (muzzle), dir (unit), vel (launch velocity), round, damage, rocket, tracer}:
 ## hand them to EnemyRounds.fire to fly them.
 ## `crew_point`: the pilot's seat in world space (snipers among the HeliHunters aim there; INF =
-## the centre). `settle`: HeliHunters.settle() for this aircraft (how long it has hung about).
+## the centre). `ecm`: what the aircraft has against radars. `settle`: HeliHunters.settle() for this aircraft (how long it has hung about).
 ## The longest reach of any weapon, times range_airborne.
 func longest_reach() -> float:
 	if _longest <= 0.0:
@@ -123,17 +129,41 @@ func forget(id: int) -> void:
 	tracking.erase(id)
 
 
+## The radar of brain `id` has its lock: the guns are laid.
+func locked(id: int) -> bool:
+	return float((_state.get(id, {}) as Dictionary).get("lock", 0.0)) >= RADAR_LOCK
+
+
+## The track is broken: the radar has to find the aircraft and start again.
+func _break_track(b: SoldierBrain, st: Dictionary, blind: float) -> void:
+	st["lock"] = 0.0
+	st["held"] = 0.0
+	st["blind"] = blind
+	tracking.erase(b.id)
+
+
 ## One step of a radar gun's tracking; true once it may fire. Line of sight is looked at a few
 ## times a second.
 func _radar(dt: float, b: SoldierBrain, st: Dictionary, dist: float, clear_of_ground: bool, eye: Vector3, at: Vector3,
-		obstacles: Array[AABB]) -> bool:
+		obstacles: Array[AABB], ecm: RadarDefence = null) -> bool:
+	st["blind"] = maxf(0.0, float(st.get("blind", 0.0)) - dt)
+	if ecm and tracking.has(b.id):
+		var tried: Dictionary = st.get_or_add("chaff", {})
+		for id: int in ecm.chaff_near():
+			if not tried.has(id):
+				tried[id] = true
+				if _rng.randf() < CHAFF_BREAKS:
+					_break_track(b, st, CHAFF_BLINDS)
+	if float(st["blind"]) > 0.0:
+		return false
+	var jammed := ecm != null and ecm.jamming() and dist > RadarDefence.BURN_THROUGH
 	st["look"] = float(st.get("look", 0.0)) - dt
 	if float(st["look"]) <= 0.0:
 		st["look"] = 0.25
 		st["sees"] = CombatMath.has_los(eye, at, obstacles)
 	var lock := float(st.get("lock", 0.0))
 	if bool(st.get("sees", false)) and (clear_of_ground or dist < RADAR_BLIND):
-		lock = minf(lock + dt, RADAR_LOCK)
+		lock = minf(lock + dt * (JAM_SLOWS if jammed else 1.0), RADAR_LOCK)
 		if not tracking.has(b.id):
 			tracking[b.id] = true
 			new_tracks.append(b)
@@ -144,11 +174,18 @@ func _radar(dt: float, b: SoldierBrain, st: Dictionary, dist: float, clear_of_gr
 		st["lock"] = lock
 		return false
 	st["lock"] = lock
+	if jammed and lock >= RADAR_LOCK:
+		st["held"] = float(st.get("held", 0.0)) + dt
+		if float(st["held"]) > JAM_HOLD:
+			_break_track(b, st, 0.0)
+			return false
+	else:
+		st["held"] = 0.0
 	return lock >= RADAR_LOCK
 
 
 func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airborne: bool, obstacles: Array[AABB],
-		crew_point := Vector3.INF, settle := 0.0) -> Array:
+		crew_point := Vector3.INF, settle := 0.0, ecm: RadarDefence = null) -> Array:
 	var shots := []
 	new_tracks.clear()
 	var clear_of_ground := airborne and aim_point.y - CombatMath.ground_y(aim_point.x, aim_point.z) > RADAR_FLOOR
@@ -179,7 +216,7 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 			st["lock"] = 0.0
 			continue
 		if rf.has("radar"):
-			if not _radar(dt, b, st, dist, clear_of_ground, eye, target_point, obstacles):
+			if not _radar(dt, b, st, dist, clear_of_ground, eye, target_point, obstacles, ecm):
 				st["left"] = 0
 				continue
 			b.target = null         # the aircraft comes first

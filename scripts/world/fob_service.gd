@@ -223,6 +223,7 @@ func step(dt: float) -> void:
 		heli.missiles.rearm()
 		if heli.flares:
 			heli.flares.rearm()
+		heli.radar.chaff_left = heli.radar.chaff_capacity
 		var bottles := heli.damage.refill_extinguishers()
 		rearmed.emit()
 		if _needed_rearm:

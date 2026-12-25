@@ -56,6 +56,9 @@ var _threat_t := 0.0                 # client: seconds until a missile we hear n
 var _threatened := {}                # host: peer id -> true while a missile is homing on them
 var _missiles_out := false           # host: the clients have missiles to draw
 const THREAT_TIMEOUT := 1.0
+var _radars_out := {}                # host: peer id -> true while they have radars on their scope
+var _radar_t := 0.0                  # client: the same time-out for the radars
+var _jam_sent := [false, false]      # radar jammer, infrared jammer as the others know them
 
 
 func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad: AirDefense, au: GameAudio, c: TouchControls) -> void:
@@ -82,6 +85,8 @@ func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad:
 	heli.rockets.fired.connect(func(_at: Vector3) -> void: _rockets_out = true)
 	heli.flares.dispensed.connect(func(_at: Vector3) -> void:
 		NetSession.session().send(0 if NetSession.session().is_host else 1, [NetProto.FLARES, NetSession.session().my_id()]))
+	heli.radar.chaff_thrown.connect(func() -> void:
+		NetSession.session().send(0 if NetSession.session().is_host else 1, [NetProto.CHAFF, NetSession.session().my_id()]))
 	if battle.mirror:
 		_seen_missiles = EnemyMissiles.new()
 		_seen_missiles.name = "MirrorMissiles"
@@ -206,6 +211,7 @@ func _remove_puppet(id: int) -> void:
 	puppets.erase(id)
 	buffers.erase(id)
 	_threatened.erase(id)
+	_radars_out.erase(id)
 	battle.other_aircraft.erase(h)
 	if not battle.mirror:
 		battle.remove_squad(int(h.get_meta("slot", -1)))
@@ -246,6 +252,7 @@ func _physics_process(dt: float) -> void:
 	if _send_t <= 0.0:
 		_send_t += 1.0 / SEND_HZ
 		_send_own_state()
+		_send_jammers()
 		_flush_fire()
 		if NetSession.session().is_host:
 			_flush_events()
@@ -255,7 +262,12 @@ func _physics_process(dt: float) -> void:
 			_world_t += 1.0 / WORLD_HZ
 			_send_world()
 			_send_missiles()
+			_send_radars()
 	else:
+		if _radar_t > 0.0:
+			_radar_t -= dt
+			if _radar_t <= 0.0:
+				heli.radar.hear("battle", [])
 		if _threat_t > 0.0:
 			_threat_t -= dt
 			if _threat_t <= 0.0:
@@ -365,7 +377,7 @@ func _send_missiles() -> void:
 		var m := INF if h.fm.crashed else logic.incoming(h.get_instance_id(), h.global_position)
 		if m != INF:
 			_threatened[id] = true
-			NetSession.session().send(id, [NetProto.THREAT, m], false)
+			NetSession.session().send(id, [NetProto.THREAT, m, logic.incoming_at(h.get_instance_id(), h.global_position)], false)
 		elif _threatened.erase(id):
 			NetSession.session().send(id, [NetProto.THREAT, -1.0])
 	if logic.missiles.is_empty() and not _missiles_out:
@@ -380,8 +392,34 @@ func _send_missiles() -> void:
 	NetSession.session().send(0, [NetProto.MISSILES, ids, pts], not _missiles_out)
 
 
-## Client: the nearest missile homing on us is `metres` away (INF = none).
-func _set_threat(metres: float) -> void:
+## Host: to each player with a warning receiver, the radars it hears (AirDefense worked them out).
+func _send_radars() -> void:
+	for id: int in puppets:
+		var ids := PackedInt32Array()
+		var pts := PackedVector3Array()
+		var levels := PackedByteArray()
+		for r: Dictionary in (puppets[id] as Helicopter).radar.contacts():
+			ids.append(int(r["id"]))
+			pts.append(r["pos"])
+			levels.append(int(r["level"]))
+		if not ids.is_empty():
+			_radars_out[id] = true
+			NetSession.session().send(id, [NetProto.RADARS, ids, pts, levels], false)
+		elif _radars_out.erase(id):
+			NetSession.session().send(id, [NetProto.RADARS, ids, pts, levels])
+
+
+## Everyone's game hears when our jammers go on or off: the host's radars and missiles heed them.
+func _send_jammers() -> void:
+	var now := [heli.radar.jamming(), heli.radar.ir_jamming()]
+	if now != _jam_sent:
+		_jam_sent = now
+		NetSession.session().send(0 if NetSession.session().is_host else 1, [NetProto.JAMMERS, NetSession.session().my_id(), now[0], now[1]])
+
+
+## Client: the nearest missile homing on us is `metres` away, at `where` (INF = none).
+func _set_threat(metres: float, where := Vector3.INF) -> void:
+	heli.incoming_missile_at = where
 	heli.incoming_missile_m = metres
 	heli.flares.threat_m = metres
 	_threat_t = THREAT_TIMEOUT if metres != INF else 0.0
@@ -488,11 +526,32 @@ func _on_message(from: int, m: Array) -> void:
 				NetSession.session().send_all_but(from, [NetProto.FLARES, from])
 		NetProto.LAUNCH:
 			if not NetSession.session().is_host and m.size() >= 3 and m[1] is Vector3:
-				_set_threat(float(m[2]))           # first, or AUTO thinks it is over already
+				_set_threat(float(m[2]), m[1])           # first, or AUTO thinks it is over already
 				heli.missile_launched(m[1])
 		NetProto.THREAT:
 			if not NetSession.session().is_host and m.size() >= 2:
-				_set_threat(float(m[1]) if float(m[1]) >= 0.0 else INF)
+				_set_threat(float(m[1]) if float(m[1]) >= 0.0 else INF, m[2] if m.size() > 2 and m[2] is Vector3 else Vector3.INF)
+		NetProto.RADARS:
+			if not NetSession.session().is_host and m.size() >= 4 and m[1] is PackedInt32Array and m[2] is PackedVector3Array and m[3] is PackedByteArray:
+				var list := []
+				for i in mini(m[1].size(), mini(m[2].size(), m[3].size())):
+					list.append({"id": m[1][i], "pos": m[2][i], "tag": "23", "level": clampi(m[3][i], 0, 2)})
+				heli.radar.hear("battle", list)
+				_radar_t = THREAT_TIMEOUT if not list.is_empty() else 0.0
+		NetProto.JAMMERS, NetProto.CHAFF:
+			var who := int(m[1]) if not NetSession.session().is_host and m.size() > 1 else from
+			if who == NetSession.session().my_id() or not puppets.has(who):
+				return
+			var theirs := (puppets[who] as Helicopter).radar
+			if m[0] == NetProto.CHAFF:
+				theirs.copy_chaff()
+			elif m.size() >= 4:
+				theirs.jam_on = bool(m[2])
+				theirs.ir_on = bool(m[3])
+			if NetSession.session().is_host:
+				var on := m.duplicate()
+				on[1] = from
+				NetSession.session().send_all_but(from, on)
 		NetProto.MISSILES:
 			if _seen_missiles and m.size() >= 3 and m[1] is PackedInt32Array and m[2] is PackedVector3Array:
 				_seen_missiles.mirror(m[1], m[2])

@@ -48,6 +48,22 @@ class Painter:
 	func _init() -> void:
 		font = MenuCanvas.ui_font()
 
+	## The radars the warning receiver hears, on a scope of radius `r` round `c`, our nose up. A diamond:
+	## it follows us (blinking: its guns are laid). `only_deadly`: not the ones that just search.
+	## Returns how many it shows.
+	func radars(c: Vector2, r: float, fs: int, col: Color, only_deadly := false) -> int:
+		var n := 0
+		for ct: Dictionary in heli.radar.contacts():
+			var level := int(ct["level"])
+			if only_deadly and level == RadarDefence.Level.SEARCH: continue
+			n += 1
+			var p := c + RadarDefence.on_scope(heli.fm.pos, heli.fm.basis, ct["pos"]) * r
+			centre(p + Vector2(0, fs * 0.36), ct["tag"], fs, col)
+			if level == RadarDefence.Level.TRACK or (level == RadarDefence.Level.LOCK and Time.get_ticks_msec() % 800 < 500):
+				var d := fs * 0.85
+				draw_polyline(PackedVector2Array([p + Vector2(0, -d), p + Vector2(d, 0), p + Vector2(0, d), p + Vector2(-d, 0), p + Vector2(0, -d)]), col, 2.0)
+		return n
+
 	## The sheet's size, for a cockpit that needs more than the usual one.
 	static func sheet_size() -> Vector2i:
 		return Vector2i(PX, PX)

@@ -7,7 +7,6 @@ extends PitScreens.Painter
 const GREEN := Color(0.35, 1.0, 0.45)
 const VDU := Rect2(0, 0, 500, 486)
 const RWR := Rect2(500, 0, 268, 268)
-const RWR_KM := 8.0
 const WIDE := 40.0                        # degrees the night sensor sees across
 const NARROW := 6.0                       # and the gunner's telescope
 
@@ -187,13 +186,5 @@ func _scope() -> void:
 	if s.held("rwr_test"):
 		for k in 4: centre(c + Vector2.from_angle(k * PI * 0.5 + PI * 0.25) * 62.0 + Vector2(0, 9), str(k + 1), 28, g)
 		return
-	var src := heli._contact_source
-	if src.is_valid():
-		for ct: Dictionary in src.call(heli.fm.pos, RWR_KM * 1000.0):
-			var node: Object = ct["node"]
-			var guns := node is VehicleBrain and (node as VehicleBrain).has_radar()
-			if not guns and (not ct["air"] or s.on("rwr_dscrm")): continue
-			var to := s.to_place(ct["pos"])
-			var b := deg_to_rad(float(to[0]) - float(s.air["hdg"]))
-			centre(c + Vector2(sin(b), -cos(b)) * (28.0 + 66.0 * clampf(float(to[1]) / (RWR_KM * 1000.0), 0.0, 1.0)) + Vector2(0, 9), "23" if guns else "H", 26, g)
+	radars(c, 96.0, 26, g, s.on("rwr_dscrm"))
 	if s.air["missile"] and fmod(s.t, 0.4) < 0.25: centre(c + Vector2(0, 74), "MISSILE", 26, g)

@@ -62,6 +62,7 @@ var _engine_was_on := false
 var _red_warnings := {}
 var _low_rotor: AudioStreamPlayer       # steady horn while the rotor is slow in the air
 var _warn_poll := 0.0
+var _radar_tones := {}                # radar warning: rwr_track, rwr_lock -> player
 var _friendlies_up := -1
 var _rng := RandomNumberGenerator.new()
 var _blade_hz_loop := BLADE_HZ_IN_LOOP
@@ -115,6 +116,17 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 		_low_rotor.volume_db = -12.0
 		add_child(_low_rotor)
 
+	for key: String in ["rwr_track", "rwr_lock"]:
+		if _streams.has(key):
+			var p := AudioStreamPlayer.new()
+			p.bus = "Aircraft"
+			p.stream = _looped(key)
+			p.volume_db = -14.0 if key == "rwr_track" else -11.0
+			add_child(p)
+			_radar_tones[key] = p
+	heli.radar.new_radar.connect(func() -> void:
+		if not heli.autopilot.is_valid():
+			play_ui("rwr_new", -10.0))
 	heli.hit_taken.connect(_on_hit_taken)
 	heli.damage_event.connect(_on_damage_event)
 	if battle:
@@ -491,6 +503,12 @@ func _on_damage_event(e: Dictionary) -> void:
 
 ## Red warnings sound the warble for two seconds when a new one comes on.
 func _warnings(dt: float) -> void:
+	var radar := -1 if heli.fm.crashed or heli.autopilot.is_valid() else heli.radar.level()
+	for key: String in _radar_tones:
+		var p: AudioStreamPlayer = _radar_tones[key]
+		var on := radar == (RadarDefence.Level.LOCK if key == "rwr_lock" else RadarDefence.Level.TRACK)
+		if on != p.playing:
+			p.playing = on
 	if _low_rotor:
 		var fm := heli.fm
 		var low := not fm.on_ground and not fm.crashed and fm.rpm > 0.05 and fm.rpm < 0.9 and not heli.horn_off
