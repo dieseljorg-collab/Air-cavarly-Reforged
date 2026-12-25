@@ -1,0 +1,192 @@
+extends SceneTree
+## The player's A-10 on the Germany map: godot --headless --fixed-fps 60 --path . --script res://tests/a10_field_test.gd -- [field] [attack]
+## field: it takes off from Sickels, lands there again and stops; the same on the highway strip.
+## attack: flown by hand in the running game: a gun run and a bomb run on wrecks, aimed by the marks on the glass.
+
+const DT := 1.0 / 60.0
+const KT := HeliFlightModel.KT
+var fails := 0
+var world: Node3D
+var heli: Helicopter
+var fm: PlaneFlightModel
+
+
+func _initialize() -> void:
+	GameSettings.ensure_loaded()
+	GameSettings.map_id = "germany"          # neither is saved
+	GameSettings.aircraft_id = "a10"
+	world = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	_run.call_deferred()
+
+
+func _check(what: String, ok: bool) -> void:
+	print(("ok   " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+
+func _run() -> void:
+	for i in 3: await process_frame
+	heli = world.get_node("BlackHawk")
+	fm = heli.wings()
+	_check("the game starts in the A-10, cold, with its bombs and shells", heli.def.id == "a10" and not fm.engine_on and heli.bombs.left == 8 and heli.cannon.ammo == 1174)
+	var only := OS.get_cmdline_user_args()
+	if only.is_empty() or "field" in only: await _field()
+	if only.is_empty() or "attack" in only: await _attack()
+	print("FAILURES: ", fails)
+	quit(1 if fails > 0 else 0)
+
+
+## Down the line from `from` towards `to` at 3 degrees, flare, brakes.
+func _approach(from: Vector3, to: Vector3) -> void:
+	var line := to - from
+	line.y = 0.0
+	line = line.normalized()
+	var hdg := rad_to_deg(atan2(line.x, -line.z))
+	fm.start_flying(from - line * 1500.0 + Vector3(0, 78.0, 0), hdg, 63.0)
+	fm.gear = 1.0
+	fm.flap = 1.0
+	fm.flap_target = 1.0
+	world.settle_map(fm.pos)
+	for i in int(75.0 / DT):
+		if fm.on_ground or fm.crashed: break
+		var h: float = fm.pos.y - world.ground_height(fm.pos)
+		var left := maxf(0.0, (from - fm.pos).dot(line))
+		var high := fm.pos.y - (from.y + 4.0 + left * tan(deg_to_rad(3.0)))
+		var sink := -deg_to_rad(3.0) - clampf(high * 0.012, -0.05, 0.05) if h > 7.0 else -0.032
+		fm.cyclic.y = clampf(-sink / deg_to_rad(fm.climb_angle), -1.0, 1.0)
+		var off := line.cross(fm.pos - from).y
+		var err := wrapf(hdg - fm.heading_deg() + clampf(off * 0.4, -10.0, 10.0), -180.0, 180.0)
+		fm.cyclic.x = clampf(err * 0.08, -0.5, 0.5) if h > 5.0 else 0.0
+		fm.collective = clampf(0.30 + (59.0 - fm.airspeed_kt() / KT) * 0.06, 0.05, 1.0) if h > 4.0 else 0.0
+		fm.step(DT)
+	print("     down at ", fm.pos, " ", int(fm.airspeed_kt()), " kt ", int(fm.touchdown_fpm), " ft/min ", fm.crash_reason)
+	fm.cyclic = Vector2.ZERO
+	fm.collective = 0.0
+	for i in int(20.0 / DT): fm.step(DT)
+
+
+func _field() -> void:
+	fm.engine_on = true
+	for i in 40: await physics_frame
+	for n in world.get_children():
+		n.set_process(false)
+		n.set_physics_process(false)
+	var start: Array = MapLayout.runway_start()
+	_check("at the end of the runway, looking down it", fm.pos.distance_to(start[0]) < 1.0 and absf(wrapf(fm.heading_deg() - float(start[1]), -180.0, 180.0)) < 1.0)
+	fm.turbulence = 0.0
+	fm.engine_on = true
+	fm.rpm = 1.0
+	fm.flap = 0.5
+	fm.flap_target = 0.5
+	fm.collective = 1.0
+	var p0 := fm.pos
+	var run := 0.0
+	for i in int(30.0 / DT):
+		if fm.airspeed_kt() > fm.rotate_speed() * KT: fm.cyclic.y = -0.8
+		fm.step(DT)
+		if run == 0.0 and not fm.on_ground: run = fm.pos.distance_to(p0)
+	_check("it leaves the runway after %d m" % int(run), run > 200.0 and run < 560.0)
+	_check("and climbs away over the trees and houses (%d m, %s)" % [int(fm.pos.y), fm.crash_reason], not fm.crashed and fm.pos.y > 80.0)
+	var f := Vector3(sin(deg_to_rad(float(start[1]))), 0.0, -cos(deg_to_rad(float(start[1]))))
+	_approach(start[0], (start[0] as Vector3) + f * 500.0)
+	var along := (fm.pos - (start[0] as Vector3)).dot(f)
+	_check("lands on the runway and stops %d m down it" % int(along), not fm.crashed and fm.on_ground and fm.vel.length() < 0.2 and along > 0.0 and along < 575.0)
+	_check("still on the asphalt", absf(f.cross(fm.pos - (start[0] as Vector3)).y) < 12.0)
+	var s: Dictionary = GermanyLayout.strip
+	var a := Vector3(s["a"].x, 0, s["a"].y)
+	var d := (Vector3(s["b"].x, 0, s["b"].y) - a).normalized()
+	a += d * 100.0
+	a.y = GermanyLayout.strip_height(100.0)
+	_approach(a, a + d * 500.0)
+	var on := (fm.pos - a).dot(d)
+	_check("it lands on the Autobahn strip and stops %d m down it" % int(on), not fm.crashed and fm.on_ground and fm.vel.length() < 0.2 and on > -100.0 and on < 900.0)
+	_check("on the concrete", absf(d.cross(fm.pos - a).y) < 15.0)
+	for n in world.get_children():
+		n.set_process(true)
+		n.set_physics_process(true)
+
+
+# --- weapons ---------------------------------------------------------------------------------------------------
+var full: FullPit
+
+
+func _set_out(at: Vector3, dive: float, out: float, speed: float) -> void:
+	var from := Vector3(-0.6, 0, -0.8).normalized() * out
+	var p := at + from + Vector3(0, out * tan(deg_to_rad(dive)), 0)
+	fm.start_flying(p, rad_to_deg(atan2(-from.x, from.z)), speed)
+	heli.gear_target = 1.0
+	fm.gear = 0.0
+	heli.damage.repair_all() if heli.damage.has_method("repair_all") else null
+	heli.controls.collective = 0.75
+
+
+## A hand on the stick: holds the mark `spot` (as FullPit draws it on the glass) on `at`, with `dive` degrees down
+## when `dive` is given, until `when` (the way from the mark to the target, metres to it) is true.
+func _aim(at: Vector3, spot: String, dive: float, when: Callable, seconds: float) -> bool:
+	for i in int(seconds / DT):
+		await physics_frame
+		if fm.crashed: return false
+		var mark: Vector2 = full.sys.air[spot]
+		var err := full._seen_from_seat(at) - (mark if mark != Vector2.INF else Vector2.ZERO)
+		if when.call(err, fm.pos.distance_to(at)): return true
+		# the stick gives an angle of climb: the one it has now, and what is missing
+		var now := rad_to_deg(asin(clampf(fm.vel.y / fm.vel.length(), -1.0, 1.0)))
+		var climb := now + clampf(err.y * 5.0, -8.0, 8.0) if dive == 0.0 else -dive
+		heli.controls.cyclic = Vector2(clampf(err.x * 0.3, -0.5, 0.5), clampf(-climb / rad_to_deg(deg_to_rad(fm.climb_angle)), -1, 1))
+		if OS.has_environment("VERBOSE") and i % 30 == 0: print("       %5.0f m  err %s  mark %s  climb %.1f bank %.0f %d kt" % [fm.pos.distance_to(at), err, mark, now, fm.bank_deg(), fm.airspeed_kt()])
+	return false
+
+
+func _pull_out() -> void:
+	heli.controls.weapon_trigger["cannon"] = false
+	for i in int(10.0 / DT):
+		heli.controls.cyclic = Vector2(0, -0.8)
+		await physics_frame
+
+
+func _attack() -> void:
+	full = world.get_node("FullPit")
+	var battle: Battlefield = world.get_node("Battlefield")
+	var cam: HeliCamera = world.get_children().filter(func(n: Node) -> bool: return n is HeliCamera)[0]
+	var hulks: Array = world.get_node("AirStrike")._drill.hulks
+	var hits: Array[Vector3] = []
+	battle.blast.connect(func(at: Vector3) -> void: hits.append(at))
+	cam.mode = HeliCamera.Mode.COCKPIT
+	fm.turbulence = 0.0
+	fm.engine_on = true
+	fm.rpm = 1.0
+	for i in 200: await process_frame
+	_check("the full cockpit is there", full.pit is A10PitModel and full.shown and full.screens is A10PitScreens)
+	_check("from the MENU everything is on: %s %s" % [full.sys.no_guns, full.sys.no_bombs], full.sys.no_guns.contains("WHEELS") and full.sys.no_bombs == "")
+	var tank: VehicleBrain = hulks[3]           # a BMP-2
+	_set_out(tank.pos, 12.0, 2600.0, 140.0)
+	var close := func(err: Vector2, m: float) -> bool: return m < 1000.0 and err.length() < 0.2
+	var on := await _aim(tank.pos + Vector3(0, 1, 0), "gun_spot", 0.0, close, 20.0)
+	_check("the gun's ring comes to rest on a wreck (%.0f m away, %.0f kt)" % [fm.pos.distance_to(tank.pos), fm.airspeed_kt()], on)
+	var shells := heli.cannon.ammo
+	heli.controls.weapon_trigger["cannon"] = true
+	await _aim(tank.pos + Vector3(0, 1, 0), "gun_spot", 0.0, func(_e: Vector2, _m: float) -> bool: return false, 1.6)
+	if OS.has_environment("VERBOSE"): print("  tank ", tank.pos, " ", tank.health, " ", hits.slice(0, 12))
+	await _pull_out()
+	_check("a burst of %d shells destroys it (%d left of it)" % [shells - heli.cannon.ammo, tank.health], tank.destroyed)
+	_check("and it climbs away (%d m, %s)" % [fm.pos.y - world.ground_height(fm.pos), fm.crash_reason], not fm.crashed and fm.vel.y > 0.0)
+	var goal: VehicleBrain = null
+	for v: VehicleBrain in hulks:
+		if not v.destroyed: goal = v
+	_set_out(goal.pos, 22.0, 2600.0, 130.0)
+	hits.clear()
+	var past := func(err: Vector2, _m: float) -> bool: return full.sys.air["bomb_spot"] != Vector2.INF and err.y <= 0.0
+	on = await _aim(goal.pos, "bomb_spot", 22.0, past, 20.0)
+	_check("the bombs' cross reaches a wreck (%.0f m away, %.0f m high, it falls %.1f s)" % [fm.pos.distance_to(goal.pos), fm.pos.y - world.ground_height(fm.pos), heli.bombs.falls_for], on)
+	heli.controls.action.emit("bomb")
+	var state: Array = [goal.destroyed, goal.pos]
+	await _pull_out()
+	if OS.has_environment("VERBOSE"): print("  ", state, goal.destroyed, goal.pos, hits, " hulks ", hulks.map(func(v: VehicleBrain) -> Array: return [v.kind, v.destroyed, v.health if "health" in v else 0]))
+	var off := INF
+	for h in hits: off = minf(off, Vector2(h.x - goal.pos.x, h.z - goal.pos.z).length())
+	_check("a pair is gone, %d left" % heli.bombs.left, heli.bombs.left == 6)
+	_check("%d explosions, the nearest %.0f m from it" % [hits.size(), off], hits.size() >= 2 and off < 25.0)
+	_check("the wreck is destroyed", goal.destroyed)
+	_check("it flies on (%s)" % fm.crash_reason, not fm.crashed)

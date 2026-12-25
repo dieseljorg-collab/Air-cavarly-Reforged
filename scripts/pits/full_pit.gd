@@ -11,7 +11,8 @@ extends Node
 const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://scripts/pits/uh1b_systems.gd",
 	"uh1y": "res://scripts/pits/uh1y_systems.gd", "ch47": "res://scripts/pits/ch47_systems.gd", "ah64": "res://scripts/pits/ah64_systems.gd",
 	"mi8": "res://scripts/pits/mi8_systems.gd", "bo105": "res://scripts/pits/bo105_systems.gd",
-	"ch53": "res://scripts/pits/ch53_systems.gd", "c130": "res://scripts/pits/c130_systems.gd"}
+	"ch53": "res://scripts/pits/ch53_systems.gd", "c130": "res://scripts/pits/c130_systems.gd",
+	"a10": "res://scripts/pits/a10_pit_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
 	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd",
 	"c130": "res://scripts/pits/c130_screens.gd"}
@@ -28,7 +29,7 @@ var id := ""
 var sys: PitSystems
 var steps: PitChecklist
 var pit: PitModel
-var screens: PitScreens
+var screens: Node                         # PitScreens, or the displays the model brings itself
 var shown := false
 
 var _hides: Array[Node3D] = []
@@ -43,6 +44,7 @@ var _jam := "auto"
 var _was_ok := [true, true, true, true]
 var _shut := [false, false, false, false]
 var _shaky := false
+var _odd := false
 var _players := {}
 var _loops := {}
 
@@ -82,6 +84,8 @@ func _build() -> void:
 		_drop()
 		heli.fm.governor = 1.0
 		_weapons("", "", "", 1, false)
+		_bombs("", [2, 0.0], false, [])
+		heli.pit_trigger = false
 		return
 	if heli.def.full_pit != id:
 		_drop()
@@ -132,6 +136,13 @@ func _weapons(no_guns: String, no_rockets: String, no_missiles: String, salvo: i
 	heli.missiles_safe = no_missiles
 	heli.rocket_salvo = salvo
 	heli.horn_off = horn_off
+
+
+func _bombs(why: String, run: Array, dud: bool, from: Array) -> void:
+	heli.bombs_safe = why
+	heli.bomb_run = run
+	heli.bombs_dud = dud
+	heli.bombs.picked = from
 
 
 # --- the aircraft and its switches ---------------------------------------------------------------------
@@ -187,7 +198,7 @@ func _handles() -> void:
 		var z := heli.damage.zone(ENGINES[e])
 		if z == null:
 			continue
-		var handle := "fire_t%d" % (e + 1)
+		var handle := sys.fire_handle(e)
 		if not sys.items.has(handle):
 			pass                                  # no fire handle in this cockpit
 		elif z.shut_down != _shut[e]:
@@ -243,7 +254,7 @@ func _sense() -> void:
 	if heli.def.plane: _sense_plane(a)
 	for e in sys.share.size():
 		var z := d.zone(ENGINES[e])
-		a["engine_ok"][e] = z == null or (z.status() != HeliDamageModel.Status.DESTROYED and not z.flamed_out and (not z.shut_down or sys.items.has("fire_t1")))
+		a["engine_ok"][e] = z == null or (z.status() != HeliDamageModel.Status.DESTROYED and not z.flamed_out and (not z.shut_down or sys.items.has(sys.fire_handle(0))))
 		a["engine_hurt"][e] = z != null and z.status() >= HeliDamageModel.Status.DAMAGED
 		a["fire"][e] = z != null and z.on_fire
 	var n := 0
@@ -273,8 +284,43 @@ func _sense_plane(a: Dictionary) -> void:
 	a["ramp"] = heli.ramp_wanted()
 	a["doors"] = heli.door_bits() & ~(1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
 	a["cargo_kg"] = heli.cargo_kg
+	a["g"] = w.load_g
+	a["air_brake"] = w.air_brake
+	a["air_brake_to"] = w.air_brake_target
+	a["canopy"] = heli.canopy_at()
+	a["canopy_to"] = heli.canopy_wanted()
+	a["cyclic"] = heli._vis_cyclic
+	if heli.bombs.fitted(): _sense_aim(a)
 	var cargo := _cargo()
 	a["dz"] = Vector3(cargo.zone["center"].x, 0.0, cargo.zone["center"].y) if cargo and not cargo.zone.is_empty() else null
+
+
+## Where shells and bombs would strike, as directions from the pilot's eye: degrees right and up of the nose.
+## The two take turns, for the way down is worked out step by step.
+func _sense_aim(a: Dictionary) -> void:
+	var fm := heli.fm
+	a["firing"] = heli.cannon.firing
+	var on := {}
+	for n in heli.def.bomb_stations: on[n] = heli.bombs.on_station(n)
+	a["stations"] = on
+	var v := fm.basis.inverse() * fm.vel
+	a["path"] = Vector2(rad_to_deg(atan2(v.x, -v.z)), rad_to_deg(atan2(v.y, Vector2(v.x, v.z).length()))) if v.length() > 15.0 else Vector2(0.0, -fm.pitch_deg())
+	a["alpha"] = -a["path"].y if v.length() > 15.0 else 0.0
+	_odd = not _odd
+	if not shown or fm.on_ground:
+		a["gun_spot"] = Vector2.INF
+		a["bomb_spot"] = Vector2.INF
+	elif _odd:
+		a["gun_spot"] = _seen_from_seat(heli.cannon.impact_point(fm.vel, fm.ground_height, 5.0))
+	else:
+		a["bomb_spot"] = _seen_from_seat(heli.bombs.impact_point()) if heli.bombs.left > 0 else Vector2.INF
+		a["bomb_time"] = heli.bombs.falls_for
+
+
+func _seen_from_seat(at: Vector3) -> Vector2:
+	if at == Vector3.INF: return Vector2.INF
+	var d := heli.fm.basis.inverse() * (at - heli.fm.pos) - cam.cockpit_eye
+	return Vector2(rad_to_deg(atan2(d.x, -d.z)), rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length())))
 
 
 func _cargo() -> CargoOps:
@@ -287,7 +333,14 @@ func _act() -> void:
 		fm.engine_on = sys.running and heli.damage.fuel > 0.0
 		_wrote = fm.engine_on
 	fm.governor = sys.governor if sys.running else 1.0
-	if heli.def.plane: heli.wings().park_brake = sys.at("pbrake") == 1 and not sys.air["crashed"]
+	if heli.def.plane:
+		heli.wings().park_brake = sys.brakes_set() and not sys.air["crashed"]
+		heli.wings().toe_brakes = sys.toe_brakes
+	if heli.bombs.fitted(): _bombs(sys.no_bombs, sys.bomb_run, sys.bombs_dud, sys.bombs_from)
+	heli.pit_trigger = sys.trigger and shown
+	if sys.power_lever >= 0.0:
+		controls.collective = sys.power_lever
+		sys.power_lever = -1.0
 	for e in sys.share.size():
 		heli.damage.throttles[ENGINES[e]] = sys.share[e]
 	heli.damage.pit_boost = sys.boost if not fm.on_ground else 1.0
@@ -331,10 +384,15 @@ func _act() -> void:
 			"hover":
 				if heli.hover.engaged: heli._hover_off("AUTO HOVER OFF")
 				else: heli._hover_on()
-			"release", "door_rear", "gear":
+			"release", "door_rear", "gear", "bomb", "air_brake":
 				controls.action.emit(ask)             # the same as the MENU's button
 			"flaps_0", "flaps_1", "flaps_2":
 				heli.set_flaps(int(ask.right(1)) * 0.5)
+			"canopy_open", "canopy_shut":
+				heli.set_canopy(ask == "canopy_open")
+			"jettison":
+				heli.bombs.picked = sys.bombs_from
+				while heli.bombs.drop(true): pass
 			"drop", "drop_stop":
 				var cargo := _cargo()
 				if cargo: cargo.jump_light(ask == "drop")
@@ -380,7 +438,7 @@ var _flood := Vector3(-1, 0, 0)
 
 
 func _open() -> void:
-	var paths := [PitModel.model_path(id), "res://models/pits/%s.png" % id]
+	var paths := [PitModel.model_path(id), PitModel.art_path(id)]
 	if not _loading:
 		_loading = true
 		for p: String in paths:
@@ -396,13 +454,16 @@ func _open() -> void:
 		push_warning("full cockpit %s did not load" % id)
 		sys = null
 		return
-	pit = PitModel.new()
+	pit = A10PitModel.new() if id == "a10" else PitModel.new()
 	pit.name = "FullPitModel"
 	pit.visible = false
 	heli.add_child(pit)
 	pit.setup(id, scene, art)
 	_flood = Vector3(-1, 0, 0)
-	if pit.screens and SCREENS.has(id):
+	screens = pit.own_screens(heli, cam, sys)
+	if screens:
+		add_child(screens)
+	elif pit.screens and SCREENS.has(id):
 		screens = PitScreens.new()
 		var paint: PitScreens.Painter = (load(SCREENS[id]) as GDScript).new()
 		paint.heli = heli
@@ -428,7 +489,7 @@ func _show(on: bool) -> void:
 const SHOTS := {"click": "a10_click", "relay": "a10_relay", "light": "a10_light", "tone": "a10_tone"}
 
 func play(k: String) -> void:
-	if not shown or not SHOTS.has(k):
+	if not shown or (pit and pit.play(k)) or not SHOTS.has(k):
 		return
 	var p: AudioStreamPlayer = _players.get(k)
 	if p == null:

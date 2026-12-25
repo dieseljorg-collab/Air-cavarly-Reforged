@@ -31,16 +31,20 @@ var _dirty := true
 
 
 static func model_path(id: String) -> String:
-	return "res://models/pits/%s.glb" % id
+	return A10Cockpit.MODEL if id == "a10" else "res://models/pits/%s.glb" % id
+
+
+static func art_path(id: String) -> String:
+	return A10Cockpit.ART if id == "a10" else "res://models/pits/%s.png" % id
 
 
 static func data_path(id: String) -> String:
-	return "res://data/cockpits/full/%s.json" % id
+	return A10Cockpit.DATA if id == "a10" else "res://data/cockpits/full/%s.json" % id
 
 
 ## The control table alone (the systems need the switches' names and settings, not the model).
 static func table(id: String) -> Array:
-	return record(id)["items"]
+	return A10PitModel.for_touch(record(id)["items"]) if id == "a10" else record(id)["items"]
 
 
 ## All the cockpit's builder wrote down.
@@ -89,6 +93,16 @@ func setup(id: String, scene: PackedScene, art: Texture2D) -> void:
 			m.material_override = body
 		else:
 			screens = m
+
+
+## Displays this model brings itself (null: PitScreens paints them).
+func own_screens(_h: Helicopter, _cam: HeliCamera, _sys: PitSystems) -> Node:
+	return null
+
+
+## A sound of its own? Then it is played.
+func play(_k: String) -> bool:
+	return false
 
 
 static func _v(a: Array) -> Vector3:

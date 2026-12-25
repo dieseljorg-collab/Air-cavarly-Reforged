@@ -47,6 +47,8 @@ var jet_lapse := 0.0021              # share of the thrust lost for each m/s
 var lever_lag := 1.6                 # how fast the engines follow the power levers, 1/s
 var air_brake_cd := 0.0              # speed brakes wide open; 0 = it has none
 var air_brake_seconds := 2.2
+var air_brake_dump := 0.0            # lift coefficient they spoil with the wheels on the ground
+var wheel_brakes := 0.42             # what the tyres hold of the weight on them
 # What the pilot is told, knots.
 var glide_kt := 130.0
 var engine_out_kt := 110.0
@@ -182,7 +184,7 @@ func _thrust(v: float) -> float:
 
 
 func _cl0_now() -> float:
-	return cl0 + flap_cl0 * flap
+	return cl0 + flap_cl0 * flap - (air_brake_dump * air_brake if on_ground else 0.0)
 
 
 func _cl_max_now() -> float:
@@ -405,7 +407,7 @@ func _roll(dt: float, air: Vector3) -> void:
 	var press := -up_acc * mass
 	# --- along
 	var acc := force.dot(fwd) / mass - G * fwd.y
-	var rub := (0.025 + (0.42 if braking else 0.0)) * press / mass
+	var rub := (0.025 + (wheel_brakes if braking else 0.0)) * press / mass
 	ahead += acc * dt
 	ahead = move_toward(ahead, 0.0, rub * dt)
 	# --- the tyres hold it sideways; the nose wheel and the rudder steer it

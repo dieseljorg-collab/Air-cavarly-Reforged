@@ -126,3 +126,60 @@ func press(id: String) -> void:
 			if at("ins_mode") != 4 and at("ins_mode") != 0 and ac_ess: fixes[10 + (_marks - 1) % 6] = pos
 		_:
 			super(id)
+
+
+# --- what the aircraft itself knows better ---------------------------------------------------------------
+var spool := false                        # the engines were started from the MENU and run up by themselves
+var spin := 0.0                           # how far they have come, 0..1
+var lines := [true, true]                 # the hydraulic systems still hold their fluid
+var real := {"flaps": 0.0, "brakes": 0.0, "canopy": 1.0}
+var fires := [false, false]
+
+
+func _engine(e: int, dt: float) -> void:
+	if not spool:
+		super(e, dt)
+		return
+	burning[e] = not ruined[e]
+	starting[e] = burning[e]
+	core[e] = 57.5 * spin if burning[e] else 0.0
+	fan[e] = 24.0 * spin if burning[e] else 0.0
+	itt[e] = lag(itt[e], (740.0 if spin < 0.8 else 505.0) if burning[e] else 15.0, dt, 2.5)
+	flow[e] = lag(flow[e], 450.0 if burning[e] else 0.0, dt, 0.7)
+	oil[e] = 59.0 * spin if burning[e] else 0.0
+
+
+func _hydraulics(dt: float) -> void:
+	super(dt)
+	for e in 2:
+		if not lines[e]: hyd[e] = 0.0
+	flaps = real["flaps"]
+	brakes_air = real["brakes"]
+
+
+func _cabin(dt: float) -> void:
+	super(dt)
+	canopy = real["canopy"]
+	sw["canopy_shell"] = canopy
+
+
+## The bottles belong to the aircraft: A10PitSystems empties them.
+func _fuel(dt: float) -> void:
+	var was: float = sw["fire_disch"]
+	sw["fire_disch"] = 1.0
+	super(dt)
+	sw["fire_disch"] = was
+
+
+func _lamps() -> void:
+	super()
+	if not dc_ess: return
+	for e in 2:
+		if fires[e]: lit["FIRE_" + "LR"[e]] = 1.0 if _blink < 1.4 else 0.35
+	if not ground and gear_pos > 0.98: lit["GEAR_HANDLE"] = 0.0
+	if rwr_on and heard.any(func(r: Array) -> bool: return r[2] == RadarDefence.Level.LOCK): lit["RWR_LAUNCH"] = 1.0 if _blink < 1.0 else 0.0
+	if aoa > 0.0 and path != Vector2.INF and not ground and gear_pos > 0.9:      # the indexer beside the glass, on the approach
+		var ix := maxf(0.3, knob("refuel_lt"))
+		lit["AOA_HIGH"] = ix if aoa > 20.5 else 0.0
+		lit["AOA_OK"] = ix if aoa > 18.5 and aoa < 21.5 else 0.0
+		lit["AOA_LOW"] = ix if aoa < 19.5 else 0.0

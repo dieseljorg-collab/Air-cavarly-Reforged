@@ -1967,8 +1967,8 @@ func _a10() -> void:
 	_strike_jet("a10", "A-10 WARTHOG")
 	model_path = "res://models/a10_strike.glb"
 	flight = {
-		# 11.3 t empty, 18 t with its load; two TF34 turbofans of 40 kN
-		"mass": 18000.0, "spool_up_time": 9.0, "spool_down_time": 25.0,
+		# 11.3 t empty, 3.8 t of weapons, the fuel for a short runway; two TF34 turbofans of 40 kN
+		"mass": 16500.0, "spool_up_time": 9.0, "spool_down_time": 25.0,
 		"pitch_rate": 0.5, "roll_rate": 1.6, "yaw_rate": 0.5, "response": 5.0,
 		"inertia": Vector3(130000.0, 230000.0, 105000.0),
 		"top_speed_kt": 390.0, "max_assist_pitch": 30.0, "max_assist_bank": 62.0, "agile_pitch": 40.0, "agile_bank": 72.0,
@@ -1983,9 +1983,9 @@ func _a10() -> void:
 			[Vector3(0.0, 1.9, 7.9), "tail"], [Vector3(-2.75, 4.4, 7.2), "tail"], [Vector3(2.75, 4.4, 7.2), "tail"],
 		],
 		"plane": {
-			"wing_area": 47.0, "span": 17.5, "lift_slope": 4.9, "cl0": 0.42, "cl_max": 1.8, "flap_cl0": 0.6, "flap_cl_max": 0.5,
+			"wing_area": 47.0, "span": 17.5, "lift_slope": 4.9, "cl0": 0.22, "cl_max": 1.8, "flap_cl0": 0.85, "flap_cl_max": 0.5,
 			"cd0": 0.04, "gear_cd": 0.015, "flap_cd": 0.05, "oswald": 0.85,
-			"jet": true, "lever_lag": 1.1, "static_thrust": 80600.0, "reverse_thrust": 0.0, "air_brake_cd": 0.14,
+			"jet": true, "lever_lag": 1.1, "static_thrust": 80600.0, "reverse_thrust": 0.0, "air_brake_cd": 0.14, "air_brake_dump": 0.6, "wheel_brakes": 0.48,
 			"wheelbase": 5.53, "main_z": 0.73, "wing_y": 1.95, "tail_strike": deg_to_rad(12.0),
 			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
 			"glide_kt": 150.0, "engine_out_kt": 140.0, "gear_kt": 190.0,

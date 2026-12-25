@@ -218,12 +218,12 @@ func _paint_hud(c: CanvasItem) -> void:
 		elif absf(up - _tilt) > 5.6: continue
 		var turn := Transform2D(deg_to_rad(-s.roll), _spot(0, 0))
 		var y := (_spot(0, up) - _spot(0, 0)).y
-		var half := 150.0 if deg == 0 else 92.0
+		var half := 150.0 if deg == 0 else 92.0 if s.path == Vector2.INF else 72.0
 		for side: float in [-1.0, 1.0]:
 			c.draw_line(turn * Vector2(side * 42.0, y), turn * Vector2(side * half, y), g, wide)
 			if deg != 0:
 				c.draw_line(turn * Vector2(side * half, y), turn * Vector2(side * half, y + (12.0 if deg > 0 else -12.0)), g, wide)
-				_txt(c, turn * Vector2(side * (half + 20.0), y), str(absi(deg)), 24, g)
+				_txt(c, turn * Vector2(side * (half + 18.0), y), str(absi(deg)), 24, g)
 	# gun cross
 	c.draw_line(gun - Vector2(13, 0), gun + Vector2(13, 0), g, wide)
 	c.draw_line(gun - Vector2(0, 13), gun + Vector2(0, 13), g, wide)
@@ -266,8 +266,8 @@ func _paint_hud(c: CanvasItem) -> void:
 		var sx := clampf(off * 0.21, -3.2, 3.2)
 		c.draw_line(_spot(sx, base - 0.5), _spot(sx, base - 1.0), g, 6.0)
 		_txt(c, _spot(3.7, mid - 1.9), "%.1f %s" % ([miles * 1.852, "KM"] if s.at("hud_disp") == 4 else [miles, "NM"]), 27, g)
-	_txt(c, _spot(-3.9, mid - 1.9), ["", "", "NAV", "CCIP", "CCRP", "EXP", ""][mode], 28, g)
-	if s.gun_ready(): _txt(c, _spot(-3.9, mid - 2.7), "GUN %d" % int(s.rounds), 28, g)
+	_txt(c, _spot(-4.2, mid - 1.9), ["", "", "NAV", "CCIP", "CCRP", "EXP", ""][mode], 24, g)
+	if s.gun_ready(): _txt(c, _spot(-4.2, mid - 2.7), "GUN %d" % int(s.rounds), 24, g)
 	elif s.at("master_arm") == 0: _txt(c, _spot(-3.9, mid - 2.7), "ARM", 28, g)
 	if s.tisl >= A10Systems.SETTLE["tisl"]:  # the laser seeker's search box
 		var look: Vector2 = [Vector2.ZERO, Vector2(0, -0.6), Vector2(0, -5.0), Vector2(0, -2.6), Vector2(0, -2.6)][s.at("tisl_mode")]

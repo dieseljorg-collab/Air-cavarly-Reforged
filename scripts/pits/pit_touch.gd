@@ -34,6 +34,8 @@ const VIEWS := {
 		"PEDESTAL": [-22, -48, 56, Vector3(0.30, -0.02, 0.0)], "ROOF": [-4, 66, 76, Vector3(0.46, -0.18, 0.34)],
 		"LEFT": [78, 22, 62, Vector3(0.24, 0.0, 0.10)], "RIGHT": [-84, 4, 62, Vector3(0.60, 0.20, 0.36), ["ac"]],
 		"FLARES": [-68, -44, 56, Vector3(0.95, -0.10, -0.45), ["aso", "r828", "yadro"]]},
+	"a10": {"FRONT": [0, -7, 78, Vector3.ZERO], "HUD": [0, -4, 32, Vector3.ZERO], "PANEL": [0, -35, 58, Vector3.ZERO],
+		"LEFT": [48, -50, 62, Vector3.ZERO], "RIGHT": [-48, -50, 62, Vector3.ZERO]},
 }
 
 var full: FullPit
@@ -83,7 +85,7 @@ func _lay_out() -> void:
 	if not _free():
 		return
 	var h := 46.0
-	var x := size.x * 0.5 - 287.0                  # a row at the bottom, over the flight readings
+	var x: float = size.x * 0.5 - 58.0 * (VIEWS[full.id].size() + 1) + 3.0                  # a row at the bottom, over the flight readings
 	var y := size.y - 82.0
 	for v: String in VIEWS[full.id]:
 		_buttons.append(["see_" + v, v, Rect2(x, y, 110, h), false])
@@ -189,7 +191,7 @@ func touch_move(finger: int, at: Vector2) -> void:
 	_picked_t = 6.0
 	if not f["moved"]:
 		f["moved"] = true
-		if not (it["kind"] in ["knob", "rotary", "wheel", "lever"] or f["held"]):
+		if not (it["kind"] in ["knob", "rotary", "wheel", "lever", "throttle"] or f["held"]):
 			_fingers.erase(finger)                # it was a look, not a tap
 			full.controls.look_with(finger, at)
 			return
@@ -201,6 +203,11 @@ func touch_move(finger: int, at: Vector2) -> void:
 			_work(it, clampf(roundf(f["from"] + (gone.x - gone.y) / 46.0), 0.0, it["pos"].size() - 1))
 		"wheel":
 			_work(it, fposmod(roundf(f["from"] - gone.y / 34.0), _digits(it)))
+		"throttle":
+			if f["from"] < -0.001:
+				say("Tap the throttle to bring it out of OFF")
+			else:
+				_work(it, clampf(f["from"] - gone.y / 300.0, 0.0, 1.0))
 		"lever":
 			var along := _screen_dir(it, it["up"])
 			if it.get("away", false): along = -along      # its first setting is the one away from you
@@ -222,6 +229,8 @@ func touch_up(finger: int) -> void:
 		_work(it, goal)
 		if _springy(it, int(goal)) or (it["kind"] in ["button", "spot"] and not it.get("latch", false)):
 			_releases.append([0.18, it["id"]])
+		var now := full.sys.note(it["id"])
+		if now != "": say(now)
 
 
 func release_all() -> void:
@@ -240,12 +249,12 @@ func find(at: Vector2) -> String:
 	var best := ""
 	var score := 1.0e9
 	for it: Dictionary in pit.items:
-		if not it.has("reach") or not (it.has("pos") or it["kind"] in ["button", "knob", "wheel"]):
+		if not it.has("reach") or not (it.has("pos") or it["kind"] in ["button", "knob", "wheel", "throttle"]):
 			continue
 		var p := pit.grab_point(it)
 		var away := p - from
 		var dist_m := away.length()
-		if dist_m > 1.6 or (it["kind"] not in ["pull", "lever", "spot"] and away.dot(it["n"]) > 0.0):
+		if dist_m > 1.6 or (it["kind"] not in ["pull", "lever", "spot", "throttle"] and away.dot(it["n"]) > 0.0):
 			continue
 		var w := pit.global_transform * p
 		if cam.is_position_behind(w):
@@ -299,6 +308,13 @@ func _goal(it: Dictionary, at: Vector2) -> float:
 			return clampf(now + (0.1 if off.dot(rt) >= 0.0 else -0.1), 0.0, 1.0)
 		"breaker", "pull":
 			return 1.0 - roundf(now)
+		"throttle":
+			if now < -0.001: return 0.0
+			if now < 0.02 and full.heli.fm.on_ground: return -0.2
+			say("Slide it back to IDLE on the ground, then tap it for OFF")
+			return now
+		"hat":
+			return A10Touch._hat(off, up, rt)
 	var n: int = it.get("pos", [0, 1]).size()
 	if n == 2:
 		return 1.0 - roundf(now)
@@ -319,7 +335,7 @@ func _work(it: Dictionary, x: float) -> void:
 	full.steps.used(id)
 	if it["kind"] in ["button", "spot"] and (x == 1.0 or it.get("latch", false)):
 		s.press(id)
-	if it["kind"] == "knob":
+	if it["kind"] in ["knob", "throttle"]:
 		if floorf(was * 20.0) != floorf(x * 20.0): Haptics.buzz(8, 0.15)
 	else:
 		Haptics.buzz(16, 0.45)
@@ -371,7 +387,9 @@ static func place_name(it: Dictionary, x: float) -> String:
 	if it["kind"] == "breaker":
 		return "IN" if x > 0.5 else "OUT"
 	if it.has("pos"):
-		return String(it["pos"][clampi(roundi(x), 0, it["pos"].size() - 1)]).strip_edges()
+		return String(it["pos"][clampi(roundi(x), 0, it["pos"].size() - 1)]).strip_edges().replace("\n", " ")
+	if it["kind"] == "throttle":
+		return A10Effects.place(it, x)
 	if it["kind"] == "knob":
 		return "%d°" % roundi(x * 360.0) if _endless(it) else "%d %%" % roundi(x * 100.0)
 	if it["kind"] == "wheel":

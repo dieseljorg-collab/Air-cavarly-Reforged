@@ -8,7 +8,7 @@ signal dropped(at: Vector3)
 signal exploded(at: Vector3)
 
 const G := 9.81
-const STEP := 1.0 / 20.0              # of the prediction
+const STEP := 1.0 / 10.0              # of the prediction
 const MAX_FALL := 25.0
 ## Blast: m and damage (a tank has a few hundred). drag: 1/m of the speed.
 const KINDS := {
@@ -98,9 +98,9 @@ func drop(safe := false) -> bool:
 
 
 func _fall(p: Vector3, v: Vector3, dt: float) -> Array:
-	v += Vector3.DOWN * G * dt
-	v *= 1.0 - stat("drag") * v.length() * dt
-	return [p + v * dt, v]
+	var w := v + Vector3.DOWN * G * dt
+	w *= 1.0 - stat("drag") * w.length() * dt
+	return [p + (v + w) * 0.5 * dt, w]             # the mean of both: the same path for long and short steps
 
 
 var falls_for := 0.0                   # seconds, by the last impact_point()

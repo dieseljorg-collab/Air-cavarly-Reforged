@@ -1896,6 +1896,11 @@ func set_canopy(open: bool) -> void:
 		_door_target["Canopy_Open"] = 1.0 if open and fm.on_ground else 0.0
 
 
+## How far it is open now.
+func canopy_at() -> float:
+	return anim.channels["Canopy_Open"].value if anim.has("Canopy_Open") else 0.0
+
+
 func canopy_wanted() -> bool:
 	return float(_door_target.get("Canopy_Open", 0.0)) > 0.5
 
