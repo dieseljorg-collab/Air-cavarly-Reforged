@@ -1,11 +1,11 @@
 class_name AttackHeli
 extends EnemyHeli
-## An attack helicopter on its way to a target and back (the Mi-24V), not one with a pad at a capital: it comes
+## An attack helicopter on its way to a target and back (the Mi-24V and the AH-1F), not one with a pad at a capital: it comes
 ## low over the ground, stops short of the target to send off its guided missiles, makes rocket passes with
 ## its nose gun firing, and goes home. The rocket passes and the gunner are EnemyHeli's. AirStrike owns it.
 
 const LOW := 32.0                    # m over the woods and hills
-const CRUISE := 66.0                 # m/s
+const CRUISE := 66.0                 # m/s, or what a slower one can keep up
 const STAND_OFF := Vector2(1700.0, 3300.0)      # m: the missiles go between these
 const MISSILES := 2                  # a visit
 const AIMED := deg_to_rad(4.0)
@@ -19,6 +19,7 @@ var strike: AirStrike
 var passes := 0
 var max_passes := 3
 var gone := false
+var cruise := CRUISE
 var _missiles_left := MISSILES
 var _msl_target: Variant = null
 
@@ -29,8 +30,13 @@ func _init(seed_value: int) -> void:
 
 
 func arm() -> void:
+	cruise = cruise_of(heli.def)
 	heli.missiles.target_point = func() -> Vector3:
 		return strike.point(_msl_target) if _msl_target != null else Vector3.INF
+
+
+static func cruise_of(d: AircraftDef) -> float:
+	return minf(CRUISE, float(d.flight["top_speed_kt"]) * 0.5144 * 0.88)
 
 
 func think(wing: EnemyAirWing, dt: float) -> void:
@@ -43,7 +49,7 @@ func think(wing: EnemyAirWing, dt: float) -> void:
 				_go_home()
 				return
 			var p := strike.point(target)
-			pilot.fly_to(p, CRUISE, LOW)
+			pilot.fly_to(p, cruise, LOW)
 			_door_guns(wing, dt)
 			if _flat(p - fm.pos).length() < STAND_OFF.y:
 				if _missiles_left > 0 and heli.missiles.left > 0:
@@ -81,7 +87,7 @@ func think(wing: EnemyAirWing, dt: float) -> void:
 			elif _running_out:
 				if d > RUN_OUT or _t > 45.0:
 					_running_out = false
-					pilot.fly_to(p, RUN_SPEED, RUN_LOW)
+					pilot.fly_to(p, minf(RUN_SPEED, cruise), RUN_LOW)
 			elif d < OPEN_FIRE * 0.7:
 				_run_out(p)
 			elif d < OPEN_FIRE and _facing(p) < deg_to_rad(12.0):
@@ -90,10 +96,10 @@ func think(wing: EnemyAirWing, dt: float) -> void:
 				_volley_left = _rng.randi_range(SALVOS.x, SALVOS.y)
 				pilot.aim_at(p, _run_pitch, 60.0)
 			else:
-				pilot.fly_to(p, RUN_SPEED, RUN_LOW)
+				pilot.fly_to(p, minf(RUN_SPEED, cruise), RUN_LOW)
 		"egress":
 			target = null
-			pilot.fly_to(strike.exit_point(), CRUISE, LOW)
+			pilot.fly_to(strike.exit_point(), cruise, LOW)
 			if _flat(fm.pos - strike.focus).length() > strike.GONE:
 				gone = true
 		"going_down", "dead":
@@ -114,7 +120,7 @@ func _engage(_wing: EnemyAirWing) -> void:
 func _run_out(p: Vector3) -> void:
 	_running_out = true
 	var away := _flat(heli.fm.pos - p).normalized()
-	pilot.fly_to(p + Vector3(away.x, 0.0, away.y) * (RUN_OUT + 500.0), RUN_SPEED, RUN_LOW * 0.6)
+	pilot.fly_to(p + Vector3(away.x, 0.0, away.y) * (RUN_OUT + 500.0), minf(RUN_SPEED, cruise), RUN_LOW * 0.6)
 
 
 func _after_attack(wing: EnemyAirWing) -> void:

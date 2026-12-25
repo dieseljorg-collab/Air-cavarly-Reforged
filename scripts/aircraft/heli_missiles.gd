@@ -62,6 +62,10 @@ const KINDS := {
 	"shturm": {"label": "SHTURM", "cruise_speed": 390.0, "boost_accel": 230.0, "boost_time": 1.5, "sustain_accel": 35.0,
 		"burn_time": 9.0, "turn_rate": 1.0, "max_range": 5000.0, "wire_angle": 30.0, "reload": 2.5,
 		"max_life": 18.0, "blast_radius": 7.0, "blast_damage": 560.0, "radius": 0.065, "length": 1.6},
+	# BGM-71 TOW (AH-1F): wire-guided from the gunner's sight, ~280 m/s at burnout, 3,750 m of wire
+	"tow": {"label": "TOW", "cruise_speed": 270.0, "boost_accel": 190.0, "boost_time": 1.5, "sustain_accel": 0.0,
+		"burn_time": 1.6, "turn_rate": 0.8, "max_range": 3750.0, "wire_angle": 30.0, "reload": 2.5,
+		"max_life": 22.0, "blast_radius": 7.0, "blast_damage": 580.0, "radius": 0.076, "length": 1.45},
 	# AGM-114 Hellfire (AH-64): laser-homing on the sight's spot, fast (~425 m/s), 8 km, no wire
 	"hellfire": {"label": "HELLFIRE", "cruise_speed": 425.0, "boost_accel": 260.0, "boost_time": 1.6, "sustain_accel": 75.0,
 		"burn_time": 9.0, "turn_rate": 1.4, "max_range": 8000.0, "wire_angle": 60.0, "reload": 1.0,

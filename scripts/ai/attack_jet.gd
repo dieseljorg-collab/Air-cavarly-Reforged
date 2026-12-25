@@ -1,6 +1,6 @@
 class_name AttackJet
 extends RefCounted
-## One ground attack aeroplane and its pilot's decisions: the Su-25. The aircraft is a real Helicopter with a
+## One ground attack aeroplane and its pilot's decisions: the Su-25, the F-16C, the A-10. The aircraft is a real Helicopter with a
 ## PlaneFlightModel, flown by a JetPilot through its controls, so it is hit, burns and crashes like any other.
 ## AirStrike owns it.
 ##   ingress - low over the woods to where the run begins
@@ -10,7 +10,7 @@ extends RefCounted
 ##   dead    - shot down
 
 const LOW := 90.0                    # m over the ground on the way in and out
-const CRUISE := 185.0                # m/s
+const CRUISE := 185.0                # m/s, or what a slower one can keep up
 const TURNING := 150.0               # m/s: slower it turns tighter
 const RUN_FROM := 3600.0             # m from the target the run begins
 const OUT := 4600.0                  # m it flies out before it turns back in
@@ -28,16 +28,22 @@ var strike: AirStrike
 var state := "ingress"
 var target: Variant = null
 var weapon := "bombs"
+var order: Array[String] = ["bombs", "rockets", "gun"]      # what it uses pass by pass, as far as it has it
 var _out := false                    # flying out to get room for the next run
 var passes := 0
 var max_passes := 3
 var wing_side := 1.0                 # which way it breaks
 var gone := false
+var cruise := CRUISE
 var _t := 0.0
 var _left := 0
 var _cd := 0.0
 var _last_short := false
 var _flare_t := 0.0
+
+
+static func cruise_of(d: AircraftDef) -> float:
+	return minf(CRUISE, float(d.flight["top_speed_kt"]) * 0.5144 * 0.78)
 
 
 func alive() -> bool:
@@ -63,11 +69,11 @@ func hurt() -> bool:
 	return d.integrity() < HURT or d.any_fire() or heli.fm.power_available < 0.75 or d.fuel_leak > 3.0
 
 
-## Bombs first, then the rockets, then the gun; what is left of each on later runs.
+## The next of `order` that it has any of left.
 func _next_weapon() -> String:
 	var has := {"bombs": bombs.left > 0, "rockets": heli.rockets.left > 0, "gun": heli.cannon.ammo > 0}
 	for i in 3:
-		var w: String = ["bombs", "rockets", "gun"][(passes + i) % 3]
+		var w := order[(passes + i) % 3]
 		if has[w]:
 			return w
 	return ""
@@ -114,10 +120,10 @@ func think(dt: float) -> void:
 				_out = true
 				var away := (-to + Vector3(fm.vel.x, 0, fm.vel.z) * 8.0)
 				away.y = 0.0
-				pilot.fly_to(p + away.normalized() * (OUT + 2500.0), CRUISE, 200.0)
+				pilot.fly_to(p + away.normalized() * (OUT + 2500.0), cruise, 200.0)
 			else:
 				var turning := absf(off) > 0.35
-				pilot.fly_to(p, TURNING if turning else CRUISE, LOW if d > 6000.0 else float(RUN_HEIGHT[weapon]))
+				pilot.fly_to(p, minf(TURNING, cruise * 0.92) if turning else cruise, LOW if d > 6000.0 else float(RUN_HEIGHT[weapon]))
 		"run":
 			_run(fm)
 		"break":
@@ -126,7 +132,7 @@ func think(dt: float) -> void:
 				set_state("ingress")
 		"egress":
 			target = null
-			pilot.fly_to(strike.exit_point(), CRUISE + 25.0, LOW)
+			pilot.fly_to(strike.exit_point(), cruise + 25.0, LOW)
 			if _flat(fm.pos - strike.focus) > strike.GONE:
 				gone = true
 	_steer(fm, dt)
@@ -149,14 +155,14 @@ func _run(fm: PlaneFlightModel) -> void:
 		_break(fm)
 		return
 	if d > float(DIVE_AT[weapon]):
-		pilot.fly_to(p, CRUISE, float(RUN_HEIGHT[weapon]))
+		pilot.fly_to(p, cruise, float(RUN_HEIGHT[weapon]))
 		return
 	match weapon:
 		"bombs":
 			# down at a point over the target; they go when their fall would end on it
 			pilot.impact = Vector3.INF
 			pilot.over = 125.0
-			pilot.attack(p, CRUISE)
+			pilot.attack(p, cruise)
 			var hit := bombs.impact_point()
 			if hit != Vector3.INF:
 				# a stick of them, the middle one on the target
@@ -174,7 +180,7 @@ func _run(fm: PlaneFlightModel) -> void:
 			var at := EnemyHeli.predict_impact(heli, fm.ground_height)
 			pilot.impact = at
 			pilot.over = 0.0
-			pilot.attack(p, CRUISE - 15.0)
+			pilot.attack(p, cruise - 15.0)
 			var r: Vector2 = FIRE["rockets"]
 			if at != Vector3.INF and d < r.y and _flat(at - p) < 6.0 + d * 0.006 and _left > 0 and strike.line_clear(heli):
 				var before := heli.rockets.left
@@ -187,7 +193,7 @@ func _run(fm: PlaneFlightModel) -> void:
 			var g := heli.cannon.impact_point(fm.vel, fm.ground_height, 5.0)
 			pilot.impact = g
 			pilot.over = 0.0
-			pilot.attack(p, CRUISE - 20.0)
+			pilot.attack(p, cruise - 20.0)
 			var r2: Vector2 = FIRE["gun"]
 			if g != Vector3.INF and d < r2.y and _flat(g - p) < 10.0 + d * 0.015 and strike.line_clear(heli):
 				heli.ai_cannon_trigger = true
@@ -202,7 +208,7 @@ func _break(fm: PlaneFlightModel) -> void:
 	passes += 1
 	heli.ai_cannon_trigger = false
 	var way := Vector3(fm.vel.x, 0, fm.vel.z).normalized()
-	pilot.fly_to(fm.pos + way * 3600.0 + way.cross(Vector3.UP) * wing_side * 2200.0, CRUISE, 260.0)
+	pilot.fly_to(fm.pos + way * 3600.0 + way.cross(Vector3.UP) * wing_side * 2200.0, cruise, 260.0)
 	set_state("break")
 	_flare_t = 2.4
 

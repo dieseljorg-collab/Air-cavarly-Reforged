@@ -69,6 +69,10 @@ func moving_nodes() -> Array:
 	return out
 
 
+## Several rounds a frame where the gun is faster than the frames (the attack jets' Gatlings); without it, one at most.
+var catch_up := false
+
+
 func fitted() -> bool:
 	return rounds > 0
 
@@ -101,7 +105,7 @@ func round_id() -> String:
 
 
 func update(dt: float, trigger: bool, carrier_vel: Vector3) -> void:
-	_cool = maxf(_cool - dt, 0.0)
+	_cool = maxf(_cool - dt, -0.1 if catch_up and firing else 0.0)
 	# electric Gatlings wind up before the first round and run down after the last
 	var spin_up: float = def.fixed_gun.get("spin_up", 0.0)
 	if spin_up > 0.0:

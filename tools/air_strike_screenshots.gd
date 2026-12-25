@@ -1,5 +1,5 @@
 extends SceneTree
-## Screenshots of the Soviet air strike on the Germany map (writes /tmp/shots/strike_*.jpg):
+## Screenshots of the air strikes on the Germany map (writes /tmp/shots/strike_*.jpg; `-- nato` for NATO's):
 ## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/air_strike_screenshots.gd
 var world: Node3D
 var cam: Camera3D
@@ -36,15 +36,21 @@ func _until(what: Callable) -> bool:
 	return false
 
 
+var _hold := Callable()                # keeps the camera beside what it looks at
+
+
 func _snap(id: String, h: Helicopter, from: Vector3, to: Vector3, fov := 50.0) -> void:
-	var x := Transform3D(Basis(Vector3.UP, atan2(h.fm.basis.z.x, h.fm.basis.z.z)), h.global_position)
 	cam.fov = fov
-	cam.global_position = x * from
-	cam.global_position.y = maxf(cam.global_position.y, float(strike.ground_height.call(cam.global_position)) + 1.5)
-	cam.look_at(x * to, Vector3.UP)
+	_hold = func() -> void:
+		var x := Transform3D(Basis(Vector3.UP, atan2(h.fm.basis.z.x, h.fm.basis.z.z)), h.global_position)
+		cam.global_position = x * from
+		cam.global_position.y = maxf(cam.global_position.y, float(strike.ground_height.call(cam.global_position)) + 1.5)
+		cam.look_at(x * to, Vector3.UP)
+	_hold.call()
 	cam.current = true
 	hud.visible = false
 	await _save(id)
+	_hold = Callable()
 
 
 func _save(id: String) -> void:
@@ -55,8 +61,13 @@ func _save(id: String) -> void:
 	RenderingServer.render_loop_enabled = true
 	for i in 8:
 		await process_frame
+		if _hold.is_valid():
+			_hold.call()
 	_run(false)
 	RenderingServer.render_loop_enabled = true
+	if _hold.is_valid():
+		_hold.call()
+	await process_frame
 	await process_frame
 	Engine.time_scale = 4.0
 	root.get_viewport().get_texture().get_image().save_jpg("/tmp/shots/strike_%s.jpg" % id, 0.9)
@@ -67,7 +78,8 @@ func _main() -> void:
 	DirAccess.make_dir_recursive_absolute("/tmp/shots")
 	for i in 5:
 		await process_frame
-	strike = world.get_node("AirStrike")
+	var nato := "nato" in OS.get_cmdline_user_args()
+	strike = world.get_node("NatoStrike" if nato else "AirStrike")
 	battle = world.get_node("Battlefield")
 	for c in world.get_children():
 		if c is CanvasLayer and hud == null:
@@ -82,6 +94,10 @@ func _main() -> void:
 	cam.far = 9000.0
 	cam.near = 0.1
 	world.add_child(cam)
+	if nato:
+		await _nato()
+		quit()
+		return
 	strike.practice()
 	await _until(func() -> bool: return strike.crews.size() > 0 and strike.crews[0]._t > 14.0)
 	var hind: Helicopter = strike.crews[0].heli
@@ -118,3 +134,26 @@ func _main() -> void:
 		strike._look(0.1)
 	await _save("watch")
 	quit()
+
+
+## Each kind sent on its own: from ahead, from above and behind, and with its weapon at work.
+func _nato() -> void:
+	strike.launch("ah1f", 2, 4300.0)
+	await _until(func() -> bool: return strike.crews.size() > 0 and strike.crews[0]._t > 12.0)
+	var h: Helicopter = strike.crews[0].heli
+	await _snap("ah1f", h, Vector3(-9, 2.5, -11), Vector3(1, 1.2, 1), 50)
+	await _snap("ah1f_back", h, Vector3(8, 4, 13), Vector3(0, 1.2, 0), 50)
+	await _until(func() -> bool: return h.missiles.in_flight() > 0)
+	await _snap("ah1f_tow", h, Vector3(-7, 3.5, 12), Vector3(2, 0, -20), 55)
+	for kind: String in ["a10", "f16"]:
+		strike.launch(kind, 2, 7000.0)
+		await _until(func() -> bool: return strike.jets.any(func(x: AttackJet) -> bool: return x.heli.def.id == kind and x._t > 6.0))
+		var j: AttackJet = strike.jets.filter(func(x: AttackJet) -> bool: return x.heli.def.id == kind)[0]
+		await _snap(kind, j.heli, Vector3(-13, 3.5, -14), Vector3(1, 1.6, 1), 50)
+		await _snap(kind + "_top", j.heli, Vector3(-9, 10, 14), Vector3(0, 1.4, -2), 55)
+		if kind == "a10":
+			await _until(func() -> bool: return j.heli.cannon.firing)
+			await _snap("a10_gun", j.heli, Vector3(-9, 3.5, -16), Vector3(0, 1.4, -6), 50)
+		else:
+			await _until(func() -> bool: return j.bombs.left <= 2)
+			await _snap("f16_bombs", j.heli, Vector3(-14, -3, 3), Vector3(0, -1, 0), 55)

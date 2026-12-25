@@ -212,6 +212,7 @@ const COUNTERMEASURES := {
 	"bo105": [0, false, 0.9], "gazelle": [0, false, 0.9], "gazelle_dg": [0, false, 0.9], "mi35": [64, false, 0.9], "mi24a": [64, false, 0.9],
 	"ah6": [30, true, 0.8], "mh6": [30, true, 0.8], "mi2": [0, false, 1.0], "mi6": [0, false, 1.4],
 	"mi24v": [64, true, 0.9], "su25": [64, true, 1.1],
+	"ah1f": [30, true, 0.8], "f16": [60, true, 1.2], "a10": [120, true, 0.8],
 }
 var flares := 30
 var missile_warner := true
@@ -295,6 +296,12 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._mi24v()
 		"su25":
 			d._su25()
+		"ah1f":
+			d._ah1f()
+		"f16":
+			d._f16()
+		"a10":
+			d._a10()
 	var cm: Array = COUNTERMEASURES.get(aircraft_id, [0, false, 1.0])
 	d.flares = cm[0]
 	d.missile_warner = cm[1]
@@ -1837,20 +1844,7 @@ func _mi24v() -> void:
 ## Su-25 Frogfoot, the Soviet ground attack jet: flown by the enemy's pilots only (not in ORDER). GSh-30-2 in
 ## the nose, two B-8M1 pods with 20 rockets each, six 250 kg bombs. Model: tools/jets/su25.py
 func _su25() -> void:
-	id = "su25"
-	display_name = "SU-25 FROGFOOT"
-	plane = true
-	fire_bottles = ["1ST SHOT", "2ND SHOT"]
-	model_path = "res://models/su25.glb"
-	damage_path = "res://data/damage/su25.json"
-	main_blades = []
-	tail_blades = []
-	doors = {}
-	cabin_doors = []
-	doors_open_at_start = []
-	gun_needs_door = false
-	retractable_gear = true
-	gear_clip = "Gear_Up"
+	_strike_jet("su25", "SU-25 FROGFOOT")
 	flight = {
 		# 9.3 t empty, 15.5 t with bombs, rockets and most of its fuel; two R-95 turbojets of 40 kN
 		"mass": 15500.0, "spool_up_time": 9.0, "spool_down_time": 25.0,
@@ -1877,15 +1871,8 @@ func _su25() -> void:
 		},
 	}
 	cockpit_eye = Vector3(0.0, 2.57, -4.18)
-	chase_distance = 24.0
-	chase_height = 5.5
-	chase_focus = 2.2
 	cockpit_hide = ["Su25_Pilot"]
 	aim_point = Vector3(0, 1.75, 0.0)
-	seats = []
-	hide_nodes = []
-	door_gun = "none"
-	gun = {}
 	# GSh-30-2: twin barrels, 250 shells, 3,000 a minute at the most
 	fixed_gun = {"fire_rate": 45.0, "rounds": 250, "round": "30x165", "velocity": 870.0, "spread": 0.0035, "muzzle": Vector3(-0.275, 1.21, -7.24)}
 	rocket_muzzles = [Vector3(-3.9, 1.36, -1.4), Vector3(3.9, 1.36, -1.4)]
@@ -1893,6 +1880,33 @@ func _su25() -> void:
 	rocket_kind = "s8"
 	bomb_nodes = ["Su25_Bomb_5", "Su25_Bomb_6", "Su25_Bomb_3", "Su25_Bomb_4", "Su25_Bomb_1", "Su25_Bomb_2"]
 	bomb_kind = "fab250"
+	rotor_sound_at = Vector3(0, 1.4, 3.7)
+	engine_sound_at = Vector3(0, 1.4, 3.7)
+
+
+## What the ground attack jets have in common: nothing of a helicopter, one man, seen from outside.
+func _strike_jet(aircraft: String, title: String) -> void:
+	id = aircraft
+	display_name = title
+	plane = true
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	model_path = "res://models/%s.glb" % aircraft
+	damage_path = "res://data/damage/%s.json" % aircraft
+	main_blades = []
+	tail_blades = []
+	doors = {}
+	cabin_doors = []
+	doors_open_at_start = []
+	gun_needs_door = false
+	retractable_gear = true
+	gear_clip = "Gear_Up"
+	chase_distance = 24.0
+	chase_height = 5.5
+	chase_focus = 2.2
+	seats = []
+	hide_nodes = []
+	door_gun = "none"
+	gun = {}
 	sounds = {
 		"rotor": "a10_air", "turbine": "a10_engine_loop", "start": "turbine_start",
 		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
@@ -1901,5 +1915,137 @@ func _su25() -> void:
 	blade_hz_in_loop = 1.0
 	blade_hz_real = 1.0
 	turbine_pitch_idle = 0.6
-	rotor_sound_at = Vector3(0, 1.4, 3.7)
-	engine_sound_at = Vector3(0, 1.4, 3.7)
+
+
+## F-16C Fighting Falcon, NATO's fighter-bomber: flown by the computer only (not in ORDER). M61 Vulcan with 511
+## rounds in the port shoulder, six Mk 82, four Sidewinders (for show), jamming pod. Model: tools/jets/f16.py
+func _f16() -> void:
+	_strike_jet("f16", "F-16C FALCON")
+	fire_bottles = []
+	flight = {
+		# 8.6 t empty, 14 t with bombs, two tanks and half its fuel; one F110 of 76 kN, 129 with the afterburner
+		"mass": 14000.0, "spool_up_time": 5.0, "spool_down_time": 20.0,
+		"pitch_rate": 0.6, "roll_rate": 2.4, "yaw_rate": 0.5, "response": 6.0,
+		"inertia": Vector3(76000.0, 86000.0, 15000.0),
+		"top_speed_kt": 720.0, "max_assist_pitch": 30.0, "max_assist_bank": 68.0, "agile_pitch": 45.0, "agile_bank": 75.0,
+		"max_ang_accel": Vector3(3.0, 1.2, 7.0), "gust_response": 0.4,
+		"main_rotor_center": Vector3.ZERO, "main_rotor_radius": 0.0, "tail_rotor_center": Vector3.ZERO, "tail_rotor_radius": 0.0,
+		"belly_drop": 0.6, "gear_count": 3,
+		"contacts": [
+			[Vector3(0.0, 0.0, -3.14), "gear"], [Vector3(-1.18, 0.0, 0.9), "gear"], [Vector3(1.18, 0.0, 0.9), "gear"],
+			[Vector3(0.0, 1.62, -7.9), "fuselage"], [Vector3(0.0, 0.99, 0.0), "fuselage"], [Vector3(0.0, 3.1, -3.6), "fuselage"],
+			[Vector3(-1.8, 1.0, 0.6), "fuselage"], [Vector3(1.8, 1.0, 0.6), "fuselage"], [Vector3(-3.02, 1.0, 1.02), "fuselage"], [Vector3(3.02, 1.0, 1.02), "fuselage"],
+			[Vector3(-4.75, 1.9, 1.3), "fuselage"], [Vector3(4.75, 1.9, 1.3), "fuselage"],
+			[Vector3(0.0, 1.35, 6.2), "tail"], [Vector3(0.0, 5.15, 6.2), "tail"], [Vector3(-2.6, 1.7, 6.0), "tail"], [Vector3(2.6, 1.7, 6.0), "tail"],
+		],
+		"plane": {
+			"wing_area": 27.9, "span": 9.45, "lift_slope": 4.0, "cl0": 0.08, "cl_max": 1.6, "flap_cl0": 0.3, "flap_cl_max": 0.35,
+			"cd0": 0.03, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.8,
+			"static_thrust": 100000.0, "power_w": 1.0e8, "reverse_thrust": 0.0,
+			"wheelbase": 4.04, "main_z": 0.9, "wing_y": 1.9, "tail_strike": deg_to_rad(14.0),
+			"climb_angle": 45.0, "agile_climb_angle": 60.0, "pull_g": 4.0, "flap_limits_kt": [300.0, 230.0],
+		},
+	}
+	cockpit_eye = Vector3(0.0, 2.76, -4.3)
+	cockpit_hide = ["F16_Pilot"]
+	aim_point = Vector3(0, 1.8, 0.0)
+	fixed_gun = {"fire_rate": 100.0, "rounds": 511, "round": "20x102", "velocity": 1030.0, "spread": 0.003, "muzzle": Vector3(-0.775, 2.045, -3.6)}
+	rocket_muzzles = []
+	bomb_nodes = ["F16_Bomb_1", "F16_Bomb_4", "F16_Bomb_2", "F16_Bomb_5", "F16_Bomb_3", "F16_Bomb_6"]
+	bomb_kind = "mk82"
+	rotor_sound_at = Vector3(0, 1.9, 5.5)
+	engine_sound_at = Vector3(0, 1.9, 5.5)
+
+
+## A-10A Thunderbolt II as the computer flies it (not in ORDER; the one with the full cockpit is scripts/jet/).
+## GAU-8/A with 1,174 shells and eight Mk 82; the Mavericks and Sidewinders are for show. Model: tools/jets/a10_strike.py
+func _a10() -> void:
+	_strike_jet("a10", "A-10 WARTHOG")
+	model_path = "res://models/a10_strike.glb"
+	flight = {
+		# 11.3 t empty, 18 t with its load; two TF34 turbofans of 40 kN
+		"mass": 18000.0, "spool_up_time": 9.0, "spool_down_time": 25.0,
+		"pitch_rate": 0.5, "roll_rate": 1.6, "yaw_rate": 0.5, "response": 5.0,
+		"inertia": Vector3(130000.0, 230000.0, 105000.0),
+		"top_speed_kt": 390.0, "max_assist_pitch": 30.0, "max_assist_bank": 62.0, "agile_pitch": 40.0, "agile_bank": 72.0,
+		"max_ang_accel": Vector3(2.5, 1.2, 5.0), "gust_response": 0.5,
+		"main_rotor_center": Vector3.ZERO, "main_rotor_radius": 0.0, "tail_rotor_center": Vector3.ZERO, "tail_rotor_radius": 0.0,
+		"belly_drop": 0.5, "gear_count": 3,
+		"contacts": [
+			[Vector3(0.34, 0.0, -4.8), "gear"], [Vector3(-2.735, 0.0, 0.73), "gear"], [Vector3(2.735, 0.0, 0.73), "gear"],
+			[Vector3(0.0, 1.7, -8.0), "fuselage"], [Vector3(0.0, 1.2, -4.0), "fuselage"], [Vector3(-2.735, 1.0, 0.9), "fuselage"], [Vector3(2.735, 1.0, 0.9), "fuselage"],
+			[Vector3(0.0, 3.6, -3.8), "fuselage"], [Vector3(-1.66, 0.9, 0.0), "fuselage"], [Vector3(1.66, 0.9, 0.0), "fuselage"],
+			[Vector3(-1.45, 3.6, 3.0), "fuselage"], [Vector3(1.45, 3.6, 3.0), "fuselage"], [Vector3(-8.7, 2.3, 0.9), "fuselage"], [Vector3(8.7, 2.3, 0.9), "fuselage"],
+			[Vector3(0.0, 1.9, 7.9), "tail"], [Vector3(-2.75, 4.4, 7.2), "tail"], [Vector3(2.75, 4.4, 7.2), "tail"],
+		],
+		"plane": {
+			"wing_area": 47.0, "span": 17.5, "lift_slope": 4.9, "cl0": 0.2, "cl_max": 1.7, "flap_cl0": 0.4, "flap_cl_max": 0.5,
+			"cd0": 0.04, "gear_cd": 0.015, "flap_cd": 0.05, "oswald": 0.85,
+			"static_thrust": 80600.0, "power_w": 1.0e8, "reverse_thrust": 0.0,
+			"wheelbase": 5.53, "main_z": 0.73, "wing_y": 1.95, "tail_strike": deg_to_rad(12.0),
+			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "flap_limits_kt": [230.0, 185.0],
+		},
+	}
+	cockpit_eye = Vector3(0.0, 3.26, -4.38)
+	cockpit_hide = ["A10_Pilot"]
+	aim_point = Vector3(0, 2.0, 0.0)
+	fixed_gun = {"fire_rate": 65.0, "rounds": 1174, "round": "30x173", "velocity": 1010.0, "spread": 0.0025, "muzzle": Vector3(-0.05, 1.735, -8.2)}
+	rocket_muzzles = []
+	bomb_nodes = ["A10_Bomb_1", "A10_Bomb_4", "A10_Bomb_7", "A10_Bomb_8", "A10_Bomb_2", "A10_Bomb_6", "A10_Bomb_3", "A10_Bomb_5"]
+	bomb_kind = "mk82"
+	rotor_sound_at = Vector3(0, 3.0, 4.6)
+	engine_sound_at = Vector3(0, 3.0, 4.6)
+
+
+## AH-1F Cobra, the US Army's attack helicopter of 1988: flown by the computer only (not in ORDER). M197 under the
+## chin, eight TOW, two pods of 19 Hydra 70. One engine, two blades. Model: tools/jets/ah1f.py
+func _ah1f() -> void:
+	_ah1z()
+	id = "ah1f"
+	display_name = "AH-1F COBRA"
+	fire_bottles = []
+	model_path = "res://models/ah1f.glb"
+	damage_path = "res://data/damage/ah1f.json"
+	rotor_cycles_per_second = 324.0 / 60.0
+	main_blades = ["AH1F_MainRotor"]
+	tail_blades = ["AH1F_TailRotor"]
+	flight.merge({
+		# 4.5 t with eight TOW; one T53-L-703 of 1,800 hp
+		"mass": 4500.0, "max_thrust_ratio": 1.5, "pitch_rate": 1.0, "roll_rate": 1.5, "yaw_rate": 1.1, "response": 2.8,
+		"rotor_diameter": 13.41, "thrust_lag": 0.26, "inertia": Vector3(19000.0, 18000.0, 3600.0),
+		"top_speed_kt": 135.0, "max_ang_accel": Vector3(2.4, 1.8, 3.8), "flapback": 0.009,
+		"main_rotor_center": Vector3(0.0, 3.74, 0.0), "main_rotor_radius": 6.705,
+		"tail_rotor_center": Vector3(0.42, 2.8, 8.01), "tail_rotor_radius": 1.295,
+		"contacts": [
+			[Vector3(-1.03, 0.0, -2.1), "gear"], [Vector3(1.03, 0.0, -2.1), "gear"], [Vector3(-1.03, 0.0, 0.82), "gear"], [Vector3(1.03, 0.0, 0.82), "gear"],
+			[Vector3(0.0, 1.31, -4.28), "fuselage"], [Vector3(0.0, 0.33, -3.1), "fuselage"], [Vector3(0.0, 0.33, -1.9), "fuselage"], [Vector3(0.0, 0.45, 1.2), "fuselage"],
+			[Vector3(0.0, 2.44, -1.6), "fuselage"], [Vector3(0.0, 2.95, 0.3), "fuselage"], [Vector3(0.0, 2.45, 3.1), "fuselage"],
+			[Vector3(-1.7, 0.82, 0.0), "fuselage"], [Vector3(1.7, 0.82, 0.0), "fuselage"], [Vector3(0.0, 3.95, 0.0), "fuselage"],
+			[Vector3(0.0, 1.07, 7.9), "tail"], [Vector3(0.0, 3.16, 8.6), "tail"], [Vector3(-1.02, 1.2, 5.1), "tail"], [Vector3(1.02, 1.2, 5.1), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.0, 2.135, -1.62)
+	helmet_sight = ""
+	sight_eye = Vector3.INF
+	sight_display = {}
+	sight_gun = ""
+	cockpit_hide = ["AH1F_Pilot"]
+	aim_point = Vector3(0, 1.5, -0.8)
+	gun = {"fire_rate": 11.0, "rounds": 750, "muzzle": Vector3(0.0, 0.0, -1.45), "spread": 0.0045, "spin_up": 0.3,
+		"round": "20x102", "velocity": 1030.0, "eye": Vector3(0.0, 1.905, -2.64),
+		"yaw_limits": {"L": Vector2(-110.0, 110.0)}, "pitch_limits": Vector2(-50.0, 20.5), "labels": {"L": "GUN"}}
+	rocket_muzzles = [Vector3(-1.015, 0.885, -0.75), Vector3(1.015, 0.885, -0.75)]
+	missile_muzzles = []
+	for y: float in [1.145, 0.905]:
+		for x: float in [1.673, 1.417]:
+			missile_muzzles.append(Vector3(-x, y, -0.9))
+			missile_muzzles.append(Vector3(x, y, -0.9))
+	missile_kind = "tow"
+	missile_nodes = []
+	# two broad blades: the thump of the Huey
+	sounds.merge({"rotor": "uh1b_rotor_loop", "turbine": "uh1b_turbine_loop", "start": "uh1b_startup"}, true)
+	blade_hz_in_loop = 11.0
+	blade_hz_real = 10.8
+	turbine_pitch_idle = 0.45
+	rotor_sound_at = Vector3(0, 3.7, 0)
+	engine_sound_at = Vector3(0, 2.0, 2.0)

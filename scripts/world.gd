@@ -397,11 +397,17 @@ func _ready() -> void:
 				lift.name = "SovietLift"
 				add_child(lift)
 				lift.setup(heli, battle, controls, audio)
-				# Hinds and Su-25s practise on the hulks: MENU > CREW > SOVIET AIR STRIKE
+				# both sides' attack aircraft practise on the hulks: MENU > CREW > SOVIET / NATO AIR STRIKE
 				var strike := AirStrike.new()
 				strike.name = "AirStrike"
 				add_child(strike)
 				strike.setup_practice(heli, battle, controls, audio, drill)
+				var nato := AirStrike.new()
+				nato.name = "NatoStrike"
+				add_child(nato)
+				nato.setup_practice(heli, battle, controls, audio, drill, SoldierBrain.FRIENDLY)
+				strike.other = nato
+				nato.other = strike
 			if TankDirector.available() and not MapLayout.peaceful():
 				# FREE FLIGHT: MENU > CREW > DRIVE THE ABRAMS, parked at the base
 				var td := TankDirector.new()
