@@ -131,8 +131,9 @@ func _draw() -> void:
 	for s in ["L", "R"]:
 		var g: DoorGunner = guns.guns.get(s)
 		if g:
-			# "AI" while the crew is on that gun (the player is flying or on the other one)
-			lines.append("%-5s %s %4d" % [guns.labels.get(s, s), "AI " if guns.crew_on(s) else "GUN", g.ammo])
+			# "AI" while the crew is on that gun (the player is flying or on the other one), "P2" for another player
+			var who: String = guns.taken.get(s, "AI " if guns.crew_on(s) else "GUN")
+			lines.append("%-5s %s %4d" % [guns.labels.get(s, s), who, g.ammo])
 	# under the top-right buttons, or left of the menu panel when it is open
 	var x := size.x - 150.0
 	var y := clampf(size.y * 0.075, 40.0, 60.0) + 40.0

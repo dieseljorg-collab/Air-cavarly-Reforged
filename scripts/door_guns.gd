@@ -34,6 +34,15 @@ var crew_allowed := true
 var heli_basis := Basis.IDENTITY
 ## The player's gunner sight is up and laying sight_side: the crew keep off that gun.
 var sight_busy := false
+## Guns somebody else works: side -> [yaw, pitch, firing]. In co-op that is another player in this
+## aircraft, or, in a gunner's own game, everybody but him. They only aim and flash here; their
+## rounds come over the network. `taken` names the player on each (side, or "S" for the sight).
+var feeds := {}
+var taken := {}
+## What the guns in `feeds` are seen to fire (tracers without effect), or null.
+var copies: Bullets
+## Rounds fired from here so far, per side (CoopCrew tells the pilot's game).
+var spent := {"L": 0, "R": 0}
 
 
 func _init(model: Node3D, def: AircraftDef = null) -> void:
@@ -71,14 +80,19 @@ func current() -> DoorGunner:
 func next_station() -> String:
 	var order := [""]
 	for s in SIDES:
-		if guns.has(s) and not (guns[s] as DoorGunner).stowed and (guns[s] as DoorGunner).manned():
+		if _free(s):
 			order.append(s)
 	set_station(order[(order.find(station) + 1) % order.size()])
 	return station
 
 
+## Whether the player can go to this gun now.
+func _free(s: String) -> bool:
+	return guns.has(s) and not taken.has(s) and not (guns[s] as DoorGunner).stowed and (guns[s] as DoorGunner).manned()
+
+
 func set_station(s: String) -> void:
-	station = s if guns.has(s) and not (guns[s] as DoorGunner).stowed and (guns[s] as DoorGunner).manned() else ""
+	station = s if _free(s) else ""
 	if station == "":
 		trigger = false
 	for side in guns:
@@ -111,19 +125,36 @@ func eye_transform() -> Transform3D:
 func update(dt: float, heli_vel: Vector3) -> void:
 	var ai := {}
 	if crew and crew_allowed:
-		var skip := [station]
+		var skip := [station] + feeds.keys()
 		if sight_busy or sight_trigger:
 			skip.append(sight_side)
 		ai = crew.update(dt, guns, skip, heli_basis, heli_vel)
 	for side in guns:
 		var g: DoorGunner = guns[side]
-		if side == station and not g.manned():
+		if side == station and (not g.manned() or taken.has(side)):
 			set_station("")              # the man whose eyes you look through was killed
 		if g.first_person != (side == station):
 			g.set_first_person(side == station)
+		var mine: bool = side == station or ((sight_busy or sight_trigger) and side == sight_side)
+		if feeds.has(side) and not mine:
+			_follow(g, feeds[side], dt, heli_vel)
+			continue
 		var t: bool = (trigger and side == station) or (sight_trigger and side == sight_side) \
 				or bool(ai.get(side, false))
+		var before := g.ammo
 		g.update(dt, t, heli_vel, bullets)
+		spent[side] = int(spent.get(side, 0)) + before - g.ammo
+
+
+## A gun in somebody else's hands: it swings to where he points it. His game counts the rounds.
+func _follow(g: DoorGunner, feed: Array, dt: float, heli_vel: Vector3) -> void:
+	var k := 1.0 - exp(-dt * 18.0)
+	g.yaw = lerpf(g.yaw, feed[0], k)
+	g.pitch = lerpf(g.pitch, feed[1], k)
+	var left := g.ammo
+	g.ammo = g.rounds_per_gun
+	g.update(dt, feed[2], heli_vel, copies)
+	g.ammo = left
 
 
 ## Swing a gun in along the cabin wall (its door is shut) or back out. Leaves the station.

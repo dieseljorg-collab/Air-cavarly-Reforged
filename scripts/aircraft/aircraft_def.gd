@@ -365,6 +365,15 @@ func role_text() -> String:
 	return "SCOUT"
 
 
+## Seats for other players in co-op: one per door gun; one man for a gunship's nose gun and sight,
+## or for a sight alone. 0 where the pilot fires everything himself.
+func gunner_seats() -> int:
+	if door_gun == "none":
+		return 1 if sight_eye != Vector3.INF and not missile_muzzles.is_empty() else 0
+	var named: Dictionary = gun.get("labels", {})
+	return 1 if named.has("L") and not named.has("R") else 2
+
+
 ## The glb is in the project (the Black Hawk always is).
 func available() -> bool:
 	return ResourceLoader.exists(model_path)

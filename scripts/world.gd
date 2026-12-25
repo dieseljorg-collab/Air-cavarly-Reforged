@@ -39,8 +39,9 @@ func _ready() -> void:
 	if not marine:
 		MarineDirector.on = false
 	var start := Vector3.ZERO
+	var rides_with := NetSession.session().pilot_of(NetSession.session().my_id()) if coop else 0     # another player flies us
 	if coop:
-		start = NetSession.session().spawn_point(NetSession.session().my_slot())
+		start = NetSession.session().spawn_point(int(NetSession.session().players.get(rides_with, {}).get("slot", NetSession.session().my_slot())))
 	var home := MissionDirector.home()        # a mission may start somewhere else than at the base
 	if home != Vector2.INF:
 		start = Vector3(home.x, 0.0, home.y)
@@ -112,8 +113,10 @@ func _ready() -> void:
 	heli.name = "BlackHawk"
 	if coop:
 		# co-op: our own pad, and the helicopter we picked in the lobby
-		heli.spawn = NetSession.session().spawn_point(NetSession.session().my_slot())
-		heli.def = AircraftDef.by_id(str(NetSession.session().players.get(NetSession.session().my_id(), {}).get("aircraft", GameSettings.aircraft())))
+		heli.spawn = start
+		heli.def = AircraftDef.by_id(NetSession.session().aircraft_of(NetSession.session().my_id()))
+		heli.riding = rides_with != 0
+		heli.remote = heli.riding
 	elif marine:
 		var tdef := AircraftDef.by_id(MarineDirector.transport_id)
 		heli.def = tdef if tdef.available() and not tdef.seats.is_empty() else AircraftDef.by_id(AircraftDef.DEFAULT)
@@ -159,6 +162,7 @@ func _ready() -> void:
 	atgm.ground_height = ground_height
 	layer.add_child(atgm)
 	layer.add_child(controls)
+	controls.crew_seat = heli.riding
 	heli.attach_controls(controls)
 	var haptics := Haptics.new()
 	haptics.name = "Haptics"
@@ -195,12 +199,8 @@ func _ready() -> void:
 	add_child(cam)
 	cam.gun_controls = gun_controls
 	cam.setup(heli, controls)
-	if not marine:
-		# the player's own aircraft, and only that, gets its full cockpit
-		var pit := FullPit.new()
-		pit.name = "FullPit"
-		add_child(pit)
-		pit.setup(heli, cam, controls, night, layer)
+	if not marine and rides_with == 0:
+		_full_cockpit(heli, cam, controls, layer)
 	weather.attach(heli, cam, layer)
 	night.attach(heli, controls, self)
 
@@ -229,6 +229,8 @@ func _ready() -> void:
 	else:
 		CampaignDirector.on = false
 	battle.mirror = coop and not NetSession.session().is_host   # co-op: the host's game runs the battle
+	if rides_with != 0:
+		battle.squad_size = 0      # our pilot has the squad
 	if marine:
 		battle.squad_size = Battlefield.SQUAD_SIZE - 1   # the player takes the last place
 	add_child(battle)
@@ -254,7 +256,8 @@ func _ready() -> void:
 	bullets.explode = battle.small_blast      # 20 mm shells burst where they strike
 	bullets.impact = battle.round_impact      # rounds kicking up dirt round a man pin him
 	# the AI crew on the door guns the player isn't on (co-op: each player's own aircraft)
-	heli.guns.crew = CrewGunners.for_battle(battle)
+	if rides_with == 0:
+		heli.guns.crew = CrewGunners.for_battle(battle)
 	if heli.missiles:
 		heli.missiles.ground_height = ground_height
 		heli.missiles.blast = battle.blast_at
@@ -302,6 +305,8 @@ func _ready() -> void:
 		fob.not_here = DefenseDirector.NOT_HERE
 		fob.team_size = 8
 	fob.rearmed.connect(night.rearm)
+	if rides_with != 0:
+		fob.process_mode = Node.PROCESS_MODE_DISABLED     # the pilot's game has the ground crew
 	if keeps_log:
 		var keeper := AirframeKeeper.new()
 		keeper.name = "Airframe"
@@ -374,7 +379,8 @@ func _ready() -> void:
 	heli.damage_event.connect(func(e: Dictionary) -> void:
 		if e["type"] == "passenger_hit":
 			battle.hit_passenger())     # one of the troops riding in the cabin (co-op: the host's game)
-	controls.show_message("MENU > ENGINE and FLAPS half, then POWER up and tilt back at the speed it says" if heli.def.plane
+	if rides_with == 0:
+		controls.show_message("MENU > ENGINE and FLAPS half, then POWER up and tilt back at the speed it says" if heli.def.plane
 			else "Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
 	if in_shop != "":
 		controls.show_message("%s STILL IN THE WORKSHOP: TODAY YOU FLY THE %s" % [in_shop.to_upper(), heli.def.display_name.to_upper()], 6.0)
@@ -393,15 +399,8 @@ func _ready() -> void:
 	director.replay = replay
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
-	if not marine:
-		# the player's own crew: names, voices, experience, and they can be lost for good
-		var my_crew := CrewDirector.new()
-		my_crew.name = "MyCrew"
-		my_crew.mission = director
-		my_crew.counts = not MissionDirector.training()
-		my_crew.pause_in_panel = not coop
-		add_child(my_crew)
-		my_crew.setup(heli, battle, controls, layer, audio)
+	if not marine and rides_with == 0:
+		_own_crew(heli, battle, controls, layer, audio, director)
 	if director.recon:
 		sight_controls.fire_support = director.recon.fire
 	if campaign:
@@ -508,7 +507,32 @@ func _ready() -> void:
 		var net := CoopWorld.new()
 		net.name = "Coop"
 		add_child(net)
+		net.make_pilot = func() -> void:
+			heli.guns.crew = CrewGunners.for_battle(battle)
+			_full_cockpit(heli, cam, controls, layer)
+			fob.process_mode = Node.PROCESS_MODE_INHERIT
+			_own_crew(heli, battle, controls, layer, audio, director)
 		net.setup(self, heli, battle, bullets, air_defense, audio, controls)
+
+
+## The player's own aircraft, and only that, gets its full cockpit.
+func _full_cockpit(heli: Helicopter, cam: HeliCamera, controls: TouchControls, layer: CanvasLayer) -> void:
+	var pit := FullPit.new()
+	pit.name = "FullPit"
+	add_child(pit)
+	pit.setup(heli, cam, controls, night, layer)
+
+
+## The player's own crew: names, voices, experience, and they can be lost for good.
+func _own_crew(heli: Helicopter, battle: Battlefield, controls: TouchControls, layer: CanvasLayer, audio: GameAudio,
+		mission: MissionDirector) -> void:
+	var my_crew := CrewDirector.new()
+	my_crew.name = "MyCrew"
+	my_crew.mission = mission
+	my_crew.counts = not MissionDirector.training()
+	my_crew.pause_in_panel = not NetSession.session().active
+	add_child(my_crew)
+	my_crew.setup(heli, battle, controls, layer, audio)
 
 
 ## DEFENSE: the director with its map and HUD, and what the free flight has for carrying things.

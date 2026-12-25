@@ -3,7 +3,7 @@ extends MenuCanvas
 ## CO-OP from the main menu: host a game, or join one found on the same Wi-Fi / phone hotspot or
 ## typed in as an IP address (number pad, no system keyboard needed), or play over the internet:
 ## the host gets a 6-digit game code, the others type it in. Then the lobby: who is in, which
-## helicopter each flies, and START for the host.
+## helicopter each flies or whose gunner they are, and START for the host.
 
 signal closed
 
@@ -130,8 +130,34 @@ func _layout() -> void:
 			var x := p.position.x + 28.0
 			var y := p.end.y - bh - 28.0
 			buttons.append(["aircraft", AircraftDef.display_name_of(GameSettings.aircraft()), Rect2(x, y, 300.0, bh), false])
+			# BE THE GUNNER beside a pilot with a free seat, FLY MY OWN beside ourselves
+			var net := NetSession.session()
+			var ids := _in_order()
+			for i in ids.size():
+				var r := Rect2(p.end.x - 28.0 - 226.0, _rows_top() + i * ROW - 30.0, 222.0, 44.0)
+				if ids[i] == net.my_id() and net.pilot_of(ids[i]) != 0:
+					buttons.append(["crew:0", "FLY MY OWN", r, false])
+				elif net.can_join_crew(net.my_id(), ids[i]):
+					buttons.append(["crew:%d" % ids[i], "BE THE GUNNER", r, false])
 			if NetSession.session().is_host:
 				buttons.append(["start", "START", Rect2(p.end.x - 28.0 - 300.0, y, 300.0, bh), true])
+
+
+const ROW := 52.0
+
+## The first player's line in the lobby.
+func _rows_top() -> float:
+	var y := _panel().position.y + 186.0
+	if NetSession.session().is_host:
+		y += 34.0 if not NetSession.session().online else (40.0 if NetSession.session().game_code() != "" else 0.0)
+	return y
+
+
+## Everyone in the lobby by slot.
+func _in_order() -> Array:
+	var ids := NetSession.session().players.keys()
+	ids.sort_custom(func(a, b) -> bool: return int(NetSession.session().players[a]["slot"]) < int(NetSession.session().players[b]["slot"]))
+	return ids
 
 
 func _pad_rect() -> Rect2:
@@ -158,6 +184,9 @@ func _on_pressed(id: String) -> void:
 		return
 	if id.begins_with("game:"):
 		_join(id.substr(5))
+		return
+	if id.begins_with("crew:"):
+		NetSession.session().set_crew(int(id.substr(5)))
 		return
 	match id:
 		"back":
@@ -218,7 +247,7 @@ func _paint() -> void:
 	var x := p.position.x + 28.0
 	match screen:
 		"choose":
-			paragraph(Vector2(x, p.position.y + 110.0), "Fly together, up to %d pilots. Each flies their own helicopter against the same enemy; the host's phone runs the battle." % NetSession.MAX_PLAYERS,
+			paragraph(Vector2(x, p.position.y + 110.0), "Fly together, up to %d players against the same enemy: each in their own helicopter, or as the gunner in a friend's. The host's phone runs the battle." % NetSession.MAX_PLAYERS,
 				p.size.x - 56.0, 22, DIM)
 			var w := minf(360.0, (p.size.x - 56.0 - 40.0) * 0.5)
 			var y0 := p.position.y + p.size.y * 0.36 - 18.0
@@ -257,16 +286,17 @@ func _paint() -> void:
 				text(Vector2(x, y), "Connecting...", 24, DIM)
 			else:
 				text(Vector2(x, y), "Waiting for the host to start", 24, DIM)
-			y += 56.0
-			var ids := NetSession.session().players.keys()
-			ids.sort_custom(func(a, b) -> bool: return int(NetSession.session().players[a]["slot"]) < int(NetSession.session().players[b]["slot"]))
-			for id in ids:
+			y = _rows_top()
+			for id in _in_order():
 				var pl: Dictionary = NetSession.session().players[id]
 				var me: bool = id == NetSession.session().my_id()
 				box(self, Rect2(x, y - 30.0, p.size.x - 56.0, 44.0), Color(1, 1, 1, 0.08 if not me else 0.16))
 				text(Vector2(x + 12.0, y), "%s%s" % [pl["name"], "  (you)" if me else ""], 26, INK)
-				text(Vector2(x + 300.0, y), AircraftDef.display_name_of(str(pl["aircraft"])), 26, AMBER)
-				text(Vector2(x + 600.0, y), "HOST" if id == 1 else "", 22, DIM)
-				y += 52.0
+				if id == 1:
+					text(Vector2(x + 196.0, y), "HOST", 18, DIM)
+				var with := NetSession.session().pilot_of(id)
+				text(Vector2(x + 262.0, y), "GUNNER FOR " + NetSession.session().name_of(with) if with != 0 else AircraftDef.display_name_of(str(pl["aircraft"])),
+					24, INK if with != 0 else AMBER)
+				y += ROW
 	if _status != "":
 		paragraph(Vector2(x, p.end.y - (110.0 if screen == "lobby" else 40.0)), _status, p.size.x - 56.0, 21, BAD if not _status.begins_with("Connecting") else DIM)
