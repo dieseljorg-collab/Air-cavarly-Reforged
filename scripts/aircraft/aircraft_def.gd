@@ -1970,7 +1970,7 @@ func _f16() -> void:
 			"cd0": 0.03, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.8,
 			"jet": true, "lever_lag": 1.4, "static_thrust": 120000.0, "reverse_thrust": 0.0, "air_brake_cd": 0.18, "air_brake_dump": 0.7, "wheel_brakes": 0.56,
 			"wheelbase": 4.04, "main_z": 0.9, "wing_y": 1.9, "tail_strike": deg_to_rad(14.0),
-			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "roll_gain": 2.2, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
+			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "max_g": 7.5, "roll_gain": 2.2, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
 			"glide_kt": 200.0, "engine_out_kt": 160.0, "gear_kt": 250.0,
 		},
 	}
@@ -2014,7 +2014,7 @@ func _a10() -> void:
 			"cd0": 0.04, "gear_cd": 0.015, "flap_cd": 0.05, "oswald": 0.85,
 			"jet": true, "lever_lag": 1.1, "static_thrust": 80600.0, "reverse_thrust": 0.0, "air_brake_cd": 0.14, "air_brake_dump": 0.6, "wheel_brakes": 0.52,
 			"wheelbase": 5.53, "main_z": 0.73, "wing_y": 1.95, "tail_strike": deg_to_rad(12.0),
-			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "push_g": 2.0, "roll_gain": 2.2, "climb_gain": 1.2, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
+			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "push_g": 2.0, "max_g": 5.5, "roll_gain": 2.2, "climb_gain": 1.2, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
 			"glide_kt": 150.0, "engine_out_kt": 140.0, "gear_kt": 190.0,
 		},
 	}

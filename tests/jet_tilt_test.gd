@@ -42,6 +42,63 @@ func _climb() -> float:
 	return rad_to_deg(asin(clampf(fm.vel.y / maxf(fm.vel.length(), 1.0), -1.0, 1.0)))
 
 
+var turned := 0.0                      # degrees rolled to the right since _roll_from()
+var pitched := 0.0
+
+## Holds the phone and adds up how far it rolls and pitches.
+func _count(right: float, back: float, seconds: float) -> void:
+	turned = 0.0
+	pitched = 0.0
+	for i in int(seconds / DT):
+		turned += rad_to_deg(-fm.ang_vel.z) * DT
+		pitched += rad_to_deg(fm.ang_vel.x) * DT
+		await _hold(right, back, DT * 1.01)
+
+
+func _fresh(speed: float, high: float) -> void:
+	fm.start_flying(Vector3(fm.pos.x, high, fm.pos.z), 90.0, speed)
+	fm.gear = 0.0
+	heli.gear_target = 1.0
+	heli.controls.collective = 1.0
+	await _hold(0.0, 0.0, 1.0)
+
+
+func _aerobatics(speed: float) -> void:
+	for side: float in [1.0, -1.0]:
+		await _fresh(speed, 1500.0)
+		var h := fm.pos.y
+		await _count(27.0 * side, 0.0, 4.0)
+		_check("phone all the way %s: it rolls round and round (%.0f degrees in 4 s, %.0f m lower)" % ["right" if side > 0 else "left", turned, h - fm.pos.y],
+			turned * side > 400.0 and absf(h - fm.pos.y) < 90.0)
+		await _hold(0.0, 0.0, 2.5)
+		_check("let go: wings level (%.1f)" % fm.bank_deg(), absf(fm.bank_deg()) < 5.0)
+	await _fresh(speed, 1500.0)
+	await _count(24.0, 24.0, 4.0)
+	_check("a hard climbing turn does not roll it (%.0f degrees)" % turned, turned < 95.0)
+	await _fresh(speed, float(fm.ground_height.call(fm.pos)) + 30.0)
+	await _count(27.0, 0.0, 1.5)
+	_check("nor does it roll close to the ground (%.0f)" % turned, turned < 95.0)
+	fm.agile = true
+	heli.controls.assist_mode = "agile"
+	await _fresh(speed * 1.1, 1500.0)
+	await _count(20.0, 0.0, 0.8)
+	await _hold(0.0, 0.0, 1.0)
+	_check("AGILE: it stays at the bank it was put (%.0f)" % fm.bank_deg(), absf(fm.bank_deg()) > 30.0)
+	await _fresh(speed * 1.2, 1500.0)
+	var top := fm.pos.y
+	var round_in := 0.0
+	for i in 56:
+		await _count(0.0, 27.0, 0.5)
+		round_in += pitched
+		top = maxf(top, fm.pos.y)
+		if round_in > 350.0:
+			break
+	_check("AGILE, phone towards you: a loop (%.0f degrees, %.0f m high, %.0f m/s at the end)" % [round_in, top - 1500.0, fm.vel.length()], round_in > 350.0 and not fm.stalled)
+	fm.agile = false
+	heli.controls.assist_mode = "on"
+	await _fresh(speed, 1500.0)
+
+
 func _run() -> void:
 	for i in 3: await process_frame
 	heli = world.get_node("BlackHawk")
@@ -94,6 +151,8 @@ func _run() -> void:
 	_check("level: it holds its height again (%.1f)" % _climb(), absf(_climb()) < 1.5)
 	await _hold(0.0, -20.0, 2.5)
 	_check("phone away: it goes down (%.0f degrees)" % _climb(), _climb() < -want[2])
+	if fm.jet:
+		await _aerobatics(want[0])
 	_check("nothing broke (%s)" % fm.crash_reason, not fm.crashed)
 	Input.set_gravity(Vector3.ZERO)
 	print("FAILURES: ", fails)

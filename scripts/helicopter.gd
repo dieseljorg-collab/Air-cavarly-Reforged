@@ -133,6 +133,7 @@ var bombs_safe := ""
 var bomb_run := [2, 0.0]              # how many bombs one press drops, and the seconds between two pairs
 var bombs_dud := false                # dropped with the fuzes on SAFE
 var pit_trigger := false              # the finger on the cockpit's own gun trigger
+var _roll_told := false
 var _bombs_due := 0
 var _bombs_t := 0.0
 var rocket_salvo := 1                 # pairs of rockets that one press sends off
@@ -663,7 +664,11 @@ func _on_action(id: String) -> void:
 				controls.show_message("WEIGHT ON WHEELS: gear stays down", 1.5)
 			else:
 				gear_target = 0.0 if gear_target > 0.5 else 1.0
-				controls.show_message("GEAR UP" if gear_target > 0.5 else "GEAR DOWN", 1.5)
+				if gear_target > 0.5 and _aerobatic() and not _roll_told:
+					_roll_told = true
+					controls.show_message("GEAR UP. Tilt all the way left or right and hold: it ROLLS", 4.0)
+				else:
+					controls.show_message("GEAR UP" if gear_target > 0.5 else "GEAR DOWN", 1.5)
 		"flaps":
 			if def.plane:
 				_set_flaps()
@@ -685,7 +690,8 @@ func _on_action(id: String) -> void:
 			# ON (steady, gentle angles) -> AGILE (steeper angles, quicker) -> OFF (rate mode) -> ON
 			if fm.assist and not fm.agile:
 				fm.agile = true
-				controls.show_message("ASSIST AGILE: steeper nose-down and bank, still levels itself", 2.5)
+				controls.show_message("ASSIST AGILE: rolls and loops, it stays where you put it and cannot stall" if _aerobatic()
+						else "ASSIST AGILE: steeper nose-down and bank, still levels itself", 2.5)
 			elif fm.assist:
 				fm.assist = false
 				fm.agile = false
@@ -815,6 +821,11 @@ func set_flaps(next: float) -> bool:
 	w.flap_target = next
 	controls.show_message(["FLAPS UP", "FLAPS HALF: for take-off", "FLAPS FULL: for landing"][roundi(next * 2.0)], 1.5)
 	return true
+
+
+## A jet the player flies: it rolls all the way round.
+func _aerobatic() -> bool:
+	return def.plane and wings().jet
 
 
 func _hover_on() -> bool:
@@ -1039,6 +1050,8 @@ func _fly_autopilot(dt: float) -> void:
 		for e: Dictionary in damage.pop_events():
 			damage_event.emit(e)
 	fm.mass = fuel_mass()
+	if def.plane:
+		wings().free_roll = false
 	autopilot.call(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
 	if fm.crashed and not _was_crashed:
@@ -1203,6 +1216,8 @@ func _read_inputs(dt: float) -> void:
 	var kp := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 	var kx := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
 	var ky := float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN))
+	if def.plane:
+		wings().free_roll = wings().jet
 	fm.collective = controls.collective
 	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
 	fm.cyclic = (controls.cyclic_input() + Vector2(kx, ky)).limit_length(1.0)
