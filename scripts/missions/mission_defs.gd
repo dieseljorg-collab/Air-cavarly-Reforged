@@ -18,7 +18,7 @@ extends RefCounted
 ##   evac      `count` wounded of group `group` treated at the aid station (land on the pad)
 ##   resupply  landed within `radius` of `at` with the cabin doors open for `hold` seconds
 ##   extract   every living member of the squad aboard, landed on the pad
-##   rtb       landed on the pad
+##   rtb       landed on the pad (or at the mission's `home`)
 ##   pickup    every living member of group `group` aboard
 ##   rescue    ... and landed on the pad with them
 ## Key `csar`: {at, callsign, crew, wounded, hunters, from, bleed}: a downed helicopter and its crew
@@ -27,6 +27,7 @@ extends RefCounted
 ## from, hot}]: units that radio a 9-line for their wounded (MedevacSite); `evac` objectives on the
 ## group count the ones delivered to the aid station. Kind "hot" is troops in contact; `hot` is its
 ## HotLz settings {roles, range, sniper, rpg_team, bearing, seed}.
+## The Germany map's missions, with more keys and objective types, are in GermanyMissions.
 ## An objective with `optional: true` doesn't hold the mission up and can't fail it; it only
 ## counts in the debrief.
 
@@ -196,7 +197,7 @@ static func all() -> Array:
 				{"type": "rescue", "text": "Fly the crew to the aid station", "group": "Crew", "at": MapLayout.FOB},
 			],
 		},
-	]
+	] + GermanyMissions.all()
 
 
 ## Missions and TRAINING lessons (TrainingDefs) alike.

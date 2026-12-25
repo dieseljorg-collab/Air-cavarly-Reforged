@@ -265,6 +265,8 @@ func _fire_one(m: Dictionary) -> void:
 	var origin := v.pos
 	bf._in_flight.append([float(arc["time"]), func() -> void:
 		bf.blast_at(at, float(a["blast"]), float(a["damage"]), origin, who)
+		if a.has("burst"):               # called by an observer far away: big enough to correct by
+			bf._spawn_blast(at, a["burst"])
 		for k in 5:                  # the earth it throws up
 			_puff(at + _loose(2.0), _loose(3.0) + Vector3(0, 3.0 + k * 4.0, 0), 3.5, 7.0, EARTH)])
 	var back := -(arc["vel"] as Vector3).normalized()

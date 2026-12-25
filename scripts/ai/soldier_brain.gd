@@ -209,6 +209,9 @@ var _stuck_time := 0.0
 var _stuck_dist := INF
 var _threat_hint := Vector3.ZERO     # where shots came from, before we saw anyone
 var _has_threat_hint := false
+var _hint_age := 0.0
+## s until he stops worrying about shots from somebody he never saw (else he would lie there for ever).
+const HINT_MEMORY := 25.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -320,10 +323,14 @@ func mag_size() -> int:
 	return int(ROLES[role]["mag"])
 
 
+## How far the enemy's men on foot see, share of a day (RaidDirector: a night raid).
+static var enemy_eyes := 1.0
+
+
 func view_range() -> float:
 	if is_vehicle_gunner():
 		return float(vehicle.stat("gun_view"))     # up high on a mounted gun
-	return float(ROLES[role]["view"]) * float(team_trait("view"))
+	return float(ROLES[role]["view"]) * float(team_trait("view")) * (enemy_eyes if team == ENEMY else 1.0)
 
 
 ## Able to fight or move: not dead, not lying wounded and not given up.
@@ -377,6 +384,7 @@ func update(dt: float, world) -> void:
 	suppression = maxf(0.0, suppression - dt * float(team_trait("recover")))
 	_shot_cd -= dt
 	_bound_cd -= dt
+	_hint_age += dt
 	if _reload > 0.0:
 		_reload -= dt
 		if _reload <= 0.0:
@@ -449,6 +457,7 @@ func on_shot_at(from: Vector3, hit: bool, damage: float, blast := false) -> void
 	if state == State.GUARD or state == State.REGROUP or state == State.ADVANCE:
 		_threat_hint = from
 		_has_threat_hint = true
+		_hint_age = 0.0
 
 
 ## Bullets cracking close: adds to suppression, less for steady, trained troops.
@@ -588,6 +597,8 @@ func can_see(other: SoldierBrain, obstacles: Array[AABB]) -> bool:
 
 
 func _perceive(world) -> void:
+	if _hint_age > HINT_MEMORY:
+		_has_threat_hint = false
 	# keep the current target while we can still see it, else take the nearest visible enemy
 	if target and (not target.alive() or not can_see(target, world.obstacles)):
 		target = null

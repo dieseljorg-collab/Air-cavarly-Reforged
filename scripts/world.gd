@@ -29,6 +29,7 @@ func _ready() -> void:
 		MarineDirector.on = false
 		CampaignDirector.on = false
 		DefenseDirector.prepare_map()
+	MissionDirector.prepare_map()
 	terrain = Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.prepare()                    # sections are made as they are needed
@@ -40,6 +41,9 @@ func _ready() -> void:
 	var start := Vector3.ZERO
 	if coop:
 		start = NetSession.session().spawn_point(NetSession.session().my_slot())
+	var home := MissionDirector.home()        # a mission may start somewhere else than at the base
+	if home != Vector2.INF:
+		start = Vector3(home.x, 0.0, home.y)
 	var t1 := Time.get_ticks_msec()
 	settlements = Settlements.new()
 	settlements.name = "Settlements"
@@ -117,6 +121,10 @@ func _ready() -> void:
 		heli.def = AircraftDef.by_id(GameSettings.aircraft())
 		if defense and heli.def.id in DefenseDirector.NOT_HERE:
 			heli.def = AircraftDef.by_id("uh60")
+		if MissionDirector.active():
+			heli.def = AircraftDef.by_id(MissionDirector.aircraft_for(MissionDefs.find(MissionDirector.selected), heli.def.id))
+		if home != Vector2.INF:
+			heli.spawn = Vector3(home.x, ground_height(start), home.y)
 	if heli.def.plane:
 		var rw: Array = MapLayout.runway_start() if not coop else []
 		if rw.is_empty():
@@ -352,6 +360,8 @@ func _ready() -> void:
 	director.replay = replay
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
+	if director.recon:
+		sight_controls.fire_support = director.recon.fire
 	if campaign:
 		var cd := CampaignDirector.new()
 		cd.name = "Campaign"

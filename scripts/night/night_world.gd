@@ -39,6 +39,9 @@ var flares_left := TimeOfDay.FLARES
 var flares: Array = []
 
 var _base_exposure := 1.05
+## What the sky, the fog and the light were before the night fell and after (set_dawn goes back between them).
+var _day := {}
+var _dark := {}
 var _nvg_layer: CanvasLayer
 var _nvg_rect: ColorRect
 var _nvg_mat: ShaderMaterial
@@ -90,6 +93,7 @@ func setup(tod: Dictionary, environment: Environment, sun_light: DirectionalLigh
 		_base_exposure = env.tonemap_exposure
 	if not is_dark():
 		return
+	_day = _light_now(weather)
 	var dark := float(t["dark"])
 	if sun:
 		sun.rotation_degrees = Vector3(-float(t["sun_pitch"]), float(t["sun_yaw"]), 0.0)
@@ -132,11 +136,48 @@ func setup(tod: Dictionary, environment: Environment, sun_light: DirectionalLigh
 		env.glow_bloom = 0.0
 		env.glow_hdr_threshold = 1.2
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	_weather = weather
+	_dark = _light_now(weather)
 	Bullets.night_glow = 1.0 + dark * 1.2
 	if dark >= 0.4 and settlements:
 		_build_windows(settlements)
 		_build_base_lights()
 	print("Time of day: %s" % t["name"])
+
+
+var _weather: Weather
+
+func _light_now(weather: Weather) -> Dictionary:
+	var mat := env.sky.sky_material as ProceduralSkyMaterial if env and env.sky else null
+	return {"top": mat.sky_top_color, "low": mat.sky_horizon_color, "ground": mat.ground_horizon_color, "bottom": mat.ground_bottom_color,
+		"cover": mat.sky_cover_modulate.a, "fog": env.fog_light_color, "k": weather.light_k if weather else 1.0} if mat else {}
+
+
+## The night ends: `k` 0 is the night as it was, 1 the grey light just before the sun is up. The stars go out, the
+## enemy sees further again and the goggles are worth less.
+func set_dawn(k: float) -> void:
+	if _dark.is_empty() or not is_dark():
+		return
+	var pale := Color(0.92, 0.80, 0.78)            # the sky over the hills in the first light
+	var of := func(id: String, share: float) -> Color:
+		return (_dark[id] as Color).lerp((_day[id] as Color) * pale, k * share)
+	var mat := env.sky.sky_material as ProceduralSkyMaterial
+	mat.sky_top_color = of.call("top", 0.6)
+	mat.sky_horizon_color = of.call("low", 0.85)
+	mat.ground_horizon_color = of.call("ground", 0.7)
+	mat.ground_bottom_color = of.call("bottom", 0.6)
+	mat.sky_cover_modulate.a = float(_dark["cover"]) * (1.0 - k)
+	env.fog_light_color = of.call("fog", 0.6)
+	if _weather:
+		_weather.w["fog"] = env.fog_light_color
+		_weather.light_k = lerpf(_dark["k"], _day["k"], k * 0.6)
+	var preset: Dictionary = TimeOfDay.PRESETS[t["id"]]
+	var amb: Color = preset["ambient"]
+	env.ambient_light_color = Color(amb.r, amb.g, amb.b).lerp(Color(0.62, 0.62, 0.70), k)
+	env.ambient_light_energy = lerpf(amb.a, 1.0, k)
+	t["enemy_range"] = lerpf(preset["enemy_range"], 0.9, k)
+	t["nvg_gain"] = lerpf(preset["nvg_gain"], 1.4, k)
+	set_nvg(nvg_on)
 
 
 ## The player's aircraft, its controls, and the world (the goggles' layer goes on it).

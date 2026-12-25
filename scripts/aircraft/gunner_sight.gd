@@ -47,6 +47,7 @@ var hold := Vector3.INF
 var _aimed := false
 var _track: Object = null            # the vehicle the view follows, or null
 var _track_offset := Vector3.ZERO
+var _under: Object = null            # the vehicle the laser dot is on, or null
 
 var _dot: MeshInstance3D
 
@@ -187,6 +188,7 @@ func _lase() -> Object:
 	point = hit[0]
 	on_vehicle = hit[1]
 	var veh: Object = hit[2]
+	_under = veh
 	range_m = xf.origin.distance_to(point) if point != Vector3.INF else 0.0
 	_dot.visible = point != Vector3.INF
 	if _dot.visible:
@@ -200,6 +202,11 @@ func _lase() -> Object:
 ## True while the view follows a vehicle.
 func tracking() -> bool:
 	return _track != null
+
+
+## The vehicle under the laser dot (an object with `pos` and `destroyed`), or null.
+func target() -> Object:
+	return _under if active and on_vehicle and is_instance_valid(_under) else null
 
 
 ## Follow a ray from `from` along `dir`: [where it first touches the ground, a wall or a vehicle

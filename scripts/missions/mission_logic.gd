@@ -13,6 +13,10 @@ extends RefCounted
 ##   heli_engine_ready() -> bool, heli_agl() -> float (m above the ground),
 ##   heli_velocity() -> Vector3 (m/s, world), heli_heading() -> float (degrees, 0 = north),
 ##   auto_hover_on() -> bool, range_down() -> int (gunnery targets knocked down)
+## The reconnaissance objectives (GermanyMissions): recon_found() -> int, recon_destroyed() -> int,
+##   recon_seen() -> bool, recon_next() -> Vector2 (where to fly next, INF = nowhere)
+## The raids: raid_go() (the team is down), raid_progress() -> float (0..1), raid_note() -> String,
+##   raid_alarm() -> bool, raid_daylight() -> bool
 
 enum Result { RUNNING, SUCCESS, FAILED }
 const STATE_NAMES := ["pending", "active", "done", "failed"]
@@ -51,6 +55,9 @@ func update(dt: float, world) -> void:
 	time += dt
 	if world.heli_lost():
 		_fail("The aircraft was lost.")
+		return
+	if def.has("raid") and world.raid_daylight() and objectives.any(func(x: Dictionary) -> bool: return x["type"] == "exfil" and x["state"] != ObjState.DONE):
+		_fail("Daylight caught the team behind the border.")
 		return
 	if def.get("training", false):
 		_track_touchdown(world)
@@ -163,6 +170,41 @@ func _check(o: Dictionary, dt: float, world) -> void:
 		"rtb":
 			done = _on_pad(world)
 			o["note"] = "land on the pad"
+		"spot", "strike":
+			var n2: int = world.recon_found() if o["type"] == "spot" else world.recon_destroyed()
+			o["progress"] = clampf(float(n2) / float(o["count"]), 0.0, 1.0)
+			o["note"] = "%d / %d %s" % [n2, int(o["count"]), "found" if o["type"] == "spot" else "destroyed"]
+			var to: Vector2 = world.recon_next()
+			if to != Vector2.INF:
+				o["at"] = to
+			done = n2 >= int(o["count"])
+		"unseen":
+			# decided once the last unit is hit: on the way home it no longer matters
+			if objectives.all(func(x: Dictionary) -> bool: return x["type"] != "strike" or x["state"] == ObjState.DONE):
+				done = true
+			elif world.recon_seen():
+				lost = "seen"
+		"sabotage":
+			world.raid_go()
+			var st6: Dictionary = world.group_status("squad")
+			o["progress"] = world.raid_progress()
+			o["note"] = world.raid_note()
+			done = float(o["progress"]) >= 1.0
+			if int(st6["aboard"]) + int(st6["on_ground"]) == 0:
+				lost = "The team was wiped out."
+		"exfil":
+			var st7: Dictionary = world.group_status("squad")
+			o["note"] = "%d aboard, %d to pick up" % [st7["aboard"], st7["on_ground"]]
+			var all_of := int(st7["aboard"]) + int(st7["on_ground"])
+			o["progress"] = float(st7["aboard"]) / maxf(1.0, float(all_of))
+			done = int(st7["on_ground"]) == 0 and all_of > 0
+			if all_of == 0:
+				lost = "The team was wiped out."
+		"unheard":
+			if objectives.all(func(x: Dictionary) -> bool: return x["type"] != "sabotage" or x["state"] == ObjState.DONE):
+				done = true
+			elif world.raid_alarm():
+				lost = "heard"
 		"engine":
 			done = world.heli_engine_ready()
 			o["note"] = "" if done else "rotor coming up to speed..."
@@ -276,7 +318,7 @@ func _track_touchdown(world) -> void:
 
 func _on_pad(world) -> bool:
 	var p: Vector3 = world.heli_position()
-	return world.heli_landed() and Vector2(p.x, p.z).distance_to(MapLayout.FOB) <= MissionDefs.PAD_RADIUS
+	return world.heli_landed() and Vector2(p.x, p.z).distance_to(def.get("home", MapLayout.FOB)) <= MissionDefs.PAD_RADIUS
 
 
 func _fail(reason: String) -> void:

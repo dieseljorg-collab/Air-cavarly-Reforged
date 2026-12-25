@@ -6,16 +6,19 @@ extends Control
 ##   ZOOM (round, left of FIRE): 1x -> 3x -> 8x
 ##   GUN (round, below ZOOM; only where the sight also lays a gun, the Mi-24A's nose gun): hold
 ##     to fire it; the gun follows the crosshair by itself
+##   ARTY (above DISPLAY, only on a reconnaissance): our artillery fires at the laser dot (FireSupport)
 ##   AIM stick / swipes: turn the sight (handled by TouchControls and HeliCamera)
 ## Aircraft with a gunner's screen (SightDisplay: Apache, Viper, Mi-35M, Gazelle) show the sight picture
 ## and its symbology on that screen in the cockpit instead of the whole view, and add:
 ##   DISPLAY (left of ZOOM): your eye up to the screen and back to the seat
 ##   NEXT (under DISPLAY, Apache only): the sight swings onto the next radar contact
 ##
-## Desktop keys: K in and out of the sight, F fire, Z zoom, J gun, V display, N next, mouse drag aims.
+## Desktop keys: K in and out of the sight, F fire, Z zoom, J gun, V display, N next, B artillery, mouse drag aims.
 
 var heli: Helicopter
 var controls: TouchControls
+## The guns the ARTY button calls, null = no button.
+var fire_support: FireSupport
 var _fire_touch := -1
 var _gun_touch := -1
 var _font: Font
@@ -69,6 +72,12 @@ func _next_center() -> Vector2:
 func _flir_center() -> Vector2:
 	return _disp_center() + Vector2(_zoom_radius() * 2.25, 0)
 
+func _arty_center() -> Vector2:
+	return _disp_center() - Vector2(0, _zoom_radius() * 2.7)
+
+func _arty_radius() -> float:
+	return size.y * 0.08
+
 func _has_next() -> bool:
 	return _display() != null and _display().radar
 
@@ -121,6 +130,8 @@ func _input(event: InputEvent) -> void:
 				heli.sight.flir = not heli.sight.flir
 			elif k.physical_keycode == KEY_N and _has_next():
 				_next()
+			elif k.physical_keycode == KEY_B and fire_support:
+				_artillery()
 		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
@@ -133,6 +144,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif t.position.distance_to(_zoom_center()) < _zoom_radius() * 1.25:
 				_zoom()
+				get_viewport().set_input_as_handled()
+			elif fire_support and t.position.distance_to(_arty_center()) < _arty_radius() * 1.2:
+				_artillery()
 				get_viewport().set_input_as_handled()
 			elif _display() and t.position.distance_to(_disp_center()) < _zoom_radius() * 1.25:
 				_toggle_display()
@@ -167,6 +181,12 @@ func _fire() -> void:
 		_flash = 1.5
 		if _display():
 			_display().flash = 1.5
+
+
+func _artillery() -> void:
+	var why := fire_support.call_fire()
+	if why != "":
+		controls.show_message(why, 1.8)
 
 
 func _toggle_display() -> void:
@@ -277,6 +297,17 @@ func _draw_buttons(s: GunnerSight, m: HeliMissiles) -> void:
 		draw_arc(gc, gr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
 		_centered(gc + Vector2(0, 2), "GUN" if ng.ammo > 0 else "EMPTY", 20, Color.WHITE)
 		_centered(gc + Vector2(0, 22), str(ng.ammo), 16, Color(1, 0.85, 0.3) if ng.ammo == 0 else Color.WHITE)
+	if fire_support:
+		var ac := _arty_center()
+		var guided := fire_support.choice() == "guided"
+		var lines := fire_support.label()
+		draw_circle(ac, _arty_radius(), Color(0.85, 0.45, 0.05, 0.6) if guided else Color(0.35, 0.38, 0.12, 0.65))
+		draw_arc(ac, _arty_radius(), 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+		_centered(ac + Vector2(0, 0), lines[0], 19, Color.WHITE)
+		_centered(ac + Vector2(0, 21), lines[1], 15, Color(1, 0.9, 0.5))
+		var eta := fire_support.guided_eta()
+		if eta >= 0.0:
+			_centered(size * 0.5 + Vector2(0, size.y * 0.29), "HOLD THE LASER ON IT: %d s" % ceili(eta), 22, Color(1.0, 0.75, 0.35))
 	var sd := _display()
 	if sd:
 		var dc := _disp_center()
