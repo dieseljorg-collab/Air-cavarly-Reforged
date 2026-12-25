@@ -23,6 +23,7 @@ BULK = 2.97                                   # the cabin's front wall
 CAB_X1, CAB_Y = 6.42, .0
 SEAT_X = [3.62, 4.20, 4.78, 5.36]             # troop places, both sides of the middle
 SEAT_Y, SEAT_S = .37, .26
+SCREENS = True                                # the Mi-24V has dials instead (mi24v.py)
 
 
 def wall_plate(b, node, x, y0, y1, mat, thick=.02, front=True, gap=.004):
@@ -118,7 +119,8 @@ def gunner(b):
     # the sight's display on its column in front of him, handgrips either side
     fm = P.Face(D(.735, .43), math.radians(22))
     b.screen = fm
-    b.add("pit", *P.mfd("SightMFD", fm, 0, 0, .25, .205, m, page=3))
+    if SCREENS:
+        b.add("pit", *P.mfd("SightMFD", fm, 0, 0, .25, .205, m, page=3))
     b.add("pit", tube("col", [(.70, .32, 0), (.72, .0, 0), (.74, GUN_FLOOR, 0)], .035, m["pdark"], 10), box("colb", (.715, .335, 0), (.10, .06, .14), m["pdark"], .01))
     g = b.pans["F"]
     for k in (1, -1):
@@ -133,7 +135,7 @@ def pilot(b):
     m = b.m
     f = P.Face(D(1.815, .80), math.radians(14))
     w, h = panel(b, "pPil", f)
-    for k, pg in ((-1, 0), (1, 1)):
+    for k, pg in ((-1, 0), (1, 1)) if SCREENS else ():
         b.add("pit", *P.mfd("eng" if k > 0 else "flt", f, k * .235, .035, .25, .215, m, -.004, pg))
     b.add("pit", box("hood", (1.765, .995, 0), (.18, .014, .70), m["pdark"], .005, 4))
     mil_sights.asp17(b, F, F.inv(P.eye_of(b.pans["R"])), "pit", 1.004)

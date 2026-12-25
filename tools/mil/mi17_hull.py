@@ -658,12 +658,14 @@ def mt_kit(b):
 
 
 # --- rotors --------------------------------------------------------------------------------------------
-def build_rotors(b):
+def build_rotors(b, hub=None, R_=10.645, chord=(.13, .39), tail_at=None, tail='tail'):
     """Hub to the sheet's hub drawing: splined body, five blade sleeves with flap and drag hinges,
-    hydraulic lag dampers, pitch horns and links, the swashplate below, the oil tank on top."""
+    hydraulic lag dampers, pitch horns and links, the swashplate below, the oil tank on top. The Mi-24 (mi24v.py)
+    has the same head and tail rotor with shorter, broader blades."""
     m = b.m
     up = Vector((0, 0, 1))
-    H = HUB
+    H = hub or HUB
+    q, (cl, ct) = R_ / 10.645, chord
     A = lambda ob: b.add("rotor", ob)       # noqa: E731
     A(K.lathe("hubb", [(.10, -.42), (.105, -.17), (.16, -.14), (.24, -.115), (.26, -.05), (.26, .05), (.24, .10), (.13, .13), (.13, .16)], H, up, m["steel_d"], 20))
     A(K.lathe("oil", [(.12, .14), (.155, .17), (.165, .20), (.165, .33), (.15, .37), (.10, .40), (0, .405)], H, up, m["olive"], 20, caps=False))
@@ -696,14 +698,15 @@ def build_rotors(b):
             le = R(r, -lead * math.cos(tr), z + lead * math.sin(tr))
             te = R(r, trail * math.cos(tr), z - trail * math.sin(tr))
             return (le, te, u, th)
-        bl = [sec(.95, .06, .06, .055, 9), sec(1.10, .085, .085, .05, 9), sec(1.42, .10, .11, .045, 9), sec(1.52, .125, .20, .036, 8.8), sec(1.66, .13, .39, .032, 8.6)]
+        bl = [sec(.95, .06, .06, .055, 9), sec(1.10, .085, .085, .05, 9), sec(1.42, .10, .11, .045, 9), sec(1.52, .125, .20, .036, 8.8), sec(1.66, cl, ct, .032, 8.6)]
         for i in range(1, 9):
-            r = 1.66 + (10.40 - 1.66) * i / 8
-            bl.append(sec(r, .13, .39, .032 - .010 * i / 8, 8.6 - 5.0 * i / 8))
-        bl += [sec(10.56, .115, .36, .018, 3.5), sec(10.645, .05, .20, .010, 3.5)]
+            r = 1.66 + (R_ - .245 - 1.66) * i / 8
+            bl.append(sec(r, cl, ct, .032 - .010 * i / 8, 8.6 - 5.0 * i / 8))
+        bl += [sec(R_ - .085, cl - .015, ct - .03, .018, 3.5), sec(R_, cl - .08, ct - .19, .010, 3.5)]
         o = K.foil("Mi17_Blade%d" % (k + 1), bl, m["blade"], 6)
         A(o)
-        A(S.mesh_object("tab", [R(7.35, .385, (7.35 - .95) * cone - .03), R(7.35, .455, (7.35 - .95) * cone - .035), R(8.15, .455, (8.15 - .95) * cone - .033), R(8.15, .385, (8.15 - .95) * cone - .028)], [(0, 1, 2, 3)], m["blade"], False))
+        t0, t1, z0 = 7.35 * q, 8.15 * q, lambda r, d: (r - .95) * cone - d          # noqa: E731
+        A(S.mesh_object("tab", [R(t0, ct - .005, z0(t0, .03)), R(t0, ct + .065, z0(t0, .035)), R(t1, ct + .065, z0(t1, .033)), R(t1, ct - .005, z0(t1, .028))], [(0, 1, 2, 3)], m["blade"], False))
         S.solidify(b.nodes["rotor"][-1], .006)
         # the root fitting: a steel fork clamped over the spar with two rows of bolts
         A(K.foil("fit", [(R(r, -w, .012 + (r - .95) * cone), R(r, w, -.012 + (r - .95) * cone), up, th) for r, w, th in ((.93, .055, .11), (1.02, .075, .12), (1.10, .10, .105), (1.36, .105, .095), (1.50, .085, .075))], m["steel_d"], 5))
@@ -723,10 +726,10 @@ def build_rotors(b):
         d = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
         b.add("cowl", S.tube("srv", [H + d * .30 + up * -.46, H + d * .32 + up * -.62], .022, 7, m["chrome"], True))
     # tail rotor: three blades to port of the fin
-    th = D(18.18, 2.69, -.70)
+    th = tail_at or D(18.18, 2.69, -.70)
     b.tail_hub = th
     ax = Vector((-1, 0, 0))
-    T = lambda ob: b.add("tail", ob)        # noqa: E731
+    T = lambda ob: b.add(tail, ob)        # noqa: E731
     T(K.lathe("thub", [(.05, -.12), (.10, -.10), (.13, -.04), (.13, .06), (.10, .09), (.06, .10), (.06, .16), (.035, .17), (.035, .24), (0, .25)], th, ax, m["steel_d"], 16))
     fy, uz = Vector((0, 1, 0)), Vector((0, 0, 1))
     for k in range(3):

@@ -150,6 +150,16 @@ func _spawn(cap: Dictionary, pad: int) -> EnemyHeli:
 	h.fm.rpm = 0.0
 	h.global_transform = Transform3D(h.fm.basis, h.fm.pos)
 	h.fm.wind = player.fm.wind if player else Vector3.ZERO
+	crew.bullets = _arm(h, SoldierBrain.ENEMY)
+	battle.air_targets.append(h)
+	crews.append(crew)
+	if on_spawn and on_spawn.is_valid():
+		on_spawn.call(h)
+	return crew
+
+
+## Its guns and rockets hit what is in the world: `friendly_aircraft`, troops, vehicles, walls.
+func _arm(h: Helicopter, team: int) -> Bullets:
 	# its own rounds: they hit coalition aircraft through their hit zones, and troops and walls
 	var bullets := Bullets.new()
 	bullets.name = "Rounds"
@@ -159,18 +169,13 @@ func _spawn(cap: Dictionary, pad: int) -> EnemyHeli:
 	add_child(bullets)
 	h.guns.bullets = bullets
 	h.cannon.bullets = bullets
-	crew.bullets = bullets
 	h.rockets.ground_height = ground_height
 	h.rockets.blast = func(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
-		battle.blast_at(at, radius, damage, from, "%s rockets" % crew.short_name())
+		battle.blast_at(at, radius, damage, from, "%s rockets" % h.def.display_name.get_slice(" ", 0))
 		blast_aircraft(at, radius, damage, friendly_aircraft.call())
 	h.rockets.fired.connect(func(at: Vector3) -> void:
-		battle.rocket.emit(at, SoldierBrain.ENEMY))
-	battle.air_targets.append(h)
-	crews.append(crew)
-	if on_spawn and on_spawn.is_valid():
-		on_spawn.call(h)
-	return crew
+		battle.rocket.emit(at, team))
+	return bullets
 
 
 ## An enemy round's step from a to b: first any coalition aircraft in the way (hit zones, armour),

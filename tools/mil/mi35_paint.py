@@ -7,6 +7,9 @@ import mil_lib as K
 import paint as P
 
 OLIVE, OLIVE2 = (72, 73, 52), (62, 64, 46)
+CAMO = (OLIVE, OLIVE2, OLIVE, 19, 2.6, .5)
+BELLY = None                 # (x, y) -> metres above the edge of the belly's colour; None: one colour all over
+STAR = None                  # red stars: (x, y, radius) on the tail boom
 
 
 class Flat:
@@ -88,12 +91,24 @@ def stencils(c, items):
                 u += w + .007
 
 
+def star(c, x, y, r):
+    """The Soviet red star, white and red edged."""
+    for k, col in ((1.30, (150, 24, 20)), (1.18, (205, 205, 196)), (1.0, (150, 24, 20))):
+        pts = []
+        for i in range(10):
+            q = r * k * (1 if i % 2 == 0 else .382)
+            t = np.pi / 2 + i * np.pi / 5
+            pts.append((x + q * np.cos(t), y + q * np.sin(t)))
+        c.poly(pts, k=0, fill=col)
+
+
 def skin_paint(a):
-    camo = P.Camo(OLIVE, OLIVE2, OLIVE, 19, 2.6, .5)
+    camo = P.Camo(*CAMO)
+    under = lambda c: BELLY(c.X, c.Y) if BELLY else None          # noqa: E731
     WHITE, YEL = (140, 141, 124), (196, 158, 40)
     # --- hull ---
     c = P.Canvas(a, "hull", H.BODY)
-    c.rgb = camo.paint(c.X, c.Y, None)
+    c.rgb = camo.paint(c.X, c.Y, under(c))
     for x in (.62, 1.44, 2.02, 3.10, 3.80, 5.23, 6.44, 7.0, 7.66, 8.60):
         c.ring(x)
     for x in np.arange(1.7, 8.4, .34):
@@ -127,7 +142,7 @@ def skin_paint(a):
     c.finish(21, .12)
     # --- tail ---
     c = P.Canvas(a, "tail", H.BODY)
-    c.rgb = camo.paint(c.X, c.Y, None)
+    c.rgb = camo.paint(c.X, c.Y, under(c))
     for x in (8.64, 9.59, 11.0, 12.4, 13.9, 14.8, 15.5):
         c.ring(x)
     for x in np.arange(9.9, 15.4, .47):
@@ -140,6 +155,8 @@ def skin_paint(a):
     m = np.clip(np.minimum(c.X - 14.02, 14.20 - c.X) * 90 + .5, 0, 1)[..., None]
     c.rgb = c.rgb * (1 - m) + np.array([150, 34, 26], np.float32) * m
     stencils(c, [(9.3, 1.62, 9, 2, WHITE), (12.6, 1.55, 8, 2, WHITE), (10.9, 1.25, 7, 1, YEL), (13.7, 1.72, 10, 1, WHITE)])
+    if STAR:
+        star(c, *STAR)
     c.smoke(8.0, 1.75, 6.5, .30, .50)
     c.finish(22, .12)
     # --- cowlings ---

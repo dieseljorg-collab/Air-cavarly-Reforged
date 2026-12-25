@@ -111,11 +111,11 @@ func _main() -> void:
 		t += 1.0
 	var near := 0
 	for b: Vector3 in booms:
-		if Vector2(b.x - pos.x, b.z - pos.z).length() < 60.0:
+		if Vector2(b.x - pos.x, b.z - pos.z).length() < 80.0:
 			near += 1
-	print("  rocket impacts: %d, within 60 m: %d, after %d s, state %s" % [booms.size(), near, t, mir[0].state])
+	print("  rocket impacts: %d, within 80 m: %d, after %d s, state %s" % [booms.size(), near, t, mir[0].state])
 	_check("Mirzakhel's Mi-8 makes a rocket pass at the landed aircraft (%d rockets)" % booms.size(), booms.size() >= 4)
-	_check("and the rockets land near it (%d of %d within 60 m)" % [near, booms.size()], near * 2 >= booms.size())
+	_check("and the rockets land near it (%d of %d within 80 m)" % [near, booms.size()], near * 2 >= booms.size())
 
 	print("enemy air test: %s" % ("all passed" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)

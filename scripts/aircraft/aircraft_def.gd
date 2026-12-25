@@ -193,6 +193,9 @@ var sight_fov_names: Array = []
 ## Fire bottles, one name per shot, used in order. The UH-60 has two (MAIN and RESERVE), either
 ## one discharged into whichever engine's fire handle is pulled. Empty = fire warning lights only
 ## (the UH-1B has no fixed engine extinguisher: the crew shut the engine down and autorotate).
+## Bombs under the wings (AirBombs): their nodes in the model, in the order they are dropped, and what they are.
+var bomb_nodes: Array[String] = []
+var bomb_kind := ""
 var fire_bottles: Array[String] = ["MAIN", "RESERVE"]
 ## Mi-8: the first shot discharges by itself when a fire is detected (AUTO), the second is manual.
 var fire_auto_first := false
@@ -208,6 +211,7 @@ const COUNTERMEASURES := {
 	"ah64": [60, true, 0.6], "ah1z": [60, true, 0.75], "mi8": [64, false, 1.0], "mi17": [64, false, 1.0],
 	"bo105": [0, false, 0.9], "gazelle": [0, false, 0.9], "gazelle_dg": [0, false, 0.9], "mi35": [64, false, 0.9], "mi24a": [64, false, 0.9],
 	"ah6": [30, true, 0.8], "mh6": [30, true, 0.8], "mi2": [0, false, 1.0], "mi6": [0, false, 1.4],
+	"mi24v": [64, true, 0.9], "su25": [64, true, 1.1],
 }
 var flares := 30
 var missile_warner := true
@@ -287,6 +291,10 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._mi2()
 		"mi6":
 			d._mi6()
+		"mi24v":
+			d._mi24v()
+		"su25":
+			d._su25()
 	var cm: Array = COUNTERMEASURES.get(aircraft_id, [0, false, 1.0])
 	d.flares = cm[0]
 	d.missile_warner = cm[1]
@@ -1794,3 +1802,104 @@ func _mi2() -> void:
 	turbine_pitch_idle = 0.5
 	rotor_sound_at = Vector3(0, 3.66, 0)
 	engine_sound_at = Vector3(0, 2.5, -0.85)
+
+
+## Mi-24V Hind-E, the Soviet Army's attack helicopter in East Germany: flown by the enemy's crews only (not
+## in ORDER). The Mi-35M's airframe with the older rotors and stabiliser, wheels that fold away, the four-barrel
+## YakB 12.7 mm gun in the nose, four B-8 rocket pods and four 9M114 Shturm. Model: tools/mil/mi24v.py
+func _mi24v() -> void:
+	_mi35()
+	id = "mi24v"
+	display_name = "MI-24V HIND"
+	model_path = "res://models/mi24v.glb"
+	damage_path = "res://data/damage/mi24v.json"
+	main_blades = ["Mi24V_MainRotor"]
+	tail_blades = ["Mi24V_TailRotor"]
+	retractable_gear = true
+	gear_clip = "Gear_Up"
+	flight["tail_rotor_center"] = Vector3(-0.7, 3.324, 10.626)
+	flight["top_speed_kt"] = 172.0
+	reflex_sight = ""
+	sight_eye = Vector3.INF
+	sight_display = {}
+	sight_gun = ""
+	cockpit_hide = ["Mi24V_Pilot"]
+	door_gun = "yakb"
+	gun = {"fire_rate": 70.0, "rounds": 1470, "muzzle": Vector3(0.0, -0.005, -1.044), "spread": 0.0045, "spin_up": 0.0,
+		"round": "127x108", "eye": Vector3(0.0, 1.996, -4.783),
+		"yaw_limits": {"L": Vector2(-60.0, 60.0)}, "pitch_limits": Vector2(-60.0, 20.0), "labels": {"L": "NOSE"}}
+	rocket_muzzles = [Vector3(-1.7, 1.283, -1.2), Vector3(1.7, 1.283, -1.2), Vector3(-2.29, 1.167, -1.2), Vector3(2.29, 1.167, -1.2)]
+	missile_muzzles = [Vector3(-3.35, 0.764, -1.1), Vector3(3.35, 0.764, -1.1), Vector3(-3.05, 0.764, -1.1), Vector3(3.05, 0.764, -1.1)]
+	missile_kind = "shturm"
+	missile_nodes = ["Mi24V_Shturm_3", "Mi24V_Shturm_4", "Mi24V_Shturm_1", "Mi24V_Shturm_2"]
+
+
+## Su-25 Frogfoot, the Soviet ground attack jet: flown by the enemy's pilots only (not in ORDER). GSh-30-2 in
+## the nose, two B-8M1 pods with 20 rockets each, six 250 kg bombs. Model: tools/jets/su25.py
+func _su25() -> void:
+	id = "su25"
+	display_name = "SU-25 FROGFOOT"
+	plane = true
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	model_path = "res://models/su25.glb"
+	damage_path = "res://data/damage/su25.json"
+	main_blades = []
+	tail_blades = []
+	doors = {}
+	cabin_doors = []
+	doors_open_at_start = []
+	gun_needs_door = false
+	retractable_gear = true
+	gear_clip = "Gear_Up"
+	flight = {
+		# 9.3 t empty, 15.5 t with bombs, rockets and most of its fuel; two R-95 turbojets of 40 kN
+		"mass": 15500.0, "spool_up_time": 9.0, "spool_down_time": 25.0,
+		"pitch_rate": 0.45, "roll_rate": 1.5, "yaw_rate": 0.5, "response": 5.0,
+		"inertia": Vector3(95000.0, 130000.0, 42000.0),
+		"top_speed_kt": 500.0, "max_assist_pitch": 30.0, "max_assist_bank": 62.0, "agile_pitch": 40.0, "agile_bank": 72.0,
+		"max_ang_accel": Vector3(2.5, 1.2, 5.0), "gust_response": 0.5,
+		"main_rotor_center": Vector3.ZERO, "main_rotor_radius": 0.0, "tail_rotor_center": Vector3.ZERO, "tail_rotor_radius": 0.0,
+		"belly_drop": 0.6, "gear_count": 3,
+		"contacts": [
+			[Vector3(0.04, 0.0, -3.18), "gear"], [Vector3(-1.5, 0.0, 0.47), "gear"], [Vector3(1.5, 0.0, 0.47), "gear"],
+			[Vector3(0.0, 1.65, -7.6), "fuselage"], [Vector3(0.0, 1.04, -5.4), "fuselage"], [Vector3(-0.92, 0.85, 1.4), "fuselage"], [Vector3(0.92, 0.85, 1.4), "fuselage"],
+			[Vector3(0.0, 2.84, -4.2), "fuselage"], [Vector3(0.0, 2.6, 1.5), "fuselage"],
+			[Vector3(-3.9, 1.1, 0.0), "fuselage"], [Vector3(3.9, 1.1, 0.0), "fuselage"], [Vector3(-7.15, 1.83, 0.9), "fuselage"], [Vector3(7.15, 1.83, 0.9), "fuselage"],
+			[Vector3(0.0, 1.9, 6.6), "tail"], [Vector3(0.0, 5.05, 5.1), "tail"], [Vector3(-2.4, 2.5, 5.4), "tail"], [Vector3(2.4, 2.5, 5.4), "tail"],
+		],
+		"plane": {
+			"wing_area": 33.7, "span": 14.36, "lift_slope": 4.4, "cl0": 0.12, "cl_max": 1.5, "flap_cl0": 0.45, "flap_cl_max": 0.6,
+			"cd0": 0.034, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.75,
+			# a jet pushes as hard at speed as it does standing still
+			"static_thrust": 80400.0, "power_w": 1.0e8, "reverse_thrust": 0.0,
+			"wheelbase": 3.65, "main_z": 0.47, "wing_y": 1.98, "tail_strike": deg_to_rad(12.0),
+			"climb_angle": 35.0, "agile_climb_angle": 50.0, "pull_g": 2.8, "flap_limits_kt": [270.0, 200.0],
+		},
+	}
+	cockpit_eye = Vector3(0.0, 2.57, -4.18)
+	chase_distance = 24.0
+	chase_height = 5.5
+	chase_focus = 2.2
+	cockpit_hide = ["Su25_Pilot"]
+	aim_point = Vector3(0, 1.75, 0.0)
+	seats = []
+	hide_nodes = []
+	door_gun = "none"
+	gun = {}
+	# GSh-30-2: twin barrels, 250 shells, 3,000 a minute at the most
+	fixed_gun = {"fire_rate": 45.0, "rounds": 250, "round": "30x165", "velocity": 870.0, "spread": 0.0035, "muzzle": Vector3(-0.275, 1.21, -7.24)}
+	rocket_muzzles = [Vector3(-3.9, 1.36, -1.4), Vector3(3.9, 1.36, -1.4)]
+	rockets_per_pod = 20
+	rocket_kind = "s8"
+	bomb_nodes = ["Su25_Bomb_5", "Su25_Bomb_6", "Su25_Bomb_3", "Su25_Bomb_4", "Su25_Bomb_1", "Su25_Bomb_2"]
+	bomb_kind = "fab250"
+	sounds = {
+		"rotor": "a10_air", "turbine": "a10_engine_loop", "start": "turbine_start",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"rocket": ["s5_rocket_0", "s5_rocket_1"], "door_open": "", "door_close": "",
+	}
+	blade_hz_in_loop = 1.0
+	blade_hz_real = 1.0
+	turbine_pitch_idle = 0.6
+	rotor_sound_at = Vector3(0, 1.4, 3.7)
+	engine_sound_at = Vector3(0, 1.4, 3.7)
