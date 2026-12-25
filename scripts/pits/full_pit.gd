@@ -12,10 +12,10 @@ const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://s
 	"uh1y": "res://scripts/pits/uh1y_systems.gd", "ch47": "res://scripts/pits/ch47_systems.gd", "ah64": "res://scripts/pits/ah64_systems.gd",
 	"mi8": "res://scripts/pits/mi8_systems.gd", "bo105": "res://scripts/pits/bo105_systems.gd",
 	"ch53": "res://scripts/pits/ch53_systems.gd", "c130": "res://scripts/pits/c130_systems.gd",
-	"a10": "res://scripts/pits/a10_pit_systems.gd"}
+	"a10": "res://scripts/pits/a10_pit_systems.gd", "f16": "res://scripts/pits/f16_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
 	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd",
-	"c130": "res://scripts/pits/c130_screens.gd"}
+	"c130": "res://scripts/pits/c130_screens.gd", "f16": "res://scripts/pits/f16_screens.gd"}
 const ENGINES := ["engine_1", "engine_2", "engine_3", "engine_4"]
 const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
 const IDLE := 1.0 / 12.0                  # and while you look from outside
@@ -86,6 +86,7 @@ func _build() -> void:
 		_weapons("", "", "", 1, false)
 		_bombs("", [2, 0.0], false, [])
 		heli.pit_trigger = false
+		cam.hud_from(null)
 		return
 	if heli.def.full_pit != id:
 		_drop()
@@ -93,6 +94,7 @@ func _build() -> void:
 		sys = (load(SYSTEMS[id]) as GDScript).new()
 		sys.setup(PitModel.table(id))
 		steps = PitChecklist.new(sys)
+	cam.hud_from(sys)
 	_start_over()
 
 
@@ -122,7 +124,7 @@ func _start_over() -> void:
 	if sys.items.has("ircm"):
 		_ir = false                       # cold and dark: off until its switch is on
 		heli.radar.ir_on = false
-	if sys.items.has("rdrcm"):
+	if sys.jammer():
 		_jam = "off"
 		heli.radar.jam_mode = "off"
 	if _lights: sys.set_lights(true, false)
@@ -171,7 +173,7 @@ func _physics_process(dt: float) -> void:
 	if sys.items.has("ircm") and heli.radar.ir_on != _ir:
 		_ir = heli.radar.ir_on
 		sys.set_ir_jam(_ir)
-	if sys.items.has("rdrcm") and heli.radar.jam_mode != _jam:
+	if sys.jammer() and heli.radar.jam_mode != _jam:
 		_jam = heli.radar.jam_mode
 		sys.set_radar_jam(_jam)
 	_handles()
@@ -290,7 +292,7 @@ func _sense_plane(a: Dictionary) -> void:
 	a["canopy"] = heli.canopy_at()
 	a["canopy_to"] = heli.canopy_wanted()
 	a["cyclic"] = heli._vis_cyclic
-	if heli.bombs.fitted(): _sense_aim(a)
+	if heli.weapons.fitted(): _sense_aim(a)
 	var cargo := _cargo()
 	a["dz"] = Vector3(cargo.zone["center"].x, 0.0, cargo.zone["center"].y) if cargo and not cargo.zone.is_empty() else null
 
@@ -308,7 +310,9 @@ func _sense_aim(a: Dictionary) -> void:
 	a["locked"] = heli.weapons.locked()
 	a["target_spot"] = heli.weapons.target_spot()
 	a["missile_nodes"] = heli.missiles.rail_nodes().map(func(n: Variant) -> bool: return n != null and (n as Node3D).visible)
+	for id_: String in heli.weapons.carried: a[id_ + "_left"] = heli.weapons.left(id_)
 	a["aim9_left"] = heli.weapons.left("aim9")
+	a["bombs_left"] = heli.bombs.left
 	var v := fm.basis.inverse() * fm.vel
 	a["path"] = Vector2(rad_to_deg(atan2(v.x, -v.z)), rad_to_deg(atan2(v.y, Vector2(v.x, v.z).length()))) if v.length() > 15.0 else Vector2(0.0, -fm.pitch_deg())
 	a["alpha"] = -a["path"].y if v.length() > 15.0 else 0.0
@@ -374,10 +378,13 @@ func _act() -> void:
 		_ir = sys.ir_jam
 		heli.radar.ir_on = _ir
 		heli.radar.ir_warm = sys.ir_warm
-	if sys.items.has("rdrcm"):
+	if sys.jammer():
 		_jam = sys.radar_jam
 		heli.radar.jam_mode = _jam
 	for ask in sys.asks:
+		if ask.begins_with("pick_"):              # a weapon's name in JetWeapons
+			heli.weapons.pick(ask.trim_prefix("pick_"))
+			continue
 		match ask:
 			"flare":
 				var why := heli.flares.fire()

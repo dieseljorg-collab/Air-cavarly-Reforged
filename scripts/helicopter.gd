@@ -1006,12 +1006,12 @@ func _hover_off(text: String) -> void:
 
 
 ## A jet's FIRE: the gun fires while it is held (_read_inputs), the rest goes one press at a time. Lock and launch are
-## never written on the screen (the person's rule): the tone, the head-up display and the button's colour tell. Only a
-## switch in the cockpit that holds a weapon back is named.
+## never written on the screen (the person's rule): the tone, the head-up display and the button's colour tell. A
+## switch in the cockpit that holds a weapon back is named only where no head-up display shows it.
 func _fire_picked() -> void:
 	match weapons.current():
 		"gun":
-			if guns_safe != "":
+			if guns_safe != "" and def.hud_glass == "":
 				controls.show_message(guns_safe, 1.5)
 		"bomb":
 			drop_bombs()
@@ -1020,7 +1020,7 @@ func _fire_picked() -> void:
 			if weapons.current() == "camera":
 				if why != "":
 					controls.show_message(why, 1.5)
-			elif missiles_safe != "":
+			elif missiles_safe != "" and def.hud_glass == "":
 				controls.show_message(missiles_safe, 1.5)
 
 
@@ -1032,7 +1032,7 @@ func drop_bombs() -> void:
 	if why == "" and bombs.left <= 0:
 		why = "NO BOMBS LEFT"
 	if why != "":
-		controls.show_message(why, 1.5)
+		if def.hud_glass == "": controls.show_message(why, 1.5)      # else the glass and the button tell
 	elif _bombs_due == 0:
 		_bombs_due = int(bomb_run[0])
 		_bombs_t = 0.0
@@ -2200,7 +2200,7 @@ func _update_sights() -> void:
 
 # --- troop drop (used by Battlefield) -------------------------------------------------------
 ## Open or close both cabin doors.
-## The A-10's canopy: open or shut. It stays shut in the air.
+## A jet's canopy: open or shut. It stays shut in the air.
 func set_canopy(open: bool) -> void:
 	if _door_target.has("Canopy_Open"):
 		_door_target["Canopy_Open"] = 1.0 if open and fm.on_ground else 0.0

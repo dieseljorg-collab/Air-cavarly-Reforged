@@ -9,7 +9,7 @@ extends Node3D
 ## goes to the graphics chip only when something in it changed.
 
 const SHADER := "res://scripts/pits/pit_model.gdshader"
-const READINGS := ["needle", "tape", "digit", "drum", "flag", "adi_ball", "hsi_card", "compass", "carrier"]
+const READINGS := ["needle", "tape", "digit", "drum", "flag", "adi_ball", "sai_ball", "hsi_card", "compass", "carrier"]
 
 var items: Array = []                     # the build script's records, in part order (part 1 = items[0])
 var index := {}                           # id -> place in items
@@ -189,6 +189,8 @@ func _control(it: Dictionary, row: int, x: float) -> void:
 			mv = -it["n"] * float(it["press"]) * x
 		"wheel":
 			shift = x * float(it["dv"])
+		"throttle":                                    # slides along its slot, -0.2 = behind the stop at OFF
+			mv = it["rt"] * float(it["travel"]) * x
 	if it.has("rides"):                            # on a lever that is itself somewhere: its turn on top of the part's own
 		var at: int = index[it["rides"]]
 		var pivot: Vector3 = items[at]["p"]
@@ -249,7 +251,7 @@ func pose_readings(val: Dictionary) -> void:
 				if x != _was[k]:
 					_was[k] = x
 					_put(k + 1, it["p"], 0.0, Quaternion.IDENTITY, Vector3.ZERO if x > 0.5 else -it["n"] * 0.012)
-			"adi_ball":
+			"adi_ball", "sai_ball":
 				var own := String(it.get("drive", ""))     # "c_": an indicator with a gyro of its own
 				_put(k + 1, it["p"], 0.0, Quaternion(it["n"], deg_to_rad(val.get(own + "roll", 0.0))) * Quaternion(it["rt"], deg_to_rad(val.get(own + "pitch", 0.0)))
 						* Quaternion(it["up"], -deg_to_rad(val.get("ball_hdg", 0.0))), Vector3.ZERO)

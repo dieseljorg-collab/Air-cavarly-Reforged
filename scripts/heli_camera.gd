@@ -112,6 +112,11 @@ func apply_aircraft() -> void:
 				_cockpit_hidden.append(node)
 
 
+## The switches of a full cockpit that the glass of a GlassHud obeys; null = none.
+func hud_from(sys: PitSystems) -> void:
+	if _hud: _hud.sys = sys if sys and sys.has_method("hud_light") else null
+
+
 func cycle_view() -> void:
 	if not is_processing():
 		return                         # another camera has the picture (SovietLift.watch)
