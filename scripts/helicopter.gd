@@ -95,11 +95,13 @@ var spawn := Vector3.ZERO
 var spawn_heading := 0.0
 ## Freight in the hold, kg (aeroplanes: palletised loads).
 var cargo_kg := 0.0
+var hold_full := false               # no room for troops: there is cargo in it (CargoOps)
 
 var _door_target := {}       # anim name -> 0 or 1
 ## Retractable gear (AircraftDef.retractable_gear): 0 down, 1 up; Gear_Retract follows it.
 var gear_target := 0.0
 const GEAR_SECONDS := 6.0
+const RAMP_ROLLING := 0.93           # the cargo ramp's lowest while the aeroplane rolls
 ## Rescue hoist: 1 = arm out and cable down to the ground (or its full length), 0 = in and stowed.
 var hoist_target := 0.0
 const HOIST_SWING_SECONDS := 3.0
@@ -1275,8 +1277,11 @@ func _animate(dt: float) -> void:
 	for a in _door_target:
 		var v := anim.get_value(a)
 		var to: float = _door_target[a]
-		if a == "Ramp_Open" and def.plane and not fm.on_ground:
-			to = minf(to, def.ramp_level)          # level in the air, for drops
+		if a == "Ramp_Open" and def.plane:
+			if not fm.on_ground:
+				to = minf(to, def.ramp_level)      # level in the air, for drops
+			elif fm.vel.length() > 1.0:
+				to = minf(to, RAMP_ROLLING)        # just off the ground while it rolls
 		anim.set_value(a, move_toward(v, to, dt / (door_open_seconds if not def.plane or a != "Ramp_Open" else 5.0)))
 	_update_hoist(dt)
 	# landing gear: once any of it has left the down lock the aircraft lands on its belly
@@ -1744,6 +1749,16 @@ func _update_sights() -> void:
 
 # --- troop drop (used by Battlefield) -------------------------------------------------------
 ## Open or close both cabin doors.
+## The cargo ramp of a transport aeroplane: how far it is open, and the switch.
+func ramp_open() -> float:
+	return anim.get_value("Ramp_Open") if anim and anim.has("Ramp_Open") else 0.0
+
+
+func set_ramp(open: bool) -> void:
+	if _door_target.has("Ramp_Open"):
+		_door_target["Ramp_Open"] = 1.0 if open else 0.0
+
+
 func set_cabin_doors(open: bool) -> void:
 	if remote:
 		cabin_doors_requested.emit(open)

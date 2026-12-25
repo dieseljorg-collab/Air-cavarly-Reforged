@@ -381,6 +381,17 @@ func _ready() -> void:
 				add_child(sling)
 				sling.setup(heli, battle, controls, drill, audio, obstacle_index.near)
 				replay.sling = sling
+				# the C-130's hold: MENU > CREW > CARGO
+				var cargo := CargoOps.new()
+				cargo.name = "CargoOps"
+				add_child(cargo)
+				cargo.setup(heli, battle, controls, drill, audio, obstacle_index.near)
+				replay.cargo = cargo
+				# an AI Hercules brings more: MENU > CREW > CALL C-130
+				var airlift := Airlift.new()
+				airlift.name = "Airlift"
+				add_child(airlift)
+				airlift.setup(heli, battle, controls, drill, audio, cargo)
 			if TankDirector.available() and not MapLayout.peaceful():
 				# FREE FLIGHT: MENU > CREW > DRIVE THE ABRAMS, parked at the base
 				var td := TankDirector.new()

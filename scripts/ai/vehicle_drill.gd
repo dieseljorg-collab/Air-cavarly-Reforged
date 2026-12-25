@@ -16,7 +16,9 @@ const LINE := [["t80bv", Vector2(112, -20)], ["bmp2", Vector2(112, -10)], ["ural
 	["m102", Vector2(-204, 12), SOUTH], ["m198", Vector2(-206, 34), SOUTH], ["m167", Vector2(-206, -16)], ["tow", Vector2(-206, 64)]]
 ## Ammunition pallets, fuel drums and two Humvees beside them, for the helicopters to carry (SlingOps)
 const STORES := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)], ["stores", Vector2(-155, -29)],
+	["stores", Vector2(-160, -26)], ["stores", Vector2(-157.5, -26)], ["stores", Vector2(-155, -26)],
 	["bladder", Vector2(-151, -29)], ["bladder", Vector2(-148.5, -29)],
+	["bladder", Vector2(-151, -26)], ["bladder", Vector2(-148.5, -26)],
 	["humvee", Vector2(-160, -46)], ["humvee", Vector2(-160, -56)]]
 const STINGER := Vector2(-206, -30)           # the Stinger team, watching the sky to the east
 ## The hulks: kind, place, yaw. Open fields 900 m south-west of the runway.

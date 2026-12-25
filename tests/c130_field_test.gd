@@ -101,6 +101,14 @@ func _run() -> void:
 	var d := (b - a).normalized()
 	a += d * 100.0
 	a.y = GermanyLayout.strip_height(100.0)
+	var trees := 0
+	for e: Array in [[s["a"], -d], [s["b"], d]]:
+		for m in range(0, 900, 25):
+			var p := Vector3(e[0].x, 0, e[0].y) + (e[1] as Vector3) * m
+			world.settle_map(p)
+			for o: Array in world.obstacle_index.near(Vector3(p.x, world.ground_height(p), p.z), 21.0):
+				trees += 1
+	_check("no trees or houses under the wings on either approach (%d)" % trees, trees == 0)
 	_approach(fm, a, b)
 	var on := (fm.pos - a).dot(d)
 	_check("it lands on the Autobahn strip and stops %d m down it" % int(on), not fm.crashed and fm.on_ground and fm.vel.length() < 0.2 and on > -100.0 and on < 900.0)
