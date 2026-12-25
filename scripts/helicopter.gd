@@ -735,14 +735,21 @@ func _fire_ext() -> void:
 func _set_flaps() -> void:
 	var w := wings()
 	var next := 0.5 if w.flap_target < 0.25 else (1.0 if w.flap_target < 0.75 else 0.0)
+	if next > 0.75 and fm.airspeed_kt() > float(w.flap_limits_kt[1]):
+		next = 0.0
+	set_flaps(next)
+
+
+## The flaps to 0, 0.5 or 1; false when it flies too fast for that.
+func set_flaps(next: float) -> bool:
+	var w := wings()
 	var limit := float(w.flap_limits_kt[0 if next < 0.75 else 1])
 	if next > w.flap_target and fm.airspeed_kt() > limit:
-		if next < 0.75:
-			controls.show_message("TOO FAST FOR FLAPS: SLOW DOWN BELOW %d KT" % int(limit), 2.0)
-			return
-		next = 0.0
+		controls.show_message("TOO FAST FOR FLAPS: SLOW DOWN BELOW %d KT" % int(limit), 2.0)
+		return false
 	w.flap_target = next
 	controls.show_message(["FLAPS UP", "FLAPS HALF: for take-off", "FLAPS FULL: for landing"][roundi(next * 2.0)], 1.5)
+	return true
 
 
 func _hover_on() -> bool:
@@ -1752,6 +1759,11 @@ func _update_sights() -> void:
 ## The cargo ramp of a transport aeroplane: how far it is open, and the switch.
 func ramp_open() -> float:
 	return anim.get_value("Ramp_Open") if anim and anim.has("Ramp_Open") else 0.0
+
+
+## What its switch says, open or shut, while it still moves.
+func ramp_wanted() -> bool:
+	return float(_door_target.get("Ramp_Open", 0.0)) > 0.5
 
 
 func set_ramp(open: bool) -> void:

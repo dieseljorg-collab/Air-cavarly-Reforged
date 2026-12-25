@@ -432,6 +432,14 @@ func press() -> void:
 	_button()
 
 
+## The jump light in the cockpit (FullPit): GREEN starts the drop, off GREEN stops it.
+func jump_light(green: bool) -> void:
+	if green and hold.is_empty():
+		_say("GREEN LIGHT: the hold is empty", 2.0)
+	elif green != dropping:
+		press()
+
+
 func _stop(text: String) -> void:
 	dropping = false
 	_say(text, 3.0)

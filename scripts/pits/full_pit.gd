@@ -11,10 +11,11 @@ extends Node
 const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://scripts/pits/uh1b_systems.gd",
 	"uh1y": "res://scripts/pits/uh1y_systems.gd", "ch47": "res://scripts/pits/ch47_systems.gd", "ah64": "res://scripts/pits/ah64_systems.gd",
 	"mi8": "res://scripts/pits/mi8_systems.gd", "bo105": "res://scripts/pits/bo105_systems.gd",
-	"ch53": "res://scripts/pits/ch53_systems.gd"}
+	"ch53": "res://scripts/pits/ch53_systems.gd", "c130": "res://scripts/pits/c130_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
-	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd"}
-const ENGINES := ["engine_1", "engine_2"]
+	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd",
+	"c130": "res://scripts/pits/c130_screens.gd"}
+const ENGINES := ["engine_1", "engine_2", "engine_3", "engine_4"]
 const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
 const IDLE := 1.0 / 12.0                  # and while you look from outside
 
@@ -37,8 +38,8 @@ var _wrote := false                       # what these systems last made of fm.e
 var _lights := true
 var _landing := false
 var _flares := false
-var _was_ok := [true, true]
-var _shut := [false, false]
+var _was_ok := [true, true, true, true]
+var _shut := [false, false, false, false]
 var _shaky := false
 var _players := {}
 var _loops := {}
@@ -105,8 +106,8 @@ func _start_over() -> void:
 	sys.cold()
 	steps.restart()
 	_wrote = false
-	_was_ok = [true, true]
-	_shut = [false, false]
+	_was_ok = [true, true, true, true]
+	_shut = [false, false, false, false]
 	_shaky = false
 	_acc = 0.0
 	_lights = heli.lights_on
@@ -168,7 +169,7 @@ func _dark() -> bool:
 
 ## The fire handles and the damage model's shut-down engines go together, whoever moved first.
 func _handles() -> void:
-	for e in 2:
+	for e in sys.share.size():
 		var z := heli.damage.zone(ENGINES[e])
 		if z == null:
 			continue
@@ -222,7 +223,8 @@ func _sense() -> void:
 	a["doors"] = heli.door_bits() != 0
 	a["ramp"] = heli.door_bits() & (1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
 	a["hook_kg"] = fm.ext_force.length() / HeliFlightModel.G
-	for e in 2:
+	if heli.def.plane: _sense_plane(a)
+	for e in sys.share.size():
 		var z := d.zone(ENGINES[e])
 		a["engine_ok"][e] = z == null or (z.status() != HeliDamageModel.Status.DESTROYED and not z.flamed_out and (not z.shut_down or sys.items.has("fire_t1")))
 		a["engine_hurt"][e] = z != null and z.status() >= HeliDamageModel.Status.DAMAGED
@@ -245,13 +247,31 @@ func _sense() -> void:
 	a["minute"] = now.minute
 
 
+func _sense_plane(a: Dictionary) -> void:
+	var w := heli.wings()
+	a["flap"] = w.flap
+	a["flap_to"] = w.flap_target
+	a["gear"] = w.gear
+	a["gear_up"] = heli.gear_target > 0.5
+	a["ramp"] = heli.ramp_wanted()
+	a["doors"] = heli.door_bits() & ~(1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
+	a["cargo_kg"] = heli.cargo_kg
+	var cargo := _cargo()
+	a["dz"] = Vector3(cargo.zone["center"].x, 0.0, cargo.zone["center"].y) if cargo and not cargo.zone.is_empty() else null
+
+
+func _cargo() -> CargoOps:
+	return heli.get_parent().get_node_or_null("CargoOps") as CargoOps
+
+
 func _act() -> void:
 	var fm := heli.fm
 	if not fm.crashed:
 		fm.engine_on = sys.running and heli.damage.fuel > 0.0
 		_wrote = fm.engine_on
 	fm.governor = sys.governor if sys.running else 1.0
-	for e in 2:
+	if heli.def.plane: heli.wings().park_brake = sys.at("pbrake") == 1 and not sys.air["crashed"]
+	for e in sys.share.size():
 		heli.damage.throttles[ENGINES[e]] = sys.share[e]
 	heli.damage.pit_boost = sys.boost if not fm.on_ground else 1.0
 	# no stability system at all: the aircraft answers the bare stick, as with ASSIST OFF
@@ -284,8 +304,13 @@ func _act() -> void:
 			"hover":
 				if heli.hover.engaged: heli._hover_off("AUTO HOVER OFF")
 				else: heli._hover_on()
-			"release", "door_rear":
+			"release", "door_rear", "gear":
 				controls.action.emit(ask)             # the same as the MENU's button
+			"flaps_0", "flaps_1", "flaps_2":
+				heli.set_flaps(int(ask.right(1)) * 0.5)
+			"drop", "drop_stop":
+				var cargo := _cargo()
+				if cargo: cargo.jump_light(ask == "drop")
 	sys.asks.clear()
 	for w in sys.says: touch.say(w)
 	sys.says.clear()

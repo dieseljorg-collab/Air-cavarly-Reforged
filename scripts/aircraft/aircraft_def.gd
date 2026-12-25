@@ -1195,6 +1195,8 @@ func _c130() -> void:
 			[Vector3(-7.9, 4.5, 14.2), "tail"], [Vector3(7.9, 4.5, 14.2), "tail"],
 		],
 	}
+	full_pit = "c130"
+	full_pit_hides = ["C130_PitPanel"]
 	cockpit_eye = Vector3(-0.62, 3.63, -9.77)
 	chase_distance = 46.0
 	chase_height = 11.0

@@ -1,7 +1,7 @@
 extends SceneTree
 ## The full cockpit in the real game: world, helicopter, screen buttons. Starts the engines by the
 ## checklist or by the MENU and writes /tmp/shots/pit_<name>.png.
-## xvfb-run -a -s "-screen 0 1680x720x24" godot --rendering-driver opengl3 --path . --resolution 1680x720 --script res://tools/full_pit_shots.gd -- uh60 [menu]
+## xvfb-run -a -s "-screen 0 1680x720x24" godot --rendering-driver opengl3 --path . --resolution 1680x720 --script res://tools/full_pit_shots.gd -- uh60 [menu] [germany]
 
 func _initialize() -> void:
 	_go.call_deferred()
@@ -20,6 +20,7 @@ func _go() -> void:
 	FramePace.hold = true                 # the full resolution, however slow this machine is
 	FramePace.level = 0
 	GameSettings.aircraft_id = args[0] if args.size() > 0 else "uh60"
+	if "germany" in args: GameSettings.map_id = "germany"      # not saved
 	change_scene_to_file("res://scenes/main.tscn")
 	for i in 6: await process_frame
 	var world := current_scene
