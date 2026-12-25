@@ -99,6 +99,11 @@ func _aircraft(def: AircraftDef) -> void:
 	await process_frame
 	await process_frame
 	await _settle(h)
+	# (the crew take a moment to sit up straight again)
+	for i in 400:
+		if _changed(h, before).is_empty():
+			break
+		await process_frame
 	var wrong := _changed(h, before)
 	_check("%s: repaired, every part as before %s" % [def.id, wrong], wrong.is_empty() and w.blows.is_empty() and h.fx.marks.count() == 0 and not h.fm.gear_collapsed)
 	# a replay jumping about
