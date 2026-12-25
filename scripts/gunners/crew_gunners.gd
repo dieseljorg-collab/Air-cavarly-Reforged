@@ -284,6 +284,8 @@ static func for_battle(battle: Battlefield) -> CrewGunners:
 	c.targets = func() -> Array:
 		var out := []
 		for b: SoldierBrain in battle.enemies_of(SoldierBrain.FRIENDLY):
+			if b.lies_in_wait:
+				continue          # hidden: nobody has seen him yet
 			var pri := 0.0
 			var h := 1.1 if b.crouched else 1.7
 			if b.is_vehicle_gunner():

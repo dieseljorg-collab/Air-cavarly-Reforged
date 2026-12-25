@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the Defense mode: xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path .
-## --resolution 1600x720 --script res://tools/defense_screenshots.gd -- <folder> [title|map|post|attack|end ...]
+## --resolution 1600x720 --script res://tools/defense_screenshots.gd -- <folder> [title|map|post|ambush|attack|end ...]
 
 var out := "/tmp/defense"
 var want: Array = []
@@ -66,6 +66,8 @@ func _main() -> void:
 		await _shot("post_behind")
 		await _look(p.spot(Vector2(14, 34)) + Vector3(0, 2.4, 0), p.spot(Vector2(0, 20)) + Vector3(0, 0.8, 0))
 		await _shot("post_front")
+	if _wants("ambush"):
+		await _ambush()
 	if _wants("attack"):
 		dd.next_road = "north"
 		dd.order("squad", p)
@@ -113,6 +115,53 @@ func _main() -> void:
 		await _run_paused()
 		await _shot("end")
 	quit()
+
+
+## The map with what they have noticed, a team that waits, and the moment it opens fire.
+func _ambush() -> void:
+	var learn := dd.learning
+	learn.habits.legs.clear()
+	learn.habits.places.clear()
+	learn._rng.seed = 3
+	var goal := Vector2(dd.posts[4].center.x, dd.posts[4].center.z)
+	var pts := PackedVector2Array()
+	for i in 28:
+		pts.append(Vector2(2600, -400).lerp(goal, i / 27.0))
+	var up := PackedFloat32Array()
+	up.resize(pts.size())
+	up.fill(60.0)
+	var n := up.duplicate()
+	n.fill(4.0)
+	learn.habits.legs.append({"w": 1.0, "pts": pts, "up": up, "n": n})
+	learn.habits.places.append({"at": goal, "n": 2.6})
+	learn._review()
+	learn._review()
+	_look_back()
+	dd.open_map()
+	await _run_paused()
+	await _shot("map_known")
+	_close()
+	learn.send(learn.targets().filter(func(h: Dictionary) -> bool: return h["kind"] == "route")[0])
+	var t: Dictionary = learn.teams[-1]
+	var at: Vector3 = t["at"]
+	var way := (Vector3(t["place"].x, at.y, t["place"].y) - at).normalized()
+	await _look(at + way * 9.0 + way.cross(Vector3.UP) * 5.0 + Vector3(0, 2.2, 0), at + Vector3(0, 1.0, 0))
+	await _run(1.0)
+	await _shot("ambush_waits")
+	_look_back()
+	heli.fm.reset(at + way * 240.0, rad_to_deg(atan2(-way.x, way.z)))
+	heli.fm.pos.y = CombatMath.ground_y(heli.fm.pos.x, heli.fm.pos.z) + 45.0
+	heli.fm.on_ground = false
+	heli.fm.engine_on = true
+	heli.fm.rpm = 1.0
+	heli.fm.collective = 0.6
+	w.settle_map(heli.fm.pos)
+	var hover := heli.fm.pos
+	for i in 40:
+		heli.fm.pos = hover
+		heli.fm.vel = Vector3.ZERO
+		await process_frame
+	await _shot("ambush")
 
 
 func _wants(what: String) -> bool:

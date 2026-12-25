@@ -115,7 +115,13 @@ func _paint() -> void:
 	text(Vector2(l.position.x, y), say, fit_size(say, 22, l.size.x), RED)
 	y += 28.0
 	var how := "Hold the positions. If Soviet tanks reach Fulda, the battle is lost."
-	text(Vector2(l.position.x, y), how, fit_size(how, 20, l.size.x), DIM)
+	var how_col := DIM
+	if not wave:
+		var plan := director.attack_plan(mini(director.wave + 1, 2), director.next_road)
+		if plan.has("why"):
+			how = "They look for weak spots: " + String(plan["why"])
+			how_col = AMBER
+	text(Vector2(l.position.x, y), how, fit_size(how, 20, l.size.x), how_col)
 	var p := director.marked
 	if p == null:
 		return
@@ -204,6 +210,14 @@ func _paint_land() -> void:
 		if col.state == "gone" or col.beaten():
 			continue
 		_blip(_at(col.position()), RED, "%d" % col.living().size())
+	for h in director.learning.told:             # what they have noticed about the player's flying
+		var s := _to_map(h["at"])
+		if mr.has_point(s):
+			draw_arc(s, 14.0, 0, TAU, 24, AMBER, 2.5, true)
+			text_outlined(s + Vector2(18, 6), "THEY KNOW THIS LANDING" if h["kind"] == "landing" else "THEY KNOW THIS WAY", 15, AMBER)
+	for t in director.learning.teams:
+		if t["sprung"] and not t["beaten"]:
+			_blip(_at(t["at"]), RED, "AMBUSH")
 	if director.battery_left() > 0:
 		_blip(_to_map(DefensePlan.BATTERY[1][1]), RED, "GUNS")
 	for f in director.lift.flights:

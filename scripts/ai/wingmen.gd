@@ -553,7 +553,7 @@ func _find_target(w: Wingman, around: Vector3, radius: float) -> Variant:
 	var bd := INF
 	var r2 := radius * radius
 	for s in battle.soldiers:
-		if s.team != SoldierBrain.ENEMY or not s.alive():
+		if s.team != SoldierBrain.ENEMY or not s.alive() or s.lies_in_wait:
 			continue
 		if s.state == SoldierBrain.State.IN_VEHICLE and not s.is_vehicle_gunner():
 			continue

@@ -6,6 +6,7 @@ extends RefCounted
 
 const FILE := "res://data/germany/defense.json"
 const PREPARE := 900.0               # s before the first attack
+const MANY_MISSILES := 3            # TOWs and Bradleys at one position
 const LULL := 360.0                  # s between two waves
 const OVERTIME := 180.0              # s a fight for a position may go on after its wave's time is up
 
@@ -43,6 +44,30 @@ const ORDERS := {
 static var positions: Array = []     # {name, road, center: Vector2, along: m down its road}, from the border inwards
 static var roads := {}               # id -> PackedVector2Array from the border to Fulda
 static var _marks := {}              # id -> metres down the road of each of its points
+
+
+## Attack `w` after the Soviets have looked at the position it meets first, `name`, with `anti_tank` TOWs and Bradleys
+## and `anti_air` Stinger teams and Vulcans. They answer the weakest point, one change an attack: a heavier vehicle in
+## front where nothing stops a tank, another Hind where nothing shoots at them, more infantry and shells against many
+## missiles. "why": what they saw, for the radio and the map.
+static func adapted(w: Dictionary, name: String, anti_tank: int, anti_air: int) -> Dictionary:
+	var out := w.duplicate(true)
+	var column: Array = out["column"]
+	if anti_tank == 0:
+		var light := column.find("bmp2")
+		column[light if light >= 0 else column.find("btr70")] = "t80bv" if light >= 0 else "bmp2"
+		out["why"] = "NO TOW AT %s, HEAVIER ARMOUR COMES" % name
+	elif anti_air == 0:
+		for a: Array in out["air"]:
+			if a[0] == "mi24v":
+				a[1] = int(a[1]) + 1
+				break
+		out["why"] = "NO STINGERS AT %s, ONE MORE HIND COMES" % name
+	elif anti_tank >= MANY_MISSILES and column.count("t80bv") > 1:
+		column[column.rfind("t80bv")] = "bmp2"
+		out["heavy"] = true
+		out["why"] = "MANY TOW AT %s, MORE INFANTRY AND SHELLS COME" % name
+	return out
 
 
 static func load_ground() -> void:
