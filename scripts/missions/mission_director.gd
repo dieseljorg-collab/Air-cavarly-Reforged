@@ -30,6 +30,7 @@ var range_targets: TrainingRange
 var _debrief: DebriefScreen
 ## Reconnaissance (mission key `recon`) only.
 var recon: ReconDirector
+const LEARN_CLEAR := 2000.0            # m round the base and the mission's places where no ambush waits
 ## Night raids (mission key `raid`) only.
 var raid: RaidDirector
 
@@ -168,8 +169,30 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui_layer: CanvasLaye
 		_setup_recon(ui_layer)
 	if mission.has("raid"):
 		_setup_raid(ui_layer)
+	if mission.has("recon") or mission.has("raid"):
+		_setup_learning()
 	if controls:
 		controls.show_message(mission["name"].to_upper() + ": " + String(logic.active().get("text", "")), 6.0)
+
+
+## The enemy waits on the ways the player flew in earlier missions and battles, away from what this mission is about.
+func _setup_learning() -> void:
+	var spots: Array = []
+	for o: Dictionary in mission["objectives"]:
+		if o.has("at"):
+			spots.append(o["at"])
+	for k in ["recon", "raid"]:
+		for id in ["area", "at", "pickup"]:
+			if mission.has(k) and mission[k].has(id):
+				spots.append(mission[k][id])
+	var learning := EnemyLearning.new()
+	learning.name = "EnemyLearning"
+	add_child(learning)
+	learning.setup(heli, battle, [[home(), LEARN_CLEAR]])
+	learning.landings = false                # the mission says where to land
+	learning.limit = 1
+	learning.ok = func(p: Vector2) -> bool: return spots.all(func(s: Vector2) -> bool: return p.distance_to(s) > LEARN_CLEAR)
+	learning.said.connect(func(text: String, seconds: float) -> void: controls.show_message(text, seconds))
 
 
 func _setup_recon(ui_layer: CanvasLayer) -> void:

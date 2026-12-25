@@ -95,7 +95,7 @@ func step(dt: float, aircraft: Array) -> void:
 		return
 	var gunners := []
 	for s in battle.soldiers:
-		if s.manpads != "" and s.team == side:
+		if s.manpads != "" and s.team == side and not s.lies_in_wait:
 			gunners.append(s)
 	var states := []
 	var by_key := {}

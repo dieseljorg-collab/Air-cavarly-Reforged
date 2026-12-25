@@ -110,6 +110,8 @@ func _physics_process(dt: float) -> void:
 	for s in battle.soldiers:
 		if s.team != side or (side == SoldierBrain.FRIENDLY and not (s.is_vehicle_gunner() and VehicleBrain.KINDS[s.vehicle.kind].has("sky"))):
 			continue
+		if s.lies_in_wait:
+			continue
 		if float(_far_until.get(s.id, 0.0)) > _time:
 			continue
 		if missiles.armed(s):
