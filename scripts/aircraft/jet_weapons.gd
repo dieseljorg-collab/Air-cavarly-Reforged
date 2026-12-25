@@ -2,7 +2,8 @@ class_name JetWeapons
 extends RefCounted
 ## What a jet's pilot shoots with: one FIRE button and one WEAPON button that goes through what it carries (gun,
 ## bombs, Mavericks, the kinds of air missile). Missiles look for their target by themselves: with one of them picked the
-## seeker takes whatever is nearest to the nose, and once it has a LOCK, FIRE sends it off.
+## seeker takes whatever is nearest to the nose, and once it has a lock, FIRE sends it off. Nothing is written on the
+## screen about it: the seeker's tone and the box on the head-up display tell the pilot.
 ##   air missiles  AircraftDef.air_missiles, flown by EnemyMissiles (`air`), the same as the computer's fighters fire
 ##   Maverick      AircraftDef.missile_kind "agm65", flown by HeliMissiles; it follows its own vehicle, nobody has to steer
 ## Targets are always the other side's, whichever side the player is on: world.gd gives `prey` and `vehicles`.
@@ -25,7 +26,6 @@ var vehicles: Callable
 var air: EnemyMissiles
 var _look_t := 0.0
 var _again := 0.0
-var _was_locked := false
 
 
 func setup(h: Helicopter) -> void:
@@ -181,15 +181,11 @@ func _look(dt: float) -> void:
 		target = now
 		lock = 0.0
 	lock = minf(1.0, lock + dt / float(_seeker()["lock_time"]))
-	if locked() and not _was_locked and heli.controls:
-		heli.controls.show_message("%s LOCK: %s %.1f KM" % [title(), target_name(), distance() / 1000.0], 1.5)
-	_was_locked = locked()
 
 
 func _drop_target() -> void:
 	target = null
 	lock = 0.0
-	_was_locked = false
 
 
 func _seeker() -> Dictionary:
@@ -246,15 +242,3 @@ func target_name() -> String:
 	if target is VehicleBrain:
 		return String((target as VehicleBrain).kind).to_upper().replace("_", "-")
 	return (target as Helicopter).def.display_name.split(" ")[0]
-
-
-## For the line at the bottom of the screen.
-func line() -> String:
-	if not fitted():
-		return ""
-	var t := "WEAPON %s %d" % [title(), left()]
-	if seeks() and left() > 0:
-		if locked(): t += "   LOCK %s %.1f KM" % [target_name(), distance() / 1000.0]
-		elif _still_there(target): t += "   LOCKING %s" % target_name()
-		else: t += "   NO TARGET AHEAD"
-	return t

@@ -794,7 +794,6 @@ func _on_action(id: String) -> void:
 			drop_bombs()
 		"jet_weapon":
 			weapons.next()
-			controls.show_message("WEAPON: %s, %d" % [weapons.title(), weapons.left()], 1.5)
 		"jet_fire":
 			_fire_picked()
 		"hover":
@@ -968,23 +967,20 @@ func _hover_off(text: String) -> void:
 		controls.show_message(text, 1.5)
 
 
-## A jet's FIRE: the gun fires while it is held (_read_inputs), the rest goes one press at a time.
+## A jet's FIRE: the gun fires while it is held (_read_inputs), the rest goes one press at a time. Lock and launch are
+## never written on the screen (the person's rule): the tone, the head-up display and the button's colour tell. Only a
+## switch in the cockpit that holds a weapon back is named.
 func _fire_picked() -> void:
 	match weapons.current():
 		"gun":
-			if guns_safe != "" or cannon.ammo <= 0:
-				controls.show_message(guns_safe if guns_safe != "" else "GUN EMPTY", 1.5)
+			if guns_safe != "":
+				controls.show_message(guns_safe, 1.5)
 		"bomb":
 			drop_bombs()
 		_:
-			var had := weapons.left()
-			var what := weapons.title()
-			var at := weapons.target_name()
-			var why := weapons.shoot()
-			if why != "":
-				controls.show_message(why, 1.5)
-			elif weapons.left() < had:
-				controls.show_message("%s AWAY AT %s" % [what, at], 2.0)
+			weapons.shoot()
+			if missiles_safe != "":
+				controls.show_message(missiles_safe, 1.5)
 
 
 ## BOMBS: as many as the cockpit's release panel is set for, in pairs, one from each wing.
@@ -2014,8 +2010,6 @@ func _plane_hud() -> void:
 			int(fm.airspeed_kt()), int(fm.radar_alt_ft()), int(fm.vertical_speed_fpm()), int(fm.heading_deg()),
 			roundi(w.flap * 100.0), "DOWN" if w.gear > 0.98 else ("UP" if w.gear < 0.02 else "MOVING"), WeatherDef.report(fm.wind), plane_status()],
 	])
-	if weapons.fitted():
-		controls.hud_lines.append(weapons.line())
 	if load_line != "":
 		controls.hud_lines.append(load_line)
 	if fm.on_ground and not _was_down and not fm.crashed and w.touchdown_fpm > 1.0:

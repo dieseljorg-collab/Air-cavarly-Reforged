@@ -104,9 +104,10 @@ func _air(kind: String) -> void:
 		var goal := func() -> Vector3: return foe.fm.pos if is_instance_valid(foe) else Vector3.INF
 		if shot == 0:
 			_press("jet_fire")
-			_check("%s stays on its rail without a lock (%s)" % [w.title(), heli.controls.message], w.left(kind) == had and "NO LOCK" in heli.controls.message)
+			_check("%s stays on its rail without a lock" % w.title(), w.left(kind) == had)
 		var got := await _point(goal, 6.0, w.locked)
-		_check("%s locks on the enemy jet: %s" % [w.title(), w.line()], got and w.target_name() != "")
+		_check("%s locks on the enemy jet: %s, with its tone and box" % [w.title(), w.target_name()], got and w.target_name() != "" and w.tone() == 1.0 and w.target_spot() != Vector2.INF)
+		_check("nothing about it is written on the screen (%s)" % heli.controls.message, not _written())
 		var before := w.left(kind)
 		_press("jet_fire")
 		_check("FIRE sends one off (%d left)" % w.left(kind), w.left(kind) == before - 1 and w.air.logic.missiles.size() > 0)
@@ -125,7 +126,7 @@ func _maverick() -> void:
 	_fly(goal.pos + Vector3(1500, 700, 2000), goal.pos, 140.0)
 	var aim := func() -> Vector3: return goal.pos + Vector3(0, 1, 0)
 	var got := await _point(aim, 5.0, w.locked)
-	_check("MAVERICK locks: %s %s" % [w.line(), heli.missiles_safe], got)
+	_check("MAVERICK locks: %s %s" % [w.target_name(), heli.missiles_safe], got)
 	if not got: return
 	goal = w.target
 	_press("jet_fire")
@@ -136,3 +137,11 @@ func _maverick() -> void:
 		await physics_frame
 		if heli.missiles.in_flight() == 0: break
 	_check("the vehicle is destroyed (%s)" % goal.kind, goal.destroyed)
+
+
+## Lock and launch belong to the tone and the head-up display, never to the screen.
+func _written() -> bool:
+	var all := heli.controls.message + " " + " ".join(heli.controls.hud_lines)
+	for word: String in ["LOCK", "NO TARGET", "AIM-", "WEAPON", "AWAY"]:
+		if word in all: return true
+	return false
