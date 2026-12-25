@@ -360,6 +360,15 @@ func _ready() -> void:
 	director.replay = replay
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
+	if not marine:
+		# the player's own crew: names, voices, experience, and they can be lost for good
+		var my_crew := CrewDirector.new()
+		my_crew.name = "MyCrew"
+		my_crew.mission = director
+		my_crew.counts = not MissionDirector.training()
+		my_crew.pause_in_panel = not coop
+		add_child(my_crew)
+		my_crew.setup(heli, battle, controls, layer, audio)
 	if director.recon:
 		sight_controls.fire_support = director.recon.fire
 	if campaign:

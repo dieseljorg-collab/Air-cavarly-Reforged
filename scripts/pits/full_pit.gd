@@ -248,7 +248,7 @@ func _sense() -> void:
 	a["hover"] = heli.hover.engaged
 	a["missile"] = heli.incoming_missile_m != INF
 	a["bottles"] = d.bottles_left
-	a["doors"] = heli.door_bits() != 0
+	a["doors"] = heli.door_bits() & 0xff != 0
 	a["ramp"] = heli.door_bits() & (1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
 	a["hook_kg"] = fm.ext_force.length() / HeliFlightModel.G
 	if heli.def.plane: _sense_plane(a)
@@ -282,7 +282,7 @@ func _sense_plane(a: Dictionary) -> void:
 	a["gear"] = w.gear
 	a["gear_up"] = heli.gear_target > 0.5
 	a["ramp"] = heli.ramp_wanted()
-	a["doors"] = heli.door_bits() & ~(1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
+	a["doors"] = heli.door_bits() & 0xff & ~(1 << Helicopter.DOOR_BITS.find("door_rear")) != 0
 	a["cargo_kg"] = heli.cargo_kg
 	a["g"] = w.load_g
 	a["air_brake"] = w.air_brake

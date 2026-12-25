@@ -193,6 +193,12 @@ const SIGHT_STANDOFF := 600.0
 const SIGHT_STANDOFF_GROUND := 300.0
 
 
+## The crew you can see in the seats: "pilot" / "copilot" -> CrewFigure.
+var crew_figures := {}
+## A co-op or replay aircraft: its crew's wounds as the owner's game sent them (-1: our own damage model).
+var remote_crew := -1
+var _crew_hp := {}
+var _crew_was := 0
 ## The pilot took another aircraft at the base (Hangar): `def` and everything built from it
 ## (model, flight model, guns, rockets, damage zones) are new; the node stays the same.
 signal aircraft_changed
@@ -298,6 +304,7 @@ func _build() -> void:
 	damage.set_extinguishers(def.fire_bottles, def.fire_auto_first, def.fire_bottle_success)
 	damage.fuel_load = fuel_load
 	damage.fuel = damage.fuel_capacity * fuel_load
+	_seat_crew()
 	fx = DamageFx.new(damage)
 	model.add_child(fx)
 	fx.attach(model, _main_rotor_nodes())
@@ -307,6 +314,99 @@ func _build() -> void:
 	fx.ground = func(p: Vector3) -> float: return float(fm.ground_height.call(p))
 	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
 	AircraftJoin.attach(model, def.model_path, _moving_parts(), _own_layer_parts())
+
+
+## The crew as people who can be hit: a hit zone for every door gunner, and the figures in the
+## seats (CrewFigure) that show who is wounded or dead.
+func _seat_crew() -> void:
+	crew_figures.clear()
+	_crew_hp.clear()
+	_crew_was = 0
+	remote_crew = -1
+	var to_model := model.global_transform.affine_inverse()
+	for side: String in guns.guns:
+		var g: DoorGunner = guns.guns[side]
+		if g.skeleton == null or g.head_bone < 0:
+			continue
+		var x := to_model * g.skeleton.global_transform
+		var head := x * g.skeleton.get_bone_global_pose(g.head_bone).origin
+		var seat := x * g.skeleton.get_bone_global_pose(maxi(g.skeleton.find_bone("Pelvis"), 0)).origin
+		var top := head.y + 0.2
+		var low := seat.y - 0.15
+		damage.add_gunner(side, Vector3((head.x + seat.x) * 0.5, (top + low) * 0.5, seat.z), Vector3(0.45, top - low, 0.5))
+	if def.cockpit_hide.is_empty():
+		return
+	var mine: String = def.cockpit_hide[0]
+	var other := mine.trim_suffix("_R") + "_L" if mine.ends_with("_R") else mine.trim_suffix("_L") + "_R"
+	for item: Array in [["pilot", mine], ["copilot", other], ["copilot", "DoorGunner_L"]]:
+		if damage.zone(item[0]) == null or crew_figures.has(item[0]) or item[1] == mine and item[0] != "pilot":
+			continue
+		var f := CrewFigure.find(model, item[1])
+		if f:
+			crew_figures[item[0]] = f
+
+
+## Who is hurt now, from the damage model, or from the owner's game for a co-op or replay aircraft.
+func crew_bits() -> int:
+	return remote_crew if remote_crew >= 0 else (damage.crew_bits() if damage else 0)
+
+
+## Which crew zone works the gun on `side`: the door gunner there, or a gunship's front-seater.
+func gun_seat(side: String) -> String:
+	var id := "gunner_" + side.to_lower()
+	return id if damage.zone(id) else "copilot"
+
+
+## Wounds onto the figures and the guns, before the animations are applied.
+func _crew_before() -> void:
+	var bits := crew_bits()
+	var hands: String = damage.flying
+	for i in HeliDamageModel.CREW_SEATS.size():
+		var id: String = HeliDamageModel.CREW_SEATS[i]
+		var state := (bits >> (i * 2)) & 3
+		var f: CrewFigure = crew_figures.get(id)
+		if f:
+			f.state = state as CrewFigure.State
+			f.flying = hands == id
+			f.release(anim)
+		var z := damage.zone(id)
+		var hit := (bits != _crew_was and state > ((_crew_was >> (i * 2)) & 3))
+		if z and remote_crew < 0:
+			hit = z.hp < float(_crew_hp.get(id, z.hp)) - 0.01
+			_crew_hp[id] = z.hp
+		if hit and f:
+			f.jolt()
+		if hit and id.begins_with("gunner"):
+			(guns.guns[id.right(1).to_upper()] as DoorGunner).jolt()
+	_crew_was = bits
+	for side: String in guns.guns:
+		var g: DoorGunner = guns.guns[side]
+		var seat := gun_seat(side)
+		g.crew_state = (bits >> (HeliDamageModel.CREW_SEATS.find(seat) * 2)) & 3
+		g.busy = seat == "copilot" and damage.flying == "copilot"
+
+
+func _crew_after(dt: float) -> void:
+	var up := global_transform.basis.orthonormalized().inverse() * Vector3.UP
+	for f: CrewFigure in crew_figures.values():
+		f.update(dt, up)
+
+
+## The man at the gunner sight is dead, or flying because the pilot is.
+func sight_unmanned() -> bool:
+	return damage.zone("copilot") != null and (damage.crew_state("copilot") == 2 or damage.flying == "copilot")
+
+
+## The other pilot has the controls and the player's own is dead: he looks out of that seat now
+## (side by side only). The mirrored eye, or INF.
+func other_seat_eye() -> Vector3:
+	if damage == null or damage.flying != "copilot" or damage.crew_state("pilot") < 2:
+		return Vector3.INF
+	var a := damage.zone("pilot")
+	var b := damage.zone("copilot")
+	if absf(a.center.x + b.center.x) > 0.1 or absf(a.center.x) < 0.2:
+		return Vector3.INF
+	return Vector3(-def.cockpit_eye.x, def.cockpit_eye.y, def.cockpit_eye.z)
 
 
 ## An aeroplane flies by another model than a helicopter; the world round it stays the same.
@@ -559,6 +659,8 @@ func _moving_parts() -> Array:
 	for n in def.cockpit_hide + def.full_pit_hides:
 		out.append(model.find_child(n, true, false))
 	out.append_array(model.find_children("*Troop*", "Node3D", true, false))
+	for f: CrewFigure in crew_figures.values():
+		out.append_array(f.parts())
 	if def.hoist_node != "":
 		out.append(model.find_child(def.hoist_node, true, false))
 	return out
@@ -976,6 +1078,7 @@ func _physics_process(dt: float) -> void:
 	# wrecked: the wreck keeps moving; the player restarts with OK when they want to
 	if fm.crashed and not _was_crashed:
 		_was_crashed = true
+		_crash_crew()
 		_show_crash("CRASHED", fm.crash_reason, false)
 		_post_crash_fire()
 	if fm.crashed:
@@ -1043,9 +1146,18 @@ func _fly_autopilot(dt: float) -> void:
 	global_transform = Transform3D(fm.basis, fm.pos)
 	if fm.crashed and not _was_crashed:
 		_was_crashed = true
+		_crash_crew()
 		_post_crash_fire()
 	elif not fm.crashed:
 		_was_crashed = false
+
+
+## What the crash did to the crew (the damage model is not stepped any more: pass its events on).
+func _crash_crew() -> void:
+	damage.pop_events()
+	damage.crash_crew(Battlefield.crash_severity(fm.worst_impact, fm.ditched, fm.main_rotor_struck))
+	for e: Dictionary in damage.pop_events():
+		damage_event.emit(e)
 
 
 ## A hard crash can split the fuel cells or lines onto the hot engines: the wreck burns. The
@@ -1243,6 +1355,9 @@ func set_sight(on: bool) -> void:
 	if sight == null or controls == null:
 		return
 	on = on and not fm.crashed
+	if on and sight_unmanned():
+		controls.show_message("NOBODY AT THE GUNNER'S SIGHT", 2.0)
+		return
 	if on == controls.sight_mode:
 		return
 	controls.sight_mode = on
@@ -1272,7 +1387,7 @@ func set_sight(on: bool) -> void:
 func _sight_pilot() -> void:
 	if sight == null:
 		return
-	if controls.sight_mode and fm.crashed:
+	if controls.sight_mode and (fm.crashed or sight_unmanned()):
 		set_sight(false)
 	if sight.active and not controls.sight_mode:     # left from elsewhere (GUNNER button)
 		sight.leave()
@@ -1436,7 +1551,11 @@ func _animate(dt: float) -> void:
 	if not remote or _camera_within(40.0):
 		_gauges()
 
+	var near := not remote or _camera_within(120.0)
+	_crew_before()
 	anim.apply()
+	if near:
+		_crew_after(dt)
 	if def.gun_needs_door:
 		for i in 2:
 			var side: String = ["L", "R"][i]
@@ -1542,10 +1661,12 @@ func door_bits() -> int:
 		bits |= GEAR_UP_BIT
 	if def.plane and wings().flap_target > 0.25:
 		bits |= FLAPS_BIT
-	return bits
+	return bits | (crew_bits() << 8)
 
 
 func set_door_bits(bits: int) -> void:
+	if remote:
+		remote_crew = (bits >> 8) & 0xff
 	for i in DOOR_BITS.size():
 		var a: String = DOORS.get(DOOR_BITS[i], "")
 		if a != "":

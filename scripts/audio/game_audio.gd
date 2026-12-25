@@ -53,6 +53,8 @@ var _pool: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _delayed := []                  # [due_time, stream, position, volume_db, pitch]
 var _radio: AudioStreamPlayer
+## The crew have voices of their own (CrewDirector): the co-pilot says himself that he has the controls.
+var crew_speaks := false
 var _radio_queue: Array[String] = []
 var _alarm: AudioStreamPlayer
 var _alarm_left := 0.0
@@ -487,7 +489,9 @@ func _on_damage_event(e: Dictionary) -> void:
 	match type:
 		"fire": _say_radio("radio_engine_fire", "fire", 10.0)
 		"fire_bottle": play_ui("fire_bottle", -4.0)
-		"takeover": _say_radio("radio_copilot_controls", "takeover", 10.0)
+		"takeover":
+			if not crew_speaks:
+				_say_radio("radio_copilot_controls", "takeover", 10.0)
 		"uncontrolled", "fuel_out": _say_radio("radio_going_down", "down", 30.0)
 		"engine_out", "power_lost": _say_radio("radio_engine_out", "engine_out", 15.0)
 		"hyd_fail": _say_radio("radio_hydraulics", "hydraulics", 30.0)
@@ -583,6 +587,11 @@ func _say_radio(line: String, key: String, cooldown: float) -> void:
 	_radio_queue.append(line)
 	if not _radio.playing:
 		_next_radio()
+
+
+## The squad or the base is on the radio (CrewVoice waits).
+func radio_busy() -> bool:
+	return _radio != null and _radio.playing
 
 
 func _next_radio() -> void:
