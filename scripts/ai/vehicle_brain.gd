@@ -177,7 +177,7 @@ const KINDS := {
 		"gun_height": 0.85, "gun_z": 0.7, "enclosed": true, "gun_round": "25x137",
 		"gun_view": 450.0, "gun_falloff": 800.0, "aa_fire": "m242", "sky": true,
 		"section": ["rifleman", "machine_gunner", "rifleman", "rpg", "medic", "rifleman"],
-		"missile": {"count": 7, "reach": Vector2(65.0, 3750.0), "speed": 190.0, "rest": Vector2(13.0, 20.0)}},
+		"missile": {"round": "tow2", "count": 7, "reach": Vector2(65.0, 3750.0), "speed": 190.0, "rest": Vector2(13.0, 20.0)}},
 	# M113A2: aluminium hull that stops 7.62 and splinters, an open .50 on the commander's cupola,
 	# eleven men behind the ramp. 4.86 x 2.69 x 2.52 m with the gun.
 	"m113": {"name": "M113", "seats": 10, "health": 520.0, "blast": 0.5,
@@ -231,8 +231,8 @@ const KINDS := {
 		"armour": {"front": 0.5, "side": 0.5, "rear": 0.5, "top": 0.5},
 		"max_speed": 0.0, "accel": 0.0, "length": 2.2, "width": 1.6, "height": 1.2,
 		"gun_height": 0.0, "gun_z": 0.72, "gun_x": -0.34, "enclosed": false, "gun_round": "762x51",
-		"gun_view": 600.0, "gun_falloff": 600.0, "aa_fire": "", "static": true, "missile_only": true,
-		"missile": {"count": 6, "reach": Vector2(65.0, 3750.0), "speed": 190.0, "rest": Vector2(18.0, 26.0)}},
+		"gun_view": 1800.0, "gun_falloff": 1500.0, "aa_fire": "", "static": true, "missile_only": true,
+		"missile": {"round": "tow2", "count": 6, "reach": Vector2(65.0, 3750.0), "speed": 190.0, "rest": Vector2(14.0, 20.0)}},
 	# Stores for a helicopter to bring: a ton of ammunition on a pallet, a 500 gallon fuel drum
 	"stores": {"name": "AMMUNITION", "seats": 1, "health": 90.0, "blast": 1.0,
 		"armour": {"front": 1.0, "side": 1.0, "rear": 1.0, "top": 1.0},
@@ -270,6 +270,8 @@ var drill := false               # it drives without its crew being soldiers of 
 var lay := Vector2.INF           # where GroundFire points the gun: yaw (world), elevation (rad)
 var last_shot := -INF            # Time.get_ticks_msec() of its last round from a big gun (the view)
 var posted := false             # put on a position with its own crew (MotorPool.post)
+var dug_in := false              # a gun in its pit (Defense mode): bursts beside it do less
+var marching := false            # a column on a road moves it (SovietColumn): it does not drive itself
 var slung := false               # hanging under a helicopter, or being hooked up (SlingOps moves it)
 var player := false              # the player drives it: the squad leaves it alone (TankBrain)
 

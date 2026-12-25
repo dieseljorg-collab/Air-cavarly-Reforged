@@ -1,0 +1,167 @@
+extends SceneTree
+## Pictures of the Defense mode: xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path .
+## --resolution 1600x720 --script res://tools/defense_screenshots.gd -- <folder> [title|map|post|attack|end ...]
+
+var out := "/tmp/defense"
+var want: Array = []
+var w: Node3D
+var dd: DefenseDirector
+var heli: Helicopter
+var cam: Camera3D
+
+
+func _initialize() -> void:
+	_main.call_deferred()
+
+
+func _main() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		out = args[0]
+		want = Array(args).slice(1)
+	DirAccess.make_dir_recursive_absolute(out)
+	Engine.max_physics_steps_per_frame = 30
+	GameSettings.ensure_loaded()
+	GameSettings.aircraft_id = "uh60"
+	GameSettings.wingmen = 0
+	if _wants("title"):
+		TitleScreen.start_at_menu = true
+		var t := (load(TitleScreen.SCENE) as PackedScene).instantiate()
+		root.add_child(t)
+		for i in 60:
+			await process_frame
+		await _shot("title")
+		t.queue_free()
+		await process_frame
+	if want.size() == 1 and want[0] == "title":
+		quit()
+		return
+	DefenseDirector.on = true
+	w = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(w)
+	current_scene = w
+	for i in 6:
+		await process_frame
+	dd = w.get_node("Defense")
+	heli = w.get_node("BlackHawk")
+	if _wants("map"):
+		await _shot("map_start")
+	_close()
+	var p: DefensePost = dd.posts[0]
+	for what in ["tow", "tow"]:
+		p.add_gun(what)
+	p.add_gun("m102")
+	p.add_gun("m2")
+	p.add_men(12, p.spot(Vector2.ZERO))
+	p.add_stinger()
+	for s in p.men:
+		s.pos = s.guard_post
+		s._has_goal = false
+		s.facing = s.guard_facing
+	cam = Camera3D.new()
+	cam.far = 9000.0
+	cam.fov = 60.0
+	if _wants("post"):
+		await _look(p.spot(Vector2(40, -45)) + Vector3(0, 16, 0), p.spot(Vector2(0, 12)))
+		await _shot("post_behind")
+		await _look(p.spot(Vector2(14, 34)) + Vector3(0, 2.4, 0), p.spot(Vector2(0, 20)) + Vector3(0, 0.8, 0))
+		await _shot("post_front")
+	if _wants("attack"):
+		dd.next_road = "north"
+		dd.order("squad", p)
+		for f in dd.lift.flights:
+			f.pilot.reset(p.spot(Vector2(0, -330)) + Vector3(0, 60, 0), p.yaw())
+			f.pilot.on_ground = false
+			f.pilot.rpm = 1.0
+			f.pilot.engine_on = true
+			f.pilot.vel = p.toward * 40.0
+		await _look(p.spot(Vector2(45, -75)) + Vector3(0, 9, 0), p.spot(Vector2(0, -30)) + Vector3(0, 5, 0))
+		await _run(11.0)
+		await _shot("lift")
+		dd.wave = 1                    # the main attack
+		dd.start_now()
+		dd.time_left = 0.1
+		await _run(1.0)
+		await _look(DefensePost._on_ground(dd.columns[0].position()) + Vector3(20, 9, 22), dd.columns[0].position())
+		await _shot("column")
+		for c in dd.columns:
+			if c.road == "north":
+				c.head = p.along - 480.0
+		await _run(26.0)
+		await _look(p.spot(Vector2(30, -30)) + Vector3(0, 14, 0), p.spot(Vector2(0, 200)))
+		await _shot("attack")
+		await _look(p.spot(Vector2(-40, 300)) + Vector3(0, 8, 0), p.spot(Vector2(0, 230)))
+		await _shot("attack_soviet")
+		# as the player sees it
+		_look_back()
+		heli.fm.reset(p.spot(Vector2(-60, -420)), rad_to_deg(-p.yaw()))
+		heli.fm.pos.y += 90.0
+		heli.fm.on_ground = false
+		heli.fm.engine_on = true
+		heli.fm.rpm = 1.0
+		heli.fm.collective = 0.6
+		w.settle_map(heli.fm.pos)
+		await _run(1.0)
+		await _shot("hud")
+		dd.open_map()
+		await _run_paused()
+		await _shot("map_attack")
+		_close()
+	if _wants("end"):
+		dd._finish(true)
+		await _run(5.0)
+		await _run_paused()
+		await _shot("end")
+	quit()
+
+
+func _wants(what: String) -> bool:
+	return want.is_empty() or what in want
+
+
+func _close() -> void:
+	paused = false
+	for c in dd.layer.get_children():
+		if c is DefenseMap:
+			(c as DefenseMap).closed.emit()
+
+
+var _hidden := {}
+
+func _look(from: Vector3, at: Vector3) -> void:
+	if not cam.is_inside_tree():
+		w.add_child(cam)
+	cam.current = true
+	dd.layer.visible = false
+	cam.global_position = from
+	cam.look_at(at)
+	w.settle_map(from)
+	for i in 4:
+		await process_frame
+
+
+func _look_back() -> void:
+	dd.layer.visible = true
+	cam.current = false
+	(root.get_viewport() as Viewport).get_camera_3d()
+	for c in w.get_children():
+		if c is HeliCamera:
+			(c as Camera3D).current = true
+
+
+func _run(seconds: float) -> void:
+	var t := dd.time
+	while dd.time - t < seconds and not paused:
+		await process_frame
+
+
+func _run_paused() -> void:
+	for i in 5:
+		await process_frame
+
+
+func _shot(title: String) -> void:
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, title], 0.9)
+	print("shot ", title)

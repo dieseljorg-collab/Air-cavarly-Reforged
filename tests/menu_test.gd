@@ -51,7 +51,7 @@ func _run() -> void:
 	var ids := []
 	for b in ui.buttons:
 		ids.append(b[0])
-	_check("main menu has every item", ids == ["campaign", "missions", "marine", "free", "coop", "training", "map", "aircraft", "weather", "time", "credits", "settings", "tilt", "jet"])
+	_check("main menu has every item", ids == ["defense", "campaign", "missions", "marine", "free", "coop", "training", "map", "aircraft", "weather", "time", "credits", "settings", "tilt", "jet"])
 	for a in ui.buttons.size():
 		for b in a:
 			if (ui.buttons[a][2] as Rect2).intersects(ui.buttons[b][2]):

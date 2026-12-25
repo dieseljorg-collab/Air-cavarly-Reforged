@@ -56,6 +56,11 @@ func left(b: SoldierBrain) -> int:
 	return int((_gunners.get(b.id, {"left": MISSILES_PER_TEAM}) as Dictionary)["left"])
 
 
+## A full set of missiles again (an ammunition load, or a new team).
+func rearm(b: SoldierBrain) -> void:
+	_gunners.erase(b.id)
+
+
 ## One step of the gunners. `aircraft`: [{key, pos, vel, height (above ground), heat}] for every
 ## aircraft they may shoot at. `can_see`: (eye, point) -> bool. Returns new launches as
 ## {shooter, from, target key, kind}; the missile itself is added to `missiles`.

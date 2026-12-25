@@ -262,6 +262,11 @@ func _retry() -> void:
 
 func _to_menu() -> void:
 	get_tree().paused = false
+	if DefenseDirector.on:                # not one of the missions: back to the title's cards
+		DefenseDirector.on = false
+		TitleScreen.start_at_menu = true
+		get_tree().change_scene_to_file(TitleScreen.SCENE)
+		return
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 

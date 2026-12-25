@@ -113,11 +113,12 @@ const TERMINAL := {
 	# M829A1 ~570 mm at 2 km, M830 ~600 mm at any range (published estimates)
 	"120x570": {"cal": 120.0, "pen": 600.0, "kind": "ap"},
 	"120heat": {"cal": 120.0, "pen": 600.0, "kind": "heat", "blast": 6.0},
+	"tow2": {"cal": 152.0, "pen": 900.0, "kind": "heat", "blast": 6.0},      # TOW-2A: a second charge against reactive armour
 	"atgm": {"cal": 130.0, "pen": 700.0, "kind": "heat", "blast": 6.0},
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm", "30x173"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm", "30x173", "tow2"]
 
 
 static func round_data(id: String) -> Dictionary:

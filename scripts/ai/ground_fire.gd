@@ -30,6 +30,8 @@ var bf: Battlefield
 var missions := {}
 var _ready_at := {}                  # vehicle id -> time its next mission or missile may start
 var _missiles_left := {}             # vehicle id -> missiles still aboard
+## Shells a gun has beside it, by vehicle id (Defense mode); one that is not in here never runs out.
+var shells := {}
 var _time := 0.0
 var _look := 1.0
 var _flying := []                    # {from, vel, t, time, burn, g, puff}: what is drawn in the air
@@ -147,6 +149,8 @@ func _near_own(v: VehicleBrain, p: Vector3) -> bool:
 ## Start a fire mission of vehicle `v` on `target` (`rounds` 0: as many as it usually fires).
 ## False when it can't: busy, still loading, wrecked or out of reach.
 func fire_mission(v: VehicleBrain, target: Vector3, rounds := 0) -> bool:
+	if int(shells.get(v.id, 1)) <= 0:
+		return false
 	if v.destroyed or missions.has(v.id) or (not v.drill and _time < float(_ready_at.get(v.id, 0.0))) or not in_reach(v, target):
 		return false
 	var a: Dictionary = v.stat("artillery")
@@ -169,6 +173,34 @@ func fire_mission(v: VehicleBrain, target: Vector3, rounds := 0) -> bool:
 	missions[v.id] = {"v": v, "target": target, "left": rounds if rounds > 0 else int(a["rounds"]), "cd": turn / SLEW + 1.5, "a": a, "speed": speed}
 	_warn(v, target)
 	return true
+
+
+## A round out of `v`'s own ammunition. False when there is none left.
+func spend(v: VehicleBrain) -> bool:
+	if not shells.has(v.id):
+		return true
+	if int(shells[v.id]) <= 0:
+		return false
+	shells[v.id] = int(shells[v.id]) - 1
+	return true
+
+
+func missiles_left(v: VehicleBrain) -> int:
+	return int(_missiles_left.get(v.id, (VehicleBrain.KINDS[v.kind].get("missile", {"count": 0}) as Dictionary)["count"]))
+
+
+## `n` more missiles for `v`, up to twice what it came with.
+func add_missiles(v: VehicleBrain, n: int) -> void:
+	_missiles_left[v.id] = mini(missiles_left(v) + n, int(v.stat("missile")["count"]) * 2)
+
+
+## A vehicle back from the depot: as new.
+func forget(v: VehicleBrain) -> void:
+	_missiles_left.erase(v.id)
+	_ready_at.erase(v.id)
+	shells.erase(v.id)
+	missions.erase(v.id)
+	v.lay = Vector2.INF
 
 
 ## The flat arc from `from` to `to` at `speed` m/s (no drag: the speeds in KINDS allow for it):
@@ -194,7 +226,7 @@ func _step_mission(m: Dictionary, dt: float) -> void:
 		v.heading = rotate_toward(v.heading, v.lay.x, SWING * dt)
 	if float(m["cd"]) > 0.0:
 		return
-	if int(m["left"]) <= 0:
+	if int(m["left"]) <= 0 or not spend(v):
 		_end(m)
 		return
 	m["left"] = int(m["left"]) - 1
@@ -335,7 +367,7 @@ func fire_missile(v: VehicleBrain, prey: VehicleBrain, chance: float) -> void:
 	var dir := to - from
 	bf._in_flight.append([time, func() -> void:
 		if hit:
-			pool.round_hit(prey, "atgm", float(d["speed"]), dir, _rng.randf_range(12.0, 18.0))
+			pool.round_hit(prey, d.get("round", "atgm"), float(d["speed"]), dir, _rng.randf_range(12.0, 18.0))
 			bf.blast.emit(prey.pos)
 			bf._spawn_blast(prey.pos + Vector3(0, 1, 0), 0.6)
 		else:

@@ -191,13 +191,15 @@ static func use(id: String) -> void:
 
 
 ## The map the next game is played on: co-op's forced one, else the mission's own, else the
-## player's MAP setting.
+## player's MAP setting (DEFENSE has only the one).
 static func choose() -> String:
 	var s := NetSession.session()
 	if s != null and s.active and forced_id != "":
 		return forced_id
 	if MissionDirector.active():
 		return str(MissionDefs.find(MissionDirector.selected).get("map", DEFAULT))
+	if DefenseDirector.on:
+		return "germany"
 	return GameSettings.map()
 
 

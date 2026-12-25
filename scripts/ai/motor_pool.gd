@@ -253,6 +253,40 @@ func post(kind: String, at: Vector3, yaw: float, crew := true) -> VehicleBrain:
 	return v
 
 
+## Fresh men into the seats of `v` (Defense mode: a gun a helicopter set down, a Soviet vehicle with the section
+## it carries), one for each of `roles`: driver, gunner, passengers.
+func man(v: VehicleBrain, roles: Array, tag: String) -> void:
+	for seat in mini(roles.size(), v.seats.size()):
+		var b := bf.enlist(v.team, roles[seat], v.pos, "%s %d" % [tag, seat + 1])
+		b.guard_facing = v.heading
+		b.facing = v.heading
+		b.vehicle = v
+		b.vehicle_seat = seat
+		v.seats[seat] = b
+		b.enter_vehicle()
+		b.pos = v.seat_point(seat)
+
+
+## Out of the battle for good, or until it is wanted again: nobody sees it, nothing meets it.
+func put_away(v: VehicleBrain) -> void:
+	for seat in v.seats.size():
+		var s: SoldierBrain = v.seats[seat]
+		v.seats[seat] = null
+		if s:
+			bf.dismiss(s)
+	if _wreck_box.has(v.id):
+		bf.all_obstacles.erase(_wreck_box[v.id])
+		bf.obstacles.erase(_wreck_box[v.id])
+		_wreck_box.erase(v.id)
+	ground_fire.forget(v)
+	v.stop()
+	v.speed = 0.0
+	v.marching = false
+	v.slung = true
+	v.pos = Vector3(0, -500, 0)
+	(views[v.id] as Node3D).visible = false
+
+
 # --- queries for the battlefield ---------------------------------------------------------
 ## Gunners of the other team, which soldiers can see and shoot at.
 func gunners_against(team: int) -> Array:
@@ -306,6 +340,9 @@ func mirror_vehicle(d: Dictionary) -> void:
 	v.destroyed = d["destroyed"]
 
 
+const DUG_IN := 0.85                 # how much of a burst beside it passes over a gun in its pit
+
+
 ## A blast at `at` (RPG, rocket): damages vehicles close to it. `small`: a 20-30 mm cannon shell.
 func blast(at: Vector3, radius: float, damage: float, small := false) -> void:
 	for v in vehicles:
@@ -317,6 +354,9 @@ func blast(at: Vector3, radius: float, damage: float, small := false) -> void:
 			# armours and wrecks the inside: a Humvee or BRDM goes in one hit, a BTR in two
 			var direct := d < 0.6
 			v.last_blast_at = at
+			if v.dug_in:
+				direct = false
+				d = lerpf(d, radius, DUG_IN)
 			if v.take_damage(damage * 1.6 * (1.0 - d / radius) * (DIRECT_HIT if direct else 1.0), true, direct):
 				_destroyed(v)
 
@@ -471,6 +511,9 @@ func update(dt: float) -> void:
 	_step_n += 1
 	for v in vehicles:
 		if v.slung:
+			continue
+		if v.marching:
+			_seat_people_of(v)
 			continue
 		# one that is parked only settles on the ground again now and then
 		if v.parked() and (_step_n + v.id) % PARKED_EVERY != 0:
