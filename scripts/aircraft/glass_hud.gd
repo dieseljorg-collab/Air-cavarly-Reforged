@@ -149,6 +149,9 @@ func _paint() -> void:
 		return
 	var fm := heli.fm
 	var g := GREEN
+	if bool(_modes.get("eagle", false)):
+		_paint_eagle()
+		return
 	if bool(_modes.get("scales_move", false)):
 		_paint_viper()
 		return
@@ -290,15 +293,49 @@ func _paint_viper() -> void:
 	_paint_aim(fp)
 
 
-## The bars of the pitch ladder every five degrees, on the flight path marker's line, down to `floor_y`.
-func _bars(x: float, floor_y: float) -> void:
+## The F-15C's: heading scale along the top, moving scales for speed and altitude with their numbers in boxes, Mach and
+## g on the lower left, weapon and way to the target or steerpoint below. After the real one's picture in the manual.
+func _paint_eagle() -> void:
+	var c := _sheet
+	var fm := heli.fm
+	var middle := _spot(0, 0)
+	var fp := _spot(clampf(path.x, -5.0, 5.0), clampf(path.y, TILT - 7.5, TILT + 8.5))
+	if _shows("ladder"): _bars(fp.x, 345.0, 118.0)
+	c.draw_line(middle - Vector2(10, 0), middle + Vector2(10, 0), GREEN, LINE)
+	c.draw_line(middle - Vector2(0, 10), middle + Vector2(0, 10), GREEN, LINE)
+	if _shows("fpm"):
+		c.draw_arc(fp, 10.0, 0, TAU, 24, GREEN, LINE)
+		for d: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1)]:
+			c.draw_line(fp + d * 10.0, fp + d * 24.0, GREEN, LINE)
+	var speed := _speed()
+	var ft := fm.altitude_ft()
+	if _shows("scales"):
+		_scale(-1.0, speed, 10.0, 50.0, 1.0, "%02d")
+		_scale(1.0, ft, 100.0, 500.0, 0.1, "%03d")
+	_box(Vector2(256 - TAPE_X - 53, 214), str(roundi(speed) if speed >= 45.0 else 0), 40, Vector2(38, 19))
+	_box(Vector2(256 + TAPE_X + 57, 214), str(roundi(ft / 10.0) * 10), 36, Vector2(42, 19))
+	if _modes["vv"]: _climb(256.0 + TAPE_X - 20.0)
+	if _shows("heading"): _headings(44.0, fm.heading_deg())
+	var w := heli.weapons
+	var m := w.distance() / 1852.0
+	var left := ["%.2f" % (fm.vel.length() / 338.0), "%.1f G" % heli.wings().load_g, String(_modes["mode"]), String(_modes["arm"])]
+	var right := ["R %.1f" % m if m > 0.0 else String(_modes["stpt"]), String(_modes["time"]), "%s" % (str(w.left()) if w.current() != "" else ""), ""]
+	for k in 4:
+		_txt(Vector2(256 - TAPE_X - 40, LISTS + k * 27), left[k], 27)
+		_txt(Vector2(256 + TAPE_X + 42, LISTS + k * 27), right[k], 27)
+	_reticle_and_warn()
+	_paint_aim(fp)
+
+
+## The bars of the pitch ladder every five degrees, on the flight path marker's line, from `top_y` down to `floor_y`.
+func _bars(x: float, floor_y: float, top_y := 60.0) -> void:
 	var c := _sheet
 	var pitch := heli.fm.pitch_deg()
 	var turn := Transform2D(deg_to_rad(-heli.fm.bank_deg()), Vector2(x, _spot(0, 0).y))
 	for deg in range(-90, 95, 5):
 		var y := (_spot(0, float(deg) - pitch) - _spot(0, 0)).y
 		var at := turn * Vector2(0, y)
-		if at.y < 60.0 or at.y > floor_y:
+		if at.y < top_y or at.y > floor_y:
 			continue
 		for side: float in [-1.0, 1.0]:
 			var a := turn * Vector2(side * 28.0, y)
@@ -360,7 +397,7 @@ func _box(at: Vector2, t: String, fs := 46, half := BOX) -> void:
 func _paint_aim(fp: Vector2) -> void:
 	var c := _sheet
 	var w := heli.weapons
-	var own := bool(_modes.get("scales_move", false))
+	var own := bool(_modes.get("scales_move", false)) or bool(_modes.get("eagle", false))
 	if not own: _txt(Vector2(256 - SIDE, 300), "%s %d" % [{"bomb": "BOMB", "agm65": "MAV"}.get(w.current(), w.title()), w.left()], 30)
 	var at := w.target_spot()
 	if at != Vector2.INF:

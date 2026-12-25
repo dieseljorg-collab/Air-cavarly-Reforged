@@ -187,7 +187,7 @@ func _numbers_inside() -> bool:
 			pts.append(Vector2(256.0 + side * (GlassHud.SIDE + GlassHud.BOX.x), y))
 		pts.append(Vector2(256.0 + side * (GlassHud.TAPE + 18.0), 44.0))
 	if full.shown:                      # moving scales with boxes outside them, two lists below
-		pts = [Vector2(39, 195), Vector2(39, 233), Vector2(481, 195), Vector2(481, 233), Vector2(66, 90), Vector2(166, 34), Vector2(346, 34), Vector2(48, GlassHud.LISTS + 94), Vector2(476, GlassHud.LISTS + 94)]
+		pts = [Vector2(39, 195), Vector2(39, 233), Vector2(481, 195), Vector2(481, 233), Vector2(66, 90), Vector2(166, 40 if id == "f15" else 34), Vector2(346, 40 if id == "f15" else 34), Vector2(48, GlassHud.LISTS + 94), Vector2(476, GlassHud.LISTS + 94)]
 	return pts.all(func(p: Vector2) -> bool: return Geometry2D.is_point_in_polygon(p, rim))
 
 

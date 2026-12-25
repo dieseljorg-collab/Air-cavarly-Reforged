@@ -194,7 +194,7 @@ func quick_start(speed: float) -> void:
 	if knob("hud_sym") < 0.3: put("hud_sym", 0.8)
 	for k in 2:
 		_cut[k] = false
-		if (air["engine_ok"] as Array)[k]: (engines[k] as PitTurbofan).set_running(speed)
+		if (air["engine_ok"] as Array)[k]: (engines[k] as PitTurbofan).set_running(maxf(speed, 0.9))
 	_jfs_was = 0
 	jfs_on = false; crank = -1; jfs_oil = 2
 	align = 60.0
@@ -542,9 +542,18 @@ func hud_light() -> float:
 func hud_modes() -> Dictionary:
 	var all := is_at("hud_rej", "NORM")
 	var low: bool = is_at("steer_mode", "ILS/T") or is_at("steer_mode", "ILS/N")
-	return {"scales": is_at("cc", "AUTO"), "vv": all and low, "ladder": level(), "fpm": level() and is_at("cc", "AUTO"), "speed": 0, "radar_alt": false, "ralt": false,
+	var to := to_place(goal())
+	var v := (air["vel"] as Vector3).length()
+	return {"eagle": true, "scales": is_at("cc", "AUTO"), "vv": all and low, "ladder": level(), "fpm": level() and is_at("cc", "AUTO"), "speed": 0, "radar_alt": false, "ralt": false,
 		"reticle": knob("hud_stby") > 0.05, "drop": knob("hud_dep"), "heading": level(), "arm": "ARM" if is_at("master_arm", "ARM") else "SAFE",
-		"stpt": "%d>%s" % [roundi(float(val.get("_nm10", 0.0)) / 10.0), "B" if stpt == 0 else str(stpt)], "warn": false, "test": bit_of == 4, "alow": 200, "mode": mode}
+		"stpt": "%s %.1f" % ["B" if stpt == 0 else "N%d" % stpt, minf(float(to[1]) / 1852.0, 999.0)],
+		"time": "" if v < 30.0 else "%02d:%02d" % [mini(int(to[1] / v / 60.0), 99), int(to[1] / v) % 60], "warn": false, "mode": master_mode()}
+
+
+## The word for it on the glass: a master mode somebody pressed, or what FIRE sends off.
+func master_mode() -> String:
+	if mode != "": return mode.to_upper()
+	return {"aim7": "MRM", "aim9": "SRM"}.get(String(air["weapon"]), "GUN")
 
 
 ## Where the steerpoint is.
