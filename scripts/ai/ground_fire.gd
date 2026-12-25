@@ -99,7 +99,7 @@ func update(dt: float) -> void:
 	if _look <= 0.0:
 		_look = LOOK_EVERY
 		for v in pool.vehicles:
-			if VehicleBrain.KINDS[v.kind].has("artillery"):
+			if VehicleBrain.KINDS[v.kind].has("artillery") and not v.player:
 				_find_target(v)
 	for id: int in missions.keys():
 		_step_mission(missions[id], dt)

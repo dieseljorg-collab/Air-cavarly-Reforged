@@ -23,6 +23,10 @@ const KICK := 0.022
 const SWEEP := 1.3
 
 var v: VehicleBrain
+var turret: Node3D:
+	get: return _turret
+var gun: Node3D:
+	get: return _gun
 var _model: Node3D
 var _turret: Node3D
 var _gun: Node3D
@@ -175,7 +179,8 @@ func _lay_on_slope() -> void:
 	var rt := CombatMath.ground_y(v.pos.x + r.x * W, v.pos.z + r.z * W)
 	var pitch := atan2(front - back, L * 2.0)
 	var roll := atan2(left - rt, W * 2.0)
-	global_transform = Transform3D(Basis(Vector3.UP, v.heading) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.FORWARD, roll), v.pos)
+	v.stance = Basis(Vector3.UP, v.heading) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.FORWARD, roll)
+	global_transform = Transform3D(v.stance, v.pos)
 
 
 func _sync_parts(dt: float) -> void:
@@ -190,11 +195,12 @@ func _sync_parts(dt: float) -> void:
 	_rock(dt)
 	var g := v.gunner()
 	if v.lay != Vector2.INF:
-		# GroundFire has the gun: cranked round and up at a steady rate
+		# GroundFire has the gun: cranked round and up at a steady rate (or the player: VehicleRide)
+		var slew := (v.lay_rate if v.lay_rate > 0.0 else GroundFire.SLEW) * dt
 		if _turret:
-			_turret.rotation.y = rotate_toward(_turret.rotation.y, wrapf(v.lay.x - v.heading, -PI, PI), GroundFire.SLEW * dt)
+			_turret.rotation.y = rotate_toward(_turret.rotation.y, wrapf(v.lay.x - v.heading, -PI, PI), slew)
 		if _gun:
-			_gun.rotation.x = move_toward(_gun.rotation.x, v.lay.y, GroundFire.SLEW * dt)
+			_gun.rotation.x = move_toward(_gun.rotation.x, v.lay.y, slew)
 	elif (v.drill or not v.armed()) and _turret:
 		# a launcher goes back to rest between missions
 		_turret.rotation.y = rotate_toward(_turret.rotation.y, 0.0, GroundFire.SLEW * dt)

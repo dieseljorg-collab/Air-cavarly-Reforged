@@ -1,6 +1,6 @@
 class_name TankShells
 extends Node3D
-## The Abrams's 120 mm rounds in flight. They fly by Ballistics like every other round, but there
+## The Abrams's 120 mm rounds in flight, and those of any other gun the player fires (VehicleRide). They fly by Ballistics like every other round, but there
 ## are only ever one or two in the air and what they do on arrival is their own:
 ##   SABOT (120x570): the rod meets the armour of the vehicle it strikes, and is wasted on
 ##     anything else but the wall or man right there.
@@ -17,7 +17,7 @@ const ROD_WALL_DAMAGE := 90.0
 signal landed(at: Vector3, id: String, vehicle: VehicleBrain)
 
 var battle: Battlefield
-var tank: TankBrain
+var tank: VehicleBrain
 var ground_height: Callable
 var shells: Array[Dictionary] = []
 
@@ -87,7 +87,7 @@ func _fly(s: Dictionary, dt: float) -> bool:
 
 
 func _burst(s: Dictionary, at: Vector3, v: Vector3, target: VehicleBrain) -> void:
-	if s["id"] == "120heat":
+	if Ballistics.terminal(s["id"])["kind"] == "heat":
 		if target:       # the jet itself, wherever on the vehicle it struck; the burst comes on top
 			battle.motor_pool.round_hit(target, s["id"], v.length(), v, JET_DAMAGE)
 		battle.blast_at(at, HEAT_RADIUS, HEAT_DAMAGE, s["from"], "tank")
