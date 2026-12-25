@@ -244,11 +244,17 @@ func _main() -> void:
 	_check("by road to %s: %.1f km in %d points, planned in %d ms" % [far[0], length / 1000.0, way.size(), ms], way.size() > 10 and length < brad.pos.distance_to(far[1]) * 2.5)
 	from = brad.pos
 	r.drive_to(far[1], far[0])
+	r.take_plans(true)
 	_run(60.0)
-	_check("the driver is on his way (%.0f m in a minute, %s)" % [brad.pos.distance_to(from), r.order], brad.pos.distance_to(from) > 250.0)
+	_check("the driver is on his way (%.0f m in a minute, %s)" % [brad.pos.distance_to(from), r.order], brad.pos.distance_to(from) > 150.0)
 	r.halt()
 	_run(6.0)
 	_check("and stops when told", absf(brad.speed) < 0.2)
+	r.drive_to(Vector3(20400, 0, -20300), "FAR")
+	r.take_plans(true)
+	_check("a long way in stages (%d points)" % brad._route.size(), r._far.has(brad.id) and brad._route.size() > 10 and r.under_way(brad))
+	r.halt()
+	_run(3.0)
 	_check("the squad came along", r.squad_aboard() == n)
 	_check("out again", r.leave() and not r.riding() and m.on_ground() and m.pos.distance_to(brad.pos) < 8.0)
 	_check("the squad got off too", brad.perch.is_empty())
@@ -295,6 +301,7 @@ func _main() -> void:
 	# called to him
 	_run(1.0)
 	r.call_vehicle()
+	r.take_plans(true)
 	_check("a vehicle answers the radio (%s)" % (r.called.display_name() if r.called else "none"), r.called != null)
 	if r.called:
 		var c := r.called

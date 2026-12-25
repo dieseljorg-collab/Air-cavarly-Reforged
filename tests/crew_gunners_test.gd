@@ -8,6 +8,7 @@ extends SceneTree
 ##    stop them.
 
 const DT := 1.0 / 60.0
+const AIM_RUNS := 3         # one run of 20 s is a matter of luck
 
 var fails := 0
 
@@ -46,6 +47,21 @@ func _main() -> void:
 	print("hits per 100 rounds at 220 m: crew %.1f, exact aim %.1f" % [ai * 100.0, exact * 100.0])
 	fails += _check("crew are worse shots than exact aim (%.3f < %.3f)" % [ai, exact], ai < exact * 0.6)
 	fails += _check("but not useless (%.3f)" % ai, ai > 0.0005)
+	# how good he is and whether he is hurt (his state comes from the aircraft's hit zones)
+	var by := {}
+	for who: Array in [["rookie", 0.0, 0], ["ace", 0.95, 0], ["wounded ace", 0.95, 1]]:
+		var sum := 0.0
+		for i in AIM_RUNS:
+			r = _scene(false)
+			var h: Helicopter = r["heli"]
+			(h.guns.guns["R"] as DoorGunner).crew_state = who[2]
+			(r["crew"] as CrewGunners).skill = {"L": who[1], "R": who[1]}
+			sum += _accuracy(r, true)
+			_end(r)
+		by[who[0]] = sum / AIM_RUNS
+	print("hits per round: ", by)
+	fails += _check("an ace shoots better than a rookie", by["ace"] > by["rookie"] * 1.3)
+	fails += _check("a wounded one much worse than he did", by["wounded ace"] < by["ace"] * 0.7)
 
 	# 3. hold fire / player on the gun / friendlies close / wall
 	r = _scene()

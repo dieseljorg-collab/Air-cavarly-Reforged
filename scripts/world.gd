@@ -254,6 +254,16 @@ func _ready() -> void:
 			heli.sight.ray = battle.sight_ray
 		heli.set_contact_source(battle.radar_contacts)
 	wire_sight.call()
+	# a jet's missiles, against whoever is on the other side
+	var rails := EnemyMissiles.new()
+	rails.name = "JetMissiles"
+	rails.battle = battle
+	rails.side = -1
+	add_child(rails)
+	heli.weapons.air = rails
+	heli.weapons.prey = func() -> Array: return battle.air_targets
+	heli.weapons.vehicles = func() -> Array:
+		return battle.motor_pool.vehicles.filter(func(v: VehicleBrain) -> bool: return v.team == SoldierBrain.ENEMY) if battle.motor_pool else []
 	if heli.rockets:
 		heli.rockets.ground_height = ground_height
 		heli.rockets.blast = battle.blast_at
@@ -360,6 +370,15 @@ func _ready() -> void:
 	director.replay = replay
 	add_child(director)
 	director.setup(heli, battle, controls, layer)
+	if not marine:
+		# the player's own crew: names, voices, experience, and they can be lost for good
+		var my_crew := CrewDirector.new()
+		my_crew.name = "MyCrew"
+		my_crew.mission = director
+		my_crew.counts = not MissionDirector.training()
+		my_crew.pause_in_panel = not coop
+		add_child(my_crew)
+		my_crew.setup(heli, battle, controls, layer, audio)
 	if director.recon:
 		sight_controls.fire_support = director.recon.fire
 	if campaign:

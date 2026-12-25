@@ -71,14 +71,14 @@ func current() -> DoorGunner:
 func next_station() -> String:
 	var order := [""]
 	for s in SIDES:
-		if guns.has(s) and not (guns[s] as DoorGunner).stowed:
+		if guns.has(s) and not (guns[s] as DoorGunner).stowed and (guns[s] as DoorGunner).manned():
 			order.append(s)
 	set_station(order[(order.find(station) + 1) % order.size()])
 	return station
 
 
 func set_station(s: String) -> void:
-	station = s if guns.has(s) and not (guns[s] as DoorGunner).stowed else ""
+	station = s if guns.has(s) and not (guns[s] as DoorGunner).stowed and (guns[s] as DoorGunner).manned() else ""
 	if station == "":
 		trigger = false
 	for side in guns:
@@ -117,6 +117,8 @@ func update(dt: float, heli_vel: Vector3) -> void:
 		ai = crew.update(dt, guns, skip, heli_basis, heli_vel)
 	for side in guns:
 		var g: DoorGunner = guns[side]
+		if side == station and not g.manned():
+			set_station("")              # the man whose eyes you look through was killed
 		if g.first_person != (side == station):
 			g.set_first_person(side == station)
 		var t: bool = (trigger and side == station) or (sight_trigger and side == sight_side) \

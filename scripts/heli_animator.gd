@@ -281,6 +281,14 @@ func apply() -> void:
 		ch.dirty = false
 
 
+## Pose this part again at the next apply(), even if none of its channels moved: something else
+## (a hurt pilot, CrewFigure) has bent it since.
+func repose(node: Node3D) -> void:
+	var part: Part = _parts.get(node)
+	if part:
+		part.posed = false
+
+
 ## Every node some animation moves.
 func moving_nodes() -> Array:
 	return _parts.keys()

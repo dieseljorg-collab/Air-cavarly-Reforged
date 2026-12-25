@@ -70,6 +70,10 @@ const KINDS := {
 	"hellfire": {"label": "HELLFIRE", "cruise_speed": 425.0, "boost_accel": 260.0, "boost_time": 1.6, "sustain_accel": 75.0,
 		"burn_time": 9.0, "turn_rate": 1.4, "max_range": 8000.0, "wire_angle": 60.0, "reload": 1.0,
 		"max_life": 26.0, "blast_radius": 8.0, "blast_damage": 650.0, "radius": 0.089, "length": 1.63},
+	# AGM-65 Maverick (A-10): sees its vehicle itself, fire and forget
+	"agm65": {"label": "MAVERICK", "cruise_speed": 330.0, "boost_accel": 160.0, "boost_time": 1.2, "sustain_accel": 30.0,
+		"burn_time": 6.0, "turn_rate": 1.4, "max_range": 9000.0, "wire_angle": 60.0, "reload": 0.8,
+		"max_life": 32.0, "blast_radius": 9.0, "blast_damage": 900.0, "radius": 0.15, "length": 2.49},
 }
 
 var heli: Node3D
@@ -170,7 +174,8 @@ func sight() -> Array:
 
 
 ## Fires the next missile. Returns "" or why nothing was fired (for the HUD).
-func fire() -> String:
+## `track` () -> Vector3: a missile that sees its target by itself (the Maverick) flies to that point all the way.
+func fire(track := Callable()) -> String:
 	if not has_missiles():
 		return "NO MISSILES"
 	if left <= 0:
@@ -201,8 +206,8 @@ func fire() -> String:
 	node.add_child(flame)
 	add_child(node)
 	node.global_position = p
-	var tp := _sight_point()
-	_missiles.append({"pos": p, "vel": vel + fwd * EJECT_SPEED, "t": 0.0, "wire": true, "start": p,
+	var tp: Vector3 = track.call() if track.is_valid() else _sight_point()
+	_missiles.append({"track": track, "pos": p, "vel": vel + fwd * EJECT_SPEED, "t": 0.0, "wire": true, "start": p,
 		"node": node, "flame": flame, "point": tp, "to_point": tp != Vector3.INF})
 	fired.emit(p)
 	return ""
@@ -229,7 +234,7 @@ func step(dt: float) -> void:
 		var dir := v / maxf(speed, 0.001)
 		if m.to_point:
 			# fly to the sight's laser dot, following it while the gunner moves it
-			var tp := _sight_point()
+			var tp: Vector3 = m.track.call() if (m.track as Callable).is_valid() else _sight_point()
 			if tp != Vector3.INF:
 				m.point = tp
 			var want: Vector3 = ((m.point as Vector3) - (m.pos as Vector3)).normalized()

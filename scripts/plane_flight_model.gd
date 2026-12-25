@@ -14,8 +14,18 @@ extends HeliFlightModel
 ## ASSIST ON: the yoke sets how steeply it climbs or descends and how far it banks; let go, it flies level
 ## and straight. The wing is kept just short of the stall. AGILE: the same, steeper. ASSIST OFF: the yoke
 ## moves the elevator and the ailerons, and nothing stops a stall.
+##
+## With `free_roll` (a jet with the player at the stick) it goes all the way round. ASSIST ON: the yoke right at its left
+## or right end rolls it for as long as it is held there; let go, it takes the shortest way back to level wings.
+## AGILE: fly-by-wire for aerobatics. The yoke sets how fast it rolls and how hard it pulls, it stays where it
+## is put, loops and rolls are free, and the wing is still kept short of the stall.
 
 const RHO := 1.225
+const ROLL_AT := 0.9                 # the share of the yoke's way that is for banking; past it the jet rolls round
+const ROLL_LET_GO := 0.6
+const ROLL_HOLD := 0.2               # s
+const ROLL_ROUND := 1.25             # how much quicker than its banking it goes round
+const ROLL_FLOOR := 45.0             # m over the ground: lower than this it only banks
 
 # The wing and the airframe (C-130H).
 var wing_area := 162.1
@@ -42,6 +52,7 @@ var agile_climb_angle := 20.0
 var pull_g := 0.9                    # how hard ASSIST pulls to get to that angle, g on top of the 1 g
 var roll_gain := 1.5                 # how eagerly ASSIST rolls to the bank asked for, 1/s: the larger, the sooner it is there
 var climb_gain := 1.0                # and how eagerly it takes up the climb angle
+var max_g := 6.5                     # AGILE with free_roll: what the whole yoke pulls, as far as the wing gives it
 var push_g := 0.8                    # how hard it pushes over to level off or go down, g under the 1 g
 var flap_seconds := 6.0
 var flap_limits_kt := [180.0, 145.0]      # above these the flaps can't go past half, past full
@@ -81,6 +92,9 @@ var touchdown_fpm := 0.0             # how hard the last landing was
 var thrust_now := 0.0
 var _thr := 0.0
 var _nose := 0.0                     # nose-up on the wheels
+var free_roll := false               # set by the helicopter node when the player flies a jet
+var rolling := 0                     # ASSIST ON: -1 left, 1 right, while it goes round
+var _roll_wish := 0.0                # s the yoke has been at its end
 var _hit_level := false              # the last contact was the belly coming down flat on the ground
 var _wing_drop := 1.0
 
@@ -113,6 +127,8 @@ func reset(at: Vector3, heading := 0.0) -> void:
 	thrust_offset = 0.0
 	_thr = 0.0
 	_nose = 0.0
+	rolling = 0
+	_roll_wish = 0.0
 
 
 ## In the air already: `speed` m/s along the heading, level, engines running (AI aircraft, tests).
@@ -144,6 +160,29 @@ func step(dt: float) -> void:
 	else:
 		_fly(dt, air)
 	_check_flooded()
+
+
+## Bank to the right; with `free_roll` all the way round: 180 is upside down. (The computer's pilots never go past 90
+## and are tuned to the plain angle of the wings.)
+func bank_deg() -> float:
+	if not free_roll:
+		return super.bank_deg()
+	return rad_to_deg(atan2(-basis.x.y, basis.y.y))
+
+
+## ASSIST ON: does the yoke ask for a whole roll? Not near the ground, slow or with the wheels out.
+func _watch_roll(dt: float) -> void:
+	var x := cyclic.x
+	if rolling != 0:
+		if x * rolling < ROLL_LET_GO:
+			rolling = 0
+		return
+	var may := free_roll and assist and not agile and gear < 0.5 and not stalled and vel.length() > 1.25 * stall_speed() \
+			and pos.y - float(ground_height.call(pos)) > ROLL_FLOOR
+	_roll_wish = _roll_wish + dt if may and absf(x) > ROLL_AT + 0.03 else 0.0
+	if _roll_wish > ROLL_HOLD:
+		rolling = int(signf(x))
+		_roll_wish = 0.0
 
 
 ## How far the flaps can stay out at this speed.
@@ -298,9 +337,19 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 	var top := stall_alpha()
 	# the angle of attack the elevator holds
 	var want: float
-	if assist:
+	_watch_roll(dt)
+	var fbw := free_roll and assist and agile
+	if fbw:
+		var pull := -cyclic.y
+		var g_load := cos(path) * cos(bank) + pull * (max_g - 1.0 if pull > 0.0 else 2.5)
+		want = clampf((g_load * mass * G / qs - _cl0_now()) / lift_slope, -0.12, top * 0.92)
+	elif assist:
 		var aim := -cyclic.y * deg_to_rad(agile_climb_angle if agile else climb_angle)
 		var g_load := cos(path) / maxf(cos(bank), 0.45) + clampf(climb_gain * v * (aim - path) / G, -push_g, pull_g)
+		if free_roll and cos(bank) < 0.35:
+			# on its side or its back: pull or push so that the path stays where it is, as far as that goes
+			var up_g := cos(path) + clampf(climb_gain * v * (aim - path) / G, -1.0, 1.0)
+			g_load = lerpf(up_g * cos(bank), g_load, clampf(cos(bank) / 0.35, 0.0, 1.0))
 		want = (g_load * mass * G / qs - _cl0_now()) / lift_slope
 		want = clampf(want, -0.10, top * 0.86)
 		if pos.y - float(ground_height.call(pos)) < 6.0:
@@ -318,13 +367,18 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 	target.x = clampf(target.x, -pitch_rate, pitch_rate)
 	# ailerons
 	var roll: float
-	if assist:
+	if fbw:
+		roll = cyclic.x * roll_rate * ROLL_ROUND
+	elif rolling != 0:
+		roll = rolling * roll_rate * ROLL_ROUND
+	elif assist:
 		var full := deg_to_rad(assist_bank_limit())
 		if not agile:
 			# no steeper than the wing can carry it round without losing height
 			var most := (_cl0_now() + lift_slope * top * 0.80) * qs / (mass * G)
 			full = minf(full, maxf(acos(clampf(1.0 / maxf(most, 1.0), 0.0, 1.0)), deg_to_rad(15.0)))
-		roll = clampf((cyclic.x * full - bank) * roll_gain, -roll_rate, roll_rate)
+		var asked := clampf(cyclic.x / ROLL_AT, -1.0, 1.0) if free_roll else cyclic.x
+		roll = clampf(wrapf(asked * full - bank, -PI, PI) * roll_gain, -roll_rate, roll_rate)
 	else:
 		roll = cyclic.x * roll_rate
 	target.z = -roll * control

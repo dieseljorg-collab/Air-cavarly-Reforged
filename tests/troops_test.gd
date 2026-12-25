@@ -150,7 +150,11 @@ func _wingmen() -> void:
 	_check("picker: three wingmen", picker.rows().size() == 3)
 	picker._on_pressed("pick:slot1")
 	var ids := picker.rows().map(func(r): return String(r["id"]))
-	_check("aircraft list for HAWK 3: ch47:lift and mi8 both ways, no ch47:gunship",
+	_check("the NATO list first, without the Mi-8", not ids.has("mi8:lift"))
+	picker._on_pressed("side:russian")
+	ids.append_array(picker.rows().map(func(r): return String(r["id"])))
+	picker._on_pressed("side:nato")
+	_check("aircraft lists for HAWK 3: ch47:lift and mi8 both ways, no ch47:gunship",
 		ids.has("ch47:lift") and ids.has("mi8:lift") and ids.has("mi8:gunship") and not ids.has("ch47:gunship"))
 	_check("current one marked", picker.rows().any(func(r): return r["id"] == "ch47:lift" and r["current"]))
 	picker._on_pressed("pick:mi8:lift")

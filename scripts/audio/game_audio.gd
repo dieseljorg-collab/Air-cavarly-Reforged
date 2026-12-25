@@ -53,6 +53,8 @@ var _pool: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _delayed := []                  # [due_time, stream, position, volume_db, pitch]
 var _radio: AudioStreamPlayer
+## The crew have voices of their own (CrewDirector): the co-pilot says himself that he has the controls.
+var crew_speaks := false
 var _radio_queue: Array[String] = []
 var _alarm: AudioStreamPlayer
 var _alarm_left := 0.0
@@ -60,6 +62,7 @@ var _time := 0.0
 var _cooldown := {}                 # key -> time it may play again
 var _engine_was_on := false
 var _red_warnings := {}
+var _growl: AudioStreamPlayer
 var _low_rotor: AudioStreamPlayer       # steady horn while the rotor is slow in the air
 var _warn_poll := 0.0
 var _radar_tones := {}                # radar warning: rwr_track, rwr_lock -> player
@@ -487,7 +490,9 @@ func _on_damage_event(e: Dictionary) -> void:
 	match type:
 		"fire": _say_radio("radio_engine_fire", "fire", 10.0)
 		"fire_bottle": play_ui("fire_bottle", -4.0)
-		"takeover": _say_radio("radio_copilot_controls", "takeover", 10.0)
+		"takeover":
+			if not crew_speaks:
+				_say_radio("radio_copilot_controls", "takeover", 10.0)
 		"uncontrolled", "fuel_out": _say_radio("radio_going_down", "down", 30.0)
 		"engine_out", "power_lost": _say_radio("radio_engine_out", "engine_out", 15.0)
 		"hyd_fail": _say_radio("radio_hydraulics", "hydraulics", 30.0)
@@ -509,6 +514,19 @@ func _warnings(dt: float) -> void:
 		var on := radar == (RadarDefence.Level.LOCK if key == "rwr_lock" else RadarDefence.Level.TRACK)
 		if on != p.playing:
 			p.playing = on
+	# the seeker of a jet's missile: a low growl when it sees something, loud when it has it
+	if _streams.has("a10_growl"):
+		if _growl == null:
+			_growl = AudioStreamPlayer.new()
+			_growl.bus = "Aircraft"
+			_growl.stream = _looped("a10_growl")
+			add_child(_growl)
+		var tone := heli.weapons.tone() if not heli.fm.crashed and not heli.autopilot.is_valid() else 0.0
+		if (tone > 0.0) != _growl.playing:
+			_growl.playing = tone > 0.0
+		if tone > 0.0:
+			_growl.volume_db = lerpf(-24.0, -9.0, tone)
+			_growl.pitch_scale = lerpf(0.8, 1.15, tone)
 	if _low_rotor:
 		var fm := heli.fm
 		var low := not fm.on_ground and not fm.crashed and fm.rpm > 0.05 and fm.rpm < 0.9 and not heli.horn_off
@@ -583,6 +601,11 @@ func _say_radio(line: String, key: String, cooldown: float) -> void:
 	_radio_queue.append(line)
 	if not _radio.playing:
 		_next_radio()
+
+
+## The squad or the base is on the radio (CrewVoice waits).
+func radio_busy() -> bool:
+	return _radio != null and _radio.playing
 
 
 func _next_radio() -> void:

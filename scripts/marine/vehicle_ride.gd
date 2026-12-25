@@ -57,6 +57,8 @@ var _mag := 0
 var _hired: Array[SoldierBrain] = []  # AI crew that only exists while he is out here
 var _stood_up := {}                   # seat -> the man who gave it up for him
 var _flags := {}                      # vehicle id -> [vehicle, drill, posted] as it was found
+var _plans: Array[Dictionary] = []    # ways being worked out: {v, way, last, stale, task}
+var _far := {}                        # vehicle id -> where it is bound for beyond this stage
 var _engine: AudioStreamPlayer3D
 var _tracks: AudioStreamPlayer3D
 var _rng := RandomNumberGenerator.new()
@@ -196,7 +198,7 @@ func _sit(where: String) -> void:
 	_crew_up(v)
 	v.by_hand = where == "driver"
 	if where == "driver":
-		v.stop()
+		_forget_way(v)
 		order = ""
 	zoomed = false
 	coax = false
@@ -341,7 +343,7 @@ func leave(quiet := false) -> bool:
 	m.mag = _mag
 	_back_to_seat(seat)
 	squad_out()
-	v.stop()
+	_forget_way(v)
 	_left()
 	return true
 
@@ -473,22 +475,81 @@ func drive_to(at: Vector3, name_ := "") -> void:
 
 func halt() -> void:
 	if can_order():
-		v.stop()
+		_forget_way(v)
 		order = ""
 		director._say("DRIVER: STOPPING", 1.5)
 
 
-## By road where there is one.
+const STAGE := 9500.0                 # m planned at a time
+
+## By road where there is one. The way is worked out on another thread (a second or so on a phone).
 func _send(x: VehicleBrain, at: Vector3) -> void:
 	at.y = battle.ground_y(at)
+	x.stop()
+	for p in _plans:
+		if p["v"] == x:
+			p["stale"] = true
+	_far.erase(x.id)
 	var land := CombatMath.ground as Terrain
 	if land == null or land.germany == null:
 		battle.motor_pool._drive(x, at)
 		return
-	var pts := []
-	for p in RideRoads.route(land.germany, Vector2(x.pos.x, x.pos.z), Vector2(at.x, at.z)):
-		pts.append(Vector3(p.x, CombatMath.ground_y(p.x, p.y), p.y))
-	x.drive_route(pts)
+	var from := Vector2(x.pos.x, x.pos.z)
+	var to := Vector2(at.x, at.z)
+	var last := true
+	if from.distance_to(to) > RideRoads.MAX_LENGTH:
+		_far[x.id] = at
+		to = from.move_toward(to, STAGE)
+		last = false
+	var plan := {"v": x, "way": PackedVector2Array(), "last": last, "stale": false}
+	var data := land.germany
+	plan["task"] = WorkerThreadPool.add_task(func() -> void: plan["way"] = RideRoads.route(data, from, to))
+	_plans.append(plan)
+
+
+## The ways that are ready: off they go. `wait`: do not go on before they are.
+func take_plans(wait := false) -> void:
+	for p: Dictionary in _plans.duplicate():
+		if not wait and not WorkerThreadPool.is_task_completed(p["task"]):
+			continue
+		WorkerThreadPool.wait_for_task_completion(p["task"])
+		_plans.erase(p)
+		var x: VehicleBrain = p["v"]
+		if p["stale"] or x.destroyed or x.by_hand or not _flags.has(x.id):
+			continue
+		var way: PackedVector2Array = p["way"]
+		if not p["last"] and way.size() > 1:
+			way.remove_at(way.size() - 1)        # a stage ends on the road
+		var pts := []
+		for q in way:
+			pts.append(Vector3(q.x, CombatMath.ground_y(q.x, q.y), q.y))
+		x.drive_route(pts)
+
+
+func _planning(x: VehicleBrain) -> bool:
+	return _plans.any(func(p: Dictionary) -> bool: return p["v"] == x and not p["stale"])
+
+
+func _forget_way(x: VehicleBrain) -> void:
+	x.stop()
+	_far.erase(x.id)
+	for p in _plans:
+		if p["v"] == x:
+			p["stale"] = true
+
+
+## Still under way: planning, driving, or with another stage to go.
+func under_way(x: VehicleBrain) -> bool:
+	if _planning(x) or not x.arrived():
+		return true
+	if _far.has(x.id):
+		_send(x, _far[x.id])
+		return true
+	return false
+
+
+func _exit_tree() -> void:
+	take_plans(true)
 
 
 ## Places to send him: [name, where], the nearest first.
@@ -546,7 +607,8 @@ func step(dt: float) -> void:
 		for x: VehicleBrain in [v, called]:
 			if x and not x.destroyed:
 				x.close_by = _around(x)
-	if called and (called.destroyed or called.arrived()):
+	take_plans()
+	if called and (called.destroyed or not under_way(called)):
 		if not called.destroyed:
 			director._say("%s: HERE WE ARE, GET IN" % called.display_name(), 2.5)
 		called.close_by.clear()
@@ -565,7 +627,7 @@ func step(dt: float) -> void:
 		return
 	m.door_open = post == "rider" and _clear_shot()
 	m.aboard_moving = absf(v.speed) > 3.0
-	if post != "driver" and order != "" and v.arrived():
+	if post != "driver" and order != "" and not under_way(v):
 		order = ""
 		director._say("DRIVER: WE'RE HERE", 2.0)
 	if post == "gunner":
@@ -980,6 +1042,13 @@ func _stop_engine() -> void:
 	_tracks = null
 
 
+func _to_go() -> String:
+	if _planning(v):
+		return "FINDING THE WAY"
+	var at: Vector3 = _far.get(v.id, v._goal)
+	return RadioMarkHud._dist(Vector2(at.x - v.pos.x, at.z - v.pos.z).length())
+
+
 # --- for the screen ------------------------------------------------------------------------------------------------
 func status_lines() -> Array:
 	var out := []
@@ -988,7 +1057,7 @@ func status_lines() -> Array:
 	if v.held_up != "" and post == "driver":
 		out.append("TOO DEEP" if v.held_up == "water" else "TOO STEEP")
 	elif order != "":
-		out.append(order + ", " + RadioMarkHud._dist(Vector2(v._goal.x - v.pos.x, v._goal.z - v.pos.z).length()))
+		out.append(order + ", " + _to_go())
 	if post == "gunner":
 		var s := ""
 		if has_gun():

@@ -12,6 +12,9 @@ var asks: Array[String] = []
 var bombs_on := {}                        # station -> bombs left on it
 var jett: Array = []                      # stations to throw off, with the ask "jettison"
 var gun_firing := false
+var weapon_text := ""                     # what FIRE sends off now, and how many are left
+var target_spot := Vector2.INF
+var target_locked := false
 var pos := Vector3.ZERO
 var fixes := {}                           # place in the inertial computer -> where it is on the map
 

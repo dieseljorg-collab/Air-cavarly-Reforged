@@ -226,6 +226,7 @@ func step(dt: float) -> void:
 		heli.cannon.rearm()
 		heli.missiles.rearm()
 		heli.bombs.rearm()
+		heli.weapons.rearm()
 		if heli.flares:
 			heli.flares.rearm()
 		heli.radar.chaff_left = heli.radar.chaff_capacity
@@ -236,7 +237,7 @@ func step(dt: float) -> void:
 	if not _repaired:
 		_repaired = heli.damage.repair_step(dt, 1.0 / REPAIR_TIME, 1.0 / REFUEL_TIME)
 		if _repaired:
-			heli.restore_blades()
+			heli.mended()
 			if _needed_repair:
 				_say("FOB: REPAIRED AND REFUELLED", 2.0)
 	if _repaired and _rearmed:
@@ -251,7 +252,7 @@ func _begin() -> void:
 	active = true
 	_work_t = 0.0
 	var d := heli.damage
-	_needed_repair = d.integrity() < 0.999 or absf(d.fuel - d.fuel_capacity * d.fuel_load) > d.fuel_capacity * 0.02
+	_needed_repair = d.integrity() < 0.999 or d.bent or absf(d.fuel - d.fuel_capacity * d.fuel_load) > d.fuel_capacity * 0.02
 	_needed_rearm = _ammo_low()
 	_repaired = false
 	_rearmed = false
@@ -283,7 +284,7 @@ func _ammo_low() -> bool:
 		return true
 	if heli.missiles and heli.missiles.left < heli.def.missile_muzzles.size():
 		return true
-	if heli.bombs.left < heli.bombs.capacity():
+	if heli.bombs.left < heli.bombs.capacity() or heli.weapons.missiles.size() < heli.def.air_missiles.size():
 		return true
 	if heli.flares and heli.flares.left < heli.flares.capacity:
 		return true

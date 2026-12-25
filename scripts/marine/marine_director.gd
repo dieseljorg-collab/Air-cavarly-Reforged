@@ -806,7 +806,7 @@ func _rearm() -> void:
 	_said.erase("rtb_dmg")          # hit again: home for repairs again
 	heli.damage.reset()
 	heli.guns.rearm()
-	heli.restore_blades()
+	heli.mended()
 	if aboard() and marine:
 		marine.resupply()
 
@@ -953,7 +953,7 @@ func _check_damage() -> void:
 func _replacement() -> void:
 	heli.set_wreck_burning() if false else null
 	heli._reset()
-	heli.restore_blades()
+	heli.mended()
 	pilot.reset(_home, _home_yaw)
 	pilot.engine_on = true
 	pilot.rpm = 1.0
@@ -1133,7 +1133,7 @@ func _ride_items() -> Array:
 	var out := []
 	if ride.can_order():
 		out.append(["v_look", "DRIVER: GO WHERE I LOOK"])
-		if not ride.v.arrived():
+		if ride.order != "":
 			out.append(["v_stop", "DRIVER: STOP"])
 		var to := ride.places()
 		for i in mini(3, to.size()):

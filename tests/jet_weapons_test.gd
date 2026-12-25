@@ -1,0 +1,138 @@
+extends SceneTree
+## The jets' WEAPON and FIRE buttons on the Germany map: what the button goes through, a missile on an enemy jet, a
+## Maverick on a wreck. godot --headless --fixed-fps 60 --path . --script res://tests/jet_weapons_test.gd -- a10|f16|...
+
+const DT := 1.0 / 60.0
+var fails := 0
+var id := "f16"
+var world: Node3D
+var heli: Helicopter
+var fm: PlaneFlightModel
+var w: JetWeapons
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty(): id = args[0]
+	GameSettings.ensure_loaded()
+	GameSettings.map_id = "germany"          # neither is saved
+	GameSettings.aircraft_id = id
+	GameSettings.wingmen = 0
+	world = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	_run.call_deferred()
+
+
+func _check(what: String, ok: bool) -> void:
+	print(("ok   " if ok else "FAIL ") + what)
+	if not ok:
+		fails += 1
+
+
+func _press(button: String) -> void:
+	var c := heli.controls
+	var p := c.weapon_center(button)
+	c._touch_down(5, p)
+	c._touch_up(5)
+
+
+func _fly(at: Vector3, to: Vector3, speed: float) -> void:
+	var d := to - at
+	fm.start_flying(at, rad_to_deg(atan2(d.x, -d.z)), speed)
+	fm.gear = 0.0
+	heli.gear_target = 1.0
+	heli.controls.collective = 0.8
+
+
+## Points the whole aircraft at `goal` for `seconds` or until `done`.
+func _point(goal: Callable, seconds: float, done: Callable) -> bool:
+	for i in int(seconds / DT):
+		if done.call(): return true
+		var at: Vector3 = goal.call()
+		if at == Vector3.INF: break
+		var d := (at - fm.pos).normalized()
+		fm.basis = Basis.looking_at(d, Vector3.UP)
+		fm.vel = d * fm.vel.length()
+		fm.ang_vel = Vector3.ZERO
+		await physics_frame
+	return done.call()
+
+
+func _run() -> void:
+	for i in 3: await process_frame
+	heli = world.get_node("BlackHawk")
+	fm = heli.wings()
+	w = heli.weapons
+	fm.turbulence = 0.0
+	var c := heli.controls
+	_check("%s carries %s" % [heli.def.display_name, w.carried.map(func(k: String) -> String: return "%s %d" % [w.title(k), w.left(k)])], heli.def.id == id and not w.carried.is_empty())
+	_check("one FIRE button and one WEAPON button", c.weapon_button_shown("jet_fire") and c.weapon_button_shown("jet_weapon")
+		and not c.weapon_buttons.has("cannon") and not c.weapon_buttons.has("bomb"))
+	for k: String in w.carried:
+		_check("a node for every %s" % w.title(k), k in ["gun"] or (heli.missiles.rail_nodes() + heli.bombs.nodes() + w.missiles.map(func(m: Array) -> Node3D: return m[1])).all(func(n: Node3D) -> bool: return n != null))
+	var seen: Array = []
+	for i in w.carried.size():
+		seen.append(w.current())
+		_press("jet_weapon")
+	_check("WEAPON goes through all of them and back to the first: %s" % [seen], seen == Array(w.carried) and w.picked == 0)
+	fm.engine_on = true
+	fm.rpm = 1.0
+	for i in 60: await physics_frame
+	var full: FullPit = world.get_node_or_null("FullPit")
+	if full and full.sys: full.sys.quick_start(1.0)
+	for k: String in w.carried:
+		if k in ["gun", "bomb"]: continue
+		if k == "agm65": await _maverick()
+		else: await _air(k)
+	_check("nothing broke (%s)" % fm.crash_reason, not fm.crashed)
+	print("FAILURES: ", fails)
+	quit(1 if fails > 0 else 0)
+
+
+func _air(kind: String) -> void:
+	var strike: AirStrike = world.get_node("AirStrike")
+	w.pick(kind)
+	var had := w.left(kind)
+	var down := false
+	for shot in 2:
+		strike.launch("su25", 1, 6000.0)
+		for i in 30: await physics_frame
+		var foe: Helicopter = strike.live()[-1]
+		foe.flares.left = 0                       # it would throw them
+		foe.radar.chaff_left = 0
+		_fly(foe.fm.pos - foe.fm.vel.normalized() * 2600.0 + Vector3(0, 250.0, 0), foe.fm.pos, 200.0)
+		var goal := func() -> Vector3: return foe.fm.pos if is_instance_valid(foe) else Vector3.INF
+		if shot == 0:
+			_press("jet_fire")
+			_check("%s stays on its rail without a lock (%s)" % [w.title(), heli.controls.message], w.left(kind) == had and "NO LOCK" in heli.controls.message)
+		var got := await _point(goal, 6.0, w.locked)
+		_check("%s locks on the enemy jet: %s" % [w.title(), w.line()], got and w.target_name() != "")
+		var before := w.left(kind)
+		_press("jet_fire")
+		_check("FIRE sends one off (%d left)" % w.left(kind), w.left(kind) == before - 1 and w.air.logic.missiles.size() > 0)
+		var gone := func() -> bool: return w.air.logic.missiles.is_empty()
+		await _point(goal, 14.0, gone)
+		for i in 120: await physics_frame
+		down = not is_instance_valid(foe) or foe.fm.crashed or foe.damage.zones.any(func(z: HeliDamageModel.Zone) -> bool: return z.status() == HeliDamageModel.Status.DESTROYED)
+		if down: break
+	_check("it brings the jet down or cripples it (%d hits)" % w.air.hits, down and w.air.hits > 0)
+
+
+func _maverick() -> void:
+	var hulks: Array = world.get_node("AirStrike")._drill.hulks
+	w.pick("agm65")
+	var goal: VehicleBrain = hulks[0]
+	_fly(goal.pos + Vector3(1500, 700, 2000), goal.pos, 140.0)
+	var aim := func() -> Vector3: return goal.pos + Vector3(0, 1, 0)
+	var got := await _point(aim, 5.0, w.locked)
+	_check("MAVERICK locks: %s %s" % [w.line(), heli.missiles_safe], got)
+	if not got: return
+	goal = w.target
+	_press("jet_fire")
+	_check("it leaves its rail (%d left, %s)" % [w.left(), heli.controls.message], w.left() == 1 and not (heli.missiles.rail_nodes()[0] as Node3D).visible)
+	# and turns away: nobody has to hold the nose there
+	_fly(fm.pos + Vector3(0, 300, 0), fm.pos + Vector3(1000, 0, -1000), 150.0)
+	for i in int(20.0 / DT):
+		await physics_frame
+		if heli.missiles.in_flight() == 0: break
+	_check("the vehicle is destroyed (%s)" % goal.kind, goal.destroyed)
