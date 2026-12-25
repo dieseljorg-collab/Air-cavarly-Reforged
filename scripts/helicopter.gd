@@ -133,6 +133,7 @@ var bombs_safe := ""
 var bomb_run := [2, 0.0]              # how many bombs one press drops, and the seconds between two pairs
 var bombs_dud := false                # dropped with the fuzes on SAFE
 var pit_trigger := false              # the finger on the cockpit's own gun trigger
+var _roll_told := false
 var _bombs_due := 0
 var _bombs_t := 0.0
 var rocket_salvo := 1                 # pairs of rockets that one press sends off
@@ -148,12 +149,15 @@ var bombs: AirBombs
 var reflex: ReflexSight            # the pilot's gunsight, on aircraft that have one
 ## Guided missiles (the Gazelle's HOT).
 var missiles: HeliMissiles
+## A jet's FIRE and WEAPON buttons.
+var weapons := JetWeapons.new()
 ## Flare dispensers (FLARE button; AUTO with a missile warner).
 var flares: Flares
 ## How far the nearest homing missile coming at us is (EnemyMissiles sets it), INF = none.
 var incoming_missile_m := INF
 ## Where it is (for the warning scope), INF = none.
 var incoming_missile_at := Vector3.INF
+var _heard_missiles := {}             # who told (instance id) -> [metres, place, physics frame]
 ## Radar warning, jammers and chaff.
 var radar := RadarDefence.new()
 var _radar_seen_t := INF             # seconds since a radar was last on the scope
@@ -193,6 +197,12 @@ const SIGHT_STANDOFF := 600.0
 const SIGHT_STANDOFF_GROUND := 300.0
 
 
+## The crew you can see in the seats: "pilot" / "copilot" -> CrewFigure.
+var crew_figures := {}
+## A co-op or replay aircraft: its crew's wounds as the owner's game sent them (-1: our own damage model).
+var remote_crew := -1
+var _crew_hp := {}
+var _crew_was := 0
 ## The pilot took another aircraft at the base (Hangar): `def` and everything built from it
 ## (model, flight model, guns, rockets, damage zones) are new; the node stays the same.
 signal aircraft_changed
@@ -249,6 +259,7 @@ func _build() -> void:
 		missiles.name = "Missiles"
 		add_child(missiles)
 	missiles.setup(self, def)
+	weapons.setup(self)
 	if flares == null:
 		flares = Flares.new()
 		flares.name = "Flares"
@@ -298,15 +309,111 @@ func _build() -> void:
 	damage.set_extinguishers(def.fire_bottles, def.fire_auto_first, def.fire_bottle_success)
 	damage.fuel_load = fuel_load
 	damage.fuel = damage.fuel_capacity * fuel_load
+	_seat_crew()
 	fx = DamageFx.new(damage)
 	model.add_child(fx)
-	fx.attach(model, _main_rotor_nodes())
+	for b in _blades:
+		b.set_meta("rotor_blades", true)      # they snap off, they don't bend (AirframeWreck)
+	fx.attach(model, _main_rotor_nodes(), def.id)
 	fx.mirror = remote
 	fx.world_parent = get_parent()
 	fx.velocity = func() -> Vector3: return fm.vel
 	fx.ground = func(p: Vector3) -> float: return float(fm.ground_height.call(p))
 	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
 	AircraftJoin.attach(model, def.model_path, _moving_parts(), _own_layer_parts())
+
+
+## The crew as people who can be hit: a hit zone for every door gunner, and the figures in the
+## seats (CrewFigure) that show who is wounded or dead.
+func _seat_crew() -> void:
+	crew_figures.clear()
+	_crew_hp.clear()
+	_crew_was = 0
+	remote_crew = -1
+	var to_model := model.global_transform.affine_inverse()
+	for side: String in guns.guns:
+		var g: DoorGunner = guns.guns[side]
+		if g.skeleton == null or g.head_bone < 0:
+			continue
+		var x := to_model * g.skeleton.global_transform
+		var head := x * g.skeleton.get_bone_global_pose(g.head_bone).origin
+		var seat := x * g.skeleton.get_bone_global_pose(maxi(g.skeleton.find_bone("Pelvis"), 0)).origin
+		var top := head.y + 0.2
+		var low := seat.y - 0.15
+		damage.add_gunner(side, Vector3((head.x + seat.x) * 0.5, (top + low) * 0.5, seat.z), Vector3(0.45, top - low, 0.5))
+	if def.cockpit_hide.is_empty():
+		return
+	var mine: String = def.cockpit_hide[0]
+	var other := mine.trim_suffix("_R") + "_L" if mine.ends_with("_R") else mine.trim_suffix("_L") + "_R"
+	for item: Array in [["pilot", mine], ["copilot", other], ["copilot", "DoorGunner_L"]]:
+		if damage.zone(item[0]) == null or crew_figures.has(item[0]) or item[1] == mine and item[0] != "pilot":
+			continue
+		var f := CrewFigure.find(model, item[1])
+		if f:
+			crew_figures[item[0]] = f
+
+
+## Who is hurt now, from the damage model, or from the owner's game for a co-op or replay aircraft.
+func crew_bits() -> int:
+	return remote_crew if remote_crew >= 0 else (damage.crew_bits() if damage else 0)
+
+
+## Which crew zone works the gun on `side`: the door gunner there, or a gunship's front-seater.
+func gun_seat(side: String) -> String:
+	var id := "gunner_" + side.to_lower()
+	return id if damage.zone(id) else "copilot"
+
+
+## Wounds onto the figures and the guns, before the animations are applied.
+func _crew_before() -> void:
+	var bits := crew_bits()
+	var hands: String = damage.flying
+	for i in HeliDamageModel.CREW_SEATS.size():
+		var id: String = HeliDamageModel.CREW_SEATS[i]
+		var state := (bits >> (i * 2)) & 3
+		var f: CrewFigure = crew_figures.get(id)
+		if f:
+			f.state = state as CrewFigure.State
+			f.flying = hands == id
+			f.release(anim)
+		var z := damage.zone(id)
+		var hit := (bits != _crew_was and state > ((_crew_was >> (i * 2)) & 3))
+		if z and remote_crew < 0:
+			hit = z.hp < float(_crew_hp.get(id, z.hp)) - 0.01
+			_crew_hp[id] = z.hp
+		if hit and f:
+			f.jolt()
+		if hit and id.begins_with("gunner"):
+			(guns.guns[id.right(1).to_upper()] as DoorGunner).jolt()
+	_crew_was = bits
+	for side: String in guns.guns:
+		var g: DoorGunner = guns.guns[side]
+		var seat := gun_seat(side)
+		g.crew_state = (bits >> (HeliDamageModel.CREW_SEATS.find(seat) * 2)) & 3
+		g.busy = seat == "copilot" and damage.flying == "copilot"
+
+
+func _crew_after(dt: float) -> void:
+	var up := global_transform.basis.orthonormalized().inverse() * Vector3.UP
+	for f: CrewFigure in crew_figures.values():
+		f.update(dt, up)
+
+
+## The man at the gunner sight is dead, or flying because the pilot is.
+func sight_unmanned() -> bool:
+	return damage.zone("copilot") != null and (damage.crew_state("copilot") == 2 or damage.flying == "copilot")
+
+
+## The other pilot has the controls and the player's own is dead: he looks out of that seat now
+## (side by side only). The mirrored eye, or INF.
+func other_seat_eye() -> Vector3:
+	if damage == null or damage.flying != "copilot" or damage.crew_state("pilot") < 2:
+		return Vector3.INF
+	var a := damage.zone("pilot")
+	var b := damage.zone("copilot")
+	if absf(a.center.x + b.center.x) > 0.1 or absf(a.center.x) < 0.2:
+		return Vector3.INF
+	return Vector3(-def.cockpit_eye.x, def.cockpit_eye.y, def.cockpit_eye.z)
 
 
 ## An aeroplane flies by another model than a helicopter; the world round it stays the same.
@@ -426,11 +533,14 @@ func _configure_controls() -> void:
 		controls.hidden_buttons["gear"] = true
 	controls.rockets_left = rockets.left
 	controls.weapon_buttons.clear()
-	if cannon.fitted():
+	if weapons.fitted():
+		controls.weapon_buttons["jet_fire"] = {"label": weapons.title(), "count": weapons.left(), "offset": Vector2.ZERO}
+		controls.weapon_buttons["jet_weapon"] = {"label": "WEAPON", "count": -1, "offset": Vector2(-2.3, 0.0), "hue": Color(1.0, 0.72, 0.2)}
+	elif cannon.fitted():
 		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo, "offset": Vector2(0.0, -2.3)}
-	if bombs.fitted():
+	if bombs.fitted() and not weapons.fitted():
 		controls.weapon_buttons["bomb"] = {"label": "BOMBS", "count": bombs.left, "offset": Vector2(-2.3, 0.0), "hue": Color(1.0, 0.72, 0.2)}
-	if missiles.has_missiles():
+	if missiles.has_missiles() and not weapons.fitted():
 		controls.weapon_buttons["missile"] = {"label": missiles.label(), "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
 	if flares.fitted():
 		controls.weapon_buttons["flare"] = {"label": "FLARE", "count": flares.left, "offset": Vector2(3.4, -3.0)}
@@ -554,11 +664,15 @@ func _moving_parts() -> Array:
 			out.append(g.yaw_node.get_parent())
 	out.append_array(missiles.rail_nodes())
 	out.append_array(bombs.nodes())
+	for m: Array in def.air_missiles:
+		out.append(model.find_child(m[1], true, false))
 	out.append_array(cannon.moving_nodes())
 	out.append(reflex.glass)
 	for n in def.cockpit_hide + def.full_pit_hides:
 		out.append(model.find_child(n, true, false))
 	out.append_array(model.find_children("*Troop*", "Node3D", true, false))
+	for f: CrewFigure in crew_figures.values():
+		out.append_array(f.parts())
 	if def.hoist_node != "":
 		out.append(model.find_child(def.hoist_node, true, false))
 	return out
@@ -663,7 +777,11 @@ func _on_action(id: String) -> void:
 				controls.show_message("WEIGHT ON WHEELS: gear stays down", 1.5)
 			else:
 				gear_target = 0.0 if gear_target > 0.5 else 1.0
-				controls.show_message("GEAR UP" if gear_target > 0.5 else "GEAR DOWN", 1.5)
+				if gear_target > 0.5 and _aerobatic() and not _roll_told:
+					_roll_told = true
+					controls.show_message("GEAR UP. Tilt all the way left or right and hold: it ROLLS", 4.0)
+				else:
+					controls.show_message("GEAR UP" if gear_target > 0.5 else "GEAR DOWN", 1.5)
 		"flaps":
 			if def.plane:
 				_set_flaps()
@@ -674,6 +792,11 @@ func _on_action(id: String) -> void:
 				controls.show_message("SPEED BRAKES OUT: slower and steeper" if w.air_brake_target > 0.0 else "SPEED BRAKES IN", 1.5)
 		"bomb":
 			drop_bombs()
+		"jet_weapon":
+			weapons.next()
+			controls.show_message("WEAPON: %s, %d" % [weapons.title(), weapons.left()], 1.5)
+		"jet_fire":
+			_fire_picked()
 		"hover":
 			if hover.engaged:
 				_hover_off("AUTO HOVER OFF")
@@ -685,7 +808,8 @@ func _on_action(id: String) -> void:
 			# ON (steady, gentle angles) -> AGILE (steeper angles, quicker) -> OFF (rate mode) -> ON
 			if fm.assist and not fm.agile:
 				fm.agile = true
-				controls.show_message("ASSIST AGILE: steeper nose-down and bank, still levels itself", 2.5)
+				controls.show_message("ASSIST AGILE: rolls and loops, it stays where you put it and cannot stall" if _aerobatic()
+						else "ASSIST AGILE: steeper nose-down and bank, still levels itself", 2.5)
 			elif fm.assist:
 				fm.assist = false
 				fm.agile = false
@@ -817,6 +941,11 @@ func set_flaps(next: float) -> bool:
 	return true
 
 
+## A jet the player flies: it rolls all the way round.
+func _aerobatic() -> bool:
+	return def.plane and wings().jet
+
+
 func _hover_on() -> bool:
 	if def.plane:
 		return false
@@ -837,6 +966,25 @@ func _hover_off(text: String) -> void:
 	fm.assist = _assist_before_hover
 	if controls and text != "":
 		controls.show_message(text, 1.5)
+
+
+## A jet's FIRE: the gun fires while it is held (_read_inputs), the rest goes one press at a time.
+func _fire_picked() -> void:
+	match weapons.current():
+		"gun":
+			if guns_safe != "" or cannon.ammo <= 0:
+				controls.show_message(guns_safe if guns_safe != "" else "GUN EMPTY", 1.5)
+		"bomb":
+			drop_bombs()
+		_:
+			var had := weapons.left()
+			var what := weapons.title()
+			var at := weapons.target_name()
+			var why := weapons.shoot()
+			if why != "":
+				controls.show_message(why, 1.5)
+			elif weapons.left() < had:
+				controls.show_message("%s AWAY AT %s" % [what, at], 2.0)
 
 
 ## BOMBS: as many as the cockpit's release panel is set for, in pairs, one from each wing.
@@ -867,8 +1015,32 @@ func _drop_due(dt: float) -> void:
 
 ## New blades fitted (FOB repair after a rotor strike).
 func restore_blades() -> void:
-	for b in _blades:
-		b.scale = Vector3.ONE
+	if fx and fx.wreck:
+		fx.wreck.mend_blades("main")
+		fx.wreck.mend_blades("tail")
+
+
+## The base's mechanics have finished: new blades, the airframe straight, legs under it again.
+func mended() -> void:
+	restore_blades()
+	fm.straighten()
+	fm.gear_collapsed = false
+	fm.legs_flat = false
+
+
+## The blades of a rotor have hit something, `rpm` (0..1) when they did.
+func _snap(main: bool, rpm: float, fresh := true) -> void:
+	if fx == null or fx.wreck == null:
+		return
+	fx.wreck.world_parent = fx.world_parent
+	var turn := -1.0 if fm.rotor_clockwise else 1.0
+	if main:
+		var hubs := [fm.MAIN_ROTOR_CENTER]
+		if fm.TANDEM:
+			hubs.append(fm.MAIN_ROTOR_CENTER_2)
+		fx.wreck.snap_blades("main", _blades.slice(0, _main_blade_count), hubs, Vector3.UP, fm.MAIN_ROTOR_RADIUS, rpm * turn, fresh)
+	else:
+		fx.wreck.snap_blades("tail", _blades.slice(_main_blade_count), [fm.TAIL_ROTOR_CENTER], Vector3.RIGHT, fm.TAIL_ROTOR_RADIUS, rpm, fresh)
 
 
 func _reset() -> void:
@@ -876,8 +1048,7 @@ func _reset() -> void:
 	_was_crashed = false
 	_auto_phase = ""
 	_had_power = true
-	for b in _blades:
-		b.scale = Vector3.ONE
+	restore_blades()
 	if controls:
 		controls.crash_dialog = {}
 	fm.reset(spawn, spawn_heading)
@@ -888,6 +1059,7 @@ func _reset() -> void:
 	cannon.rearm()
 	missiles.rearm()
 	bombs.rearm()
+	weapons.rearm()
 	_bombs_due = 0
 	flares.rearm()
 	radar.reset()
@@ -911,7 +1083,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_J: "flaps", KEY_O: "air_brake", KEY_Z: "bomb", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_J: "flaps", KEY_O: "air_brake", KEY_Z: "bomb", KEY_B: "jet_weapon", KEY_X: "jet_fire", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -941,6 +1113,7 @@ func _physics_process(dt: float) -> void:
 	_read_inputs(dt)
 	_red_msg_left -= dt
 	_drop_due(dt)
+	weapons.step(dt)
 	if not fm.crashed:
 		damage.update(dt, fm)
 		damage.override_controls(fm, dt)
@@ -973,9 +1146,11 @@ func _physics_process(dt: float) -> void:
 	global_transform = Transform3D(fm.basis, fm.pos)
 	for e: Dictionary in fm.pop_impacts():
 		_on_impact(e)
+	_take_blows()
 	# wrecked: the wreck keeps moving; the player restarts with OK when they want to
 	if fm.crashed and not _was_crashed:
 		_was_crashed = true
+		_crash_crew()
 		_show_crash("CRASHED", fm.crash_reason, false)
 		_post_crash_fire()
 	if fm.crashed:
@@ -1039,13 +1214,25 @@ func _fly_autopilot(dt: float) -> void:
 		for e: Dictionary in damage.pop_events():
 			damage_event.emit(e)
 	fm.mass = fuel_mass()
+	if def.plane:
+		wings().free_roll = false
 	autopilot.call(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
+	_take_blows()
 	if fm.crashed and not _was_crashed:
 		_was_crashed = true
+		_crash_crew()
 		_post_crash_fire()
 	elif not fm.crashed:
 		_was_crashed = false
+
+
+## What the crash did to the crew (the damage model is not stepped any more: pass its events on).
+func _crash_crew() -> void:
+	damage.pop_events()
+	damage.crash_crew(Battlefield.crash_severity(fm.worst_impact, fm.ditched, fm.main_rotor_struck))
+	for e: Dictionary in damage.pop_events():
+		damage_event.emit(e)
 
 
 ## A hard crash can split the fuel cells or lines onto the hot engines: the wreck burns. The
@@ -1165,12 +1352,10 @@ func _on_impact(e: Dictionary) -> void:
 	match e["part"]:
 		"main_rotor":
 			damage.damage_zone(damage.zone("main_rotor"), 9999.0)
-			for i in mini(_main_blade_count, _blades.size()):
-				_blades[i].scale = Vector3.ONE * 0.22     # stubs left on the hub
+			_snap(true, speed)
 		"tail_rotor":
 			damage.damage_zone(damage.zone("tail_rotor"), 9999.0)
-			for i in range(_main_blade_count, _blades.size()):
-				_blades[i].scale = Vector3.ONE * 0.3
+			_snap(false, speed)
 		_:
 			if speed > 7.0:
 				damage.damage_zone(damage.zone("fuselage"), (speed - 6.0) * 40.0)
@@ -1182,6 +1367,37 @@ func _on_impact(e: Dictionary) -> void:
 		_show_crash("CRASH LANDING", e["text"], true)
 	elif not e["crash"]:
 		controls.show_message(e["text"], 2.0)
+
+
+## Hits that bend the airframe: the wreck shows them, and a hard one breaks the tail off.
+func _take_blows() -> void:
+	for b: Array in fm.pop_blows():
+		if fx == null or fx.wreck == null or fx.wreck.blows.size() >= AirframeWreck.MAX_BLOWS:
+			return
+		var at: Vector3 = b[0]
+		var part: String = b[4]
+		var speed: float = b[2]
+		damage.bent = true
+		# the blades bend down as it hits and strike the ground or the boom. (Not main_rotor_struck:
+		# that is a rotor flown into something, which is worse for the people in the cabin.)
+		if speed > 9.0 and fm.crashed and not blades_broken().x and not def.plane and _main_blade_count > 0:
+			fm.rotor_brake = maxf(fm.rotor_brake, 1.2)
+			damage.damage_zone(damage.zone("main_rotor"), 9999.0)
+			_snap(true, fm.rpm)
+		if part == "gear":
+			# all the legs give way together
+			for i in fm.GEAR_COUNT:
+				var leg: Vector3 = fm.CONTACTS[i][0]
+				leg.y = fm.leg_drop()
+				fx.strike([leg, b[1], speed, b[3], randi() % 100000])
+			continue
+		fx.strike([at, b[1], speed, b[3], randi() % 100000])
+		# a boom breaks where it is thinnest when the tail or the belly comes down hard
+		var boom := damage.zone("tail_boom")
+		if boom and not damage.tail_separated and randf() < smoothstep(8.0 if part == "tail" else 11.0, 20.0, speed):
+			damage.damage_zone(boom, 9999.0)
+			damage.tail_separated = true
+			fm.tail_off = true
 
 
 func _show_crash(title: String, text: String, can_continue: bool) -> void:
@@ -1203,6 +1419,8 @@ func _read_inputs(dt: float) -> void:
 	var kp := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 	var kx := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
 	var ky := float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN))
+	if def.plane:
+		wings().free_roll = wings().jet
 	fm.collective = controls.collective
 	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
 	fm.cyclic = (controls.cyclic_input() + Vector2(kx, ky)).limit_length(1.0)
@@ -1218,7 +1436,11 @@ func _read_inputs(dt: float) -> void:
 	controls.rockets_left = rockets.left
 	# fixed gun: hold GUN (or F)
 	_cannon_trigger = cannon.fitted() and not controls.gunner_mode and not fm.crashed \
-			and (bool(controls.weapon_trigger.get("cannon", false)) or pit_trigger or Input.is_physical_key_pressed(KEY_F))
+			and (bool(controls.weapon_trigger.get("cannon", false)) or (weapons.current() == "gun" and bool(controls.weapon_trigger.get("jet_fire", false))) or pit_trigger or Input.is_physical_key_pressed(KEY_F))
+	if controls.weapon_buttons.has("jet_fire"):
+		var held := weapons.locked()
+		controls.weapon_buttons["jet_fire"].merge({"label": weapons.title(), "count": weapons.left(),
+			"hue": Color(0.3, 0.9, 0.35) if held else Color(0.95, 0.3, 0.2)}, true)
 	if controls.weapon_buttons.has("cannon"):
 		controls.weapon_buttons["cannon"]["count"] = cannon.ammo
 	if controls.weapon_buttons.has("bomb"):
@@ -1243,6 +1465,9 @@ func set_sight(on: bool) -> void:
 	if sight == null or controls == null:
 		return
 	on = on and not fm.crashed
+	if on and sight_unmanned():
+		controls.show_message("NOBODY AT THE GUNNER'S SIGHT", 2.0)
+		return
 	if on == controls.sight_mode:
 		return
 	controls.sight_mode = on
@@ -1272,7 +1497,7 @@ func set_sight(on: bool) -> void:
 func _sight_pilot() -> void:
 	if sight == null:
 		return
-	if controls.sight_mode and fm.crashed:
+	if controls.sight_mode and (fm.crashed or sight_unmanned()):
 		set_sight(false)
 	if sight.active and not controls.sight_mode:     # left from elsewhere (GUNNER button)
 		sight.leave()
@@ -1436,7 +1661,11 @@ func _animate(dt: float) -> void:
 	if not remote or _camera_within(40.0):
 		_gauges()
 
+	var near := not remote or _camera_within(120.0)
+	_crew_before()
 	anim.apply()
+	if near:
+		_crew_after(dt)
 	if def.gun_needs_door:
 		for i in 2:
 			var side: String = ["L", "R"][i]
@@ -1542,10 +1771,12 @@ func door_bits() -> int:
 		bits |= GEAR_UP_BIT
 	if def.plane and wings().flap_target > 0.25:
 		bits |= FLAPS_BIT
-	return bits
+	return bits | (crew_bits() << 8)
 
 
 func set_door_bits(bits: int) -> void:
+	if remote:
+		remote_crew = (bits >> 8) & 0xff
 	for i in DOOR_BITS.size():
 		var a: String = DOORS.get(DOOR_BITS[i], "")
 		if a != "":
@@ -1564,22 +1795,19 @@ func set_blades_broken(main: bool, tail: bool) -> void:
 	if b == remote_blades_broken:
 		return
 	remote_blades_broken = b
-	for i in _blades.size():
-		var is_main := i < _main_blade_count
-		var broken := main if is_main else tail
-		_blades[i].scale = Vector3.ONE * ((0.22 if is_main else 0.3) if broken else 1.0)
+	if fx == null or fx.wreck == null:
+		return
+	for on_main: bool in [true, false]:
+		if main if on_main else tail:
+			_snap(on_main, maxf(fm.rpm, 0.3))
+		else:
+			fx.wreck.mend_blades("main" if on_main else "tail")
 
 
 func blades_broken() -> Vector2i:
-	var main := false
-	var tail := false
-	for i in _blades.size():
-		if _blades[i].scale.x < 0.5:
-			if i < _main_blade_count:
-				main = true
-			else:
-				tail = true
-	return Vector2i(int(main), int(tail))
+	if fx == null or fx.wreck == null:
+		return Vector2i.ZERO
+	return Vector2i(int(fx.wreck.main_broken), int(fx.wreck.tail_broken))
 
 
 ## Hoist: out = swing the arm out, then pay the cable out until the hook is just above the ground
@@ -1786,6 +2014,8 @@ func _plane_hud() -> void:
 			int(fm.airspeed_kt()), int(fm.radar_alt_ft()), int(fm.vertical_speed_fpm()), int(fm.heading_deg()),
 			roundi(w.flap * 100.0), "DOWN" if w.gear > 0.98 else ("UP" if w.gear < 0.02 else "MOVING"), WeatherDef.report(fm.wind), plane_status()],
 	])
+	if weapons.fitted():
+		controls.hud_lines.append(weapons.line())
 	if load_line != "":
 		controls.hud_lines.append(load_line)
 	if fm.on_ground and not _was_down and not fm.crashed and w.touchdown_fpm > 1.0:
@@ -1885,7 +2115,7 @@ func _update_sights() -> void:
 				controls.helmet_style = def.helmet_sight
 				controls.helmet_mark = cam.unproject_position(q)
 				controls.helmet_range = -1.0 if far else global_position.distance_to(q)
-	if missiles.has_missiles() and missiles.in_flight() > 0:
+	if missiles.has_missiles() and missiles.in_flight() > 0 and not weapons.fitted():
 		var s := missiles.sight()
 		var q: Vector3 = s[0] + (s[1] as Vector3) * 2000.0
 		if not cam.is_position_behind(q):
@@ -1951,6 +2181,24 @@ func is_landed() -> bool:
 
 
 # --- getting shot ---------------------------------------------------------------------------
+## One of the missile systems that may have something in the air for this aircraft (EnemyMissiles, several at once in a
+## big battle) says how near its nearest is, every step. The nearest of all of them counts.
+func hear_missile(who: int, metres: float, at: Vector3) -> void:
+	var now := Engine.get_physics_frames()
+	_heard_missiles[who] = [metres, at, now]
+	incoming_missile_m = INF
+	incoming_missile_at = Vector3.INF
+	for k: int in _heard_missiles.keys():
+		var m: Array = _heard_missiles[k]
+		if now - int(m[2]) > 12:
+			_heard_missiles.erase(k)
+		elif float(m[0]) < incoming_missile_m:
+			incoming_missile_m = m[0]
+			incoming_missile_at = m[1]
+	if flares:
+		flares.threat_m = incoming_missile_m
+
+
 ## A homing missile was fired at this aircraft from `from` (EnemyMissiles). With a missile
 ## warner the call comes at once (and AUTO throws flares); without one the crew may spot the
 ## smoke trail a moment later, or not at all.

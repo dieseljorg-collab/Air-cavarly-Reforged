@@ -58,6 +58,7 @@ var _missiles_out := false           # host: the clients have missiles to draw
 const THREAT_TIMEOUT := 1.0
 var _radars_out := {}                # host: peer id -> true while they have radars on their scope
 var _radar_t := 0.0                  # client: the same time-out for the radars
+var _bent_sent := 0                  # blows on our airframe the others know of
 var _jam_sent := [false, false]      # radar jammer, infrared jammer as the others know them
 
 
@@ -278,6 +279,10 @@ func _physics_process(dt: float) -> void:
 
 func _send_own_state() -> void:
 	var fm := heli.fm
+	var bent: Array = heli.fx.wreck.blows if heli.fx and heli.fx.wreck else []
+	if bent.size() != _bent_sent:
+		_bent_sent = bent.size()
+		NetSession.session().send(0 if NetSession.session().is_host else 1, [NetProto.BENT, NetSession.session().my_id(), bent.duplicate()])
 	var flags := 0
 	if fm.engine_on: flags |= NetProto.F_ENGINE
 	if fm.on_ground: flags |= NetProto.F_GROUND
@@ -524,6 +529,16 @@ func _on_message(from: int, m: Array) -> void:
 			(puppets[who] as Helicopter).flares.throw_copy()
 			if NetSession.session().is_host:
 				NetSession.session().send_all_but(from, [NetProto.FLARES, from])
+		NetProto.BENT:
+			var who := int(m[1]) if not NetSession.session().is_host and m.size() > 1 else from
+			if m.size() < 3 or not (m[2] is Array) or who == NetSession.session().my_id() or not puppets.has(who):
+				return
+			var blows := NetProto.clean_blows(m[2])
+			var theirs := (puppets[who] as Helicopter).fx
+			if theirs:
+				theirs.show_blows(blows)
+			if NetSession.session().is_host:
+				NetSession.session().send_all_but(from, [NetProto.BENT, from, blows])
 		NetProto.LAUNCH:
 			if not NetSession.session().is_host and m.size() >= 3 and m[1] is Vector3:
 				_set_threat(float(m[2]), m[1])           # first, or AUTO thinks it is over already

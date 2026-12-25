@@ -176,8 +176,14 @@ func _process(dt: float) -> void:
 		return
 	var d := controls.take_look_delta() if controls else Vector2.ZERO
 	var at_gun := target.guns != null and target.guns.station != ""
+	# the pilot is dead and the co-pilot flies: you look out of that seat, at the empty hands beside you
+	var other := target.other_seat_eye()
+	var in_seat := not at_gun and mode == Mode.COCKPIT
 	for n in _cockpit_hidden:
-		n.visible = at_gun or mode != Mode.COCKPIT
+		n.visible = not in_seat or other != Vector3.INF
+	var cop: CrewFigure = target.crew_figures.get("copilot")
+	if cop:
+		cop.body.visible = not (in_seat and other != Vector3.INF)
 	var sd: SightDisplay = target.sight_display
 	_display_t = move_toward(_display_t, 1.0 if sd and sd.zoomed else 0.0, dt * 3.0)
 	if controls and controls.sight_mode and target.sight and target.sight.active and sd:
@@ -227,7 +233,7 @@ func _process(dt: float) -> void:
 
 	if mode == Mode.COCKPIT:
 		_yaw = clampf(_yaw, -2.6, 2.6)
-		global_position = t * (cockpit_eye + lean)
+		global_position = t * ((cockpit_eye if other == Vector3.INF else other) + lean)
 		var b := t.basis.orthonormalized() * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 		global_basis = b
 		return
@@ -247,6 +253,11 @@ func _process(dt: float) -> void:
 	if not controls or not controls.is_looking():
 		_yaw = lerp_angle(_yaw, 0.0, 1.0 - exp(-dt * 0.8))
 		_pitch = lerpf(_pitch, -0.12, 1.0 - exp(-dt * 0.8))
+	if target.def.plane and target.wings().jet and not target.fm.on_ground:
+		_behind_jet(t, dt)
+		return
+	_chase_up = Vector3.UP
+	_chase_way = Vector3.ZERO
 	_smooth_yaw = lerp_angle(_smooth_yaw, _heading_angle(), 1.0 - exp(-dt * 2.5))
 	var yaw := _smooth_yaw + _yaw
 	var dir := Vector3(sin(yaw), 0.0, cos(yaw)) * cos(_pitch) + Vector3(0, -sin(_pitch), 0)
@@ -256,3 +267,30 @@ func _process(dt: float) -> void:
 	pos.y = maxf(pos.y, float(target.fm.ground_height.call(pos)) + 1.0)
 	global_position = pos
 	look_at(focus, Vector3.UP)
+
+
+var _chase_way := Vector3.ZERO         # behind a jet: the way the camera looks, eased
+var _chase_up := Vector3.UP
+
+## Behind a jet that rolls and loops: along its nose, up over the top of a loop with it, and level again by itself. A
+## compass heading alone would swing the camera round every time the nose passes the vertical.
+func _behind_jet(t: Transform3D, dt: float) -> void:
+	var nose := -t.basis.z.normalized()
+	if _chase_way == Vector3.ZERO:
+		_chase_way = nose
+	var k := 1.0 - exp(-dt * 4.0)
+	_chase_way = _chase_way.slerp(nose, k).normalized() if _chase_way.dot(nose) > -0.99 else nose
+	# up is carried along and turned towards the sky, the less so the steeper it looks
+	var level := Vector3.UP - _chase_way * _chase_way.y
+	var steep := level.length()
+	_chase_up = (_chase_up - _chase_way * _chase_up.dot(_chase_way)).normalized()
+	if steep > 0.05:
+		var off := _chase_up.signed_angle_to(level / steep, _chase_way)
+		_chase_up = _chase_up.rotated(_chase_way, off * (1.0 - exp(-dt * 3.0 * steep * steep)))
+	_smooth_yaw = _heading_angle()
+	var look := Basis.looking_at(_chase_way, _chase_up) * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
+	var focus := t.origin + _chase_up * chase_focus
+	var pos := focus + look.z * distance + _chase_up * height * 0.3
+	pos.y = maxf(pos.y, float(target.fm.ground_height.call(pos)) + 1.0)
+	global_position = pos
+	look_at(focus, look.y)

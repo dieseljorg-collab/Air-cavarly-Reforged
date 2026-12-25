@@ -165,7 +165,7 @@ func _aim(goal: Callable, spot: String, dive: float, when: Callable, seconds: fl
 
 
 func _pull_out() -> void:
-	heli.controls.weapon_trigger["cannon"] = false
+	heli.controls.weapon_trigger["jet_fire"] = false
 	for i in int(10.0 / DT):
 		heli.controls.cyclic = Vector2(0, -0.8)
 		await physics_frame
@@ -212,7 +212,7 @@ func _attack() -> void:
 	var on := await _aim(on_tank, "gun_spot", 0.0, close, 20.0)
 	_check("the gun's ring comes to rest on a wreck (%.0f m away, %.0f kt)" % [fm.pos.distance_to(tank.pos), fm.airspeed_kt()], on)
 	var had := heli.cannon.ammo
-	heli.controls.weapon_trigger["cannon"] = true
+	heli.controls.weapon_trigger["jet_fire"] = true          # the gun is what it starts with
 	await _aim(on_tank, "gun_spot", 0.0, func(_e: Vector2, _m: float) -> bool: return false, 1.6)
 	if OS.has_environment("VERBOSE"): print("  tank ", tank.pos, " ", tank.health, " ", hits.slice(0, 12))
 	await _pull_out()
@@ -223,10 +223,12 @@ func _attack() -> void:
 		if not v.destroyed: goal = v
 	_set_out(goal.pos, 22.0, 2600.0, 130.0)
 	hits.clear()
+	heli.controls.action.emit("jet_weapon")
+	_check("WEAPON goes on to the bombs", heli.weapons.current() == "bomb")
 	var past := func(err: Vector2, _m: float) -> bool: return _mark("bomb_spot") != Vector2.INF and err.y <= 0.0
 	on = await _aim(func() -> Vector3: return goal.pos, "bomb_spot", 22.0, past, 20.0)
 	_check("the bombs' cross reaches a wreck (%.0f m away, %.0f m high, it falls %.1f s)" % [fm.pos.distance_to(goal.pos), fm.pos.y - world.ground_height(fm.pos), heli.bombs.falls_for], on)
-	heli.controls.action.emit("bomb")
+	heli.controls.action.emit("jet_fire")
 	var state: Array = [goal.destroyed, goal.pos]
 	await _pull_out()
 	if OS.has_environment("VERBOSE"): print("  ", state, goal.destroyed, goal.pos, hits, " hulks ", hulks.map(func(v: VehicleBrain) -> Array: return [v.kind, v.destroyed, v.health if "health" in v else 0]))

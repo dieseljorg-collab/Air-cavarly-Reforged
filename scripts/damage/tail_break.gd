@@ -12,7 +12,9 @@ var model: Node3D
 var cut_z := 0.0
 var debris: TailDebris
 var _hidden: Array[Node3D] = []
-var _swapped := {}             # MeshInstance3D -> its whole mesh
+var _swapped: Array = []       # MeshInstance3D that were cut in two (AirframeWreck.keep_whole)
+## The bullet holes behind the cut leave with the wreck.
+var marks: DamageMarks
 var _keep: Array[Node] = []    # never cut (the main rotor and what hangs off it)
 
 
@@ -36,20 +38,22 @@ func tear(world_parent: Node, vel: Vector3, ground: Callable) -> TailDebris:
 	var join := AircraftJoin.of(model)
 	if join:
 		join.undo()                  # the parts are cut one by one
+	if marks:
+		marks.lay()
 	var pieces: Array = []          # [mesh, materials, transform in the model frame]
 	var to_model := model.global_transform.affine_inverse()
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh == null or not mi.is_visible_in_tree() or _kept(mi):
+		if mi.mesh == null or not mi.is_visible_in_tree() or _kept(mi) or mi.has_meta("joined"):
 			continue
 		if mi.has_meta("damage_mark"):
-			continue                 # bullet holes come along with the mesh they are on
+			continue                 # bullet holes are cut with the mesh they are on
 		var xf := to_model * mi.global_transform
 		var box := xf * mi.get_aabb()
 		if box.end.z <= cut_z:
 			continue
 		if box.position.z >= cut_z:
 			pieces.append([mi.mesh, _materials(mi), xf])
-			_carry_marks(mi, pieces, to_model, -INF)
+			_carry_marks(mi, pieces, xf, -INF)
 			mi.visible = false
 			_hidden.append(mi)
 			continue
@@ -57,11 +61,12 @@ func tear(world_parent: Node, vel: Vector3, ground: Callable) -> TailDebris:
 		if halves.is_empty():
 			continue
 		var mats := _materials(mi)
-		_swapped[mi] = mi.mesh
+		AirframeWreck.keep_whole(mi)
+		_swapped.append(mi)
 		mi.mesh = halves[0]
 		_rematerial(mi, halves[2], mats)
 		pieces.append([halves[1], _pick(mats, halves[3]), xf, halves[4]])
-		_hidden.append_array(_carry_marks(mi, pieces, to_model, cut_z))
+		_carry_marks(mi, pieces, xf, cut_z)
 	debris = TailDebris.new()
 	debris.name = "TailWreck"
 	world_parent.add_child(debris)
@@ -75,11 +80,9 @@ func restore() -> void:
 		if is_instance_valid(n):
 			n.visible = true
 	_hidden.clear()
-	for mi: MeshInstance3D in _swapped:
+	for mi: Variant in _swapped:
 		if is_instance_valid(mi):
-			mi.mesh = _swapped[mi]
-			for i in mi.get_surface_override_material_count():
-				mi.set_surface_override_material(i, null)
+			AirframeWreck.whole_again(mi)
 	_swapped.clear()
 	if debris and is_instance_valid(debris):
 		debris.queue_free()
@@ -116,20 +119,11 @@ static func _rematerial(mi: MeshInstance3D, which: PackedInt32Array, mats: Array
 		mi.set_surface_override_material(j, mats[which[j]])
 
 
-## Bullet holes on the part behind the cut go with the wreck (copies; the originals behind the
-## cut are returned so they can be hidden).
-static func _carry_marks(mi: MeshInstance3D, pieces: Array, to_model: Transform3D, cut: float) -> Array[Node3D]:
-	var gone: Array[Node3D] = []
-	for c in mi.get_children():
-		if c is MeshInstance3D and c.has_meta("damage_mark") and c.visible:
-			var m := c as MeshInstance3D
-			var xf: Transform3D = to_model * m.global_transform
-			if xf.origin.z > cut:
-				pieces.append([m.mesh, [m.material_override], xf])
-				if cut > -INF:
-					m.visible = false
-					gone.append(m)
-	return gone
+## Bullet holes on the part behind the cut go with the wreck. `xf`: the mesh in the model frame.
+func _carry_marks(mi: MeshInstance3D, pieces: Array, xf: Transform3D, cut: float) -> void:
+	var gone := marks.cut_off(mi, xf, cut) if marks else []
+	if not gone.is_empty():
+		pieces.append([gone[0], gone[1], xf])
 
 
 ## Splits `mesh` (placed by `xf` in the model frame) at z = `cut`, each triangle going to the side

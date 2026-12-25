@@ -162,13 +162,50 @@ func _plan() -> void:
 	_todo.clear()
 	for g: Dictionary in _groups:
 		for it: Array in g["items"]:
-			if not _surfaces.has(_sk(it[0], it[1])):
+			if not _surfaces.has(_sk(it[0], it[1])) or not _simpler.has(_sk(it[0], it[1])):
 				_todo.append([it[0], it[1]])
 	_state = 1
 
 
 static func _sk(mesh: Mesh, s: int) -> String:
 	return "%d/%d" % [mesh.get_instance_id(), s]
+
+
+## The arrays of a mesh surface, read back from the graphics chip once a game (each time stalls it).
+static func arrays_of(mesh: Mesh, s: int) -> Array:
+	var k := _sk(mesh, s)
+	if not _surfaces.has(k):
+		_surfaces[k] = mesh.surface_get_arrays(s)
+	return _surfaces[k]
+
+
+static func has_arrays(mesh: Mesh, s: int) -> bool:
+	return _surfaces.has(_sk(mesh, s))
+
+
+## A mesh made while playing (a crushed fuselage): its arrays are known already.
+static func know(mesh: Mesh, arrays: Array) -> void:
+	for s in arrays.size():
+		_surfaces[_sk(mesh, s)] = arrays[s]
+		_simpler[_sk(mesh, s)] = []
+
+
+## Such a mesh is no longer needed. (What was joined with it goes in drop_joined().)
+static func forget(mesh: Mesh) -> void:
+	for s in mesh.get_surface_count():
+		_surfaces.erase(_sk(mesh, s))
+		_simpler.erase(_sk(mesh, s))
+
+
+## Forgets the joined meshes shown now: they were made for this one wreck.
+func drop_joined() -> void:
+	_built.erase(_sig)
+
+
+## Joins again in the next frame (the parts have changed).
+func renew() -> void:
+	undo(false)
+	_t = WAIT
 
 
 func _walk(n: Node, mover: Node3D, by_key: Dictionary, sig: PackedStringArray) -> void:
@@ -264,6 +301,7 @@ func _read() -> void:
 		var k := _sk(r[0], r[1])
 		if not _surfaces.has(k):
 			_surfaces[k] = (r[0] as Mesh).surface_get_arrays(r[1])
+		if not _simpler.has(k):
 			_simpler[k] = simpler_versions(r[0], r[1])
 	if not _todo.is_empty():
 		return

@@ -41,6 +41,17 @@ var err_per_turn := 6.0
 var range_error := 0.08             # sigma of their guess of the range (holdover for the drop)
 var walk_in := 0.7                  # the error left once the burst has walked onto the target
 
+## How good each gunner is, by side: 0 = a rookie .. 1 = an ace (CrewRoster.Member.skill).
+var skill := {}
+const USUAL_SKILL := 0.35           # where the numbers above hold (an AI wingman's gunners)
+## A wounded gunner: his aim error, reaction and rests grow, and he swings the gun slower.
+const WOUNDED_ERR := 2.2
+const WOUNDED_SLOW := 1.7
+## (key) -> bool: the target with this key is dead or down, not just out of sight.
+var is_down: Callable
+## A gunner's target went down while he was firing at it: side.
+signal scored(side: String)
+
 const SCAN := 0.4                   # s between looks for targets
 const KEEP := 60.0                  # m: a target this much worse than the current one does not win
 
@@ -91,7 +102,7 @@ func update(dt: float, guns: Dictionary, skip: Array, heli_basis: Basis, heli_ve
 		var g: DoorGunner = guns[side]
 		var st: Dictionary = _st.get(side, {})
 		_st[side] = st
-		if skip.has(side) or not weapons_free or g.stowed or not g.is_ready() \
+		if skip.has(side) or not weapons_free or g.stowed or not g.is_ready() or not g.manned() \
 				or g.ammo <= int(g.rounds_per_gun * reserve):
 			st["on"] = false
 			st["target"] = {}
@@ -189,6 +200,10 @@ func _pick(side: String, g: DoorGunner, muzzle: Vector3, st: Dictionary) -> Dict
 
 func _gun(dt: float, side: String, g: DoorGunner, st: Dictionary, heli_vel: Vector3) -> bool:
 	var muzzle := g.muzzle_point()
+	var s: float = skill.get(side, USUAL_SKILL)
+	var hurt := g.crew_state == 1
+	var slow := lerpf(1.21, 0.61, s) * (WOUNDED_SLOW if hurt else 1.0)
+	var err := lerpf(1.21, 0.61, s) * (WOUNDED_ERR if hurt else 1.0)
 	st["look_cd"] = float(st.get("look_cd", 0.0)) - dt
 	var cur: Dictionary = st.get("target", {})
 	# fresh data for the current target (it moves), or it is gone from the list
@@ -198,13 +213,15 @@ func _gun(dt: float, side: String, g: DoorGunner, st: Dictionary, heli_vel: Vect
 			if t["key"] == cur["key"]:
 				fresh = t
 				break
+		if fresh.is_empty() and _time - float(st.get("shot_t", -99.0)) < 2.0 and is_down.is_valid() and is_down.call(cur["key"]):
+			scored.emit(side)
 		cur = fresh
 	if float(st["look_cd"]) <= 0.0:
 		st["look_cd"] = SCAN
 		var pick := _pick(side, g, muzzle, st)
 		if not pick.is_empty():
 			if cur.is_empty() or pick["key"] != cur["key"]:
-				st["react"] = _rng.randf_range(reaction.x, reaction.y)
+				st["react"] = _rng.randf_range(reaction.x, reaction.y) * slow
 				st["left"] = 0
 			cur = pick
 			st["seen"] = _time
@@ -237,6 +254,7 @@ func _gun(dt: float, side: String, g: DoorGunner, st: Dictionary, heli_vel: Vect
 	# the error drifts about (a man swinging a heavy gun from a moving aircraft)
 	st["wander_cd"] = float(st.get("wander_cd", 0.0)) - dt
 	var sigma := err_base + err_per_m * dist + err_per_speed * heli_vel.length() + err_per_turn * _turn
+	sigma *= err
 	if float(st["wander_cd"]) <= 0.0:
 		st["wander_cd"] = _rng.randf_range(0.25, 0.5)
 		st["wander_to"] = Vector3(_rng.randfn(0.0, sigma), _rng.randfn(0.0, sigma * 0.6), _rng.randfn(0.0, sigma))
@@ -248,7 +266,7 @@ func _gun(dt: float, side: String, g: DoorGunner, st: Dictionary, heli_vel: Vect
 	var guess := 1.0 + float(st.get("guess", 0.0)) * walk
 	var held := muzzle + (aim + w * walk - muzzle) * guess
 	var dir := Ballistics.aim_dir(muzzle, held, g.round_id, heli_vel, 1, g.muzzle_velocity)
-	var in_arc := g.slew_to(dir, dt, slew_rate)
+	var in_arc := g.slew_to(dir, dt, slew_rate / (WOUNDED_SLOW if hurt else 1.0))
 	var on := in_arc and g.barrel_dir().dot(dir) > cos(deg_to_rad(2.5))
 	# bursts: so many rounds, then a breather
 	var left := int(st.get("left", 0))
@@ -268,11 +286,12 @@ func _gun(dt: float, side: String, g: DoorGunner, st: Dictionary, heli_vel: Vect
 		st["left"] = 0
 		return false
 	st["burst_t"] = firing_for + dt
+	st["shot_t"] = _time
 	var fired := g.shots_fired - int(st.get("shots0", g.shots_fired))
 	if fired >= left or g.ammo <= int(g.rounds_per_gun * reserve):
 		rounds[side] = int(rounds.get(side, 0)) + fired
 		st["left"] = 0
-		st["cd"] = _rng.randf_range(rest.x, rest.y)
+		st["cd"] = _rng.randf_range(rest.x, rest.y) * slow
 		return false
 	return true
 
@@ -314,6 +333,11 @@ static func for_battle(battle: Battlefield) -> CrewGunners:
 					out.append({"key": "air%d" % hh.get_instance_id(), "pos": hh.aim_point(), "height": 0.0,
 						"vel": hh.fm.vel, "priority": 200.0, "air": true})
 		return out
+	c.is_down = func(key: String) -> bool:
+		if not key.begins_with("s"):
+			return false
+		var id := int(key.substr(1))
+		return id >= 0 and id < battle.soldiers.size() and battle.soldiers[id].id == id and not battle.soldiers[id].alive()
 	c.friendlies = func() -> Array:
 		var out := []
 		for b: SoldierBrain in battle.soldiers:
