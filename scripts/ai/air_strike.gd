@@ -1,7 +1,8 @@
 class_name AirStrike
 extends EnemyAirWing
 ## Attack helicopters and jets that come, attack and go home: Mi-24Vs (AttackHeli) and Su-25s (AttackJet) over the
-## border, AH-1Fs, A-10s and F-16Cs for NATO. For the Defense mode: `launch` sends a wave at whatever `targets` returns, `lost`, `finished`
+## border, AH-1Fs, A-10s and F-16Cs for NATO, and so on; fighters (FighterJet) that hunt what the other side has in the air
+## and photo jets (ReconJet). For the Defense mode: `launch` sends a wave at whatever `targets` returns, `lost`, `finished`
 ## and the crews' states say how it goes, `live` is for NATO's air defence (AirDefense.for_side).
 ##
 ## While nobody fights on the Germany map it is a practice: MENU > CREW > SOVIET AIR STRIKE or NATO AIR STRIKE sends
@@ -10,16 +11,26 @@ extends EnemyAirWing
 
 signal lost(h: Helicopter)
 signal finished
+## A photo jet got away with its pictures of `at`.
+signal photographed(kind: String, at: Vector3)
 
 ## The two practices by side: menu id, name, what is said, the way they come in and the waves [kind, how many, m out, s later].
 const PRACTICE := {
 	SoldierBrain.ENEMY: {"id": "air_strike", "name": "SOVIET AIR STRIKE", "heading": Vector3(-0.973, 0, -0.23),
-		"say": "SOVIET AIR STRIKE: TWO MI-24 AND TWO SU-25 COME FOR THE HULKS SOUTH-WEST OF THE RUNWAY",
-		"waves": [["mi24v", 2, 5200.0, 0.0], ["su25", 2, 9500.0, 42.0]]},
+		"say": "SOVIET AIR STRIKE: MI-24, SU-25 AND SU-24 COME FOR THE HULKS SOUTH-WEST OF THE RUNWAY",
+		"waves": [["mi24v", 2, 5200.0, 0.0], ["su25", 2, 9500.0, 42.0], ["su24", 2, 11000.0, 170.0], ["su17", 1, 11000.0, 290.0]]},
 	SoldierBrain.FRIENDLY: {"id": "nato_strike", "name": "NATO AIR STRIKE", "heading": Vector3(0.973, 0, 0.23),
-		"say": "NATO AIR STRIKE: TWO AH-1 COBRAS, TWO A-10 AND TWO F-16 GO FOR THE HULKS SOUTH-WEST OF THE RUNWAY",
-		"waves": [["ah1f", 2, 4800.0, 0.0], ["a10", 2, 8500.0, 50.0], ["f16", 2, 9500.0, 135.0]]},
+		"say": "NATO AIR STRIKE: COBRAS, A-10, F-16 AND TORNADOS GO FOR THE HULKS SOUTH-WEST OF THE RUNWAY",
+		"waves": [["ah1f", 2, 4800.0, 0.0], ["a10", 2, 8500.0, 50.0], ["f16", 2, 9500.0, 135.0], ["tornado", 2, 10500.0, 250.0], ["rf4", 1, 11000.0, 350.0]]},
 }
+## The third practice: MENU > CREW > AIR COMBAT, two F-15s against two MiG-29s over the range.
+const COMBAT := {SoldierBrain.FRIENDLY: ["f15", 2, 6500.0], SoldierBrain.ENEMY: ["mig29", 2, 6500.0]}
+const FIGHTERS := ["f15", "mig29"]
+const PHOTO := ["rf4", "su17"]
+## Which weapon pass by pass, where it is not bombs, rockets, gun.
+const ORDERS := {"a10": ["gun", "bombs", "gun"], "tornado": ["bombs", "bombs", "gun"], "su24": ["bombs", "bombs", "gun"]}
+const HEAR_EVERY := 0.25
+const HEARD_FROM := 9000.0
 const GONE := 7500.0                 # m from the target area they are out of the picture
 const SPREAD := 130.0                # m between two of a wave
 const BOMB_BURST := [[Vector3(0, 1, 0), 3.4], [Vector3(6, 2, 3), 2.0], [Vector3(-5, 3, 5), 2.2], [Vector3(-2, 2, -7), 2.0], [Vector3(1, 11, 0), 2.4], [Vector3(-1, 19, 1), 1.7]]
@@ -31,6 +42,9 @@ var focus := Vector3.ZERO            # the middle of what they attack
 var heading := Vector3(-0.973, 0, -0.23)      # flat, the way they come in
 var targets: Callable                # () -> Array of VehicleBrain, Helicopter or Vector3
 var spare: Callable                  # () -> Array of Vector3: for jets that come when every target is gone
+var prey: Callable                   # () -> Array of Helicopter: what its fighters hunt
+## The fighters' missiles: the ones of that side's air defence, or its own (made when the first fighter comes).
+var air_missiles: EnemyMissiles
 var audio: GameAudio
 var jets: Array[AttackJet] = []
 var watching := false
@@ -44,6 +58,10 @@ var _running := false
 var _wrecks_t := {}                  # Helicopter -> seconds
 var _claimed := {}                   # target -> crew
 var _shown: Helicopter
+var _own_missiles := false
+var _combat := false                 # the AIR COMBAT practice
+var _hear_t := 0.0
+var _told: Array = []                # aircraft whose warning receivers hear our fighters
 var _yaw := 0.5
 var _pitch := 0.16
 
@@ -59,7 +77,12 @@ func setup_practice(h: Helicopter, b: Battlefield, c: TouchControls, a: GameAudi
 	audio = a
 	_drill = drill
 	ground_height = h.fm.ground_height
-	friendly_aircraft = func() -> Array: return []          # they attack the hulks and nothing else
+	# they attack the hulks and nothing else, but for the fighters, which attack each other
+	friendly_aircraft = func() -> Array: return other.live() if _combat else []
+	prey = func() -> Array: return other.live() if _combat else []
+	photographed.connect(func(kind: String, _at: Vector3) -> void:
+		var down := drill.hulks.filter(func(v: VehicleBrain) -> bool: return v.destroyed).size()
+		_say("PHOTOS OF THE %s: %d OF %d HULKS DESTROYED" % [AircraftDef.display_name_of(kind).get_slice(" ", 0), down, drill.hulks.size()]))
 	targets = func() -> Array: return drill.hulks.filter(func(v: VehicleBrain) -> bool: return not v.destroyed)
 	spare = func() -> Array: return drill.hulks.map(func(v: VehicleBrain) -> Vector3: return v.pos)
 	for v: VehicleBrain in drill.hulks:
@@ -72,6 +95,8 @@ func setup_practice(h: Helicopter, b: Battlefield, c: TouchControls, a: GameAudi
 			x.missiles.fired.connect(func(at: Vector3) -> void: audio.play_at("hot_launch", at, 0.0, 0.9, false))
 	if controls:
 		controls.hidden_buttons.erase(_plan["id"])
+		if side == SoldierBrain.FRIENDLY:
+			controls.hidden_buttons.erase("air_combat")
 		controls.action.connect(_on_action)
 	_label()
 
@@ -80,12 +105,23 @@ func _on_action(id: String) -> void:
 	if id == _plan["id"]:
 		if watching:
 			stop_watching()
-		elif running():
+		elif running() and not _combat:
 			watch()
+		elif _combat:
+			_say("WAIT UNTIL THE AIR COMBAT IS OVER")
 		elif other and other.running():
 			_say("WAIT UNTIL THE %s IS OVER" % other._plan["name"])
 		else:
 			practice()
+	elif id == "air_combat" and side == SoldierBrain.FRIENDLY:
+		if watching:
+			stop_watching()
+		elif _combat:
+			watch()
+		elif running() or other.running():
+			_say("WAIT UNTIL THE %s IS OVER" % (self if running() else other)._plan["name"])
+		else:
+			combat()
 	elif id == "view" and watching:
 		stop_watching()
 
@@ -97,6 +133,16 @@ func practice() -> void:
 		launch(w[0], w[1], w[2], w[3])
 	_say(_plan["say"])
 	_label()
+
+
+func combat() -> void:
+	for s: AirStrike in [self, other]:
+		s._combat = true
+		var w: Array = COMBAT[s.side]
+		s.launch(w[0], w[1], w[2])
+	_say("AIR COMBAT: TWO F-15 AGAINST TWO MIG-29 SOUTH-WEST OF THE RUNWAY")
+	_label()
+	other._label()
 
 
 func running() -> bool:
@@ -111,7 +157,9 @@ func launch(kind: String, n: int, out: float, delay := 0.0) -> void:
 
 func _label() -> void:
 	if controls and not _plan.is_empty():
-		controls.labels[_plan["id"]] = "BACK TO YOUR AIRCRAFT" if watching else "WATCH THE AIR STRIKE" if _running else _plan["name"]
+		controls.labels[_plan["id"]] = "BACK TO YOUR AIRCRAFT" if watching else "WATCH THE AIR STRIKE" if _running and not _combat else _plan["name"]
+		if side == SoldierBrain.FRIENDLY:
+			controls.labels["air_combat"] = "BACK TO YOUR AIRCRAFT" if watching and _combat else "WATCH THE AIR COMBAT" if _combat else "AIR COMBAT"
 
 
 func exit_point() -> Vector3:
@@ -149,15 +197,23 @@ func _make(kind: String, at: Vector3, i: int) -> void:
 		h.anim.set_value(h.def.gear_clip, 1.0)
 	_n += 1
 	if h.def.plane:
-		h.wings().start_flying(at, compass, AttackJet.cruise_of(h.def))
-		h.wings().gear = 0.0
-		var j := AttackJet.new()
+		var j: AttackJet = FighterJet.new() if kind in FIGHTERS else ReconJet.new() if kind in PHOTO else AttackJet.new()
 		j.heli = h
 		j.strike = self
 		j.cruise = AttackJet.cruise_of(h.def)
+		if j is FighterJet:
+			_missiles_ready()
+			at.y += FighterJet.HIGH - 60.0
+			(j as FighterJet).arm()
+		elif j is ReconJet:
+			(j as ReconJet).arm()
+		h.wings().start_flying(at, compass, j.cruise)
+		h.wings().gear = 0.0
 		j.wing_side = signf(heading.x)   # away from the airfield, whichever way they come
-		if kind == "a10":
-			j.order = ["gun", "bombs", "gun"]         # the aeroplane round the gun
+		if ORDERS.has(kind):
+			j.order.assign(ORDERS[kind])
+		if kind == "tornado":
+			j.pairs = 1                               # two runs with its four bombs
 		h.cannon.catch_up = true
 		j.bombs = h.bombs
 		j.bombs.blast = _burst.bind(h)
@@ -182,6 +238,44 @@ func _make(kind: String, at: Vector3, i: int) -> void:
 		battle.air_targets.append(h)
 	if on_spawn.is_valid():
 		on_spawn.call(h)
+
+
+func _missiles_ready() -> void:
+	if air_missiles:
+		return
+	air_missiles = EnemyMissiles.new()
+	air_missiles.name = "FighterMissiles"
+	air_missiles.battle = battle
+	air_missiles.side = -1               # no teams on the ground
+	add_child(air_missiles)
+	_own_missiles = true
+
+
+## Their radars on the warning receivers of what they hunt.
+func _tell_receivers() -> void:
+	var now: Array = prey.call() if prey.is_valid() and _running else []
+	for h: Variant in _told:
+		if is_instance_valid(h) and h not in now:
+			(h as Helicopter).radar.hear(name, [])
+	_told = []
+	for h: Variant in now:
+		if not _can_hear(h):
+			continue
+		var list := []
+		for j in jets:
+			var f := j as FighterJet
+			if f and f.alive() and f.state != "falling" and f.heli.fm.pos.distance_to(h.fm.pos) < HEARD_FROM:
+				var on := f.is_after(h)
+				# searching it is only heard in front of the nose
+				if on or (-f.heli.fm.basis.z).angle_to(h.fm.pos - f.heli.fm.pos) < 0.9:
+					list.append({"id": f.heli.get_instance_id(), "pos": f.heli.fm.pos, "tag": "29" if f.heli.def.id == "mig29" else "15",
+						"level": f.level if on else RadarDefence.Level.SEARCH})
+		(h as Helicopter).radar.hear(name, list)
+		_told.append(h)
+
+
+static func _can_hear(h: Variant) -> bool:
+	return is_instance_valid(h) and (h as Helicopter).radar.receiver
 
 
 func _burst(at: Vector3, radius: float, damage: float, from: Vector3, h: Helicopter) -> void:
@@ -307,6 +401,12 @@ func _physics_process(dt: float) -> void:
 		if c.state == "dead" or c.gone:
 			crews.remove_at(i)
 			_leaves(c.heli, c.gone, c.short_name())
+	if _own_missiles:
+		air_missiles.step(dt, prey.call())
+	_hear_t -= dt
+	if _hear_t <= 0.0 and air_missiles:
+		_hear_t = HEAR_EVERY
+		_tell_receivers()
 	for i in range(jets.size() - 1, -1, -1):
 		var j := jets[i]
 		j.think(dt)
@@ -322,11 +422,16 @@ func _physics_process(dt: float) -> void:
 		stop_watching()
 	if _waves.is_empty() and crews.is_empty() and jets.is_empty():
 		_running = false
+		_tell_receivers()
+		if _own_missiles:
+			air_missiles.logic.missiles.clear()
+			air_missiles.step(60.0, [])      # its smoke with them
 		_claimed.clear()
 		if watching:
 			stop_watching()
 		if not _plan.is_empty():
-			_say("AIR STRIKE OVER")
+			_say("AIR COMBAT OVER" if _combat else "AIR STRIKE OVER")
+			_combat = false
 		_label()
 		finished.emit()
 

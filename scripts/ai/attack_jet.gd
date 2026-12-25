@@ -1,6 +1,6 @@
 class_name AttackJet
 extends RefCounted
-## One ground attack aeroplane and its pilot's decisions: the Su-25, the F-16C, the A-10. The aircraft is a real Helicopter with a
+## One ground attack aeroplane and its pilot's decisions: the Su-25, Su-24M, F-16C, A-10 and Tornado. The aircraft is a real Helicopter with a
 ## PlaneFlightModel, flown by a JetPilot through its controls, so it is hit, burns and crashes like any other.
 ## AirStrike owns it.
 ##   ingress - low over the woods to where the run begins
@@ -18,7 +18,6 @@ const RUN_HEIGHT := {"bombs": 420.0, "rockets": 380.0, "gun": 330.0}
 const DIVE_AT := {"bombs": 2300.0, "rockets": 2400.0, "gun": 2100.0}
 const FIRE := {"rockets": Vector2(750.0, 1900.0), "gun": Vector2(550.0, 1300.0)}
 const FLOOR := 95.0                  # it never goes lower than this in a run
-const PAIRS_A_RUN := 3
 const HURT := 0.72
 
 var heli: Helicopter
@@ -37,6 +36,8 @@ var gone := false
 var cruise := CRUISE
 var _t := 0.0
 var _left := 0
+var pairs := 3                       # of bombs a run
+var _pairs := 0                      # and in this one
 var _cd := 0.0
 var _last_short := false
 var _flare_t := 0.0
@@ -79,18 +80,25 @@ func _next_weapon() -> String:
 	return ""
 
 
+## False once it is shot down: falling or on the ground.
+func _flies(fm: PlaneFlightModel) -> bool:
+	if fm.crashed or (fm.on_ground and _t > 3.0):
+		set_state("dead")
+		return false
+	if state == "falling" or not heli.damage.can_fly() or fm.tail_off:
+		state = "falling"
+		fm.cyclic = Vector2(0.35 * wing_side, 0.35)          # nobody holds the stick any more
+		fm.collective = 0.2
+		return false
+	return true
+
+
 func think(dt: float) -> void:
 	_t += dt
 	_cd = maxf(_cd - dt, 0.0)
 	var fm := heli.fm as PlaneFlightModel
 	heli.ai_cannon_trigger = false
-	if fm.crashed or (fm.on_ground and _t > 3.0):
-		set_state("dead")
-		return
-	if state == "falling" or not heli.damage.can_fly() or fm.tail_off:
-		state = "falling"
-		fm.cyclic = Vector2(0.35 * wing_side, 0.35)          # nobody holds the stick any more
-		fm.collective = 0.2
+	if not _flies(fm):
 		return
 	_flares(dt)
 	if state in ["ingress", "run", "break"] and hurt():
@@ -114,7 +122,10 @@ func think(dt: float) -> void:
 				return _steer(fm, dt)
 			if absf(off) < 0.05 and d < RUN_FROM and d > float(DIVE_AT[weapon]) * 0.8:
 				set_state("run")
-				_left = PAIRS_A_RUN if weapon == "bombs" else 12
+				_left = 12
+				if weapon == "bombs":
+					_left = mini(pairs, ceili(bombs.left * 0.5))
+					_pairs = _left
 				_last_short = false
 			elif d < RUN_FROM * 0.75 and absf(off) > 0.3:
 				_out = true
@@ -168,7 +179,7 @@ func _run(fm: PlaneFlightModel) -> void:
 				# a stick of them, the middle one on the target
 				var short := _flat(hit - fm.pos) < d - 15.0 * (_left - 1)
 				var beside := absf(Vector2(hit.x - fm.pos.x, hit.z - fm.pos.z).angle_to(Vector2(p.x - fm.pos.x, p.z - fm.pos.z))) * d
-				if not short and beside < 25.0 and _cd <= 0.0 and _left > 0 and (_last_short or _left < PAIRS_A_RUN):
+				if not short and beside < 25.0 and _cd <= 0.0 and _left > 0 and (_last_short or _left < _pairs):
 					bombs.drop()
 					bombs.drop()                          # one from each wing
 					_left -= 1

@@ -1,5 +1,6 @@
 extends SceneTree
-## Screenshots of the air strikes on the Germany map (writes /tmp/shots/strike_*.jpg; `-- nato` for NATO's):
+## Screenshots of the air strikes on the Germany map (writes /tmp/shots/strike_*.jpg; `-- nato` for NATO's, `-- jets f15 mig29 …` for those of the
+## fighters, bombers and photo jets, `-- combat` for F-15s against MiG-29s):
 ## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/air_strike_screenshots.gd
 var world: Node3D
 var cam: Camera3D
@@ -94,6 +95,15 @@ func _main() -> void:
 	cam.far = 9000.0
 	cam.near = 0.1
 	world.add_child(cam)
+	var args := OS.get_cmdline_user_args()
+	if "jets" in args or "combat" in args:
+		if "combat" in args:
+			await _combat()
+		else:
+			for kind in args.slice(args.find("jets") + 1):
+				await _jet(kind)
+		quit()
+		return
 	if nato:
 		await _nato()
 		quit()
@@ -157,3 +167,41 @@ func _nato() -> void:
 		else:
 			await _until(func() -> bool: return j.bombs.left <= 2)
 			await _snap("f16_bombs", j.heli, Vector3(-14, -3, 3), Vector3(0, -1, 0), 55)
+
+
+func _jet(kind: String) -> void:
+	strike = world.get_node("AirStrike" if kind in ["mig29", "su24", "su17"] else "NatoStrike")
+	var out: float = 9000.0 if kind in AirStrike.FIGHTERS else 6500.0
+	strike.launch(kind, 1, out)
+	await _until(func() -> bool: return strike.jets.any(func(x: AttackJet) -> bool: return x.heli.def.id == kind and x._t > 5.0))
+	var j: AttackJet = strike.jets.filter(func(x: AttackJet) -> bool: return x.heli.def.id == kind)[0]
+	var k: float = {"f15": 1.25, "su24": 1.45, "rf4": 1.15}.get(kind, 1.05)
+	await _snap(kind, j.heli, Vector3(-13, 3.5, -14) * k, Vector3(1, 2.0, 1), 50)
+	await _snap(kind + "_back", j.heli, Vector3(11, 5, 14) * k, Vector3(0, 1.8, 0), 55)
+	await _snap(kind + "_under", j.heli, Vector3(-9, -5, -9) * k, Vector3(0, 1.4, 0), 55)
+	if not j.heli.def.bomb_nodes.is_empty():
+		await _until(func() -> bool: return j.bombs.left < j.bombs.capacity())
+		await _snap(kind + "_bombs", j.heli, Vector3(-16, -2, 4) * k, Vector3(0, -1, 0), 55)
+	strike.jets.erase(j)
+	strike.battle.air_targets.erase(j.heli)
+	j.heli.queue_free()
+
+
+func _combat() -> void:
+	strike = world.get_node("NatoStrike")
+	var east: AirStrike = world.get_node("AirStrike")
+	strike.combat()
+	var both := func(what: Callable) -> bool:
+		east.process_mode = Node.PROCESS_MODE_ALWAYS
+		var done: bool = await _until(what)
+		return done
+	for s: AirStrike in [strike, east]:
+		await both.call(func() -> bool: return s.air_missiles != null and s.air_missiles.logic.missiles.any(func(m: Dictionary) -> bool: return float(m["age"]) > 0.25))
+		var by := s.jets.filter(func(x: FighterJet) -> bool: return x._since < 3.0)
+		if by.is_empty():
+			continue
+		await _snap("combat_" + by[0].heli.def.id, by[0].heli, Vector3(-9, 4.5, 21), Vector3(4, 1.5, -40), 60)
+	await both.call(func() -> bool: return strike.air_missiles.hits + east.air_missiles.hits > 0)
+	var hit: Array = (strike.jets + east.jets).filter(func(x: AttackJet) -> bool: return x.heli.damage.integrity() < 0.95)
+	if not hit.is_empty():
+		await _snap("combat_hit", hit[0].heli, Vector3(-18, 6, 22), Vector3(0, 1, 0), 55)

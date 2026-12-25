@@ -164,9 +164,11 @@ func _arm(h: Helicopter, team: int) -> Bullets:
 	var bullets := Bullets.new()
 	bullets.name = "Rounds"
 	bullets.ground_height = ground_height
+	var id := h.get_instance_id()         # it may have gone home while its rounds are still in the air
 	bullets.hit_test = func(a: Vector3, b: Vector3) -> bool:
-		return _enemy_round(a, b, h)
+		return _enemy_round(a, b, instance_from_id(id) as Helicopter)
 	add_child(bullets)
+	h.tree_exited.connect(bullets.queue_free)
 	h.guns.bullets = bullets
 	h.cannon.bullets = bullets
 	h.rockets.ground_height = ground_height
@@ -202,7 +204,7 @@ func _enemy_round(a: Vector3, b: Vector3, shooter: Helicopter) -> bool:
 			if h.fx:
 				h.fx.spark(res["point"])
 			return true
-	return battle.bullet_step(a, b, shooter.global_position)
+	return battle.bullet_step(a, b, shooter.global_position if shooter else a)
 
 
 ## Damage of one round on an aircraft's hit zone (as EnemyAntiAir's): by calibre.

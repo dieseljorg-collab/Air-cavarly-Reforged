@@ -4,7 +4,8 @@ extends SceneTree
 ## 2. The start: garrisons in their holes, the depot full, the map's orders arrive by air and road, what the player
 ##    brings (gun, ammunition, squad, team) gets to the position.
 ## 3. An attack on a manned position, and one on an empty road.
-## `-- orders`, `-- hand` or `-- attack` runs one part only.
+## 4. The jets: F-15s against their aircraft, Tornados at their guns, photo jets of both sides and what the pictures do.
+## `-- orders`, `-- hand`, `-- attack` or `-- jets` runs one part only.
 ## `-- match` plays whole battles without the player instead and prints how they go (`-- match full`: with orders).
 
 const SPEED := 20.0
@@ -43,7 +44,7 @@ func _main() -> void:
 		quit()
 		return
 	await _load()
-	var all := not ("orders" in args or "hand" in args or "attack" in args)
+	var all := not ("orders" in args or "hand" in args or "attack" in args or "jets" in args)
 	_plan()
 	if all or "orders" in args:
 		await _orders()
@@ -51,6 +52,8 @@ func _main() -> void:
 		await _by_hand()
 	if all or "attack" in args:
 		await _attack()
+	if "jets" in args:                 # not with the others: a battle of its own
+		await _jets()
 	DefenseDirector.on = false
 	print("FAILURES: %d" % fails)
 	quit(1 if fails > 0 else 0)
@@ -232,6 +235,59 @@ func _attack() -> void:
 	paused = false
 
 
+func _jets() -> void:
+	var post: DefensePost = dd.posts[1]
+	for id in ["f15", "tornado", "rf4"]:
+		_check("%s waits for the attack" % id, dd.why_not(id, post) != "")
+	dd.wave = 0                        # the second attack comes next: guns, MiGs, their photo jet
+	dd.next_road = "north"
+	dd.start_now()
+	await _until(func() -> bool: return dd.phase == "wave", 10.0)
+	_check("their guns are up", dd.battery_left() == 3, str(dd.battery_left()))
+	var target := dd._first_post("north")
+	for i in 3:
+		target.add_stinger()
+	_check("all three can be ordered", dd.order("rf4", target) and dd.order("tornado", target))
+	_check("one flight at a time", dd.why_not("rf4", target) == "ON THE WAY" and dd.why_not("a10", target) == "")
+	var before: int = dd.columns[0].living().size()
+	var seen := {}
+	var f15 := [false]
+	var ours := {"fired": 0}
+	var look := func() -> void:
+		for s: AirStrike in [dd.soviet, dd.fighters, dd.deep, dd.photo]:
+			for j in s.jets:
+				seen["%s %s" % [j.heli.def.id, j.state]] = true
+				if j is FighterJet:
+					ours[j.heli.name] = (j as FighterJet).fired
+		if not f15[0] and seen.has("su17 ingress"):
+			f15[0] = dd.order("f15", target)
+	await _until(func() -> bool:
+		look.call()
+		return dd.seen_until > 0.0 or not dd.photo.running(), 200.0)
+	_check("the Phantom gets away with its photos", dd.seen_until > dd.time and dd._corps.size() == int(DefenseDirector.CORPS["shells"]))
+	await _until(func() -> bool:
+		look.call()
+		return dd._corps.is_empty(), 60.0)
+	print("  column ", before, " -> ", dd.columns[0].living().size(), " ", dd.columns[0].state)
+	_check("the corps artillery hits the column", dd.columns[0].living().size() < before)
+	await _until(func() -> bool:
+		look.call()
+		return not dd.deep.running(), 200.0)
+	_check("the Tornados destroy their guns", dd.battery_left() == 0, "%d left" % dd.battery_left())
+	await _until(func() -> bool:
+		look.call()
+		return dd.phase != "wave" or (not dd.soviet.running() and not dd.fighters.running()), 420.0)
+	print("  ", seen.keys(), "\n  fired ", ours, "  their losses ", dd.stats["aircraft"], "\n  ", dd.news.map(func(n: Array) -> String: return "%s %s" % [MenuCanvas.clock(n[0]), n[1]]))
+	_check("the F-15s and the MiGs came", f15[0] and seen.has("f15 hunt") and seen.has("mig29 patrol"))
+	_check("the F-15s fired", dd.stingers.missiles.launches > 0)
+	_check("their photo jet flew over", seen.has("su17 run"))
+	# what their pictures do
+	dd.photographed.clear()
+	var held: DefensePost = dd.posts.filter(func(q: DefensePost) -> bool: return not q.lost)[0]
+	dd._their_photos("su17", held.center)
+	_check("a photographed position is known to their guns", dd.photographed.has(held))
+
+
 ## `-- match 2`: only that one.
 func args_number() -> int:
 	for a in OS.get_cmdline_user_args():
@@ -289,3 +345,7 @@ func _commander() -> void:
 	if dd.phase == "wave" and dd.time_left < 380.0:
 		dd.order("cobra", dd.posts[0])
 		dd.order("a10", dd.posts[0])
+	if dd.phase == "wave":
+		for what in ["f15", "tornado", "rf4"]:
+			var at := dd._first_post(dd.next_road)
+			dd.order(what, at if at else dd.posts[0])

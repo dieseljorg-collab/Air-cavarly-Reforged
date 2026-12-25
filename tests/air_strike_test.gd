@@ -1,5 +1,5 @@
 extends SceneTree
-## The air strikes on the Germany map: godot --headless --path . --script res://tests/air_strike_test.gd [-- defended | -- nato]
+## The air strikes on the Germany map: godot --headless --path . --script res://tests/air_strike_test.gd [-- defended | -- nato | -- combat]
 ## The aircraft (models, clips, weapons), the practice from the menu against the hulks with nobody hurt and the
 ## watching camera. With "nato": the same by the Cobras, A-10s and F-16s. With "defended": the same strike flown into NATO's air defence, as Defense mode will have it.
 
@@ -49,11 +49,13 @@ func _run() -> void:
 	paused = true                                 # only the strike and what it hits go on: quicker
 	for n: Node in [strike, battle]:
 		n.process_mode = Node.PROCESS_MODE_ALWAYS
-	for id in ["mi24v", "su25", "ah1f"]:
+	for id in ["mi24v", "su25", "ah1f", "f15", "tornado", "rf4", "mig29", "su24", "su17"]:
 		_check("%s is for the computer only" % id, not AircraftDef.ORDER.has(id) and AircraftDef.by_id(id).available())
 	_check("nothing comes by itself", not strike.running() and battle.air_targets.is_empty())
 	_check("the menu offers it", not controls.hidden_buttons.has(button) and controls.labels[button] == title)
-	if "defended" in OS.get_cmdline_user_args():
+	if "combat" in OS.get_cmdline_user_args():
+		await _combat()
+	elif "defended" in OS.get_cmdline_user_args():
 		await _defended()
 	else:
 		await _practice()
@@ -66,6 +68,8 @@ func _practice() -> void:
 	battle.blast.connect(func(at: Vector3) -> void: blasts.append(at))
 	var over := [false]
 	strike.finished.connect(func() -> void: over[0] = true)
+	var photos := []
+	strike.photographed.connect(func(kind: String, _at: Vector3) -> void: photos.append(kind))
 	var lost := [0]
 	strike.lost.connect(func(_h: Helicopter) -> void: lost[0] += 1)
 	controls.action.emit(button)
@@ -78,7 +82,7 @@ func _practice() -> void:
 	var states := {}
 	var arms := {}
 	var watched := false
-	while not over[0] and t < 600.0:
+	while not over[0] and t < 800.0:
 		await physics_frame
 		t += DT
 		for c: Variant in strike._all():
@@ -102,7 +106,8 @@ func _practice() -> void:
 	print("  ", states.keys(), "\n  ", arms, "  lowest %.0f m" % low)
 	_check("over after %.0f s, everybody home" % t, over[0] and lost[0] == 0)
 	var kinds: Array = strike._plan["waves"].map(func(w: Array) -> String: return w[0])
-	_check("two of each came: %s" % [kinds], kinds.all(func(k: String) -> bool: return seen.values().filter(func(n: String) -> bool: return k in n).size() == 2))
+	_check("all of them came: %s" % [kinds], strike._plan["waves"].all(func(w: Array) -> bool: return seen.values().filter(func(n: String) -> bool: return w[0] in n).size() == w[1]))
+	_check("the photo jet brought its pictures home", photos.size() == 1 and photos[0] in AirStrike.PHOTO)
 	_check("nobody shot his own wingman", arms.values().all(func(a: Array) -> bool: return a[4] > 0.999))
 	_check("they kept clear of the ground", low > 12.0)
 	var hulks: Array = strike._drill.hulks
@@ -120,6 +125,57 @@ func _practice() -> void:
 	_check("nobody is left in the sky", battle.air_targets.is_empty() and strike.live().is_empty())
 	_check("the line at the airfield is unharmed", strike._drill.line.values().all(func(v: VehicleBrain) -> bool: return not v.destroyed))
 	_check("the button offers the next one", controls.labels[button] == title)
+
+
+## Two F-15s against two MiG-29s: they find each other, fire, and it ends.
+func _combat() -> void:
+	strike = world.get_node("NatoStrike")
+	var east := world.get_node("AirStrike") as AirStrike
+	for n: Node in [strike, east]:
+		n.process_mode = Node.PROCESS_MODE_ALWAYS
+	controls.action.emit("air_combat")
+	_check("it starts on both sides", strike.running() and east.running() and controls.labels["air_combat"] == "WATCH THE AIR COMBAT")
+	var over := {}
+	var down := {"f15": 0, "mig29": 0}
+	for s: AirStrike in [strike, east]:
+		s.finished.connect(func() -> void: over[s] = true)
+		s.lost.connect(func(h: Helicopter) -> void:
+			down[h.def.id] += 1
+			print("  ", h.name, " down: ", h.fm.crash_reason))
+	var t := 0.0
+	var fired := {}
+	var gun := {}
+	var states := {}
+	var warned := {}
+	var low := INF
+	var near := INF
+	var parts := {}
+	while over.size() < 2 and t < 420.0:
+		await physics_frame
+		t += DT
+		for s: AirStrike in [strike, east]:
+			for j: FighterJet in s.jets:
+				if not parts.has(j.heli.name):
+					parts[j.heli.name] = true
+					_model(j.heli)
+					_check("%s: its missiles hang on it" % j.heli.name, j.missiles_left() == j.heli.def.air_missiles.size() and j._nodes.all(func(n: Array) -> bool: return n[1] != null and (n[1] as Node3D).is_visible_in_tree()))
+				fired[j.heli.name] = j.fired
+				gun[j.heli.name] = j.heli.cannon.ammo
+				states["%s %s" % [j.heli.def.id, j.state]] = true
+				warned[j.heli.name] = maxi(int(warned.get(j.heli.name, -1)), j.heli.radar.level())
+				if j.alive() and j.heli.damage.integrity() > 0.99:
+					low = minf(low, j.heli.fm.pos.y - float(j.heli.fm.ground_height.call(j.heli.fm.pos)))
+				if is_instance_valid(j.target):
+					near = minf(near, j.heli.fm.pos.distance_to(j.target.fm.pos))
+	print("  ", states.keys(), "\n  missiles fired ", fired, "  shells left ", gun, "  warned ", warned, "  hits ", strike.air_missiles.hits, "/", strike.air_missiles.launches, " and ", east.air_missiles.hits, "/", east.air_missiles.launches, "  lost ", down, "  nearest %.0f m, lowest %.0f m" % [near, low])
+	_check("over after %.0f s" % t, over.size() == 2)
+	_check("both sides fired missiles", strike.air_missiles.launches > 0 and east.air_missiles.launches > 0)
+	_check("somebody was hit", strike.air_missiles.hits + east.air_missiles.hits > 0)
+	_check("they heard each other's radar", warned.values().any(func(l: int) -> bool: return l >= RadarDefence.Level.LOCK))
+	_check("nobody flew into the ground by himself", low > 25.0)
+	_check("nothing is left in the air", battle.air_targets.is_empty() and strike.live().is_empty() and strike.air_missiles.logic.missiles.is_empty())
+	_check("the hulks are untouched", strike._drill.hulks.all(func(v: VehicleBrain) -> bool: return not v.destroyed))
+	_check("the button offers the next one", controls.labels["air_combat"] == "AIR COMBAT" and controls.labels["nato_strike"] == "NATO AIR STRIKE" and controls.labels["air_strike"] == "SOVIET AIR STRIKE")
 
 
 ## Stinger teams, Vulcans and Bradleys round the hulks.

@@ -64,9 +64,13 @@ class Jet:
             return [self.D(x, y, s + off + q) for x, q in o] + [self.D(x, y, s + off - q) for x, q in reversed(o[1:])]
         v = ring(*bottom, lean) + ring(*top, 0)
         k = len(v) // 2
-        f = [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)] + [tuple(range(k))[::-1], tuple(range(k, 2 * k))]
+        f = [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)]
+        caps = [(i, i + 1, k - 1 - i, k - i) if i else (0, 1, k - 1) for i in range(k // 2)]       # strips across: a many-sided end shades black
+        f += [q[::-1] for q in caps] + [tuple(k + j for j in q) for q in caps]
         o = S.mesh_object(name, v, f, mat, True)
         S.fix_normals(o)
+        for p in list(o.data.polygons)[k:]:
+            p.use_smooth = False
         o.data.set_sharp_from_angle(angle=math.radians(35))
         return o
 
