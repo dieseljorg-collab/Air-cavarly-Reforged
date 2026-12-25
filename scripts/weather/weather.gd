@@ -47,7 +47,7 @@ var _rotor_mat: ParticleProcessMaterial
 var _air_dust: GPUParticles3D
 var _overlay: ColorRect
 var _overlay_mat: ShaderMaterial
-var _sock: Node3D
+var _socks: Array[Node3D] = []
 var _sock_t := 0.0
 var _t := 0.0
 var _base_sky_affect := 0.15
@@ -93,6 +93,12 @@ func setup(weather: Dictionary, environment: Environment, sun_light: Directional
 		_build_air_dust()
 	_build_rotor_dust()
 	_build_windsock(Vector3(17.0, 0.0, 9.0))
+	if MapLayout.germany():                # bigger ones beside both ends of the runways
+		for side: String in GermanyLayout.AIRFIELDS:
+			for u: float in [-0.5, 0.5]:
+				var f: Dictionary = GermanyLayout.AIRFIELDS[side]
+				var p := GermanyLayout.runway_spot(side, u * (float(f["runway_length"]) - 460.0), float(f["runway_width"]) * 0.5 + 26.0)
+				_build_windsock(Vector3(p.x, 0.0, p.y), 2.2)
 	print("Weather: %s, wind %s" % [w["name"], WeatherDef.report(wind)])
 
 
@@ -406,12 +412,14 @@ func _update_overlay(dt: float) -> void:
 
 
 # --- windsock --------------------------------------------------------------------------------
-func _build_windsock(at: Vector3) -> void:
-	_sock = Node3D.new()
-	_sock.name = "Windsock"
+func _build_windsock(at: Vector3, big := 1.0) -> void:
+	var sock := Node3D.new()
+	_socks.append(sock)
+	sock.name = "Windsock"
 	var gh: float = ground_height.call(at) if ground_height.is_valid() else 0.0
-	_sock.position = Vector3(at.x, gh + 5.0, at.z)
-	add_child(_sock)
+	sock.position = Vector3(at.x, gh + 5.0 * big, at.z)
+	sock.scale = Vector3.ONE * big
+	add_child(sock)
 	var pole := MeshInstance3D.new()
 	var pc := CylinderMesh.new()
 	pc.top_radius = 0.05
@@ -422,11 +430,11 @@ func _build_windsock(at: Vector3) -> void:
 	grey.albedo_color = Color(0.55, 0.56, 0.55)
 	pole.material_override = grey
 	pole.position = Vector3(0, -2.5, 0)
-	_sock.add_child(pole)
+	sock.add_child(pole)
 	# the sock: a tapering cone along -Z of the swivel, in orange and white bands
 	var swivel := Node3D.new()
 	swivel.name = "Swivel"
-	_sock.add_child(swivel)
+	sock.add_child(swivel)
 	for i in 4:
 		var band := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -448,19 +456,18 @@ func _build_windsock(at: Vector3) -> void:
 
 
 func _update_windsock(dt: float) -> void:
-	if _sock == null:
-		return
 	_sock_t += dt
-	var sw := _sock.get_node("Swivel") as Node3D
 	# it points downwind, and droops when the wind is light; gusts make it swing and flutter
 	var t := _sock_t
 	var gust := Vector3(sin(t * 0.37) + 0.5 * sin(t * 1.13 + 2.0), 0.0, sin(t * 0.29 + 4.0) + 0.5 * sin(t * 0.97))
 	var v := wind + gust * (0.6 + 0.12 * wind.length()) * float(w["turbulence"]) * 0.6
 	var speed := Vector2(v.x, v.z).length()
-	var yaw := atan2(-v.x, -v.z) if speed > 0.2 else sw.rotation.y
 	var droop := lerpf(deg_to_rad(-75.0), 0.0, clampf(speed / 7.5, 0.0, 1.0))
 	droop += sin(t * 9.0) * 0.03 * clampf(speed / 5.0, 0.0, 1.0)
-	sw.rotation = Vector3(droop, lerp_angle(sw.rotation.y, yaw, 1.0 - exp(-dt * 2.0)), 0.0)
+	for sock in _socks:
+		var sw := sock.get_node("Swivel") as Node3D
+		var yaw := atan2(-v.x, -v.z) if speed > 0.2 else sw.rotation.y
+		sw.rotation = Vector3(droop, lerp_angle(sw.rotation.y, yaw, 1.0 - exp(-dt * 2.0)), 0.0)
 
 
 # --- resources ---------------------------------------------------------------------------------

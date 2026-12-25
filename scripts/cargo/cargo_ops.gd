@@ -177,8 +177,9 @@ func _send_home(v: VehicleBrain) -> void:
 
 # --- loading ----------------------------------------------------------------------------------------
 func at_base() -> bool:
+	var p := Vector2(heli.fm.pos.x, heli.fm.pos.z)
 	return heli.fm.on_ground and heli.fm.vel.length() < 0.5 \
-		and Vector2(heli.fm.pos.x, heli.fm.pos.z).distance_to(MapLayout.FOB) < BASE_RANGE
+		and (p.distance_to(MapLayout.FOB) < BASE_RANGE or (MapLayout.germany() and GermanyLayout.on_runway(p)))
 
 
 ## The menu's button: the next kind of load, and none after the last.

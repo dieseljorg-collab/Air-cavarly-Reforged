@@ -4,7 +4,7 @@ extends RefCounted
 ## highway strip on the A7, Observation Post Alpha, the border's watchtowers and the radar domes on
 ## the Wasserkuppe. Built by Settlements with its helpers, like GulfScenery.
 ##
-## Known and used: the airfield's place, its 600 m runway and where the tower stands (it is still
+## Known and used: the airfield's place, its runway (longer here, see GermanyLayout) and where the tower stands (it is still
 ## there), the strip's layout (West German rules for one: concreted median, aircraft parking at both
 ## ends), the outpost's place. The rest of the airfield's buildings are placed by reasoning.
 
@@ -30,6 +30,7 @@ func _init(settlements: Settlements) -> void:
 
 func build() -> void:
 	_airfield()
+	GermanyAirfields.new(self).build()      # runways, taxiways, shelters, lights; the Soviet airfield
 	_strip()
 	_outpost_alpha()
 	_watchtowers()
@@ -74,18 +75,6 @@ func _mesh(b: MeshBatch, node_name: String, reach := 6000.0) -> MeshInstance3D:
 	return mi
 
 
-## Runway numbers from seven bars each, 9 m tall, read when flying along `yaw`'s -z.
-static func _number(b: MeshBatch, at: Vector2, y: float, yaw: float, text: String) -> void:
-	var bars := {"0": "abcdef", "2": "abged", "6": "afgedc", "8": "abcdefg"}
-	var place := {"a": [0.0, -4.5, 3.0, 0.8], "g": [0.0, 0.0, 3.0, 0.8], "d": [0.0, 4.5, 3.0, 0.8],
-		"f": [-1.5, -2.25, 0.8, 4.5], "b": [1.5, -2.25, 0.8, 4.5], "e": [-1.5, 2.25, 0.8, 4.5], "c": [1.5, 2.25, 0.8, 4.5]}
-	for i in text.length():
-		for ch in String(bars[text[i]]):
-			var q: Array = place[ch]
-			var o := Vector2(float(q[0]) + (i - (text.length() - 1) * 0.5) * 5.0, q[1])
-			_slab(b, at + o.rotated(-yaw), y, Vector2(q[2], q[3]), yaw, WHITE)
-
-
 # --- Sickels Army Airfield ---------------------------------------------------------------------
 func _airfield() -> void:
 	var b := MeshBatch.new()
@@ -95,27 +84,6 @@ func _airfield() -> void:
 			var shade := 0.94 + 0.10 * float(hash(Vector2i(i, j)) % 100) / 100.0
 			_slab(b, Vector2(-210.0 + i * 20.0, -58.0 + j * 20.0), 0.03, Vector2(19.7, 19.7), 0.0, CONCRETE * shade)
 	b.box(Vector3(-10, -0.1, 2), Vector3(420.5, 0.115, 140.5), CONCRETE.darkened(0.35))
-	# the runway and the two taxiways to it
-	var yaw := GermanyLayout.RUNWAY_YAW
-	var c := GermanyLayout.RUNWAY_CENTRE
-	var along := Vector2(cos(yaw), -sin(yaw))
-	var len := GermanyLayout.RUNWAY_LENGTH
-	var wide := GermanyLayout.RUNWAY_WIDTH
-	for k in 12:
-		_slab(b, c + along * (k - 5.5) * len / 12.0, 0.05, Vector2(len / 12.0, wide), yaw, ASPHALT * (0.95 + 0.1 * float(hash(k) % 10) / 10.0))
-	for k in 15:
-		_slab(b, c + along * (k - 7) * 32.0, 0.075, Vector2(16.0, 0.5), yaw, WHITE)
-	for sgn: float in [-1.0, 1.0]:
-		var side := Vector2(along.y, -along.x)
-		_slab(b, c + side * sgn * (wide * 0.5 - 0.8), 0.075, Vector2(len - 4.0, 0.4), yaw, WHITE)
-		for k in 8:
-			_slab(b, c + along * sgn * (len * 0.5 - 14.0) + side * (k - 3.5) * 2.6, 0.075, Vector2(18.0, 1.3), yaw, WHITE)
-		# "08" is read flying east, from the west end
-		_number(b, c + along * sgn * (len * 0.5 - 34.0), 0.075, yaw + (PI * 0.5 if sgn > 0.0 else -PI * 0.5), "26" if sgn > 0.0 else "08")
-	for x: float in [-190.0, 180.0]:
-		var rz := c.y - (x - c.x) * tan(yaw) - wide * 0.5 + 0.3
-		_slab(b, Vector2(x, (72.0 + rz) * 0.5), 0.04, Vector2(16.0, rz - 72.0), 0.0, ASPHALT)
-		_slab(b, Vector2(x, (72.0 + rz) * 0.5), 0.07, Vector2(0.25, rz - 72.0), 0.0, Color(0.75, 0.62, 0.15))
 	# helicopter parking: two rows of circles with a T, and the two pads beside the main one
 	for px: float in [-62.0, 62.0]:
 		_pad(b, Vector2(px, 30.0), 11.0)

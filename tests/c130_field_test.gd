@@ -93,7 +93,7 @@ func _run() -> void:
 	var f := Vector3(sin(deg_to_rad(float(start[1]))), 0.0, -cos(deg_to_rad(float(start[1]))))
 	_approach(fm, start[0], (start[0] as Vector3) + f * 500.0)
 	var along := (fm.pos - (start[0] as Vector3)).dot(f)
-	_check("lands on the runway and stops %d m down it" % int(along), not fm.crashed and fm.on_ground and fm.vel.length() < 0.2 and along > 0.0 and along < 575.0)
+	_check("lands on the runway and stops %d m down it" % int(along), not fm.crashed and fm.on_ground and fm.vel.length() < 0.2 and along > 0.0 and along < 900.0)
 	_check("still on the asphalt (%.1f m off the middle)" % absf(f.cross(fm.pos - (start[0] as Vector3)).y), absf(f.cross(fm.pos - (start[0] as Vector3)).y) < 12.0)
 	var fob: FobService = world.get_node("FobService")
 	_check("the ground crew reaches it there", fob.in_area() if heli.global_position.distance_to(fm.pos) < 1.0 else fob.PLANE_RADIUS > 300.0)

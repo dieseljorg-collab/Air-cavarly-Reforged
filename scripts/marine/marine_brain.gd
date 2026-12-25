@@ -20,6 +20,8 @@ var special_left := 0
 ## Set every frame by the director while he rides: the cabin door on his side is open.
 var door_open := false
 var aboard_moving := false
+## Riding on (or in the back of) a ground vehicle: he shoots his own weapon from it (VehicleRide).
+var rides_outside := false
 ## Corpsman at work: seconds left, and on whom (null = himself).
 var heal_left := 0.0
 var heal_target: SoldierBrain = null
@@ -73,7 +75,7 @@ func update(dt: float, world) -> void:
 	hits_from = hits_from.filter(func(h: Dictionary) -> bool: return float(h["t"]) > 0.0)
 	if running and moving and state != State.RIDING:
 		trigger = false                    # the weapon is across his chest at a run
-	if state == State.RIDING:
+	if state == State.RIDING or (state == State.IN_VEHICLE and rides_outside):
 		_ride(dt, world)
 		return
 	# the squad's orders don't move him: whatever they set, he is the player's to drive
@@ -209,8 +211,8 @@ func use_special(world, at: Vector3) -> String:
 			return _start_heal(world)
 	if special_left <= 0:
 		return "NO %s LEFT" % ("GRENADES" if special != "rocket" else "ROCKETS")
-	if state == State.RIDING and special == "frag":
-		return "NOT FROM THE AIRCRAFT"
+	if (state == State.RIDING or state == State.IN_VEHICLE) and special == "frag":
+		return "NOT FROM THE %s" % ("AIRCRAFT" if state == State.RIDING else "VEHICLE")
 	var w: Dictionary = MarineClass.FRAG
 	var rid := "frag"
 	if special == "launcher":
@@ -249,6 +251,8 @@ func _start_heal(world) -> String:
 		return "TRAUMA KIT EMPTY"
 	if state == State.RIDING:
 		return "NOT IN THE AIRCRAFT"
+	if state == State.IN_VEHICLE:
+		return "GET OUT FIRST"
 	var best: SoldierBrain = null
 	for s: SoldierBrain in world.soldiers:
 		if s == self or s.team != team or s.state != State.WOUNDED or s.carried_by:

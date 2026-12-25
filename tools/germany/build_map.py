@@ -33,9 +33,31 @@ T0 = time.time()
 STRIP = [np.array([2323.0, -9629.0]), np.array([2777.0, -8105.0])]
 CARRIAGE = 14.0                      # middle of a carriageway from the median's middle
 # ground of Sickels Army Airfield: the housing built there from 1996 on goes
-AIRFIELD = shapely.Polygon([(-330, -380), (-60, -420), (560, -380), (690, -60), (800, 60), (600, 330), (150, 420),
-                            (-60, 400), (-420, 200), (-440, -40)])
+SICKELS_OLD = shapely.Polygon([(-330, -380), (-60, -420), (560, -380), (690, -60), (800, 60), (600, 330), (150, 420),
+                               (-60, 400), (-420, 200), (-440, -40)])
 PAD_LEVEL_IN, PAD_LEVEL_OUT = 60.0, 330.0
+
+
+def beside(centre, yaw, *rects):
+    """Rectangles (u0, u1, v0, v1): u metres along a runway from its centre, v to the right of it."""
+    c, s = math.cos(yaw), -math.sin(yaw)
+    return [shapely.Polygon([(centre[0] + u * c - v * s, centre[1] + u * s + v * c) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))])
+            for u0, u1, v0, v1 in rects]
+
+
+def rounded(*shapes):
+    return shapely.union_all(shapes).buffer(60).buffer(-100).buffer(40).simplify(1.0)
+
+
+# The airfields: their ground, its height, and the runway (centre, yaw, length) as in GermanyLayout.AIRFIELDS.
+# Sickels has its runway lengthened westwards over the fields; the Soviet field near Oechsen is invented.
+SICKELS_RW = ((-350.0, 145.3), 0.079, 1800.0)
+OECHSEN_RW = ((28746.0, -23920.0), 1.1519, 2000.0)
+AIRFIELDS = [
+    (rounded(SICKELS_OLD, *beside(*SICKELS_RW[:2], (-990, 600, -200, 75))), 0.0, SICKELS_RW),
+    (rounded(*beside(*OECHSEN_RW[:2], (-1090, 1090, -85, 80), (-1000, 60, -230, 0), (-860, -60, -440, 0))), 76.0, OECHSEN_RW)]
+FIELDS_ALL = shapely.union_all([f[0] for f in AIRFIELDS])
+APPROACH = 1100.0                    # no woods under the last stretch before a runway
 
 # road classes: id, width drawn, half width flattened, has markings
 ROAD = {"motorway": (0, 11.5), "trunk": (1, 9.0), "primary": (2, 7.5), "secondary": (3, 6.8), "tertiary": (4, 6.0),
@@ -174,8 +196,8 @@ def load_roads(border):
         cid, w = ROAD[c]
         if link:
             cid, w = MWLINK, 5.5
-        if AIRFIELD.buffer(-15).intersects(g) and cid >= 5:
-            g = g.difference(AIRFIELD)
+        if SICKELS_OLD.buffer(-15).intersects(g) and cid >= 5:
+            g = g.difference(SICKELS_OLD)
             if g.is_empty:
                 continue
         for part in lines(g):
@@ -192,6 +214,47 @@ def load_roads(border):
                 keep.append(dict(cls=cid, w=w, g=q, bridge=br if whole else [], tunnel=flags_of(r, "is_tunnel"),
                                  name=((r["names"] or {}).get("primary") or ""), ref=" ".join(x for x in refs if x)))
     return keep
+
+
+def round_airfields(roads):
+    """Roads end at an airfield's fence; the through roads among them are led round it."""
+    out = roads
+    for area, _, _ in AIRFIELDS:
+        old, out, ends = out, [], []
+        ring = area.exterior
+        inner = area.buffer(-15)
+        for r in old:
+            if not r["g"].intersects(inner):
+                out.append(r)
+                continue
+            for q in lines(r["g"].difference(area)):
+                if q.length > 4:
+                    out.append(dict(r, g=q, bridge=[], tunnel=[]))
+                    if r["cls"] in (1, 2, 3, 4):
+                        ends += [ring.project(shapely.Point(c)) for c in (q.coords[0], q.coords[-1]) if ring.distance(shapely.Point(c)) < 0.5]
+        ends = sorted(set(round(e, 2) for e in ends))
+        if len(ends) > 1:                    # all the way round but for the longest stretch without a road
+            gaps = [(ends[(i + 1) % len(ends)] - e) % ring.length for i, e in enumerate(ends)]
+            k = int(np.argmax(gaps))
+            for i, e in enumerate(ends):
+                if i != k and gaps[i] > 1:
+                    f = e + gaps[i]
+                    c = list(substring(ring, e, min(f, ring.length)).coords) + (list(substring(ring, 0, f - ring.length).coords)[1:] if f > ring.length else [])
+                    out.append(dict(cls=3, w=6.8, g=shapely.LineString(c), bridge=[], tunnel=[], name="", ref=""))
+            log("road round an airfield", round(sum(gaps) - gaps[k]), "m")
+    return out
+
+
+def approaches():
+    """The ground under the last APPROACH metres before each runway end, wider further out."""
+    out = []
+    for _, _, (c, yaw, length) in AIRFIELDS:
+        a = np.array([math.cos(yaw), -math.sin(yaw)]); n = np.array([-a[1], a[0]])
+        for sgn in (-1, 1):
+            e = np.array(c) + a * sgn * length / 2
+            f = e + a * sgn * APPROACH
+            out.append(shapely.Polygon([e + n * 60, f + n * 110, f - n * 110, e - n * 60]))
+    return out
 
 
 def straighten_strip(roads):
@@ -555,8 +618,18 @@ def land_pictures(roads, river, streams, lakes, border_east, fence_corridor, B):
     # the outpost stands in the open
     al = shapely.Point((9.9322 - LON0) * KX, (LAT0 - 50.7236) * KZ).buffer(135)
     col.poly(al, (98, 116, 60)); cov.poly(al, OPEN)
-    # the airfield
-    col.poly(AIRFIELD, (104, 120, 62)); cov.poly(AIRFIELD, BARE)
+    # the airfields, and meadow in place of the woods under their approaches
+    k = np.asarray(cov.im).copy(); cc = np.asarray(col.im).copy()
+    m = Paint(PX, "L", 0)
+    for q in approaches():
+        m.poly(q, 1)
+    mk = (np.asarray(m.im) == 1) & np.isin(k, (CONIFER, BROAD, SCRUB, ORCHARD))
+    k[mk] = OPEN; cc[mk] = np.clip(np.array([104, 122, 62]) + fine[mk][:, None] * 4, 0, 255)
+    col.im = Image.fromarray(cc); col.d = ImageDraw.Draw(col.im)
+    cov.im = Image.fromarray(k); cov.d = ImageDraw.Draw(cov.im)
+    for area, _, _ in AIRFIELDS:
+        q = area.buffer(-5)
+        col.poly(q, (104, 120, 62)); cov.poly(q, BARE)
     return col.im, np.asarray(cov.im)
 
 
@@ -573,7 +646,7 @@ def buildings(lu, strip_keepout, corridor):
     ok &= ~np.array([bool(q[0]["is_underground"]) for q in rows])
     # the memorial at Point Alpha was built after 1990
     ok &= shapely.distance(cen, shapely.Point((9.9322 - LON0) * KX, (LAT0 - 50.7236) * KZ)) > 260
-    ok &= ~shapely.contains(AIRFIELD.buffer(25), cen) & ~shapely.intersects(strip_keepout, g) & ~shapely.contains(corridor, cen)
+    ok &= ~shapely.contains(FIELDS_ALL.buffer(25), cen) & ~shapely.intersects(strip_keepout, g) & ~shapely.contains(corridor, cen)
     inside = shapely.box(X0 + 20, Z0 + 20, X0 + SIZE - 20, Z0 + SIZE - 20)
     ok &= shapely.contains(inside, cen)
     ind = shapely.union_all([q for r, h in lu if r["class"] in ("industrial", "commercial", "retail") for q in polys(h)])
@@ -722,6 +795,7 @@ def main():
     bline = m.intersection(BOX)
     roads = load_roads(bline)
     straighten_strip(roads)
+    roads = round_airfields(roads)
     log("roads", len(roads), collections.Counter(r["cls"] for r in roads))
     fit = road_heights(roads, grid)
     for group in (lambda c: c in (3, 4, 5, 6, 7), lambda c: c in (1, 2, 9, RAIL), lambda c: c == 0):
@@ -748,14 +822,20 @@ def main():
     k = 1 - smoothstep(0, 60, out)
     near = k > 0
     H[near] += (np.polyval(fit, np.clip(s[near], -300, L + 300)) - 0.15 - H[near]) * k[near]
-    # the airfield is level
-    dd = shapely.distance(AIRFIELD.buffer(-40), shapely.points(gx[2100:2600, 300:800], gz[2100:2600, 300:800]))
-    sub = H[2100:2600, 300:800]
-    log("airfield ground before levelling", np.round(np.percentile(sub[dd <= 0], [0, 25, 50, 75, 100]), 1))
-    sub += (0.0 - sub) * (1 - smoothstep(PAD_LEVEL_IN, PAD_LEVEL_OUT, dd))
-    for r in roads:                               # roads near it follow the levelled ground
+    # the airfields are level
+    for area, level, _ in AIRFIELDS:
+        x0, z0, x1, z1 = area.buffer(PAD_LEVEL_OUT).bounds
+        i0, i1 = int((x0 - X0) / CELL), min(int((x1 - X0) / CELL) + 2, N)
+        j0, j1 = int((z0 - Z0) / CELL), min(int((z1 - Z0) / CELL) + 2, N)
+        dd = shapely.distance(area.buffer(-40), shapely.points(gx[j0:j1, i0:i1], gz[j0:j1, i0:i1]))
+        sub = H[j0:j1, i0:i1]
+        log("airfield ground before levelling", np.round(np.percentile(sub[dd <= 0], [0, 25, 50, 75, 100]), 1), "to", level)
+        sub += (level - sub) * (1 - smoothstep(PAD_LEVEL_IN, PAD_LEVEL_OUT, dd))
+    near = FIELDS_ALL.buffer(PAD_LEVEL_OUT)
+    shapely.prepare(near)
+    for r in roads:                               # roads near them follow the levelled ground
         c = r["p"]
-        k = (np.abs(c[:, 0]) < 1300) & (np.abs(c[:, 1]) < 1300) & ~r["on_bridge"]
+        k = shapely.contains_xy(near, c[:, 0], c[:, 1]) & ~r["on_bridge"]
         if k.any():
             r["h"] = np.where(k, grid.at(c[:, 0], c[:, 1]) + 0.15, r["h"])
         if r["cls"] == 8:
@@ -778,6 +858,9 @@ def main():
         for l in works[name]:
             p = np.array(shapely.segmentize(l.simplify(0.5), 12.0).coords)
             walk(sec, p, grid.at(p[:, 0], p[:, 1]), np.zeros(len(p), bool), cls, {32: 3.0, 33: 6.0}.get(cls, 0.1))
+    for area, level, _ in AIRFIELDS:              # a mesh fence round each airfield, inside the road
+        p = np.array(shapely.segmentize(area.buffer(-9).exterior, 12.0).coords)
+        walk(sec, p, grid.at(p[:, 0], p[:, 1]), np.zeros(len(p), bool), 31, 0.1)
     # single trees: mapped ones, tree rows, and the banks of the streams and rivers
     tr = []
     for r, g in load("land", ["class", "subtype"]):

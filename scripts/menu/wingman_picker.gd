@@ -21,6 +21,7 @@ func open() -> void:
 
 
 func _titles() -> void:
+	side = "" if slot < 0 else Sides.of_aircraft(Wingmen.fleet()[slot][0])     # no tabs over the three wingmen
 	if slot < 0:
 		title = "AI WINGMEN"
 		footer = "Tap a wingman to choose its helicopter. A LIFT wingman flies air assaults with its own squad."
@@ -44,7 +45,7 @@ func rows() -> Array:
 	var cur: Array = fleet[slot]
 	for id: String in AircraftDef.ORDER:
 		var d := AircraftDef.by_id(id)
-		if not d.available():
+		if not d.available() or Sides.of_aircraft(id) != side:
 			continue
 		for role: String in Wingmen.roles_for(d):
 			var on: bool = cur[0] == id and cur[1] == role
@@ -63,6 +64,7 @@ func _role_line(d: AircraftDef, role: String) -> String:
 ## Rows say "pick:<id>": the picker handles them itself (the title screen only listens for
 ## "close").
 func _on_pressed(id: String) -> void:
+	super(id)
 	if not id.begins_with("pick:"):
 		return
 	var what := id.substr(5)

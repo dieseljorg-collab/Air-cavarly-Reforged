@@ -435,6 +435,9 @@ func _destroyed(v: VehicleBrain) -> void:
 			continue
 		var at := _ground_at(v.door_point(seat))
 		s.leave_vehicle(at)
+		if s is PilotBrain:          # the player: thrown clear and badly hurt, not dead at a roll of the dice
+			s.on_shot_at(v.pos, true, minf(s.health * 0.7, 70.0), true)
+			continue
 		var roll := _rng.randf()
 		if roll < 0.35:
 			s.on_shot_at(v.pos, true, 999.0)       # killed
@@ -565,7 +568,7 @@ func _seat_people_of(v: VehicleBrain) -> void:
 		if s.state == SoldierBrain.State.IN_VEHICLE:
 			s.pos = v.seat_point(seat)
 			if seat != VehicleBrain.GUNNER:
-				s.facing = v.heading
+				s.facing = v.heading + (float(v.perch[seat][1]) if v.perch.has(seat) else 0.0)
 		elif s.state == SoldierBrain.State.MOUNT:
 			if s.pos.distance_to(v.door_point(seat)) < 1.6 and not v.destroyed:
 				s.enter_vehicle()
@@ -850,7 +853,7 @@ func _process(dt: float) -> void:
 			if s and bf.nodes.has(s.id):
 				# passengers and drivers are inside; the gunner stands up in the hatch / bed, or
 				# sits inside the turret of the armoured cars
-				(bf.nodes[s.id] as Node3D).visible = ((seat == VehicleBrain.GUNNER or VehicleBrain.KINDS[v.kind].has("gun_x")) and not v.enclosed()) or s.state != SoldierBrain.State.IN_VEHICLE
+				(bf.nodes[s.id] as Node3D).visible = v.perch.has(seat) or ((seat == VehicleBrain.GUNNER or VehicleBrain.KINDS[v.kind].has("gun_x")) and not v.enclosed()) or s.state != SoldierBrain.State.IN_VEHICLE
 	for s in bf.soldiers:
 		if s.vehicle == null and bf.nodes.has(s.id) and s.state != SoldierBrain.State.RIDING:
 			(bf.nodes[s.id] as Node3D).visible = true

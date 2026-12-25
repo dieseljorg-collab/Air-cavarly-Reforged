@@ -130,7 +130,16 @@ func _run() -> void:
 	var pk := ui.picker
 	_check("HELICOPTER opens the list", ui.screen == "aircraft" and pk.visible)
 	var rows := pk.rows()
-	_check("the list has every aircraft (%d)" % rows.size(), rows.size() == AircraftDef.ORDER.size())
+	_check("it shows NATO's aircraft (%d)" % rows.size(), rows.size() > 0 and rows.all(func(r: Dictionary) -> bool: return Sides.of_aircraft(r["id"]) == Sides.NATO))
+	var tab := _button(pk, "side:russian").get_center()
+	_touch(pk, tab, true)
+	_touch(pk, tab, false)
+	await process_frame
+	_check("the RUSSIAN tab shows the others and the list stays open", pk.visible and ui.screen == "aircraft" and pk.rows().size() + rows.size() == AircraftDef.ORDER.size())
+	tab = _button(pk, "side:nato").get_center()
+	_touch(pk, tab, true)
+	_touch(pk, tab, false)
+	await process_frame
 	_check("the list scrolls when it is taller than the window (%.0f > %.0f)" % [pk.list_height, pk.list_rect.size.y],
 		pk.max_scroll() > 0.0)
 	_check("the list window is on screen", Rect2(Vector2.ZERO, pk.size).encloses(pk.list_rect))
