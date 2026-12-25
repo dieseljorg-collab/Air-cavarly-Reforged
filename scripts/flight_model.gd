@@ -156,6 +156,12 @@ var CONTACTS: Array = [
 const CONTACT_K := 300000.0          # N/m per point
 const CONTACT_C := 27000.0           # N s/m per point
 const CONTACT_MU := 0.55
+## Springs and dampers that much stiffer, for an aircraft far heavier than a helicopter (PlaneFlightModel).
+var contact_scale := 1.0
+## How far below the wheels' ground line the origin sits when it lies on its belly, m.
+var belly_drop := 0.35
+## Speed into the ground, m/s: a hard landing, the gear collapses, wrecked.
+var gear_limits := [3.5, 7.0, 11.0]
 
 ## Height of the terrain under a world position. Replace with a real terrain query. Water
 ## counts as the surface here (ground effect, radar altitude, rotor strikes on the water).
@@ -237,14 +243,7 @@ func step(dt: float) -> void:
 	_t += dt
 	_prev_pos = pos
 	_prev_basis = basis
-	_near = []
-	if obstacles.is_valid():
-		# only what reaches up to the lowest the airframe or the blades can be (level: the wheels)
-		var reach := _reach() + vel.length() * dt + 1.0
-		var lowest := pos.y - 1.5 - reach * (1.0 - clampf(basis.y.y, 0.0, 1.0)) + minf(vel.y * dt, 0.0)
-		for o: Array in obstacles.call(pos, reach):
-			if (o[0] as AABB).end.y > lowest:
-				_near.append(o)
+	_gather_near(dt)
 	# --- rotor RPM -------------------------------------------------------------------------
 	var weight := mass * G
 	var gh: float = ground_height.call(pos)
@@ -469,7 +468,7 @@ func step(dt: float) -> void:
 		return
 	# sitting on the wheels
 	gh = _solid_h(pos)
-	var rest := gh - (0.35 if _on_belly() else 0.0)
+	var rest := gh - (belly_drop if _on_belly() else 0.0)
 	if pos.y <= rest:
 		pos.y = rest
 		vel.y = maxf(vel.y, 0.0)
@@ -498,6 +497,18 @@ func step(dt: float) -> void:
 		# too steep to sit on, or skidding along fast: the airframe physics decides what happens
 		if n.y < cos(deg_to_rad(18.0)) or Vector2(vel.x, vel.z).length() > 15.0:
 			_start_tumbling("")
+
+
+## The obstacles the aircraft could reach in this step, into _near.
+func _gather_near(dt: float) -> void:
+	_near = []
+	if obstacles.is_valid():
+		# only what reaches up to the lowest the airframe or the blades can be (level: the wheels)
+		var reach := _reach() + vel.length() * dt + 1.0
+		var lowest := pos.y - 1.5 - reach * (1.0 - clampf(basis.y.y, 0.0, 1.0)) + minf(vel.y * dt, 0.0)
+		for o: Array in obstacles.call(pos, reach):
+			if (o[0] as AABB).end.y > lowest:
+				_near.append(o)
 
 
 ## The weight that full collective lifts max_thrust_ratio times, N. It goes from the weight now to the
@@ -564,7 +575,7 @@ func _rotate(dt: float) -> void:
 func _contact_point(i: int) -> Vector3:
 	var p: Vector3 = CONTACTS[i][0]
 	if _on_belly() and i < GEAR_COUNT:
-		p.y += 0.35
+		p.y += belly_drop
 	return p
 
 
@@ -656,18 +667,19 @@ func _classify_hit(part: String, speed: float, surface := "ground") -> void:
 			_last_impact_t = _t
 			_impact("AIRFRAME HIT %s" % what.to_upper(), 2 if speed > 6.5 else 1, part, speed, speed > 6.5, surface)
 		return
-	if speed > (11.0 if part == "gear" else 9.0):
+	var limits: Array = gear_limits if part == "gear" else [3.5, 7.0, 9.0]
+	if speed > limits[2]:
 		_last_impact_t = _t
 		_impact("CRASHED: hit the ground at %d ft/min" % int(speed * FT * 60.0), 2, "fuselage", speed, true)
 		_crash("Hit the ground at %d ft/min" % int(speed * FT * 60.0))
-	elif speed > 7.0:
+	elif speed > limits[1]:
 		_last_impact_t = _t
 		if part == "gear" and not gear_collapsed:
 			gear_collapsed = true
 			_impact("CRASH LANDING: landing gear collapsed", 2, "gear", speed, true)
 		else:
 			_impact("CRASH LANDING", 2, part, speed, true)
-	elif speed > 3.5:
+	elif speed > limits[0]:
 		_last_impact_t = _t
 		_impact("HARD LANDING" if part == "gear" else "AIRFRAME HIT THE GROUND", 1, part, speed, false)
 
@@ -710,16 +722,16 @@ func _rigid_step(dt: float) -> void:
 				if surface == "water":
 					soft = n * mass * G * 0.035 * minf(depth, 1.0) - vp * mass * 0.09
 				else:
-					soft = n * maxf(CONTACT_K * 0.04 * minf(depth, 1.5) - CONTACT_C * 0.08 * vn, 0.0) - vp * 900.0
+					soft = n * maxf(CONTACT_K * 0.04 * minf(depth, 1.5) - CONTACT_C * 0.08 * vn, 0.0) - vp * 900.0 * contact_scale
 				force += soft
 				torque += r.cross(basis.inverse() * soft)
 				continue
-			var fn := maxf(CONTACT_K * minf(depth, 0.6) - CONTACT_C * vn, 0.0)
+			var fn := contact_scale * maxf(CONTACT_K * minf(depth, 0.6) - CONTACT_C * vn, 0.0)
 			var vt := vp - n * vn
 			var ft := Vector3.ZERO
 			var mu := CONTACT_MU * (0.6 if kind == "gear" and not _on_belly() else 1.0)
 			if vt.length() > 0.001:
-				ft = -vt.normalized() * minf(mu * fn, vt.length() * 40000.0)
+				ft = -vt.normalized() * minf(mu * fn, vt.length() * 40000.0 * contact_scale)
 			var f := n * fn + ft
 			force += f
 			torque += r.cross(basis.inverse() * f)

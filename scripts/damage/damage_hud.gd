@@ -68,6 +68,9 @@ func _draw() -> void:
 
 	# damage diagram: top view, nose up
 	var scale := clampf(size.y * 0.012, 6.0, 11.0)
+	var at := scale               # an aeroplane is drawn smaller: its wings must fit
+	if d.plane:
+		at *= 0.45
 	var origin := Vector2(maxf(size.x * 0.16, 200.0), size.y * 0.48)
 	var panel := Rect2(origin + Vector2(-9.5, -6.5) * scale, Vector2(19, 19.5) * scale)
 	draw_rect(panel, Color(0, 0, 0, 0.4))
@@ -78,8 +81,8 @@ func _draw() -> void:
 		if z.on_fire and fmod(_t, 0.4) < 0.2:
 			col = Color(1, 0.3, 0, 1)
 		if z.shape == "box":
-			var p := origin + Vector2(z.center.x - z.size.x * 0.5, z.center.z - z.size.z * 0.5) * scale
-			var rect := Rect2(p, Vector2(z.size.x, z.size.z) * scale)
+			var p := origin + Vector2(z.center.x - z.size.x * 0.5, z.center.z - z.size.z * 0.5) * at
+			var rect := Rect2(p, Vector2(z.size.x, z.size.z) * at)
 			if z.system == "structure" or z.system == "tail_boom":
 				draw_rect(rect, Color(col.r, col.g, col.b, col.a * 0.45))
 				draw_rect(rect, col, false, 2.0)

@@ -92,6 +92,9 @@ var controls: TouchControls
 var model: Node3D
 var lights_on := true
 var spawn := Vector3.ZERO
+var spawn_heading := 0.0
+## Freight in the hold, kg (aeroplanes: palletised loads).
+var cargo_kg := 0.0
 
 var _door_target := {}       # anim name -> 0 or 1
 ## Retractable gear (AircraftDef.retractable_gear): 0 down, 1 up; Gear_Retract follows it.
@@ -110,6 +113,7 @@ var _blades: Array[Node3D] = []        # main rotor blades, then tail rotor blad
 var _blur_mats: Array[StandardMaterial3D] = []
 var _blur_alpha: Array[float] = []
 var _blur_node: Node3D
+var _prop_blur: PropBlur                # an aeroplane's spinning propellers
 var _nav_mats: Array[StandardMaterial3D] = []
 var _strobe_mats: Array[StandardMaterial3D] = []
 var _strobe_t := 0.0
@@ -187,7 +191,7 @@ func _ready() -> void:
 	if not def.available():
 		def = AircraftDef.by_id(AircraftDef.DEFAULT)
 	_build()
-	fm.reset(spawn)
+	fm.reset(spawn, spawn_heading)
 	if not anim.channels.is_empty():
 		print("%s animations: " % def.display_name, ", ".join(PackedStringArray(anim.names())))
 
@@ -197,6 +201,7 @@ func _build() -> void:
 	DOORS = def.doors
 	rotor_cycles_per_second = def.rotor_cycles_per_second
 	damage_definition = def.damage_path
+	_fit_flight_model()
 	fm.configure(def.flight)
 	_full_mass = fm.mass
 	_load_model()
@@ -252,6 +257,7 @@ func _build() -> void:
 			_door_target[a] = 1.0
 		anim.set_value(a, 1.0)
 	_find_effects()
+	_prop_blur = PropBlur.fit(model, def)
 	for n in def.main_blades + def.tail_blades:
 		var b := model.find_child(n, true, false) as Node3D
 		if b:
@@ -273,6 +279,21 @@ func _build() -> void:
 	fx.ground = func(p: Vector3) -> float: return float(fm.ground_height.call(p))
 	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
 	AircraftJoin.attach(model, def.model_path, _moving_parts(), _own_layer_parts())
+
+
+## An aeroplane flies by another model than a helicopter; the world round it stays the same.
+func _fit_flight_model() -> void:
+	if def.plane == (fm is PlaneFlightModel):
+		return
+	var old := fm
+	fm = PlaneFlightModel.new() if def.plane else HeliFlightModel.new()
+	for k in ["ground_height", "bed_height", "water_level", "obstacles", "wind", "turbulence", "assist", "agile", "pos", "basis"]:
+		fm.set(k, old.get(k))
+
+
+## The aeroplane's flight model, or null in a helicopter.
+func wings() -> PlaneFlightModel:
+	return fm as PlaneFlightModel
 
 
 ## Swap to another aircraft where this one stands (landed at the base): the old model, guns
@@ -299,6 +320,7 @@ func change_aircraft(new_def: AircraftDef) -> void:
 	_was_sight = false
 	gear_target = 0.0
 	hoist_target = 0.0
+	cargo_kg = 0.0
 	fm.gear_up = false
 	model.free()
 	model = null
@@ -351,6 +373,17 @@ func _configure_controls() -> void:
 		controls.hidden_buttons.erase("sight")
 	else:
 		controls.hidden_buttons["sight"] = true
+	controls.lever_name = "POWER" if def.plane else "COLL"
+	controls.pedal_name = "RUDDER" if def.plane else "PEDALS"
+	for id in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
+		controls.labels.erase(id)
+	controls.labels.merge(def.door_labels, true)
+	if def.plane:
+		controls.hidden_buttons["hover"] = true
+		controls.hidden_buttons.erase("flaps")
+	else:
+		controls.hidden_buttons.erase("hover")
+		controls.hidden_buttons["flaps"] = true
 	if def.retractable_gear:
 		controls.hidden_buttons.erase("gear")
 	else:
@@ -469,6 +502,8 @@ func _main_rotor_nodes() -> Array[Node]:
 func _moving_parts() -> Array:
 	var out: Array = anim.moving_nodes()
 	out.append_array(_blades)
+	if _prop_blur:
+		out.append_array(_prop_blur.blades)
 	out.append(_blur_node)
 	for g: DoorGunner in guns.guns.values():
 		out.append_array([g, g.yaw_node, g.pitch_node, g.barrels, g.flash])
@@ -585,6 +620,9 @@ func _on_action(id: String) -> void:
 			else:
 				gear_target = 0.0 if gear_target > 0.5 else 1.0
 				controls.show_message("GEAR UP" if gear_target > 0.5 else "GEAR DOWN", 1.5)
+		"flaps":
+			if def.plane:
+				_set_flaps()
 		"hover":
 			if hover.engaged:
 				_hover_off("AUTO HOVER OFF")
@@ -691,7 +729,23 @@ func _fire_ext() -> void:
 				controls.show_message("%s SHUT DOWN, %s BOTTLE FIRED" % [z.name, bottle], 2.0)
 
 
+## FLAPS: up, half for take-off, full for landing. They stay in when it flies too fast for them.
+func _set_flaps() -> void:
+	var w := wings()
+	var next := 0.5 if w.flap_target < 0.25 else (1.0 if w.flap_target < 0.75 else 0.0)
+	var limit := float(w.flap_limits_kt[0 if next < 0.75 else 1])
+	if next > w.flap_target and fm.airspeed_kt() > limit:
+		if next < 0.75:
+			controls.show_message("TOO FAST FOR FLAPS: SLOW DOWN BELOW %d KT" % int(limit), 2.0)
+			return
+		next = 0.0
+	w.flap_target = next
+	controls.show_message(["FLAPS UP", "FLAPS HALF: for take-off", "FLAPS FULL: for landing"][roundi(next * 2.0)], 1.5)
+
+
 func _hover_on() -> bool:
+	if def.plane:
+		return false
 	var was := fm.assist
 	var why := hover.engage(fm)
 	if why != "":
@@ -726,7 +780,8 @@ func _reset() -> void:
 		b.scale = Vector3.ONE
 	if controls:
 		controls.crash_dialog = {}
-	fm.reset(spawn)
+	fm.reset(spawn, spawn_heading)
+	cargo_kg = 0.0
 	damage.reset()
 	guns.rearm()
 	rockets.rearm()
@@ -737,8 +792,8 @@ func _reset() -> void:
 	_launch_call = {}
 	gear_target = 0.0
 	hoist_target = 0.0
-	if anim.has("Gear_Retract"):
-		anim.set_value("Gear_Retract", 0.0)
+	if anim.has(def.gear_clip):
+		anim.set_value(def.gear_clip, 0.0)
 	fm.gear_up = false
 	set_sight(false)
 	fm.engine_on = false
@@ -753,7 +808,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_J: "flaps", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -804,6 +859,8 @@ func _physics_process(dt: float) -> void:
 			damage_event.emit(e)
 	# burnt fuel is weight gone: a long sortie ends lighter than it started
 	fm.mass = fuel_mass()
+	if def.plane:
+		wings().thrust_offset = _thrust_offset()
 	fm.lift_mass = _full_mass
 	if load_step.is_valid():
 		load_step.call(dt)
@@ -884,7 +941,16 @@ func set_wreck_burning() -> void:
 func fuel_mass() -> float:
 	if _full_mass <= 0.0 or damage == null:
 		return fm.mass
-	return _full_mass - maxf(0.0, damage.fuel_capacity - damage.fuel)
+	return _full_mass - maxf(0.0, damage.fuel_capacity - damage.fuel) + cargo_kg
+
+
+## The lost engines' share of the power, each times how far right of the middle it hangs, m.
+func _thrust_offset() -> float:
+	var out := 0.0
+	for z: HeliDamageModel.Zone in damage.zones:
+		if z.system == "engine" and (z.hp <= 0.0 or z.shut_down or z.flamed_out):
+			out += float(z.p("power_share", 0.25)) * z.center.x
+	return out
 
 
 ## The fuel load the ground crew fills to next time (and what a restart starts with).
@@ -905,6 +971,8 @@ func _flame_out() -> void:
 ## tail rotor, hydraulics).
 func _event_text(e: Dictionary) -> String:
 	var t: String = e["text"]
+	if def.plane:
+		return _plane_event_text(e)
 	var z := damage.zone(String(e.get("zone", "")))
 	var sys := z.system if z else ""
 	var fast := fm.airspeed_kt() > 40.0
@@ -935,6 +1003,25 @@ func _event_text(e: Dictionary) -> String:
 			return t + ": ENGINE OFF AND AUTOROTATE"
 		if damage.bottles_left > 0 and not damage.auto_first_shot:
 			return t + ": MENU > FIRE EXT"
+	return t
+
+
+## The same for an aeroplane: it glides, and it flies on two of its four engines.
+func _plane_event_text(e: Dictionary) -> String:
+	var t: String = e["text"]
+	var z := damage.zone(String(e.get("zone", "")))
+	match String(e["type"]):
+		"fuel_out", "power_lost":
+			return "NO POWER: GLIDE AT 130 KT AND PICK A FIELD"
+		"hyd_fail":
+			return "HYDRAULICS FAILED: CONTROLS HEAVY, LAND AS SOON AS YOU CAN"
+		"tail_off":
+			return t
+		"fire":
+			if damage.bottles_left > 0:
+				return t + ": MENU > FIRE EXT"
+	if z and z.system == "engine" and e["type"] in ["engine_out", "destroyed"]:
+		return t + (": MORE POWER ON THE OTHERS, KEEP ABOVE 110 KT" if fm.power_available > 0.4 else ": HOLD 130 KT, LAND NOW")
 	return t
 
 
@@ -1187,13 +1274,20 @@ func _animate(dt: float) -> void:
 	# doors
 	for a in _door_target:
 		var v := anim.get_value(a)
-		anim.set_value(a, move_toward(v, _door_target[a], dt / door_open_seconds))
+		var to: float = _door_target[a]
+		if a == "Ramp_Open" and def.plane and not fm.on_ground:
+			to = minf(to, def.ramp_level)          # level in the air, for drops
+		anim.set_value(a, move_toward(v, to, dt / (door_open_seconds if not def.plane or a != "Ramp_Open" else 5.0)))
 	_update_hoist(dt)
 	# landing gear: once any of it has left the down lock the aircraft lands on its belly
-	if def.retractable_gear and anim.has("Gear_Retract"):
-		var gv := move_toward(anim.get_value("Gear_Retract"), gear_target, dt / GEAR_SECONDS)
-		anim.set_value("Gear_Retract", gv)
+	if def.retractable_gear and anim.has(def.gear_clip):
+		var gv := move_toward(anim.get_value(def.gear_clip), gear_target, dt / GEAR_SECONDS)
+		anim.set_value(def.gear_clip, gv)
 		fm.gear_up = gv > 0.02
+		if def.plane:
+			wings().gear = 1.0 - gv
+	if def.plane:
+		_wing_surfaces()
 
 	# instruments, pilot and copilot (an AI aircraft's only when the camera is close enough to see
 	# them: channels that keep their value cost nothing in anim.apply())
@@ -1238,6 +1332,20 @@ func _animate(dt: float) -> void:
 		m.emission_energy_multiplier = 8.0
 
 
+## Flaps, ailerons, elevator and rudder, and the propellers' blur.
+func _wing_surfaces() -> void:
+	var w := wings()
+	if remote:
+		w.flap = move_toward(w.flap, w.flap_target, get_process_delta_time() / w.flap_seconds)
+	w.ramp = anim.get_value("Ramp_Open")
+	anim.set_value("Flaps_Down", w.flap)
+	anim.set_value("Aileron", 0.5 + 0.5 * _vis_cyclic.x)
+	anim.set_value("Elevator", 0.5 - 0.5 * _vis_cyclic.y)
+	anim.set_value("Rudder", 0.5 + 0.5 * _vis_pedals)
+	if _prop_blur:
+		_prop_blur.show_speed(fm.rpm)
+
+
 func _gauges() -> void:
 	var gs := def.gauges
 	anim.set_value("Gauge_Airspeed", fm.airspeed_kt() / gs["airspeed_kt"])
@@ -1274,6 +1382,9 @@ const DOOR_BITS := ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_ca
 ## Rides along in the door bits (co-op state, replay): the tail boom has broken off. Older games
 ## ignore the bit, so co-op needs no new protocol version.
 const TAIL_OFF_BIT := 128
+## And the landing gear up, and an aeroplane's flaps out.
+const GEAR_UP_BIT := 32
+const FLAPS_BIT := 64
 
 
 func door_bits() -> int:
@@ -1284,6 +1395,10 @@ func door_bits() -> int:
 			bits |= 1 << i
 	if damage and (damage.tail_separated or (fx and fx.forced_tail > 0)):
 		bits |= TAIL_OFF_BIT
+	if gear_target > 0.5:
+		bits |= GEAR_UP_BIT
+	if def.plane and wings().flap_target > 0.25:
+		bits |= FLAPS_BIT
 	return bits
 
 
@@ -1292,6 +1407,10 @@ func set_door_bits(bits: int) -> void:
 		var a: String = DOORS.get(DOOR_BITS[i], "")
 		if a != "":
 			_door_target[a] = 1.0 if bits & (1 << i) else 0.0
+	if remote and def.retractable_gear:
+		gear_target = 1.0 if bits & GEAR_UP_BIT else 0.0
+	if remote and def.plane:
+		wings().flap_target = 1.0 if bits & FLAPS_BIT else 0.0
 	if fx and remote:
 		fx.forced_tail = 1 if bits & TAIL_OFF_BIT else 0
 
@@ -1349,8 +1468,46 @@ func _update_hoist(dt: float) -> void:
 
 
 ## The menu header's status line: engines, rotor, fuel left, what the pilot does.
+## What an aeroplane's pilot needs to know now: how to get it rolling, off the ground and down again.
+func plane_status() -> String:
+	var w := wings()
+	var kt := fm.airspeed_kt()
+	if fm.crashed:
+		return ""
+	if fm.on_ground:
+		if not fm.engine_on:
+			return "ENGINES OFF: MENU > ENGINE"
+		if fm.rpm < 0.95:
+			return "STARTING THE FOUR ENGINES"
+		if w.reversing:
+			return "REVERSE AND BRAKES"
+		if w.braking:
+			return "BRAKES ON: raise POWER to roll, RUDDER steers" if fm.vel.length() < 2.0 else "BRAKING"
+		if kt > w.rotate_speed() * HeliFlightModel.KT * 0.94:
+			return "ROTATE: tilt back"
+		if fm.collective > 0.6:
+			return "TAKE-OFF ROLL: rotate at %d KT%s" % [int(w.rotate_speed() * HeliFlightModel.KT), "" if w.flap > 0.2 else ", FLAPS are up"]
+		return "TAXI"
+	if w.stalled:
+		return "STALL: nose down, full power"
+	if not fm.engine_on or fm.power_available <= 0.0:
+		return "NO POWER: glide at 130 KT"
+	if w.stall_margin < 0.45:
+		return "TOO SLOW: more power"
+	var low := fm.radar_alt_ft() < 600.0 and fm.vel.y < -1.0
+	if low and gear_target > 0.5 and kt < 170.0:
+		return "GEAR IS UP"
+	if gear_target < 0.5 and kt > 190.0:
+		return "GEAR IS DOWN"
+	if low and fm.radar_alt_ft() < 60.0:
+		return "FLARE: level off, POWER back"
+	return "AIRBORNE"
+
+
 func _menu_status() -> String:
 	var parts: Array[String] = []
+	if def.plane:
+		return ("ENGINES ON" if fm.engine_on else "ENGINES OFF") + "   FUEL %d%%" % int(100.0 * damage.fuel / maxf(damage.fuel_capacity, 1.0))
 	parts.append(("ENG ON  NR %d%%" % int(fm.rpm * 100.0)) if fm.engine_on else "ENG OFF")
 	if damage:
 		parts.append("FUEL %d%%" % int(100.0 * damage.fuel / maxf(damage.fuel_capacity, 1.0)))
@@ -1398,6 +1555,8 @@ func _update_hud() -> void:
 		controls.hidden_buttons["fcr"] = true
 	controls.menu_title = def.display_name if def else ""
 	controls.menu_status = _menu_status()
+	if def.plane:
+		controls.labels["flaps"] = ["FLAPS: UP", "FLAPS: HALF", "FLAPS: FULL"][roundi(wings().flap_target * 2.0)]
 	controls.labels["gear"] = "GEAR: UP" if gear_target > 0.5 else "GEAR: DOWN"
 	controls.labels["assist"] = "ASSIST: " + ("OFF" if not fm.assist else ("AGILE" if fm.agile else "ON"))
 	var crew_free := guns != null and guns.crew != null and guns.crew.weapons_free
@@ -1435,6 +1594,9 @@ func _update_hud() -> void:
 		status = "AUTO HOVER %d FT" % int(hover.target_height * HeliFlightModel.FT)
 	if fm.in_vortex_ring:
 		status = "VORTEX RING: lower collective, push forward"
+	if def.plane:
+		_plane_hud()
+		return
 	var coach := autorotation_cue()
 	if coach != "":
 		status = coach
@@ -1463,6 +1625,25 @@ func _update_hud() -> void:
 	])
 	if load_line != "":
 		controls.hud_lines.append(load_line)
+
+
+func _plane_hud() -> void:
+	var w := wings()
+	controls.landing_aid = {}
+	_update_sights()
+	controls.hud_lines = PackedStringArray([
+		"IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   FLAPS %d%%   GEAR %s   WIND %s   %s" % [
+			int(fm.airspeed_kt()), int(fm.radar_alt_ft()), int(fm.vertical_speed_fpm()), int(fm.heading_deg()),
+			roundi(w.flap * 100.0), "DOWN" if w.gear > 0.98 else ("UP" if w.gear < 0.02 else "MOVING"), WeatherDef.report(fm.wind), plane_status()],
+	])
+	if load_line != "":
+		controls.hud_lines.append(load_line)
+	if fm.on_ground and not _was_down and not fm.crashed and w.touchdown_fpm > 1.0:
+		controls.show_message("TOUCHDOWN %d FT/MIN: POWER all the way down for reverse and brakes" % int(w.touchdown_fpm), 3.0)
+	_was_down = fm.on_ground
+
+
+var _was_down := true
 
 
 ## The autorotation coach: with no engine power in the air, what to do now (lever down and

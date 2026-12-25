@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ch53", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ch53", "c130", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -51,6 +51,18 @@ var hoist_lower := ""
 var hoist_node := ""
 var hoist_length := 30.0
 var hoist_rest := 0.22
+
+# --- aeroplanes ---------------------------------------------------------------------------------------
+## Flies on wings (PlaneFlightModel): it needs a runway, has flaps, and cannot hover.
+var plane := false
+## The clip that raises the landing gear, and how far (0..1) the ramp opens in the air: level, for drops.
+var gear_clip := "Gear_Retract"
+var ramp_level := 1.0
+## The propellers' blades (nodes), which give way to a blurred disc of this radius at speed.
+var prop_blades: Array[String] = []
+var prop_radius := 2.0
+## What the door buttons are called when not after a helicopter's doors.
+var door_labels := {}
 
 # --- cargo hook ----------------------------------------------------------------------------------
 ## Where a sling load hangs (model frame) and the most it may weigh, kg; 0 = no hook. The Huey's limit is
@@ -192,7 +204,7 @@ var fire_bottle_success := 0.8
 ## throw flares, and how hot it looks to a homing missile (1 = a plain turbine exhaust; exhaust
 ## suppressors make it less). Game values per aircraft id: [flares, warner, heat].
 const COUNTERMEASURES := {
-	"uh60": [30, true, 0.7], "uh1b": [0, false, 1.0], "uh1y": [60, true, 0.8], "ch47": [60, true, 1.2], "ch53": [0, false, 1.2],
+	"uh60": [30, true, 0.7], "uh1b": [0, false, 1.0], "uh1y": [60, true, 0.8], "ch47": [60, true, 1.2], "ch53": [0, false, 1.2], "c130": [0, false, 1.4],
 	"ah64": [60, true, 0.6], "ah1z": [60, true, 0.75], "mi8": [64, false, 1.0], "mi17": [64, false, 1.0],
 	"bo105": [0, false, 0.9], "gazelle": [0, false, 0.9], "gazelle_dg": [0, false, 0.9], "mi35": [64, false, 0.9], "mi24a": [64, false, 0.9],
 	"ah6": [30, true, 0.8], "mh6": [30, true, 0.8], "mi2": [0, false, 1.0],
@@ -247,6 +259,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._ch47()
 		"ch53":
 			d._ch53()
+		"c130":
+			d._c130()
 		"ah64":
 			d._ah64()
 		"ah1z":
@@ -296,6 +310,8 @@ func role_text() -> String:
 		return "ASSAULT TRANSPORT: %d troops, %s" % [seats.size(), ", ".join(arms)]
 	if not arms.is_empty():
 		return "ATTACK: " + ", ".join(arms)
+	if plane:
+		return "TRANSPORT AEROPLANE: %d troops, cargo ramp. Needs a runway" % seats.size()
 	if troops:
 		return "TROOP TRANSPORT: %d troops" % seats.size()
 	return "SCOUT"
@@ -1131,6 +1147,89 @@ func _gazelle_door_guns() -> void:
 ## AH-64A Apache (a D without its radar, see tools/ah64/ah64_import.py; model by Muhamad Mirza Arrafi,
 ## CC-BY-4.0). Tandem crew: the pilot flies from the back seat, the CPG in front works the M230
 ## chin gun (gun station L) and the Hellfires through the TADS sight; M261 pods outboard.
+func _c130() -> void:
+	id = "c130"
+	display_name = "C-130H HERCULES"
+	plane = true
+	fire_bottles = ["MAIN", "RESERVE"]
+	model_path = "res://models/c130.glb"
+	damage_path = "res://data/damage/c130.json"
+	rotor_cycles_per_second = 1020.0 / 60.0         # clip = 1 turn; the propellers turn at 1,020 rpm
+	main_blades = []
+	tail_blades = []
+	doors = {
+		"door_cockpit_l": "CrewDoor_Open",
+		"door_cabin_l": "CabinDoor_L_Open",
+		"door_cabin_r": "CabinDoor_R_Open",
+		"door_rear": "Ramp_Open",
+	}
+	door_labels = {"door_cockpit_l": "CREW DOOR", "door_cabin_l": "PARA DOOR L", "door_cabin_r": "PARA DOOR R", "door_rear": "CARGO RAMP"}
+	cabin_doors = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
+	troop_doors = ["Ramp_Open"]
+	doors_open_at_start = []
+	gun_needs_door = false
+	retractable_gear = true
+	gear_clip = "Gear_Up"
+	prop_blades = ["C130_Prop1_Blades", "C130_Prop2_Blades", "C130_Prop3_Blades", "C130_Prop4_Blades"]
+	prop_radius = 2.057
+	ramp_level = 37.0 / 60.0
+	flight = {
+		# C-130H: four Allison T56-A-15 of 4,508 shp. 50 t is a tactical load of fuel and an empty hold; the
+		# most it may weigh is 70 t (79 t in war). Its wing, speeds and power are PlaneFlightModel's defaults.
+		"mass": 50000.0, "spool_up_time": 14.0, "spool_down_time": 26.0,
+		"pitch_rate": 0.35, "roll_rate": 0.62, "yaw_rate": 0.4, "response": 3.0,
+		"inertia": Vector3(1.6e6, 2.6e6, 1.35e6),
+		"top_speed_kt": 320.0, "max_assist_pitch": 12.0, "max_assist_bank": 35.0, "agile_pitch": 20.0, "agile_bank": 55.0,
+		"max_ang_accel": Vector3(0.9, 0.6, 1.5), "gust_response": 0.8,
+		"main_rotor_center": Vector3.ZERO, "main_rotor_radius": 0.0, "tail_rotor_center": Vector3.ZERO, "tail_rotor_radius": 0.0,
+		"belly_drop": 0.68, "gear_count": 3,
+		"contacts": [
+			[Vector3(0.0, 0.0, -9.18), "gear"], [Vector3(-2.24, 0.0, 0.4), "gear"], [Vector3(2.24, 0.0, 0.4), "gear"],
+			[Vector3(0.0, 1.35, -12.4), "fuselage"], [Vector3(0.0, 0.72, -7.0), "fuselage"], [Vector3(0.0, 0.70, 0.0), "fuselage"],
+			[Vector3(-1.9, 0.85, 3.6), "fuselage"], [Vector3(1.9, 0.85, 3.6), "fuselage"],
+			[Vector3(-2.1, 3.0, -8.0), "fuselage"], [Vector3(2.1, 3.0, -8.0), "fuselage"], [Vector3(0.0, 5.0, 0.0), "fuselage"],
+			[Vector3(-10.27, 2.35, -3.7), "fuselage"], [Vector3(-5.1, 2.15, -3.7), "fuselage"],
+			[Vector3(5.1, 2.15, -3.7), "fuselage"], [Vector3(10.27, 2.35, -3.7), "fuselage"],
+			[Vector3(-20.1, 5.3, 0.3), "fuselage"], [Vector3(20.1, 5.3, 0.3), "fuselage"],
+			[Vector3(0.0, 2.4, 8.3), "tail"], [Vector3(0.0, 4.2, 16.0), "tail"], [Vector3(0.0, 11.9, 15.5), "tail"],
+			[Vector3(-7.9, 4.5, 14.2), "tail"], [Vector3(7.9, 4.5, 14.2), "tail"],
+		],
+	}
+	cockpit_eye = Vector3(-0.62, 3.63, -9.77)
+	chase_distance = 46.0
+	chase_height = 11.0
+	chase_focus = 4.5
+	cockpit_hide = ["C130_Pilot_L"]
+	aim_point = Vector3(0, 3.0, 0.0)
+	cabin_floor = 1.06
+	# 20 a side on the web seats along the walls, facing in, filled from the ramp forward
+	seats = []
+	seat_yaws = []
+	for i in 20:
+		for side: float in [-1.0, 1.0]:
+			seats.append(Vector3(side * 1.36, 1.49, 3.34 - 0.52 * i))
+			seat_yaws.append(PI * 0.5 * side)
+	door_z = 4.5
+	door_half = 0.5
+	cabin_half_width = 1.95
+	ramp_hinge = Vector3(0.0, 1.05, 5.05)
+	ramp_exit = Vector3(0.0, 0.04, 8.7)
+	rope_anchors = [Vector3(-0.5, 3.2, 8.4), Vector3(0.5, 3.2, 8.4)]
+	hide_nodes = ["C130_SeatsStowed"]
+	door_gun = "none"
+	gun = {}
+	sounds = {
+		"rotor": "c130_prop_loop", "turbine": "turbine_loop", "start": "turbine_start",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"rocket": [], "door_open": "bh_door_open", "door_close": "bh_door_close",
+	}
+	blade_hz_in_loop = 68.0          # 4 blades x 1,020 rpm
+	blade_hz_real = 68.0
+	turbine_pitch_idle = 0.6
+	rotor_sound_at = Vector3(0, 4.2, -3.6)
+	engine_sound_at = Vector3(0, 4.2, -1.5)
+
+
 func _ah64() -> void:
 	id = "ah64"
 	display_name = "AH-64A APACHE"

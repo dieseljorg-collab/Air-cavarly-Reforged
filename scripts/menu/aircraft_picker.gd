@@ -9,6 +9,8 @@ var title := "CHOOSE HELICOPTER"
 var footer := ""
 ## What the rows are, for the "N AIRCRAFT - DRAG TO SCROLL" hint.
 var count_word := "AIRCRAFT"
+## Aeroplanes need the Germany map's runway, and fly alone: co-op leaves them out.
+var planes := true
 
 
 ## Rows to show: [{id, name, role, status, status_color, enabled, current}].
@@ -16,11 +18,11 @@ func rows() -> Array:
 	var out := []
 	for id: String in AircraftDef.ORDER:
 		var d := AircraftDef.by_id(id)
-		if not d.available():
+		if not d.available() or (d.plane and not planes):
 			continue
 		var cur := id == GameSettings.aircraft()
 		out.append({"id": id, "name": d.display_name, "role": d.role_text(), "enabled": true, "current": cur,
-			"status": "SELECTED" if cur else "", "status_color": AMBER})
+			"status": "SELECTED" if cur else ("GERMANY MAP" if d.plane and GameSettings.map() != "germany" else ""), "status_color": AMBER})
 	return out
 
 

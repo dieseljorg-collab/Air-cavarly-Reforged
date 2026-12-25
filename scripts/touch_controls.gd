@@ -49,6 +49,7 @@ const MENU_ITEMS := [
 	["assist", "ASSIST: ON", "fly"],
 	["tilt", "TILT", "fly"],
 	["gear", "GEAR: DOWN", "fly"],
+	["flaps", "FLAPS: UP", "fly"],
 	["fuel_load", "FUEL LOAD 100%", "fly"],
 	["fire_ext", "FIRE EXT", "fly"],
 	["tilt_setup", "TILT SETUP", "fly"],
@@ -92,6 +93,7 @@ const TOGGLES := {"engine": true, "hover": true, "tilt": true, "fine_aim": true,
 const MENU_HINTS := {
 	"engine": "start / shut down", "hover": "hold height and spot", "tilt": "fly by tilting the phone",
 	"fire_ext": "pull the fire handle", "tilt_setup": "sensitivity, curve, centre", "fine_aim": "FIRE steadies the nose",
+	"flaps": "half to take off, full to land",
 	"doors_all": "open / close every door", "hoist": "rescue winch", "drop": "squad out at the LZ",
 	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
@@ -119,6 +121,9 @@ const SMOOTHING := [[22.0, 50.0, "LOW"], [12.0, 30.0, "MEDIUM"], [6.0, 14.0, "HI
 const PEDAL_CURVE := 0.5
 
 # Outputs, read every frame by the helicopter and the camera.
+## What the lever and the pedal bar are called in this aircraft.
+var lever_name := "COLL"
+var pedal_name := "PEDALS"
 var collective := 0.0
 var pedals := 0.0
 var cyclic := Vector2.ZERO
@@ -204,7 +209,7 @@ var lit := {}
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 ## SWAP AIRCRAFT and REQUEST TROOPS show only while landed at the base; the night items only at dusk and night.
-var hidden_buttons := {"hangar": true, "troops": true, "marine": true, "tank": true, "drill": true, "sling": true, "nvg": true, "landing_light": true, "illum": true}
+var hidden_buttons := {"flaps": true, "hangar": true, "troops": true, "marine": true, "tank": true, "drill": true, "sling": true, "nvg": true, "landing_light": true, "illum": true}
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0
@@ -928,7 +933,7 @@ func _draw_flight_levers(ring: Color, fill: Color, knob: Color) -> void:
 	for k in 3:      # grip lines
 		var gy := thumb_y - 5.0 + k * 5.0
 		draw_line(Vector2(thumb.get_center().x - 12.0, gy), Vector2(thumb.get_center().x + 12.0, gy), Color(0, 0, 0, 0.4), 2.0)
-	_text(Vector2(sr.position.x - 4.0, sr.position.y - 14.0), "COLL  %d%%" % int(collective * 100.0), 19)
+	_text(Vector2(sr.position.x - 4.0, sr.position.y - 14.0), "%s  %d%%" % [lever_name, int(collective * 100.0)], 19)
 
 	# pedal bar
 	var pc := _pedal_center()
@@ -939,7 +944,7 @@ func _draw_flight_levers(ring: Color, fill: Color, knob: Color) -> void:
 		var tip := pc + Vector2(s * (ph - 14.0), 0)
 		draw_polyline(PackedVector2Array([tip + Vector2(-s * 6.0, -7.0), tip, tip + Vector2(-s * 6.0, 7.0)]), Color(1, 1, 1, 0.55), 3.0, true)
 	_box(Rect2(pc + Vector2(pedals * ph - 14.0, -21.0), Vector2(28.0, 42.0)), Color(0.93, 0.93, 0.9, 0.8), Color(0, 0, 0, 0.5), 2, 9)
-	_text(pc + Vector2(-ph, -24.0), "PEDALS", 17)
+	_text(pc + Vector2(-ph, -24.0), pedal_name, 17)
 
 
 func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) -> void:
@@ -950,7 +955,7 @@ func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) ->
 		draw_arc(rc, r, 0, TAU, 48, ring, 2.0)
 		var sv := aim_stick if gunner_mode else cyclic_input()
 		draw_circle(rc + Vector2(sv.x, -sv.y) * r, r * 0.32, knob)
-		_text(rc + Vector2(-r, r + 22), "AIM" if gunner_mode else "CYCLIC", 19)
+		_text(rc + Vector2(-r, r + 22), "AIM" if gunner_mode else ("YOKE" if lever_name == "POWER" else "CYCLIC"), 19)
 	else:
 		var half := r * 0.7
 		var box := Rect2(rc - Vector2(half, half), Vector2(half, half) * 2.0)

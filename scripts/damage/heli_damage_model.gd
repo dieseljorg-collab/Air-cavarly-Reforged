@@ -106,6 +106,8 @@ class Zone:
 
 
 var aircraft := ""
+## An aeroplane's zones ("plane" in the JSON): the warnings name its parts.
+var plane := false
 var zones: Array[Zone] = []
 var by_id := {}
 
@@ -185,6 +187,7 @@ static func from_file(path: String, seed_value: int = 0) -> HeliDamageModel:
 
 func load_definition(def: Dictionary) -> void:
 	aircraft = String(def.get("aircraft", ""))
+	plane = bool(def.get("plane", false))
 	fuel_capacity = float(def.get("fuel_kg", 1000.0))
 	var bo: Dictionary = def.get("boost_off", {})
 	for k in bo:
@@ -542,7 +545,7 @@ func _maybe_tear_tail(z: Zone, cal: float, amount: float) -> void:
 		return
 	tail_separated = true
 	z.hp = 0.0
-	_event("TAIL BOOM SEPARATED", 2, "tail_off", z)
+	_event("TAIL SEPARATED" if plane else "TAIL BOOM SEPARATED", 2, "tail_off", z)
 
 
 func _destroyed_text(z: Zone) -> String:
@@ -550,7 +553,7 @@ func _destroyed_text(z: Zone) -> String:
 		"engine": return z.name + " OUT"
 		"main_rotor": return "MAIN ROTOR FAILURE"
 		"tail_rotor": return "TAIL ROTOR FAILURE"
-		"tail_boom": return "TAIL ROTOR DRIVE LOST"
+		"tail_boom": return "TAIL CONTROLS LOST" if plane else "TAIL ROTOR DRIVE LOST"
 		"transmission": return "TRANSMISSION SEIZED"
 		"fuel": return "FUEL CELLS DESTROYED"
 	return z.name + " DESTROYED"
@@ -622,7 +625,7 @@ func update(dt: float, fm: HeliFlightModel) -> void:
 		_jam_pending = false
 		pedals_jammed = true
 		jammed_pedals = clampf(fm.pedals, -1.0, 1.0)
-		_event("TAIL ROTOR CONTROL JAMMED", 2, "tr_jam", null)
+		_event("RUDDER JAMMED" if plane else "TAIL ROTOR CONTROL JAMMED", 2, "tr_jam", null)
 	_surge_t += dt
 	if takeover_left > 0.0:
 		takeover_left -= dt
@@ -919,8 +922,8 @@ func warnings(fm: HeliFlightModel = null) -> Array:
 				elif z.leak_t > 0.0:
 					out.append([z.name + " LEAK  %ds" % int(maxf(0.0, float(z.p("leak_s", 45.0)) - z.leak_t)), 1])
 			"tail_boom":
-				if s == Status.DESTROYED: out.append(["TAIL ROTOR DRIVE", 2])
-				elif s == Status.CRITICAL: out.append(["TAIL BOOM", 1])
+				if s == Status.DESTROYED: out.append(["TAIL CONTROLS" if plane else "TAIL ROTOR DRIVE", 2])
+				elif s == Status.CRITICAL: out.append([z.name, 1])
 			"structure":
 				if s >= Status.CRITICAL: out.append([z.name, 2 if s == Status.DESTROYED else 1])
 			"crew":
@@ -939,10 +942,10 @@ func warnings(fm: HeliFlightModel = null) -> Array:
 	if hydraulics_failed():
 		out.append(["HYDRAULICS: BOOST OFF", 2])
 	if pedals_jammed:
-		out.append(["TAIL ROTOR CONTROL", 2])
+		out.append(["RUDDER" if plane else "TAIL ROTOR CONTROL", 2])
 	if flying == "":
 		out.append(["NO PILOT", 2])
-	if fm and not fm.on_ground and fm.rpm < 0.9 and fm.rpm > 0.0:
+	if fm and not plane and not fm.on_ground and fm.rpm < 0.9 and fm.rpm > 0.0:
 		out.append(["LOW ROTOR RPM", 2])
 	return out
 

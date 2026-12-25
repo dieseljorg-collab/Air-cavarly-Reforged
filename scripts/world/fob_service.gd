@@ -19,6 +19,8 @@ extends Node
 
 ## How close to the middle of the base you must land (covers the main pad and the two beside it).
 const RADIUS := 100.0
+## An aeroplane may stop anywhere on the runway.
+const PLANE_RADIUS := 340.0
 ## Seconds on the ground, still, before the crew comes out.
 const SETTLE := 2.0
 ## A zone shot to nothing is whole again after this long; light damage takes a few seconds.
@@ -101,7 +103,7 @@ func choices() -> Array:
 	var out := []
 	for id: String in AircraftDef.ORDER:
 		var d := AircraftDef.by_id(id)
-		if not d.available():
+		if not d.available() or (d.plane and MapLayout.runway_start().is_empty()):
 			continue
 		out.append({"id": id, "name": d.display_name, "role": d.role_text(), "ready": hangar.is_ready(id),
 			"seconds": hangar.seconds_left(id), "current": heli.def and heli.def.id == id})
@@ -174,7 +176,7 @@ func bingo_kg() -> float:
 
 func in_area() -> bool:
 	var p := heli.global_position
-	return Vector2(p.x - center.x, p.z - center.z).length() <= RADIUS
+	return Vector2(p.x - center.x, p.z - center.z).length() <= (PLANE_RADIUS if heli.def and heli.def.plane else RADIUS)
 
 
 func _physics_process(dt: float) -> void:

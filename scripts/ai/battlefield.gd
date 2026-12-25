@@ -1753,6 +1753,9 @@ func request_drop(sq: Squad = null) -> void:
 			_say("FAST-ROPING: HOLD THE HOVER", 2.0, sq)
 			return
 		if not h.is_landed():
+			if h.def.plane:
+				_say("LAND AND STOP TO LET THE TROOPS OUT", 2.5, sq)
+				return
 			var why := hover_problem_of(h)
 			if why != "":
 				_say(why, 2.5, sq)
@@ -3195,7 +3198,7 @@ func _update_label() -> void:
 	var roping := (local_squad().roping or local_squad().rope_pending) if not mirror else (roping_n > 0 and not heli.is_landed())
 	# the button says what it will do
 	if controls:
-		controls.labels["drop"] = ("DROP TROOPS" if heli.is_landed() else "FAST ROPE") if fit_n > 0 else "PICK UP"
+		controls.labels["drop"] = ("DROP TROOPS" if heli.is_landed() or heli.def.plane else "FAST ROPE") if fit_n > 0 else "PICK UP"
 	if _label == null:
 		return
 	var lines := PackedStringArray()
@@ -3222,7 +3225,7 @@ func _update_label() -> void:
 			var r := in_pickup_range() if not mirror else _mirror_pickup_range()
 			if r[0] > 0:
 				lines.append("Press PICK UP (B): %d in range%s" % [r[0], "" if r[1] == 0 else ", %d wounded" % r[1]])
-	elif fit_n > 0 and not heli.is_landed() and not roping:
+	elif fit_n > 0 and not heli.is_landed() and not roping and not heli.def.plane:
 		var why := hover_problem()
 		lines.append("FAST ROPE (B): ready" if why == "" else "Fast rope: " + why.to_lower())
 	if hurt_aboard > 0:
