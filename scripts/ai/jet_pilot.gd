@@ -6,7 +6,7 @@ extends RefCounted
 ##   attack   the weapon's fall is laid on `target`: `impact` is where it would strike now
 
 const LOOK_AHEAD := 9.0              # s
-const BANK_GAIN := 1.9
+const BANK_GAIN := 4.0
 const AIM_GAIN := 10.0               # attack: bank per angle between the strike and the target
 const DIVE_GAIN := 2.5
 const MAX_CLIMB := deg_to_rad(28.0)

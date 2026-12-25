@@ -1,0 +1,371 @@
+{
+ "_comment": "Hit zones (see blackhawk.json for what every field means). Model frame: -Z nose, +Y up, +X right, origin on the ground under the mast. Zones measured off models/ah1f.glb (tools/jets/ah1f.py).",
+ "aircraft": "AH-1F COBRA",
+ "fuel_kg": 800.0,
+ "fuel_burn_kg_s": 0.08,
+ "armour": "AH-1F: armoured seats and side panels for the crew against 7.62 mm and slower 12.7 mm rounds, blades and controls that survive 23 mm hits (the K747 blades), self-sealing tanks. One T53 engine: when it is hit, the Cobra comes down.",
+ "boost_off": {
+  "authority": 0.25,
+  "lag": 0.3,
+  "pedals": 0.4,
+  "stick_rate": 0.5,
+  "lever_rate": 0.25
+ },
+ "hydraulics": "Two systems; without either the controls are almost frozen (boost_off).",
+ "zones": [
+  {
+   "id": "fuselage",
+   "name": "FUSELAGE",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    0,
+    1.4,
+    -0.9
+   ],
+   "size": [
+    1.0,
+    1.9,
+    6.8
+   ],
+   "hp": 950,
+   "armor": 0.25,
+   "pass_through": 0.75,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.45
+  },
+  {
+   "id": "tail_boom",
+   "name": "TAIL BOOM",
+   "system": "tail_boom",
+   "shape": "box",
+   "center": [
+    0,
+    1.2,
+    4.9
+   ],
+   "size": [
+    0.5,
+    0.7,
+    5.2
+   ],
+   "hp": 280,
+   "armor": 0.5,
+   "pass_through": 0.5,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.5,
+   "params": {
+    "tear_mm": 20,
+    "jam_chance": 0.03
+   }
+  },
+  {
+   "id": "tail_fin",
+   "name": "TAIL FIN",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    0,
+    2.3,
+    7.9
+   ],
+   "size": [
+    0.2,
+    1.7,
+    1.4
+   ],
+   "hp": 200,
+   "armor": 1.0,
+   "pass_through": 0.5,
+   "params": {
+    "critical": false
+   }
+  },
+  {
+   "id": "pilot",
+   "name": "PILOT",
+   "system": "crew",
+   "shape": "box",
+   "center": [
+    0,
+    1.85,
+    -1.55
+   ],
+   "size": [
+    0.5,
+    1.0,
+    0.55
+   ],
+   "hp": 100,
+   "armor": 0.8,
+   "params": {
+    "role": "pilot",
+    "wounded_below": 0.6,
+    "takeover_s": 2.5
+   },
+   "plate_mm": 12,
+   "plate_faces": [
+    "below",
+    "left",
+    "right",
+    "rear"
+   ],
+   "plate_cover": 0.9
+  },
+  {
+   "id": "copilot",
+   "name": "GUNNER",
+   "system": "crew",
+   "shape": "box",
+   "center": [
+    0,
+    1.6,
+    -2.6
+   ],
+   "size": [
+    0.5,
+    1,
+    0.55
+   ],
+   "hp": 100,
+   "armor": 0.8,
+   "params": {
+    "role": "copilot",
+    "wounded_below": 0.6,
+    "takeover_s": 2.5
+   },
+   "plate_mm": 12,
+   "plate_faces": [
+    "below",
+    "left",
+    "right",
+    "rear"
+   ],
+   "plate_cover": 0.9
+  },
+  {
+   "id": "engine_1",
+   "name": "ENGINE",
+   "system": "engine",
+   "shape": "box",
+   "center": [
+    0,
+    1.95,
+    1.2
+   ],
+   "size": [
+    0.75,
+    0.75,
+    1.9
+   ],
+   "hp": 160,
+   "armor": 1.0,
+   "pass_through": 0.2,
+   "params": {
+    "power_share": 1.0,
+    "damaged_power": 0.7,
+    "fire_chance": 0.12,
+    "fire_dps": 5.0
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below",
+    "left",
+    "right"
+   ],
+   "plate_cover": 0.75,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.5
+  },
+  {
+   "id": "transmission",
+   "name": "MAIN XMSN",
+   "system": "transmission",
+   "shape": "box",
+   "center": [
+    0,
+    2.4,
+    0.1
+   ],
+   "size": [
+    0.6,
+    0.9,
+    1.0
+   ],
+   "hp": 160,
+   "armor": 1.0,
+   "params": {
+    "oil_leak_below": 0.6,
+    "run_dry_s": 60.0,
+    "seized_rotor_brake": 0.35
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below",
+    "left",
+    "right"
+   ],
+   "plate_cover": 0.8,
+   "tolerant_mm": 23,
+   "tolerance": 0.5
+  },
+  {
+   "id": "hyd_main",
+   "name": "MAIN HYD",
+   "system": "hydraulics",
+   "shape": "box",
+   "center": [
+    -0.25,
+    2.0,
+    0.6
+   ],
+   "size": [
+    0.4,
+    0.45,
+    0.7
+   ],
+   "hp": 80,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_below": 0.75,
+    "leak_s": 50.0
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below"
+   ],
+   "plate_cover": 0.6
+  },
+  {
+   "id": "hyd_backup",
+   "name": "BACKUP HYD",
+   "system": "hydraulics",
+   "shape": "box",
+   "center": [
+    0.25,
+    2.0,
+    0.6
+   ],
+   "size": [
+    0.4,
+    0.45,
+    0.7
+   ],
+   "hp": 80,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_below": 0.75,
+    "leak_s": 50.0
+   },
+   "plate_mm": 10,
+   "plate_faces": [
+    "below"
+   ],
+   "plate_cover": 0.6
+  },
+  {
+   "id": "main_rotor",
+   "name": "MAIN ROTOR",
+   "system": "main_rotor",
+   "shape": "disc",
+   "center": [
+    0,
+    3.74,
+    0
+   ],
+   "axis": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "radius": 6.7,
+   "thickness": 0.5,
+   "hp": 220,
+   "armor": 1.0,
+   "pass_through": 1.0,
+   "coverage": 0.09,
+   "params": {
+    "min_lift": 0.8,
+    "vibration": 0.35
+   },
+   "tolerant_mm": 23,
+   "tolerance": 0.45
+  },
+  {
+   "id": "rotor_head",
+   "name": "ROTOR HEAD",
+   "system": "main_rotor",
+   "shape": "box",
+   "center": [
+    0,
+    3.7,
+    0
+   ],
+   "size": [
+    0.8,
+    0.5,
+    0.8
+   ],
+   "part_of": "main_rotor",
+   "armor": 0.8,
+   "tolerant_mm": 23,
+   "tolerance": 0.45
+  },
+  {
+   "id": "tail_rotor",
+   "name": "TAIL ROTOR",
+   "system": "tail_rotor",
+   "shape": "disc",
+   "center": [
+    0.42,
+    2.8,
+    8.01
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "radius": 1.3,
+   "thickness": 0.4,
+   "hp": 70,
+   "armor": 1.0,
+   "pass_through": 1.0,
+   "coverage": 0.25,
+   "params": {
+    "min_authority": 0.35,
+    "jam_chance": 0.06,
+    "gearbox_leak_below": 0.5,
+    "gearbox_run_dry_s": 75.0
+   }
+  },
+  {
+   "id": "fuel",
+   "name": "FUEL CELLS",
+   "system": "fuel",
+   "shape": "box",
+   "center": [
+    0,
+    0.95,
+    0.7
+   ],
+   "size": [
+    0.8,
+    0.8,
+    2.4
+   ],
+   "hp": 180,
+   "armor": 1.0,
+   "params": {
+    "leak_kg_s_per_hit": 0.9,
+    "self_seal_chance": 0.55,
+    "leak_kg_s_destroyed": 4.0,
+    "seals_up_to_mm": 12.7
+   },
+   "tolerant_mm": 12.7,
+   "tolerance": 0.5
+  }
+ ]
+}

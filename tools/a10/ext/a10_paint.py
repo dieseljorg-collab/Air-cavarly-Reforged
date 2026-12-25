@@ -27,6 +27,15 @@ class Flat:
         return .5
 
 
+def flat_canvas(a, name, loft):
+    """A canvas on a Flat: its girth starts at 0 whatever the loft's first y is, and so must the region while it is painted."""
+    whole = a.regions[name]
+    a.regions[name] = dict(whole, v0=whole["v0"] - loft.y0)
+    c = P.Canvas(a, name, loft)
+    a.regions[name] = whole
+    return c
+
+
 class Lizard:
     """Three colours in broad soft-edged bands over the whole aircraft, the same field from above and from the side."""
     def __init__(self, seed=8, ppm=24):
@@ -135,7 +144,7 @@ def skin_paint(a):
         c.finish(21 if nm == "hull" else 22, .12)
     # --- wings: y in the canvas is minus x ---
     for nm in ("wingt", "wingb"):
-        c = P.Canvas(a, nm, Flat(WS, WS + 9.2, -(WX + 3.24), -WX))
+        c = flat_canvas(a, nm, Flat(WS, WS + 9.2, -(WX + 3.24), -WX))
         up = nm == "wingt"
         X = -c.Y
         c.rgb = z.paint(X, c.X, np.full_like(X, 1.9 if up else 1.2))
@@ -174,14 +183,14 @@ def skin_paint(a):
     stencils(c, [(10.3, 1.2, 8, 2), (11.0, 1.0, 9, 2), (12.0, 1.9, 6, 1)])
     c.finish(23, .12)
     # --- fin, stabiliser, pods, canopy frame ---
-    c = P.Canvas(a, "fin", Flat(13.75, 16.1, 1.45, 4.56))
+    c = flat_canvas(a, "fin", Flat(13.75, 16.1, 1.45, 4.56))
     c.rgb = z.paint(c.X, np.full_like(c.X, 1.5), c.Y)
     c.line((13.9, 2.20), (14.34, 2.20), (14.34, 1.98), (15.3, 2.03), k=140, rivets=.05); c.line((14.34, 2.2), (14.68, 4.35), k=130, rivets=.05); c.line((14.3, 4.35), (15.72, 4.35), k=160, rivets=.05)
     for y in (2.75, 3.3, 3.85):
         c.line((14.5, y), (15.25, y), k=80, rivets=.06)
     rect(c, 15.34, 3.27, .10, .06, 0, k=170)
     c.finish(29, .12)
-    c = P.Canvas(a, "stab", Flat(.35, 3.05, -15.92, -14.0))
+    c = flat_canvas(a, "stab", Flat(.35, 3.05, -15.92, -14.0))
     c.rgb = z.paint(-c.Y, c.X, np.full_like(c.X, 2.2))
     c.line((.4, -14.36), (2.84, -14.36), k=150, rivets=.05); c.line((.4, -15.10), (2.84, -15.10), k=130, rivets=.05)
     for s in (.7, 1.38, 2.0, 2.62):
@@ -195,7 +204,7 @@ def skin_paint(a):
     c.line((6.0, 1.55), (9.5, 1.70), k=130, rivets=.05); rect(c, 7.5, 1.78, .5, .16, .02, rivets=.05); rect(c, 8.4, 1.6, .5, .16, .02, rivets=.05)
     stencils(c, [(6.5, 1.72, 8, 2), (8.2, 1.80, 7, 1)])
     c.finish(31, .12)
-    c = P.Canvas(a, "canopy", Flat(2.7, 5.3, 2.80, 3.74))
+    c = flat_canvas(a, "canopy", Flat(2.7, 5.3, 2.80, 3.74))
     c.rgb = z.paint(c.X, np.full_like(c.X, .4), c.Y)
     c.line((3.0, 2.955), (5.15, 3.33), k=150, rivets=.05)
     c.finish(32, .10)

@@ -1,7 +1,7 @@
 extends SceneTree
-## The Soviet air strike on the Germany map: godot --headless --path . --script res://tests/air_strike_test.gd [-- defended]
+## The air strikes on the Germany map: godot --headless --path . --script res://tests/air_strike_test.gd [-- defended | -- nato]
 ## The aircraft (models, clips, weapons), the practice from the menu against the hulks with nobody hurt and the
-## watching camera. With "defended": the same strike flown into NATO's air defence, as Defense mode will have it.
+## watching camera. With "nato": the same by the Cobras, A-10s and F-16s. With "defended": the same strike flown into NATO's air defence, as Defense mode will have it.
 
 const DT := 1.0 / 30.0
 var fails := 0
@@ -10,6 +10,8 @@ var strike: AirStrike
 var battle: Battlefield
 var controls: TouchControls
 var heli: Helicopter
+var button := "air_strike"
+var title := "SOVIET AIR STRIKE"
 
 
 func _initialize() -> void:
@@ -37,16 +39,20 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = 600         # the game's steps of 1/30 s, twenty times as fast
 	Engine.max_physics_steps_per_frame = 64
 	heli = world.get_node("BlackHawk")
-	strike = world.get_node("AirStrike")
+	var nato := "nato" in OS.get_cmdline_user_args()
+	strike = world.get_node("NatoStrike" if nato else "AirStrike")
+	if nato:
+		button = "nato_strike"
+		title = "NATO AIR STRIKE"
 	battle = world.get_node("Battlefield")
 	controls = heli.controls
 	paused = true                                 # only the strike and what it hits go on: quicker
 	for n: Node in [strike, battle]:
 		n.process_mode = Node.PROCESS_MODE_ALWAYS
-	for id in ["mi24v", "su25"]:
-		_check("%s is the enemy's only" % id, not AircraftDef.ORDER.has(id) and AircraftDef.by_id(id).available())
+	for id in ["mi24v", "su25", "ah1f", "a10", "f16"]:
+		_check("%s is for the computer only" % id, not AircraftDef.ORDER.has(id) and AircraftDef.by_id(id).available())
 	_check("nothing comes by itself", not strike.running() and battle.air_targets.is_empty())
-	_check("the menu offers it", not controls.hidden_buttons.has("air_strike") and controls.labels["air_strike"] == "SOVIET AIR STRIKE")
+	_check("the menu offers it", not controls.hidden_buttons.has(button) and controls.labels[button] == title)
 	if "defended" in OS.get_cmdline_user_args():
 		await _defended()
 	else:
@@ -62,8 +68,10 @@ func _practice() -> void:
 	strike.finished.connect(func() -> void: over[0] = true)
 	var lost := [0]
 	strike.lost.connect(func(_h: Helicopter) -> void: lost[0] += 1)
-	controls.action.emit("air_strike")
-	_check("it starts, and the button now watches", strike.running() and controls.labels["air_strike"] == "WATCH THE AIR STRIKE")
+	controls.action.emit(button)
+	_check("it starts, and the button now watches", strike.running() and controls.labels[button] == "WATCH THE AIR STRIKE")
+	controls.action.emit(strike.other._plan["id"])
+	_check("the other side waits", not strike.other.running())
 	var t := 0.0
 	var low := INF
 	var seen := {}
@@ -76,7 +84,7 @@ func _practice() -> void:
 		for c: Variant in strike._all():
 			var h: Helicopter = c.heli
 			if not seen.has(h):
-				seen[h] = h.name
+				seen[h] = String(h.name)
 				_model(h)
 			if h.fm.crashed:
 				print("  crashed: ", h.name, " ", h.fm.crash_reason, " in ", c.state)
@@ -85,7 +93,7 @@ func _practice() -> void:
 			arms[h.name] = [h.rockets.left, h.missiles.left, h.cannon.ammo, c.bombs.left if c is AttackJet else 0, h.damage.integrity()]
 		if not watched and t > 45.0 and not strike.jets.is_empty():
 			watched = true
-			controls.action.emit("air_strike")
+			controls.action.emit(button)
 			await process_frame
 			strike._look(0.0)                 # it flew on since, this test runs fast
 			_check("a camera flies beside one of them", strike.watching and root.get_camera_3d() == strike.cam and strike.cam.global_position.distance_to(strike._shown.global_position) < 40.0)
@@ -93,7 +101,8 @@ func _practice() -> void:
 			_check("CAMERA goes back", not strike.watching and root.get_camera_3d() is HeliCamera)
 	print("  ", states.keys(), "\n  ", arms, "  lowest %.0f m" % low)
 	_check("over after %.0f s, everybody home" % t, over[0] and lost[0] == 0)
-	_check("two Hinds and two Su-25s came", seen.size() == 4)
+	var kinds: Array = strike._plan["waves"].map(func(w: Array) -> String: return w[0])
+	_check("two of each came: %s" % [kinds], kinds.all(func(k: String) -> bool: return seen.values().filter(func(n: String) -> bool: return k in n).size() == 2))
 	_check("nobody shot his own wingman", arms.values().all(func(a: Array) -> bool: return a[4] > 0.999))
 	_check("they kept clear of the ground", low > 12.0)
 	var hulks: Array = strike._drill.hulks
@@ -110,7 +119,7 @@ func _practice() -> void:
 	_check("%d explosions, %d within 40 m of a hulk, %d further than 260 m" % [blasts.size(), near, wild], blasts.size() > 25 and near > blasts.size() * 0.5 and wild == 0)
 	_check("nobody is left in the sky", battle.air_targets.is_empty() and strike.live().is_empty())
 	_check("the line at the airfield is unharmed", strike._drill.line.values().all(func(v: VehicleBrain) -> bool: return not v.destroyed))
-	_check("the button offers the next one", controls.labels["air_strike"] == "SOVIET AIR STRIKE")
+	_check("the button offers the next one", controls.labels[button] == title)
 
 
 ## Stinger teams, Vulcans and Bradleys round the hulks.
@@ -144,9 +153,10 @@ func _defended() -> void:
 
 
 func _model(h: Helicopter) -> void:
-	var clips := ["Gear_Up"] + (["Rotor_Spin", "TailRotor_Spin"] if h.def.id == "mi24v" else [])
+	var clips := (["Gear_Up"] if h.def.retractable_gear else []) + ([] if h.def.plane else ["Rotor_Spin", "TailRotor_Spin"])
 	_check("%s: clips %s" % [h.def.id, clips], clips.all(func(c: String) -> bool: return h.anim.has(c)))
 	for n in h.def.bomb_nodes + h.def.missile_nodes + h.def.main_blades + h.def.cockpit_hide:
 		if h.model.find_child(n, true, false) == null:
 			_check("%s has %s" % [h.def.id, n], false)
-	_check("%s flies with its wheels up" % h.def.id, h.anim.get_value("Gear_Up") > 0.99)
+	if h.def.retractable_gear:
+		_check("%s flies with its wheels up" % h.def.id, h.anim.get_value("Gear_Up") > 0.99)

@@ -56,6 +56,9 @@ const ROUNDS := {
 	# 30x165 3UBR6 / 3UOF8 (2A42 on the BMP-2): 970 m/s, ~690 m/s at 1000 m; HE bursts on impact
 	"30x165": {"velocity": 970.0, "k": 0.00034, "tracer": 2500.0, "colour": Color(0.45, 1.0, 0.35),
 		"he": 3.0, "he_damage": 110.0, "life": 8.0},
+	# 30x173 (GAU-8/A of the A-10), four PGU-14 armour-piercing to one PGU-13 HE: 1010 m/s, ~780 m/s at 1000 m
+	"30x173": {"velocity": 1010.0, "k": 0.00026, "tracer": 3200.0, "colour": Color(1.0, 0.45, 0.18),
+		"he": 2.6, "he_damage": 120.0, "life": 8.0},
 	# 25x137 M792 HEI-T / M791 APDS-T (M242 on the Bradley): 1100 m/s, ~790 m/s at 1000 m
 	"25x137": {"velocity": 1100.0, "k": 0.00033, "tracer": 2200.0, "colour": Color(1.0, 0.38, 0.15),
 		"he": 2.6, "he_damage": 95.0},
@@ -101,6 +104,7 @@ const TERMINAL := {
 	"105mm": {"cal": 105.0, "pen": 130.0, "kind": "heat", "blast": 7.5},
 	"155mm": {"cal": 155.0, "pen": 60.0, "kind": "heat", "blast": 12.0},
 	"30x165": {"cal": 30.0, "pen": 55.0, "kind": "api"},
+	"30x173": {"cal": 30.0, "pen": 69.0, "kind": "api"},
 	"23x152": {"cal": 23.0, "pen": 25.0, "kind": "api"},
 	# a MANPADS warhead (9M32M Strela-2M 1.15 kg, 9M39 Igla 1.17 kg HE-frag) going off against the
 	# airframe: the "heat" kind makes it burst on the zones round the point it strikes
@@ -113,7 +117,7 @@ const TERMINAL := {
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm", "30x173"]
 
 
 static func round_data(id: String) -> Dictionary:
