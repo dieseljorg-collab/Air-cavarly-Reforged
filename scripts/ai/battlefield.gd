@@ -504,6 +504,29 @@ func remove_squad(slot: int) -> void:
 	squads.erase(slot)
 
 
+## Co-op host: the pilot in `slot` left and the player in `to` flies his aircraft on (`peer` 0: we do),
+## with the squad as it is.
+func hand_squad(slot: int, to: int, peer: int) -> void:
+	var sq: Squad = squads.get(slot)
+	if sq == null or slot == to:
+		return
+	var old: Squad = squads.get(to)
+	if old:
+		for r in old.ropes:
+			r.queue_free()
+	squads.erase(slot)
+	squads[to] = sq
+	sq.id = to
+	sq.peer = peer
+	var was := sq.group
+	sq.group = "squad" if to == 0 else "squad%d" % to
+	for s in soldiers:
+		if squad_of.get(s.id, 0) == slot:
+			squad_of[s.id] = to
+			if group_of.get(s.id, "") == was:
+				group_of[s.id] = sq.group
+
+
 func _put_down(s: SoldierBrain, p: Vector3) -> void:
 	s.pos = p
 	s.fast_rope = false

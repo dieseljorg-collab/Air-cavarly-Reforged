@@ -3,7 +3,8 @@ extends Node
 ## Co-op sessions (autoload "Net"). One player hosts; up to three more join over the same Wi-Fi
 ## or phone hotspot (found automatically) or by typing the host's IP address, or from anywhere
 ## over the internet with the host's 6-digit game code (through the relay server, RelayPeer).
-## Everyone flies their own helicopter in one world; the host's game runs the battle (CoopWorld).
+## Everyone flies their own helicopter in one world, or rides as the gunner in another player's
+## (set_crew, CoopCrew); the host's game runs the battle (CoopWorld).
 ##
 ## This node is the only place that knows about the transport (Godot's ENet on Wi-Fi, RelayPeer
 ## online, through two RPCs that carry plain Arrays, see NetProto). The game only calls send()
@@ -37,7 +38,7 @@ var active := false              # hosting or joined
 var is_host := false
 var online := false              # through the relay server (else Wi-Fi / IP)
 var in_game := false             # the valley is loaded (host: the game has started)
-var players := {}                # peer id -> {name, aircraft, slot}
+var players := {}                # peer id -> {name, aircraft, slot, crew, took} (see NetProto.PLAYERS)
 var found := {}                  # host IP -> {name, players, in_game, seen}
 ## Why the last session ended, for the menu to show once.
 var notice := ""
@@ -50,6 +51,8 @@ var _aircraft := ""
 var _join_left := 0.0
 ## Load the game scene when the host starts (off in tests that drive two sessions by hand).
 var change_scenes := true
+## The Wi-Fi game's port (tests run several games at once).
+var port := PORT
 
 
 static var _instance: NetSession
@@ -105,9 +108,9 @@ func host(aircraft: String, internet := false) -> String:
 		_peer = rp
 	else:
 		var ep := ENetMultiplayerPeer.new()
-		var err := ep.create_server(PORT, MAX_PLAYERS - 1)
+		var err := ep.create_server(port, MAX_PLAYERS - 1)
 		if err != OK:
-			return "Could not open port %d (error %d)" % [PORT, err]
+			return "Could not open port %d (error %d)" % [port, err]
 		ep.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 		_peer = ep
 	multiplayer.multiplayer_peer = _peer
@@ -118,7 +121,7 @@ func host(aircraft: String, internet := false) -> String:
 	in_game = false
 	notice = ""
 	_aircraft = aircraft
-	players = {1: {"name": "PILOT 1", "aircraft": aircraft, "slot": 0}}
+	players = {1: {"name": "PILOT 1", "aircraft": aircraft, "slot": 0, "crew": 0, "took": 0}}
 	if not internet:
 		_beacon = PacketPeerUDP.new()
 		_beacon.set_broadcast_enabled(true)
@@ -133,7 +136,7 @@ func host(aircraft: String, internet := false) -> String:
 func join(ip: String, aircraft: String) -> String:
 	leave()
 	var ep := ENetMultiplayerPeer.new()
-	var err := ep.create_client(ip.strip_edges(), PORT)
+	var err := ep.create_client(ip.strip_edges(), port)
 	if err != OK:
 		return "Could not connect to %s (error %d)" % [ip, err]
 	ep.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
@@ -225,9 +228,74 @@ func set_aircraft(id: String) -> void:
 		return
 	if is_host:
 		players[1]["aircraft"] = id
+		_trim_crew(1)
 		_broadcast_players()
 	else:
 		send(1, [NetProto.AIRCRAFT, id])
+
+
+# --- two in one helicopter ----------------------------------------------------------------------
+## Ride as the gunner of `pilot` (a peer id), or fly our own helicopter again with 0. The host
+## decides; the answer comes as players_changed.
+func set_crew(pilot: int) -> void:
+	if not active:
+		return
+	if is_host:
+		_assign_crew(1, pilot)
+	else:
+		send(1, [NetProto.CREW, pilot])
+
+
+## The pilot `id` rides with, 0 when they fly themselves.
+func pilot_of(id: int) -> int:
+	return int(players.get(id, {}).get("crew", 0))
+
+
+## The gunners riding with pilot `id`, in the order of their slots.
+func crew_of(id: int) -> Array:
+	var out := players.keys().filter(func(p: int) -> bool: return pilot_of(p) == id)
+	out.sort_custom(func(a: int, b: int) -> bool: return int(players[a]["slot"]) < int(players[b]["slot"]))
+	return out
+
+
+## The aircraft `id` sits in: their own, or their pilot's.
+func aircraft_of(id: int) -> String:
+	var who := pilot_of(id) if pilot_of(id) != 0 else id
+	return str(players.get(who, {}).get("aircraft", AircraftDef.DEFAULT))
+
+
+func name_of(id: int) -> String:
+	return str(players.get(id, {}).get("name", "PILOT"))
+
+
+## Whether `id` may take a gunner's seat with `pilot` now.
+func can_join_crew(id: int, pilot: int) -> bool:
+	return id != pilot and players.has(id) and players.has(pilot) and pilot_of(id) != pilot and pilot_of(pilot) == 0 \
+		and crew_of(pilot).size() < AircraftDef.by_id(aircraft_of(pilot)).gunner_seats()
+
+
+## Host. In flight only a client can change seats (their game loads again; the host's runs the
+## battle), and not one with gunners aboard.
+func _assign_crew(id: int, pilot: int) -> void:
+	if in_game and (id == 1 or not crew_of(id).is_empty()):
+		return
+	if pilot == 0:
+		if pilot_of(id) == 0:
+			return
+	elif not can_join_crew(id, pilot):
+		return
+	else:
+		for other: int in crew_of(id):       # a gunner takes nobody along
+			players[other]["crew"] = 0
+	players[id]["crew"] = pilot
+	players[id]["took"] = 0
+	_broadcast_players()
+
+
+## Host: the pilot picked another helicopter, which may have fewer seats for gunners.
+func _trim_crew(pilot: int) -> void:
+	for other: int in crew_of(pilot).slice(AircraftDef.by_id(aircraft_of(pilot)).gunner_seats()):
+		players[other]["crew"] = 0
 
 
 # --- who is who ------------------------------------------------------------------------------
@@ -323,7 +391,11 @@ func _receive(from: int, msg: Variant) -> void:
 		NetProto.AIRCRAFT:
 			if is_host and players.has(from) and m.size() > 1 and AircraftDef.ORDER.has(str(m[1])):
 				players[from]["aircraft"] = str(m[1])
+				_trim_crew(from)
 				_broadcast_players()
+		NetProto.CREW:
+			if is_host and players.has(from) and m.size() > 1:
+				_assign_crew(from, int(m[1]))
 		_:
 			if is_host and not players.has(from):
 				return               # not through the lobby yet
@@ -353,7 +425,7 @@ func _on_hello(from: int, m: Array) -> void:
 	while used.has(slot):
 		slot += 1
 	var ac := str(m[2]) if AircraftDef.ORDER.has(str(m[2])) else AircraftDef.DEFAULT
-	players[from] = {"name": "PILOT %d" % (slot + 1), "aircraft": ac, "slot": slot}
+	players[from] = {"name": "PILOT %d" % (slot + 1), "aircraft": ac, "slot": slot, "crew": 0, "took": 0}
 	_broadcast_players()
 	if in_game:
 		send(from, [NetProto.START, Weather.forced_id, Weather.forced_seed, NightWorld.forced_id, MapLayout.forced_id])     # late join: straight into the valley
@@ -368,6 +440,16 @@ func _refuse(id: int, reason: String) -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	if is_host and players.has(id):
+		var aboard := crew_of(id)
+		if in_game and not aboard.is_empty():
+			# their gunner takes the controls, and the other gunner now rides with that one
+			var heir: int = aboard[0]
+			players[heir].merge({"crew": 0, "took": id, "aircraft": players[id]["aircraft"]}, true)
+			for other: int in aboard.slice(1):
+				players[other]["crew"] = heir
+		else:
+			for other: int in aboard:
+				players[other]["crew"] = 0
 		players.erase(id)
 		_broadcast_players()
 

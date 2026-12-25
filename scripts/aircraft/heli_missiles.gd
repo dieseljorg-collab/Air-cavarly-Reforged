@@ -16,6 +16,9 @@ extends Node3D
 signal fired(at: Vector3)
 signal exploded(at: Vector3)
 
+## True while `fired` is sent for another player's missile (fire_copy).
+var copying := false
+
 const EJECT_SPEED := 20.0       # m/s out of the tube
 const BOOST_ACCEL := 180.0      # m/s^2 for BOOST_TIME (the booster), then the sustainer
 const BOOST_TIME := 0.9
@@ -213,6 +216,49 @@ func fire(track := Callable()) -> String:
 	return ""
 
 
+## A missile another player fired from this aircraft: drawn flying to `track`'s point, harmless. It
+## goes when the real one does (end_copy). `left` stays: a gunner's shots are counted by CoopCrew.
+func fire_copy(track: Callable) -> void:
+	if not has_missiles():
+		return
+	var had := left
+	left = maxi(left, 1)
+	_cooldown = 0.0
+	copying = true
+	fire(track)
+	copying = false
+	left = had
+	_missiles[-1]["copy"] = true
+
+
+## The real missile went off at `at`: its copy goes too.
+func end_copy(at: Vector3) -> void:
+	for i in _missiles.size():
+		if _missiles[i].has("copy") and (_missiles[i].pos as Vector3).distance_to(at) < 150.0:
+			(_missiles[i].node as Node).queue_free()
+			_missiles.remove_at(i)
+			return
+
+
+## How many of our own (not copies) are in the air.
+func guided() -> int:
+	return _missiles.filter(func(m: Dictionary) -> bool: return not m.has("copy")).size()
+
+
+## Where the missiles are being guided to: the sight's dot, or far down the sight line.
+func aim_at() -> Vector3:
+	var p := _sight_point()
+	var s := sight()
+	return p if p != Vector3.INF else (s[0] as Vector3) + (s[1] as Vector3) * max_range
+
+
+## `n` left in the tubes: loaded again at the base when that is more than we had.
+func set_left(n: int) -> void:
+	if n > left:
+		rearm()
+	left = clampi(n, 0, def.missile_muzzles.size())
+
+
 func _sight_point() -> Vector3:
 	if target_point.is_valid():
 		return target_point.call()
@@ -289,12 +335,13 @@ func step(dt: float) -> void:
 			var f := clampf(above / maxf(above - (np.y - g), 0.001), 0.0, 1.0)
 			np = prev.lerp(np, f)
 			np.y = ground_height.call(np)
-		if not hit and air_hit.is_valid() and m.t > 0.3 and air_hit.call(prev, np, blast_damage):
+		var copy: bool = m.has("copy")
+		if not hit and not copy and air_hit.is_valid() and m.t > 0.3 and air_hit.call(prev, np, blast_damage):
 			hit = true
-		if not hit and hit_test.is_valid() and m.t > 0.3 and hit_test.call(prev, np):
+		if not hit and not copy and hit_test.is_valid() and m.t > 0.3 and hit_test.call(prev, np):
 			hit = true
 		if hit or m.t > max_life:
-			if hit:
+			if hit and not copy:
 				if blast.is_valid():
 					blast.call(np, blast_radius, blast_damage, m.start)
 				exploded.emit(np)

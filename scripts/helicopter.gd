@@ -47,6 +47,10 @@ signal cabin_doors_requested(open: bool)
 ## Co-op: another player's aircraft. No flight model or controls run here; CoopWorld sets the
 ## flight state (fm.pos, basis, rpm, levers...) from the network and this node only draws it.
 var remote := false
+## Co-op: another player's aircraft (`remote` too) that this game's player sits in as the gunner:
+## the guns, the sight and its missiles are his, the rest is his pilot's (CoopCrew).
+var riding := false
+const RIDER_ACTIONS := ["view", "sight", "station", "flir", "fcr", "display_zoom"]
 ## Remote door guns: [yaw, pitch, firing] per side, from the network.
 var remote_guns := {}
 ## The rotor blades as the owner last reported them (broken stubs after a rotor strike).
@@ -405,8 +409,13 @@ func sight_unmanned() -> bool:
 
 
 ## The other pilot has the controls and the player's own is dead: he looks out of that seat now
-## (side by side only). The mirrored eye, or INF.
+## (side by side only). The mirrored eye, or INF. A co-op gunner looks out of that seat too, in a
+## gunship the front one.
 func other_seat_eye() -> Vector3:
+	if riding:
+		if absf(def.cockpit_eye.x) > 0.2:
+			return Vector3(-def.cockpit_eye.x, def.cockpit_eye.y, def.cockpit_eye.z)
+		return def.sight_display.get("eye", Vector3.INF)
 	if damage == null or damage.flying != "copilot" or damage.crew_state("pilot") < 2:
 		return Vector3.INF
 	var a := damage.zone("pilot")
@@ -495,6 +504,24 @@ func attach_controls(c: TouchControls) -> void:
 	_configure_controls()
 
 
+## Co-op: our pilot left the game. The aircraft is ours as it flies now.
+func take_controls() -> void:
+	set_sight(false)
+	guns.set_station("")
+	guns.feeds = {}
+	guns.taken = {}
+	riding = false
+	remote = false
+	remote_crew = -1
+	fx.mirror = false
+	fm.ang_vel = Vector3.ZERO
+	controls.crew_seat = false
+	controls.collective = fm.collective
+	_configure_controls()
+	if not fm.on_ground and not fm.crashed:
+		_hover_on()
+
+
 ## The buttons this aircraft has (doors, fire bottles, rockets).
 func _configure_controls() -> void:
 	if model.has_meta("placeholder"):
@@ -557,6 +584,9 @@ func _configure_controls() -> void:
 		controls.hidden_buttons.erase("hoist")
 	else:
 		controls.hidden_buttons["hoist"] = true
+	if riding:                       # the pilot's weapons
+		controls.rockets_fitted = false
+		controls.weapon_buttons.clear()
 	# door buttons this aircraft has no door for (the Mi-8 has no cockpit doors, only the Hip a rear one)
 	for b in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
 		if DOORS.has(b):
@@ -747,6 +777,8 @@ func _find_effects() -> void:
 
 
 func _on_action(id: String) -> void:
+	if riding and id not in RIDER_ACTIONS:
+		return                       # the pilot's business
 	match id:
 		"engine":
 			fm.engine_on = not fm.engine_on
@@ -1106,6 +1138,8 @@ func _physics_process(dt: float) -> void:
 	_radar_watch(dt)
 	if remote:
 		global_transform = Transform3D(fm.basis, fm.pos)
+		if riding:
+			_sight_pilot()
 		return
 	if autopilot.is_valid():
 		_fly_autopilot(dt)
@@ -1468,6 +1502,9 @@ func set_sight(on: bool) -> void:
 	if on and sight_unmanned():
 		controls.show_message("NOBODY AT THE GUNNER'S SIGHT", 2.0)
 		return
+	if on and guns and guns.taken.has("S"):
+		controls.show_message("%s HAS THE SIGHT" % guns.taken["S"], 2.0)
+		return
 	if on == controls.sight_mode:
 		return
 	controls.sight_mode = on
@@ -1489,7 +1526,7 @@ func set_sight(on: bool) -> void:
 	if not on:
 		hover.face_yaw = INF
 		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
-		controls.show_message("PILOT", 1.5)
+		controls.show_message("PILOT" if not riding else "LOOKING OUT", 1.5)
 
 
 ## While you look through the sight the AI pilot hovers, turns the nose to where you look and
@@ -1509,7 +1546,7 @@ func _sight_pilot() -> void:
 		hover.drift_speed = AutoHover.MAX_DRIFT_SPEED
 	var on := controls.sight_mode
 	controls.lit["sight"] = on
-	if on and not _was_sight and not hover.engaged:
+	if on and not _was_sight and not hover.engaged and not riding:
 		var was_assist := fm.assist
 		var why := hover.engage_for_sight(fm)
 		if why == "":
@@ -1740,6 +1777,11 @@ func _camera_within(d: float) -> bool:
 ## Another player's door guns: aim and fire as they report; the rounds themselves come over the
 ## network separately (CoopWorld), so these guns only animate.
 func _remote_guns(dt: float) -> void:
+	if riding:
+		guns.feeds = remote_guns
+		guns.sight_busy = sight != null and sight.active
+		guns.update(dt, fm.vel)
+		return
 	for side in guns.guns:
 		var g: DoorGunner = guns.guns[side]
 		var st: Array = remote_guns.get(side, [0.0, 0.0, false])
@@ -1995,7 +2037,10 @@ func _update_hud() -> void:
 			controls.landing_aid["load"] = hook_aid
 	else:
 		controls.landing_aid = {}
-	_update_sights()
+	if riding:
+		controls.landing_aid = {}
+	else:
+		_update_sights()
 	controls.hud_lines = PackedStringArray([
 		"ROTOR %3d%%   IAS %3d KT   ALT %4d FT   VS %+5d FPM   HDG %03d   WIND %s   %s" % [
 			int(fm.rpm * 100.0), int(fm.airspeed_kt()), int(fm.radar_alt_ft()),
