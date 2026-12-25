@@ -12,6 +12,10 @@ extends Control
 ## and its bullet-drop ladder; the M110's Leupold: a mil-dot crosshair); 1x sights get their
 ## reticle on the glass where the weapon points (EOTech ring and dot, RMR dot).
 ## Red marks round the middle show where fire is coming from.
+## In a ground vehicle (VehicleRide): the stick steers and gives gas in the driver's seat; on the gun
+##   FIRE is its gun, with MISSILE, COAX and ZOOM round it; on the deck he keeps his own weapon.
+##   Top right SEAT goes to the next place, VIEW to the outside and back, GET OUT when it stands.
+##   On foot GET IN: <vehicle> shows up beside one of your side's.
 ##   Top right: RADIO (opens the radio list), VIEW, and aboard DOOR GUN and GET OUT (landed);
 ##     on foot BOARD when you stand by a landed transport's door
 ## Drag anywhere else to look around (or to swing the door gun).
@@ -27,6 +31,7 @@ var radio_open := false
 var _stick_touch := -1
 var _stick := Vector2.ZERO
 var _fire_touch := -1
+var _coax_touch := -1
 var _running := false
 var _crouch := false
 var _font: Font
@@ -39,6 +44,27 @@ func _ready() -> void:
 
 func fire_held() -> bool:
 	return _fire_touch != -1 or Input.is_physical_key_pressed(KEY_F)
+
+
+func coax_held() -> bool:
+	return _coax_touch != -1 or (_ride() != null and _ride().has_coax() and Input.is_physical_key_pressed(KEY_G))
+
+
+## The vehicle he is in, or null.
+func _ride() -> VehicleRide:
+	return director.ride if director and director.ride and director.ride.riding() else null
+
+
+## The stick is on the screen: on foot, and at the wheel.
+func _has_stick() -> bool:
+	var r := _ride()
+	return r.post == "driver" if r else not director.aboard()
+
+
+## FIRE is on the screen: always but at the wheel.
+func _has_fire() -> bool:
+	var r := _ride()
+	return r == null or r.post == "rider" or (r.post == "gunner" and r.has_gun())
 
 
 func _stick_center() -> Vector2:
@@ -66,7 +92,17 @@ func _small_buttons() -> Dictionary:
 	var m := _m()
 	if m == null:
 		return out
-	if not director.aboard():
+	var ride := _ride()
+	if ride and ride.post == "gunner":
+		if ride.has_missiles():
+			out["missile"] = f if not ride.has_gun() else f + Vector2(0, -r - s - size.y * 0.05)
+		if ride.has_coax():
+			out["coax"] = f + Vector2(0, -r - s - size.y * 0.05)
+		out["zoom"] = f + Vector2(-r - s - size.x * 0.02, -r * 0.1)
+		return out
+	if ride and ride.post == "driver":
+		return out
+	if not director.aboard() and ride == null:
 		out["run"] = f + Vector2(-r - s - size.x * 0.02, r * 0.55)
 		out["crouch"] = f + Vector2(-r - s - size.x * 0.02, -r * 0.75)
 	if m.special != "" and director.on_gun == "":
@@ -94,7 +130,18 @@ func _button_h() -> float:
 func _top_items() -> Array:
 	var out := [["radio", "RADIO", radio_open]]
 	var fp := director.cam == null or director.cam.first_person
+	var ride := _ride()
+	if ride:
+		out.append(["view", "VIEW: OUTSIDE" if ride.outside else ("VIEW: SIGHT" if ride.sighted() else "VIEW: INSIDE"), false])
+		if ride.can_change():
+			out.append(["seat", {"driver": "SEAT: DRIVER", "gunner": "SEAT: GUNNER", "rider": "SEAT: RIDER"}[ride.post], false])
+		if absf(ride.v.speed) < 2.0:
+			out.append(["leave", "GET OUT", false])
+		return out
 	out.append(["view", "VIEW: 1ST" if fp else "VIEW: 3RD", false])
+	var by := director.ride.at_hand() if director.ride else null
+	if by:
+		out.append(["getin", "GET IN: %s" % by.display_name(), true])
 	if director.aboard():
 		if director.can_take_gun():
 			out.append(["gun", "LEAVE GUN" if director.on_gun != "" else "DOOR GUN", director.on_gun != ""])
@@ -102,7 +149,7 @@ func _top_items() -> Array:
 			out.append(["out", "GET OUT", false])
 	elif director.heli.is_landed() and director.marine.alive() and director._door_distance() < 14.0 \
 			and director.marine.state != SoldierBrain.State.WOUNDED:
-		out.append(["board", "BOARD", false])
+		out.append(["board", "FLY AGAIN" if director.walking else "BOARD", false])
 	return out
 
 
@@ -113,9 +160,12 @@ func _top_rects() -> Array:
 	var x := size.x - 8.0 - h - 16.0     # the pause button sits at the far right
 	var out := []
 	for it: Array in _top_items():
+		var w0 := w
+		w = maxf(w, _font.get_string_size(it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 22.0)
 		x -= w
 		out.append([it[0], it[1], it[2], Rect2(x, 12.0, w, h)])
 		x -= gap
+		w = w0
 	return out
 
 
@@ -144,10 +194,15 @@ func _process(_dt: float) -> void:
 	if m:
 		var keys := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 			float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
-		m.move = Vector2.ZERO if director.aboard() else (_stick + keys).limit_length(1.0)
+		var ride := _ride()
+		m.move = Vector2.ZERO if director.aboard() or ride else (_stick + keys).limit_length(1.0)
+		if ride and ride.post == "driver":
+			# a thumb pushed about straight means straight
+			var h := (_stick + keys).limit_length(1.0)
+			ride.v.hand = Vector2(signf(h.x) * maxf(absf(h.x) - 0.12, 0.0) / 0.88, signf(h.y) * maxf(absf(h.y) - 0.1, 0.0) / 0.9)
 		m.running = _running or Input.is_physical_key_pressed(KEY_SHIFT)
 		m.hiding = _crouch
-		m.trigger = fire_held() and director.on_gun == ""
+		m.trigger = fire_held() and director.on_gun == "" and (ride == null or ride.post == "rider")
 	queue_redraw()
 
 
@@ -165,15 +220,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_C:
 			_press("crouch")
 		KEY_Q:
-			_press("aim")
+			_press("zoom" if _ride() and _ride().post == "gunner" else "aim")
 		KEY_G:
-			_press("special")
+			if _ride() == null or _ride().post == "rider":
+				_press("special")
 		KEY_R:
 			_press("radio")
 		KEY_V:
 			_press("view")
 		KEY_E:
-			_press("gun")
+			_press("leave" if _ride() else ("getin" if director.ride and director.ride.at_hand() else "gun"))
+		KEY_T:
+			_press("seat")
+		KEY_H:
+			_press("missile")
 		KEY_X:
 			_press("reload")
 		KEY_Z:
@@ -222,8 +282,31 @@ func _press(id: String) -> void:
 				vm.next_sight()
 				director._say(String(vm.sight_def()["name"]), 1.0)
 
+		"seat":
+			if _ride():
+				_let_go()
+				_ride().next_post()
+		"leave":
+			if _ride():
+				_let_go()
+				_ride().leave()
+		"getin":
+			var by := director.ride.at_hand()
+			if by:
+				_let_go()
+				_running = false
+				_crouch = false
+				director.ride.enter(by)
+		"zoom":
+			if _ride():
+				_ride().zoomed = not _ride().zoomed
+		"missile":
+			if _ride():
+				_ride().fire_missile()
 		"view":
-			if director.cam:
+			if _ride():
+				_ride().toggle_view()
+			elif director.cam:
 				director.cam.toggle_view()
 		"gun":
 			if director.on_gun != "":
@@ -243,9 +326,14 @@ func _press(id: String) -> void:
 ## reported here, so let go of everything now.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_DISABLED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_stick_touch = -1
-		_stick = Vector2.ZERO
-		_fire_touch = -1
+		_let_go()
+
+
+func _let_go() -> void:
+	_stick_touch = -1
+	_stick = Vector2.ZERO
+	_fire_touch = -1
+	_coax_touch = -1
 
 
 func _input(event: InputEvent) -> void:
@@ -265,17 +353,20 @@ func _input(event: InputEvent) -> void:
 						get_viewport().set_input_as_handled()
 						_press("r:" + String(b[0]))
 						return
-			if _fire_touch == -1 and t.position.distance_to(_fire_center()) < _fire_radius() * 1.15:
+			if _has_fire() and _fire_touch == -1 and t.position.distance_to(_fire_center()) < _fire_radius() * 1.15:
 				_fire_touch = t.index
 				get_viewport().set_input_as_handled()
 				return
 			var smalls := _small_buttons()
 			for id: String in smalls:
 				if t.position.distance_to(smalls[id]) < _small_radius() * 1.2:
-					_press(id)
+					if id == "coax":
+						_coax_touch = t.index
+					else:
+						_press(id)
 					get_viewport().set_input_as_handled()
 					return
-			if not director.aboard() and _stick_touch == -1 and t.position.distance_to(_stick_center()) < _stick_radius() * 1.5:
+			if _has_stick() and _stick_touch == -1 and t.position.distance_to(_stick_center()) < _stick_radius() * 1.5:
 				_stick_touch = t.index
 				_move_stick(t.position)
 				get_viewport().set_input_as_handled()
@@ -283,6 +374,9 @@ func _input(event: InputEvent) -> void:
 		else:
 			if t.index == _fire_touch:
 				_fire_touch = -1
+				get_viewport().set_input_as_handled()
+			elif t.index == _coax_touch:
+				_coax_touch = -1
 				get_viewport().set_input_as_handled()
 			elif t.index == _stick_touch:
 				_stick_touch = -1
@@ -293,7 +387,7 @@ func _input(event: InputEvent) -> void:
 		if d.index == _stick_touch:
 			_move_stick(d.position)
 			get_viewport().set_input_as_handled()
-		elif d.index == _fire_touch:
+		elif d.index == _fire_touch or d.index == _coax_touch:
 			get_viewport().set_input_as_handled()
 
 
@@ -310,41 +404,53 @@ func _draw() -> void:
 	if m == null:
 		return
 	var aboard := director.aboard()
+	var ride := _ride()
+	if ride and ride.post == "gunner":
+		_draw_gun_sight(ride)
 	var ring := Color(1, 1, 1, 0.35)
 	var fill := Color(0, 0, 0, 0.25)
-	if not aboard:
+	if _has_stick():
 		var sc := _stick_center()
 		var sr := _stick_radius()
 		draw_circle(sc, sr, fill)
 		draw_arc(sc, sr, 0, TAU, 48, ring, 2.0)
 		draw_circle(sc + Vector2(_stick.x, -_stick.y) * sr, sr * 0.38, Color(1, 1, 1, 0.6))
-		_centered(sc + Vector2(0, sr + 24.0), "MOVE", 16, Color(1, 1, 1, 0.7))
+		_centered(sc + Vector2(0, sr + 24.0), "DRIVE" if ride else "MOVE", 16, Color(1, 1, 1, 0.7))
 	# fire
 	var fc := _fire_center()
 	var fr := _fire_radius()
 	var held := _fire_touch != -1
-	draw_circle(fc, fr, Color(0.85, 0.15, 0.1, 0.75 if held else 0.45))
-	draw_arc(fc, fr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+	if _has_fire():
+		draw_circle(fc, fr, Color(0.85, 0.15, 0.1, 0.75 if held else 0.45))
+		draw_arc(fc, fr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
 	var ammo := m.ammo_text()
 	var label := "FIRE"
 	if director.on_gun != "":
 		var g: DoorGunner = director.heli.guns.guns.get(director.on_gun)
 		ammo = "GUN %d" % (g.ammo if g else 0)
+	elif ride and ride.post == "gunner":
+		ammo = str(ride.rounds())
+		if ride.reload_left() > 0.0:
+			label = "LOADING"
+	elif ride and not m.door_open:
+		label = "NO VIEW"
 	elif aboard and not m.door_open:
 		label = "DOOR SHUT"
 	elif m.mag <= 0 and m.spare <= 0:
 		label = "EMPTY"
-	_centered(fc + Vector2(0, 2), label, 20, Color.WHITE)
-	_centered(fc + Vector2(0, 24), ammo, 14, Color(1, 1, 1, 0.85))
+	if _has_fire():
+		_centered(fc + Vector2(0, 2), label, 20, Color.WHITE)
+		_centered(fc + Vector2(0, 24), ammo, 14, Color(1, 1, 1, 0.85))
 	# round toggles
 	var smalls := _small_buttons()
 	for id: String in smalls:
 		var c: Vector2 = smalls[id]
-		var on: bool = (id == "run" and _running) or (id == "crouch" and _crouch) or (id == "aim" and m.aiming)
+		var on: bool = (id == "run" and _running) or (id == "crouch" and _crouch) or (id == "aim" and m.aiming) \
+			or (id == "zoom" and ride and ride.zoomed) or (id == "coax" and _coax_touch != -1)
 		var bg := Color(0.95, 0.65, 0.15, 0.85) if on else Color(0.08, 0.1, 0.09, 0.62)
 		var vmn := _vm()
 		var txt: String = {"run": "RUN", "crouch": "CROUCH", "aim": "SCOPE" if m.class_id == "marksman" else "AIM",
-			"reload": "RELOAD", "sight": String(vmn.sight_def()["name"]) if vmn else "SIGHT"}.get(id, "")
+			"reload": "RELOAD", "zoom": "ZOOM", "coax": "COAX", "missile": "MISSILE", "sight": String(vmn.sight_def()["name"]) if vmn else "SIGHT"}.get(id, "")
 		if id == "reload" and m.reload_progress() >= 0.0:
 			on = true
 		if id == "special":
@@ -353,6 +459,10 @@ func _draw() -> void:
 				txt = "%.0f S" % m.heal_left
 			if m.special_left <= 0 and m.special not in ["zoom"]:
 				bg.a = 0.3
+		if id == "missile":
+			var wait := ride.missile_wait()
+			txt = "%d S" % ceili(wait) if wait > 0.0 and ride.missiles() > 0 else "MISSILE"
+			bg = Color(0.7, 0.3, 0.08, 0.75 if wait <= 0.0 and ride.missiles() > 0 else 0.3)
 		draw_circle(c, _small_radius(), bg)
 		draw_arc(c, _small_radius(), 0, TAU, 32, Color(1, 1, 1, 0.55), 2.0)
 		_centered(c + Vector2(0, 6), txt, 14 if txt.length() > 7 else 15, Color.WHITE)
@@ -369,10 +479,15 @@ func _draw() -> void:
 	var cdef := MarineClass.get_class_def(m.class_id)
 	_text(Vector2(x, y), "MARINE: %s%s" % [cdef["name"], "  (IN THE DOOR)" if aboard else ""], 21, Color(1, 0.85, 0.3))
 	y += 26.0
+	if ride:
+		for l: String in ride.status_lines():
+			_text(Vector2(x, y), l, 16, Color(1, 0.45, 0.35) if l.begins_with("TOO ") else Color(0.75, 0.92, 1.0))
+			y += 22.0
 	_text(Vector2(x, y), director.transport_line(), 16, Color(0.6, 1.0, 0.65))
 	y += 22.0
-	_text(Vector2(x, y), director.objective_line(), 16, Color(1.0, 0.7, 0.45))
-	y += 22.0
+	if director.objective_line() != "":
+		_text(Vector2(x, y), director.objective_line(), 16, Color(1.0, 0.7, 0.45))
+		y += 22.0
 	_text(Vector2(x, y), director.squad_line(), 16, Color(0.85, 0.9, 0.85))
 	y += 22.0
 	var hp := m.health / m.max_health()
@@ -384,7 +499,9 @@ func _draw() -> void:
 	_text(Vector2(x, y), "KILLS %d" % director._kills(), 16, Color(0.85, 0.9, 0.85))
 	# aim brackets on the enemy the weapon will go for, else a dot
 	var cam := get_viewport().get_camera_3d()
-	if director.on_gun != "":
+	if ride and ride.post != "rider":
+		pass
+	elif director.on_gun != "":
 		draw_arc(size * 0.5, 9.0, 0, TAU, 20, Color(1, 1, 1, 0.6), 1.5)
 	elif cam and m.target and is_instance_valid(cam):
 		var at := m.target.pos + Vector3(0, 1.1, 0)
@@ -603,3 +720,32 @@ func _draw_hit_marks(m: MarineBrain) -> void:
 		var alpha := clampf(float(h["t"]) / MarineBrain.HIT_MARK_TIME, 0.0, 1.0)
 		var col := Color(1.0, 0.12, 0.08, 0.85 * alpha) if h["hit"] else Color(1.0, 0.6, 0.2, 0.5 * alpha)
 		draw_arc(c, r, sa - 0.22, sa + 0.22, 12, col, 7.0 if h["hit"] else 4.0)
+
+
+## The vehicle's gun: a crosshair in the middle (where he looks), a ring where the barrel points now,
+## the laser range and what the sight is on.
+func _draw_gun_sight(ride: VehicleRide) -> void:
+	var c := size * 0.5
+	var laid := ride.laid()
+	var col := Color(0.35, 1.0, 0.45, 0.95) if laid else Color(1.0, 0.85, 0.3, 0.9)
+	if ride.in_sight():
+		_draw_eyepiece(size.y * 0.47)
+		var r := size.y * 0.47
+		for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			draw_line(c + d * size.y * 0.02, c + d * size.y * 0.09, col, 2.0)
+			draw_line(c + d * size.y * 0.3, c + d * r, Color(0, 0, 0, 0.85), 3.0)
+	else:
+		for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			draw_line(c + d * 7.0, c + d * 16.0, col, 2.0)
+	var cam := get_viewport().get_camera_3d()
+	if cam and not laid:
+		var at := ride.bore_point()
+		if not cam.is_position_behind(at):
+			var p := cam.unproject_position(at)
+			if not ride.in_sight() or p.distance_to(c) < size.y * 0.44:
+				draw_arc(p, 11.0, 0, TAU, 24, col, 2.0)
+	var says := "%d M" % int(ride.range_m) if ride.range_m > 0.0 else "---- M"
+	if ride.aim_vehicle and not ride.aim_vehicle.destroyed:
+		var ours: bool = ride.aim_vehicle.team == SoldierBrain.FRIENDLY and not ride.aim_vehicle.drill
+		says += "   " + ("OURS: " if ours else "") + ride.aim_vehicle.display_name()
+	_centered(c + Vector2(0, size.y * 0.15), says, 16, col)

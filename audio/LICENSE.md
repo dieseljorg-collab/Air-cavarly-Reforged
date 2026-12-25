@@ -45,6 +45,7 @@ here with its source and licence). GameAudio picks up whatever is in the folder 
 | sneb_rocket_0..1, hot_launch | 68 mm SNEB rocket; HOT missile eject, boost and sustainer | synthesised | CC0 |
 | rwr_new, rwr_track, rwr_lock | Radar warning receiver: a new radar, tracked, locked on | synthesised by tools/audio/make_radar_sounds.py | CC0 |
 | c130_prop_loop | Four C-130H propellers out of step (68 Hz, 8 s loop) | synthesised by tools/audio/make_c130_sounds.py | CC0 |
+| truck_engine_loop, track_engine_loop, track_clatter_loop | Truck diesel, tracked vehicle's V8 diesel with turbocharger, running track (4 s loops) | synthesised by tools/audio/make_vehicle_sounds.py | CC0 |
 
 The A-10 cockpit's sounds (`a10_*.ogg`: APU and engine whine, static, seeker growl, Morse
 identifiers, warning tones, breathing, air, gun, switch clicks) are synthesised from scratch by
