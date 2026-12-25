@@ -12,6 +12,8 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
                 part of its root chord where the tailplane turns; roll: the tailplanes help to roll; rudder (y from, y to,
                 part of the chord); sweep (wing, pivot x, s, degrees forward to landing, degrees back to full sweep)
   brakes        [(where, x from the hinge, x to, s or y from, to, degrees)], where: over, under, side, wing
+  opens         the canopy: what lies behind the windscreen turns about a hinge (x, y, degrees), clip Canopy_Open
+  room          the cockpit below the sills is wider than between them: (x from, x to, half width, y of its ceiling)
   office        the plain cockpit, see office.py"""
 import math
 import os
@@ -143,6 +145,9 @@ class Maker:
         lo = min(self.sill(x) for x in xs) - q.get("deep", .62)
         side = lambda sg: [(x, sg * hw(x) * (.6 if x == x0 else 1)) for x in xs]                 # noqa: E731
         o = K.boolean(o, K.prism_top("cut", self.F, side(1) + side(-1)[::-1], lo, 4, m["pit"]))
+        if "room" in q:
+            a, c, w, top = q["room"]
+            o = K.boolean(o, K.prism_top("cutlow", self.F, [(a, -w), (a, w), (c, w), (c, -w)], lo, top, m["pit"]))
         for nz in q["nozzles"]:                       # room for the jet pipes in the solid tail
             for sd in ((1, -1) if nz[2] else (1,)):
                 if nz[0] - 1 < self.body.x1:
@@ -187,16 +192,18 @@ class Maker:
             for i, (a, c) in enumerate(gl):
                 tt = ts if i == 0 and q.get("flat") else tc
                 n = max(2, int((c - a) / .22))
-                b.add("glass", fix(self.J.grid("pane", [[can(a + (c - a) * k / n, t) for t in tt] for k in range(n + 1)], m["glass"])))
+                moves = i > 0 and "opens" in q
+                on = "canopy" if moves else "body"
+                b.add("canopy" if moves else "glass", fix(self.J.grid("pane", [[can(a + (c - a) * k / n, t) for t in tt] for k in range(n + 1)], m["glass"])))
                 for x in ((c,) if i == 0 else (a, c)):
-                    b.add("body", tb([can(x, t, .003) for t in tt], r * 1.1))
-                b.add("body", tb([can(a + (c - a) * k / 8, 1, .004) for k in range(9)], r))
+                    b.add(on, tb([can(x, t, .003) for t in tt], r * 1.1))
+                b.add(on, tb([can(a + (c - a) * k / 8, 1, .004) for k in range(9)], r))
                 if i == 0 and q.get("flat"):
                     b.add("body", tb([can(a + (c - a) * k / 4, .3, .003) for k in range(5)], r * .85))
                 nx = gl[i + 1][0] if i + 1 < len(gl) else end
                 if nx - c > .02:                      # metal between two panes, or behind the last
                     xs = [c + (nx - c) * k / 3 for k in range(4)]
-                    b.add("body", fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
+                    b.add("body" if i + 1 == len(gl) else on, fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
         a = gl[0][0]
         b.add("body", self.tube("wbase", [(can(a, t)[0], can(a, t)[1], can(a, t)[2] * g) for g, tt in ((-1, reversed(ts)), (1, ts[1:])) for t in tt], r, fm, 6))
 
@@ -387,6 +394,9 @@ class Maker:
             hinged(n + "_Rudder" + tag, "rudder" + tag, (x0, y0, s0), (x1, y1, s1), "Rudder", [(1, -25), (31, 0), (61, 25)], b.root)
             S.delete([o])
         self.brakes()
+        if "opens" in q:
+            x, y, deg = q["opens"]
+            hinged(n + "_Canopy", "canopy", (x, y, -.3), (x, y, .3), "Canopy_Open", [(1, 0), (61, deg)], b.root)
 
     def hang_wings(self):
         """After the small parts and the markings have joined the wings: wings that swing, their flaps, the tail."""
@@ -887,6 +897,7 @@ class Maker:
         e = D(*self.q["crew"][0])
         for nm, to in (("ahead", (0, 1, -.22)), ("panel", (0, 1, -.85)), ("consl", (-.5, .7, -.9)), ("consr", (.5, .7, -.9))):
             v[nm] = (tuple(e), tuple(e + Vector(to)), 24)
+        v["open"] = ((c.x - 3.6, c.y + 4.4, c.z + 1.0), (c.x, c.y - .5, c.z + .1), 40, 61)
         v["moved"] = ((-9 * k, -13 * k, 5), (0, -1.5, 1.9), 42, 61)
         v["moved1"] = ((-9 * k, -13 * k, 5), (0, -1.5, 1.9), 42, 1)
         e = D((self.q["nose"]["x"] + self.q["main"]["x"]) / 2, self.q["ground"] + .8, 0)

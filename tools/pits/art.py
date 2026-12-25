@@ -86,7 +86,7 @@ def draw_panel(p):
                 b = d.textbbox(px(u, vv), t, font=f, anchor=anchor)
                 g = .5 * K
                 d.rectangle((b[0] - g, b[1] - g, b[2] + g, b[3] + g), fill=bg)
-            d.text(px(u, vv), t, font=f, fill=col or INK, anchor=anchor)
+            d.text(px(u, vv), t, font=f, fill=col or (None if dialface else p.get("ink")) or INK, anchor=anchor)
 
     # worn paint: fine scratches, lighter toward the edges
     for _ in range(int(p["w"] * p["h"] / 260)):
@@ -106,7 +106,7 @@ def draw_panel(p):
         for b in (a, a + math.pi / 2):
             d.line(px(u - math.cos(b) * 1.5, v - math.sin(b) * 1.5, u + math.cos(b) * 1.5, v + math.sin(b) * 1.5), fill=(20, 20, 20), width=int(.6 * K))
     for pts, w in p["lines"]:
-        d.line([px(*q) for q in pts], fill=INK, width=int(w * K), joint="curve")
+        d.line([px(*q) for q in pts], fill=p.get("ink") or INK, width=int(w * K), joint="curve")
     for q in p["dials"]:
         face(d, q, K, lambda u, v, s, size: put(u, v, s, size, dialface=True))
     for (u, v, w, h) in p.get("tubes", ()):                   # a level's glass tube across a dial, its two centre lines

@@ -120,9 +120,9 @@ def ring_loft(secs, mat, smooth=40):
     g.loft(r, mat, smooth, (False, False)); cap(r[0], mat, True); cap(r[-1], mat, False)
 
 
-def seat(at=(0, 0)):
+def seat(at=(0, 0), sides=False):
     """The ACES II: bucket, cushions, the ejection handle between the legs, belts and the head box. `at`: how much further
-    aft and higher than in the F-16, whose eye is at (3.60, 1.14)."""
+    aft and higher than in the F-16, whose eye is at (3.60, 1.14). `sides`: two ejection handles, one by each knee."""
     def D(x, y, s): return use_D(x + at[0], y + at[1], s)
     def slab(prof, *k): return slab_([(x + at[0], y + at[1]) for x, y in prof], *k)
     use_D, slab_ = globals()["D"], globals()["slab"]
@@ -134,9 +134,16 @@ def seat(at=(0, 0)):
     b(3.89, .70, 0, (.05, .62, .36), "Cushion", .02, -14); b(3.955, .70, 0, (.07, .78, .39), "PitDark", .01, -14)
     b(4.03, 1.13, 0, (.13, .20, .27), "Black", .02, -10); b(3.965, 1.12, 0, (.035, .15, .18), "Cushion", .015, -10)
     for s in (-1, 1):
-        g.tube([D(3.965, 1.02, s * .07), D(3.875, .86, s * .085), D(3.80, .60, s * .10), D(3.74, .44, s * .13)], .018, "Cloth", 6, flat=.25)
-        g.lathe([(.022, 0), (.022, .008), (.016, .011)], "Steel", D(3.745, .43, s * .12), 12)
+        g.tube([D(3.955, 1.03, s * .07), D(3.900, .86, s * .085), D(3.836, .60, s * .10), D(3.796, .43, s * .125), D(3.745, .408, s * .13)], .018, "Cloth", 6, flat=.25)
+        g.lathe([(.022, 0), (.022, .008), (.016, .011)], "Steel", D(3.745, .412, s * .13), 12)
     slab([(3.49, .30), (3.49, .474), (3.57, .474), (3.57, .30)], -.223, -.197, "PitDark")                  # under the safety lever
+    if sides:
+        for k in (-1, 1):                                # a flat yellow loop with black bands, its grip leaning in
+            q = lambda x, y, d=0.0, k=k: D(x, y, k * (.200 + d))                                       # noqa: E731
+            g.tube([q(3.42, .42), q(3.375, .435, .004), q(3.345, .475, .007), q(3.330, .515, .009), q(3.334, .533, .008), q(3.350, .541, .006), q(3.368, .535, .004), q(3.385, .505, .002), q(3.41, .47), q(3.45, .45)], .0068, "Orange", 10)
+            g.tube([q(3.3412, .485, .0075), q(3.3345, .503, .0084)], .0078, "Black", 10); g.tube([q(3.3725, .528, .0035), q(3.3805, .513, .0025)], .0078, "Black", 10)
+            g.box(q(3.44, .43), (.022, .06, .05), "PitDark", .004)
+        return
     # the handle: a yellow loop with black bands
     loop = [D(3.375, .385, -.032), D(3.355, .435, -.040), D(3.345, .470, -.028), D(3.342, .480, 0), D(3.345, .470, .028), D(3.355, .435, .040), D(3.375, .385, .032)]
     g.tube(loop, .0085, "Orange", 8); g.box(D(3.385, .375, 0), (.10, .03, .035), "PitDark", .004)
