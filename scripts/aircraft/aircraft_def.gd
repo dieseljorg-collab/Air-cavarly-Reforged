@@ -2111,6 +2111,10 @@ func _f15() -> void:
 		{"wing_area": 56.5, "span": 13.05, "static_thrust": 205000.0})
 	cockpit_eye = Vector3(0, 3.45, -6.08)
 	cockpit_hide = ["F15_Pilot"]
+	doors = {"door_cockpit_l": "Canopy_Open"}
+	door_labels = {"door_cockpit_l": "CANOPY"}
+	full_pit = "f15"
+	full_pit_hides = ["F15_Pit"]
 	hud_glass = "F15_HudGlass"
 	fixed_gun = {"fire_rate": 100.0, "rounds": 940, "round": "20x102", "velocity": 1030.0, "spread": 0.003, "muzzle": Vector3(1.74, 2.69, -3.4)}
 	air_missiles = []

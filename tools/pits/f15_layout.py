@@ -57,8 +57,11 @@ def front(id, x0, y0, x1, y1, name="", lift=.004, light="INST", base=BASE, shape
     """A panel between two corners of the picture."""
     global _o
     _o = (x0, y0)
-    return panel(id, (x1 - x0) / 1.9, (y1 - y0) / 1.9, on(U(x0), V(y0), lift), 90 - math.degrees(LEAN), name=name, light=light, base=base, thick=min(lift * 1000, 24),
+    p = panel(id, (x1 - x0) / 1.9, (y1 - y0) / 1.9, on(U(x0), V(y0), lift), 90 - math.degrees(LEAN), name=name, light=light, base=base, thick=min(lift * 1000, 24),
                  shape=[((x - x0) / 1.9, (y - y0) / 1.9) for x, y in shape] if shape else None, **kw)
+    if base == GREY:
+        p["ink"] = (26, 27, 28)
+    return p
 
 
 SCALE[0] = 1.15
@@ -107,10 +110,10 @@ knob("vsd_sym", *at(400, 435), "Radar display: SYMBOL brightness", .8, 11, "bar"
 knob("vsd_brt", *at(400, 522), "Radar display: BRIGHTNESS", .8, 11, "bar", None, None); text(*at(368, 492), "BRT", 2.3); text(*at(428, 490), "CONT", 2.3)
 
 # fire lights
-front("firep", 145, 395, 345, 562, "Fire warning", shape=[(145, 440), (262, 440), (278, 395), (345, 395), (345, 562), (145, 562)])
-for _e, _x in ((1, 186), (2, 319)):
+front("firep", 175, 395, 345, 562, "Fire warning", shape=[(175, 440), (262, 440), (278, 395), (345, 395), (345, 562), (175, 562)])
+for _e, _x in ((1, 206), (2, 314)):
     button("fire_e%d" % _e, *at(_x, 522), f"{'LEFT' if _e == 1 else 'RIGHT'} ENGINE FIRE: lights when it burns. Press it: fuel off, the bottle is aimed at that engine", 27, 27, "FIRE\nPUSH", "FIRE_%d" % _e, "square", glow=RED_, latch=True, **DARK)
-button("fire_amad", *at(243, 474), "AMAD FIRE: a fire at the gearboxes between the engines", 23, 23, "AMAD\nFIRE", "FIRE_AMAD", "square", glow=RED_, latch=True, **DARK)
+button("fire_amad", *at(238, 470), "AMAD FIRE: a fire at the gearboxes between the engines", 23, 23, "AMAD\nFIRE", "FIRE_AMAD", "square", glow=RED_, latch=True, **DARK)
 cur()["stripes"].append((*at(313, 452), 30, 48)); toggle("fire_sw", *at(313, 450), "FIRE EXTINGUISHER: DISCHARGE empties the bottle into the engine whose light is pressed; TEST lights the fire lamps. Hold", ["DISCH", "OFF", "TEST"], 1, spring=(0, 2), size=2.2, gap=11)
 
 # threat warning
@@ -156,7 +159,7 @@ dial("gmeter", *at(689, 905), 25, "ACCELERATION, g", ((-4, -200), (0, -100), (10
 front("strip", 756, 585, 820, 958, "Emergency jettison, steering", lift=.007, base=GREY)
 cur()["stripes"].append((*at(788, 655), 32, 60)); button("emer_jett", *at(788, 645), "EMERGENCY JETTISON: tanks and pylons fall (you carry none). Hold it", 20, 20, None, None, "round", (214, 168, 30)); text(*at(788, 690), "EMERG JETT", 2.2, "box")
 text(*at(788, 730), "STEER MODE", 2.1); rotary("steer_mode", *at(784, 786), "STEER MODE: what the needles lead to. NAV: the steerpoint; TCN: the base's beacon; ILS: the runway", ["NAV", "TCN", "ILS/T", "ILS/N"], 0, -50, 45, 8.5, "pointer", size=1.8, rl=11)
-cur()["stripes"].append((*at(788, 896), 32, 52)); text(*at(788, 842), "EMERG BK/STEER", 2.0); item("pull", "emer_brake", *at(788, 898), "EMERGENCY BRAKE AND STEERING handle: brakes and nose wheel from the JFS accumulator", look="tee_s", pos=["IN", "OUT"], start=0, travel=.04)
+cur()["stripes"].append((*at(788, 896), 32, 52)); text(*at(788, 842), "EMERG BK/STEER", 2.0); item("pull", "emer_brake", *at(788, 898), "EMERGENCY BRAKE AND STEERING handle: brakes and nose wheel from the JFS accumulator", look="striped", pos=["IN", "OUT"], start=0, travel=.04)
 
 # attitude and course
 gauge("adi", 826, 590, 1034, 790, lift=.012)
@@ -180,7 +183,7 @@ front("modes", 1040, 590, 1112, 958, "Master modes", lift=.007, base=GREY)
 for _k, (_id, _s, _n) in enumerate((("ag", "A/G", "AIR-TO-GROUND master mode: picks the gun and lowers the sight"), ("adi", "ADI", "ADI master mode: the plain flying picture in the glass"), ("vi", "VI", "VISUAL IDENTIFICATION: the radar leads you close to the aircraft it follows"))):
     button("mm_" + _id, *at(1076, 630 + 54 * _k), _n, 20, 20, _s, "MM_" + _id.upper(), glow=GRN, **DARK)
 lamp("BEACON", *at(1076, 800), 16, 16, "BCN", (1, 1, .9), "MARKER BEACON", 5); text(*at(1076, 774), "BEACON", 2.2)
-text(*at(1076, 858), "RUD PED\nADJ", 2.2); item("pull", "ped_adj", *at(1076, 906), "RUDDER PEDALS: pull to set them nearer or further", look="tee_s", pos=["IN", "OUT"], start=0, travel=.02, across=True)
+text(*at(1076, 858), "RUD PED\nADJ", 2.2); item("pull", "ped_adj", *at(1076, 906), "RUDDER PEDALS: pull to set them nearer or further", look="pin", pos=["IN", "OUT"], start=0, travel=.02, across=True)
 
 # height
 gauge("alt", 1118, 588, 1272, 738)
@@ -196,8 +199,8 @@ dial("clk_m", *at(1177, 910), 25, "EIGHT DAY CLOCK (your phone's time)", ((0, 0)
 front("engp", 1276, 580, 1645, 962, "Engine instruments", base=GREY, light="ENG", lift=.004)
 for _e, _x in ((1, 1334), (2, 1434)):
     _w = "LEFT" if _e == 1 else "RIGHT"
-    dial("rpm%d" % _e, *at(_x, 634), 22.5, f"{_w} ENGINE, per cent RPM", ((0, 20), (60, 180), (110, 340)), {k: str(k) for k in range(0, 111, 20)}, 5, 10, (), arcs=((100, 110, R_ARC),)); window("rpmw%d" % _e, *at(_x, 614), (1, 0), "rpm%d" % _e, 4, 6); text(*at(_x, 654), "RPM", 2.4)
-    dial("ftit%d" % _e, *at(_x, 733), 22.5, f"{_w} FAN TURBINE INLET TEMPERATURE, C x100", ((0, 20), (14, 340)), {k: str(k) for k in range(0, 15, 2)}, 1, 2, (), arcs=((3.5, 9.6, G_ARC), (10, 14, R_ARC))); window("ftitw%d" % _e, *at(_x, 713), (2, 1, 0), "ftitc%d" % _e, 4, 6); text(*at(_x, 752), "TEMP", 2.4)
+    dial("rpm%d" % _e, *at(_x, 634), 22.5, f"{_w} ENGINE, per cent RPM", ((0, 20), (60, 180), (110, 340)), {k: str(k) for k in range(0, 111, 20)}, 5, 10, (), arcs=((100, 110, R_ARC),)); window("rpmw%d" % _e, *at(_x, 620), (1, 0), "rpm%d" % _e, 4, 6); text(*at(_x, 652), "RPM", 2.2)
+    dial("ftit%d" % _e, *at(_x, 733), 22.5, f"{_w} FAN TURBINE INLET TEMPERATURE, C x100", ((0, 20), (14, 340)), {k: str(k) for k in range(0, 15, 2)}, 1, 2, (), arcs=((3.5, 9.6, G_ARC), (10, 14, R_ARC))); window("ftitw%d" % _e, *at(_x, 719), (2, 1, 0), "ftitc%d" % _e, 4, 6); text(*at(_x, 752), "TEMP", 2.4)
     dial("ff%d" % _e, *at(_x, 830), 20.5, f"{_w} FUEL FLOW, pounds an hour x1000", ((0, 20), (20, 180), (100, 340)), {0: "0", 10: "10", 20: "20", 60: "60", 100: "100"}, 5, 10, (), drive="ff%d" % _e); text(*at(_x, 846), "FUEL FLOW", 1.9)
     dial("noz%d" % _e, *at(_x, 921), 18.5, f"{_w} EXHAUST NOZZLE, per cent open", ((0, 20), (100, 340)), {0: "0", 20: "20", 50: "50", 80: "80", 100: "100"}, 10, 50, (), drive="noz%d" % _e); text(*at(_x, 936), "NOZ POS", 1.9)
 for _id, _x, _y, _n, _s in (("pc1", 1522, 606, "PC 1 HYDRAULIC PRESSURE (left engine): flight controls", "PC1"), ("pc2", 1602, 606, "PC 2 HYDRAULIC PRESSURE (right engine): flight controls", "PC2"), ("utl", 1562, 662, "UTILITY HYDRAULIC PRESSURE: gear, flaps, brakes, gun", "UTIL")):
@@ -230,7 +233,7 @@ def corner(id, u0, v0, w, h, name, **kw):
 
 
 corner("gearp", -462, -216, 222, 100, "Landing gear")
-item("lever", "gear", 196, 48, "LANDING GEAR handle: up or down. It stays down with weight on the wheels", look="gearh", pos=["UP", "DN"], start=1, swing=(26, -26)); text(196, 8, "UP", 3); text(196, 92, "DN", 3)
+item("lever", "gear", 196, 48, "LANDING GEAR handle: up or down. It stays down with weight on the wheels", look="gear", pos=["UP", "DN"], start=1, swing=(26, -26)); text(196, 8, "UP", 3); text(196, 92, "DN", 3)
 for _k, _u, _v in (("NOSE", 156, 16), ("LEFT", 142, 36), ("RIGHT", 170, 36)):
     lamp("G_" + _k, _u, _v, 20, 12, _k, GRN, f"{_k} wheel is down and locked", 4.6)
 button("horn", 156, 54, "WARNING TONE SILENCE: the gear and stall tones", 9, 9, None, None, "round", (210, 208, 196)); text(156, 65, "TONE SIL", 2.0)
@@ -238,14 +241,14 @@ toggle("hook", 156, 82, "ARRESTING HOOK: down for the wire", ["UP", "DN"], 0, ti
 dial("pitch_r", 112, 26, 16, "PITCH RATIO: how far the tail answers the stick", ((0, -130), (1.2, 130)), {0: "0", .4: ".4", .8: ".8", 1.2: "1.2"}, .1, .4, ("PITCH", "RATIO"))
 toggle("pitch_sw", 112, 70, "PITCH RATIO: AUTO, or EMERGENCY holds it at 0.4", ["AUTO", "EMERG"], 0, size=2.2, gap=11); text(112, 54, "PITCH RATIO", 2.0)
 dial("flap_i", 78, 26, 14, "FLAPS: up, or down 30 degrees", ((0, 40), (1, 140)), {0: "UP", 1: "DN"}, .25, .5, ("FLAPS",))
-cur()["stripes"].append((68, 74, 34, 38)); item("pull", "alt_gear", 68, 74, "EMERGENCY LANDING GEAR handle: lets the wheels down without hydraulic pressure", look="tee_s", pos=["IN", "OUT"], start=0, travel=.05, across=True); text(68, 48, "EMERG LG", 2.4)
-cur()["stripes"].append((26, 40, 40, 40)); item("pull", "can_jett", 26, 40, "CANOPY JETTISON: blows the canopy off (kept from working here)", look="tee_s", pos=["IN", "OUT"], start=0, travel=.03, across=True); text(26, 12, "CANOPY\nJETTISON", 2.4)
+cur()["stripes"].append((68, 74, 34, 38)); item("pull", "alt_gear", 68, 74, "EMERGENCY LANDING GEAR handle: lets the wheels down without hydraulic pressure", look="striped", pos=["IN", "OUT"], start=0, travel=.05, across=True); text(68, 48, "EMERG LG", 2.4)
+cur()["stripes"].append((26, 40, 40, 40)); item("pull", "can_jett", 26, 40, "CANOPY JETTISON: blows the canopy off (kept from working here)", look="striped", pos=["IN", "OUT"], start=0, travel=.03, across=True); text(26, 12, "CANOPY\nJETTISON", 2.4)
 text(26, 78, "RADIO CALL\n40019", 3.0); cur()["boxes"].append((26, 78, 40, 16))
 
 corner("jfsp", 240, -216, 116, 100, "Jet fuel starter")
-item("pull", "jfs", 26, 34, "JET FUEL STARTER handle: pull, and the small turbine starts from its accumulator", look="tee_s", pos=["IN", "PULLED"], start=0, travel=.05); text(26, 66, "JFS\nPULL", 3.0)
+item("pull", "jfs", 26, 34, "JET FUEL STARTER handle: pull, and the small turbine starts from its accumulator", look="jfsh", pos=["IN", "PULLED"], start=0, travel=.05); text(26, 66, "JFS\nPULL", 3.0)
 dial("cabin", 82, 30, 24, "CABIN PRESSURE altitude, feet x1000", ((0, -150), (50, 150)), {k: str(k) for k in range(0, 51, 10)}, 5, 10, ("CABIN", "ALT"))
-cur()["stripes"].append((82, 78, 50, 26)); item("pull", "vent", 82, 78, "EMERGENCY VENT: lets outside air in", look="tee_s", pos=["IN", "OUT"], start=0, travel=.03, across=True); text(82, 95, "EMERG VENT", 2.2)
+cur()["stripes"].append((82, 78, 50, 26)); item("pull", "vent", 82, 78, "EMERGENCY VENT: lets outside air in", look="striped", pos=["IN", "OUT"], start=0, travel=.03, across=True); text(82, 95, "EMERG VENT", 2.2)
 
 CAP = """
 L GEN|R GEN|EMER BST ON
@@ -260,11 +263,11 @@ CAS YAW|CAS ROLL|CAS PITCH
 AUTO PLT|SPD BK OUT|JFS LOW
 AV BIT|TOT TEMP HI|DSPL FLO LO
 """
-corner("caution", 361, -158, 104, 158, "Caution lights", base=(24, 24, 25), light="", lift=.008)
+corner("caution", 378, -104, 92, 152, "Caution lights", base=(24, 24, 25), light="", lift=.008)
 for _r, _row in enumerate(CAP.strip().split("\n")):
     for _c, _w in enumerate(_row.split("|")):
         _a = _w.split(" ")
-        lamp("C_" + _w.replace(" ", "_"), 18.5 + _c * 33.5, 8.8 + _r * 14.05, 31.5, 12.3, _a[0] + "\n" + " ".join(_a[1:]) if len(_a) > 1 else _w, AMB, "CAUTION: " + _w, 4.8)
+        lamp("C_" + _w.replace(" ", "_"), 16.4 + _c * 29.6, 8.6 + _r * 13.45, 27.8, 11.8, _a[0] + "\n" + " ".join(_a[1:]) if len(_a) > 1 else _w, AMB, "CAUTION: " + _w, 4.8)
 
 # --- SIDE CONSOLES: two rows of panels on each side, read as you look forward ----------------------------------------------------
 CX, CY, CEND = 4.640, .715, 5.700                    # their forward end, height and after end
@@ -423,7 +426,7 @@ side(1, "out", "tempc", 270, 104, "Air conditioning")
 text(55, 6, "TEMP CONTROL", 2.8); rotary("air_src", 32, 44, "AIR SOURCE: which engine's air cools and pressurises the cockpit", ["OFF", "L ENG", "BOTH", "R ENG"], 2, -80, 50, 11, "pointer", size=2.0); text(32, 20, "AIR SOURCE", 2.0)
 knob("temp", 84, 40, "TEMPERATURE of the cockpit", .5, 11, "bar", "TEMP", ("C", "H")); toggle("temp_m", 84, 82, "TEMPERATURE: AUTO, by hand, or OFF", ["AUTO", "MAN", "OFF"], 0, size=2.0, gap=12)
 side(1, "out", "canp", 378, 118, "Canopy")
-text(24, 12, "CANOPY", 3); item("lever", "canopy", 55, 62, "CANOPY handle: UP opens it, DN closes it, and LOCKED before you taxi", look="canh", pos=["UP", "HOLD", "DN", "LOCKED"], start=0, swing=(-36, 40))
+text(24, 12, "CANOPY", 3); item("lever", "canopy", 55, 62, "CANOPY handle: UP opens it, DN closes it, and LOCKED before you taxi", look="canh", pos=["UP", "HOLD", "DN", "LOCKED"], start=0, swing=(-40, -14, 14, 40))
 for _v, _s in ((26, "UP"), (48, "HOLD"), (76, "DN"), (100, "LOCKED")): text(92, _v, _s, 2.8)
 side(1, "out", "intl", 500, 176, "Interior lights")
 text(55, 6, "INTERIOR LIGHTS", 2.8)
@@ -438,10 +441,10 @@ digits("ch_n", 30, 90, (1, 0), "ch_n", 5, 8, GRN, "Chaff left"); digits("fl_n", 
 side(1, "out", "podp", 814, 70, "TEWS pod"); text(55, 7, "TEWS POD", 2.8); rotary("pod", 34, 42, "JAMMING POD (none carried)", ["OFF", "STBY", "XMIT"], 0, -50, 50, 9, "pointer", size=2.0); toggle("pod_x", 84, 40, "JAMMING POD (none carried)", ["XMIT 1", "OFF", "XMIT 2"], 1, size=2.0, gap=12)
 
 # --- on the windscreen's arch: compass, refuelling and shoot lights ----------------------------------------------------------------
-panel("compp", 52, 52, D(4.375, 1.600, .165), 90, 0, lean=0, name="Magnetic compass", light="INST", base=(24, 24, 25), thick=22, spin=-24); item("compass", "mag", 26, 26, "Magnetic compass: works without power", r=19)
+panel("compp", 52, 52, D(4.375, 1.545, .225), 90, 0, lean=0, name="Magnetic compass", light="INST", base=(24, 24, 25), thick=22, spin=-24); item("compass", "mag", 26, 26, "Magnetic compass: works without power", r=19)
 panel("arl", 44, 20, D(4.375, 1.548, -.282), 90, 0, name="Refuelling light", light="", base=(20, 20, 21), thick=16, spin=46); lamp("AR_RDY", 22, 10, 38, 14, "AR READY", GRN, "Ready to refuel in the air", 6)
 panel("lsl", 44, 20, D(4.375, 1.618, -.185), 90, 0, name="Lock and shoot lights", light="", base=(20, 20, 21), thick=16, spin=30); lamp("LOCK_SHOOT", 22, 10, 38, 14, "LOCK/SHOOT", GRN, "LOCK or SHOOT: steady, the radar or the seeker holds a target; flashing, it is in range", 6)
 
 # on the seat's port side
-panel("seat_p", 64, 34, D(5.02, .60, -.2030), 0, 0, name="Ejection seat", light="CONSOLE", base=(74, 78, 80), thick=4)
-item("lever", "seat_arm", 32, 19, "EJECTION SEAT lever: ARMED before take-off", look="safety", pos=["SAFE", "ARMED"], start=0, swing=(-40, 40)); text(12, 6, "SAFE", 3); text(50, 6, "ARMED", 3)
+panel("seat_p", 70, 30, D(5.085, .838, -.2245), 0, 90, name="Ejection seat", light="CONSOLE", base=(74, 78, 80), thick=4)
+item("lever", "seat_arm", 35, 18, "EJECTION SEAT lever: ARMED before take-off", look="safety", pos=["SAFE", "ARMED"], start=0, swing=(-40, 40)); text(13, 6, "SAFE", 3); text(56, 6, "ARMED", 3)

@@ -12,10 +12,12 @@ const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://s
 	"uh1y": "res://scripts/pits/uh1y_systems.gd", "ch47": "res://scripts/pits/ch47_systems.gd", "ah64": "res://scripts/pits/ah64_systems.gd",
 	"mi8": "res://scripts/pits/mi8_systems.gd", "bo105": "res://scripts/pits/bo105_systems.gd",
 	"ch53": "res://scripts/pits/ch53_systems.gd", "c130": "res://scripts/pits/c130_systems.gd",
-	"a10": "res://scripts/pits/a10_pit_systems.gd", "f16": "res://scripts/pits/f16_systems.gd"}
+	"a10": "res://scripts/pits/a10_pit_systems.gd", "f16": "res://scripts/pits/f16_systems.gd",
+	"f15": "res://scripts/pits/f15_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
 	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd",
-	"c130": "res://scripts/pits/c130_screens.gd", "f16": "res://scripts/pits/f16_screens.gd"}
+	"c130": "res://scripts/pits/c130_screens.gd", "f16": "res://scripts/pits/f16_screens.gd",
+	"f15": "res://scripts/pits/f15_screens.gd"}
 const ENGINES := ["engine_1", "engine_2", "engine_3", "engine_4"]
 const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
 const IDLE := 1.0 / 12.0                  # and while you look from outside

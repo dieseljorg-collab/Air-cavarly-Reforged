@@ -9,7 +9,7 @@ extends Node3D
 ## goes to the graphics chip only when something in it changed.
 
 const SHADER := "res://scripts/pits/pit_model.gdshader"
-const READINGS := ["needle", "tape", "digit", "drum", "flag", "adi_ball", "sai_ball", "hsi_card", "compass", "carrier"]
+const READINGS := ["needle", "tape", "digit", "drum", "flag", "adi_ball", "sai_ball", "hsi_card", "compass", "carrier", "stick"]
 
 var items: Array = []                     # the build script's records, in part order (part 1 = items[0])
 var index := {}                           # id -> place in items
@@ -218,7 +218,7 @@ func pose_readings(val: Dictionary) -> void:
 	for k: int in _live:
 		var it: Dictionary = items[k]
 		var kind: String = it["kind"]
-		var x: float = val.get(it.get("drive", it["id"]), 0.0)
+		var x: float = val.get(it.get("drive", it["id"]), 0.0) if kind != "stick" else 0.0
 		match kind:
 			"tape":
 				var up_to := 1.0 if val.get("all_segments", 0.0) > 0.0 else on_scale(it["cal"], x)
@@ -265,6 +265,9 @@ func pose_readings(val: Dictionary) -> void:
 				_put(k + 1, it["p"], 0.0, Quaternion(it["axis"], deg_to_rad(lerpf(d[0], d[1], x))), Vector3.ZERO)
 				for r: int in _riders.get(it["id"], []):
 					_control(items[r], r + 1, shown.get(items[r]["id"], 0.0))
+			"stick":                               # leans back, and to starboard, with the pilot's hand
+				var lean: Vector2 = val.get("stick", Vector2.ZERO)
+				_put(k + 1, it["p"], 0.0, Quaternion(it["rt"], deg_to_rad(float(it["deg"][0]) * lean.y)) * Quaternion(it["up"], deg_to_rad(float(it["deg"][1]) * lean.x)), Vector3.ZERO)
 			"compass":
 				_put(k + 1, it["p"], 0.0, Quaternion(it["up"], deg_to_rad(val.get("mag_hdg", 0.0) + 180.0)), Vector3.ZERO)
 

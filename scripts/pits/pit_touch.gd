@@ -36,6 +36,8 @@ const VIEWS := {
 		"FLARES": [-68, -44, 56, Vector3(0.95, -0.10, -0.45), ["aso", "r828", "yadro"]]},
 	"f16": {"FRONT": [0, -10, 74, Vector3.ZERO], "HUD": [0, -4, 32, Vector3.ZERO], "PANEL": [0, -33, 50, Vector3(0, -0.04, -0.08)],
 		"LEFT": [40, -58, 60, Vector3(0.06, 0.02, 0.0)], "RIGHT": [-40, -58, 60, Vector3(-0.06, 0.02, 0.0)]},
+	"f15": {"FRONT": [0, -12, 74, Vector3.ZERO], "HUD": [0, -4, 32, Vector3.ZERO], "PANEL": [0, -37, 52, Vector3(0, -0.06, -0.10)],
+		"LEFT": [40, -60, 60, Vector3(0.02, 0.0, 0.0)], "RIGHT": [-40, -60, 60, Vector3(-0.02, 0.0, 0.0)]},
 	"a10": {"FRONT": [0, -7, 78, Vector3.ZERO], "HUD": [0, -4, 32, Vector3.ZERO], "PANEL": [0, -35, 58, Vector3.ZERO],
 		"LEFT": [48, -50, 62, Vector3.ZERO], "RIGHT": [-48, -50, 62, Vector3.ZERO]},
 }
