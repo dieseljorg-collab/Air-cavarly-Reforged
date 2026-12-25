@@ -15,5 +15,8 @@ and the AWS Terrain Tiles (see models/licenses/germany_map_data.txt).
 
 What is invented or changed on purpose: the A7 is straightened a little (up to 30 m) for the 1.6 km
 highway strip; the 1996+ housing on the old airfield is removed; the A66 (built later) is left out;
-the airfield's buildings are placed by reasoning (only the tower's and the runway's place and
-length are known); field colours are random.
+the airfield's buildings are placed by reasoning (only the tower's and the old runway's place and
+length are known); its runway is 1,800 m instead of the real 600 m, so that jets have room; the Soviet
+airfield near Oechsen (2,000 m) is invented; through roads are led round both, and the woods under their
+approaches are meadow; field colours are random. `AIRFIELDS` in build_map.py and in
+scripts/world/germany_layout.gd must agree.

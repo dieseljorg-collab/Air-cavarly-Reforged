@@ -95,6 +95,7 @@ func setup(tod: Dictionary, environment: Environment, sun_light: DirectionalLigh
 		return
 	_day = _light_now(weather)
 	var dark := float(t["dark"])
+	GermanyAirfields.light_up(dark)
 	if sun:
 		sun.rotation_degrees = Vector3(-float(t["sun_pitch"]), float(t["sun_yaw"]), 0.0)
 		sun.light_energy *= float(t["sun"])
@@ -584,12 +585,7 @@ func _build_base_lights() -> void:
 		var g := CombatMath.ground_y(at.x, at.y) if CombatMath.ground else 0.0
 		towers.append(Vector3(at.x, g + 7.6, at.y))
 	if MapLayout.germany():
-		towers.clear()                     # no guard towers there: the runway's edges instead
-		var along := Vector2(cos(GermanyLayout.RUNWAY_YAW), -sin(GermanyLayout.RUNWAY_YAW))
-		for k in 13:
-			for s: float in [-0.5, 0.5]:
-				var q := GermanyLayout.RUNWAY_CENTRE + along * (k - 6) * GermanyLayout.RUNWAY_LENGTH / 12.0 + Vector2(-along.y, along.x) * s * (GermanyLayout.RUNWAY_WIDTH + 2.0)
-				towers.append(Vector3(q.x, 0.4, q.y))
+		towers.clear()                     # no guard towers there; the runways have their own lamps (GermanyAirfields)
 	_dots("TowerLamps", dot, amber, towers)
 	var flood := OmniLight3D.new()
 	flood.name = "PadFlood"
