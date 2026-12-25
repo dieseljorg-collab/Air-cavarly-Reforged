@@ -400,8 +400,7 @@ func _ready() -> void:
 		md.setup(heli, battle, controls, layer, cam, marine_wing, audio, night, mrc.hud if mrc else null)
 	elif not coop and not MissionDirector.training():
 		if not MissionDirector.active() and not campaign:
-			if not defense:
-				_free_flight_marine(heli, battle, controls, layer, cam, audio, night)
+			_free_flight_marine(heli, battle, controls, layer, cam, audio, night, not defense)
 			if defense:
 				_defense(heli, battle, controls, layer, audio, air_defense, replay, director)
 			elif MapLayout.peaceful():
@@ -514,9 +513,10 @@ func _defense(heli: Helicopter, battle: Battlefield, controls: TouchControls, la
 
 ## FREE FLIGHT: MENU > CREW > PLAY AS MARINE hands the aircraft to an AI crew and puts the
 ## player in the back as a Marine (MarineDirector asleep until then); the radio's TAKE THE
-## CONTROLS hands it back.
+## CONTROLS hands it back. GET OUT ON FOOT (any aircraft, Defense mode too) leaves it parked and puts
+## him on the ground beside it, where he can take a vehicle (VehicleRide).
 func _free_flight_marine(heli: Helicopter, battle: Battlefield, controls: TouchControls, layer: CanvasLayer,
-		heli_cam: Camera3D, game_audio: GameAudio, night_world: NightWorld) -> void:
+		heli_cam: Camera3D, game_audio: GameAudio, night_world: NightWorld, with_crew: bool) -> void:
 	var md := MarineDirector.new()
 	md.name = "Marine"
 	md.free_flight = true
@@ -525,16 +525,17 @@ func _free_flight_marine(heli: Helicopter, battle: Battlefield, controls: TouchC
 	var rc := get_node_or_null("RadioCalls") as RadioCalls
 	md.setup(heli, battle, controls, layer, heli_cam, get_node_or_null("Wingmen") as Wingmen, game_audio, night_world, rc.hud if rc else null)
 	var show := func() -> void:
-		if heli.def.seats.is_empty() or heli.def.plane:
+		if heli.def.seats.is_empty() or heli.def.plane or not with_crew:
 			controls.hidden_buttons["marine"] = true
 		else:
 			controls.hidden_buttons.erase("marine")
 	show.call()
+	controls.hidden_buttons.erase("walk")
 	heli.aircraft_changed.connect(show)
 	controls.action.connect(func(id: String) -> void:
-		if id != "marine" or md.active:
+		if id not in ["marine", "walk"] or md.active:
 			return
-		var why := md.resume()
+		var why := md.resume() if id == "marine" else md.walk()
 		if why != "":
 			controls.show_message(why, 2.5))
 

@@ -273,7 +273,16 @@ var posted := false             # put on a position with its own crew (MotorPool
 var dug_in := false              # a gun in its pit (Defense mode): bursts beside it do less
 var marching := false            # a column on a road moves it (SovietColumn): it does not drive itself
 var slung := false               # hanging under a helicopter, or being hooked up (SlingOps moves it)
-var player := false              # the player drives it: the squad leaves it alone (TankBrain)
+var player := false              # the player is in it: the squad leaves it alone (TankBrain, VehicleRide)
+## The player rides in it (VehicleRide): `by_hand` he drives it himself with `hand` (steer right, throttle; -1..1).
+var by_hand := false
+var hand := Vector2.ZERO
+var held_up := ""                # why it won't go on: "water", "slope" or ""
+var close_by: Array[AABB] = []   # houses and tree trunks round it, which the battle's own obstacles don't have
+var lay_rate := 0.0              # rad/s its turret follows `lay` at (0: as fast as GroundFire's crews lay a gun)
+## Men sitting on the outside: seat -> [where he sits, in the vehicle's frame, the way he faces (yaw)].
+var perch := {}
+var stance := Basis.IDENTITY     # how it lies on the slope, as last drawn (VehicleView)
 
 var _goal := Vector3.ZERO
 var _has_goal := false
@@ -361,6 +370,8 @@ func door_point(seat: int) -> Vector3:
 
 ## Where the occupant of `seat` is: the gunner up on the gun, the others inside.
 func seat_point(seat: int) -> Vector3:
+	if perch.has(seat):
+		return pos + stance * (perch[seat][0] as Vector3)
 	if KINDS[kind].has("gun_x"):       # beside an open gun, going round with it: the layer at the sight, the loader behind
 		var yaw := lay.x if lay != Vector2.INF else (gunner().facing if gunner() else heading)
 		var at := Vector3(float(stat("gun_x")), float(stat("gun_height")), float(stat("gun_z")))
@@ -489,11 +500,17 @@ func _lose(amount: float) -> bool:
 
 ## Standing still with nowhere to go (a step would change nothing).
 func parked() -> bool:
-	return speed == 0.0 and not _has_goal
+	return speed == 0.0 and not _has_goal and not (by_hand and hand != Vector2.ZERO)
 
 
 ## Drive one step. `obstacles` are boxes to steer round; `ground` gives the height at x, z.
 func update(dt: float, obstacles: Array[AABB], ground: Callable) -> void:
+	if not close_by.is_empty():
+		obstacles = obstacles.duplicate()
+		obstacles.append_array(close_by)
+	if by_hand and not destroyed:
+		_drive_by_hand(dt, obstacles, ground)
+		return
 	if destroyed or not can_drive():
 		speed = move_toward(speed, 0.0, 8.0 * dt)
 		_move(dt, obstacles, ground)
@@ -565,6 +582,62 @@ func update(dt: float, obstacles: Array[AABB], ground: Callable) -> void:
 	var turn_rate := absf(speed) / TURN_RADIUS
 	heading = wrapf(heading + steer * turn_rate * dt * signf(speed if speed != 0.0 else 1.0), -PI, PI)
 	_move(dt, obstacles, ground)
+
+
+const TRACKED := ["m2", "m113", "bmp2", "t80bv", "t72", "zsu234", "m1a1"]
+const REVERSE := 4.5                 # m/s backwards
+const PIVOT := 0.9                   # rad/s: tracks turn it on the spot
+const SWING_FAST := 0.42             # rad/s flat out
+const GRIP := 3.5                    # m/s^2 sideways that wheels hold in a bend
+const STEEPEST := 0.65               # climbs no steeper than this (33 degrees)
+const WADE := 1.0                    # m of water it still goes through
+
+## The player's hands on the wheel: throttle and steering from `hand`.
+func _drive_by_hand(dt: float, obstacles: Array[AABB], ground: Callable) -> void:
+	var steer := clampf(hand.x, -1.0, 1.0)
+	var push := clampf(hand.y, -1.0, 1.0)
+	var top := float(stat("max_speed"))
+	var f := forward()
+	var way := signf(push if push != 0.0 else speed)
+	var reach := float(stat("length")) * 0.5
+	var here := float(ground.call(pos.x, pos.z))
+	var ahead := pos + f * way * (reach + 0.8)
+	var rise := (float(ground.call(ahead.x, ahead.z)) - here) / (reach + 0.8)
+	var want := push * (top if push > 0.0 else REVERSE)
+	want *= clampf(1.0 - maxf(rise, 0.0) * 1.5, 0.2, 1.0)         # it labours uphill
+	var accel := float(stat("accel"))
+	if absf(push) < 0.05:
+		accel *= 1.2                                              # rolls out against the engine
+	elif signf(want) != signf(speed) or absf(want) < absf(speed):
+		accel *= 2.6                                              # brakes
+	speed = move_toward(speed, want, accel * dt)
+	held_up = ""
+	if push != 0.0 and way != 0.0:
+		var h := here + rise * (reach + 0.8)
+		if h < Terrain.WATER_LEVEL - WADE and h < here:
+			held_up = "water"
+		elif rise > STEEPEST:
+			held_up = "slope"
+		if held_up != "":
+			speed = 0.0
+	if kind in TRACKED:
+		var k := clampf(absf(speed) / top, 0.0, 1.0)
+		heading -= steer * lerpf(PIVOT, SWING_FAST, sqrt(k)) * (-1.0 if speed < -0.5 else 1.0) * dt
+	else:
+		heading -= steer * speed / maxf(TURN_RADIUS, speed * speed / GRIP) * dt
+	heading = wrapf(heading, -PI, PI)
+	# it meets walls, houses and trees as two circles, front and back
+	var r := float(stat("width")) * 0.5 + 0.1
+	var p := pos + forward() * speed * dt
+	var shove := Vector3.ZERO
+	for end: float in [1.0, -1.0]:
+		var c := p + forward() * (reach - r) * end
+		var out := CombatMath.push_out(c, obstacles, r)
+		shove += Vector3(out.x - c.x, 0.0, out.z - c.z)
+	if shove.length() > 0.01:
+		speed *= 0.5
+	pos = p + shove
+	pos.y = ground.call(pos.x, pos.z)
 
 
 func _move(dt: float, obstacles: Array[AABB], ground: Callable) -> void:

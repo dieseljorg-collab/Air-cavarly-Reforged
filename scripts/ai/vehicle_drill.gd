@@ -77,7 +77,7 @@ func start() -> void:
 	if running():
 		bf._say("THE DRILL IS STILL RUNNING", 2.5)
 		return
-	for v: VehicleBrain in pool.vehicles.filter(func(x: VehicleBrain) -> bool: return x.drill and not x.slung):
+	for v: VehicleBrain in pool.vehicles.filter(func(x: VehicleBrain) -> bool: return x.drill and not x.slung and not x.player):
 		pool.restore(v)
 	bf._say("VEHICLE DRILL: KEEP CLEAR OF THE FIELDS SOUTH OF THE RUNWAY", 5.0)
 	_send_nato()
@@ -97,7 +97,8 @@ func start() -> void:
 		i += 1
 	_send_guns()
 	for v: VehicleBrain in line.values():
-		if v.slung or v.pos.distance_to(v.home) > AWAY:      # a helicopter has it, or put it down elsewhere
+		# a helicopter has it, or put it down elsewhere, or the player is in it or has left it with a crew
+		if v.slung or v.player or not v.drill or v.pos.distance_to(v.home) > AWAY:
 			_plans.erase(v.id)
 
 

@@ -70,6 +70,7 @@ const MENU_ITEMS := [
 	["hangar", "SWAP AIRCRAFT", "crew"],
 	["troops", "REQUEST TROOPS", "crew"],
 	["marine", "PLAY AS MARINE", "crew"],
+	["walk", "GET OUT ON FOOT", "crew"],
 	["tank", "DRIVE THE ABRAMS", "crew"],
 	["drill", "VEHICLE DRILL", "crew"],
 	["sling", "SLING LOAD: NONE", "crew"],
@@ -108,7 +109,7 @@ const MENU_HINTS := {
 	"fire_ext": "pull the fire handle", "tilt_setup": "sensitivity, curve, centre", "fine_aim": "FIRE steadies the nose",
 	"flaps": "half to take off, full to land", "air_brake": "slow down, dive steeply",
 	"doors_all": "open / close every door", "hoist": "rescue winch", "drop": "squad out at the LZ", "defense_map": "send help to a position", "team": "they get out where you land",
-	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "cargo": "what goes in the hold", "dropzone": "yellow smoke marks it", "airlift": "cargo to the drop zone", "soviet_lift": "from the ground: a camera on it", "air_strike": "they practise on the range", "nato_strike": "they practise on the range", "air_combat": "F-15s against MiG-29s", "station": "gunner's seat and screen",
+	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "walk": "walk, take a vehicle", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "cargo": "what goes in the hold", "dropzone": "yellow smoke marks it", "airlift": "cargo to the drop zone", "soviet_lift": "from the ground: a camera on it", "air_strike": "they practise on the range", "nato_strike": "they practise on the range", "air_combat": "F-15s against MiG-29s", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
 	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
 	"flares_auto": "missile warner throws flares", "jam_auto": "against gun radars", "ir_jam": "misleads heat seekers", "radar_drill": "Shilkas track you, no live fire", "replay": "watch the last minute", "reset": "back to the base",
@@ -222,7 +223,7 @@ var lit := {}
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 ## SWAP AIRCRAFT and REQUEST TROOPS show only while landed at the base; the night items only at dusk and night.
-var hidden_buttons := {"flaps": true, "air_brake": true, "defense_map": true, "team": true, "hangar": true, "troops": true, "marine": true, "tank": true, "drill": true, "sling": true, "cargo": true, "dropzone": true, "airlift": true, "soviet_lift": true, "air_strike": true, "nato_strike": true, "air_combat": true, "radar_drill": true, "nvg": true, "landing_light": true, "illum": true}
+var hidden_buttons := {"flaps": true, "air_brake": true, "defense_map": true, "team": true, "hangar": true, "troops": true, "marine": true, "walk": true, "tank": true, "drill": true, "sling": true, "cargo": true, "dropzone": true, "airlift": true, "soviet_lift": true, "air_strike": true, "nato_strike": true, "air_combat": true, "radar_drill": true, "nvg": true, "landing_light": true, "illum": true}
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0

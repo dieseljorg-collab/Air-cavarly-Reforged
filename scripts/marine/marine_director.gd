@@ -18,11 +18,15 @@ extends Node3D
 ## The crew answer on the radio and won't land in the middle of the enemy (a hot LZ moves back).
 ## Hit hard, the transport goes home for repairs; shot down, it comes down where it is and a new
 ## one comes from the base when called. Killed, the panel offers a restart.
+## On foot he can get into the ground vehicles of his side: drive them, man the gun, or ride on top
+## (VehicleRide; the GET IN button beside one).
 ## Not in co-op, missions or training.
 ## FREE FLIGHT: the same, as a swap the pilot makes in game (MENU > CREW > PLAY AS MARINE, on the
 ## ground): `free_flight` is set, the director stays asleep until resume(), and the radio's TAKE
 ## THE CONTROLS (or getting killed) hands the aircraft back to the player: release(). The Marine
 ## stays aboard as a passenger in between, and comes back with the next swap.
+## GET OUT ON FOOT (MENU > CREW, any landed aircraft): `walking`: nobody flies, the aircraft stays
+## parked where it is and he climbs down beside the cockpit; TO THE AIRCRAFT's door and he flies on.
 
 signal ended(result: String)
 
@@ -106,6 +110,9 @@ var active := true
 var _hidden_tops := {}
 var _kia_t := -1.0
 var _hud: RadioMarkHud
+## Climbed out of the parked aircraft (walk): no AI crew, no missions for it.
+var walking := false
+var ride: VehicleRide
 
 
 func setup(h: Helicopter, b: Battlefield, c: TouchControls, p_layer: CanvasLayer, p_cam: Camera3D,
@@ -127,6 +134,10 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, p_layer: CanvasLayer
 	controls.action.connect(_on_action)
 	battle.site_captured.connect(_on_site_captured)
 	_hud = hud
+	ride = VehicleRide.new()
+	ride.name = "Ride"
+	add_child(ride)
+	ride.setup(self)
 	if free_flight:
 		active = false                       # asleep until the pilot swaps (resume)
 		return
@@ -146,6 +157,7 @@ func _begin() -> void:
 		pilot.pos.y = float(ground.call(pilot.pos))
 		pilot.rpm = heli.fm.rpm
 	pilot.engine_on = true
+	_crew_start()
 	_set_state("base")
 	heli.autopilot = _autopilot
 	if _hud and not _hud.sources.has(hud_marks):
@@ -156,9 +168,19 @@ func _begin() -> void:
 		battle.keep_aboard.erase(marine.id)
 		if stay_aboard:
 			battle.keep_aboard[marine.id] = true
+		if not aboard():                     # he has been out on foot
+			_seat_marine()
 		_place_marine_in_cabin()
 	_take_view()
 	_pick_objective(heli.global_position)
+
+
+## The crew start the engines themselves: the cockpit's switches (FullPit) sleep while they fly, and a cold
+## one had left the power levers shut.
+func _crew_start() -> void:
+	heli.damage.throttles.clear()
+	heli.damage.pit_boost = 1.0
+	heli.fm.governor = 1.0
 
 
 ## FREE FLIGHT: PLAY AS MARINE. Only on the ground, in an aircraft with a cabin. Returns why not
@@ -182,11 +204,75 @@ func resume() -> String:
 	return ""
 
 
+const WALK_BOARD := 5.0                    # m from the cockpit door: in
+
+## GET OUT ON FOOT: down from the cockpit of the landed aircraft, which stays where it is. Returns
+## why not ("" when it worked).
+func walk() -> String:
+	if active or heli.fm.crashed:
+		return ""
+	if not heli.is_landed():
+		return "LAND AND STOP FIRST"
+	result = ""
+	_kia_t = -1.0
+	_said.clear()
+	active = true
+	walking = true
+	time = 0.0
+	squad_follow = false
+	squad_holding = false
+	objective = -1
+	lz = Vector3.INF
+	_set_state("walk")
+	controls.collective = 0.0
+	if marine == null or marine.is_dead():
+		_make_marine(false)
+	battle.keep_aboard.erase(marine.id)
+	battle._seat_of.erase(marine.id)
+	marine.leave_vehicle(battle.motor_pool._ground_at(_cockpit_door()))
+	marine.state = SoldierBrain.State.GUARD
+	marine.resupply()
+	marine.heal()
+	marine.facing = _heli_yaw()
+	if _hud and not _hud.sources.has(hud_marks):
+		_hud.sources.append(hud_marks)
+	_take_view()
+	cam.rel_yaw = 0.0
+	var near := ride.at_hand()
+	_say("ON FOOT. WALK UP TO A VEHICLE TO GET IN%s" % (": THE %s IS RIGHT HERE" % near.display_name() if near else ", OR CALL ONE ON THE RADIO"), 4.0)
+	return ""
+
+
+func _heli_yaw() -> float:
+	var f := -heli.global_transform.basis.z
+	return atan2(-f.x, -f.z)
+
+
+## Beside the cockpit, on the pilot's side.
+func _cockpit_door() -> Vector3:
+	var e := heli.def.cockpit_eye
+	var side := 1.0 if e.x >= 0.0 else -1.0
+	var p := heli.global_transform * Vector3(side * (maxf(heli.def.cabin_half_width, absf(e.x)) + 1.5), 0.0, e.z)
+	return p
+
+
+func _cockpit_distance() -> float:
+	var a := heli.global_transform * Vector3(0, 0, heli.def.cockpit_eye.z)
+	return Vector2(a.x - marine.pos.x, a.z - marine.pos.z).length() - maxf(heli.def.cabin_half_width, 0.8)
+
+
+## Where the aircraft is, flown by its AI crew or parked.
+func transport_at() -> Vector3:
+	return heli.global_position if walking else pilot.pos
+
+
 ## FREE FLIGHT: TAKE THE CONTROLS (or killed): the player is the pilot again, where the aircraft
 ## is. In the air the hover hold catches it; the Marine stays aboard as a passenger.
 func release() -> void:
 	if not active:
 		return
+	if ride:
+		ride.stand_down()
 	active = false
 	leave_gun()
 	heli.autopilot = Callable()
@@ -221,6 +307,16 @@ func release() -> void:
 		_hud.sources.erase(hud_marks)
 	if marine and aboard():
 		battle.keep_aboard[marine.id] = true      # rides along until the next swap
+	elif marine and not marine.is_dead():
+		# he is the pilot again: nobody on the ground until the next time he gets out
+		marine.state = SoldierBrain.State.IN_VEHICLE
+		marine.vehicle = null
+		marine.vehicle_seat = -1
+		marine.trigger = false
+		marine.pos = Vector3(0, -500, 0)
+	if walking and squad_follow:
+		_stay_here()
+	walking = false
 	if heli.fm.crashed:
 		heli._show_crash("SHOT DOWN", "Your transport went down", false)
 	elif not heli.fm.on_ground:
@@ -228,15 +324,22 @@ func release() -> void:
 	controls.show_message("YOU HAVE THE CONTROLS", 2.5)
 
 
-## The Marine: one of squad 0, in the seat by his door.
-func _make_marine() -> void:
+## The Marine: one of squad 0, in the seat by his door (or, on foot, nowhere yet).
+func _make_marine(seated := true) -> void:
 	var sq := battle.local_squad()
-	var d := heli.def
 	marine = MarineBrain.new(battle.soldiers.size(), _home, class_id)
 	marine.slot = battle.squad_size
 	battle.squad_of[marine.id] = sq.id
 	battle.group_of[marine.id] = "marine"   # never "replaced" by the base's replacements
 	battle._add(marine)
+	if seated:
+		_seat_marine()
+		_place_marine_in_cabin()
+
+
+func _seat_marine() -> void:
+	var sq := battle.local_squad()
+	var d := heli.def
 	marine.set_riding()
 	# the seat nearest his door; whoever sat there moves to a free one
 	var best := 0
@@ -255,7 +358,6 @@ func _make_marine() -> void:
 			battle._seat_of.erase(s.id)
 			battle._take_seat(s, sq)
 	battle._seat_of[marine.id] = best
-	_place_marine_in_cabin()
 
 
 ## Camera and controls: his eyes and the on-foot buttons; the flight controls go.
@@ -312,10 +414,17 @@ func step(dt: float) -> void:
 	time += dt
 	if marine == null:
 		return
+	ride.trigger = ui != null and ui.fire_held()
+	ride.coax = ui != null and ui.coax_held()
+	ride.step(dt)
+	if walking and heli.fm.crashed:
+		# shot up or run over where he left it: he is not in it, so no crash panel
+		controls.crash_dialog = {}
+		_say_once("lost", "YOUR AIRCRAFT IS GONE. RADIO FOR A NEW ONE AT THE BASE", 5.0)
 	if _kia_t >= 0.0:
 		_kia_t += dt
 		if _kia_t > KIA_BACK:
-			release()
+			radio("pilot") if walking else release()
 		return
 	if aboard():
 		_place_marine_in_cabin()
@@ -383,6 +492,8 @@ func _update_on_foot(_dt: float) -> void:
 				sq.rally.y = battle.ground_y(sq.rally)
 				sq.order = "regroup"
 				sq.has_objective = false
+	if walking or ride.riding():
+		return
 	# a landed transport waiting: walk up to the door and you're in
 	if marine.alive() and marine.state != SoldierBrain.State.WOUNDED and heli.is_landed() \
 			and state in ["pickup_wait", "base", "unload"] and marine.state != SoldierBrain.State.BOARD:
@@ -391,6 +502,8 @@ func _update_on_foot(_dt: float) -> void:
 
 
 func _door_distance() -> float:
+	if walking:
+		return maxf(_cockpit_distance(), 0.0)
 	var dp := heli.global_transform * Vector3(door_side * (heli.def.cabin_half_width + 1.2), 0.0, heli.def.door_z)
 	var dist := Vector2(marine.pos.x - dp.x, marine.pos.z - dp.z).length()
 	if heli.def.rear_jump:
@@ -399,9 +512,12 @@ func _door_distance() -> float:
 	return dist
 
 
-## In through the door (or carried in by the crew): back in his seat.
+## In through the door (or carried in by the crew): back in his seat. On foot from the cockpit: he flies on.
 func board_marine() -> void:
-	if aboard() or marine.is_dead():
+	if aboard() or marine.is_dead() or not ride.leave():
+		return
+	if walking:
+		release()
 		return
 	marine.set_riding()
 	marine.heal_left = 0.0
@@ -842,6 +958,7 @@ func _replacement() -> void:
 	pilot.engine_on = true
 	pilot.rpm = 1.0
 	_said.erase("rtb_dmg")
+	_crew_start()
 	_apply()
 	heli.global_transform = Transform3D(heli.fm.basis, heli.fm.pos)
 	_say("%s: A NEW AIRCRAFT IS LIFTING FROM THE BASE" % CALLSIGN, 4.0)
@@ -957,6 +1074,25 @@ func radio_items() -> Array:
 		out.append(["pilot", "TAKE THE CONTROLS"])
 	if free_flight and aboard() and state == "base":
 		out.append(["class", "CLASS: %s" % String(MarineClass.get_class_def(class_id)["name"])])
+	if ride and ride.riding():
+		return _ride_items()
+	if walking:
+		out.append(["pilot", "NEW AIRCRAFT AT THE BASE" if heli.fm.crashed else "BACK IN THE PILOT'S SEAT"])
+		out.append(["call_vehicle", "CALL A VEHICLE"])
+		if battle.fit_aboard() > 0 and heli.is_landed():
+			out.append(["squad_out", "SQUAD: GET OUT OF THE AIRCRAFT"])
+		if _on_ground_count() > 0:
+			if not squad_follow:
+				out.append(["follow_me", "SQUAD: FOLLOW ME"])
+			else:
+				out.append(["stay_here", "SQUAD: HOLD HERE"])
+			if heli.is_landed() and not heli.def.seats.is_empty():
+				out.append(["squad_in", "SQUAD: BACK IN THE AIRCRAFT"])
+		out.append(["mark", "MARK TARGET (SMOKE %d)" % smokes_left])
+		if _gunship_up():
+			out.append(["gunship", "GUNSHIP STRIKE ON MY AIM"])
+		out.append(["class", "CLASS: %s" % String(MarineClass.get_class_def(class_id)["name"])])
+		return out
 	if aboard():
 		out.append(["stay", "STAY ABOARD: %s" % ("ON" if stay_aboard else "OFF")])
 		out.append(["insert", "INSERT: %s" % ("FAST-ROPE" if insert_mode == "rope" else "LAND")])
@@ -975,6 +1111,7 @@ func radio_items() -> Array:
 		if state in ["overwatch"] and _on_ground_count() > 0:
 			out.append(["pickup_squad", "PICK UP THE SQUAD"])
 		return out
+	out.append(["call_vehicle", "CALL A VEHICLE"])
 	out.append(["mark", "MARK TARGET (SMOKE %d)" % smokes_left])
 	if flying or state == "base" or down:
 		out.append(["pickup", "REQUEST PICKUP"])
@@ -991,6 +1128,84 @@ func radio_items() -> Array:
 	return out
 
 
+## The radio while he rides in a vehicle: its AI driver, the squad, the mark.
+func _ride_items() -> Array:
+	var out := []
+	if ride.can_order():
+		out.append(["v_look", "DRIVER: GO WHERE I LOOK"])
+		if not ride.v.arrived():
+			out.append(["v_stop", "DRIVER: STOP"])
+		var to := ride.places()
+		for i in mini(3, to.size()):
+			out.append(["v_to:%s" % to[i][0], "DRIVER: %s, %s" % [to[i][0], RadioMarkHud._dist(ride.v.pos.distance_to(to[i][1]))]])
+	if ride.squad_can_mount():
+		out.append(["v_mount", "SQUAD: GET ON"])
+	if ride.squad_aboard() > 0:
+		out.append(["v_unmount", "SQUAD: GET OFF"])
+	out.append(["mark", "MARK TARGET (SMOKE %d)" % smokes_left])
+	if _gunship_up():
+		out.append(["gunship", "GUNSHIP STRIKE ON MY AIM"])
+	return out
+
+
+## Orders from the vehicle or on foot from the parked aircraft. False: not one of those.
+func _ground_order(id: String) -> bool:
+	if id.begins_with("v_to:"):
+		for p: Array in ride.places():
+			if p[0] == id.substr(5):
+				ride.drive_to(p[1], p[0])
+				break
+		return true
+	match id:
+		"call_vehicle":
+			ride.call_vehicle()
+		"v_look":
+			var at := ride.aim_point if ride.post == "gunner" else aim_point()
+			if at == Vector3.INF:
+				_say("LOOK AT THE GROUND WHERE HE SHOULD GO", 2.0)
+			else:
+				ride.drive_to(at)
+		"v_stop":
+			ride.halt()
+		"v_mount":
+			var n := ride.squad_mount()
+			_say("SQUAD: %d CLIMBING ON" % n, 2.5)
+		"v_unmount":
+			ride.squad_out()
+			_say("SQUAD: EVERYBODY OFF", 2.0)
+		"squad_out":
+			battle.request_drop()
+			squad_follow = true
+			squad_holding = false
+			_say("SQUAD: OUT, ON ME", 2.5)
+		"squad_in":
+			var who := battle.soldiers.filter(func(s: SoldierBrain) -> bool: return s != marine and battle._in_squad(s, battle.local_squad()) and s.on_ground())
+			squad_follow = false
+			_say("SQUAD: %d BACK TO THE AIRCRAFT" % battle.call_aboard(who), 2.5)
+		"follow_me":
+			squad_follow = true
+			squad_holding = false
+			_follow_t = 0.0
+			_say("SQUAD: ON ME, FOLLOW ME", 2.0)
+		"stay_here":
+			_stay_here()
+			_say("SQUAD: HOLDING HERE", 2.0)
+		_:
+			return false
+	return true
+
+
+## The squad stops round him (on foot from the parked aircraft: there may be no position to fight for).
+func _stay_here() -> void:
+	squad_follow = false
+	squad_holding = true
+	var sq := battle.local_squad()
+	sq.rally = CombatMath.push_out(marine.pos, battle.obstacles, 1.0)
+	sq.rally.y = battle.ground_y(sq.rally)
+	sq.order = "regroup"
+	sq.has_objective = false
+
+
 func _gunship_up() -> bool:
 	if wingmen == null:
 		return false
@@ -1001,8 +1216,13 @@ func _gunship_up() -> bool:
 
 
 func radio(id: String) -> void:
+	if _ground_order(id):
+		return
 	match id:
 		"pilot":
+			if walking and heli.fm.crashed:
+				heli._reset()
+				heli.restore_blades()
 			release()
 		"class":
 			# free flight has no MARINE screen: change kit on the pad
@@ -1072,6 +1292,8 @@ func radio(id: String) -> void:
 func aim_point() -> Vector3:
 	if marine.target and marine.target.alive():
 		return marine.target.pos
+	if ride and ride.post == "gunner":
+		return ride.aim_point
 	var c := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if c == null:
 		return Vector3.INF
@@ -1236,6 +1458,10 @@ func _state_word() -> String:
 
 ## One line about the transport for the HUD.
 func transport_line() -> String:
+	if walking and heli.fm.crashed:
+		return "YOUR AIRCRAFT: DESTROYED"
+	if walking:
+		return "YOUR AIRCRAFT: PARKED, %s" % RadioMarkHud._dist(_cockpit_distance())
 	var here := marine.pos
 	var d := Vector2(here.x - pilot.pos.x, here.z - pilot.pos.z).length()
 	match state:
@@ -1263,7 +1489,7 @@ func transport_line() -> String:
 
 func objective_line() -> String:
 	if objective < 0:
-		return "NO OBJECTIVE"
+		return "" if walking else "NO OBJECTIVE"
 	var sp := battle.site_position(objective)
 	var d := Vector3(sp.x - marine.pos.x, 0, sp.z - marine.pos.z)
 	var left := battle._enemies_left(objective)
@@ -1298,7 +1524,9 @@ func hud_marks() -> Array:
 	if marine == null or result != "":
 		return out
 	if not aboard():
-		out.append({"at": pilot.pos, "label": CALLSIGN, "colour": Color(0.55, 1.0, 0.6)})
+		out.append({"at": transport_at(), "label": "YOUR AIRCRAFT" if walking else CALLSIGN, "colour": Color(0.55, 1.0, 0.6)})
+	if ride and ride.called:
+		out.append({"at": ride.called.pos, "label": ride.called.display_name(), "colour": Color(0.55, 0.85, 1.0)})
 	if lz != Vector3.INF and state in ["inbound", "approach", "rope_in", "pickup_in", "pickup_wait"]:
 		out.append({"at": lz, "label": "LZ" if state != "pickup_in" and state != "pickup_wait" else "PICKUP", "colour": SmokeMarker.YELLOW})
 	if objective >= 0 and battle.site_open(objective):
