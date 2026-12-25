@@ -410,20 +410,21 @@ class Own:
             ob.data.flip_normals()
         return ob
 
-    def strip(self, b, region, at, x0, x1, y0, y1, sd, n):
+    def strip(self, b, region, at, x0, x1, y0, y1, sd, n, m=2):
         """A marking: region laid over at(x, y, side), readable on both sides."""
         a = b.atlas
         r = a.regions[region]
         w, h = r["w"] / r["ppm"], r["h"] / r["ppm"]
         vs, fs, uv = [], [], []
         for i in range(n + 1):
-            for j in range(3):
-                x, y = x0 + (x1 - x0) * i / n, (y0 if j == 0 else y1 if j == 2 else (y0 + y1) / 2)
+            for j in range(m + 1):
+                x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * j / m
                 vs.append(self.D(*at(x, y, sd)))
-                uv.append(a.uv(region, w * (i / n if sd < 0 else 1 - i / n), h * j / 2))
+                uv.append(a.uv(region, w * (i / n if sd < 0 else 1 - i / n), h * j / m))
+        k = m + 1
         for i in range(n):
-            for j in range(2):
-                fs.append((i * 3 + j, i * 3 + j + 1, i * 3 + j + 4, i * 3 + j + 3))
+            for j in range(m):
+                fs.append((i * k + j, i * k + j + 1, i * k + j + k + 1, i * k + j + k))
         ob = S.mesh_object("decal", vs, fs, b.m["skin"], True)
         if ob.data.polygons[0].normal.x * sd < 0:
             ob.data.flip_normals()

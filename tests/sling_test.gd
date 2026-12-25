@@ -33,7 +33,7 @@ func _main() -> void:
 	for v in pool.vehicles:
 		(pool.views[v.id] as VehicleView).sync(0.0)
 	_physics_alone()
-	for run: Array in [["uh1b", "m102", 5], ["uh60", "humvee", 6], ["ch47", "m198", 7]]:
+	for run: Array in [["uh1b", "m102", 5], ["uh60", "humvee", 6], ["ch47", "m198", 7], ["ch53", "m198", 7]]:
 		_flight(run[0], run[1])
 	_goes_wrong()
 	print("sling_test: %s" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
@@ -159,7 +159,7 @@ func _flight(id: String, kind: String) -> void:
 		var vf := fm.vel.dot(f)
 		var vr := fm.vel.dot(fm.basis.x)
 		controls.cyclic = controls.cyclic.move_toward(Vector2(clampf(-vr * 0.06, -0.3, 0.3), clampf(-vf * 0.06, -0.4, 0.4)), DT * 0.4))
-	_steps(60.0, func() -> void:
+	_steps(100.0, func() -> void:          # long enough for a landing on a falling slope, wherever the wind took it
 		if ops.load == null or ops.load.on_ground:
 			return
 		controls.collective = clampf(controls.collective + (-1.2 - fm.vel.y) * 0.08 * DT, 0.2, 0.92)
@@ -169,7 +169,7 @@ func _flight(id: String, kind: String) -> void:
 		flown[clock] = ops.load.frame().origin
 		if ops.load.pos.y - ops.load.cg.y - CombatMath.ground_y(ops.load.pos.x, ops.load.pos.z) < 0.15:
 			controls.action.emit("release"))
-	_check("set down whole at %s, %.0f%% health, upright" % [v.pos.round(), 100.0 * v.health / float(v.stat("health"))],
+	_check("set down whole at %s, %.0f%% health, upright, %.2f m off the ground, released %s" % [v.pos.round(), 100.0 * v.health / float(v.stat("health")), v.pos.y - CombatMath.ground_y(v.pos.x, v.pos.z), ops.load == null],
 		ops.load == null and not v.slung and not v.destroyed and v.health > 0.99 * float(v.stat("health")) and absf(v.pos.y - CombatMath.ground_y(v.pos.x, v.pos.z)) < 0.2)
 	_check("it stays there, far from its place (%.0f m)" % v.pos.distance_to(v.home), v.pos.distance_to(v.home) > 300.0)
 	_check("nothing pulls on the aircraft now, RELEASE is gone", fm.ext_force == Vector3.ZERO and not controls.weapon_buttons.has("release"))
