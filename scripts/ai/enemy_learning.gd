@@ -182,7 +182,6 @@ func send(h: Dictionary) -> bool:
 		s.guard_facing = atan2(-way.x, -way.z)
 		s.facing = s.guard_facing
 		s.lies_in_wait = true
-		s.crouched = true
 		s.set_meta("lz_threat", true)            # they shoot at an aircraft on the ground from as far as at one in the air
 		men.append(s)
 	men[0].buddy = men[1]
@@ -242,8 +241,6 @@ func _spring(t: Dictionary, d: float) -> void:
 	for s: SoldierBrain in t["men"]:
 		s.lies_in_wait = false
 	if not t["high"]:
-		for k in 2:                              # these two may have to run
-			t["men"][k].crouched = false
 		battle.hunters.add_team("rpg", (t["men"] as Array).slice(0, 2))
 	if d < SPRING_MISSILE:
 		stats["met"] += 1

@@ -223,10 +223,11 @@ func _battle() -> void:
 	learn._next = 0.0
 	await _until(func() -> bool: return learn.teams.size() > 1, 20.0)
 	_check("then the second", learn.teams.size() == 2 and learn.teams[0]["kind"] != learn.teams[1]["kind"])
+	await _until(func() -> bool: return false, 1.0)
 	for t in learn.teams:
 		var lead: SoldierBrain = t["men"][0]
 		_check("%s: RPG, loader, machine gunner, all hidden" % t["kind"], lead.role == "rpg" and lead.buddy == t["men"][1] and t["men"].any(func(s: SoldierBrain) -> bool: return s.role == "machine_gunner")
-			and t["men"].all(func(s: SoldierBrain) -> bool: return s.lies_in_wait and s.regular), "%.0f m from the place" % Vector2(t["at"].x, t["at"].z).distance_to(t["place"]))
+			and t["men"].all(func(s: SoldierBrain) -> bool: return s.lies_in_wait and s.crouched and s.regular), "%.0f m from the place" % Vector2(t["at"].x, t["at"].z).distance_to(t["place"]))
 	var rounds: Array = []
 	dd.battle.shot.connect(func(_at: Vector3, _role: String, team: int) -> void:
 		if team == SoldierBrain.ENEMY:
@@ -240,7 +241,8 @@ func _battle() -> void:
 	var dir: Vector2 = (route["place"] - Vector2(route["at"].x, route["at"].z)).normalized()
 	heli.fm.crashed = false
 	await _hold(route["place"] + dir * 450.0, 90.0, func() -> bool: return route["sprung"], 6.0)
-	_check("they hold their fire while he is far off", not route["sprung"] and rounds.is_empty(), "%d rounds" % rounds.size())
+	_check("they hold their fire while he is far off", not route["sprung"] and rounds.is_empty(), "%d rounds, %d m, %s" % [rounds.size(), route["at"].distance_to(heli.fm.pos),
+		str(route["men"].map(func(s: SoldierBrain) -> Array: return [s.state_name(), s.suppression, s.target != null]))])
 	await _hold(route["place"], 60.0, func() -> bool: return route["sprung"], 6.0)
 	_check("over the place the ambush is sprung", route["sprung"] and learn.stats["met"] == 1)
 	await _hold(route["place"], 60.0, func() -> bool: return "rpg" in rounds and rounds.count("gun") > 10, 20.0)
@@ -289,6 +291,7 @@ func _mission() -> void:
 	CampaignDirector.on = false
 	MarineDirector.on = false
 	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
 	GameSettings.ensure_loaded()
 	GameSettings.wingmen = 0
 	MissionDirector.selected = "stolen_maps"

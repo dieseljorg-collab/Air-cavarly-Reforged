@@ -145,7 +145,7 @@ func _ambush() -> void:
 	var t: Dictionary = learn.teams[-1]
 	var at: Vector3 = t["at"]
 	var way := (Vector3(t["place"].x, at.y, t["place"].y) - at).normalized()
-	await _look(at - way * 11.0 + way.cross(Vector3.UP) * 5.0 + Vector3(0, 3.6, 0), at + way * 14.0 + Vector3(0, 1.5, 0))
+	await _look(at + way * 9.0 + way.cross(Vector3.UP) * 5.0 + Vector3(0, 2.2, 0), at + Vector3(0, 1.0, 0))
 	await _run(1.0)
 	await _shot("ambush_waits")
 	_look_back()

@@ -427,7 +427,7 @@ func update(dt: float, world) -> void:
 		State.TREAT:
 			_treat(dt, world)
 		State.GUARD:
-			crouched = false
+			crouched = lies_in_wait
 			if _has_goal:
 				_walk(dt, world)
 			else:
