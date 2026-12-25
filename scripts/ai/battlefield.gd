@@ -1772,6 +1772,9 @@ func request_drop(sq: Squad = null) -> void:
 		# a gunship (AH-6, door-gun Gazelle) has no cabin: nobody can board it
 		_say("NO ROOM FOR TROOPS IN THE %s" % sq.def().display_name, 2.5, sq)
 		return
+	if h.hold_full:
+		_say("NO ROOM: THE HOLD IS FULL OF CARGO", 2.5, sq)
+		return
 	if not h.is_landed():
 		_say("LAND NEAR THE SQUAD TO PICK THEM UP", 2.0, sq)
 		return
@@ -1794,7 +1797,7 @@ func request_drop(sq: Squad = null) -> void:
 func call_aboard(who: Array, sq: Squad = null) -> int:
 	if sq == null:
 		sq = local_squad()
-	if sq.def().seats.is_empty() or not sq.heli.is_landed():
+	if sq.def().seats.is_empty() or sq.heli.hold_full or not sq.heli.is_landed():
 		return 0
 	var runners: Array = []
 	var hurt: Array = []

@@ -72,6 +72,7 @@ var _cockpit_hidden: Array[Node3D] = []
 
 ## The loads under the helicopter are replayed too (null: this map has none).
 var sling: SlingOps
+var cargo: CargoOps
 
 
 func setup(w: Node3D, h: Helicopter, c: TouchControls, layer: CanvasLayer) -> void:
@@ -133,6 +134,8 @@ func _physics_process(dt: float) -> void:
 		recorder.record(_clock, state_of(heli))
 		if sling:
 			sling.note(_clock)
+		if cargo:
+			cargo.note(_clock)
 
 
 ## The aircraft's state as the recorder keeps it (the co-op state, plus smoke and fire).
@@ -294,6 +297,8 @@ func _apply(at: float) -> void:
 	ghost.global_transform = Transform3D(fm.basis, fm.pos)
 	if sling:
 		sling.show_at(at, ghost)
+	if cargo:
+		cargo.show_at(at, ghost)
 
 
 func _events(lo: float, hi: float) -> void:
