@@ -277,6 +277,7 @@ func _paint_hud(c: CanvasItem) -> void:
 		c.draw_polyline(PackedVector2Array([p + Vector2(-k, 0), p + Vector2(0, -k), p + Vector2(k, 0), p + Vector2(0, k), p + Vector2(-k, 0)]), g, wide)
 	if s.path != Vector2.INF:
 		if mode in [3, 4, 5]: _paint_aim(c, g, fp)
+		_paint_target(c, g)
 	elif mode in [3, 4, 5]:                   # aiming reticle, set down by the DEPR knob
 		var aim := _spot(0.0, -0.6 - s.knob("hud_depr") * 7.0)
 		c.draw_arc(aim, 40.0, 0, TAU, 48, g, wide)
@@ -309,6 +310,18 @@ func _paint_aim(c: CanvasItem, g: Color, fp: Vector2) -> void:
 		for d: Vector2 in [Vector2(14, 14), Vector2(-14, 14)]:
 			c.draw_line(b - d, b + d, g, 3.5)
 	_txt(c, _spot(3.7, _tilt - 1.8), "%d S" % roundi(s.bomb_time), 27, g)
+
+
+## A box round what the missile's seeker looks at, with a diamond in it once it is locked, and the weapon's name.
+func _paint_target(c: CanvasItem, g: Color) -> void:
+	if not "target_spot" in s: return
+	_txt(c, _spot(-3.7, _tilt - 2.7), s.get("weapon_text"), 24, g)
+	var at: Vector2 = s.get("target_spot")
+	if at == Vector2.INF: return
+	var p := _spot(clampf(at.x, -4.0, 4.0), clampf(at.y, _tilt - 3.8, _tilt + 4.4))
+	c.draw_rect(Rect2(p - Vector2(22, 22), Vector2(44, 44)), g, false, 3.0)
+	if s.get("target_locked"):
+		c.draw_polyline(PackedVector2Array([p + Vector2(-22, 0), p + Vector2(0, -22), p + Vector2(22, 0), p + Vector2(0, 22), p + Vector2(-22, 0)]), g, 3.0)
 
 
 # --- radar warning scope --------------------------------------------------------------------------------

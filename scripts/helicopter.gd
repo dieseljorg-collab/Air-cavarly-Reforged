@@ -133,6 +133,7 @@ var bombs_safe := ""
 var bomb_run := [2, 0.0]              # how many bombs one press drops, and the seconds between two pairs
 var bombs_dud := false                # dropped with the fuzes on SAFE
 var pit_trigger := false              # the finger on the cockpit's own gun trigger
+var _roll_told := false
 var _bombs_due := 0
 var _bombs_t := 0.0
 var rocket_salvo := 1                 # pairs of rockets that one press sends off
@@ -148,12 +149,15 @@ var bombs: AirBombs
 var reflex: ReflexSight            # the pilot's gunsight, on aircraft that have one
 ## Guided missiles (the Gazelle's HOT).
 var missiles: HeliMissiles
+## A jet's FIRE and WEAPON buttons.
+var weapons := JetWeapons.new()
 ## Flare dispensers (FLARE button; AUTO with a missile warner).
 var flares: Flares
 ## How far the nearest homing missile coming at us is (EnemyMissiles sets it), INF = none.
 var incoming_missile_m := INF
 ## Where it is (for the warning scope), INF = none.
 var incoming_missile_at := Vector3.INF
+var _heard_missiles := {}             # who told (instance id) -> [metres, place, physics frame]
 ## Radar warning, jammers and chaff.
 var radar := RadarDefence.new()
 var _radar_seen_t := INF             # seconds since a radar was last on the scope
@@ -255,6 +259,7 @@ func _build() -> void:
 		missiles.name = "Missiles"
 		add_child(missiles)
 	missiles.setup(self, def)
+	weapons.setup(self)
 	if flares == null:
 		flares = Flares.new()
 		flares.name = "Flares"
@@ -528,11 +533,14 @@ func _configure_controls() -> void:
 		controls.hidden_buttons["gear"] = true
 	controls.rockets_left = rockets.left
 	controls.weapon_buttons.clear()
-	if cannon.fitted():
+	if weapons.fitted():
+		controls.weapon_buttons["jet_fire"] = {"label": weapons.title(), "count": weapons.left(), "offset": Vector2.ZERO}
+		controls.weapon_buttons["jet_weapon"] = {"label": "WEAPON", "count": -1, "offset": Vector2(-2.3, 0.0), "hue": Color(1.0, 0.72, 0.2)}
+	elif cannon.fitted():
 		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo, "offset": Vector2(0.0, -2.3)}
-	if bombs.fitted():
+	if bombs.fitted() and not weapons.fitted():
 		controls.weapon_buttons["bomb"] = {"label": "BOMBS", "count": bombs.left, "offset": Vector2(-2.3, 0.0), "hue": Color(1.0, 0.72, 0.2)}
-	if missiles.has_missiles():
+	if missiles.has_missiles() and not weapons.fitted():
 		controls.weapon_buttons["missile"] = {"label": missiles.label(), "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
 	if flares.fitted():
 		controls.weapon_buttons["flare"] = {"label": "FLARE", "count": flares.left, "offset": Vector2(3.4, -3.0)}
@@ -656,6 +664,8 @@ func _moving_parts() -> Array:
 			out.append(g.yaw_node.get_parent())
 	out.append_array(missiles.rail_nodes())
 	out.append_array(bombs.nodes())
+	for m: Array in def.air_missiles:
+		out.append(model.find_child(m[1], true, false))
 	out.append_array(cannon.moving_nodes())
 	out.append(reflex.glass)
 	for n in def.cockpit_hide + def.full_pit_hides:
@@ -767,7 +777,11 @@ func _on_action(id: String) -> void:
 				controls.show_message("WEIGHT ON WHEELS: gear stays down", 1.5)
 			else:
 				gear_target = 0.0 if gear_target > 0.5 else 1.0
-				controls.show_message("GEAR UP" if gear_target > 0.5 else "GEAR DOWN", 1.5)
+				if gear_target > 0.5 and _aerobatic() and not _roll_told:
+					_roll_told = true
+					controls.show_message("GEAR UP. Tilt all the way left or right and hold: it ROLLS", 4.0)
+				else:
+					controls.show_message("GEAR UP" if gear_target > 0.5 else "GEAR DOWN", 1.5)
 		"flaps":
 			if def.plane:
 				_set_flaps()
@@ -778,6 +792,11 @@ func _on_action(id: String) -> void:
 				controls.show_message("SPEED BRAKES OUT: slower and steeper" if w.air_brake_target > 0.0 else "SPEED BRAKES IN", 1.5)
 		"bomb":
 			drop_bombs()
+		"jet_weapon":
+			weapons.next()
+			controls.show_message("WEAPON: %s, %d" % [weapons.title(), weapons.left()], 1.5)
+		"jet_fire":
+			_fire_picked()
 		"hover":
 			if hover.engaged:
 				_hover_off("AUTO HOVER OFF")
@@ -789,7 +808,8 @@ func _on_action(id: String) -> void:
 			# ON (steady, gentle angles) -> AGILE (steeper angles, quicker) -> OFF (rate mode) -> ON
 			if fm.assist and not fm.agile:
 				fm.agile = true
-				controls.show_message("ASSIST AGILE: steeper nose-down and bank, still levels itself", 2.5)
+				controls.show_message("ASSIST AGILE: rolls and loops, it stays where you put it and cannot stall" if _aerobatic()
+						else "ASSIST AGILE: steeper nose-down and bank, still levels itself", 2.5)
 			elif fm.assist:
 				fm.assist = false
 				fm.agile = false
@@ -921,6 +941,11 @@ func set_flaps(next: float) -> bool:
 	return true
 
 
+## A jet the player flies: it rolls all the way round.
+func _aerobatic() -> bool:
+	return def.plane and wings().jet
+
+
 func _hover_on() -> bool:
 	if def.plane:
 		return false
@@ -941,6 +966,25 @@ func _hover_off(text: String) -> void:
 	fm.assist = _assist_before_hover
 	if controls and text != "":
 		controls.show_message(text, 1.5)
+
+
+## A jet's FIRE: the gun fires while it is held (_read_inputs), the rest goes one press at a time.
+func _fire_picked() -> void:
+	match weapons.current():
+		"gun":
+			if guns_safe != "" or cannon.ammo <= 0:
+				controls.show_message(guns_safe if guns_safe != "" else "GUN EMPTY", 1.5)
+		"bomb":
+			drop_bombs()
+		_:
+			var had := weapons.left()
+			var what := weapons.title()
+			var at := weapons.target_name()
+			var why := weapons.shoot()
+			if why != "":
+				controls.show_message(why, 1.5)
+			elif weapons.left() < had:
+				controls.show_message("%s AWAY AT %s" % [what, at], 2.0)
 
 
 ## BOMBS: as many as the cockpit's release panel is set for, in pairs, one from each wing.
@@ -1015,6 +1059,7 @@ func _reset() -> void:
 	cannon.rearm()
 	missiles.rearm()
 	bombs.rearm()
+	weapons.rearm()
 	_bombs_due = 0
 	flares.rearm()
 	radar.reset()
@@ -1038,7 +1083,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_J: "flaps", KEY_O: "air_brake", KEY_Z: "bomb", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_J: "flaps", KEY_O: "air_brake", KEY_Z: "bomb", KEY_B: "jet_weapon", KEY_X: "jet_fire", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -1068,6 +1113,7 @@ func _physics_process(dt: float) -> void:
 	_read_inputs(dt)
 	_red_msg_left -= dt
 	_drop_due(dt)
+	weapons.step(dt)
 	if not fm.crashed:
 		damage.update(dt, fm)
 		damage.override_controls(fm, dt)
@@ -1168,6 +1214,8 @@ func _fly_autopilot(dt: float) -> void:
 		for e: Dictionary in damage.pop_events():
 			damage_event.emit(e)
 	fm.mass = fuel_mass()
+	if def.plane:
+		wings().free_roll = false
 	autopilot.call(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
 	_take_blows()
@@ -1371,6 +1419,8 @@ func _read_inputs(dt: float) -> void:
 	var kp := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 	var kx := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
 	var ky := float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN))
+	if def.plane:
+		wings().free_roll = wings().jet
 	fm.collective = controls.collective
 	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
 	fm.cyclic = (controls.cyclic_input() + Vector2(kx, ky)).limit_length(1.0)
@@ -1386,7 +1436,11 @@ func _read_inputs(dt: float) -> void:
 	controls.rockets_left = rockets.left
 	# fixed gun: hold GUN (or F)
 	_cannon_trigger = cannon.fitted() and not controls.gunner_mode and not fm.crashed \
-			and (bool(controls.weapon_trigger.get("cannon", false)) or pit_trigger or Input.is_physical_key_pressed(KEY_F))
+			and (bool(controls.weapon_trigger.get("cannon", false)) or (weapons.current() == "gun" and bool(controls.weapon_trigger.get("jet_fire", false))) or pit_trigger or Input.is_physical_key_pressed(KEY_F))
+	if controls.weapon_buttons.has("jet_fire"):
+		var held := weapons.locked()
+		controls.weapon_buttons["jet_fire"].merge({"label": weapons.title(), "count": weapons.left(),
+			"hue": Color(0.3, 0.9, 0.35) if held else Color(0.95, 0.3, 0.2)}, true)
 	if controls.weapon_buttons.has("cannon"):
 		controls.weapon_buttons["cannon"]["count"] = cannon.ammo
 	if controls.weapon_buttons.has("bomb"):
@@ -1960,6 +2014,8 @@ func _plane_hud() -> void:
 			int(fm.airspeed_kt()), int(fm.radar_alt_ft()), int(fm.vertical_speed_fpm()), int(fm.heading_deg()),
 			roundi(w.flap * 100.0), "DOWN" if w.gear > 0.98 else ("UP" if w.gear < 0.02 else "MOVING"), WeatherDef.report(fm.wind), plane_status()],
 	])
+	if weapons.fitted():
+		controls.hud_lines.append(weapons.line())
 	if load_line != "":
 		controls.hud_lines.append(load_line)
 	if fm.on_ground and not _was_down and not fm.crashed and w.touchdown_fpm > 1.0:
@@ -2059,7 +2115,7 @@ func _update_sights() -> void:
 				controls.helmet_style = def.helmet_sight
 				controls.helmet_mark = cam.unproject_position(q)
 				controls.helmet_range = -1.0 if far else global_position.distance_to(q)
-	if missiles.has_missiles() and missiles.in_flight() > 0:
+	if missiles.has_missiles() and missiles.in_flight() > 0 and not weapons.fitted():
 		var s := missiles.sight()
 		var q: Vector3 = s[0] + (s[1] as Vector3) * 2000.0
 		if not cam.is_position_behind(q):
@@ -2125,6 +2181,24 @@ func is_landed() -> bool:
 
 
 # --- getting shot ---------------------------------------------------------------------------
+## One of the missile systems that may have something in the air for this aircraft (EnemyMissiles, several at once in a
+## big battle) says how near its nearest is, every step. The nearest of all of them counts.
+func hear_missile(who: int, metres: float, at: Vector3) -> void:
+	var now := Engine.get_physics_frames()
+	_heard_missiles[who] = [metres, at, now]
+	incoming_missile_m = INF
+	incoming_missile_at = Vector3.INF
+	for k: int in _heard_missiles.keys():
+		var m: Array = _heard_missiles[k]
+		if now - int(m[2]) > 12:
+			_heard_missiles.erase(k)
+		elif float(m[0]) < incoming_missile_m:
+			incoming_missile_m = m[0]
+			incoming_missile_at = m[1]
+	if flares:
+		flares.threat_m = incoming_missile_m
+
+
 ## A homing missile was fired at this aircraft from `from` (EnemyMissiles). With a missile
 ## warner the call comes at once (and AUTO throws flares); without one the crew may spot the
 ## smoke trail a moment later, or not at all.

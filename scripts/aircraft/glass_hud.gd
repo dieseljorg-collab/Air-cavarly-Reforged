@@ -115,9 +115,9 @@ func _sense() -> void:
 		gun_spot = Vector2.INF
 		bomb_spot = Vector2.INF
 	elif _odd:
-		gun_spot = seen_from_seat(heli.cannon.impact_point(fm.vel, fm.ground_height, 5.0)) if heli.cannon.ammo > 0 else Vector2.INF
+		gun_spot = seen_from_seat(heli.cannon.impact_point(fm.vel, fm.ground_height, 5.0)) if heli.cannon.ammo > 0 and heli.weapons.current() == "gun" else Vector2.INF
 	else:
-		bomb_spot = seen_from_seat(heli.bombs.impact_point()) if heli.bombs.fitted() and heli.bombs.left > 0 else Vector2.INF
+		bomb_spot = seen_from_seat(heli.bombs.impact_point()) if heli.weapons.current() == "bomb" and heli.bombs.left > 0 else Vector2.INF
 
 
 ## A place in the world as the pilot sees it: degrees right and up of the nose line.
@@ -198,6 +198,16 @@ func _box(at: Vector2, t: String) -> void:
 ## would. Too far below for the glass the line is dashed: dive steeper until the cross comes up.
 func _paint_aim(fp: Vector2) -> void:
 	var c := _sheet
+	var w := heli.weapons
+	_txt(Vector2(256 - SIDE, 300), "%s %d" % [{"bomb": "BOMB", "agm65": "MAV"}.get(w.current(), w.title()), w.left()], 30)
+	var at := w.target_spot()
+	if at != Vector2.INF:
+		# the seeker's target: a box, held at the glass's edge while it is outside, a diamond in it once locked
+		var p := _spot(at.x, at.y).clamp(Vector2(EDGE + 24, 130), Vector2(PX - EDGE - 24, 390))
+		c.draw_rect(Rect2(p - Vector2(22, 22), Vector2(44, 44)), GREEN, false, LINE)
+		if w.locked():
+			c.draw_polyline(PackedVector2Array([p + Vector2(-22, 0), p + Vector2(0, -22), p + Vector2(22, 0), p + Vector2(0, 22), p + Vector2(-22, 0)]), GREEN, LINE)
+		_txt(Vector2(256, 372), "%.1f KM" % (w.distance() / 1000.0), 30)
 	if gun_spot != Vector2.INF:
 		var p := _spot(gun_spot.x, gun_spot.y)
 		if absf(p.x - 256.0) < 256.0 - EDGE and p.y > EDGE:

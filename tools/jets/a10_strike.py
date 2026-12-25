@@ -74,6 +74,16 @@ def assemble(b):
             e = S.empty("A10_Bomb_%d" % n, at, root, .2)
             K.join(b, "A10_Bomb_%d_Mesh" % n, (key,), e)
             b.loads.append(("Bomb_%d" % n, at))
+    # what leaves its rail: two Mavericks, two Sidewinders side by side
+    for st, names, gap in ((3, ("Maverick_1",), 0), (9, ("Maverick_2",), 0), (11, ("Missile_1", "Missile_2"), .26)):
+        obs = b.nodes.pop("store_%d" % st)
+        k = len(obs) // len(names)
+        for i, nm in enumerate(names):
+            at = b.stores[st] + H.F.dir(0, -.05, (i * 2 - 1) * gap)
+            b.nodes["bomb_" + nm] = obs[i * k:(i + 1) * k]
+            e = S.empty("A10_" + nm, at, root, .2)
+            K.join(b, "A10_%s_Mesh" % nm, ("bomb_" + nm,), e)
+            b.loads.append((nm, at))
     for nm in "LRN":
         p, q = b.hinges["gear_" + nm]
         swing(b, "A10_Gear_" + nm, ("leg_" + nm, "wheel_" + nm), p, q, 97 if nm == "N" else 84, .30 if nm == "N" else 0.0)

@@ -254,6 +254,16 @@ func _ready() -> void:
 			heli.sight.ray = battle.sight_ray
 		heli.set_contact_source(battle.radar_contacts)
 	wire_sight.call()
+	# a jet's missiles, against whoever is on the other side
+	var rails := EnemyMissiles.new()
+	rails.name = "JetMissiles"
+	rails.battle = battle
+	rails.side = -1
+	add_child(rails)
+	heli.weapons.air = rails
+	heli.weapons.prey = func() -> Array: return battle.air_targets
+	heli.weapons.vehicles = func() -> Array:
+		return battle.motor_pool.vehicles.filter(func(v: VehicleBrain) -> bool: return v.team == SoldierBrain.ENEMY) if battle.motor_pool else []
 	if heli.rockets:
 		heli.rockets.ground_height = ground_height
 		heli.rockets.blast = battle.blast_at

@@ -98,6 +98,30 @@ func _main() -> void:
 		fm.basis = fm.basis * Basis(Vector3.BACK, deg_to_rad(-14.0))
 		heli.global_transform = Transform3D(fm.basis, fm.pos)
 		await _player("turn", HeliCamera.Mode.COCKPIT, Vector2(0, -8), 56.0)
+	if "lock" in only or only.is_empty():       # a missile's seeker on an enemy jet in front of it
+		var strike: AirStrike = world.get_node("AirStrike")
+		strike.launch("su25", 1, 2000.0)
+		for i in 10: await physics_frame
+		var foe: Helicopter = strike.live()[-1]
+		strike.set_physics_process(false)
+		foe.set_physics_process(false)
+		foe.fm.pos = fm.pos + fm.basis * Vector3(18, 5, -850)
+		foe.global_transform = Transform3D(fm.basis, foe.fm.pos)
+		heli.weapons.pick("aim9")
+		for i in 30: heli.weapons.step(0.1)
+		heli._update_hud()
+		await _player("lock", HeliCamera.Mode.COCKPIT, Vector2(0, -8), 56.0)
+		foe.visible = false
+	if "roll" in only or only.is_empty():
+		var held := fm.basis
+		fm.basis = Basis(Vector3.UP, deg_to_rad(-40.0)) * Basis(Vector3.BACK, deg_to_rad(-140.0))
+		heli.global_transform = Transform3D(fm.basis, fm.pos)
+		heli._update_hud()
+		await _player("roll", HeliCamera.Mode.CHASE)
+		await _player("rollpit", HeliCamera.Mode.COCKPIT, Vector2(0, -8), 56.0)
+		fm.basis = held
+		heli.global_transform = Transform3D(fm.basis, fm.pos)
 	await _player("chase", HeliCamera.Mode.CHASE)
+	await _outside("rails", Vector3(-7.5, 1.2, -6.5), Vector3(-3.5, 1.6, 0.5), 45.0)
 	await _outside("side", Vector3(-16, 4, -14), Vector3(0, 2, 1))
 	quit()
