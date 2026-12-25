@@ -20,7 +20,7 @@ const MODES := [
 	["training", "TRAINING", "Learn to fly in five lessons"],
 ]
 ## Along the top right.
-const TOOLS := [["jet", "A-10 WARTHOG"], ["tilt", "TILT SETUP"], ["settings", "SETTINGS"], ["credits", "CREDITS"]]
+const TOOLS := [["jet", "A-10 COCKPIT"], ["tilt", "TILT SETUP"], ["settings", "SETTINGS"], ["credits", "CREDITS"]]
 
 const NOT_HERE := "Not on this map yet: pick FREE FLIGHT"
 
@@ -97,6 +97,9 @@ func _ready() -> void:
 	picker.pressed.connect(func(id: String) -> void:
 		if id.begins_with("pick:"):
 			GameSettings.set_aircraft(id.substr(5))
+			if AircraftDef.by_id(id.substr(5)).plane and not MapLayout.has_runway(GameSettings.map()):
+				GameSettings.set_map("germany")          # the only map it can take off from
+				_read_campaign()
 		picker.visible = false
 		screen = "main")
 	add_child(picker)
@@ -453,6 +456,8 @@ func _on_pressed(id: String) -> void:
 			picker.open()
 		"map":
 			GameSettings.set_map(MapLayout.next(GameSettings.map()))
+			if AircraftDef.by_id(GameSettings.aircraft()).plane and not MapLayout.has_runway(GameSettings.map()):
+				GameSettings.set_aircraft(AircraftDef.DEFAULT)
 			_read_campaign()
 		"weather":
 			GameSettings.set_weather(WeatherDef.next(GameSettings.weather()))

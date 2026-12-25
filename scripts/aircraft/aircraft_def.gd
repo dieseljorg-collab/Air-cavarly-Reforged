@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ch53", "c130", "a10", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ch53", "c130", "a10", "f16", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -107,6 +107,11 @@ var cockpit_hide: Array[String] = []
 ## The full cockpit the player gets (data/cockpits/full/<name>.json, see FullPit), "" = none, and the
 ## model's plain instrument panels it takes the place of while you look out of the cockpit.
 var full_pit := ""
+## Without a full cockpit: how wide the pilot looks (degrees), and the glass GlassHud draws the head-up display on.
+var cockpit_fov := HeliCamera.COCKPIT_FOV
+var hud_glass := ""
+## How far down he looks at first, radians.
+var cockpit_look := -0.10
 var full_pit_hides: Array[String] = []
 ## Where enemies aim (middle of the cabin).
 var aim_point := Vector3(0, 1.4, 0)
@@ -1921,14 +1926,14 @@ func _strike_jet(aircraft: String, title: String) -> void:
 	turbine_pitch_idle = 0.6
 
 
-## F-16C Fighting Falcon, NATO's fighter-bomber: flown by the computer only (not in ORDER). M61 Vulcan with 511
+## F-16C Fighting Falcon, NATO's fighter-bomber, for the player and the computer. M61 Vulcan with 511
 ## rounds in the port shoulder, six Mk 82, four Sidewinders (for show), jamming pod. Model: tools/jets/f16.py
 func _f16() -> void:
 	_strike_jet("f16", "F-16C FALCON")
 	fire_bottles = []
 	flight = {
-		# 8.6 t empty, 14 t with bombs, two tanks and half its fuel; one F110 of 76 kN, 129 with the afterburner
-		"mass": 14000.0, "spool_up_time": 5.0, "spool_down_time": 20.0,
+		# 8.6 t empty, with bombs and the fuel for a short runway; one F110 of 129 kN with the afterburner
+		"mass": 12500.0, "spool_up_time": 5.0, "spool_down_time": 20.0,
 		"pitch_rate": 0.6, "roll_rate": 2.4, "yaw_rate": 0.5, "response": 6.0,
 		"inertia": Vector3(76000.0, 86000.0, 15000.0),
 		"top_speed_kt": 720.0, "max_assist_pitch": 30.0, "max_assist_bank": 68.0, "agile_pitch": 45.0, "agile_bank": 75.0,
@@ -1943,15 +1948,19 @@ func _f16() -> void:
 			[Vector3(0.0, 1.35, 6.2), "tail"], [Vector3(0.0, 5.15, 6.2), "tail"], [Vector3(-2.6, 1.7, 6.0), "tail"], [Vector3(2.6, 1.7, 6.0), "tail"],
 		],
 		"plane": {
-			"wing_area": 27.9, "span": 9.45, "lift_slope": 4.0, "cl0": 0.08, "cl_max": 1.6, "flap_cl0": 0.3, "flap_cl_max": 0.35,
+			"wing_area": 27.9, "span": 9.45, "lift_slope": 4.0, "cl0": 0.08, "cl_max": 1.75, "flap_cl0": 0.45, "flap_cl_max": 0.55,
 			"cd0": 0.03, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.8,
-			"static_thrust": 100000.0, "power_w": 1.0e8, "reverse_thrust": 0.0,
+			"jet": true, "lever_lag": 1.4, "static_thrust": 120000.0, "reverse_thrust": 0.0, "air_brake_cd": 0.18, "air_brake_dump": 0.7, "wheel_brakes": 0.56,
 			"wheelbase": 4.04, "main_z": 0.9, "wing_y": 1.9, "tail_strike": deg_to_rad(14.0),
-			"climb_angle": 45.0, "agile_climb_angle": 60.0, "pull_g": 4.0, "flap_limits_kt": [300.0, 230.0],
+			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "roll_gain": 2.2, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
+			"glide_kt": 200.0, "engine_out_kt": 160.0, "gear_kt": 250.0,
 		},
 	}
 	cockpit_eye = Vector3(0.0, 2.76, -4.3)
 	cockpit_hide = ["F16_Pilot"]
+	cockpit_fov = 56.0
+	cockpit_look = -0.14
+	hud_glass = "F16_HudGlass"
 	aim_point = Vector3(0, 1.8, 0.0)
 	fixed_gun = {"fire_rate": 100.0, "rounds": 511, "round": "20x102", "velocity": 1030.0, "spread": 0.003, "muzzle": Vector3(-0.775, 2.045, -3.6)}
 	rocket_muzzles = []
@@ -1985,9 +1994,9 @@ func _a10() -> void:
 		"plane": {
 			"wing_area": 47.0, "span": 17.5, "lift_slope": 4.9, "cl0": 0.22, "cl_max": 1.8, "flap_cl0": 0.85, "flap_cl_max": 0.5,
 			"cd0": 0.04, "gear_cd": 0.015, "flap_cd": 0.05, "oswald": 0.85,
-			"jet": true, "lever_lag": 1.1, "static_thrust": 80600.0, "reverse_thrust": 0.0, "air_brake_cd": 0.14, "air_brake_dump": 0.6, "wheel_brakes": 0.48,
+			"jet": true, "lever_lag": 1.1, "static_thrust": 80600.0, "reverse_thrust": 0.0, "air_brake_cd": 0.14, "air_brake_dump": 0.6, "wheel_brakes": 0.52,
 			"wheelbase": 5.53, "main_z": 0.73, "wing_y": 1.95, "tail_strike": deg_to_rad(12.0),
-			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
+			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "push_g": 2.0, "roll_gain": 2.2, "climb_gain": 1.2, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
 			"glide_kt": 150.0, "engine_out_kt": 140.0, "gear_kt": 190.0,
 		},
 	}

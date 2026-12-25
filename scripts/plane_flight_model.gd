@@ -4,7 +4,7 @@ extends HeliFlightModel
 ## with `jet` the A-10's fans. It has the same inputs, state, damage hooks and crash physics as the helicopter model, so
 ## everything that reads or flies a Helicopter works with it:
 ##   collective  the power levers: 0 flight idle in the air; on the ground 0 is reverse and brakes
-##   cyclic      the yoke: forward/back and left/right
+##   cyclic      the yoke: forward/back and left/right; on the ground left/right steers the nose wheel too
 ##   pedals      the rudder, and the nose wheel on the ground
 ##   rpm         the propellers' speed (they hold 100 % at any power)
 ##
@@ -40,6 +40,9 @@ var tail_strike := deg_to_rad(9.5)   # nose-up on the wheels before the tail tou
 var climb_angle := 12.0              # degrees, full yoke in ASSIST ON
 var agile_climb_angle := 20.0
 var pull_g := 0.9                    # how hard ASSIST pulls to get to that angle, g on top of the 1 g
+var roll_gain := 1.5                 # how eagerly ASSIST rolls to the bank asked for, 1/s: the larger, the sooner it is there
+var climb_gain := 1.0                # and how eagerly it takes up the climb angle
+var push_g := 0.8                    # how hard it pushes over to level off or go down, g under the 1 g
 var flap_seconds := 6.0
 var flap_limits_kt := [180.0, 145.0]      # above these the flaps can't go past half, past full
 var jet := false                     # turbofans: they push from idle on, less the faster it flies
@@ -297,7 +300,7 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 	var want: float
 	if assist:
 		var aim := -cyclic.y * deg_to_rad(agile_climb_angle if agile else climb_angle)
-		var g_load := cos(path) / maxf(cos(bank), 0.45) + clampf(v * (aim - path) / G, -0.8, pull_g)
+		var g_load := cos(path) / maxf(cos(bank), 0.45) + clampf(climb_gain * v * (aim - path) / G, -push_g, pull_g)
 		want = (g_load * mass * G / qs - _cl0_now()) / lift_slope
 		want = clampf(want, -0.10, top * 0.86)
 		if pos.y - float(ground_height.call(pos)) < 6.0:
@@ -321,7 +324,7 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 			# no steeper than the wing can carry it round without losing height
 			var most := (_cl0_now() + lift_slope * top * 0.80) * qs / (mass * G)
 			full = minf(full, maxf(acos(clampf(1.0 / maxf(most, 1.0), 0.0, 1.0)), deg_to_rad(15.0)))
-		roll = clampf((cyclic.x * full - bank) * 1.5, -roll_rate, roll_rate)
+		roll = clampf((cyclic.x * full - bank) * roll_gain, -roll_rate, roll_rate)
 	else:
 		roll = cyclic.x * roll_rate
 	target.z = -roll * control
@@ -415,8 +418,12 @@ func _roll(dt: float, air: Vector3) -> void:
 	slip = move_toward(slip, 0.0, 0.6 * press / mass * dt)
 	slip *= exp(-dt * 3.0)
 	var steer := pedals * yaw_authority
-	var turn := ahead * tan(steer * deg_to_rad(58.0)) / wheelbase
-	turn = clampf(turn, -2.2 / maxf(absf(ahead), 3.0), 2.2 / maxf(absf(ahead), 3.0))
+	var most := 3.2 / maxf(absf(ahead), 3.0)               # what the tyres hold, rad/s
+	var turn := clampf(ahead * tan(steer * deg_to_rad(58.0)) / wheelbase, -most, most)
+	# tilting left and right (the yoke) steers as well: a share of the tightest turn at this speed
+	var tightest := minf(most * 0.8, absf(ahead) * tan(deg_to_rad(50.0)) / wheelbase)
+	var yoke := clampf(cyclic.x * lerpf(2.5, 1.0, smoothstep(10.0, 40.0, absf(ahead))), -1.0, 1.0)
+	turn = clampf(turn + yoke * tightest * signf(ahead) * yaw_authority, -most, most)
 	var swing := -thrust_now * thrust_offset / 4.0e7 * smoothstep(3.0, 20.0, absf(ahead))
 	ang_vel = Vector3(0.0, lerpf(ang_vel.y, -turn + swing, 1.0 - exp(-dt * 4.0)), 0.0)
 	flat = flat.rotated(Vector3.UP, ang_vel.y * dt)

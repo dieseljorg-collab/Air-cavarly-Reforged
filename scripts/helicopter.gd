@@ -1625,7 +1625,7 @@ func plane_status() -> String:
 		if w.reversing:
 			return "REVERSE AND BRAKES"
 		if w.braking:
-			return "BRAKES ON: raise POWER to roll, RUDDER steers" if fm.vel.length() < 2.0 else "BRAKING"
+			return "BRAKES ON: raise POWER to roll, tilt steers" if fm.vel.length() < 2.0 else "BRAKING"
 		if kt > w.rotate_speed() * HeliFlightModel.KT * 0.94:
 			return "ROTATE: tilt back"
 		if fm.collective > 0.6:
