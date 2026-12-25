@@ -11,6 +11,7 @@ const LOGO_PATH := "res://assets/ui/logo.png"
 
 ## The game modes, as cards: id, name, what it is. The first is the big amber one.
 const MODES := [
+	["defense", "DEFENSE", "Fulda Gap 1988: hold the line against the Soviet Army"],
 	["campaign", "CAMPAIGN", "Take the map back, town by town"],
 	["missions", "MISSIONS", "Air assaults, rescues and raids"],
 	["marine", "MARINE", "Ride in the back and fight on foot"],
@@ -204,6 +205,7 @@ func _start_campaign(fresh: bool) -> void:
 		CampaignDirector.state.save()
 	MissionDirector.selected = ""
 	MarineDirector.on = false
+	DefenseDirector.on = false
 	CampaignDirector.on = true
 	campaign_map.visible = false
 	_loading = true
@@ -227,6 +229,7 @@ func _on_marine_menu(id: String) -> void:
 		"start":
 			MissionDirector.selected = ""
 			CampaignDirector.on = false
+			DefenseDirector.on = false
 			MarineDirector.on = true
 			marine_menu.visible = false
 			screen = "main"
@@ -283,9 +286,11 @@ func _layout_main() -> void:
 	var gap := 14.0
 	var c := _cards_rect()
 	var cw := (c.size.x - gap) * 0.5
-	var ch := (c.size.y - gap * 2.0) / 3.0
-	for i in MODES.size():
-		buttons.append([MODES[i][0], "", Rect2(c.position.x + (i % 2) * (cw + gap), c.position.y + (i / 2) * (ch + gap), cw, ch), i == 0, true])
+	var ch := (c.size.y - gap * 3.0) / 4.0
+	buttons.append([MODES[0][0], "", Rect2(c.position, Vector2(c.size.x, ch)), true, true])
+	for i in range(1, MODES.size()):
+		var row := (i + 1) / 2
+		buttons.append([MODES[i][0], "", Rect2(c.position.x + ((i + 1) % 2) * (cw + gap), c.position.y + row * (ch + gap), cw, ch), false, true])
 	# the flight you are setting up, under the helicopter: aircraft, weather, time
 	var x := c.end.x + 36.0
 	var w := size.x - _margin() - x
@@ -399,6 +404,7 @@ func _on_pressed(id: String) -> void:
 			marine_menu.open()
 		"missions", "training":
 			MarineDirector.on = false
+			DefenseDirector.on = false
 			MissionMenu.training = id == "training"
 			get_tree().change_scene_to_file(MISSIONS_SCENE)
 		"campaign":
@@ -407,8 +413,9 @@ func _on_pressed(id: String) -> void:
 			CampaignDirector.state = CampaignDirector.load_or_new()
 			screen = "campaign"
 			campaign_map.open(CampaignDirector.state)
-		"free":
+		"free", "defense":
 			MissionDirector.selected = ""
+			DefenseDirector.on = id == "defense"
 			CampaignDirector.on = false
 			MarineDirector.on = false
 			_loading = true
@@ -438,6 +445,7 @@ func _on_pressed(id: String) -> void:
 			screen = "credits"
 		"coop":
 			MarineDirector.on = false
+			DefenseDirector.on = false
 			screen = "coop"
 			coop.open()
 		"aircraft":
@@ -544,13 +552,13 @@ func _paint_card(m: Array, r: Rect2, primary: bool, held: bool, k: float) -> voi
 	var bg := Color(0.98, 0.72, 0.24, 0.97) if primary else Color(0.06, 0.075, 0.075, 0.8)
 	box(self, r, bg.lightened(0.18) if held else bg, Color(1.0, 0.9, 0.6) if primary else Color(1, 1, 1, 0.5 if held else 0.2), 2, 16)
 	var s := clampf(r.size.y * 0.27, 32.0, 52.0)
-	icon(m[0], r.position + Vector2(24.0 + s * 0.5, 20.0 + s * 0.5), s, ink if primary else AMBER)
+	icon(m[0], Vector2(r.end.x - 20.0 - s * 0.5, r.position.y + 14.0 + s * 0.5), s, ink if primary else AMBER)
 	var line: String = m[2]
 	if m[0] == "campaign" and _campaign_line != "":
 		line = _campaign_line
 	elif m[0] == "marine" and MapLayout.peaceful():
 		line = NOT_HERE
-	var loading: bool = _loading and m[0] == ("marine" if MarineDirector.on else ("campaign" if CampaignDirector.on else "free"))
+	var loading: bool = _loading and m[0] == ("defense" if DefenseDirector.on else "marine" if MarineDirector.on else ("campaign" if CampaignDirector.on else "free"))
 	var fs := int(clampf(r.size.y * 0.24, 32.0, 46.0))
 	text(Vector2(r.position.x + 24.0, r.end.y - 50.0), "LOADING..." if loading else m[1], fs, ink)
 	text(Vector2(r.position.x + 24.0, r.end.y - 22.0), line, fit_size(line, 21, r.size.x - 44.0), Color(ink, 0.8) if primary else DIM)

@@ -30,7 +30,7 @@ func _layout() -> void:
 	if in_mission and not coop:
 		ids.append(["abort", "END MISSION", false])
 	if not coop:
-		ids.append(["menu", "MISSIONS", false])
+		ids.append(["menu", "MENU" if DefenseDirector.on else "MISSIONS", false])
 	var w := 320.0
 	var h := 64.0
 	var top := size.y * 0.5 - ids.size() * (h + 14.0) * 0.5 + 30.0

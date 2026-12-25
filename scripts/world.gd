@@ -21,11 +21,18 @@ func _ready() -> void:
 	GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), get_node("Sun") as DirectionalLight3D, env)
 	BatterySaver.game_scene = self       # frame cap / sim rate while flying (SETTINGS > BATTERY SAVER)
 	MapLayout.use(MapLayout.choose())    # which map: mission, co-op host or the MAP setting
+	var coop := NetSession.session().active and NetSession.session().in_game
+	# DEFENSE: hold Fulda against the Soviet Army (single player)
+	var defense := DefenseDirector.on and not coop and not MissionDirector.active()
+	DefenseDirector.on = defense
+	if defense:
+		MarineDirector.on = false
+		CampaignDirector.on = false
+		DefenseDirector.prepare_map()
 	terrain = Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.prepare()                    # sections are made as they are needed
 	CombatMath.ground = terrain          # hills block sight and fire for the infantry too
-	var coop := NetSession.session().active and NetSession.session().in_game
 	# MARINE: the player rides in the back; an AI crew flies (single player, free play only)
 	var marine := MarineDirector.on and not coop and not MissionDirector.active()
 	if not marine:
@@ -108,6 +115,8 @@ func _ready() -> void:
 		heli.def = tdef if tdef.available() and not tdef.seats.is_empty() else AircraftDef.by_id(AircraftDef.DEFAULT)
 	else:
 		heli.def = AircraftDef.by_id(GameSettings.aircraft())
+		if defense and heli.def.id in DefenseDirector.NOT_HERE:
+			heli.def = AircraftDef.by_id("uh60")
 	if heli.def.plane:
 		var rw: Array = MapLayout.runway_start() if not coop else []
 		if rw.is_empty():
@@ -188,6 +197,8 @@ func _ready() -> void:
 	battle.world_obstacles = settlements.obstacles
 	battle.destructibles = settlements.destructibles
 	battle.roofs = settlements.roofs_near      # where enemy snipers climb up in the villages
+	if defense:
+		DefenseDirector.configure_battle(battle)
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
 	# the dynamic campaign (single player, not in a mission): who holds which position, from the save
 	var campaign := CampaignDirector.on and not MapLayout.peaceful() and not coop and not MissionDirector.active() and not marine
@@ -254,6 +265,9 @@ func _ready() -> void:
 	fob.name = "FobService"
 	add_child(fob)
 	fob.setup(heli, battle, controls, layer)
+	if defense:
+		fob.not_here = DefenseDirector.NOT_HERE
+		fob.team_size = 8
 	fob.rearmed.connect(night.rearm)
 	if not coop:
 		# the hangar: take another aircraft at the base (co-op: everyone keeps the one they picked)
@@ -373,8 +387,11 @@ func _ready() -> void:
 		md.setup(heli, battle, controls, layer, cam, marine_wing, audio, night, mrc.hud if mrc else null)
 	elif not coop and not MissionDirector.training():
 		if not MissionDirector.active() and not campaign:
-			_free_flight_marine(heli, battle, controls, layer, cam, audio, night)
-			if MapLayout.peaceful():
+			if not defense:
+				_free_flight_marine(heli, battle, controls, layer, cam, audio, night)
+			if defense:
+				_defense(heli, battle, controls, layer, audio, air_defense, replay, director)
+			elif MapLayout.peaceful():
 				# the Cold War vehicles in a line at the airfield: MENU > CREW > VEHICLE DRILL
 				var drill := VehicleDrill.new()
 				drill.name = "VehicleDrill"
@@ -438,6 +455,48 @@ func _ready() -> void:
 		net.name = "Coop"
 		add_child(net)
 		net.setup(self, heli, battle, bullets, air_defense, audio, controls)
+
+
+## DEFENSE: the director with its map and HUD, and what the free flight has for carrying things.
+func _defense(heli: Helicopter, battle: Battlefield, controls: TouchControls, layer: CanvasLayer, audio: GameAudio,
+		air_defense: AirDefense, replay: ReplayDirector, mission: MissionDirector) -> void:
+	var dd := DefenseDirector.new()
+	dd.name = "Defense"
+	add_child(dd)
+	dd.setup(heli, battle, controls, layer, audio, air_defense)
+	var sling := SlingOps.new()
+	sling.name = "SlingOps"
+	add_child(sling)
+	sling.setup(heli, battle, controls, null, audio, obstacle_index.near)
+	replay.sling = sling
+	var cargo := CargoOps.new()
+	cargo.name = "CargoOps"
+	add_child(cargo)
+	cargo.setup(heli, battle, controls, null, audio, obstacle_index.near)
+	replay.cargo = cargo
+	var airlift := Airlift.new()
+	airlift.name = "Airlift"
+	add_child(airlift)
+	airlift.setup(heli, battle, controls, null, audio, cargo)
+	controls.hidden_buttons["airlift"] = true      # ordered on the map here
+	dd.attach(sling, cargo, airlift)
+	var hud := DefenseHud.new()
+	hud.name = "DefenseHud"
+	hud.director = dd
+	hud.heli = heli
+	hud.controls = controls
+	layer.add_child(hud)
+	layer.move_child(hud, 0)
+	dd.over.connect(func(won: bool) -> void:
+		var end := DefenseEnd.new()
+		end.director = dd
+		end.won = won
+		layer.add_child(end)
+		end.again.connect(mission._retry)
+		end.to_menu.connect(mission._to_menu)
+		controls.menu_open = false
+		get_tree().paused = true)
+	dd.open_map.call_deferred()
 
 
 ## FREE FLIGHT: MENU > CREW > PLAY AS MARINE hands the aircraft to an AI crew and puts the

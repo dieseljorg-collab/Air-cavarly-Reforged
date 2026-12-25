@@ -83,6 +83,11 @@ const TEAM_TRAITS := {
 		"view": 1.0, "steady": 1.0, "spray": 1.6, "recoil": 0.75, "blind": 0.45, "nerve": [0.7, 1.7],
 		"role_skill": {"sniper": 0.6, "rpg": 0.7, "machine_gunner": 0.85}},
 }
+## Soviet conscripts of 1988: drilled, helmeted, some with a vest, and under officers who keep them at it. What is
+## not in here is as in TEAM_TRAITS[ENEMY]. See make_regular().
+const REGULARS := {"skill": [0.7, 0.95], "think": 0.35, "aim": [0.3, 0.7], "peek": [1.8, 3.2], "duck": [1.0, 2.2],
+	"recover": 0.25, "pinned": 0.75, "armour": 0.3, "plate": 0.35, "steady": 0.8, "spray": 1.2, "blind": 0.15, "nerve": [3.0, 9.0],
+	"role_skill": {}}
 const BLIND_HIT := 0.08          # blind fire keeps this much of the hit chance
 const NERVE_RADIUS := 60.0       # comrades this close count when a fighter weighs his losses
 const SURRENDER_RANGE := 35.0    # the squad this close: more give up than run
@@ -140,6 +145,12 @@ var garrison := false
 var heli_hunter := ""
 ## Up on a roof or a ridge firing position: stays there (no running for cover, no moving up).
 var perch := false
+## In a foxhole or behind the sandbags of a prepared position (Defense mode): he fights from there.
+var dug_in := false
+## Far from the camera he thinks less often (Battlefield.STEP_AWAY).
+var sparing := false
+## A soldier of an army, not an insurgent (REGULARS).
+var regular := false
 ## The RPG gunner's loader (and the other way round): with him alive the launcher is reloaded faster.
 var buddy: SoldierBrain = null
 ## A MANPADS gunner's missile type (Manpads.TYPES: "strela", "igla"), "" for everyone else.
@@ -221,11 +232,18 @@ static func skill_roll(t: int, rng: RandomNumberGenerator) -> float:
 
 ## This soldier's side's training and kit (TEAM_TRAITS).
 func team_trait(key: String) -> Variant:
-	return TEAM_TRAITS[team][key]
+	return REGULARS[key] if regular and REGULARS.has(key) else TEAM_TRAITS[team][key]
+
+
+## Make this one of the Soviet Army's (before he is drawn: Soldier dresses him by it).
+func make_regular() -> void:
+	regular = true
+	skill = _trait_range("skill")
+	nerve = _trait_range("nerve")
 
 
 func _trait_range(key: String) -> float:
-	var r: Array = TEAM_TRAITS[team][key]
+	var r: Array = team_trait(key)
 	return _rng.randf_range(r[0], r[1])
 
 
@@ -573,6 +591,8 @@ func _perceive(world) -> void:
 	# keep the current target while we can still see it, else take the nearest visible enemy
 	if target and (not target.alive() or not can_see(target, world.obstacles)):
 		target = null
+	# a TOW crew has nothing for men on foot: it looks for armour only
+	var armour_only: bool = is_vehicle_gunner() and VehicleBrain.KINDS[vehicle.kind].has("missile_only")
 	var best_d := INF
 	for e in world.enemies_of(team):
 		var d := pos.distance_to(e.pos)
@@ -580,6 +600,8 @@ func _perceive(world) -> void:
 			continue
 		if can_see(e, world.obstacles):
 			world.report_contact(team, e)
+			if armour_only and not (e.is_vehicle_gunner() and e.vehicle.enclosed()):
+				continue
 			if target == null and d < best_d:
 				best_d = d
 				target = e
@@ -626,9 +648,11 @@ func _decide(world) -> void:
 				return
 	match state:
 		State.REGROUP, State.ADVANCE, State.GUARD:
-			if threat != null and perch:
-				_set_state(State.ENGAGE)     # up on the roof or the ridge: fight from here
-				has_cover = false
+			if threat != null and dug_in and pos.distance_to(guard_post) > 3.0 and state == State.GUARD and _has_goal:
+				return                       # still on his way to his foxhole
+			if threat != null and (perch or dug_in):
+				_set_state(State.ENGAGE)     # up on the roof or the ridge, or dug in: fight from here
+				has_cover = dug_in
 				return
 			if threat != null:
 				_take_cover_from(threat, world, 30.0, false)
@@ -670,13 +694,13 @@ func _decide(world) -> void:
 			if target == null:
 				_no_target_time += 0.3
 				# we know where they are but cannot see them from here: move up
-				if not perch and _no_target_time > 4.0 and _bound_cd <= 0.0 and world.movers_of(self) < maxi(1, world.team_size_of(self) / 2):
+				if not perch and not dug_in and _no_target_time > 4.0 and _bound_cd <= 0.0 and world.movers_of(self) < maxi(1, world.team_size_of(self) / 2):
 					_take_cover_from(threat, world, 35.0, true)
 			else:
 				_no_target_time = 0.0
 				# friendlies bound forward from cover to cover while the others shoot
 				var far: bool = pos.distance_to(target.pos) > 30.0
-				if team == FRIENDLY and far and suppression < 0.3 and _bound_cd <= 0.0 \
+				if team == FRIENDLY and not dug_in and far and suppression < 0.3 and _bound_cd <= 0.0 \
 						and world.movers_of(self) < maxi(1, world.team_size_of(self) / 2):
 					_take_cover_from(target.pos, world, 25.0, true)
 		State.TREAT:

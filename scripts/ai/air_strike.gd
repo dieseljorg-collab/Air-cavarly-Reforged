@@ -324,7 +324,8 @@ func _physics_process(dt: float) -> void:
 		_claimed.clear()
 		if watching:
 			stop_watching()
-		_say("AIR STRIKE OVER")
+		if not _plan.is_empty():
+			_say("AIR STRIKE OVER")
 		_label()
 		finished.emit()
 

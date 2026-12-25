@@ -267,6 +267,8 @@ func icon(what: String, c: Vector2, s: float, col: Color) -> void:
 		"campaign":      # a flag on its pole
 			line.call([Vector2(-7, 11), Vector2(-7, -11)])
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -10) * u, c + Vector2(9, -7) * u, c + Vector2(4, -3) * u, c + Vector2(9, 1) * u, c + Vector2(-7, 2) * u]), col)
+		"defense":       # a shield
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12) * u, c + Vector2(10, -8) * u, c + Vector2(9, 3) * u, c + Vector2(0, 12) * u, c + Vector2(-9, 3) * u, c + Vector2(-10, -8) * u]), col)
 		"missions":      # a target
 			draw_arc(c, 8.0 * u, 0, TAU, 32, col, w, true)
 			draw_circle(c, 2.6 * u, col)

@@ -95,6 +95,8 @@ static func _mat(key: String, col: Color) -> StandardMaterial3D:
 static func look_for(b: SoldierBrain) -> String:
 	if b.team == SoldierBrain.FRIENDLY:
 		return FRIENDLY_LOOKS.get(b.role, "F_Rifleman")
+	if b.regular:
+		return FRIENDLY_LOOKS.get(b.role, "F_Rifleman")
 	if b.manpads != "":
 		return "E_Rocket"
 	if ENEMY_ROLE_LOOKS.has(b.role):
@@ -121,7 +123,7 @@ func _ready() -> void:
 			mi.get_parent().remove_child(mi)
 			mi.free()
 		else:
-			mi.material_override = SoldierLook.material()
+			mi.material_override = SoldierLook.soviet() if brain.regular else SoldierLook.material()
 			mi.visibility_range_end = DRAW_RANGE
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_skel = _model.find_children("*", "Skeleton3D", true, false)[0]

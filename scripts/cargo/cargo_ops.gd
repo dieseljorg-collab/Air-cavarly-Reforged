@@ -193,11 +193,21 @@ func choose_next() -> void:
 		_say(why, 3.0)
 		return
 	chosen += 1
+	while chosen < MANIFESTS.size() and not _any_of(chosen):
+		chosen += 1
 	if chosen >= MANIFESTS.size():
 		chosen = -1
 	_choose_t = CHOOSE_SECONDS
 	_say("CARGO: " + (describe(chosen) if chosen >= 0 else "NONE"), 2.0)
 	_labels()
+
+
+## Whether anything of manifest `m` is here to be loaded, or already in the hold.
+func _any_of(m: int) -> bool:
+	for part: Array in MANIFESTS[m][1]:
+		if not _free(part[0], 1).is_empty() or hold.any(func(c: Dictionary) -> bool: return (c["v"] as VehicleBrain).kind == part[0]):
+			return true
+	return false
 
 
 func troops_in_the_way() -> String:

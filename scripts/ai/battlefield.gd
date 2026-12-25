@@ -227,6 +227,8 @@ var heli_hunters := hunters_default
 ## `air_defence_default` = false before the world is built.
 static var air_defence_default := true
 var air_defence := air_defence_default
+## Sandbag walls and the like put up before the battle: [foot, size] each (Defense mode's positions).
+var earthworks: Array = []
 ## The vehicles waiting at the FOB: [kind, place, yaw (optional)] each. A map sets its own before
 ## `setup`. The squad drives itself in them.
 var friendly_vehicles: Array = MotorPool.FRIENDLY_TRUCKS
@@ -261,6 +263,8 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 	if not peaceful:
 		_build_enemy_position()
 		_build_field_cover()
+	for e: Array in earthworks:
+		_obstacle(e[0], e[1], _mat(Color(0.56, 0.50, 0.36)), true)
 	for i in sites.size():
 		if sites[i]["kind"] == "village":
 			_build_village_nests(_site_pos[i + 1])
@@ -384,7 +388,8 @@ func _build_field_cover() -> void:
 
 ## A box standing on the ground at foot's x/z (y is taken from the ground; on a slope it is sunk
 ## in at the low side so it never floats).
-func _obstacle(foot: Vector3, size: Vector3, mat: Material) -> void:
+## `bags`: drawn as rows of sandbags, not as one block.
+func _obstacle(foot: Vector3, size: Vector3, mat: Material, bags := false) -> void:
 	var g := ground_y(foot)
 	for c in [Vector3(-0.5, 0, -0.5), Vector3(0.5, 0, -0.5), Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5)]:
 		g = minf(g, ground_y(foot + c * size))
@@ -395,12 +400,31 @@ func _obstacle(foot: Vector3, size: Vector3, mat: Material) -> void:
 		_cover_batch = MeshBatch.new()
 	var col := (mat as StandardMaterial3D).albedo_color
 	var v0 := _cover_batch.verts.size()
-	_cover_batch.box(Vector3(foot.x, g, foot.z), s, col)
+	if bags:
+		_sandbags(Vector3(foot.x, g, foot.z), s, col)
+	else:
+		_cover_batch.box(Vector3(foot.x, g, foot.z), s, col)
 	var box := AABB(Vector3(foot.x - size.x * 0.5, g, foot.z - size.z * 0.5), s)
 	obstacles.append(box)
 	# huts fall in, sandbags and stone walls breach, crates smash (Destructibles)
 	var kind := "house" if size.y >= 2.5 else ("crate" if maxf(size.x, size.z) < 3.0 else ("sandbag" if col.r > 0.5 else "wall"))
 	_breakables.append([kind, v0, _cover_batch.verts.size(), box, col, ground_y(foot)])
+
+
+## A wall of `size` in three rows, each a little in from the one below, the bags in it of different shades.
+func _sandbags(foot: Vector3, size: Vector3, col: Color) -> void:
+	var along := Vector3.RIGHT if size.x > size.z else Vector3.BACK
+	var length := maxf(size.x, size.z)
+	var deep := minf(size.x, size.z)
+	var row := size.y / 3.0
+	for r in 3:
+		var n := int(length / 1.0) - r % 2
+		var one := length / int(length / 1.0)
+		for k in n:
+			var at := foot + along * (k - (n - 1) * 0.5) * one + Vector3(0, r * row, 0)
+			var shade := 0.82 + 0.3 * fposmod(sin(foot.x * 3.1 + k * 12.99 + r * 78.2) * 43758.5, 1.0)
+			var d := deep - r * 0.12
+			_cover_batch.box(at, along * (one - 0.05) + Vector3(0, row - 0.02, 0) + Vector3(along.z, 0, along.x) * d, Color(col.r * shade, col.g * shade, col.b * shade))
 
 
 func _mat(c: Color) -> StandardMaterial3D:
@@ -760,6 +784,52 @@ func _too_close_to_base(p: Vector3) -> bool:
 	return true
 
 
+## A man for the battle outside the squads (Defense mode). He takes the place of one who fell long ago and far
+## from the player's eyes, if there is one, so that an evening of attacks does not fill the field with bodies.
+func enlist(team: int, role: String, at: Vector3, callsign: String) -> SoldierBrain:
+	var id := soldiers.size()
+	var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
+	for s in soldiers:
+		if s.is_dead() and s.has_meta("spare") and (eye == null or s.pos.distance_to(eye.global_position) > Soldier.DRAW_RANGE):
+			id = s.id
+			break
+	var b := SoldierBrain.new(id, team, at)
+	b.callsign = callsign
+	if team == SoldierBrain.ENEMY:
+		b.make_regular()
+	b.set_role(role)
+	b.set_meta("spare", true)
+	b.sparing = true
+	b.state = SoldierBrain.State.GUARD
+	group_of[id] = "Defence" if team == SoldierBrain.FRIENDLY else "enemy"
+	squad_of[id] = -1                  # nobody's squad: the player's orders are not for him
+	_site_of[id] = -2
+	if id == soldiers.size():
+		_add(b)
+		return b
+	release_cover(b)
+	(nodes[id] as Node).queue_free()
+	for known: Dictionary in _contacts:
+		known.erase(id)
+	for s in soldiers:                 # nobody goes on shooting at the man who had this number
+		if s.target and s.target.id == id:
+			s.target = null
+	soldiers[id] = b
+	nodes[id] = Soldier.new(b)
+	add_child(nodes[id])
+	return b
+
+
+## He leaves the battle: nobody sees him go.
+func dismiss(s: SoldierBrain) -> void:
+	release_cover(s)
+	s._die()
+	s.vehicle = null
+	s.vehicle_seat = -1
+	s.pos = Vector3(0, -500, 0)
+	s.set_meta("spare", true)
+
+
 func _add(b: SoldierBrain) -> void:
 	soldiers.append(b)
 	var s := Soldier.new(b)
@@ -885,6 +955,8 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 		return
 	if shooter.is_vehicle_gunner() and VehicleBrain.KINDS[shooter.vehicle.kind].has("missile_only"):
 		return           # a TOW crew has no gun
+	if not cannon.is_empty() and motor_pool and motor_pool.ground_fire and not motor_pool.ground_fire.spend(shooter.vehicle):
+		return
 	if not cannon.is_empty() and not turret:
 		_fire_shell(shooter, target, eye, dist, maxf(expo, 0.6), skill, cannon)
 		return
@@ -1023,7 +1095,7 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "
 			s.suppression = minf(1.0, s.suppression + 0.6 * (1.0 - d / (radius * 1.8)))
 		if d < radius:
 			var k := 1.0 - d / radius
-			if d > 1.0 and _sheltered(at, s):
+			if d > 1.0 and (s.dug_in or _sheltered(at, s)):
 				k *= SHELTER       # a wall or building between him and the burst takes most of it
 			var up := s.alive()
 			s.on_shot_at(from, k > 0.15, damage * k * k, true)
@@ -2722,6 +2794,7 @@ func site_position(i: int) -> Vector3:
 ## Soldiers step every physics frame within STEP_NEAR metres of the camera, every second one out
 ## to STEP_FAR and every third beyond it.
 const STEP_NEAR := 180.0
+const STEP_AWAY := 1500.0            # and the men of a Defense battle this far off every sixth
 const STEP_FAR := 900.0
 var _step_n := 0
 var _flags_owed := 0.0
@@ -2788,6 +2861,8 @@ func _physics_process(dt: float) -> void:
 		if cam and s.state != SoldierBrain.State.RIDING and not s is PilotBrain:      # (the player on foot: always)
 			var d2 := s.pos.distance_squared_to(eye)
 			every = 1 if d2 < STEP_NEAR * STEP_NEAR else 2 if d2 < STEP_FAR * STEP_FAR else 3
+			if s.sparing and d2 > STEP_AWAY * STEP_AWAY:
+				every = 6
 		s.owed += dt
 		if every > 1 and (_step_n + s.id) % every != 0:
 			continue

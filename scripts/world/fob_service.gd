@@ -41,6 +41,10 @@ var center := Vector3.ZERO
 var hangar := Hangar.new()
 ## Takes the pilot into another aircraft: (aircraft id) -> void. Unset (co-op): no swapping.
 var swap_to: Callable
+## Aircraft this game mode does without.
+var not_here: Array = []
+## How many REQUEST TROOPS sends.
+var team_size := 4
 var _panel: HangarPanel
 var _layer: CanvasLayer
 
@@ -85,7 +89,7 @@ func request_troops() -> int:
 	if not can_request_troops():
 		_say("LAND AT THE BASE TO PICK UP TROOPS", 2.0)
 		return 0
-	var n := battle.request_troops()
+	var n := battle.request_troops(team_size)
 	if n >= 0:
 		_say(troops_message(n, battle.free_seats(), heli.def.seats.size()), 3.0)
 	return n
@@ -103,7 +107,7 @@ func choices() -> Array:
 	var out := []
 	for id: String in AircraftDef.ORDER:
 		var d := AircraftDef.by_id(id)
-		if not d.available() or (d.plane and MapLayout.runway_start().is_empty()):
+		if id in not_here or not d.available() or (d.plane and MapLayout.runway_start().is_empty()):
 			continue
 		out.append({"id": id, "name": d.display_name, "role": d.role_text(), "ready": hangar.is_ready(id),
 			"seconds": hangar.seconds_left(id), "current": heli.def and heli.def.id == id})
