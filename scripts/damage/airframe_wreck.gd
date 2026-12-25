@@ -536,6 +536,8 @@ func _scrap(hit: Dictionary, rng: RandomNumberGenerator) -> Array:
 func snap_blades(which: String, nodes: Array, hubs: Array, axis: Vector3, radius: float, spin: float, fresh := true) -> void:
 	if (main_broken if which == "main" else tail_broken):
 		return
+	if marks:
+		marks.lay()
 	if which == "main":
 		main_broken = true
 	else:

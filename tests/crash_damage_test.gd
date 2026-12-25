@@ -4,7 +4,7 @@ extends SceneTree
 ##   godot --headless --path . --script res://tests/crash_damage_test.gd [-- uh60 mi8 ...]
 ## Runs every aircraft in the picker and the ones only the computer flies.
 
-const AI_ONLY := ["mi2", "mi24v", "mi6", "ah1f", "su25"]
+const AI_ONLY := ["mi2", "mi24v", "mi6", "ah1f", "su25", "f15", "tornado", "rf4", "mig29", "su24", "su17"]
 var fails := 0
 
 
