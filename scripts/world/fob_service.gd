@@ -14,6 +14,9 @@ extends Node
 ## behind is repaired in the hangar for as long as its damage takes (Hangar.repair_seconds: a
 ## heavy fuel leak about 2 minutes) and can't be taken out again until it is done.
 ##
+## The repair here is a field repair: on the player's own aircraft (AirframeKeeper) the holes get
+## patches and worn parts stay worn. The one left in the hangar is repaired properly.
+##
 ## More troops: landed here, MENU > CREW > REQUEST TROOPS sends a fresh fire team of four from
 ## the barracks to empty seats, as often as there are seats (a Chinook takes 28).
 
@@ -41,6 +44,8 @@ var center := Vector3.ZERO
 var hangar := Hangar.new()
 ## Takes the pilot into another aircraft: (aircraft id) -> void. Unset (co-op): no swapping.
 var swap_to: Callable
+## Keeps the log of the player's aircraft (unset: every repair makes it as good as new).
+var keeper: AirframeKeeper
 ## Aircraft this game mode does without.
 var not_here: Array = []
 ## How many REQUEST TROOPS sends.
@@ -110,7 +115,7 @@ func choices() -> Array:
 		if id in not_here or not d.available() or (d.plane and MapLayout.runway_start().is_empty()):
 			continue
 		out.append({"id": id, "name": d.display_name, "role": d.role_text(), "ready": hangar.is_ready(id),
-			"seconds": hangar.seconds_left(id), "current": heli.def and heli.def.id == id})
+			"seconds": hangar.seconds_left(id), "worn": keeper != null and keeper.airframes.worth_asking(id), "current": heli.def and heli.def.id == id})
 	return out
 
 
@@ -154,9 +159,9 @@ func swap(id: String) -> String:
 	if not hangar.is_ready(id):
 		return "%s STILL IN REPAIR: %s" % [AircraftDef.display_name_of(id), MenuCanvas.clock(hangar.seconds_left(id))]
 	var old_id := heli.def.id
-	var work := Hangar.repair_seconds(heli.damage)
-	hangar.park(old_id, work)
-	hangar.park(id, 0.0)
+	var work := keeper.leave() if keeper else Hangar.repair_seconds(heli.damage)
+	if keeper == null:
+		hangar.park(old_id, work)
 	swap_to.call(id)
 	# start over: the crew looks the new aircraft over and sends the squad aboard
 	active = false
@@ -239,7 +244,7 @@ func step(dt: float) -> void:
 		if _repaired:
 			heli.mended()
 			if _needed_repair:
-				_say("FOB: REPAIRED AND REFUELLED", 2.0)
+				_say("FOB: %s AND REFUELLED" % ("PATCHED UP" if heli.damage.keep_wear and not heli.damage.wear.is_empty() else "REPAIRED"), 2.0)
 	if _repaired and _rearmed:
 		_set_line("FOB  ready to go")
 	else:
@@ -252,7 +257,7 @@ func _begin() -> void:
 	active = true
 	_work_t = 0.0
 	var d := heli.damage
-	_needed_repair = d.integrity() < 0.999 or d.bent or absf(d.fuel - d.fuel_capacity * d.fuel_load) > d.fuel_capacity * 0.02
+	_needed_repair = d.needs_repair() or absf(d.fuel - d.fuel_capacity * d.fuel_load) > d.fuel_capacity * 0.02
 	_needed_rearm = _ammo_low()
 	_repaired = false
 	_rearmed = false

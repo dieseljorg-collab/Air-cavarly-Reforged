@@ -20,24 +20,33 @@ const TAIL_OFF := 300.0          # a new tail boom
 const MAX_TIME := 480.0
 const MIN_TIME := 8.0            # less than this is a walk-round: ready at once
 
+## A part that was patched up in the field has to come out: this many times the work its wear is.
+const WORN := 2.0
+const PER_PATCH := 3.0           # a riveted patch drilled out and new skin let in
+const PATCHES_MAX := 90.0
+
 ## Aircraft id -> seconds of repair left.
 var repair_left := {}
 
 
-## How long the crew needs to fix an aircraft in this state (0 = nothing worth fixing).
-static func repair_seconds(d: HeliDamageModel) -> float:
+## How long the crew needs to fix an aircraft in this state properly (0 = nothing worth fixing).
+## `patches`: field patches on its skin.
+static func repair_seconds(d: HeliDamageModel, patches := 0) -> float:
 	if d == null:
 		return 0.0
 	# per system, the worst-hit parts set the work (two engines shot up take longer than one)
 	var per := {}
 	for z in d.zones:
 		var missing := 1.0 - z.fraction()
+		if d.keep_wear:
+			missing += float(d.wear.get(z.id, 0.0)) * (WORN - 1.0)
 		if missing <= 0.0:
 			continue
 		per[z.system] = float(per.get(z.system, 0.0)) + missing * float(WORK.get(z.system, 60.0))
 	var t := 0.0
 	for s in per:
 		t += minf(float(per[s]), float(WORK.get(s, 60.0)) * 1.5)
+	t += minf(patches * PER_PATCH, PATCHES_MAX)
 	if d.fuel_leak > 0.0:
 		t += HEAVY_LEAK if d.fuel_leak >= HEAVY_LEAK_KG_S else LIGHT_LEAK
 	if d.any_fire():

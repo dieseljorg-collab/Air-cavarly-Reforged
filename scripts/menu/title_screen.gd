@@ -94,6 +94,7 @@ func _ready() -> void:
 	add_child(coop)
 	picker = AircraftPicker.new()
 	picker.visible = false
+	picker.airframes = true
 	picker.pressed.connect(func(id: String) -> void:
 		if id.begins_with("side:"):
 			return                                   # the picker shows the other list
@@ -103,7 +104,13 @@ func _ready() -> void:
 				GameSettings.set_map("germany")          # the only map it can take off from
 				_read_campaign()
 		picker.visible = false
-		screen = "main")
+		screen = "main"
+		if id.begins_with("pick:") and AirframeLog.current().summary(id.substr(5)) != "":
+			var look := AirframePanel.show_over(self, id.substr(5))
+			look.only_look = true
+			look.pressed.connect(func(b: String) -> void:
+				if b == "other":
+					_pick_aircraft()))
 	add_child(picker)
 	wing_picker = WingmanPicker.new()
 	wing_picker.visible = false
@@ -141,6 +148,7 @@ func _read_campaign() -> void:
 
 
 func _process(dt: float) -> void:
+	AirframeLog.current().tick()
 	_t += dt
 	_anim = move_toward(_anim, 0.0 if screen == "title" else 1.0, dt * 2.5)
 	if backdrop:
@@ -183,6 +191,8 @@ func _notification(what: int) -> void:
 
 ## Android back: one screen back; from the title, leave the game.
 func go_back() -> void:
+	if AirframePanel.is_over(self):
+		return                       # it closes itself
 	match screen:
 		"tilt": setup.open_calibration(false)
 		"coop": coop.go_back()
@@ -202,8 +212,23 @@ func _wing_back() -> void:
 		screen = "settings"
 
 
+func _pick_aircraft() -> void:
+	screen = "aircraft"
+	picker.open()
+
+
+## The aircraft is worn or still in the workshop: asks first, then `go`. False: just go.
+func _ask_first(go: Callable) -> bool:
+	return AirframePanel.ask(self, GameSettings.aircraft(), go, _pick_aircraft)
+
+
 ## CONTINUE / START / NEW CAMPAIGN on the campaign map.
-func _start_campaign(fresh: bool) -> void:
+func _start_campaign(fresh: bool, asked := false) -> void:
+	if not asked:
+		campaign_map.visible = false
+		screen = "main"
+		if _ask_first(_start_campaign.bind(fresh, true)):
+			return
 	if fresh:
 		CampaignState.erase_save()
 		CampaignDirector.state = CampaignState.fresh(MapLayout.SITES)
@@ -396,7 +421,7 @@ func _paint_list(ci: Control) -> void:
 
 
 # --- actions ---------------------------------------------------------------------------------
-func _on_pressed(id: String) -> void:
+func _on_pressed(id: String, asked := false) -> void:
 	if _loading:
 		return
 	match id:
@@ -419,6 +444,9 @@ func _on_pressed(id: String) -> void:
 			screen = "campaign"
 			campaign_map.open(CampaignDirector.state)
 		"free", "defense":
+			var stand_in: bool = id == "defense" and GameSettings.aircraft() in DefenseDirector.NOT_HERE
+			if not asked and not stand_in and _ask_first(_on_pressed.bind(id, true)):
+				return
 			MissionDirector.selected = ""
 			DefenseDirector.on = id == "defense"
 			CampaignDirector.on = false
@@ -454,8 +482,7 @@ func _on_pressed(id: String) -> void:
 			screen = "coop"
 			coop.open()
 		"aircraft":
-			screen = "aircraft"
-			picker.open()
+			_pick_aircraft()
 		"map":
 			GameSettings.set_map(MapLayout.next(GameSettings.map()))
 			if AircraftDef.by_id(GameSettings.aircraft()).plane and not MapLayout.has_runway(GameSettings.map()):
@@ -546,10 +573,16 @@ func _paint_main(k: float) -> void:
 				var fs := fit_size(t[1], 23, r.size.x - 66.0)
 				text(Vector2(r.position.x + 56.0, r.get_center().y + fs * 0.35), t[1], fs)
 		match id:
-			"aircraft": _paint_cell(r, "YOUR HELICOPTER", AircraftDef.display_name_of(GameSettings.aircraft()), held, true)
+			"aircraft": _paint_cell(r, _aircraft_line(), AircraftDef.display_name_of(GameSettings.aircraft()), held, true)
 			"map": _paint_cell(r, "MAP", "%s: %s" % [MapLayout.INFO[GameSettings.map()]["name"], str(MapLayout.INFO[GameSettings.map()]["title"]).to_upper()], held, false)
 			"weather": _paint_cell(r, "WEATHER", WeatherDef.display_name(GameSettings.weather()), held, false)
 			"time": _paint_cell(r, "TIME", TimeOfDay.display_name(GameSettings.time_of_day()), held, false)
+
+
+## What stands over the helicopter's name: also how the last flight left it.
+func _aircraft_line() -> String:
+	var how := AirframeLog.current().summary(GameSettings.aircraft())
+	return "YOUR HELICOPTER" + (": " + how if how != "" else "")
 
 
 ## A mode card: icon, name, one line about it. The primary one is amber.
@@ -574,7 +607,7 @@ func _paint_card(m: Array, r: Rect2, primary: bool, held: bool, k: float) -> voi
 ## A setting under the helicopter: small name over its value. Tap to change it.
 func _paint_cell(r: Rect2, what: String, value: String, held: bool, opens: bool) -> void:
 	box(self, r, Color(0.05, 0.065, 0.065, 0.92 if held else 0.76), Color(1, 1, 1, 0.5 if held else 0.22), 2, 14)
-	text(r.position + Vector2(20.0, 32.0), what, 19, AMBER)
+	text(r.position + Vector2(20.0, 32.0), what, fit_size(what, 19, r.size.x - 32.0), AMBER)
 	var fs := fit_size(value, 32, r.size.x - (74.0 if opens else 36.0))
 	text(r.position + Vector2(20.0, 72.0), value, fs)
 	if opens:
