@@ -167,7 +167,7 @@ def console(b):
     b.add("pit", K.prism_side("cbox", F, [(x0, y0 - .003), (x1, y1 - .003), (x2, y2 - .003), (x2 + .03, PIT_Y), (x0 + .10, PIT_Y), (x0 - .03, y0 - .20)], -e, e, m["pit"]))
     # the crew chief's jump seat folded against the console's after end
     b.add("pit", box("jseat", (1.93, PIT_Y + .23, 0), (.05, .30, .36), m["mesh_c"], .015), tube("jsl", [(1.965, PIT_Y + .06, -.16), (1.965, PIT_Y + .40, -.16), (1.965, PIT_Y + .40, .16), (1.965, PIT_Y + .06, .16)], .010, m["pmetal"], 6))
-    b.add("pit", tube("pbk", [at(.330, .10, 0), at(.330, .12, .05)], .010, m["pmetal"], 7), tube("pbt", [at(.290, .12, .052), at(.370, .12, .052)], .012, m["yellow"], 8))
+    b.add("panel", tube("pbk", [at(.330, .10, 0), at(.330, .12, .05)], .010, m["pmetal"], 7), tube("pbt", [at(.290, .12, .052), at(.370, .12, .052)], .012, m["yellow"], 8))
 
 
 def overhead(b):
@@ -178,7 +178,7 @@ def overhead(b):
     ln = math.hypot(x1 - x0, y1 - y0)
     ux, uy = (x1 - x0) / ln, (y1 - y0) / ln
     pt = lambda u, v, d=0.0: (x0 + ux * ln * v / h + uy * d, y0 + uy * ln * v / h - ux * d, u - w / 2)          # noqa: E731
-    q = o.quad(b, "pOver", [D(*pt(0, h)), D(*pt(w, h)), D(*pt(w, 0)), D(*pt(0, 0))])
+    q = o.quad(b, "pOver", [D(*pt(0, 0)), D(*pt(w, 0)), D(*pt(w, h)), D(*pt(0, h))])
     if q.data.polygons[0].normal.z > 0:
         q.data.flip_normals()
     b.add("panel", q)
@@ -188,20 +188,19 @@ def overhead(b):
     S.fix_normals(bx)
     b.add("pit", bx)
     b.add("pit", tube("ovr", [pt(0, 0, .002), pt(0, h, .002), pt(w, h, .002), pt(w, 0, .002), pt(0, 0, .002)], .010, m["pdark"], 6))
-    g = lambda u, v, d=0.0: pt(u, h - v, d)          # noqa: E731
     for u, v in a.toggles["pOver"]:
-        b.add("panel", tube("tg", [g(u, v), g(u, v - .005, .018)], .003, m["pmetal"], 4))
+        b.add("panel", tube("tg", [pt(u, v), pt(u, v - .005, .018)], .003, m["pmetal"], 4))
     for u, v, r_, hh in a.knobs["pOver"]:
-        b.add("panel", K.lathe("kn", [(r_, 0), (r_ * .90, hh), (0, hh)], D(*g(u, v)), F.dir(uy, -ux), m["pgrey"], 10, smooth=False, caps=False))
+        b.add("panel", K.lathe("kn", [(r_, 0), (r_ * .90, hh), (0, hh)], D(*pt(u, v)), F.dir(uy, -ux), m["pgrey"], 10, smooth=False, caps=False))
     for u, v in a.guards["pOver"]:
-        b.add("panel", tube("grd", [g(u, v + .016, .004), g(u, v - .018, .014)], .010, m["pred"], 4))
+        b.add("panel", tube("grd", [pt(u, v + .016, .004), pt(u, v - .018, .014)], .010, m["pred"], 4))
     # the two speed control levers and the red fire handles hang from its front
     for sd in (-1, 1):
         u = w / 2 + sd * .045
-        b.add("panel", tube("ecl", [g(u, h - .10, 0), g(u, h - .06, .085)], .007, m["pmetal"], 6), S.uv_sphere("eck", D(*g(u, h - .058, .092)), .019, 10, 8, m["pdark"]))
+        b.add("panel", tube("ecl", [pt(u, .10, 0), pt(u, .06, .085)], .007, m["pmetal"], 6), S.uv_sphere("eck", D(*pt(u, .058, .092)), .019, 10, 8, m["pdark"]))
         u = w / 2 + sd * .145
-        b.add("panel", tube("fhs", [g(u, h - .03, 0), g(u, h - .03, .03)], .006, m["pmetal"], 6), tube("fht", [g(u - .035, h - .03, .034), g(u + .035, h - .03, .034)], .011, m["pred"], 8))
-    b.add("pit", tube("rbk", [(1.60, 2.48, .30), (1.30, 2.36, .30), (1.24, 2.33, .30)], .013, m["pdark"], 8), tube("rbh", [(1.25, 2.335, .26), (1.21, 2.315, .26), (1.21, 2.315, .34), (1.25, 2.335, .34), (1.25, 2.335, .26)], .009, m["pred"], 6))
+        b.add("panel", tube("fhs", [pt(u, .03, 0), pt(u, .03, .03)], .006, m["pmetal"], 6), tube("fht", [pt(u - .035, .03, .034), pt(u + .035, .03, .034)], .011, m["pred"], 8))
+    b.add("panel", tube("rbk", [(1.60, 2.48, .30), (1.30, 2.36, .30), (1.24, 2.33, .30)], .013, m["pdark"], 8), tube("rbh", [(1.25, 2.335, .26), (1.21, 2.315, .26), (1.21, 2.315, .34), (1.25, 2.335, .34), (1.25, 2.335, .26)], .009, m["pred"], 6))
     for sd in (1, -1):
         b.add("pit", tube("lamp", [(1.86, 2.55, sd * .30), (1.85, 2.35, sd * .32), (1.76, 2.28, sd * .33)], .018, m["pdark"], 8, [.009, .012, .022]))
 

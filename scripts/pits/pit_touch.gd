@@ -20,6 +20,8 @@ const VIEWS := {
 		"CONSOLE": [16, -66, 62, Vector3(-0.42, -0.06, 0.06)], "OVERHEAD": [4, 66, 62, Vector3(-0.48, -0.34, 0.16)]},
 	"ch47": {"FRONT": [0, -8, 80, Vector3.ZERO], "PANEL": [22, -36, 58, Vector3(-0.28, -0.18, -0.02)],
 		"CONSOLE": [16, -66, 62, Vector3(-0.46, -0.06, 0.02)], "OVERHEAD": [0, 72, 66, Vector3(-0.54, -0.16, 0.26)]},
+	"ch53": {"FRONT": [0, -8, 80, Vector3.ZERO], "PANEL": [22, -30, 60, Vector3(-0.30, -0.14, 0.0)],
+		"CONSOLE": [10, -68, 62, Vector3(-0.50, -0.06, 0.06)], "OVERHEAD": [0, 84, 54, Vector3(-0.50, -0.30, 0.16)]},
 	"bo105": {"FRONT": [0, -10, 80, Vector3.ZERO], "PANEL": [24, -20, 66, Vector3(-0.26, -0.14, -0.04)],
 		"CONSOLE": [16, -66, 62, Vector3(-0.38, -0.14, -0.10)], "OVERHEAD": [2, 84, 72, Vector3(-0.41, -0.26, 0.14)]},
 	"ah64": {"FRONT": [0, -12, 80, Vector3.ZERO], "PANEL": [0, -34, 58, Vector3(0.0, -0.10, -0.10)],

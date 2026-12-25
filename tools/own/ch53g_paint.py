@@ -109,7 +109,7 @@ def panels(a):
     p.finish()
     p = Pan(a, "pOver", .44, .530, 664, 1420, 700, (32, 33, 35))
     for i, row in enumerate((("NO. 1 ENG", "SPEED CONTROL", "NO. 2 ENG"), ("FUEL 1", "START", "FUEL 2"), ("GEN 1", "APP", "GEN 2"), ("ANTI ICE", "ROTOR BRAKE", "LIGHTS"))):
-        v = .460 - .130 * i
+        v = .070 + .130 * i
         for j, t in enumerate(row):
             p.plate(c[j], v, .140, .120, (28, 29, 31)); p.text(c[j], v + .048, t, .0058)
             if i == 0 and j == 1:
