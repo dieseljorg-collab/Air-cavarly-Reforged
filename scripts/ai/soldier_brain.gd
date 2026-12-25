@@ -147,6 +147,8 @@ var heli_hunter := ""
 var perch := false
 ## In a foxhole or behind the sandbags of a prepared position (Defense mode): he fights from there.
 var dug_in := false
+## Hidden and waiting for an aircraft (EnemyLearning): holds his fire at it until the ambush is sprung.
+var lies_in_wait := false
 ## Far from the camera he thinks less often (Battlefield.STEP_AWAY).
 var sparing := false
 ## A soldier of an army, not an insurgent (REGULARS).

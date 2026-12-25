@@ -29,6 +29,9 @@ const TEAM_OUT := 4.0                # s on the ground until they are out
 const BASE_RANGE := 260.0
 const ROAD_SPEED := 22.0             # m/s, a Bradley on its way from the west
 const BARRAGE_EVERY := 170.0
+const BARRAGE_HEAVY := 140.0         # against a position full of missiles
+const HOME_AREA := 2500.0            # m round the base: nobody waits there
+const WHY_AFTER := 9.0               # s into an attack the radio says what they made of a weak position
 const THEN_AFTER := 25.0             # s into an attack the radio says where the next one comes
 ## The depot at Sickels: what a helicopter finds to lift, and the C-130 to load.
 const DEPOT := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)], ["stores", Vector2(-155, -29)],
@@ -49,6 +52,7 @@ var stingers: AirDefense             # and ours
 var cargo: CargoOps
 var sling: SlingOps
 var airlift: Airlift
+var learning: EnemyLearning          # the ways and landing zones the player uses too often
 var lift: AlliedLift
 var soviet: AirStrike
 var nato: AirStrike
@@ -87,6 +91,7 @@ var _barrage := 0.0
 var _overtime := 0.0
 var _end_t := -1.0
 var _warned := {}
+var _attack := {}                    # the attack that runs, as they planned it (attack_plan)
 var _rng := RandomNumberGenerator.new()
 
 
@@ -151,6 +156,12 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui: CanvasLayer, a: 
 			controls.hidden_buttons[id] = true
 		controls.hidden_buttons.erase("defense_map")
 		controls.action.connect(_on_action)
+	learning = EnemyLearning.new()
+	learning.name = "EnemyLearning"
+	add_child(learning)
+	learning.setup(heli, battle, [[Vector2.ZERO, HOME_AREA]])
+	learning.said.connect(_news)
+	learning.ok = _may_wait
 	next_road = _choose_roads(0)[0]
 	marked = _first_post(next_road)
 	_news("PREPARE: THE FIRST ATTACK COMES ON THE %s" % DefensePlan.ROAD_NAMES[next_road])
@@ -577,6 +588,19 @@ func _fetch(from: Array[VehicleBrain], kind: String, side: int) -> VehicleBrain:
 	return n
 
 
+## No ambush within reach of a position that is manned: its men would find them. (Landing zones have their own rule.)
+func _may_wait(at: Vector2) -> bool:
+	return not posts.any(func(p: DefensePost) -> bool: return p.held() and at.distance_to(Vector2(p.center.x, p.center.z)) < 700.0)
+
+
+## Attack `n` as they send it down `road`, after a look at what stands at its first position.
+func attack_plan(n: int, road: String) -> Dictionary:
+	var p := _first_post(road)
+	if p == null or not p.held():
+		return DefensePlan.WAVES[n]
+	return DefensePlan.adapted(DefensePlan.WAVES[n], p.name, p.count("tow") + p.count("m2"), p.count("stinger") + p.count("m167"))
+
+
 ## The next wave's vehicles and aircraft are made one at a time while it is quiet, so that nothing stutters when it comes.
 func _make_ready(dt: float) -> void:
 	if phase == "wave" or wave >= DefensePlan.WAVES.size() - 1:
@@ -585,7 +609,7 @@ func _make_ready(dt: float) -> void:
 	if _ready_t > 0.0:
 		return
 	_ready_t = 1.0
-	var w: Dictionary = DefensePlan.WAVES[wave + 1]
+	var w := attack_plan(wave + 1, next_road)
 	for a: Array in w["air"]:
 		if not _models.has(a[0]):
 			_models[a[0]] = null
@@ -610,7 +634,10 @@ func _make_ready(dt: float) -> void:
 func start_wave() -> void:
 	wave += 1
 	phase = "wave"
-	var w: Dictionary = DefensePlan.WAVES[wave]
+	_attack = attack_plan(wave, next_road)
+	var w := _attack
+	learning.limit = wave + 1
+	learning.level = wave
 	time_left = w["seconds"]
 	_overtime = DefensePlan.OVERTIME
 	_warned.clear()
@@ -676,7 +703,7 @@ func _shell(dt: float) -> void:
 	_barrage -= dt
 	if _barrage > 0.0 or battery_left() == 0:
 		return
-	_barrage = BARRAGE_EVERY
+	_barrage = BARRAGE_HEAVY if _attack.get("heavy", false) else BARRAGE_EVERY
 	var c: SovietColumn = columns[0]
 	if c.post == null or c.state != "march":
 		return                               # not into their own men
@@ -719,6 +746,9 @@ func _wave_step(dt: float) -> void:
 	if then_road != "" and not _warned.has("then") and time_left < float(DefensePlan.WAVES[wave]["seconds"]) - THEN_AFTER:
 		_warned["then"] = true
 		_news("INTELLIGENCE: THE ATTACK AFTER THIS ONE COMES ON THE %s" % _roads_text(then_road, then_side), 6.0)
+	if _attack.has("why") and not _warned.has("why") and time_left < float(DefensePlan.WAVES[wave]["seconds"]) - WHY_AFTER:
+		_warned["why"] = true
+		_news("THEY SAW THE WEAK SPOT: " + String(_attack["why"]), 5.0)
 	for c in columns:
 		c.step(dt, heli.fm.pos)
 		if c.reached_fulda:
