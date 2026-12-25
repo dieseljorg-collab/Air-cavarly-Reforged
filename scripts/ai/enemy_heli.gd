@@ -250,7 +250,7 @@ func _go_home() -> void:
 func _repair() -> void:
 	heli.damage.reset()
 	heli.fm.clear_damage()
-	heli.restore_blades()
+	heli.mended()
 	heli.rockets.rearm()
 	heli.guns.rearm()
 	if heli.cannon:

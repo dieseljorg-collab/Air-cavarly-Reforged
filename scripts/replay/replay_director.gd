@@ -53,6 +53,7 @@ var _hud_mode := Node.PROCESS_MODE_INHERIT
 var _clock := 0.0
 var _rec_acc := 0.0
 var _crash_logged := false
+var _bent_log: Array = []          # [time, the blows that had bent the airframe by then (AirframeWreck)]
 var _last_rocket_t := -INF
 var _prev_t := 0.0
 var _real_ms := 0
@@ -128,6 +129,11 @@ func _physics_process(dt: float) -> void:
 	if heli.fm.crashed and not _crash_logged:
 		recorder.add_event(_clock, "crash")
 	_crash_logged = heli.fm.crashed
+	var bent: Array = heli.fx.wreck.blows if heli.fx and heli.fx.wreck else []
+	if bent.size() != (int((_bent_log.back()[1] as Array).size()) if not _bent_log.is_empty() else 0):
+		_bent_log.append([_clock, bent.duplicate()])
+		if _bent_log.size() > 60:
+			_bent_log.pop_front()
 	_rec_acc += dt
 	if _rec_acc >= 1.0 / FlightRecorder.RATE:
 		_rec_acc = fmod(_rec_acc, 1.0 / FlightRecorder.RATE)
@@ -294,6 +300,11 @@ func _apply(at: float) -> void:
 	if ghost.fx:
 		ghost.fx.forced_smoke = s["smoke"]
 		ghost.fx.forced_fire = s["fire"]
+		var bent := []
+		for e: Array in _bent_log:
+			if float(e[0]) <= at + 0.02:
+				bent = e[1]
+		ghost.fx.show_blows(bent)
 	ghost.global_transform = Transform3D(fm.basis, fm.pos)
 	if sling:
 		sling.show_at(at, ghost)

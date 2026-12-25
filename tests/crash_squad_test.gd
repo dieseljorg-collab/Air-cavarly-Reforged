@@ -51,16 +51,21 @@ func _main() -> void:
 	_run(1.0)
 	fails += _check("wrecked (%s, worst %.1f m/s)" % [heli.fm.crash_reason, heli.fm.worst_impact], heli.fm.crashed)
 	fails += _check("nobody gets out while it is still moving (aboard %d)" % battle.aboard(), battle.aboard() + _dead() == 8)
-	_run(12.0)
+	# where each man stands once he is out (after that they walk about: the medic goes to the wounded)
+	var out_at := {}
+	for i in 24:
+		_run(0.5)
+		for s in _friends():
+			if not out_at.has(s.id) and not s.state in [SoldierBrain.State.RIDING, SoldierBrain.State.DISMOUNT, SoldierBrain.State.DEAD]:
+				out_at[s.id] = Vector2(s.pos.x, s.pos.z).distance_to(Vector2(heli.global_position.x, heli.global_position.z))
 	var sq := battle.local_squad()
 	fails += _check("then the survivors are out (aboard %d, dead %d, wounded %d, fit %d)" % [battle.aboard(), _dead(), _wounded(), _fit()], sq.crash_out and battle.aboard() == 0)
 	fails += _check("most lived through a 12 m/s crash (dead %d)" % _dead(), _dead() <= 3)
 	fails += _check("the hurt are on the ground, wounded (%d)" % _wounded(), _wounded() >= 1)
-	var clear := true
-	for s in _friends():
-		if s.state != SoldierBrain.State.DEAD and Vector2(s.pos.x, s.pos.z).distance_to(Vector2(heli.global_position.x, heli.global_position.z)) < 2.0:
-			clear = false
-	fails += _check("everyone alive is clear of the wreck", clear)
+	var nearest := INF
+	for d: float in out_at.values():
+		nearest = minf(nearest, d)
+	fails += _check("everyone alive got out clear of the wreck (nearest %.1f m)" % nearest, not out_at.is_empty() and nearest >= 2.0)
 
 	# a high-speed one
 	await _setup()

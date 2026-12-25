@@ -8,7 +8,8 @@ extends Node3D
 ## Battle damage you can see stays on the airframe (DamageMarks): bullet holes, cracked glass,
 ## soot from warheads and fires. Engines smoke thinly once damaged and black when critical, a
 ## leaking fuel cell trails a mist, and a boom torn off by a heavy round (HeliDamageModel.
-## tail_separated) breaks away and falls (TailBreak). All of it goes again when it is repaired.
+## tail_separated) breaks away and falls (TailBreak). A hard crash bends the airframe and breaks bits
+## off it (AirframeWreck). All of it goes again when it is repaired.
 
 const SMOKERS := ["engine", "transmission", "fuel", "tail_boom", "main_rotor"]
 
@@ -27,6 +28,8 @@ var forced_tail := -1
 var mirror := false
 var marks: DamageMarks
 var tail: TailBreak
+var wreck: AirframeWreck
+var _dirt: CPUParticles3D
 var _wisp := {}           # zone id -> thin smoke for a damaged (not yet critical) engine
 var _mist: CPUParticles3D
 var _sooted := {}         # zone id -> true once its fire has blackened the skin
@@ -44,14 +47,20 @@ func _init(d: HeliDamageModel) -> void:
 
 
 ## The model the marks go on, and the nodes the tail cut must leave alone (main rotor).
-func attach(model: Node3D, keep: Array[Node] = []) -> void:
+func attach(model: Node3D, keep: Array[Node] = [], aircraft_id := "") -> void:
 	marks = DamageMarks.new()
 	model.add_child(marks)
-	marks.setup(model)
+	marks.setup(model, aircraft_id)
+	wreck = AirframeWreck.new()
+	model.add_child(wreck)
+	wreck.setup(model, damage, marks)
+	wreck.velocity = func() -> Vector3: return velocity.call()
+	wreck.ground = func(p: Vector3) -> float: return ground.call(p)
 	var boom := _first_of("tail_boom")
 	if boom:
 		var cut := float(boom.p("tear_at_z", boom.center.z + boom.size.z * 0.1))
 		tail = TailBreak.new(model, cut, keep)
+		tail.marks = marks
 
 
 func _first_of(system: String) -> HeliDamageModel.Zone:
@@ -87,6 +96,14 @@ func _ready() -> void:
 	_sparks.initial_velocity_min = 3.0
 	_sparks.initial_velocity_max = 7.0
 	_sparks.spread = 180.0
+	# earth and dust thrown up by a crash
+	_dirt = _emitter(Vector3.ZERO, Color(0.42, 0.35, 0.26, 0.55), 1.3, 1.8, 26)
+	_dirt.one_shot = true
+	_dirt.explosiveness = 0.95
+	_dirt.spread = 75.0
+	_dirt.gravity = Vector3(0, -3.0, 0)
+	_dirt.initial_velocity_min = 2.0
+	_dirt.initial_velocity_max = 8.0
 
 
 func _emitter(at: Vector3, color: Color, size: float, life: float, amount: int) -> CPUParticles3D:
@@ -168,6 +185,34 @@ func hit(point: Vector3, dir: Vector3, cal: float, heat := false) -> void:
 			_whole = false
 
 
+## The airframe struck something (AirframeWreck's blow).
+func strike(blow: Array, fresh := true) -> void:
+	if wreck == null:
+		return
+	wreck.world_parent = world_parent
+	wreck.strike(blow, fresh)
+	_whole = false
+	if fresh:
+		var at := wreck.model.global_transform * (blow[0] as Vector3)
+		spark(at)
+		_dirt.global_position = at
+		_dirt.restart()
+
+
+## The replay's stand-in: exactly these blows so far (it jumps to and fro in time).
+func show_blows(list: Array) -> void:
+	if wreck == null:
+		return
+	if list.size() < wreck.blows.size():
+		if tail and tail.is_broken():
+			tail.restore()             # it comes off again at once if it should be off
+		wreck.restore()
+		if marks:
+			marks.clear()
+	for i in range(wreck.blows.size(), mini(list.size(), AirframeWreck.MAX_BLOWS)):
+		strike(list[i], i == list.size() - 1)
+
+
 ## Mended: holes, glass and soot gone, the tail back on.
 func repaired() -> void:
 	if marks:
@@ -175,6 +220,8 @@ func repaired() -> void:
 	_sooted.clear()
 	if tail and tail.is_broken():
 		tail.restore()
+	if wreck:
+		wreck.restore()
 	_whole = true
 
 
@@ -206,7 +253,7 @@ func _process(_dt: float) -> void:
 		_warm_cd = 4
 		if marks.in_view_range():
 			marks.warm()        # one mesh every few frames, before rounds start landing
-	if not mirror and forced_smoke < 0 and not _whole and damage.rounds_hit == 0 and not damage.tail_separated:
+	if not mirror and forced_smoke < 0 and not _whole and damage.rounds_hit == 0 and not damage.tail_separated and not damage.bent:
 		# the damage model was reset (FOB repair finished, new flight)
 		repaired()
 	if forced_smoke >= 0:

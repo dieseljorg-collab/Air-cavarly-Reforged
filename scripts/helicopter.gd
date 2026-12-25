@@ -307,7 +307,9 @@ func _build() -> void:
 	_seat_crew()
 	fx = DamageFx.new(damage)
 	model.add_child(fx)
-	fx.attach(model, _main_rotor_nodes())
+	for b in _blades:
+		b.set_meta("rotor_blades", true)      # they snap off, they don't bend (AirframeWreck)
+	fx.attach(model, _main_rotor_nodes(), def.id)
 	fx.mirror = remote
 	fx.world_parent = get_parent()
 	fx.velocity = func() -> Vector3: return fm.vel
@@ -969,8 +971,32 @@ func _drop_due(dt: float) -> void:
 
 ## New blades fitted (FOB repair after a rotor strike).
 func restore_blades() -> void:
-	for b in _blades:
-		b.scale = Vector3.ONE
+	if fx and fx.wreck:
+		fx.wreck.mend_blades("main")
+		fx.wreck.mend_blades("tail")
+
+
+## The base's mechanics have finished: new blades, the airframe straight, legs under it again.
+func mended() -> void:
+	restore_blades()
+	fm.straighten()
+	fm.gear_collapsed = false
+	fm.legs_flat = false
+
+
+## The blades of a rotor have hit something, `rpm` (0..1) when they did.
+func _snap(main: bool, rpm: float, fresh := true) -> void:
+	if fx == null or fx.wreck == null:
+		return
+	fx.wreck.world_parent = fx.world_parent
+	var turn := -1.0 if fm.rotor_clockwise else 1.0
+	if main:
+		var hubs := [fm.MAIN_ROTOR_CENTER]
+		if fm.TANDEM:
+			hubs.append(fm.MAIN_ROTOR_CENTER_2)
+		fx.wreck.snap_blades("main", _blades.slice(0, _main_blade_count), hubs, Vector3.UP, fm.MAIN_ROTOR_RADIUS, rpm * turn, fresh)
+	else:
+		fx.wreck.snap_blades("tail", _blades.slice(_main_blade_count), [fm.TAIL_ROTOR_CENTER], Vector3.RIGHT, fm.TAIL_ROTOR_RADIUS, rpm, fresh)
 
 
 func _reset() -> void:
@@ -978,8 +1004,7 @@ func _reset() -> void:
 	_was_crashed = false
 	_auto_phase = ""
 	_had_power = true
-	for b in _blades:
-		b.scale = Vector3.ONE
+	restore_blades()
 	if controls:
 		controls.crash_dialog = {}
 	fm.reset(spawn, spawn_heading)
@@ -1075,6 +1100,7 @@ func _physics_process(dt: float) -> void:
 	global_transform = Transform3D(fm.basis, fm.pos)
 	for e: Dictionary in fm.pop_impacts():
 		_on_impact(e)
+	_take_blows()
 	# wrecked: the wreck keeps moving; the player restarts with OK when they want to
 	if fm.crashed and not _was_crashed:
 		_was_crashed = true
@@ -1144,6 +1170,7 @@ func _fly_autopilot(dt: float) -> void:
 	fm.mass = fuel_mass()
 	autopilot.call(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
+	_take_blows()
 	if fm.crashed and not _was_crashed:
 		_was_crashed = true
 		_crash_crew()
@@ -1277,12 +1304,10 @@ func _on_impact(e: Dictionary) -> void:
 	match e["part"]:
 		"main_rotor":
 			damage.damage_zone(damage.zone("main_rotor"), 9999.0)
-			for i in mini(_main_blade_count, _blades.size()):
-				_blades[i].scale = Vector3.ONE * 0.22     # stubs left on the hub
+			_snap(true, speed)
 		"tail_rotor":
 			damage.damage_zone(damage.zone("tail_rotor"), 9999.0)
-			for i in range(_main_blade_count, _blades.size()):
-				_blades[i].scale = Vector3.ONE * 0.3
+			_snap(false, speed)
 		_:
 			if speed > 7.0:
 				damage.damage_zone(damage.zone("fuselage"), (speed - 6.0) * 40.0)
@@ -1294,6 +1319,37 @@ func _on_impact(e: Dictionary) -> void:
 		_show_crash("CRASH LANDING", e["text"], true)
 	elif not e["crash"]:
 		controls.show_message(e["text"], 2.0)
+
+
+## Hits that bend the airframe: the wreck shows them, and a hard one breaks the tail off.
+func _take_blows() -> void:
+	for b: Array in fm.pop_blows():
+		if fx == null or fx.wreck == null or fx.wreck.blows.size() >= AirframeWreck.MAX_BLOWS:
+			return
+		var at: Vector3 = b[0]
+		var part: String = b[4]
+		var speed: float = b[2]
+		damage.bent = true
+		# the blades bend down as it hits and strike the ground or the boom. (Not main_rotor_struck:
+		# that is a rotor flown into something, which is worse for the people in the cabin.)
+		if speed > 9.0 and fm.crashed and not blades_broken().x and not def.plane and _main_blade_count > 0:
+			fm.rotor_brake = maxf(fm.rotor_brake, 1.2)
+			damage.damage_zone(damage.zone("main_rotor"), 9999.0)
+			_snap(true, fm.rpm)
+		if part == "gear":
+			# all the legs give way together
+			for i in fm.GEAR_COUNT:
+				var leg: Vector3 = fm.CONTACTS[i][0]
+				leg.y = fm.leg_drop()
+				fx.strike([leg, b[1], speed, b[3], randi() % 100000])
+			continue
+		fx.strike([at, b[1], speed, b[3], randi() % 100000])
+		# a boom breaks where it is thinnest when the tail or the belly comes down hard
+		var boom := damage.zone("tail_boom")
+		if boom and not damage.tail_separated and randf() < smoothstep(8.0 if part == "tail" else 11.0, 20.0, speed):
+			damage.damage_zone(boom, 9999.0)
+			damage.tail_separated = true
+			fm.tail_off = true
 
 
 func _show_crash(title: String, text: String, can_continue: bool) -> void:
@@ -1685,22 +1741,19 @@ func set_blades_broken(main: bool, tail: bool) -> void:
 	if b == remote_blades_broken:
 		return
 	remote_blades_broken = b
-	for i in _blades.size():
-		var is_main := i < _main_blade_count
-		var broken := main if is_main else tail
-		_blades[i].scale = Vector3.ONE * ((0.22 if is_main else 0.3) if broken else 1.0)
+	if fx == null or fx.wreck == null:
+		return
+	for on_main: bool in [true, false]:
+		if main if on_main else tail:
+			_snap(on_main, maxf(fm.rpm, 0.3))
+		else:
+			fx.wreck.mend_blades("main" if on_main else "tail")
 
 
 func blades_broken() -> Vector2i:
-	var main := false
-	var tail := false
-	for i in _blades.size():
-		if _blades[i].scale.x < 0.5:
-			if i < _main_blade_count:
-				main = true
-			else:
-				tail = true
-	return Vector2i(int(main), int(tail))
+	if fx == null or fx.wreck == null:
+		return Vector2i.ZERO
+	return Vector2i(int(fx.wreck.main_broken), int(fx.wreck.tail_broken))
 
 
 ## Hoist: out = swing the arm out, then pay the cable out until the hook is just above the ground

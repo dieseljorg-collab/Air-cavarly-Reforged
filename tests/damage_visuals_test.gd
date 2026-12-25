@@ -71,8 +71,8 @@ func _aircraft(def: AircraftDef) -> void:
 	# every hole sits on the skin: within a few cm of the mesh it hangs on
 	var off := 0.0
 	for m in fx.marks.marks:
-		var mi := m.get_parent() as MeshInstance3D
-		var local := mi.global_transform.affine_inverse() * m.global_position
+		var mi := m.mi
+		var local := m.at
 		off = maxf(off, _dist_out(mi.get_aabb(), local))
 	_check("%s: holes on the skin (worst %.3f m outside its mesh)" % [def.id, off], off < 0.05)
 	# one round through the windscreen, straight at the pilot
