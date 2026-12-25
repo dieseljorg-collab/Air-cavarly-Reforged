@@ -21,6 +21,7 @@ const TOWER := Vector2(-189, -143)            # where the airfield's control tow
 static var villages: Array = []
 static var landing_zones: Array = []
 static var roads: Array = []                  # the Autobahn and the federal roads, as control points
+const APPROACH := 900.0
 static var strip := {}                        # the highway strip: a, b (its ends), grade, h0
 static var alpha := Vector2.ZERO              # Observation Post Alpha
 static var watchtowers: Array = []            # [x, z, kind]
@@ -55,6 +56,24 @@ static func runway_start() -> Array:
 	var along := Vector2(cos(RUNWAY_YAW), -sin(RUNWAY_YAW))
 	var p := RUNWAY_CENTRE - along * (RUNWAY_LENGTH * 0.5 - 14.0)
 	return [Vector3(p.x, 0.0, p.y), rad_to_deg(atan2(along.x, -along.y))]
+
+
+## Is `p` under the landing approach to one end of the highway strip? APPROACH m long, wider further out.
+static func on_approach(p: Vector2) -> bool:
+	if strip.is_empty():
+		return false
+	var a: Vector2 = strip["a"]
+	var b: Vector2 = strip["b"]
+	var d := (b - a).normalized()
+	var s := (p - a).dot(d)
+	var out := maxf(-s, s - a.distance_to(b))         # m beyond the nearer end
+	return out > -60.0 and out < APPROACH and absf((p - a).cross(d)) < 42.0 + maxf(out, 0.0) * 0.03
+
+
+static func near_strip(p: Vector2, reach: float) -> bool:
+	if strip.is_empty():
+		return false
+	return Geometry2D.get_closest_point_to_segment(p, strip["a"], strip["b"]).distance_to(p) < reach + APPROACH + 80.0
 
 
 ## Height of the highway strip's surface `s` metres along it from end a.

@@ -198,7 +198,7 @@ func _safe(from: Vector3, to: Vector3) -> Vector3:
 ## Where the vehicle on the pallet stands; the pallet sinks into the ground under it once it lies still.
 func frame() -> Transform3D:
 	var b := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
-	return Transform3D(b, pos - Vector3(0, PALLET * 0.85 * pressed, 0))
+	return Transform3D(b, pos - Vector3(0, PALLET * 0.5 * pressed, 0))
 
 
 func airborne() -> bool:

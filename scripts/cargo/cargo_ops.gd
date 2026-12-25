@@ -8,7 +8,8 @@ extends Node3D
 ## MENU > CREW > DROP ZONE marks a landing zone with yellow smoke and counts down to the drop.
 ##
 ## The cargo is the same vehicles, guns, ammunition and fuel the helicopters carry (SlingGear.LOADS).
-## CargoLoad is the physics, CargoRig the pallet and parachutes you see.
+## CargoLoad is the physics, CargoRig the pallet and parachutes you see. An AI Hercules (Airlift) has one of
+## these too, without `controls`: its crew loads with load_stock and drops with press().
 
 ## What fits in the hold together: [kind, how many], loaded front to back.
 const MANIFESTS := [
@@ -86,8 +87,11 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, d: VehicleDrill, a: 
 	ground = func(p: Vector3) -> float: return float(heli.fm.bed_height.call(p) if heli.fm.bed_height.is_valid() else heli.fm.ground_height.call(p))
 	_mark = _ring()
 	add_child(_mark)
+	_was = heli.fm.vel
 	heli.was_reset.connect(_empty)
 	heli.aircraft_changed.connect(_on_aircraft)
+	if controls == null:
+		return
 	controls.action.connect(func(id: String) -> void:
 		if id == "cargo":
 			choose_next()
@@ -117,17 +121,24 @@ func _ring() -> MeshInstance3D:
 	return i
 
 
+func _say(text: String, seconds: float) -> void:
+	if controls:
+		controls.show_message(text, seconds)
+
+
 func fitted() -> bool:
 	return heli.def.plane and heli.def.ramp_level > 0.0
 
 
 func _on_aircraft() -> void:
 	_empty()
-	for id: String in ["cargo", "dropzone"]:
-		if fitted():
-			controls.hidden_buttons.erase(id)
-		else:
-			controls.hidden_buttons[id] = true
+	if controls == null:
+		return
+	if fitted():
+		controls.hidden_buttons.erase("cargo")
+	else:
+		controls.hidden_buttons["cargo"] = true
+	controls.hidden_buttons.erase("dropzone")      # an AI Hercules drops there too (Airlift)
 	_labels()
 
 
@@ -173,19 +184,19 @@ func at_base() -> bool:
 ## The menu's button: the next kind of load, and none after the last.
 func choose_next() -> void:
 	if not at_base():
-		controls.show_message("STOP AT THE BASE TO LOAD CARGO", 2.5)
+		_say("STOP AT THE BASE TO LOAD CARGO", 2.5)
 		return
 	if dropping:
 		return
 	var why := troops_in_the_way()
 	if why != "":
-		controls.show_message(why, 3.0)
+		_say(why, 3.0)
 		return
 	chosen += 1
 	if chosen >= MANIFESTS.size():
 		chosen = -1
 	_choose_t = CHOOSE_SECONDS
-	controls.show_message("CARGO: " + (describe(chosen) if chosen >= 0 else "NONE"), 2.0)
+	_say("CARGO: " + (describe(chosen) if chosen >= 0 else "NONE"), 2.0)
 	_labels()
 
 
@@ -218,6 +229,25 @@ func load_now(m: int) -> void:
 	_labels()
 
 
+## The crew of an AI aircraft: these go aboard now.
+func load_stock(m: int, stock: Array[VehicleBrain]) -> void:
+	chosen = m
+	_to_load.assign(stock)
+	_center()
+	while not _to_load.is_empty():
+		_take_in(_to_load.pop_front())
+	for c in hold:
+		c["in_t"] = 1.0
+
+
+## The weight goes in the middle of the hold.
+func _center() -> void:
+	var length := -GAP
+	for v in _to_load:
+		length += 2.0 * (SlingGear.LOADS[v.kind]["half"] as Vector2).y + GAP
+	_front = (HOLD_FRONT + HOLD_BACK - length) * 0.5
+
+
 func _start_loading() -> void:
 	for c in hold:
 		_send_home(c["v"])
@@ -232,16 +262,12 @@ func _start_loading() -> void:
 		short = short or free.size() < int(part[1])
 		_to_load.append_array(free)
 	if _to_load.is_empty():
-		controls.show_message("NOTHING LEFT TO LOAD", 2.5)
+		_say("NOTHING LEFT TO LOAD", 2.5)
 		chosen = -1
 		return
-	# the weight goes in the middle of the hold
-	var length := -GAP
-	for v in _to_load:
-		length += 2.0 * (SlingGear.LOADS[v.kind]["half"] as Vector2).y + GAP
-	_front = (HOLD_FRONT + HOLD_BACK - length) * 0.5
+	_center()
 	heli.set_ramp(true)
-	controls.show_message("LOADING %s%s" % [MANIFESTS[chosen][0], ": NOT ALL OF IT IS HERE" if short else ""], 2.5)
+	_say("LOADING %s%s" % [MANIFESTS[chosen][0], ": NOT ALL OF IT IS HERE" if short else ""], 2.5)
 
 
 ## `n` of this kind: those standing at their place first, then those delivered or broken.
@@ -252,9 +278,9 @@ func _free(kind: String, n: int) -> Array[VehicleBrain]:
 		if v.kind != kind or v.team != SoldierBrain.FRIENDLY or v.slung or not v.occupants().is_empty() \
 				or v in _to_load or (drill and drill.busy(v)):
 			continue
-		if v.pos.distance_to(v.home) < 6.0 and not v.destroyed:
+		if v.pos.distance_to(v.home) < 6.0 and not v.destroyed and Vector2(v.pos.x, v.pos.z).distance_to(MapLayout.FOB) < BASE_RANGE:
 			here.append(v)
-		else:
+		elif Vector2(v.home.x - MapLayout.FOB.x, v.home.z - MapLayout.FOB.y).length() < BASE_RANGE:      # not what an AI aircraft brought elsewhere
 			away.append(v)
 	here.append_array(away)
 	return here.slice(0, n)
@@ -264,7 +290,7 @@ func _take_in(v: VehicleBrain) -> void:
 	for k in range(out.size() - 1, -1, -1):
 		if out[k]["v"] == v:
 			out.remove_at(k)
-	if v.destroyed or v.pos.distance_to(v.home) >= 6.0:
+	if v.destroyed or (controls and v.pos.distance_to(v.home) >= 6.0):
 		_send_home(v)
 	var spec: Dictionary = SlingGear.LOADS[v.kind]
 	var l := CargoLoad.new()
@@ -313,7 +339,7 @@ func _loading(dt: float) -> void:
 	for c in hold:
 		c["in_t"] = minf(float(c["in_t"]) + dt / LOAD_SECONDS, 1.0)
 	if _to_load.is_empty() and hold[-1]["in_t"] >= 1.0:
-		controls.show_message("%d %s ABOARD, %.1f T: CLOSE THE RAMP" % [hold.size(), "LOAD" if hold.size() == 1 else "LOADS", heli.cargo_kg / 1000.0], 3.5)
+		_say("%d %s ABOARD, %.1f T: CLOSE THE RAMP" % [hold.size(), "LOAD" if hold.size() == 1 else "LOADS", heli.cargo_kg / 1000.0], 3.5)
 
 
 ## The hold's weight on the wings, the seats folded away, and no room for troops.
@@ -346,9 +372,9 @@ func next_zone() -> void:
 	zone = all[at] if at < all.size() else {}
 	_smoke_t = 0.0
 	if zone.is_empty():
-		controls.show_message("DROP ZONE: NONE", 1.5)
+		_say("DROP ZONE: NONE", 1.5)
 	else:
-		controls.show_message("DROP ZONE %s: YELLOW SMOKE, %.1f KM AT %03d" % [String(zone["name"]).to_upper(), _zone_to().length() / 1000.0, _bearing(_zone_to())], 3.5)
+		_say("DROP ZONE %s: YELLOW SMOKE, %.1f KM AT %03d" % [String(zone["name"]).to_upper(), _zone_to().length() / 1000.0, _bearing(_zone_to())], 3.5)
 	_labels()
 
 
@@ -362,12 +388,16 @@ static func _bearing(d: Vector2) -> int:
 
 
 func _labels() -> void:
+	if controls == null:
+		return
 	controls.labels["cargo"] = "CARGO: " + (String(MANIFESTS[chosen][0]) if chosen >= 0 else "NONE")
 	controls.labels["dropzone"] = "DROP ZONE: " + (String(zone["name"]).to_upper() if not zone.is_empty() else "NONE")
 	_button()
 
 
 func _button() -> void:
+	if controls == null:
+		return
 	if not fitted() or hold.is_empty():
 		controls.weapon_buttons.erase("cargo_drop")
 		controls.weapon_trigger.erase("cargo_drop")
@@ -386,25 +416,25 @@ func press() -> void:
 		return
 	if heli.ramp_open() < heli.def.ramp_level - 0.02:
 		heli.set_ramp(true)
-		controls.show_message("RAMP OPENING", 2.0)
+		_say("RAMP OPENING", 2.0)
 		return
 	var why := problem()
 	if why != "":
-		controls.show_message(why, 3.0)
+		_say(why, 3.0)
 		return
 	dropping = true
 	_gap_t = 0.0
 	_dropped = 0
 	_broke = 0
 	landed.clear()
-	controls.show_message("GREEN LIGHT", 1.5)
+	_say("GREEN LIGHT", 1.5)
 	_sound("caution_chime", 1.2, heli.fm.pos)
 	_button()
 
 
 func _stop(text: String) -> void:
 	dropping = false
-	controls.show_message(text, 3.0)
+	_say(text, 3.0)
 	_button()
 
 
@@ -444,7 +474,10 @@ static func _heavy(c: Dictionary) -> bool:
 
 
 func _physics_process(dt: float) -> void:
-	if heli == null or not fitted():
+	if heli == null:
+		return
+	_smoke(dt)
+	if not fitted():
 		return
 	var fm := heli.fm
 	var acc := (fm.vel - _was) / dt
@@ -458,7 +491,6 @@ func _physics_process(dt: float) -> void:
 		_release(dt)
 	_roll(dt, acc)
 	_fly(dt)
-	_smoke(dt)
 	_status(dt)
 	_button()
 
@@ -564,7 +596,7 @@ func _roll(dt: float, acc: Vector3) -> void:
 		if hold.is_empty():
 			dropping = false
 			chosen = -1
-			controls.show_message("LOAD CLEAR" if _dropped == 1 else "ALL %d LOADS CLEAR" % _dropped, 2.5)
+			_say("LOAD CLEAR" if _dropped == 1 else "ALL %d LOADS CLEAR" % _dropped, 2.5)
 			_labels()
 
 
@@ -624,7 +656,7 @@ func _set_down(c: Dictionary) -> void:
 		text += ", %d M FROM THE SMOKE" % int(mean / landed.size())
 	if _broke > 0:
 		text += ", %d BROKEN" % _broke
-	controls.show_message(text, 4.0)
+	_say(text, 4.0)
 
 
 func _sound(key: String, pitch: float, at: Vector3) -> void:
@@ -634,7 +666,7 @@ func _sound(key: String, pitch: float, at: Vector3) -> void:
 
 # --- what the pilot sees --------------------------------------------------------------------------------
 func _smoke(dt: float) -> void:
-	if zone.is_empty():
+	if zone.is_empty() or controls == null:
 		return
 	_smoke_t -= dt
 	if _smoke_t <= 0.0 and _zone_to().length() < SMOKE_RANGE:
@@ -647,6 +679,8 @@ func _smoke(dt: float) -> void:
 
 func _status(dt: float) -> void:
 	heli.load_line = ""
+	if controls == null:
+		return
 	_aim_t -= dt
 	var ready := not hold.is_empty() and heli.ramp_open() >= heli.def.ramp_level - 0.02 and not heli.fm.on_ground
 	if not ready:
@@ -678,21 +712,27 @@ func cue() -> String:
 	if _aim == Vector3.INF:
 		return ""
 	var fm := heli.fm
-	var flat := Vector2(fm.vel.x, fm.vel.z)
-	var speed := maxf(flat.length(), 1.0)
 	if zone.is_empty() or _zone_to().length() > 6000.0:
 		return "LANDS %d M AHEAD" % int(Vector2(_aim.x - fm.pos.x, _aim.z - fm.pos.z).length())
-	var go := flat / speed
-	var c: Vector2 = zone["center"]
-	var miss := c - Vector2(_aim.x, _aim.z)
-	# the middle of the stick, not its first load, belongs on the smoke
-	var stick := 0.0 if skimming() else (hold.size() - 1) * SPACING * 0.5
-	var left := miss.dot(go) / speed - stick
-	var side := miss.dot(Vector2(-go.y, go.x))
+	var to := to_go(_aim)
+	var left := to.x
+	var side := to.y
 	var text := "PAST THE DROP ZONE" if left < -1.5 else ("DROP NOW" if left < 0.8 else "DROP IN %d S" % ceili(left))
 	if absf(side) > 15.0:
 		text += "   %d M %s" % [int(absf(side)), "RIGHT" if side > 0.0 else "LEFT"]
 	return text
+
+
+## With the next load landing at `aim`: seconds until it is time to drop, and metres the zone lies to the right.
+func to_go(aim: Vector3) -> Vector2:
+	var flat := Vector2(heli.fm.vel.x, heli.fm.vel.z)
+	var speed := maxf(flat.length(), 1.0)
+	var go := flat / speed
+	var c: Vector2 = zone["center"]
+	var miss := c - Vector2(aim.x, aim.z)
+	# the middle of the stick, not its first load, belongs on the smoke
+	var stick := 0.0 if skimming() else (hold.size() - 1) * SPACING * 0.5
+	return Vector2(miss.dot(go) / speed - stick, miss.dot(Vector2(-go.y, go.x)))
 
 
 ## Where the next load would come down if the button were pressed now.

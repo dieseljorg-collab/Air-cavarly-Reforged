@@ -260,5 +260,5 @@ func _ground() -> void:
 func _other_aircraft() -> void:
 	ops.load_now(0)
 	heli.change_aircraft(AircraftDef.by_id("ch53"))
-	_check("another aircraft has no such menu, and the cargo is home", controls.hidden_buttons.has("cargo") and ops.hold.is_empty()
+	_check("another aircraft has no such cargo menu, and the cargo is home", controls.hidden_buttons.has("cargo") and ops.hold.is_empty()
 		and not controls.weapon_buttons.has("cargo_drop") and ops.pool.vehicles.all(func(v: VehicleBrain) -> bool: return not v.slung))

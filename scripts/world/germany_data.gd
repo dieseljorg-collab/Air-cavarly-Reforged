@@ -136,7 +136,26 @@ func _unpack(k: int) -> Dictionary:
 		q += 5
 	p = q
 	n = b.decode_u16(p)
-	return {"heights": h, "cover": cover, "roads": roads, "houses": houses, "trees": b.slice(p + 2, p + 2 + n * 3)}
+	var trees := b.slice(p + 2, p + 2 + n * 3)
+	var w := size / sections
+	var corner := origin + Vector2(k % sections, k / sections) * w
+	if GermanyLayout.near_strip(corner + Vector2.ONE * w * 0.5, w * 0.71):
+		trees = _fell(cover, trees, corner)
+	return {"heights": h, "cover": cover, "roads": roads, "houses": houses, "trees": trees}
+
+
+## The approaches to the highway strip are kept free of trees: meadow in the woods' place.
+func _fell(cover: PackedByteArray, trees: PackedByteArray, corner: Vector2) -> PackedByteArray:
+	var cell := size / sections / CELLS
+	for i in cover.size():
+		if cover[i] in [Cover.CONIFER, Cover.BROAD, Cover.SCRUB, Cover.ORCHARD] \
+				and GermanyLayout.on_approach(corner + (Vector2(i % CELLS, i / CELLS) + Vector2(0.5, 0.5)) * cell):
+			cover[i] = Cover.OPEN
+	var kept := PackedByteArray()
+	for i in trees.size() / 3:
+		if not GermanyLayout.on_approach(corner + Vector2(trees[i * 3], trees[i * 3 + 1]) * 3.0):
+			kept.append_array(trees.slice(i * 3, i * 3 + 3))
+	return kept
 
 
 ## Land cover at world (x, z); OPEN off the map.
