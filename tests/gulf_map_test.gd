@@ -170,7 +170,7 @@ func _missions() -> void:
 			if o.has("site") and not sites.has(o["site"]):
 				bad.append([m["id"], o["site"]])
 			if o["type"] == "insert":
-				var hit := MapLayout.LANDING_ZONES.any(func(l: Dictionary) -> bool: return (l["center"] as Vector2).distance_to(o["at"]) < 1.0)
+				var hit: bool = (MapLayout.LANDING_ZONES + m.get("zones", [])).any(func(l: Dictionary) -> bool: return (l["center"] as Vector2).distance_to(o["at"]) < 1.0)
 				if not hit and str(o["text"]).contains("LZ"):
 					bad.append([m["id"], o["text"]])
 	_check("missions only name places of their own map %s" % [bad], bad.is_empty())

@@ -28,6 +28,10 @@ var _panel: ObjectivePanel
 ## Training: the gunnery range's target boards (lesson Gunnery only).
 var range_targets: TrainingRange
 var _debrief: DebriefScreen
+## Reconnaissance (mission key `recon`) only.
+var recon: ReconDirector
+## Night raids (mission key `raid`) only.
+var raid: RaidDirector
 
 
 ## True when a mission (not free flight) is selected.
@@ -52,6 +56,35 @@ static func mission_time() -> String:
 	if not active():
 		return ""
 	return str(MissionDefs.find(selected).get("time", ""))
+
+
+## Where the selected mission starts and ends, when that is not the base (mission key `home`), else INF.
+static func home() -> Vector2:
+	return MissionDefs.find(selected).get("home", Vector2.INF) if active() else Vector2.INF
+
+
+## The aircraft mission `m` is flown in: the player's pick `id` if it can do the job (mission key `aircraft`),
+## else the mission's stand-in.
+static func aircraft_for(m: Dictionary, id: String) -> String:
+	var need := str(m.get("aircraft", ""))
+	if need == "":
+		return id
+	var d := AircraftDef.by_id(id)
+	var fits := d.available() and not d.plane and id not in DefenseDirector.NOT_HERE
+	if need == "sight":
+		fits = fits and d.sight_eye != Vector3.INF
+	elif need == "lift":
+		fits = fits and d.seats.size() >= int(m.get("squad", 0))
+	return id if fits else str(m["stand_in"])
+
+
+## Once the map is chosen, before the world is built: the landing zones the mission adds to it.
+static func prepare_map() -> void:
+	if not active():
+		return
+	var zones: Array = MissionDefs.find(selected).get("zones", [])
+	if not zones.is_empty():
+		MapLayout.LANDING_ZONES = zones + MapLayout.LANDING_ZONES
 
 
 ## Before Battlefield.setup(): the squad aboard, which enemy positions are manned, and the
@@ -126,8 +159,57 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui_layer: CanvasLaye
 		var rc2 := get_parent().get_node_or_null("RadioCalls") as RadioCalls
 		if rc2 and rc2.hud:
 			rc2.hud.sources.append(ms.hud_marks)
+	if mission.has("home"):
+		var base := ForwardBase.new()
+		base.name = "ForwardBase"
+		add_child(base)
+		base.setup(battle, mission["home"], NightWorld.current != null and NightWorld.current.is_dark())
+	if mission.has("recon"):
+		_setup_recon(ui_layer)
+	if mission.has("raid"):
+		_setup_raid(ui_layer)
 	if controls:
 		controls.show_message(mission["name"].to_upper() + ": " + String(logic.active().get("text", "")), 6.0)
+
+
+func _setup_recon(ui_layer: CanvasLayer) -> void:
+	recon = ReconDirector.new()
+	recon.name = "Recon"
+	add_child(recon)
+	recon.weather = Weather.current
+	recon.night = NightWorld.current
+	recon.setup(mission["recon"], heli, battle, controls)
+	var hud := ReconHud.new()
+	hud.watch = recon.watch
+	hud.recon = recon
+	hud.controls = controls
+	ui_layer.add_child(hud)
+	ui_layer.move_child(hud, 0)
+	_add_marks(recon.hud_marks)
+
+
+func _setup_raid(ui_layer: CanvasLayer) -> void:
+	raid = RaidDirector.new()
+	raid.name = "Raid"
+	add_child(raid)
+	raid.night = NightWorld.current
+	raid.setup(mission["raid"], heli, battle, controls)
+	heli.lights_on = false                 # blacked out, on the goggles
+	if raid.night:
+		raid.night.set_nvg.call_deferred(true)
+	var hud := ReconHud.new()
+	hud.watch = raid.watch
+	hud.raid = raid
+	hud.controls = controls
+	ui_layer.add_child(hud)
+	ui_layer.move_child(hud, 0)
+	_add_marks(raid.hud_marks)
+
+
+func _add_marks(source: Callable) -> void:
+	var rc := get_parent().get_node_or_null("RadioCalls") as RadioCalls
+	if rc and rc.hud:
+		rc.hud.sources.append(source)
 
 
 func _physics_process(dt: float) -> void:
@@ -151,6 +233,8 @@ func _process(dt: float) -> void:
 	if _beacon == null:
 		return
 	var o := logic.active() if logic.result == MissionLogic.Result.RUNNING else {}
+	if recon and o.get("type", "") != "rtb":
+		o = {}                               # (its search marks do; the column would stand in the sight)
 	_beacon.visible = o.has("at")
 	if o.has("at"):
 		var at: Vector2 = o["at"]
@@ -326,6 +410,43 @@ func auto_hover_on() -> bool:
 
 func range_down() -> int:
 	return range_targets.down_count() if range_targets else 0
+
+
+func recon_found() -> int:
+	return recon.found() if recon else 0
+
+
+func recon_destroyed() -> int:
+	return recon.destroyed() if recon else 0
+
+
+func recon_seen() -> bool:
+	return recon != null and recon.seen()
+
+
+func recon_next() -> Vector2:
+	return recon.next_place() if recon else Vector2.INF
+
+
+func raid_go() -> void:
+	if raid:
+		raid.go()
+
+
+func raid_progress() -> float:
+	return raid.progress if raid else 0.0
+
+
+func raid_note() -> String:
+	return raid.note() if raid else ""
+
+
+func raid_alarm() -> bool:
+	return raid != null and raid.alarm
+
+
+func raid_daylight() -> bool:
+	return raid != null and raid.seconds_left() <= 0.0
 
 
 func fit_near(group: String, at: Vector2, radius: float) -> int:

@@ -110,6 +110,12 @@ func _paint() -> void:
 	text(Vector2(x, b.position.y + 40.0), m["kind"].to_upper(), 20, AMBER)
 	text(Vector2(x, b.position.y + 84.0), m["name"].to_upper(), 42, INK)
 	var foot := b.end.y - 108.0      # START sits below
+	if m.has("aircraft"):            # not everything can do this job
+		var pick := GameSettings.aircraft()
+		var flown := MissionDirector.aircraft_for(m, pick)
+		text(Vector2(x, b.end.y - 62.0), "YOU FLY: " + AircraftDef.by_id(flown).display_name, 20, AMBER)
+		if flown != pick:
+			text(Vector2(x, b.end.y - 36.0), "Your own pick can't do this job", 18, DIM)
 	var fs := 23
 	var lines: Array = m.get("objectives", [])
 	while fs > 17 and _brief_h(m["briefing"], lines.size(), w, fs) > foot - b.position.y - 100.0:

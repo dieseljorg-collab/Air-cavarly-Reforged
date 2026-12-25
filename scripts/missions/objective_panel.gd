@@ -72,12 +72,16 @@ func _draw() -> void:
 	if director.controls and director.controls.menu_open:
 		return
 	var logic := director.logic
+	if director.controls and director.controls.sight_mode:
+		_draw_short(logic, pr.end.y + 8.0)
+		return
 	var w := 430.0
 	var x := size.x - w - 12.0
 	var y := pr.end.y + 62.0     # under the door-gun ammo counters
 	var lines := 1
 	var tip_lines := PackedStringArray()
-	for o in logic.objectives:
+	var shown := _shown(logic)
+	for o in shown:
 		lines += 1
 		if o["state"] == MissionLogic.ObjState.ACTIVE:
 			lines += 1
@@ -90,7 +94,7 @@ func _draw() -> void:
 	_text_right(Vector2(x + w - 12, y + 26), MenuCanvas.clock(logic.time), 21, MenuCanvas.DIM)
 	y += 38.0
 	var hp := director.heli.global_position
-	for o in logic.objectives:
+	for o in shown:
 		var st: int = o["state"]
 		var mark := "[ ]"
 		var c := MenuCanvas.DIM
@@ -125,6 +129,29 @@ func _draw() -> void:
 			for line in tip_lines:
 				_text(Vector2(x + 52, y + 12), line, 18, Color(1, 1, 1, 0.8))
 				y += 19.0
+
+
+## A long list would reach down to the buttons on the right: then only the one of the moment, what comes next and the
+## optional ones.
+func _shown(logic: MissionLogic) -> Array:
+	if logic.objectives.size() <= 4 or logic.result != MissionLogic.Result.RUNNING:
+		return logic.objectives
+	var next := logic.current + 1
+	return logic.objectives.filter(func(o: Dictionary) -> bool:
+		return o.get("optional", false) or is_same(o, logic.active()) or (next < logic.objectives.size() and is_same(o, logic.objectives[next])))
+
+
+## In the gunner's sight its buttons need the room: only the objective of the moment, right under the top row.
+func _draw_short(logic: MissionLogic, y: float) -> void:
+	var o := logic.active()
+	if o.is_empty():
+		return
+	var w := 430.0
+	var x := size.x - w - 12.0
+	MenuCanvas.box(self, Rect2(x, y, w, 58.0), Color(0.05, 0.065, 0.065, 0.55), Color(1, 1, 1, 0.16), 2, 10)
+	_text(Vector2(x + 14, y + 24), o["text"], 20, MenuCanvas.INK)
+	_text(Vector2(x + 14, y + 47), o["note"], 18, MenuCanvas.AMBER)
+	_text_right(Vector2(x + w - 12, y + 47), MenuCanvas.clock(logic.time), 18, MenuCanvas.DIM)
 
 
 ## Break `s` into lines no wider than `width` pixels at font size `fs`.
