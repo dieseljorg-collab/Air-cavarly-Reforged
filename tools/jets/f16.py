@@ -180,6 +180,8 @@ def canopy(b):
         T_ = lambda pts, r, mt="grey": tube("frame", [(x, y, s * sg) for x, y, s in pts], r, m[mt], 6)            # noqa: E731, B023
         b.add("canopy", T_([can(x, 1, .012) for x in cx], .028), T_([can(BOW, q, .003) for q in qs], .026))
         b.add("body", T_([can(x, 1, .012) for x in ax], .028), T_([can(BOW + .035, q, -.022) for q in qs], .020, "coam"))
+    x, y, w = can(cx[0], 1, .012)
+    b.add("canopy", tube("frame", [(x, y, -w), (x - .012, y, 0), (x, y, w)], .028, m["grey"], 6))                    # the two sides meet at the nose
     b.add("body", box("deck", (4.80, 1.00, 0), (.40, .10, .44), m["coam"], .02))
 
 

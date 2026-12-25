@@ -1007,7 +1007,7 @@ func _hover_off(text: String) -> void:
 
 ## A jet's FIRE: the gun fires while it is held (_read_inputs), the rest goes one press at a time. Lock and launch are
 ## never written on the screen (the person's rule): the tone, the head-up display and the button's colour tell. A
-## switch in the cockpit that holds a weapon back is named only where no head-up display shows SAFE.
+## switch in the cockpit that holds a weapon back is named only where no head-up display shows it.
 func _fire_picked() -> void:
 	match weapons.current():
 		"gun":
@@ -1032,7 +1032,7 @@ func drop_bombs() -> void:
 	if why == "" and bombs.left <= 0:
 		why = "NO BOMBS LEFT"
 	if why != "":
-		if def.hud_glass == "": controls.show_message(why, 1.5)      # else the glass shows SAFE, or none left
+		if def.hud_glass == "": controls.show_message(why, 1.5)      # else the glass and the button tell
 	elif _bombs_due == 0:
 		_bombs_due = int(bomb_run[0])
 		_bombs_t = 0.0

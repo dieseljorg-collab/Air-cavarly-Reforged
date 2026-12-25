@@ -12,11 +12,9 @@ var s: PitSystems
 
 ## The radar: straight up the picture is away from you, sideways is the angle off the nose. Aircraft of the other side
 ## are solid squares, the one your missile has picked is ringed. `ground`: it looks for vehicles instead.
-## `not_yet`: why there is no picture. The square is 320 px wide, with room for the keys' words round it.
+## `not_yet`: why there is no picture. The words beside the keys are the cockpit's own business. The square is 320 px wide, with room for the keys' words round it.
 func radar(r: Rect2, nm: int, col: Color, not_yet := "", ground := false) -> void:
 	var o := r.position
-	put(o + Vector2(44, 24), "GMT" if ground else "RWS", 20, col)
-	put(o + Vector2(104, 24), "NORM", 20, col)
 	if not_yet != "":
 		centre(r.get_center(), not_yet, 26, col)
 		return
@@ -66,8 +64,6 @@ func situation(r: Rect2, nm: int, col: Color) -> void:
 	var hdg := deg_to_rad(heli.fm.heading_deg())
 	var clip := Rect2(o + Vector2(38, 30), Vector2(244, 256))
 	var faint := col * Color(1, 1, 1, 0.4)
-	put(o + Vector2(44, 24), "DEP", 20, col)
-	put(o + Vector2(104, 24), "NORM", 20, col)
 	if not s.call("level"):
 		centre(r.get_center(), "NO INS DATA", 24, col)
 		return
@@ -104,6 +100,7 @@ func threats(c: Vector2, r: float, fs: int, col: Color, testing := false, only_d
 	for k in 12:
 		var d := Vector2.from_angle(k * TAU / 12.0)
 		draw_line(c + d * (r + 4.0), c + d * (r + 11.0), col * Color(1, 1, 1, 0.6), 2.0)
+	draw_arc(c, r * 0.45, 0, TAU, 28, col * Color(1, 1, 1, 0.45), 1.5)
 	for d: Vector2 in [Vector2(1, 0), Vector2(0, 1)]: draw_line(c - d * 7.0, c + d * 7.0, col, 2.0)
 	if testing: centre(c + Vector2(0, r * 0.55), "TEST", fs - 2, col)
 	else: radars(c, r, fs, col, only_deadly)

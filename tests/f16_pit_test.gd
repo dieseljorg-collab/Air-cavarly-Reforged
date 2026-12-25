@@ -154,10 +154,10 @@ func _go() -> void:
 	s.put("alt_gear", 1); s.put("gear", "DN"); run(s, 4.0); ok(not s.air["gear_up"] and s.lit["G_LEFT"] == 1.0, "ALT GEAR lets it fall"); s.air["hyd"] = [true, true, true]
 	ok(s.lit["AOA_LO"] == 1.0, "angle of attack lamps"); s.air["alpha"] = 10.0; run(s, 0.2); ok(s.lit["AOA_OK"] == 1.0, "on speed")
 	s.press("icp_aa"); run(s, 0.1); ok(s.air["weapon"] == "aim9" and s.lit["ICP_AA"] > 0.0, "A-A picks the Sidewinders")
-	s.press("icp_ag"); run(s, 0.1); ok(s.air["weapon"] == "bomb", "A-G the bombs"); s.press("mfdr_14"); s.press("mfdl_12"); s.press("mfdl_20"); run(s, 0.1)
+	s.press("icp_ag"); run(s, 0.1); ok(s.air["weapon"] == "bomb", "A-G the bombs"); s.press("mfdr_14"); s.press("mfdl_12"); s.press("mfdl_10"); run(s, 0.1)
 	ok(s.pages == ["SMS", "FCR"] and s.bomb_run[0] == 4, "the displays' keys change the pages and the ripple")
 	s.press("alt_rel"); ok(s.asks.has("bomb"), "ALT REL drops"); s.asks.clear()
-	s.put("master_arm", "OFF"); run(s, 0.1); ok(s.no_guns != "" and s.hud_modes()["arm"] == "SAFE", "MASTER ARM off: nothing fires, SAFE in the glass")
+	s.put("master_arm", "OFF"); run(s, 0.1); ok(s.no_guns != "" and s.hud_modes()["arm"] == "", "MASTER ARM off: nothing fires, no ARM in the glass")
 	s.sw["emer_jett"] = 1.0; run(s, 1.0); ok(s.asks.has("jettison"), "EMER STORES JETTISON"); s.asks.clear(); s.sw["emer_jett"] = 0.0
 	s.air["pos"] = Vector3(3704, 100, 0); run(s, 2.0); ok(absf(wrapf(float(s.val["hsi_brg"]) + float(s.val["hsi_card"]) - 270.0, -180, 180)) < 2.0 and s.val["dme"] == 20.0, "HSI: the base, 2.0 miles west")
 	s.press("key_4"); s.press("key_4"); ok(s.stpt == 1 and s.goal().x == MapLayout.LANDING_ZONES[0]["center"].x and s.ded_lines()[0].begins_with("STPT"), "the keypad picks a steerpoint")
