@@ -94,6 +94,10 @@ func _main() -> void:
 		heli._animate(0.05)
 	await _player("dive", HeliCamera.Mode.COCKPIT, Vector2(0, -7), 78.0)
 	await _player("glass", HeliCamera.Mode.COCKPIT, Vector2(0, -4), 32.0)
+	if craft == "f16":                 # as it is played: the pilot's own view, in a turn
+		fm.basis = fm.basis * Basis(Vector3.BACK, deg_to_rad(-14.0))
+		heli.global_transform = Transform3D(fm.basis, fm.pos)
+		await _player("turn", HeliCamera.Mode.COCKPIT, Vector2(0, -8), 56.0)
 	await _player("chase", HeliCamera.Mode.CHASE)
 	await _outside("side", Vector3(-16, 4, -14), Vector3(0, 2, 1))
 	quit()

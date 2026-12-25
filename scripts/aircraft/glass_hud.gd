@@ -11,6 +11,11 @@ const LINE := 5.0
 const FOV := 22.0                     # degrees across the picture
 const TILT := -5.5                    # its middle, degrees over the nose line
 const RATE := 0.05                    # seconds between redraws
+## Where the numbers stand, inside the frame of the glass all round (tests/a10_field_test.gd -- f16 measures it).
+const SIDE := 140.0                   # the boxes' middle, right and left of the picture's
+const BOX := Vector2(52, 22)          # half of one
+const TAPE := 84.0                    # the headings', as far as they go from the middle
+const EDGE := 60.0                    # a mark is not drawn nearer to the picture's side than this
 const GREEN := Color(0, 1, 0)
 
 var cam: HeliCamera
@@ -148,43 +153,45 @@ func _paint() -> void:
 		if at.y < 100.0 or at.y > 420.0:
 			continue
 		for side: float in [-1.0, 1.0]:
-			var a := turn * Vector2(side * 34.0, y)
-			var b := turn * Vector2(side * (150.0 if deg == 0 else 84.0), y)
+			var a := turn * Vector2(side * 26.0, y)
+			var b := turn * Vector2(side * (82.0 if deg == 0 else 54.0), y)
 			if deg < 0:
 				c.draw_dashed_line(a, b, g, LINE, 11.0)
 			else:
 				c.draw_line(a, b, g, LINE)
 			if deg != 0:
-				c.draw_line(b, turn * Vector2(side * 84.0, y + (10.0 if deg > 0 else -10.0)), g, LINE)
-				_txt(turn * Vector2(side * 110.0, y), str(absi(deg)), 30)
+				c.draw_line(b, turn * Vector2(side * 54.0, y + (10.0 if deg > 0 else -10.0)), g, LINE)
+				var n := turn * Vector2(side * 72.0, y)
+				if absf(n.x - 256.0) < SIDE - BOX.x - 14.0 or n.y < 180.0 or n.y > 325.0:      # not over the numbers beside it
+					_txt(n, str(absi(deg)), 26)
 	# the gun cross, straight ahead
 	c.draw_line(middle - Vector2(10, 0), middle + Vector2(10, 0), g, LINE)
 	c.draw_line(middle - Vector2(0, 10), middle + Vector2(0, 10), g, LINE)
 	# flight path marker
-	var fp := _spot(clampf(path.x, -6.0, 6.0), clampf(path.y, TILT - 7.5, TILT + 8.5))
+	var fp := _spot(clampf(path.x, -4.5, 4.5), clampf(path.y, TILT - 7.5, TILT + 8.5))
 	c.draw_arc(fp, 10.0, 0, TAU, 24, g, LINE)
 	for d: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1)]:
 		c.draw_line(fp + d * 10.0, fp + d * 24.0, g, LINE)
 	# speed left, altitude right (height over the ground below it), heading at the top
-	_box(Vector2(70, 214), str(roundi(fm.airspeed_kt())))
-	_box(Vector2(442, 214), str(roundi(fm.altitude_ft() / 10.0) * 10))
-	_txt(Vector2(442, 262), "R %d" % (roundi(fm.radar_alt_ft() / 10.0) * 10), 30)
-	_txt(Vector2(70, 262), "%.1f G" % heli.wings().load_g, 30)
+	_box(Vector2(256 - SIDE, 214), str(roundi(fm.airspeed_kt())))
+	_box(Vector2(256 + SIDE, 214), str(roundi(fm.altitude_ft() / 10.0) * 10))
+	_txt(Vector2(256 + SIDE, 260), "R %d" % (roundi(fm.radar_alt_ft() / 10.0) * 10), 34)
+	_txt(Vector2(256 - SIDE, 260), "%.1f G" % heli.wings().load_g, 34)
 	var hdg := fm.heading_deg()
 	for k in range(-1, 2):
 		var mark := roundf(hdg / 10.0) * 10.0 + k * 10.0
-		var x := 256.0 + (mark - hdg) * 9.0
-		if absf(x - 256.0) > 105.0:
+		var x := 256.0 + (mark - hdg) * 8.0
+		if absf(x - 256.0) > TAPE:
 			continue
-		c.draw_line(Vector2(x, 62), Vector2(x, 74), g, LINE)
-		_txt(Vector2(x, 40), "%02d" % (int(fposmod(mark, 360.0)) / 10), 32)
-	c.draw_line(Vector2(256, 80), Vector2(256, 94), g, LINE)
+		c.draw_line(Vector2(x, 82), Vector2(x, 94), g, LINE)
+		_txt(Vector2(x, 60), "%02d" % (int(fposmod(mark, 360.0)) / 10), 32)
+	c.draw_line(Vector2(256, 98), Vector2(256, 110), g, LINE)
 	_paint_aim(fp)
 
 
 func _box(at: Vector2, t: String) -> void:
-	_txt(at, t, 42)
-	_sheet.draw_rect(Rect2(at - Vector2(60, 24), Vector2(120, 48)), GREEN, false, 4.0)
+	_txt(at, t, 46)
+	_sheet.draw_rect(Rect2(at - BOX, BOX * 2.0), GREEN, false, 4.0)
 
 
 ## The ring with its dot lies where the shells strike, the cross at the end of the fall line where the next bomb
@@ -193,12 +200,14 @@ func _paint_aim(fp: Vector2) -> void:
 	var c := _sheet
 	if gun_spot != Vector2.INF:
 		var p := _spot(gun_spot.x, gun_spot.y)
-		c.draw_arc(p, 26.0, 0, TAU, 40, GREEN, LINE)
-		c.draw_circle(p, 5.0, GREEN)
+		if absf(p.x - 256.0) < 256.0 - EDGE and p.y > EDGE:
+			c.draw_arc(p, 26.0, 0, TAU, 40, GREEN, LINE)
+			c.draw_circle(p, 5.0, GREEN)
 	if bomb_spot == Vector2.INF:
 		return
 	var b := _spot(bomb_spot.x, bomb_spot.y)
 	var from := fp + (b - fp).normalized() * 10.0
+	b.x = clampf(b.x, EDGE, PX - EDGE)
 	if b.y > 410.0:
 		b = from.lerp(b, clampf((410.0 - from.y) / maxf(b.y - from.y, 1.0), 0.0, 1.0))
 		c.draw_dashed_line(from, b, GREEN, LINE, 14.0)
@@ -206,4 +215,4 @@ func _paint_aim(fp: Vector2) -> void:
 		c.draw_line(from, b, GREEN, LINE)
 		for d: Vector2 in [Vector2(12, 12), Vector2(-12, 12)]:
 			c.draw_line(b - d, b + d, GREEN, LINE)
-	_txt(Vector2(442, 304), "%d S" % roundi(heli.bombs.falls_for), 30)
+	_txt(Vector2(256 + SIDE, 300), "%d S" % roundi(heli.bombs.falls_for), 34)

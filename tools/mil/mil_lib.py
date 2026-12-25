@@ -766,6 +766,7 @@ def beauty(path, eye, target, lens=50, res=(1280, 720), samples=24):
         sun.data.energy, sun.data.angle = 4.0, 0.01
         sun.rotation_euler = (math.radians(40), math.radians(12), math.radians(140))
         sc.collection.objects.link(sun)
+    bpy.data.objects["Apron"].hide_render = eye[2] < 0              # looked at from below, in the air
     cam = bpy.data.objects.get("BeautyCam")
     if cam is None:
         cam = bpy.data.objects.new("BeautyCam", bpy.data.cameras.new("BeautyCam"))

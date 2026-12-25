@@ -174,6 +174,9 @@ var missile_kind := ""
 ## Model nodes of the missiles on the rails, one per missile_muzzles entry (same order). A missile's
 ## node is hidden when it is fired and shown again on rearm. Empty: the model shows no missiles.
 var missile_nodes: Array[String] = []
+## Homing missiles against aircraft, fired by the computer's fighters (FighterJet) in this order: [kind in
+## Manpads.TYPES, model node].
+var air_missiles: Array = []
 ## Extra parts hung on the model when it loads: {"scene": glb path, "name": prefix, "pos": Vector3
 ## (model frame)}. Nodes named UPK_* in the part are renamed <prefix>_* (UPK_Muzzle -> UPK_L_Muzzle).
 var attachments: Array = []
@@ -220,6 +223,7 @@ const COUNTERMEASURES := {
 	"ah6": [30, true, 0.8], "mh6": [30, true, 0.8], "mi2": [0, false, 1.0], "mi6": [0, false, 1.4],
 	"mi24v": [64, true, 0.9], "su25": [64, true, 1.1],
 	"ah1f": [30, true, 0.8], "f16": [60, true, 1.2], "a10": [120, true, 0.8],
+	"f15": [64, true, 1.3], "tornado": [28, true, 1.1], "rf4": [30, true, 1.3], "mig29": [60, true, 1.3], "su24": [48, true, 1.4], "su17": [32, true, 1.3],
 }
 var flares := 30
 var missile_warner := true
@@ -309,6 +313,18 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._f16()
 		"a10":
 			d._a10()
+		"f15":
+			d._f15()
+		"tornado":
+			d._tornado()
+		"rf4":
+			d._rf4()
+		"mig29":
+			d._mig29()
+		"su24":
+			d._su24()
+		"su17":
+			d._su17()
 	var cm: Array = COUNTERMEASURES.get(aircraft_id, [0, false, 1.0])
 	d.flares = cm[0]
 	d.missile_warner = cm[1]
@@ -334,6 +350,8 @@ func role_text() -> String:
 		return "ASSAULT TRANSPORT: %d troops, %s" % [seats.size(), ", ".join(arms)]
 	if not bomb_nodes.is_empty():
 		return "ATTACK AEROPLANE: %d bombs, %s. Needs a runway" % [bomb_nodes.size(), ", ".join(arms)]
+	if not air_missiles.is_empty():
+		return "FIGHTER: %d missiles against aircraft" % air_missiles.size()
 	if not arms.is_empty():
 		return "ATTACK: " + ", ".join(arms)
 	if plane:
@@ -2016,6 +2034,140 @@ func _a10() -> void:
 	sounds["cannon_loop"] = "a10_gun_loop"
 	rotor_sound_at = Vector3(0, 3.0, 4.6)
 	engine_sound_at = Vector3(0, 3.0, 4.6)
+
+
+## The flight numbers of a fast jet with its wheels under it, from the sizes of its model: nose, canopy, wing tip, tail,
+## fin top, tailplane tip (right-hand side, model frame), belly height, nose and main wheel (x, z), and what differs.
+func _fast_jet(at: Dictionary, own: Dictionary, wing: Dictionary) -> void:
+	var tip: Vector3 = at["tip"]
+	var stab: Vector3 = at["stab"]
+	var nose: Vector3 = at["nose"]
+	var main: Vector2 = at["main"]
+	var hang: Vector3 = at["low"]           # the lowest thing under the wing
+	var mirror := Vector3(-1, 1, 1)
+	flight = {
+		"spool_up_time": 5.0, "spool_down_time": 20.0,
+		"pitch_rate": 0.6, "roll_rate": 2.0, "yaw_rate": 0.5, "response": 6.0,
+		"max_assist_pitch": 30.0, "max_assist_bank": 68.0, "agile_pitch": 45.0, "agile_bank": 75.0,
+		"max_ang_accel": Vector3(3.0, 1.2, 6.0), "gust_response": 0.4,
+		"main_rotor_center": Vector3.ZERO, "main_rotor_radius": 0.0, "tail_rotor_center": Vector3.ZERO, "tail_rotor_radius": 0.0,
+		"belly_drop": 0.6, "gear_count": 3,
+		"contacts": [
+			[Vector3(0.0, 0.0, at["nose_wheel"]), "gear"], [Vector3(-main.x, 0.0, main.y), "gear"], [Vector3(main.x, 0.0, main.y), "gear"],
+			[nose, "fuselage"], [Vector3(0.0, at["belly"], 0.0), "fuselage"], [Vector3(0.0, at["belly"], nose.z * 0.5), "fuselage"], [at["canopy"], "fuselage"],
+			[hang * mirror, "fuselage"], [hang, "fuselage"], [tip * mirror, "fuselage"], [tip, "fuselage"],
+			[at["tail"], "tail"], [at["fin"], "tail"], [stab * mirror, "tail"], [stab, "tail"],
+		],
+		"plane": {
+			"lift_slope": 4.0, "cl0": 0.08, "cl_max": 1.7, "flap_cl0": 0.45, "flap_cl_max": 0.55,
+			"cd0": 0.028, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.78,
+			"jet": true, "lever_lag": 1.4, "reverse_thrust": 0.0,
+			"wheelbase": main.y - float(at["nose_wheel"]), "main_z": main.y, "wing_y": tip.y, "tail_strike": deg_to_rad(12.0),
+			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "roll_gain": 2.0, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0],
+		},
+	}
+	flight.merge(own, true)
+	(flight["plane"] as Dictionary).merge(wing, true)
+	aim_point = Vector3(0, (float(at["belly"]) + nose.y) * 0.5 + 0.3, 0.0)
+	engine_sound_at = at["engine"]
+	rotor_sound_at = engine_sound_at
+
+
+## F-15C Eagle of the 36th Tactical Fighter Wing at Bitburg: NATO's fighter, flown by the computer only (none of these
+## six is in ORDER). Four Sparrows on the body, four Sidewinders under the wings, M61 with 940 rounds in the right
+## wing root. Model: tools/jets/f15.py
+func _f15() -> void:
+	_strike_jet("f15", "F-15C EAGLE")
+	# 12.8 t empty, two F100 of 106 kN with the afterburners
+	_fast_jet({"nose": Vector3(0, 1.95, -11.2), "belly": 1.25, "canopy": Vector3(0, 3.8, -5.6), "tip": Vector3(6.5, 2.37, 3.2), "tail": Vector3(0, 2.25, 8.2),
+		"fin": Vector3(1.65, 5.77, 6.3), "stab": Vector3(4.2, 2.25, 8.0), "low": Vector3(2.9, 1.9, 0.5), "nose_wheel": -5.45, "main": Vector2(1.38, 0.05), "engine": Vector3(0, 2.28, 6.0)},
+		{"mass": 19500.0, "inertia": Vector3(220000.0, 260000.0, 38000.0), "top_speed_kt": 800.0, "roll_rate": 2.4},
+		{"wing_area": 56.5, "span": 13.05, "static_thrust": 205000.0})
+	cockpit_eye = Vector3(0, 3.45, -6.08)
+	cockpit_hide = ["F15_Pilot"]
+	fixed_gun = {"fire_rate": 100.0, "rounds": 940, "round": "20x102", "velocity": 1030.0, "spread": 0.003, "muzzle": Vector3(1.74, 2.69, -3.4)}
+	air_missiles = []
+	for k in [1, 2, 3, 4]:
+		air_missiles.append(["aim7", "F15_Missile_%d" % k])
+	for k in [5, 6, 7, 8]:
+		air_missiles.append(["aim9", "F15_Missile_%d" % k])
+
+
+## MiG-29 (9-12) of the 16th Air Army in East Germany: the Soviet fighter. Two R-27R, four R-60M, GSh-301 with 150
+## shells in the left wing root. Model: tools/jets/mig29.py
+func _mig29() -> void:
+	_strike_jet("mig29", "MIG-29 FULCRUM")
+	# 10.9 t empty, two RD-33 of 81 kN
+	_fast_jet({"nose": Vector3(0, 1.7, -9.2), "belly": 1.05, "canopy": Vector3(0, 3.3, -4.3), "tip": Vector3(5.86, 1.79, 3.1), "tail": Vector3(0, 2.0, 6.8),
+		"fin": Vector3(2.07, 4.65, 4.9), "stab": Vector3(3.8, 1.8, 6.3), "low": Vector3(2.55, 1.35, 0.8), "nose_wheel": -3.25, "main": Vector2(1.55, 0.45), "engine": Vector3(0, 1.6, 4.8)},
+		{"mass": 14800.0, "inertia": Vector3(130000.0, 150000.0, 25000.0), "top_speed_kt": 790.0, "roll_rate": 2.4},
+		{"wing_area": 38.0, "span": 11.36, "static_thrust": 160000.0})
+	cockpit_eye = Vector3(0, 3.02, -4.58)
+	cockpit_hide = ["MiG29_Pilot"]
+	fixed_gun = {"fire_rate": 25.0, "rounds": 150, "round": "30x165", "velocity": 860.0, "spread": 0.003, "muzzle": Vector3(-0.72, 2.0, -5.75)}
+	air_missiles = []
+	for k in [1, 2]:
+		air_missiles.append(["r27", "MiG29_Missile_%d" % k])
+	for k in [3, 4, 5, 6]:
+		air_missiles.append(["r60", "MiG29_Missile_%d" % k])
+
+
+## Tornado GR.1 of the RAF in Germany, in under the radar with four 1,000 lb bombs; one of its two 27 mm Mausers
+## fires (the 25 mm round is the nearest there is). Model: tools/jets/tornado.py
+func _tornado() -> void:
+	_strike_jet("tornado", "TORNADO GR.1")
+	# 13.9 t empty, two RB199 of 71 kN
+	_fast_jet({"nose": Vector3(0, 1.98, -9.15), "belly": 0.95, "canopy": Vector3(0, 3.55, -4.2), "tip": Vector3(6.23, 2.44, 2.4), "tail": Vector3(0, 2.28, 7.3),
+		"fin": Vector3(0, 6.01, 6.4), "stab": Vector3(3.4, 2.2, 6.6), "low": Vector3(2.6, 1.2, 0.8), "nose_wheel": -5.3, "main": Vector2(1.5, 0.35), "engine": Vector3(0, 2.2, 5.0)},
+		{"mass": 21000.0, "inertia": Vector3(170000.0, 200000.0, 40000.0), "top_speed_kt": 780.0, "roll_rate": 1.8},
+		{"wing_area": 34.0, "span": 12.5, "static_thrust": 140000.0})
+	cockpit_eye = Vector3(0, 3.18, -4.95)
+	cockpit_hide = ["Tornado_Pilot"]
+	fixed_gun = {"fire_rate": 28.0, "rounds": 180, "round": "25x137", "velocity": 1025.0, "spread": 0.003, "muzzle": Vector3(0.33, 1.38, -7.15)}
+	bomb_nodes = ["Tornado_Bomb_1", "Tornado_Bomb_2", "Tornado_Bomb_3", "Tornado_Bomb_4"]
+	bomb_kind = "gp1000"
+
+
+## Su-24M Fencer of the 24th Air Army: the Soviet bomber for the big bombs, six FAB-500. GSh-6-23 under the belly.
+## Model: tools/jets/su24.py
+func _su24() -> void:
+	_strike_jet("su24", "SU-24M FENCER")
+	# 22.3 t empty, two AL-21F of 110 kN
+	_fast_jet({"nose": Vector3(0, 2.3, -12.65), "belly": 1.2, "canopy": Vector3(0, 3.95, -7.2), "tip": Vector3(7.87, 2.76, 5.4), "tail": Vector3(0, 2.6, 10.9),
+		"fin": Vector3(0, 6.72, 10.3), "stab": Vector3(4.2, 2.4, 9.8), "low": Vector3(2.32, 1.85, 0.2), "nose_wheel": -8.15, "main": Vector2(1.75, 1.0), "engine": Vector3(0, 2.5, 9.0)},
+		{"mass": 34000.0, "inertia": Vector3(420000.0, 470000.0, 75000.0), "top_speed_kt": 750.0, "roll_rate": 1.5, "max_assist_bank": 64.0},
+		{"wing_area": 55.0, "span": 15.75, "static_thrust": 215000.0, "pull_g": 3.0})
+	cockpit_eye = Vector3(-0.36, 3.42, -7.58)
+	cockpit_hide = ["Su24_Pilot"]
+	fixed_gun = {"fire_rate": 90.0, "rounds": 500, "round": "23x115", "velocity": 715.0, "spread": 0.004, "muzzle": Vector3(0.46, 1.5, -4.05)}
+	bomb_nodes = ["Su24_Bomb_1", "Su24_Bomb_2", "Su24_Bomb_3", "Su24_Bomb_4", "Su24_Bomb_5", "Su24_Bomb_6"]
+	bomb_kind = "fab500"
+
+
+## RF-4C Phantom of the 26th Tactical Reconnaissance Wing at Zweibruecken: cameras instead of weapons (ReconJet).
+## Model: tools/jets/rf4.py
+func _rf4() -> void:
+	_strike_jet("rf4", "RF-4C PHANTOM")
+	# 13.3 t empty, two J79 of 76 kN
+	_fast_jet({"nose": Vector3(0, 1.72, -10.25), "belly": 0.95, "canopy": Vector3(0, 3.35, -5.0), "tip": Vector3(5.88, 1.8, 3.7), "tail": Vector3(0, 2.02, 8.1),
+		"fin": Vector3(0, 4.83, 7.2), "stab": Vector3(2.6, 1.6, 7.2), "low": Vector3(3.3, 0.9, 1.0), "nose_wheel": -6.05, "main": Vector2(2.68, 0.95), "engine": Vector3(0, 1.69, 4.5)},
+		{"mass": 20500.0, "inertia": Vector3(200000.0, 225000.0, 38000.0), "top_speed_kt": 780.0},
+		{"wing_area": 49.2, "span": 11.7, "static_thrust": 150000.0})
+	cockpit_eye = Vector3(0, 3.08, -5.55)
+	cockpit_hide = ["RF4_Pilot"]
+
+
+## Su-17M4R Fitter with the KKR-1 camera pod under the belly: the Soviet photo jet (ReconJet). Its two R-60s and guns
+## are not used. Model: tools/jets/su17.py
+func _su17() -> void:
+	_strike_jet("su17", "SU-17M4R FITTER")
+	# 10.8 t empty, one AL-21F of 110 kN
+	_fast_jet({"nose": Vector3(0, 2.18, -8.43), "belly": 0.75, "canopy": Vector3(0, 3.4, -4.8), "tip": Vector3(6.16, 1.68, 3.9), "tail": Vector3(0, 2.48, 8.4),
+		"fin": Vector3(0, 4.98, 7.6), "stab": Vector3(2.4, 1.9, 7.2), "low": Vector3(1.45, 1.2, -0.7), "nose_wheel": -4.75, "main": Vector2(1.95, 0.6), "engine": Vector3(0, 1.92, 6.8)},
+		{"mass": 15200.0, "inertia": Vector3(115000.0, 125000.0, 22000.0), "top_speed_kt": 760.0},
+		{"wing_area": 38.5, "span": 12.3, "static_thrust": 108000.0})
+	cockpit_eye = Vector3(0, 3.1, -5.18)
+	cockpit_hide = ["Su17_Pilot"]
 
 
 ## AH-1F Cobra, the US Army's attack helicopter of 1988: flown by the computer only (not in ORDER). M197 under the

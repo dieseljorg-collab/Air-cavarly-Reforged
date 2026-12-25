@@ -4,7 +4,7 @@ extends Control
 ## fly to (a tap opens the map), and marks over the positions and Soviet columns within sight.
 
 const MARKS := 9000.0                # m: positions further off are only on the map
-const SEEN := 2500.0                 # m: columns this close get a mark
+const SEEN := 2500.0                 # m: columns this close get a mark, photographed ones from as far as a position
 const BLUE := Color(0.45, 0.72, 1.0)
 const RED := Color(1.0, 0.32, 0.25)
 
@@ -81,7 +81,7 @@ func _marks() -> void:
 		if c.state == "gone" or c.beaten():
 			continue
 		var at := c.position() + Vector3(0, 6, 0)
-		if at.distance_to(cam.global_position) > SEEN or cam.is_position_behind(at):
+		if at.distance_to(cam.global_position) > (MARKS if director.time < director.seen_until else SEEN) or cam.is_position_behind(at):
 			continue
 		var s := cam.unproject_position(at)
 		draw_colored_polygon(PackedVector2Array([s + Vector2(-9, -8), s + Vector2(9, -8), s + Vector2(0, 7)]), Color(RED, 0.6 + 0.4 * sin(_t * 5.0)))
