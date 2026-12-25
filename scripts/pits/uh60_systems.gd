@@ -158,6 +158,10 @@ func set_landing(yes: bool) -> void:
 	put("lt_srch", 0 if yes else 1)
 
 
+func set_ir_jam(yes: bool) -> void:
+	put("ircm", "ON" if yes else "OFF")
+
+
 func arm_flares(yes: bool) -> void:
 	put("cm_prog", "PGRM" if yes else "MAN")
 	if yes: put("cm_arm_sw", "ARM")
@@ -197,6 +201,7 @@ func press(id: String) -> void:
 				say("COUNTERMEASURES: the switch stands at SAFE")
 			else:
 				asks.append("flare")
+				if not (air["radars"] as Array).is_empty(): asks.append("chaff")
 				if is_at("cm_prog", "PGRM"):
 					_ripple_n = 2
 					_ripple = 0.4
@@ -428,6 +433,9 @@ func _avionics(dt: float) -> void:
 	_fire_was = fx
 	nav_lights = dc and (not is_at("lt_pos", "OFF") or not is_at("lt_anti2", "OFF"))
 	landing_light = dc and on("lt_srch")
+	rwr_on = dc and on("rwr_pwr")
+	ir_jam = on("ircm")
+	ir_warm = ircm >= 8.0
 	flares_auto = dc and is_at("cm_arm_sw", "ARM") and is_at("cm_prog", "PGRM")
 	for sd: String in ["p", "c"]:
 		hdg_bug[sd] = knob(sd + "_hdg_set") * 360.0
@@ -624,7 +632,7 @@ func _readings(dt: float) -> void:
 	v["clock_h"] = float(air["hour"]) if dc else -1.0
 	v["clock_m"] = float(air["minute"]) if dc else -1.0
 	v["flares_left"] = float(air["flares"]) if dc else -1.0
-	v["chaff_left"] = 30.0 if dc else -1.0
+	v["chaff_left"] = float(air["chaff"]) if dc else -1.0
 	v["ice"] = 1.0 if held("ice_test") and ac else 0.0
 
 

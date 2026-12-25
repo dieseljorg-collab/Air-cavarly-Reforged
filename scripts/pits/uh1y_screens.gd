@@ -12,7 +12,6 @@ const PINK := Color(1.0, 0.45, 1.0)
 const GREY := Color(0.45, 0.5, 0.52)
 const SKY := Color(0.10, 0.30, 0.62)
 const EARTH := Color(0.36, 0.23, 0.12)
-const RWR_KM := 8.0
 
 var s: Uh1ySystems
 var _k := ""                              # the display being drawn
@@ -260,19 +259,7 @@ func _ew() -> void:
 	draw_line(at + Vector2(-7, 0), at + Vector2(7, 0), g, 2.0)
 	draw_line(at + Vector2(0, -7), at + Vector2(0, 7), g, 2.0)
 	var on := s.held("rwr") and s.cb("cb_apr39")
-	var seen := 0
-	var src := heli._contact_source
-	if on and src.is_valid():
-		for ct: Dictionary in src.call(heli.fm.pos, RWR_KM * 1000.0):
-			var node: Object = ct["node"]
-			var tag := ""
-			if ct["air"]: tag = "H"
-			elif node is VehicleBrain and (node as VehicleBrain).has_radar(): tag = "23"
-			if tag == "": continue                    # only what has a radar shows up
-			seen += 1
-			var to := s.to_place(ct["pos"])
-			var b := deg_to_rad(float(to[0]) - heli.fm.heading_deg())
-			centre(at + Vector2(sin(b), -cos(b)) * (26.0 + 66.0 * clampf(float(to[1]) / (RWR_KM * 1000.0), 0.0, 1.0)) + Vector2(0, 7), tag, 21, c(AMBER))
+	var seen := radars(at, 96.0, 21, c(AMBER)) if on else 0
 	if not on: centre(at + Vector2(0, 30), "RWR OFF", 18, c(AMBER))
 	if s.air["missile"] and s.held("mws") and fmod(s.t, 0.4) < 0.25: centre(at + Vector2(0, 74), "MISSILE", 24, c(RED))
 	var rows := [["APR-39", "%d RADAR" % seen if on else "OFF", on], ["AAR-47", "ON" if s.held("mws") and s.cb("cb_aar47") else "OFF", s.held("mws")],

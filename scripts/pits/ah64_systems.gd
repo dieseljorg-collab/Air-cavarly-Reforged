@@ -77,6 +77,7 @@ func steps() -> Array:
 		["ASE YAW: ON", "ase_yaw", 0, ""],
 		["RADAR WARNING: PWR ON", "rwr_pwr", 0, ""],
 		["IRCM, the infrared jammer: ON", "ircm", 0, ""],
+		["RDRCM, the radar jammer: ON", "rdrcm", 0, ""],
 		["DISPENSER: ARM", "cm_arm", 0, ""],
 		["MASTER CAUTION: press once more", "p_mc", 1, "caution"],
 		["PARK BRAKE: push it in", "pbrake", 0, ""],
@@ -130,7 +131,7 @@ func cold() -> void:
 const FLYING := {"pbrake": "OFF", "batt": "BATT", "gen1": "GEN 1", "gen2": "GEN 2", "ign": "ON", "rbrake": "OFF", "fsel1": "ON", "fsel2": "ON", "xfeed": "NORM", "boost": "OFF",
 	"pcl1": "FLY", "pcl2": "FLY", "start1": "OFF", "start2": "OFF", "chop": "NORM", "apu_sw": "OFF", "fire_t1": "IN", "fire_t2": "IN", "apu_t": "IN", "fire_test": "OFF",
 	"hars": "OPR", "sai_cage": 0, "vdu": "PLT", "lo_set": "30", "pitot": "ON", "ase_pitch": "ON", "ase_roll": "ON", "ase_yaw": "ON", "inst_test": "NORM", "canjet": "SAFE",
-	"rwr_pwr": "ON", "ircm": "ON", "cm_arm": "ARM", "master_arm": "ARM", "gun": "NORM", "rkt": "NORM", "msl": "ON", "uhf_mode": "MAIN", "vhf_mode": "TR", "tailwheel": "LOCK", "encu": "ON"}
+	"rwr_pwr": "ON", "ircm": "ON", "rdrcm": "ON", "cm_arm": "ARM", "master_arm": "ARM", "gun": "NORM", "rkt": "NORM", "msl": "ON", "uhf_mode": "MAIN", "vhf_mode": "TR", "tailwheel": "LOCK", "encu": "ON"}
 
 
 func quick_start(rotor: float) -> void:
@@ -165,6 +166,14 @@ func set_landing(yes: bool) -> void:
 	put("srch", "ON" if yes else "OFF")
 
 
+func set_ir_jam(yes: bool) -> void:
+	put("ircm", "ON" if yes else "OFF")
+
+
+func set_radar_jam(mode: String) -> void:
+	put("rdrcm", {"auto": "ON", "manual": "STBY", "off": "OFF"}[mode])
+
+
 func arm_flares(yes: bool) -> void:
 	put("cm_prog", "PGRM" if yes else "MAN")
 	if yes: put("cm_arm", "ARM")
@@ -184,7 +193,9 @@ func press(id: String) -> void:
 		"cm_fire":
 			if not dc or not cb("cb_chaff"): say("DISPENSER: no power")
 			elif not is_at("cm_arm", "ARM"): say("DISPENSER stands at SAFE")
-			else: asks.append("flare")
+			else:
+				asks.append("flare")
+				if not (air["radars"] as Array).is_empty(): asks.append("chaff")
 		"jett_coll":
 			say("JETTISON: no power" if not dc else "JETTISON: the ground pins are in, the stores stay on")
 		"iff_ident": say("IDENT sent" if ac and is_at("iff_master", "NORM") else "TRANSPONDER: not on")
@@ -386,6 +397,11 @@ func _avionics(dt: float) -> void:
 		forward = clampf(forward + dt * (0.004 if at("trans") == 0 else -0.004), 0.1, 0.8)
 	nav_lights = dc and ((at("lt_anti") != 1 and cb("cb_anticol")) or (at("lt_nav") != 1 and cb("cb_navlt")))
 	landing_light = dc and on("srch") and cb("cb_srchlt")
+	rwr_on = dc and on("rwr_pwr") and cb("cb_rdrwarn")
+	ir_jam = on("ircm")
+	ir_warm = ircm >= 5.0
+	# RDRCM: ON jams by itself when a radar tracks you, STBY waits for JAM; RF OVRD keeps it quiet
+	radar_jam = "off" if not ac or not cb("cb_rdrjamac") or not cb("cb_rdrjamdc") or held("rf_ovrd") else ["auto", "manual", "off"][clampi(at("rdrcm"), 0, 2)]
 	flares_auto = dc and cb("cb_chaff") and is_at("cm_arm", "ARM") and is_at("cm_prog", "PGRM")
 	horn_off = not dc or not cb("cb_engwarn")
 	salvo = QTY[clampi(at("rkt_qty"), 0, 2)]
@@ -459,7 +475,7 @@ func _lamps() -> void:
 	c["APU_FAIL"] = apu_fail
 	c["ECS"] = is_at("encu", "OFF")
 	c["MISSILE"] = false; c["ROCKET"] = not cb("cb_rktelex"); c["GUN"] = false
-	c["RDR_JAM"] = false
+	c["RDR_JAM"] = air["jam_hot"]
 	c["IFF"] = is_at("iff_code", "ZERO")
 	c["BLADE_ANTI_ICE_FAIL"] = is_at("blade", "TEST")
 	for e in 2:
@@ -613,7 +629,7 @@ func _readings(dt: float) -> void:
 	v["ralt_dig"] = _shown(roundf(float(air["agl"]) / 2.0) * 2.0, ra and float(air["agl"]) < 1500.0, false)
 	# counters
 	v["flares_left"] = float(air["flares"]) if dc else -1.0
-	v["chaff_left"] = 30.0 if dc else -1.0
+	v["chaff_left"] = float(air["chaff"]) if dc else -1.0
 	var rockets := int(air.get("rockets", 0))
 	var panel := dc and cb("cb_rktelex") and not is_at("master_arm", "OFF")
 	v["zone0"] = _shown(mini(rockets, 24), panel, false)

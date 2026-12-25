@@ -27,7 +27,7 @@ var air := {"on_ground": true, "at_base": true, "crashed": false, "rpm": 0.0, "c
 	"ias": 0.0, "alt": 0.0, "agl": 0.0, "fpm": 0.0, "pitch": 0.0, "bank": 0.0, "hdg": 0.0, "stab": 0.0, "yaw_rate": 0.0,
 	"pos": Vector3.ZERO, "vel": Vector3.ZERO, "base": Vector3.ZERO, "oat": 25.0, "night": false,
 	"fuel_kg": 1100.0, "fuel_full": 1100.0, "leak": false, "engine_ok": [true, true], "engine_hurt": [false, false], "fire": [false, false],
-	"hyd": [true, true, true], "xmsn": 1.0, "xmsn_dry": false, "tail": 1.0, "tail_leak": false, "bottles": 2, "flares": 0,
+	"hyd": [true, true, true], "xmsn": 1.0, "xmsn_dry": false, "tail": 1.0, "tail_leak": false, "bottles": 2, "flares": 0, "chaff": 0, "radars": [], "jam_hot": false,
 	"doors": false, "ramp": false, "hook": false, "hook_kg": 0.0, "missile": false, "hour": 12, "minute": 0}
 
 # what the aircraft makes of it
@@ -39,6 +39,10 @@ var boost := 1.0                          # how readily the controls answer
 var nav_lights := false
 var landing_light := false
 var flares_auto := false
+var rwr_on := true                        # the radar warning receiver works
+var ir_jam := true                        # the infrared jammer's switch, and whether it is warm
+var ir_warm := true
+var radar_jam := "auto"                   # "auto", "manual" or "off"
 var no_guns := ""                         # why the fixed guns will not fire ("" = they do)
 var no_rockets := ""
 var no_missiles := ""
@@ -143,6 +147,14 @@ func set_lights(_yes: bool, _dark: bool) -> void:
 
 
 func set_landing(_yes: bool) -> void:
+	pass
+
+
+func set_ir_jam(_yes: bool) -> void:
+	pass
+
+
+func set_radar_jam(_mode: String) -> void:
 	pass
 
 

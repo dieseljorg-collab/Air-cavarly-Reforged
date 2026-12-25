@@ -38,6 +38,8 @@ var _wrote := false                       # what these systems last made of fm.e
 var _lights := true
 var _landing := false
 var _flares := false
+var _ir := true                      # the jammers' switches as both sides last had them
+var _jam := "auto"
 var _was_ok := [true, true, true, true]
 var _shut := [false, false, false, false]
 var _shaky := false
@@ -113,6 +115,12 @@ func _start_over() -> void:
 	_lights = heli.lights_on
 	_landing = night != null and night.landing_light_on
 	_flares = heli.flares.auto
+	if sys.items.has("ircm"):
+		_ir = false                       # cold and dark: off until its switch is on
+		heli.radar.ir_on = false
+	if sys.items.has("rdrcm"):
+		_jam = "off"
+		heli.radar.jam_mode = "off"
 	if _lights: sys.set_lights(true, false)
 	if _flares: sys.arm_flares(true)
 
@@ -149,6 +157,12 @@ func _physics_process(dt: float) -> void:
 	if heli.flares.auto != _flares:
 		_flares = heli.flares.auto
 		sys.arm_flares(_flares)
+	if sys.items.has("ircm") and heli.radar.ir_on != _ir:
+		_ir = heli.radar.ir_on
+		sys.set_ir_jam(_ir)
+	if sys.items.has("rdrcm") and heli.radar.jam_mode != _jam:
+		_jam = heli.radar.jam_mode
+		sys.set_radar_jam(_jam)
 	_handles()
 	_acc += dt
 	if _acc < (BUSY if shown else IDLE):
@@ -215,6 +229,9 @@ func _sense() -> void:
 	a["fuel_kg"] = d.fuel
 	a["fuel_full"] = d.fuel_capacity
 	a["flares"] = heli.flares.left
+	a["chaff"] = heli.radar.chaff_left
+	a["radars"] = heli.radar.contacts()
+	a["jam_hot"] = heli.radar.too_hot()
 	a["rockets"] = heli.rockets.left if heli.rockets else 0
 	a["gun"] = heli.cannon.ammo if heli.cannon and heli.cannon.fitted() else 0
 	a["hover"] = heli.hover.engaged
@@ -293,11 +310,21 @@ func _act() -> void:
 	if sys.dc and sys.flares_auto != _flares and heli.flares.fitted() and heli.def.missile_warner:
 		_flares = sys.flares_auto
 		heli.flares.auto = _flares
+	heli.radar.powered = sys.rwr_on
+	if sys.items.has("ircm"):
+		_ir = sys.ir_jam
+		heli.radar.ir_on = _ir
+		heli.radar.ir_warm = sys.ir_warm
+	if sys.items.has("rdrcm"):
+		_jam = sys.radar_jam
+		heli.radar.jam_mode = _jam
 	for ask in sys.asks:
 		match ask:
 			"flare":
 				var why := heli.flares.fire()
 				if why != "" and why != "BUSY": touch.say(why)
+			"chaff":
+				heli.radar.throw_chaff()
 			"bottle":
 				if heli.damage.any_fire(): heli._fire_ext()
 				else: touch.say("FIRE EXTGH: nothing is burning, the bottle stays full")

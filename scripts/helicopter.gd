@@ -143,6 +143,13 @@ var missiles: HeliMissiles
 var flares: Flares
 ## How far the nearest homing missile coming at us is (EnemyMissiles sets it), INF = none.
 var incoming_missile_m := INF
+## Where it is (for the warning scope), INF = none.
+var incoming_missile_at := Vector3.INF
+## Radar warning, jammers and chaff.
+var radar := RadarDefence.new()
+var _radar_seen_t := INF             # seconds since a radar was last on the scope
+var _radar_was := -1
+var _radar_said := 0.0
 ## Seconds the missile warning keeps the FLARE button flashing.
 var _missile_alert := 0.0
 ## A launch call-out waiting for the crew to spot it (no missile warner): seconds, text.
@@ -231,6 +238,9 @@ func _build() -> void:
 		flares.name = "Flares"
 		add_child(flares)
 	flares.setup(self, def)
+	radar.setup(def.id)
+	if not radar.chaff_thrown.is_connected(flares.chaff_puff):
+		radar.chaff_thrown.connect(flares.chaff_puff)
 	if def.sight_eye != Vector3.INF and missiles.has_missiles():
 		sight = GunnerSight.new()
 		sight.name = "Sight"
@@ -402,6 +412,11 @@ func _configure_controls() -> void:
 		controls.hidden_buttons.erase("flares_auto")
 	else:
 		controls.hidden_buttons["flares_auto"] = true
+	for item: Array in [["jam_auto", radar.has_jammer], ["ir_jam", radar.has_ir]]:
+		if item[1]:
+			controls.hidden_buttons.erase(item[0])
+		else:
+			controls.hidden_buttons[item[0]] = true
 	if def.hoist_deploy != "" and anim.has(def.hoist_deploy):
 		controls.hidden_buttons.erase("hoist")
 	else:
@@ -680,6 +695,20 @@ func _on_action(id: String) -> void:
 			var why := flares.fire()
 			if why != "" and why != "BUSY":
 				controls.show_message(why, 1.5)
+		"chaff":
+			var why := radar.throw_chaff()
+			if why != "" and why != "BUSY":
+				controls.show_message(why, 1.5)
+		"jam":
+			var why := radar.press_jam()
+			if why != "":
+				controls.show_message(why, 1.5)
+		"jam_auto":
+			radar.jam_mode = "manual" if radar.jam_mode == "auto" else "auto"
+			controls.show_message("JAMMER AUTO: starts when a radar tracks you" if radar.jam_mode == "auto"
+					else "JAMMER MANUAL: press JAM when a radar tracks you", 2.5)
+		"ir_jam":
+			radar.ir_on = not radar.ir_on
 		"flares_auto":
 			flares.auto = not flares.auto
 			controls.show_message("FLARES AUTO: the missile warner throws them when it sees a launch" if flares.auto
@@ -797,6 +826,7 @@ func _reset() -> void:
 	cannon.rearm()
 	missiles.rearm()
 	flares.rearm()
+	radar.reset()
 	_missile_alert = 0.0
 	_launch_call = {}
 	gear_target = 0.0
@@ -837,6 +867,7 @@ func _physics_process(dt: float) -> void:
 	if dormant:
 		return
 	_missile_watch(dt)
+	_radar_watch(dt)
 	if remote:
 		global_transform = Transform3D(fm.basis, fm.pos)
 		return
@@ -905,6 +936,34 @@ func _missile_watch(dt: float) -> void:
 			_launch_call = {}
 			if not fm.crashed:
 				_call_launch(text)
+
+
+## The warning receiver and the jammers. CHAFF and JAM come up beside FLARE while a radar is about.
+func _radar_watch(dt: float) -> void:
+	radar.ai = controls == null or autopilot.is_valid()
+	radar.step(dt, remote and remote_missile.has_connections())
+	if controls == null or remote:
+		return
+	var worst := radar.worst()
+	var now := int(worst.get("level", -1))
+	_radar_seen_t = 0.0 if now >= 0 else _radar_seen_t + dt
+	_radar_said = maxf(0.0, _radar_said - dt)
+	if now == RadarDefence.Level.LOCK and _radar_was < now and _radar_said <= 0.0 and not autopilot.is_valid():
+		_radar_said = 6.0
+		controls.show_message("RADAR LOCK %s: BREAK, GET LOW" % RadarDefence.clock(fm.pos, fm.basis, worst["pos"]), 2.0)
+	_radar_was = now
+	var about := _radar_seen_t < 8.0 or radar.jam_on
+	_radar_button("chaff", radar.chaff_capacity > 0 and about,
+		{"label": "CHAFF", "count": radar.chaff_left, "offset": Vector2(1.82, -4.68), "hue": Color(0.35, 0.72, 1.0)})
+	_radar_button("jam", radar.has_jammer and about,
+		{"label": "HOT" if radar.too_hot() else "JAM", "count": -1, "offset": Vector2(3.98, -5.07), "hue": Color(0.6, 0.6, 0.6) if radar.too_hot() else Color(0.4, 0.85, 0.4)})
+
+
+func _radar_button(id: String, shown: bool, look: Dictionary) -> void:
+	if shown:
+		controls.weapon_buttons[id] = look
+	else:
+		controls.weapon_buttons.erase(id)
 
 
 ## The AI pilot has the controls (see `autopilot`): its damage events go out as usual (the
@@ -1586,6 +1645,10 @@ func _update_hud() -> void:
 	controls.labels["fuel_load"] = "FUEL LOAD %d%%" % roundi(fuel_load * 100.0)
 	controls.labels["flares_auto"] = "FLARES: AUTO" if flares.auto else "FLARES: MANUAL"
 	controls.lit["flares_auto"] = flares.auto
+	controls.labels["jam_auto"] = "JAMMER: %s" % radar.jam_mode.to_upper()
+	controls.lit["jam_auto"] = radar.jam_mode == "auto"
+	controls.lit["ir_jam"] = radar.ir_on
+	controls.lit["jam"] = radar.jam_on
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
 	var fire := damage.any_fire() and not fm.crashed
 	var has_ext := not damage.bottle_names.is_empty()
@@ -1597,6 +1660,8 @@ func _update_hud() -> void:
 		"fire_ext": fire and has_ext and damage.bottles_left > 0,
 		"engine": fire and fm.engine_on and (not has_ext or damage.bottles_left == 0),
 		"flare": _missile_alert > 0.0 and flares.left > 0,
+		"chaff": radar.level() == RadarDefence.Level.LOCK and radar.chaff_left > 0,
+		"jam": radar.level() >= RadarDefence.Level.TRACK and not radar.jam_on and not radar.too_hot(),
 		"release": load_alert,
 	}
 	var status := "ON GROUND" if fm.on_ground else "AIRBORNE"

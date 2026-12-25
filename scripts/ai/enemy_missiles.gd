@@ -91,7 +91,7 @@ func step(dt: float, aircraft: Array) -> void:
 		var height := p.y - CombatMath.ground_y(p.x, p.z)
 		var heat := (h.def.ir_signature if h.def else 1.0) * (1.0 if h.fm.engine_on else 0.3)
 		states.append({"key": key, "pos": p, "vel": h.fm.vel, "height": height, "heat": heat})
-		by_key[key] = {"pos": p, "vel": h.fm.vel, "flares": h.flares.active_salvos() if h.flares else [], "heli": h}
+		by_key[key] = {"pos": p, "vel": h.fm.vel, "flares": h.flares.active_salvos() if h.flares else [], "ir_jam": h.radar.ir_jamming() and h.fm.engine_on, "heli": h}
 	if not gunners.is_empty() and not states.is_empty():
 		var see := func(eye: Vector3, at: Vector3) -> bool: return CombatMath.has_los(eye, at, battle.obstacles)
 		for l: Dictionary in logic.update_gunners(dt, gunners, states, see):
@@ -105,6 +105,7 @@ func step(dt: float, aircraft: Array) -> void:
 	for k in by_key:
 		var h: Helicopter = by_key[k]["heli"]
 		h.incoming_missile_m = logic.incoming(k, h.global_position)
+		h.incoming_missile_at = logic.incoming_at(k, h.global_position)
 		if h.flares:
 			h.flares.threat_m = h.incoming_missile_m
 	if logic.missiles.is_empty() and _puffs.is_empty():

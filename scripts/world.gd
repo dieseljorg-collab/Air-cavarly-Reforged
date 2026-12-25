@@ -306,6 +306,11 @@ func _ready() -> void:
 		air_hud.heli = heli
 		layer.add_child(air_hud)
 		layer.move_child(air_hud, 0)
+	var scope := RadarScope.new()             # what points a radar at us, and from where
+	scope.heli = heli
+	scope.controls = controls
+	layer.add_child(scope)
+	layer.move_child(scope, 0)
 	var dmg_hud := DamageHud.new()
 	dmg_hud.heli = heli
 	layer.add_child(dmg_hud)
@@ -406,6 +411,11 @@ func _ready() -> void:
 				nato.name = "NatoStrike"
 				add_child(nato)
 				nato.setup_practice(heli, battle, controls, audio, drill, SoldierBrain.FRIENDLY)
+				# three Shilkas that fire blanks: MENU > CREW > RADAR PRACTICE
+				var radars := RadarPractice.new()
+				radars.name = "RadarPractice"
+				add_child(radars)
+				radars.setup(heli, battle, controls)
 				strike.other = nato
 				nato.other = strike
 			if TankDirector.available() and not MapLayout.peaceful():

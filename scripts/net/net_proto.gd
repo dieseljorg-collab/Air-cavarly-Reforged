@@ -8,7 +8,7 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 10
+const VERSION := 11
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
@@ -32,7 +32,11 @@ const PAX_HIT := "pax"           # client -> host: [PAX_HIT] a round came throug
 # homing missiles and flares
 const FLARES := "flares"         # anyone: [FLARES, peer id] one flare salvo thrown
 const LAUNCH := "launch"         # host -> owner: [LAUNCH, from] a missile was fired at you
-const THREAT := "threat"         # host -> owner: [THREAT, metres] the nearest one still homing on you (-1 = none)
+const THREAT := "threat"         # host -> owner: [THREAT, metres, where] the nearest one still homing on you (-1 = none)
+# radars, jammers and chaff
+const RADARS := "radars"         # host -> owner: [RADARS, [vehicle id, ...], [pos, ...], [level, ...]] the radars your receiver hears
+const JAMMERS := "jam"           # anyone: [JAMMERS, peer id, radar jammer on, infrared jammer on]
+const CHAFF := "chaff"           # anyone: [CHAFF, peer id] one bundle thrown
 const MISSILES := "mis"          # host -> clients: [MISSILES, [id, ...], [pos, velocity, ...]] all in the air (empty: none left)
 
 # events inside EVENTS

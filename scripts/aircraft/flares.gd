@@ -123,6 +123,16 @@ func fire() -> String:
 	return ""
 
 
+## A bundle of chaff: glittering strips that hang behind the aircraft for a moment.
+func chaff_puff() -> void:
+	if not is_inside_tree() or heli == null:
+		return
+	var at := heli.global_position + heli.global_transform.basis * Vector3(0, 0.6, 5.0)
+	for k in 14:
+		if _puffs.size() < MAX_PUFFS:
+			_puffs.append({"pos": at + Vector3(randfn(0.0, 1.6), randfn(-1.0, 1.0), randfn(0.0, 1.6)), "age": randf() * 0.6})
+
+
 ## Co-op: the player flying this aircraft threw a salvo on their own screen; the same one here
 ## (their game keeps the count and the cooldown).
 func throw_copy() -> void:

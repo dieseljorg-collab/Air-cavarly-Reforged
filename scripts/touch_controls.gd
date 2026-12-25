@@ -76,11 +76,14 @@ const MENU_ITEMS := [
 	["soviet_lift", "WATCH THE MI-6", "crew"],
 	["air_strike", "SOVIET AIR STRIKE", "crew"],
 	["nato_strike", "NATO AIR STRIKE", "crew"],
+	["radar_drill", "RADAR PRACTICE", "crew"],
 	["station", "GUNNER SIGHT", "sensors"],
 	["flir", "FLIR", "sensors"],
 	["fcr", "FCR RADAR", "sensors"],
 	["display_zoom", "DISPLAY ZOOM", "sensors"],
 	["flares_auto", "FLARES: AUTO", "sensors"],
+	["jam_auto", "JAMMER: AUTO", "sensors"],
+	["ir_jam", "INFRARED JAMMER", "sensors"],
 	["lights", "NAV LIGHTS", "lights"],
 	["landing_light", "LANDING LT", "lights"],
 	["nvg", "NVG", "lights"],
@@ -94,7 +97,7 @@ const MENU_ITEMS := [
 const TOGGLES := {"engine": true, "hover": true, "tilt": true, "fine_aim": true,
 	"door_cockpit_l": true, "door_cockpit_r": true, "door_cabin_l": true, "door_cabin_r": true,
 	"door_rear": true, "hoist": true, "lights": true, "landing_light": true, "nvg": true,
-	"station": true, "flir": true, "fcr": true, "display_zoom": true}
+	"station": true, "ir_jam": true, "flir": true, "fcr": true, "display_zoom": true}
 ## A line under a function's name saying what it does (shown when the buttons are tall enough).
 const MENU_HINTS := {
 	"engine": "start / shut down", "hover": "hold height and spot", "tilt": "fly by tilting the phone",
@@ -104,7 +107,7 @@ const MENU_HINTS := {
 	"hangar": "at the base", "troops": "at the base", "marine": "AI crew flies, you ride in back", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "cargo": "what goes in the hold", "dropzone": "yellow smoke marks it", "airlift": "cargo to the drop zone", "soviet_lift": "from the ground: a camera on it", "air_strike": "they practise on the range", "nato_strike": "they practise on the range", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
 	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
-	"flares_auto": "missile warner throws flares", "replay": "watch the last minute", "reset": "back to the base",
+	"flares_auto": "missile warner throws flares", "jam_auto": "against gun radars", "ir_jam": "misleads heat seekers", "radar_drill": "Shilkas track you, no live fire", "replay": "watch the last minute", "reset": "back to the base",
 }
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
 const CAL_ITEMS := [
@@ -215,7 +218,7 @@ var lit := {}
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 ## SWAP AIRCRAFT and REQUEST TROOPS show only while landed at the base; the night items only at dusk and night.
-var hidden_buttons := {"flaps": true, "hangar": true, "troops": true, "marine": true, "tank": true, "drill": true, "sling": true, "cargo": true, "dropzone": true, "airlift": true, "soviet_lift": true, "air_strike": true, "nato_strike": true, "nvg": true, "landing_light": true, "illum": true}
+var hidden_buttons := {"flaps": true, "hangar": true, "troops": true, "marine": true, "tank": true, "drill": true, "sling": true, "cargo": true, "dropzone": true, "airlift": true, "soviet_lift": true, "air_strike": true, "nato_strike": true, "radar_drill": true, "nvg": true, "landing_light": true, "illum": true}
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0

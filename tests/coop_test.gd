@@ -17,7 +17,7 @@ extends SceneTree
 ##  7. The client has its own squad in its cabin. Landed, its DROP puts them down (the host runs
 ##     them, the client's doors open, the client is told), and PICK UP brings them back aboard.
 ##     The client's screen plays the clips for it: up from the seat, the jump, the landing, the jump in.
-##  8. A homing missile at the client: the client's warner calls it and AUTO throws its flares, those
+##  8. A radar with a lock on the client shows on its scope, and its chaff is thrown here too. Then a homing missile at the client: the client's warner calls it and AUTO throws its flares, those
 ##     flares burn on the host too and draw the missile off, and the client sees the missile fly.
 
 const HOLD_HOST := Vector3(140, 0, -220)     # the host parks its aircraft here (+ ground, 40 m up)
@@ -189,6 +189,10 @@ func _host_missile(other: Helicopter) -> void:
 	var air := world.get_node("AirDefense") as AirDefense
 	fails += _check("the client is airborne again", await _until(func() -> bool:
 		return other.global_position.y - float(world.call("ground_height", other.global_position)) > 50.0, 30.0))
+	# a radar has a lock on them: their receiver calls it, the chaff they throw is in the air here too
+	other.radar.hear("test", [{"id": 900, "pos": other.global_position + Vector3(900, 0, 0), "tag": "23", "level": RadarDefence.Level.LOCK}])
+	fails += _check("the client's chaff is in the air here too", await _until(func() -> bool: return not other.radar.chaff_near().is_empty(), 20.0))
+	other.radar.hear("test", [])
 	var seen := {"flares": false, "decoyed": false}
 	for k in 4:
 		var from := other.global_position + Vector3(1300, 100, 300)
@@ -333,6 +337,10 @@ func _client_missile(coop: CoopWorld) -> void:
 	heli.missile_warned.connect(func() -> void: got["warned"] += 1)
 	var had := heli.flares.left
 	_hold = CLIENT_LZ + Vector3(0, 80.0 + float(world.call("ground_height", CLIENT_LZ)), 0)
+	(world.get_node("FullPit") as FullPit).sys.quick_start(1.0)       # power on the receiver, as with the engines started
+	fails += _check("the radar the host sees on us is on our scope", await _until(func() -> bool: return heli.radar.level() == RadarDefence.Level.LOCK, 40.0))
+	heli.radar.throw_chaff()
+	fails += _check("and goes when it does", await _until(func() -> bool: return heli.radar.level() < 0, 10.0))
 	fails += _check("our missile warner calls the launch", await _until(func() -> bool: return got["warned"] > 0, 30.0))
 	await _until(func() -> bool:
 		got["drawn"] = got["drawn"] or not coop._seen_missiles.logic.missiles.is_empty()

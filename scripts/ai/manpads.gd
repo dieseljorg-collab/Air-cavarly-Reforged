@@ -11,25 +11,28 @@ extends RefCounted
 ## - Flares: every flare salvo still burning while a missile closes within DECOY_RANGE gives that
 ##   missile one chance (`decoy`) to go for the flares instead. A decoyed missile flies on and
 ##   misses. Flares thrown while it is still far out burn out for nothing.
+## - An aircraft with its infrared jammer running gives each missile one more chance (`ir_jam`) to
+##   miss, at IR_JAM_RANGE.
 ## - It bursts when it passes within FUZE of the aircraft; the warhead damages the zones round
 ##   where it strikes (Ballistics "manpads").
 
 const TYPES := {
 	# the common older missile: easy to decoy with flares
 	"strela": {"name": "MANPADS", "lock_range": 2200.0, "lock_time": 2.4, "speed": 380.0, "turn_rate": 1.1,
-		"life": 11.0, "decoy": 0.85, "damage": 190.0},
+		"life": 11.0, "decoy": 0.85, "ir_jam": 0.4, "damage": 190.0},
 	# the newer one the capitals have: reaches further, flares work less often
 	"igla": {"name": "MANPADS", "lock_range": 3000.0, "lock_time": 1.9, "speed": 480.0, "turn_rate": 1.4,
-		"life": 12.0, "decoy": 0.55, "damage": 220.0},
+		"life": 12.0, "decoy": 0.55, "ir_jam": 0.25, "damage": 220.0},
 	# FIM-92 of the NATO teams: sees two colours of heat, so flares fool it least
 	"stinger": {"name": "STINGER", "lock_range": 3800.0, "lock_time": 1.8, "speed": 600.0, "turn_rate": 1.5,
-		"life": 11.0, "decoy": 0.4, "damage": 230.0},
+		"life": 11.0, "decoy": 0.4, "ir_jam": 0.1, "damage": 230.0},
 }
 const MIN_RANGE := 250.0
 const MIN_HEIGHT := 12.0          # m above the ground: lower than this the aircraft hides in the clutter
 const EJECT_SPEED := 30.0
 const BOOST_TIME := 1.2           # s to reach full speed
 const FUZE := 3.0                 # m
+const IR_JAM_RANGE := 900.0       # m
 const DECOY_RANGE := 600.0        # m: flares only work on a missile this close
 const RELOAD := 25.0              # s for the loader to hand over the spare
 const MISSILES_PER_TEAM := 2
@@ -122,6 +125,10 @@ func update_missiles(dt: float, aircraft: Dictionary, ground: Callable) -> Array
 		var speed := lerpf(EJECT_SPEED, float(t["speed"]), clampf(float(m["age"]) / BOOST_TIME, 0.0, 1.0))
 		var tgt: Dictionary = aircraft.get(m["target"], {})
 		var dir := v.normalized()
+		if not tgt.is_empty() and tgt.get("ir_jam", false) and not m.get("jam_tried", false) and p.distance_to(tgt["pos"]) < IR_JAM_RANGE:
+			m["jam_tried"] = true
+			if not m["decoyed"] and _rng.randf() < float(t["ir_jam"]):
+				_lead_astray(m, tgt)
 		if not tgt.is_empty() and p.distance_to(tgt["pos"]) < DECOY_RANGE:
 			# flares near the target: one chance per salvo to go for them instead
 			for salvo in tgt.get("flares", []):
@@ -130,8 +137,7 @@ func update_missiles(dt: float, aircraft: Dictionary, ground: Callable) -> Array
 					continue
 				tried[salvo] = true
 				if not m["decoyed"] and _rng.randf() < float(t["decoy"]):
-					m["decoyed"] = true
-					m["decoy_point"] = (tgt["pos"] as Vector3) - (tgt["vel"] as Vector3) * 0.5 + Vector3(0, -8, 0)
+					_lead_astray(m, tgt)
 		if not m["decoyed"] and not tgt.is_empty() and float(m["age"]) > 0.3:
 			# lead the target a little and turn towards it, no faster than the fins allow
 			var tp: Vector3 = tgt["pos"]
@@ -163,6 +169,20 @@ func update_missiles(dt: float, aircraft: Dictionary, ground: Callable) -> Array
 			continue
 		i += 1
 	return events
+
+
+func _lead_astray(m: Dictionary, tgt: Dictionary) -> void:
+	m["decoyed"] = true
+	m["decoy_point"] = (tgt["pos"] as Vector3) - (tgt["vel"] as Vector3) * 0.5 + Vector3(0, -8, 0)
+
+
+## Where the nearest missile still homing on aircraft `key` at `pos` is (INF = none).
+func incoming_at(key: int, pos: Vector3) -> Vector3:
+	var best := Vector3.INF
+	for m in missiles:
+		if int(m["target"]) == key and not m["decoyed"] and (m["pos"] as Vector3).distance_to(pos) < best.distance_to(pos):
+			best = m["pos"]
+	return best
 
 
 ## How far the nearest missile still homing on aircraft `key` at `pos` is (INF = none).
