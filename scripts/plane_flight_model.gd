@@ -162,8 +162,11 @@ func step(dt: float) -> void:
 	_check_flooded()
 
 
-## Bank to the right, all the way round: 180 is upside down.
+## Bank to the right; with `free_roll` all the way round: 180 is upside down. (The computer's pilots never go past 90
+## and are tuned to the plain angle of the wings.)
 func bank_deg() -> float:
+	if not free_roll:
+		return super.bank_deg()
 	return rad_to_deg(atan2(-basis.x.y, basis.y.y))
 
 

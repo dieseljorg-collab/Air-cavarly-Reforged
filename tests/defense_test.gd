@@ -278,7 +278,7 @@ func _jets() -> void:
 		look.call()
 		return dd.phase != "wave" or (not dd.soviet.running() and not dd.fighters.running()), 420.0)
 	print("  ", seen.keys(), "\n  fired ", ours, "  their losses ", dd.stats["aircraft"], "\n  ", dd.news.map(func(n: Array) -> String: return "%s %s" % [MenuCanvas.clock(n[0]), n[1]]))
-	_check("the F-15s and the MiGs came", f15[0] and seen.has("f15 hunt") and seen.has("mig29 patrol"))
+	_check("the F-15s and the MiGs came", f15[0] and seen.has("f15 hunt") and (seen.has("mig29 patrol") or seen.has("mig29 hunt")))   # hunting at once when there is somebody
 	_check("the F-15s fired", dd.stingers.missiles.launches > 0)
 	_check("their photo jet flew over", seen.has("su17 run"))
 	# what their pictures do
