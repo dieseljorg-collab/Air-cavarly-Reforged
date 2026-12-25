@@ -60,6 +60,9 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	heli = world.get_node("BlackHawk")
+	heli.fm.engine_on = true                 # as from the MENU: the cockpit's switches follow
+	for i in 40:
+		await physics_frame
 	for n in world.get_children():
 		n.set_process(false)
 		n.set_physics_process(false)

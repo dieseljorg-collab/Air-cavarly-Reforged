@@ -44,6 +44,7 @@ var flap_limits_kt := [180.0, 145.0]      # above these the flaps can't go past 
 
 # Inputs beside the helicopter's.
 var flap_target := 0.0               # 0 up, 0.5 take-off, 1 landing
+var park_brake := false              # set in the cockpit (FullPit): the wheels hold at any power
 var ramp := 0.0                      # how far the cargo ramp is open: drag
 ## Metres: the lost engines' share of the power times how far right of the middle they sit (damage).
 var thrust_offset := 0.0
@@ -78,6 +79,7 @@ func reset(at: Vector3, heading := 0.0) -> void:
 	super.reset(at, heading)
 	flap = 0.0
 	flap_target = 0.0
+	park_brake = false
 	gear = 1.0
 	alpha = 0.0
 	beta = 0.0
@@ -351,8 +353,8 @@ func _roll(dt: float, air: Vector3) -> void:
 	var side := fwd.cross(n).normalized()
 	var ahead := vel.dot(fwd)
 	# levers right back: reverse and brakes until it stands still, then the brakes hold it
-	braking = collective < 0.04
-	if not braking or ahead < 2.5:
+	braking = collective < 0.04 or park_brake
+	if collective >= 0.04 or ahead < 2.5:
 		reversing = false
 	elif rpm > 0.6 and ahead > 6.0:
 		reversing = true
