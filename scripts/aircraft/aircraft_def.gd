@@ -207,7 +207,7 @@ const COUNTERMEASURES := {
 	"uh60": [30, true, 0.7], "uh1b": [0, false, 1.0], "uh1y": [60, true, 0.8], "ch47": [60, true, 1.2], "ch53": [0, false, 1.2], "c130": [0, false, 1.4],
 	"ah64": [60, true, 0.6], "ah1z": [60, true, 0.75], "mi8": [64, false, 1.0], "mi17": [64, false, 1.0],
 	"bo105": [0, false, 0.9], "gazelle": [0, false, 0.9], "gazelle_dg": [0, false, 0.9], "mi35": [64, false, 0.9], "mi24a": [64, false, 0.9],
-	"ah6": [30, true, 0.8], "mh6": [30, true, 0.8], "mi2": [0, false, 1.0],
+	"ah6": [30, true, 0.8], "mh6": [30, true, 0.8], "mi2": [0, false, 1.0], "mi6": [0, false, 1.4],
 }
 var flares := 30
 var missile_warner := true
@@ -285,6 +285,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._mh6()
 		"mi2":
 			d._mi2()
+		"mi6":
+			d._mi6()
 	var cm: Array = COUNTERMEASURES.get(aircraft_id, [0, false, 1.0])
 	d.flares = cm[0]
 	d.missile_warner = cm[1]
@@ -1643,6 +1645,74 @@ func _mh6() -> void:
 	door_half = 0.85
 	cabin_half_width = 1.02
 	rope_anchors = [Vector3(-1.22, 1.92, -0.22), Vector3(1.22, 1.92, -0.22)]          # the bars over the rear doors
+
+
+## Mi-6A, the Soviet army's heavy lifter: an AI aircraft only (not in ORDER). Five blades of 35 m, two
+## D-25V of 5,500 shp, wings that carry a fifth of it in the cruise, 12 t in a hold as big as a C-130's.
+## Our own model (tools/own/mi6*.py), measured from the three-view drawing; the export prints these positions.
+func _mi6() -> void:
+	id = "mi6"
+	display_name = "MI-6 HOOK"
+	fire_bottles = ["1ST SHOT", "2ND SHOT"]
+	fire_auto_first = true
+	model_path = "res://models/mi6.glb"
+	damage_path = "res://data/damage/mi6.json"
+	rotor_cycles_per_second = 120.0 / 60.0          # clip = 1 turn; 120 rpm
+	main_blades = ["MI6_Rotor_Blades"]
+	tail_blades = ["MI6_TailRotor_Blades"]
+	doors = {"door_rear": "Ramp_Open"}              # the clamshells swing wide, then the ramp comes down
+	cabin_doors = []
+	troop_doors = ["Ramp_Open"]
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# 27 t empty, 40 t normal take-off, 300 km/h at the most. Everything about it is slow.
+		"mass": 38000.0, "max_thrust_ratio": 1.25, "spool_up_time": 25.0, "spool_down_time": 35.0,
+		"pitch_rate": 0.4, "roll_rate": 0.6, "yaw_rate": 0.5, "response": 1.4,
+		"rotor_diameter": 35.0, "thrust_lag": 0.5, "torque_kick": 0.4, "rotor_clockwise": true,
+		"inertia": Vector3(1300000.0, 1250000.0, 230000.0),
+		"top_speed_kt": 162.0, "max_assist_pitch": 14.0, "max_assist_bank": 22.0, "agile_pitch": 18.0, "agile_bank": 30.0,
+		"max_ang_accel": Vector3(0.6, 0.5, 0.9), "flapback": 0.008, "gust_response": 0.35,
+		"main_rotor_center": Vector3(0.0, 6.8, 0.0), "main_rotor_radius": 17.5,
+		"tail_rotor_center": Vector3(1.27, 6.98, 20.91), "tail_rotor_radius": 3.15,
+		"gear_count": 4,
+		"contacts": [
+			[Vector3(-0.3, 0.0, -7.87), "gear"], [Vector3(0.3, 0.0, -7.87), "gear"],
+			[Vector3(-3.7, 0.0, 2.07), "gear"], [Vector3(3.7, 0.0, 2.07), "gear"],
+			[Vector3(0.0, 1.6, -10.6), "fuselage"], [Vector3(0.0, 0.85, -6.0), "fuselage"], [Vector3(0.0, 0.85, 3.5), "fuselage"],
+			[Vector3(-1.5, 2.2, -5.0), "fuselage"], [Vector3(1.5, 2.2, -5.0), "fuselage"],
+			[Vector3(-1.5, 2.2, 3.0), "fuselage"], [Vector3(1.5, 2.2, 3.0), "fuselage"],
+			[Vector3(0.0, 5.4, -4.0), "fuselage"], [Vector3(0.0, 5.6, 1.0), "fuselage"],
+			[Vector3(0.0, 2.6, 13.0), "tail"], [Vector3(0.0, 7.6, 20.9), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(-0.5, 2.93, -8.71)
+	chase_distance = 46.0
+	chase_height = 11.0
+	chase_focus = 4.0
+	cockpit_hide = ["MI6_Pilot_L"]
+	aim_point = Vector3(0, 2.6, 0.0)
+	cabin_floor = 1.18
+	seats = []                       # it brings cargo, not troops
+	door_z = 1.0
+	door_half = 3.0
+	cabin_half_width = 1.32
+	ramp_hinge = Vector3(0.0, 1.145, 4.65)
+	ramp_exit = Vector3(0.0, 0.04, 8.4)
+	hide_nodes = []
+	door_gun = "none"
+	gun = {}
+	sounds = {
+		"rotor": "mi8_rotor_loop", "turbine": "turbine_loop", "start": "mi8_turbine_start",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"rocket": [], "door_open": "", "door_close": "",
+	}
+	blade_hz_in_loop = 15.0          # the Mi-8 loop, pitched down for 5 blades x 120 rpm
+	blade_hz_real = 10.0
+	turbine_pitch_idle = 0.45
+	rotor_sound_at = Vector3(0, 6.6, 0)
+	engine_sound_at = Vector3(0, 4.7, -5.0)
 
 
 ## Mi-2URN Hoplite: an ENEMY aircraft only (not in ORDER, so not in the player's picker). A small

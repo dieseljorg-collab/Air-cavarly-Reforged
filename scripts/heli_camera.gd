@@ -106,6 +106,8 @@ func apply_aircraft() -> void:
 
 
 func cycle_view() -> void:
+	if not is_processing():
+		return                         # another camera has the picture (SovietLift.watch)
 	if controls.sight_mode:
 		target.set_sight(false)        # CAMERA in the sight: back to the pilot
 		return
