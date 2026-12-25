@@ -13,6 +13,8 @@ func _init() -> void:
 	for id in AircraftDef.ORDER:
 		if id == "gazelle_dg":
 			continue    # flies exactly as the Gazelle
+		if AircraftDef.by_id(id).plane:
+			continue    # cannot hover: plane_flight_test
 		fails += _aircraft(AircraftDef.by_id(id))
 	# each one feels different: Black Hawk fastest and quickest to bank, Huey slowest,
 	# Mi-8 the slowest to bank

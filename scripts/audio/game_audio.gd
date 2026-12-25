@@ -138,6 +138,7 @@ func _aircraft_sounds() -> void:
 			p.queue_free()
 	_guns.clear()      # their players hung on the old guns, gone with the old model
 	var d := heli.def if heli.def else AircraftDef.new()
+	_eye_reach = d.cockpit_eye.length() + 1.0 if d.plane else 6.0
 	_blade_hz_loop = d.blade_hz_in_loop if _streams.has(d.sounds["rotor"]) else BLADE_HZ_IN_LOOP
 	_blade_hz_real = d.blade_hz_real
 	_turbine_idle = d.turbine_pitch_idle if _streams.has(d.sounds["turbine"]) else 0.55
@@ -305,6 +306,10 @@ func _process(dt: float) -> void:
 	_squad_losses()
 
 
+## How far the pilot's eye sits from the aircraft's origin, and a bit: a camera closer than that is inside.
+var _eye_reach := 6.0
+
+
 func _aircraft(dt: float) -> void:
 	var fm := heli.fm
 	var rpm := fm.rpm
@@ -327,7 +332,7 @@ func _aircraft(dt: float) -> void:
 
 	# wind past the airframe, only worth hearing from inside (cockpit or door gun)
 	var cam := get_viewport().get_camera_3d()
-	var inside := cam != null and cam.global_position.distance_to(heli.global_position) < 6.0
+	var inside := cam != null and cam.global_position.distance_to(heli.global_position) < maxf(6.0, _eye_reach)
 	# (the airspeed, so a strong wind howls round a hovering aircraft too)
 	var wind := clampf(((fm.vel - fm.wind_now()).length() - 5.0) / 60.0, 0.0, 1.0) * (1.0 if inside else 0.4)
 	_set_2d_loop(_wind, wind > 0.01, linear_to_db(wind) - 6.0, 0.8 + 0.4 * wind)

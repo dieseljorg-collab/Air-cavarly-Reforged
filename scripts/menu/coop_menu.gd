@@ -18,6 +18,7 @@ func _ready() -> void:
 	super()
 	dim_background = 0.55
 	picker = AircraftPicker.new()
+	picker.planes = false
 	picker.visible = false
 	picker.pressed.connect(func(id: String) -> void:
 		if id.begins_with("pick:"):

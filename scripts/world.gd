@@ -106,6 +106,15 @@ func _ready() -> void:
 	elif marine:
 		var tdef := AircraftDef.by_id(MarineDirector.transport_id)
 		heli.def = tdef if tdef.available() and not tdef.seats.is_empty() else AircraftDef.by_id(AircraftDef.DEFAULT)
+	else:
+		heli.def = AircraftDef.by_id(GameSettings.aircraft())
+	if heli.def.plane:
+		var rw: Array = MapLayout.runway_start() if not coop else []
+		if rw.is_empty():
+			heli.def = AircraftDef.by_id(AircraftDef.DEFAULT)      # no runway here
+		else:
+			heli.spawn = rw[0]
+			heli.spawn_heading = rw[1]
 	add_child(heli)
 	heli.fm.ground_height = ground_height
 	wire_crash_world(heli.fm)
@@ -251,7 +260,15 @@ func _ready() -> void:
 		fob.swap_to = func(id: String) -> void:
 			gun_controls.to_pilot()
 			battle.unload_for_swap()
+			var was_plane := heli.def.plane
 			heli.change_aircraft(AircraftDef.by_id(id))
+			if heli.def.plane or was_plane:
+				# aeroplanes stand at the end of the runway, helicopters on the pad
+				var rw: Array = MapLayout.runway_start() if heli.def.plane else [Vector3.ZERO, 0.0]
+				heli.spawn = rw[0]
+				heli.spawn_heading = rw[1]
+				heli.fm.reset(heli.spawn, heli.spawn_heading)
+				controls.collective = 0.0
 			wire_sight.call()
 			gun_controls.guns = heli.guns
 			if heli.guns.available():
@@ -296,7 +313,8 @@ func _ready() -> void:
 	heli.damage_event.connect(func(e: Dictionary) -> void:
 		if e["type"] == "passenger_hit":
 			battle.hit_passenger())     # one of the troops riding in the cabin (co-op: the host's game)
-	controls.show_message("Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
+	controls.show_message("MENU > ENGINE and FLAPS half, then POWER up and tilt back at the speed it says" if heli.def.plane
+			else "Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
 	if GameSettings.show_fps:
 		var fps := FpsCounter.new()
 		layer.add_child(fps)
@@ -398,7 +416,7 @@ func _free_flight_marine(heli: Helicopter, battle: Battlefield, controls: TouchC
 	var rc := get_node_or_null("RadioCalls") as RadioCalls
 	md.setup(heli, battle, controls, layer, heli_cam, get_node_or_null("Wingmen") as Wingmen, game_audio, night_world, rc.hud if rc else null)
 	var show := func() -> void:
-		if heli.def.seats.is_empty():
+		if heli.def.seats.is_empty() or heli.def.plane:
 			controls.hidden_buttons["marine"] = true
 		else:
 			controls.hidden_buttons.erase("marine")

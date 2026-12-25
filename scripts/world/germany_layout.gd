@@ -50,6 +50,13 @@ static func load_places() -> void:
 		border.append(line)
 
 
+## The west end of the runway, looking down it: [position, heading in degrees].
+static func runway_start() -> Array:
+	var along := Vector2(cos(RUNWAY_YAW), -sin(RUNWAY_YAW))
+	var p := RUNWAY_CENTRE - along * (RUNWAY_LENGTH * 0.5 - 14.0)
+	return [Vector3(p.x, 0.0, p.y), rad_to_deg(atan2(along.x, -along.y))]
+
+
 ## Height of the highway strip's surface `s` metres along it from end a.
 static func strip_height(s: float) -> float:
 	return float(strip["h0"]) + float(strip["grade"]) * s

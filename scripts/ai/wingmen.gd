@@ -173,6 +173,8 @@ func _update_label() -> void:
 ## The roles `def` can fly as a wingman: "gunship" needs rockets or a fixed gun, "lift" seats.
 static func roles_for(def: AircraftDef) -> Array:
 	var out := []
+	if def.plane:
+		return out                     # an aeroplane can neither hover nor land in a field
 	if not def.rocket_muzzles.is_empty() or not def.fixed_gun.is_empty():
 		out.append("gunship")
 	if not def.seats.is_empty():
