@@ -292,7 +292,7 @@ func _sense_plane(a: Dictionary) -> void:
 	a["canopy"] = heli.canopy_at()
 	a["canopy_to"] = heli.canopy_wanted()
 	a["cyclic"] = heli._vis_cyclic
-	if heli.bombs.fitted(): _sense_aim(a)
+	if heli.weapons.fitted(): _sense_aim(a)
 	var cargo := _cargo()
 	a["dz"] = Vector3(cargo.zone["center"].x, 0.0, cargo.zone["center"].y) if cargo and not cargo.zone.is_empty() else null
 
@@ -310,6 +310,7 @@ func _sense_aim(a: Dictionary) -> void:
 	a["locked"] = heli.weapons.locked()
 	a["target_spot"] = heli.weapons.target_spot()
 	a["missile_nodes"] = heli.missiles.rail_nodes().map(func(n: Variant) -> bool: return n != null and (n as Node3D).visible)
+	for id_: String in heli.weapons.carried: a[id_ + "_left"] = heli.weapons.left(id_)
 	a["aim9_left"] = heli.weapons.left("aim9")
 	a["bombs_left"] = heli.bombs.left
 	var v := fm.basis.inverse() * fm.vel
@@ -381,6 +382,9 @@ func _act() -> void:
 		_jam = sys.radar_jam
 		heli.radar.jam_mode = _jam
 	for ask in sys.asks:
+		if ask.begins_with("pick_"):              # a weapon's name in JetWeapons
+			heli.weapons.pick(ask.trim_prefix("pick_"))
+			continue
 		match ask:
 			"flare":
 				var why := heli.flares.fire()
@@ -399,8 +403,6 @@ func _act() -> void:
 				heli.set_flaps(int(ask.right(1)) * 0.5)
 			"canopy_open", "canopy_shut":
 				heli.set_canopy(ask == "canopy_open")
-			"pick_gun", "pick_bomb", "pick_aim9":
-				heli.weapons.pick(ask.trim_prefix("pick_"))
 			"jettison":
 				heli.bombs.picked = sys.bombs_from
 				while heli.bombs.drop(true): pass
