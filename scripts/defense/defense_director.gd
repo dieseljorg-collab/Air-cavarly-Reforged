@@ -6,8 +6,8 @@ extends Node3D
 ##
 ## What comes to a position: a gun or ammunition on the player's hook (SlingOps) or out of the C-130 (CargoOps), the
 ## squad out of his cabin, a team he takes along (MENU > CREW > TAKE ALONG), and what he orders on the map
-## (DefenseMap): two Black Hawks and a CH-53G (AlliedLift), the AI Hercules (Airlift), Bradleys by road, Cobras and
-## A-10s. DefensePost keeps what stands where, SovietColumn drives an attack down a road, AirStrike flies for both sides.
+## (DefenseMap): two Black Hawks and a CH-53G (AlliedLift), the AI Hercules (Airlift), Bradleys by road, Cobras,
+## A-10s, F-15s against their aircraft, Tornados against their guns, a photo Phantom that finds the corps artillery its targets. DefensePost keeps what stands where, SovietColumn drives an attack down a road, AirStrike flies for both sides.
 
 signal over(won: bool)
 signal phase_changed
@@ -29,6 +29,14 @@ const TEAM_OUT := 4.0                # s on the ground until they are out
 const BASE_RANGE := 260.0
 const ROAD_SPEED := 22.0             # m/s, a Bradley on its way from the west
 const BARRAGE_EVERY := 170.0
+## Aircraft that fight, by order: the AirStrike that flies them, how many and how far out they come.
+const AIR := {"cobra": ["ah1f", 2, 5200.0], "a10": ["a10", 2, 9000.0], "f15": ["f15", 2, 9000.0], "tornado": ["tornado", 2, 11000.0], "rf4": ["rf4", 1, 9500.0]}
+const WARM_UP := 3.0                 # s for the phone to load their model
+## The corps artillery, far behind Fulda, fires at what the RF-4C photographed: shells, s until the first one and between them.
+const CORPS := {"shells": 18, "after": 12.0, "gap": 0.8, "spread": 16.0, "blast": 20.0, "damage": 500.0, "clear_of_ours": 140.0}
+const SEEN_FOR := 150.0              # s the photographed columns stay marked
+const PHOTO_SPREAD := 9.0            # m the Soviet guns miss a photographed position by, instead of BLIND_SPREAD
+const BLIND_SPREAD := 25.0
 const THEN_AFTER := 25.0             # s into an attack the radio says where the next one comes
 ## The depot at Sickels: what a helicopter finds to lift, and the C-130 to load.
 const DEPOT := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)], ["stores", Vector2(-155, -29)],
@@ -51,7 +59,10 @@ var sling: SlingOps
 var airlift: Airlift
 var lift: AlliedLift
 var soviet: AirStrike
-var nato: AirStrike
+var nato: AirStrike                  # Cobras and A-10s
+var fighters: AirStrike              # F-15s
+var deep: AirStrike                  # Tornados
+var photo: AirStrike                 # the RF-4C
 
 var posts: Array[DefensePost] = []
 var columns: Array[SovietColumn] = []
@@ -84,6 +95,9 @@ var _slow := 0.0
 var _ready_t := 3.0
 var _models := {}                    # aircraft id -> its loaded model, kept for the next ones
 var _barrage := 0.0
+var photographed := {}               # DefensePost -> true: the Soviet guns know exactly where it is
+var seen_until := 0.0                # `time` until our photos show where the columns are
+var _corps: Array = []               # shells on their way: s left
 var _overtime := 0.0
 var _end_t := -1.0
 var _warned := {}
@@ -123,9 +137,22 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui: CanvasLayer, a: 
 	soviet.targets = _soviet_targets
 	nato = _strike("NatoAir", SoldierBrain.FRIENDLY)
 	nato.targets = _nato_targets
+	fighters = _strike("NatoFighters", SoldierBrain.FRIENDLY)
+	fighters.targets = func() -> Array: return []
+	deep = _strike("NatoTornados", SoldierBrain.FRIENDLY)
+	deep.targets = _deep_targets
+	photo = _strike("NatoPhoto", SoldierBrain.FRIENDLY)
+	photo.targets = func() -> Array: return []
+	photo.photographed.connect(_our_photos)
+	photo.lost.connect(func(_x: Helicopter) -> void: _news("THE RF-4C IS LOST"))
+	soviet.photographed.connect(_their_photos)
 	soviet.lost.connect(func(_x: Helicopter) -> void: stats["aircraft"] += 1)
 	stingers = AirDefense.for_side(battle, soviet.live)
 	add_child(stingers)
+	soviet.prey = func() -> Array: return [heli] + battle.other_aircraft + nato_air()
+	soviet.air_missiles = enemy_guns.missiles if enemy_guns else null
+	fighters.prey = soviet.live
+	fighters.air_missiles = stingers.missiles
 	lift = AlliedLift.new()
 	lift.name = "AlliedLift"
 	add_child(lift)
@@ -177,7 +204,7 @@ func _strike(title: String, team_id: int) -> AirStrike:
 	s.audio = audio
 	s.ground_height = heli.fm.ground_height
 	s.friendly_aircraft = func() -> Array:
-		return [heli] + battle.other_aircraft if team_id == SoldierBrain.ENEMY else []
+		return [heli] + battle.other_aircraft + nato_air() if team_id == SoldierBrain.ENEMY else []
 	s.on_spawn = func(x: Helicopter) -> void:
 		if audio == null:
 			return
@@ -187,6 +214,15 @@ func _strike(title: String, team_id: int) -> AirStrike:
 		x.missiles.fired.connect(func(at: Vector3) -> void: audio.play_at("hot_launch", at, 0.0, 0.9, false))
 	add_child(s)
 	return s
+
+
+## Every NATO aeroplane and Cobra in the air.
+func nato_air() -> Array:
+	return nato.live() + fighters.live() + deep.live() + photo.live()
+
+
+func _wing(what: String) -> AirStrike:
+	return {"f15": fighters, "tornado": deep, "rf4": photo}.get(what, nato)
 
 
 func _stock(kind: String, place: Vector2) -> void:
@@ -265,7 +301,7 @@ func mark(p: DefensePost) -> void:
 # --- orders -------------------------------------------------------------------------------------------------------------
 ## Why `what` cannot go to `p` now, or "".
 func why_not(what: String, p: DefensePost) -> String:
-	if p.lost and not what in ["cobra", "a10"]:
+	if p.lost and not AIR.has(what):
 		return "POSITION LOST"
 	if int(left[what]) <= 0:
 		return "NONE LEFT"
@@ -273,11 +309,14 @@ func why_not(what: String, p: DefensePost) -> String:
 	if KIND.has(what) and not p.has_room(KIND[what], _coming(KIND[what], p)):
 		return "FULL"
 	match what:
-		"cobra", "a10":
-			if _nato_targets().is_empty():
+		"cobra", "a10", "tornado", "rf4":
+			if (_deep_targets() if what == "tornado" else _columns_out() if what == "rf4" else _nato_targets()).is_empty():
 				return "NO TARGET YET"
-			if nato.running():
-				return "ON THE WAY"
+		"f15":
+			if phase != "wave":
+				return "WHEN THEY ATTACK"
+	if AIR.has(what) and _wing(what).running():
+		return "ON THE WAY"
 	if what == "c130":
 		return "" if airlift and airlift.ready_planes() > 0 else "ALL FLYING"
 	if DefensePlan.ORDERS[what]["by"][0] in ["uh60", "ch53"] and lift.free_craft(what) < 0:
@@ -315,18 +354,81 @@ func order(what: String, p: DefensePost) -> bool:
 			_news("M2 BRADLEY ON THE ROAD TO %s, %s" % [p.name, MenuCanvas.clock(t)], 3.0)
 		"c130":
 			airlift.send(4, {"name": p.name, "center": Vector2(p.center.x, p.center.z)})
-		"cobra", "a10":
-			var prey: Array = _nato_targets()
-			var at: Vector3 = nato.point(prey[0])
-			nato.focus = at
-			var from := _first_post(p.road)
-			var way := at - (from.center if from else heli.fm.pos)
-			nato.heading = Vector3(way.x, 0, way.z).normalized() if Vector2(way.x, way.z).length() > 50.0 else Vector3(0.973, 0, 0.23)
-			nato.launch("ah1f" if what == "cobra" else "a10", 2, 5200.0 if what == "cobra" else 9000.0)
-			_news("%s INBOUND" % DefensePlan.ORDERS[what]["name"], 3.0)
+		"cobra", "a10", "f15", "tornado", "rf4":
+			_order_air(what, p)
 		_:
 			lift.send(what, p)
 	return true
+
+
+func _order_air(what: String, p: DefensePost) -> void:
+	var wing := _wing(what)
+	var from := _first_post(p.road)
+	match what:
+		"f15":
+			wing.focus = p.center
+			wing.heading = p.toward
+		_:
+			var prey: Array = _deep_targets() if what == "tornado" else _columns_out() if what == "rf4" else _nato_targets()
+			wing.focus = wing.point(prey[0])
+			var way := wing.focus - (from.center if from else heli.fm.pos)
+			wing.heading = Vector3(way.x, 0, way.z).normalized() if Vector2(way.x, way.z).length() > 50.0 else Vector3(0.973, 0, 0.23)
+	var a: Array = AIR[what]
+	if not _models.has(a[0]):
+		_models[a[0]] = null
+		ResourceLoader.load_threaded_request(AircraftDef.by_id(a[0]).model_path)
+	wing.launch(a[0], a[1], a[2], WARM_UP)
+	match what:
+		"f15": _news("TWO F-15 ON THEIR WAY TO %s" % p.name, 3.0)
+		"rf4": _news("RF-4C INBOUND: OUR GUNS FIRE WHEN IT IS BACK WITH THE PHOTOS", 4.0)
+		"tornado": _news("2 TORNADOS INBOUND TO %s" % ("THE SOVIET GUNS" if battery_left() > 0 else "THE COLUMN"), 3.0)
+		_: _news("%s INBOUND" % DefensePlan.ORDERS[what]["name"], 3.0)
+
+
+# --- photographs --------------------------------------------------------------------------------------------------------
+## The RF-4C is away with them: the columns are on every map for a while, and the corps artillery fires at them.
+func _our_photos(_kind: String, _at: Vector3) -> void:
+	seen_until = time + SEEN_FOR
+	if _columns_out().is_empty():
+		_news("PHOTOS: NOBODY LEFT ON THE ROAD")
+		return
+	for i in int(CORPS["shells"]):
+		_corps.append(float(CORPS["after"]) + i * float(CORPS["gap"]))
+	_news("PHOTOS OF THE COLUMN: CORPS ARTILLERY FIRES, %d SECONDS" % int(CORPS["after"]))
+
+
+func _their_photos(_kind: String, at: Vector3) -> void:
+	var p := post_near(at)
+	if p == null:
+		return
+	photographed[p] = true
+	_barrage = minf(_barrage, 30.0)
+	_news("THE SOVIETS HAVE PHOTOS OF %s: THEIR GUNS WILL HIT" % p.name if battery_left() > 0 else "THE SOVIETS HAVE PHOTOS OF %s" % p.name)
+
+
+func _corps_fire(dt: float) -> void:
+	for i in range(_corps.size() - 1, -1, -1):
+		_corps[i] -= dt
+		if _corps[i] > 0.0:
+			continue
+		_corps.remove_at(i)
+		var prey: Array = _columns_out().filter(_clear_of_ours)
+		if prey.is_empty():
+			continue
+		var v: VehicleBrain = prey[_rng.randi() % prey.size()]
+		var r := float(CORPS["spread"])
+		var to := v.pos + Vector3(_rng.randfn(0.0, r * 0.5), 0, _rng.randfn(0.0, r * 0.5))
+		to.y = battle.ground_y(to)
+		battle.blast_at(to, CORPS["blast"], CORPS["damage"], to + Vector3(-9000, 3000, 0), "friendly artillery")
+		battle._spawn_blast(to + Vector3(0, 3, 0), 2.2)
+
+
+## Nobody of ours near enough for our own shells.
+func _clear_of_ours(v: VehicleBrain) -> bool:
+	var r := float(CORPS["clear_of_ours"])
+	if heli.fm.pos.distance_to(v.pos) < r:
+		return false
+	return posts.all(func(p: DefensePost) -> bool: return p.lost or p.empty() or Vector2(p.center.x - v.pos.x, p.center.z - v.pos.z).length() > r)
 
 
 func _delivered_by_air(what: String, p: DefensePost, at: Vector3) -> void:
@@ -680,9 +782,10 @@ func _shell(dt: float) -> void:
 	var c: SovietColumn = columns[0]
 	if c.post == null or c.state != "march":
 		return                               # not into their own men
+	var r := PHOTO_SPREAD if photographed.has(c.post) else BLIND_SPREAD
 	for v in battery:
 		if not v.destroyed and VehicleBrain.KINDS[v.kind].has("artillery"):
-			pool.ground_fire.fire_mission(v, c.post.center + Vector3(_rng.randf_range(-25, 25), 0, _rng.randf_range(-25, 25)))
+			pool.ground_fire.fire_mission(v, c.post.center + Vector3(_rng.randf_range(-r, r), 0, _rng.randf_range(-r, r)))
 
 
 func _soviet_targets() -> Array:
@@ -708,6 +811,20 @@ func _nato_targets() -> Array:
 	if out.is_empty():
 		out = battery.filter(func(v: VehicleBrain) -> bool: return not v.destroyed)
 	return out
+
+
+func _columns_out() -> Array:
+	var out: Array = []
+	for c in columns:
+		if c.state != "gone" and c.state != "back":
+			out.append_array(c.living())
+	return out
+
+
+## The guns behind the border first: nobody else gets there.
+func _deep_targets() -> Array:
+	var guns := battery.filter(func(v: VehicleBrain) -> bool: return not v.destroyed and VehicleBrain.KINDS[v.kind].has("artillery"))
+	return guns if not guns.is_empty() else _columns_out()
 
 
 func _roads_text(road: String, side: String) -> String:
@@ -823,6 +940,7 @@ func _physics_process(dt: float) -> void:
 				_end_t -= dt
 				if _end_t <= 0.0:
 					over.emit(phase == "won")
+	_corps_fire(dt)
 	_crews(dt)
 	_drive_jobs(dt)
 	_make_ready(dt)
@@ -834,6 +952,6 @@ func _physics_process(dt: float) -> void:
 		for p in posts:
 			p.update()
 		_count_losses()
-		var seen: Array = [heli] + battle.other_aircraft + nato.live()
+		var seen: Array = [heli] + battle.other_aircraft + nato_air()
 		if enemy_guns:
 			enemy_guns.targets = seen

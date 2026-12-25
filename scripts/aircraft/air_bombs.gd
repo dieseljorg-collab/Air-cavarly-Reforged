@@ -14,6 +14,8 @@ const MAX_FALL := 25.0
 const KINDS := {
 	"fab250": {"blast": 28.0, "damage": 1500.0, "drag": 0.00004},
 	"mk82": {"blast": 26.0, "damage": 1350.0, "drag": 0.00003},
+	"gp1000": {"blast": 33.0, "damage": 1900.0, "drag": 0.00003},
+	"fab500": {"blast": 34.0, "damage": 2000.0, "drag": 0.00004},
 }
 
 var heli: Helicopter

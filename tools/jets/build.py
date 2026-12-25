@@ -38,5 +38,8 @@ if "--preview" in A:
 if "--export" in A:
     J.bpy.context.scene.frame_set(1)
     J.S.export(args("--export")[0], b.root)
+    if getattr(mod, "SHADE", None):
+        from shade import shade
+        shade(args("--export")[0], mod.SHADE)
     J.K.stats(b.root)
     mod.report(b)

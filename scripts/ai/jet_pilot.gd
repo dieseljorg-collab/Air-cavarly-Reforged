@@ -3,6 +3,7 @@ extends RefCounted
 ## Flies an aeroplane (PlaneFlightModel in ASSIST) by its controls, as a player would: AttackJet tells it where
 ## to. Plain math on the flight model, so it goes with that to another engine.
 ##   fly_to   to a point at `speed`, `height` over the highest ground ahead
+##   chase    at a point in the air, its height too, but never lower than `height` over the ground ahead
 ##   attack   the weapon's fall is laid on `target`: `impact` is where it would strike now
 
 const LOOK_AHEAD := 9.0              # s
@@ -25,6 +26,11 @@ func fly_to(p: Vector3, v: float, agl: float) -> void:
 	target = p
 	speed = v
 	height = agl
+
+
+func chase(p: Vector3, v: float, agl: float) -> void:
+	fly_to(p, v, agl)
+	mode = "chase"
 
 
 func attack(p: Vector3, v: float) -> void:
@@ -60,8 +66,10 @@ func step(fm: PlaneFlightModel, dt: float) -> void:
 		for i in range(0, 7):
 			top = maxf(top, float(fm.ground_height.call(fm.pos + Vector3(fm.vel.x, 0, fm.vel.z) * (LOOK_AHEAD * i / 6.0))))
 		want = clampf((top + height - fm.pos.y) / (v * 4.0), -0.22, MAX_CLIMB)
+		if mode == "chase":
+			want = clampf(maxf(want, atan2(to.y, maxf(flat, 1.0))), -MAX_DIVE, MAX_CLIMB)
 	var full := deg_to_rad(fm.assist_bank_limit())
-	var bank := clampf(err * (BANK_GAIN if mode == "fly" else AIM_GAIN), -full, full)
+	var bank := clampf(err * (AIM_GAIN if mode == "attack" else BANK_GAIN), -full, full)
 	fm.cyclic = Vector2(bank / full, clampf(-want / deg_to_rad(fm.climb_angle), -1.0, 1.0))
 	fm.pedals = 0.0
 	fm.collective = clampf(0.55 + (speed - v) * 0.05, 0.0, 1.0)

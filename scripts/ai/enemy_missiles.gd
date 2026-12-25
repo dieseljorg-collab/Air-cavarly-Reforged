@@ -76,6 +76,20 @@ func armed(b: SoldierBrain) -> bool:
 	return b.manpads != "" and logic.left(b) > 0
 
 
+## A fighter fires one at `target`, which hears of it like of any other.
+func launch(from: Vector3, vel: Vector3, kind: String, target: Helicopter, guide := Callable()) -> void:
+	logic.launch(from, vel, kind, target.get_instance_id(), guide)
+	launches += 1
+	battle.rocket.emit(from, side)
+	target.missile_launched(from)
+
+
+## How many still home on `target`.
+func flying_at(target: Helicopter) -> int:
+	var key := target.get_instance_id()
+	return logic.missiles.filter(func(m: Dictionary) -> bool: return int(m["target"]) == key and not m["decoyed"]).size()
+
+
 func step(dt: float, aircraft: Array) -> void:
 	if battle == null:
 		return
@@ -91,7 +105,7 @@ func step(dt: float, aircraft: Array) -> void:
 		var height := p.y - CombatMath.ground_y(p.x, p.z)
 		var heat := (h.def.ir_signature if h.def else 1.0) * (1.0 if h.fm.engine_on else 0.3)
 		states.append({"key": key, "pos": p, "vel": h.fm.vel, "height": height, "heat": heat})
-		by_key[key] = {"pos": p, "vel": h.fm.vel, "flares": h.flares.active_salvos() if h.flares else [], "ir_jam": h.radar.ir_jamming() and h.fm.engine_on, "heli": h}
+		by_key[key] = {"pos": p, "vel": h.fm.vel, "flares": h.flares.active_salvos() if h.flares else [], "chaff": h.radar.chaff_near(), "ir_jam": h.radar.ir_jamming() and h.fm.engine_on, "heli": h}
 	if not gunners.is_empty() and not states.is_empty():
 		var see := func(eye: Vector3, at: Vector3) -> bool: return CombatMath.has_los(eye, at, battle.obstacles)
 		for l: Dictionary in logic.update_gunners(dt, gunners, states, see):

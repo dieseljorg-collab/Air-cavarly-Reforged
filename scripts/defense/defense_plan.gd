@@ -14,18 +14,21 @@ const OVERTIME := 180.0              # s a fight for a position may go on after 
 ## the start]. guns: the artillery behind the border opens fire. say: what the radio calls it.
 const WAVES := [
 	{"name": "RECONNAISSANCE", "seconds": 300.0, "steps": 1, "say": "SCOUTS WITH TWO HINDS",
-		"column": ["brdm2", "brdm2", "btr70", "btr70"], "air": [["mi24v", 2, 6000.0, 40.0]], "guns": false},
+		"column": ["brdm2", "brdm2", "btr70", "btr70"], "air": [["mi24v", 2, 6000.0, 40.0], ["su17", 1, 11000.0, 110.0]], "guns": false},
 	{"name": "TANK ATTACK", "seconds": 480.0, "steps": 2, "say": "TANKS, INFANTRY AND JETS",
-		"column": ["t80bv", "bmp2", "t80bv", "bmp2", "bmp2", "zsu234"], "air": [["su25", 2, 11000.0, 20.0], ["mi24v", 2, 6000.0, 170.0]], "guns": true},
+		"column": ["t80bv", "bmp2", "t80bv", "bmp2", "bmp2", "zsu234"], "air": [["su25", 2, 11000.0, 20.0], ["su17", 1, 11000.0, 75.0], ["mig29", 2, 9000.0, 130.0], ["mi24v", 2, 6000.0, 170.0]], "guns": true},
 	{"name": "MAIN ATTACK", "seconds": 600.0, "steps": 3, "say": "EVERYTHING THEY HAVE, ON TWO ROADS",
 		"column": ["t80bv", "t80bv", "bmp2", "t80bv", "bmp2", "bmp2", "zsu234"], "side": ["brdm2", "btr70", "btr70", "bmp2"],
-		"air": [["su25", 2, 11000.0, 15.0], ["mi24v", 2, 6000.0, 120.0], ["mi24v", 2, 6000.0, 330.0], ["su25", 2, 11000.0, 420.0]], "guns": true},
+		"air": [["su24", 2, 11000.0, 15.0], ["mig29", 2, 9000.0, 45.0], ["mi24v", 2, 6000.0, 120.0], ["su17", 1, 11000.0, 200.0], ["mi24v", 2, 6000.0, 330.0],
+			["mig29", 2, 9000.0, 380.0], ["su25", 2, 11000.0, 420.0]], "guns": true},
 ]
 ## The artillery on the far side of the border: kind and place.
 const BATTERY := [["bm21", Vector2(20650, -14620)], ["d30", Vector2(20720, -14700)], ["d30", Vector2(20780, -14650)], ["zsu234", Vector2(20600, -14740)]]
 const ROAD_NAMES := {"north": "NORTH ROAD", "centre": "CENTRE ROAD", "south": "SOUTH ROAD"}
 
 ## What is there to give out: how many of each the whole battle long. The aircraft that bring it are the other limit.
+## f15: two fighters over the position. tornado: at the guns behind the border, or the column. rf4: photographs of the
+## column, which the corps artillery fires at once the jet is back.
 ## by: which AI aircraft carry it (AlliedLift), "road": it drives, "air": aircraft that attack.
 const ORDERS := {
 	"squad": {"name": "RIFLE SQUAD", "count": 10, "by": ["uh60", "ch53"]},
@@ -38,6 +41,9 @@ const ORDERS := {
 	"c130": {"name": "C-130: GUN + AMMO", "count": 4, "by": ["c130"]},
 	"cobra": {"name": "2 COBRAS", "count": 3, "by": ["air"]},
 	"a10": {"name": "2 A-10", "count": 2, "by": ["air"]},
+	"f15": {"name": "2 F-15", "count": 3, "by": ["air"]},
+	"tornado": {"name": "2 TORNADOS", "count": 2, "by": ["air"]},
+	"rf4": {"name": "RF-4C", "count": 3, "by": ["air"]},
 }
 
 static var positions: Array = []     # {name, road, center: Vector2, along: m down its road}, from the border inwards

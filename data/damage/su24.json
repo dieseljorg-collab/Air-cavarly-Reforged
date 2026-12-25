@@ -1,0 +1,309 @@
+{
+ "_comment": "Hit zones (see blackhawk.json for what every field means), written by tools/jets/damage_zones.py off models/su24.glb.",
+ "aircraft": "SU-24M",
+ "plane": true,
+ "fuel_kg": 8000.0,
+ "fuel_burn_kg_s": 2.2,
+ "armour": "Su-24M: a big, strong airframe with plates under the crew, but the fuel sits all along the body.",
+ "boost_off": {
+  "authority": 0.4,
+  "lag": 0.5,
+  "pedals": 0.3,
+  "stick_rate": 0.4,
+  "lever_rate": 0.9
+ },
+ "hydraulics": "Three systems; any one of them flies it.",
+ "zones": [
+  {
+   "id": "fuselage",
+   "name": "FUSELAGE",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    0,
+    2.4,
+    -2.0
+   ],
+   "size": [
+    2.2,
+    1.6,
+    17.0
+   ],
+   "hp": 1650,
+   "armor": 0.35,
+   "pass_through": 0.8,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.3
+  },
+  {
+   "id": "wing_l",
+   "name": "LEFT WING",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    -4.8,
+    2.76,
+    3.0
+   ],
+   "size": [
+    5.4,
+    0.32,
+    3.0
+   ],
+   "hp": 600,
+   "armor": 0.4,
+   "pass_through": 0.8,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.3
+  },
+  {
+   "id": "wing_r",
+   "name": "RIGHT WING",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    4.8,
+    2.76,
+    3.0
+   ],
+   "size": [
+    5.4,
+    0.32,
+    3.0
+   ],
+   "hp": 600,
+   "armor": 0.4,
+   "pass_through": 0.8,
+   "tolerant_mm": 12.7,
+   "tolerance": 0.3
+  },
+  {
+   "id": "tail_boom",
+   "name": "REAR FUSELAGE",
+   "system": "tail_boom",
+   "shape": "box",
+   "center": [
+    0,
+    2.6,
+    9.0
+   ],
+   "size": [
+    2.0,
+    1.1,
+    2.6
+   ],
+   "hp": 520,
+   "armor": 0.6,
+   "pass_through": 0.6,
+   "tolerant_mm": 12.7,
+   "params": {
+    "tear_mm": 30,
+    "jam_chance": 0.02
+   }
+  },
+  {
+   "id": "tail_fin",
+   "name": "TAIL FIN",
+   "system": "structure",
+   "shape": "box",
+   "center": [
+    0,
+    5.1,
+    8.8
+   ],
+   "size": [
+    0.28,
+    3.2,
+    3.0
+   ],
+   "hp": 300,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "critical": false
+   },
+   "tolerant_mm": 12.7
+  },
+  {
+   "id": "pilot",
+   "name": "PILOT",
+   "system": "crew",
+   "shape": "box",
+   "center": [
+    -0.36,
+    3.0,
+    -7.4
+   ],
+   "size": [
+    0.55,
+    1.1,
+    0.7
+   ],
+   "hp": 100,
+   "params": {
+    "role": "pilot",
+    "wounded_below": 0.6,
+    "takeover_s": 2.5
+   },
+   "armor": 0.8
+  },
+  {
+   "id": "engine_1",
+   "name": "LEFT ENGINE",
+   "system": "engine",
+   "shape": "box",
+   "center": [
+    -0.57,
+    2.5,
+    6.0
+   ],
+   "size": [
+    1.1,
+    1.2,
+    6.0
+   ],
+   "hp": 260,
+   "params": {
+    "power_share": 0.5,
+    "damaged_power": 0.7,
+    "fire_chance": 0.12,
+    "fire_dps": 5.0
+   },
+   "armor": 1.0,
+   "pass_through": 0.2,
+   "tolerant_mm": 7.62,
+   "tolerance": 0.3
+  },
+  {
+   "id": "engine_2",
+   "name": "RIGHT ENGINE",
+   "system": "engine",
+   "shape": "box",
+   "center": [
+    0.57,
+    2.5,
+    6.0
+   ],
+   "size": [
+    1.1,
+    1.2,
+    6.0
+   ],
+   "hp": 260,
+   "params": {
+    "power_share": 0.5,
+    "damaged_power": 0.7,
+    "fire_chance": 0.12,
+    "fire_dps": 5.0
+   },
+   "armor": 1.0,
+   "pass_through": 0.2,
+   "tolerant_mm": 7.62,
+   "tolerance": 0.3
+  },
+  {
+   "id": "hyd_1",
+   "name": "NO 1 HYD",
+   "system": "hydraulics",
+   "shape": "box",
+   "center": [
+    -0.5,
+    2.1,
+    1.0
+   ],
+   "size": [
+    0.35,
+    0.4,
+    0.7
+   ],
+   "hp": 70,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_below": 0.75,
+    "leak_s": 60.0
+   },
+   "tolerant_mm": 7.62,
+   "tolerance": 0.5
+  },
+  {
+   "id": "hyd_2",
+   "name": "NO 2 HYD",
+   "system": "hydraulics",
+   "shape": "box",
+   "center": [
+    0.5,
+    2.1,
+    1.0
+   ],
+   "size": [
+    0.35,
+    0.4,
+    0.7
+   ],
+   "hp": 70,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_below": 0.75,
+    "leak_s": 60.0
+   },
+   "tolerant_mm": 7.62,
+   "tolerance": 0.5
+  },
+  {
+   "id": "fuel",
+   "name": "FUSELAGE TANKS",
+   "system": "fuel",
+   "shape": "box",
+   "center": [
+    0,
+    2.7,
+    -0.5
+   ],
+   "size": [
+    1.9,
+    0.9,
+    6.0
+   ],
+   "hp": 260,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_kg_s_per_hit": 0.9,
+    "self_seal_chance": 0.65,
+    "leak_kg_s_destroyed": 5.0,
+    "seals_up_to_mm": 12.7
+   },
+   "tolerant_mm": 7.62,
+   "tolerance": 0.4
+  },
+  {
+   "id": "fuel_r",
+   "name": "WING TANKS",
+   "system": "fuel",
+   "shape": "box",
+   "center": [
+    0,
+    2.76,
+    2.8
+   ],
+   "size": [
+    6.4,
+    0.2,
+    1.8
+   ],
+   "hp": 200,
+   "armor": 1.0,
+   "pass_through": 0.6,
+   "params": {
+    "leak_kg_s_per_hit": 0.9,
+    "self_seal_chance": 0.55,
+    "leak_kg_s_destroyed": 4.0,
+    "seals_up_to_mm": 12.7
+   },
+   "tolerant_mm": 7.62,
+   "tolerance": 0.4
+  }
+ ]
+}

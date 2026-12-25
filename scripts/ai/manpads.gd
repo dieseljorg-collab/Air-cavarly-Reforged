@@ -26,6 +26,16 @@ const TYPES := {
 	# FIM-92 of the NATO teams: sees two colours of heat, so flares fool it least
 	"stinger": {"name": "STINGER", "lock_range": 3800.0, "lock_time": 1.8, "speed": 600.0, "turn_rate": 1.5,
 		"life": 11.0, "decoy": 0.4, "ir_jam": 0.1, "damage": 230.0},
+	# carried by the fighters (FighterJet). reach: m it is fired from, cone: how far off the nose. The infrared ones
+	# look for heat, the radar ones follow what the fighter's radar shows them (`guide`), and only chaff fools those.
+	"aim9": {"name": "SIDEWINDER", "reach": Vector2(500.0, 3600.0), "cone": 0.45, "lock_time": 1.2, "speed": 820.0, "turn_rate": 2.0,
+		"life": 8.0, "decoy": 0.3, "ir_jam": 0.1, "damage": 420.0},
+	"r60": {"name": "R-60", "reach": Vector2(400.0, 2800.0), "cone": 0.45, "lock_time": 1.4, "speed": 760.0, "turn_rate": 2.2,
+		"life": 6.5, "decoy": 0.45, "ir_jam": 0.25, "damage": 190.0},
+	"aim7": {"name": "SPARROW", "radar": true, "reach": Vector2(1800.0, 7500.0), "cone": 0.5, "lock_time": 2.5, "speed": 1000.0, "turn_rate": 1.4,
+		"life": 13.0, "decoy": 0.55, "ir_jam": 0.0, "damage": 620.0},
+	"r27": {"name": "R-27", "radar": true, "reach": Vector2(1800.0, 7500.0), "cone": 0.5, "lock_time": 3.0, "speed": 1000.0, "turn_rate": 1.4,
+		"life": 13.0, "decoy": 0.6, "ir_jam": 0.0, "damage": 620.0},
 }
 const MIN_RANGE := 250.0
 const MIN_HEIGHT := 12.0          # m above the ground: lower than this the aircraft hides in the clutter
@@ -115,8 +125,20 @@ func update_gunners(dt: float, gunners: Array, aircraft: Array, can_see: Callabl
 	return out
 
 
+## A fighter's missile leaves its rail with the fighter's speed. `guide` (radar missiles): () -> bool, false once the
+## fighter no longer holds its radar on the target; the missile flies on blind then.
+func launch(from: Vector3, vel: Vector3, kind: String, key: int, guide := Callable()) -> void:
+	var m := {"pos": from, "vel": vel, "v0": vel.length(), "age": 0.0, "kind": kind, "target": key, "decoyed": false, "tried": {}, "from": from,
+		"shooter": -1, "id": _next_id}
+	if guide.is_valid():
+		m["guide"] = guide
+		m["guided"] = true
+	missiles.append(m)
+	_next_id = _next_id % 60000 + 1
+
+
 ## One step of every missile in flight. `aircraft`: key -> {pos, vel, flares: [salvo ids in the
-## air near it]}. Returns events: {type: "hit", key, pos, dir, kind} when one bursts by its
+## air near it], chaff: [the same]}. Returns events: {type: "hit", key, pos, dir, kind} when one bursts by its
 ## target, {type: "gone", pos} when one runs out of time or hits the ground (`ground`: (p) -> y).
 func update_missiles(dt: float, aircraft: Dictionary, ground: Callable) -> Array:
 	var events := []
@@ -127,16 +149,22 @@ func update_missiles(dt: float, aircraft: Dictionary, ground: Callable) -> Array
 		m["age"] = float(m["age"]) + dt
 		var v: Vector3 = m["vel"]
 		var p: Vector3 = m["pos"]
-		var speed := lerpf(EJECT_SPEED, float(t["speed"]), clampf(float(m["age"]) / BOOST_TIME, 0.0, 1.0))
+		var speed := lerpf(float(m.get("v0", EJECT_SPEED)), float(t["speed"]), clampf(float(m["age"]) / BOOST_TIME, 0.0, 1.0))
 		var tgt: Dictionary = aircraft.get(m["target"], {})
 		var dir := v.normalized()
-		if not tgt.is_empty() and tgt.get("ir_jam", false) and not m.get("jam_tried", false) and p.distance_to(tgt["pos"]) < IR_JAM_RANGE:
+		var radar: bool = t.get("radar", false)
+		if m.get("guided", false):
+			var guide: Callable = m["guide"]
+			if not guide.is_valid() or not guide.call():
+				m["guided"] = false
+				m["decoyed"] = true
+		if not radar and not tgt.is_empty() and tgt.get("ir_jam", false) and not m.get("jam_tried", false) and p.distance_to(tgt["pos"]) < IR_JAM_RANGE:
 			m["jam_tried"] = true
 			if not m["decoyed"] and _rng.randf() < float(t["ir_jam"]):
 				_lead_astray(m, tgt)
 		if not tgt.is_empty() and p.distance_to(tgt["pos"]) < DECOY_RANGE:
-			# flares near the target: one chance per salvo to go for them instead
-			for salvo in tgt.get("flares", []):
+			# flares (chaff for a radar missile) near the target: one chance per salvo to go for them instead
+			for salvo in tgt.get("chaff" if radar else "flares", []):
 				var tried: Dictionary = m["tried"]
 				if tried.has(salvo):
 					continue
