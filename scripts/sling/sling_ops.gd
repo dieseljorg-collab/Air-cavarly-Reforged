@@ -369,8 +369,7 @@ func _watch(dt: float) -> void:
 		return
 	if load.on_ground != _down:
 		_down = load.on_ground
-		if _down:
-			_lifting = false
+		if _down and not _lifting:       # on a slope a load rocks onto its wheels again as the cable tightens
 			controls.show_message("LOAD ON THE GROUND: PRESS RELEASE", 3.0)
 	if _lifting:
 		if not heli.hover.engaged:

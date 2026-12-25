@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ch53", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -192,7 +192,7 @@ var fire_bottle_success := 0.8
 ## throw flares, and how hot it looks to a homing missile (1 = a plain turbine exhaust; exhaust
 ## suppressors make it less). Game values per aircraft id: [flares, warner, heat].
 const COUNTERMEASURES := {
-	"uh60": [30, true, 0.7], "uh1b": [0, false, 1.0], "uh1y": [60, true, 0.8], "ch47": [60, true, 1.2],
+	"uh60": [30, true, 0.7], "uh1b": [0, false, 1.0], "uh1y": [60, true, 0.8], "ch47": [60, true, 1.2], "ch53": [0, false, 1.2],
 	"ah64": [60, true, 0.6], "ah1z": [60, true, 0.75], "mi8": [64, false, 1.0], "mi17": [64, false, 1.0],
 	"bo105": [0, false, 0.9], "gazelle": [0, false, 0.9], "gazelle_dg": [0, false, 0.9], "mi35": [64, false, 0.9], "mi24a": [64, false, 0.9],
 	"ah6": [30, true, 0.8], "mh6": [30, true, 0.8], "mi2": [0, false, 1.0],
@@ -245,6 +245,8 @@ static func by_id(aircraft_id: String) -> AircraftDef:
 			d._uh1y()
 		"ch47":
 			d._ch47()
+		"ch53":
+			d._ch53()
 		"ah64":
 			d._ah64()
 		"ah1z":
@@ -589,6 +591,91 @@ func _ch47() -> void:
 	turbine_pitch_idle = 0.5
 	rotor_sound_at = Vector3(0, 4.8, 0)
 	engine_sound_at = Vector3(0, 3.25, 4.6)
+
+
+## CH-53G, the West German Army's heavy lifter since 1972, our own model (tools/own/ch53g*.py). Unarmed, as the
+## Heeresflieger flew it in 1988: no door guns, no flares. 28 men on the wall seats, vehicles over the ramp,
+## 16,000 lb on the hook.
+func _ch53() -> void:
+	id = "ch53"
+	display_name = "CH-53G"
+	fire_bottles = ["MAIN", "RESERVE"]
+	model_path = "res://models/ch53.glb"
+	hook = Vector3(0, 0.14, 0.05)
+	hook_limit = 7300.0
+	damage_path = "res://data/damage/ch53.json"
+	rotor_cycles_per_second = 185.0 / 60.0          # clip = 1 turn; 185 rpm
+	main_blades = ["CH53_Rotor_Blades"]
+	tail_blades = ["CH53_TailRotor_Blades"]
+	doors = {
+		"door_cabin_l": "CabinDoor_L_Open",     # port hatch
+		"door_cabin_r": "CabinDoor_R_Open",     # crew door (upper half up, lower half steps)
+		"door_rear": "Ramp_Open",               # upper door up into the tail, then the ramp
+	}
+	cabin_doors = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
+	troop_doors = ["Ramp_Open"]
+	doors_open_at_start = []
+	gun_needs_door = false
+	flight = flight.duplicate(true)
+	flight.merge({
+		# CH-53G: two T64-GE-7 of 3,925 shp, a 22 m six-blade rotor. Fast for its size (cruise 150 kt; a CH-53
+		# has been looped), but there is a lot of it to turn.
+		"mass": 13000.0, "max_thrust_ratio": 1.78, "spool_up_time": 14.0, "spool_down_time": 22.0,
+		"pitch_rate": 0.75, "roll_rate": 1.25, "yaw_rate": 0.85, "response": 2.4,
+		"rotor_diameter": 22.02, "thrust_lag": 0.32, "torque_kick": 0.5,
+		"inertia": Vector3(190000.0, 180000.0, 36000.0),
+		"top_speed_kt": 165.0, "max_assist_pitch": 20.0, "max_assist_bank": 32.0, "agile_pitch": 28.0, "agile_bank": 50.0,
+		"max_ang_accel": Vector3(1.2, 1.0, 1.9), "flapback": 0.008, "gust_response": 0.6,
+		"main_rotor_center": Vector3(0.0, 4.975, 0.0), "main_rotor_radius": 11.01,
+		"tail_rotor_center": Vector3(-0.8, 5.225, 13.445), "tail_rotor_radius": 2.44,
+		"gear_count": 4,
+		"contacts": [
+			[Vector3(-0.245, 0.0, -5.885), "gear"], [Vector3(0.245, 0.0, -5.885), "gear"],
+			[Vector3(-1.985, 0.0, 2.445), "gear"], [Vector3(1.985, 0.0, 2.445), "gear"],
+			[Vector3(0.0, 1.48, -6.43), "fuselage"], [Vector3(0.0, 0.62, -5.9), "fuselage"],
+			[Vector3(0.0, 0.52, -3.4), "fuselage"], [Vector3(0.0, 0.52, 4.6), "fuselage"],
+			[Vector3(-1.15, 1.9, -5.6), "fuselage"], [Vector3(1.15, 1.9, -5.6), "fuselage"],
+			[Vector3(-2.3, 1.2, -1.2), "fuselage"], [Vector3(2.3, 1.2, -1.2), "fuselage"],
+			[Vector3(-2.2, 1.1, 2.6), "fuselage"], [Vector3(2.2, 1.1, 2.6), "fuselage"],
+			[Vector3(0.0, 3.22, -4.4), "fuselage"], [Vector3(0.0, 4.52, 1.6), "fuselage"],
+			[Vector3(-1.6, 3.2, -3.2), "fuselage"], [Vector3(1.6, 3.2, -3.2), "fuselage"],
+			[Vector3(0.0, 1.50, 12.35), "tail"], [Vector3(0.0, 5.55, 13.0), "tail"], [Vector3(3.0, 5.75, 13.1), "tail"],
+		],
+	}, true)
+	cockpit_eye = Vector3(0.56, 2.525, -5.05)
+	chase_distance = 32.0
+	chase_height = 8.0
+	chase_focus = 3.0
+	cockpit_hide = ["CH53_Pilot_R"]
+	aim_point = Vector3(0, 2.0, 0.0)
+	cabin_floor = 0.885
+	# 14 a side on the wall benches, facing in, filled from the ramp forward; out over the ramp
+	seats = []
+	seat_yaws = []
+	for i in 14:
+		for side: float in [-1.0, 1.0]:
+			seats.append(Vector3(side * 0.79, 0.89, 4.15 - 0.52 * i))
+			seat_yaws.append(PI * 0.5 * side)
+	door_z = 1.0
+	door_half = 2.5
+	cabin_half_width = 1.10
+	ramp_hinge = Vector3(0.0, 0.86, 4.79)
+	ramp_exit = Vector3(0.0, 0.04, 8.1)
+	rope_anchors = [Vector3(-0.5, 2.42, 8.4), Vector3(0.5, 2.42, 8.4)]       # under the open upper door, clear of the ramp's flaps
+	hide_nodes = []
+	door_gun = "none"
+	gun = {}
+	sounds = {
+		"rotor": "mi8_rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
+		"gun_loop": "", "gun_spinup": "", "gun_spindown": "",
+		"rocket": [], "door_open": "bh_door_open", "door_close": "bh_door_close",
+	}
+	# six blades at 185 rpm = 18.5 blade passes a second (the Mi-8 loop is 15 Hz at pitch 1)
+	blade_hz_in_loop = 15.0
+	blade_hz_real = 18.5
+	turbine_pitch_idle = 0.5
+	rotor_sound_at = Vector3(0, 4.8, 0)
+	engine_sound_at = Vector3(0, 3.3, -1.0)
 
 
 ## UH-60L, our own model (tools/hawk): the class defaults above are the UH-60's handling; this puts
