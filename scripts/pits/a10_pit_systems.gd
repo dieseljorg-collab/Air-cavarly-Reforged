@@ -36,7 +36,8 @@ var _tracked := false
 func _init() -> void:
 	air.merge({"flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0,
 		"canopy": 0.0, "canopy_to": false, "cyclic": Vector2.ZERO, "firing": false, "stations": {}, "path": Vector2.INF, "alpha": 0.0,
-		"gun_spot": Vector2.INF, "bomb_spot": Vector2.INF, "bomb_time": 0.0, "gun": 1174})
+		"gun_spot": Vector2.INF, "bomb_spot": Vector2.INF, "bomb_time": 0.0, "gun": 1174, "weapon": "gun", "weapon_text": "GUN 1174",
+		"locked": false, "target_spot": Vector2.INF, "missile_nodes": [true, true], "aim9_left": 2})
 
 
 func setup(table: Array) -> void:
@@ -117,7 +118,7 @@ func cold() -> void:
 
 
 const FLYING := {"boost_main_l": 0, "boost_main_r": 0, "boost_wing_l": 0, "boost_wing_r": 0, "fire_l": 0, "fire_r": 0, "eng_l": 1, "eng_r": 1, "alt_baro": 0.55,
-	"emer_brake": 0, "seat_arm": 0, "pitot": 0, "master_arm": 0, "gun_rate": 0, "release": 5, "rip_qty_0": 0, "rip_qty_1": 1, "fuzing": 3, "hud_mode": 3}
+	"emer_brake": 0, "seat_arm": 0, "pitot": 0, "master_arm": 0, "gun_rate": 0, "release": 5, "rip_qty_0": 0, "rip_qty_1": 1, "fuzing": 3, "hud_mode": 3, "eo_pwr": 1, "aim9_mode": 2}
 
 
 ## Both engines, everything aligned, the weapons armed.
@@ -153,6 +154,8 @@ func _warm() -> void:
 	if air["on_ground"] and air["canopy_to"]: asks.append("canopy_shut")
 	jet.nws = true
 	jet.trim = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}
+	jet.eo = A10Systems.SETTLE["eo"]
+	jet.aim9 = A10Systems.SETTLE["aim9"]
 	for n: int in BOMB_PYLONS: jet.selected[n] = true
 	if air["night"]:
 		for id: String in ["lt_eng", "lt_flt", "lt_aux", "lt_con", "arm_lts"]:
@@ -218,6 +221,15 @@ func _tell(_dt: float) -> void:
 	var f: float = air["flap"]
 	jet.real = {"flaps": f * 14.0 if f < 0.5 else 7.0 + (f - 0.5) * 26.0, "brakes": air["air_brake"], "canopy": air["canopy"]}
 	jet.bombs_on = air["stations"]
+	jet.weapon_text = air["weapon_text"]
+	jet.target_spot = air["target_spot"]
+	jet.target_locked = air["locked"]
+	var gone := {}
+	if int(air["aim9_left"]) == 0: gone[11] = true
+	for k in 2:
+		if not (air["missile_nodes"] as Array)[k]: gone[[3, 9][k]] = true
+	jet.fired_off = gone
+	no_missiles = _missile_why(String(air["weapon"]))
 	jet.bomb_spot = air["bomb_spot"] if at("release") in [2, 3, 5, 6] and not jet.from_stations().is_empty() else Vector2.INF
 	jet.bomb_time = air["bomb_time"]
 	jet.rounds = float(air["gun"])
@@ -348,6 +360,18 @@ func _gun_why() -> String:
 	return ""
 
 
+func _missile_why(id: String) -> String:
+	if id not in ["agm65", "aim9"]: return ""
+	var what: String = JetWeapons.NAMES[id]
+	if not jet.dc: return "%s: no electrical power" % what
+	if at("master_arm") != 0: return "%s: MASTER ARM is not at ARM" % what
+	if id == "agm65":
+		if at("eo_pwr") == 2: return "MAVERICK: EO PWR is OFF"
+		return "" if jet.eo >= A10Systems.SETTLE["eo"] else "MAVERICK: warming up, %d s" % ceili(A10Systems.SETTLE["eo"] - jet.eo)
+	if at("aim9_mode") == 0: return "AIM-9: AIM-9 MODE is OFF"
+	return "" if jet.aim9 >= A10Systems.SETTLE["aim9"] else "AIM-9: cooling, %d s" % ceili(A10Systems.SETTLE["aim9"] - jet.aim9)
+
+
 # --- light and sound ---------------------------------------------------------------------------------------
 func circuits() -> Array:
 	return Array(jet.circuits())
@@ -362,6 +386,7 @@ func hum() -> Dictionary:
 	var h := A10Effects.hum(jet)
 	h.erase("eng_l")
 	h.erase("eng_r")
+	h.erase("growl")
 	h["apu"] = jet.apu_rpm / 100.0
 	if not air["on_ground"] and jet.aoa > 21.5 and jet.ac: h["stall"] = clampf((jet.aoa - 21.0) * 0.25, 0.3, 1.0)
 	return h

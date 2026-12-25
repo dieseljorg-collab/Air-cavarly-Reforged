@@ -60,6 +60,7 @@ var _time := 0.0
 var _cooldown := {}                 # key -> time it may play again
 var _engine_was_on := false
 var _red_warnings := {}
+var _growl: AudioStreamPlayer
 var _low_rotor: AudioStreamPlayer       # steady horn while the rotor is slow in the air
 var _warn_poll := 0.0
 var _radar_tones := {}                # radar warning: rwr_track, rwr_lock -> player
@@ -509,6 +510,19 @@ func _warnings(dt: float) -> void:
 		var on := radar == (RadarDefence.Level.LOCK if key == "rwr_lock" else RadarDefence.Level.TRACK)
 		if on != p.playing:
 			p.playing = on
+	# the seeker of a jet's missile: a low growl when it sees something, loud when it has it
+	if _streams.has("a10_growl"):
+		if _growl == null:
+			_growl = AudioStreamPlayer.new()
+			_growl.bus = "Aircraft"
+			_growl.stream = _looped("a10_growl")
+			add_child(_growl)
+		var tone := heli.weapons.tone() if not heli.fm.crashed and not heli.autopilot.is_valid() else 0.0
+		if (tone > 0.0) != _growl.playing:
+			_growl.playing = tone > 0.0
+		if tone > 0.0:
+			_growl.volume_db = lerpf(-24.0, -9.0, tone)
+			_growl.pitch_scale = lerpf(0.8, 1.15, tone)
 	if _low_rotor:
 		var fm := heli.fm
 		var low := not fm.on_ground and not fm.crashed and fm.rpm > 0.05 and fm.rpm < 0.9 and not heli.horn_off

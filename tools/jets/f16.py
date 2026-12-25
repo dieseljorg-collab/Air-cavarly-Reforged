@@ -450,10 +450,12 @@ def weapons(b):
     n = 0
     for sd in (-1, 1):
         # wing tips: launch rail and Sidewinder
-        b.add("body", box("rail", (9.30, .275, sd * 4.68), (2.75, .10, .10), m["greyl"], .02), *W.sidewinder(b, 9.15, .275, sd * 4.83))
+        b.add("body", box("rail", (9.30, .275, sd * 4.68), (2.75, .10, .10), m["greyl"], .02))
+        J.store(b, "Missile_%d" % (1 if sd < 0 else 2), W.sidewinder(b, 9.15, .275, sd * 4.83), (9.15, .275, sd * 4.83))
         # outboard pylon with a rail
         s = 3.98
-        b.add("body", J.blade("pyl", sd * s, (8.95, 10.05, lo(9.5, s) + .01), (8.7, 9.95, .10), .06, m["greyl"]), box("rail2", (9.25, .055, sd * s), (2.3, .09, .08), m["greyl"], .02), *W.sidewinder(b, 9.05, -.06, sd * s))
+        b.add("body", J.blade("pyl", sd * s, (8.95, 10.05, lo(9.5, s) + .01), (8.7, 9.95, .10), .06, m["greyl"]), box("rail2", (9.25, .055, sd * s), (2.3, .09, .08), m["greyl"], .02))
+        J.store(b, "Missile_%d" % (3 if sd < 0 else 4), W.sidewinder(b, 9.05, -.06, sd * s), (9.05, -.06, sd * s))
         # three bombs on a rack
         s = 3.02
         b.add("body", J.blade("pyl", sd * s, (8.25, 9.95, lo(9.0, s) + .01), (7.95, 9.75, -.02), .09, m["greyl"]), shell("rack", [(7.85, sd * s - .05, sd * s + .05, -.16, -.04), (8.1, sd * s - .10, sd * s + .10, -.20, -.02), (9.7, sd * s - .10, sd * s + .10, -.20, -.02), (9.95, sd * s - .05, sd * s + .05, -.16, -.04)], m["greyd"], .04))
