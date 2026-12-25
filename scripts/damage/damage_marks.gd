@@ -10,6 +10,8 @@ extends Node3D
 ## point by point and follow its curves. They are drawn from two sheets made by
 ## tools/damage/make_marks.py; the paint under a dent comes from the aircraft's own texture.
 ## All the marks on one part are one mesh, so 160 of them cost a few draw calls.
+## On the player's own aircraft the holes become patches when the ground crew has been at them
+## (patches(), put_on()), and those stay from flight to flight (AirframeLog).
 ## Child of the model node.
 
 ## Oldest marks go first past this many.
@@ -21,15 +23,23 @@ const SKIP := ["Gunner", "Pilot", "Troop", "Crew", "Soldier", "Blur", "Flash", "
 const NOT_SKIPPED := ["PilotDoor", "CrewDoor"]
 ## Aircraft with plexiglass windows: a clean hole and a few long cracks. The others have windscreens
 ## of laminated glass, which breaks into a dense web that holds together.
-const ACRYLIC := ["uh1b", "bo105", "gazelle", "gazelle_dg", "ah6", "mh6", "mi2", "ah1f", "f16", "a10", "su25"]
+const ACRYLIC := ["uh1b", "bo105", "gazelle", "gazelle_dg", "ah6", "mh6", "mi2", "ah1f", "f16", "a10", "su25", "f15", "mig29", "tornado", "su24", "rf4", "su17"]
 ## kind -> the cells it is drawn from (4 x 4 sheet; glass 2 x 2) and the squares its patch is made of
 ## (each way): more follow a curved surface better.
 const CELLS := {
 	"hole": [0, 1, 2, 3], "torn": [4, 5], "gash": [6, 7], "graze": [8, 9], "exit": [10], "exit_big": [11],
 	"blast": [12, 13], "soot": [14], "scrape": [15],
 	"crack": [0, 1], "crack_acrylic": [2], "crazed": [3],
+	"plate": [0], "plate_round": [1], "tape": [2], "primer": [3],
 }
-const SQUARES := {"gash": 3, "blast": 8, "soot": 7, "scrape": 8, "crack": 6, "crack_acrylic": 6, "crazed": 7}
+const SQUARES := {"gash": 3, "blast": 8, "soot": 7, "scrape": 8, "crack": 6, "crack_acrylic": 6, "crazed": 7,
+	"plate": 4, "plate_round": 4, "tape": 3, "primer": 3}
+## What the ground crew leaves on the skin (patches()): riveted plates, metal tape, dabs of primer.
+const PATCHES := ["plate", "plate_round", "tape", "primer"]
+## An aircraft carries this many patches (the oldest are painted over), and this many cracked
+## windows: with more than that the crew puts in new glass.
+const MAX_PATCHES := 60
+const MAX_CRACKED := 4
 
 ## Marks are only made on aircraft the camera is within this many metres of: a hole on a
 ## Mi-8 a few hundred metres off is less than a pixel, and tracing each round against the meshes
@@ -45,12 +55,16 @@ class Mark extends RefCounted:
 	var mi: MeshInstance3D
 	var at := Vector3.ZERO                 # in the mesh's own space
 	var normal := Vector3.UP
+	var along := Vector3.RIGHT             # the way its picture runs (mesh space)
 	var size := 0.1
 	var paint: Texture2D                   # the aircraft's texture under it (null: glass or plain paint)
 	var arrays := []                       # its patch, in the mesh's own space
 
 	func glass() -> bool:
 		return kind.begins_with("crack") or kind == "crazed"
+
+	func patch() -> bool:
+		return kind in PATCHES
 
 	func where() -> Vector3:
 		return mi.global_transform * at if is_instance_valid(mi) else Vector3.INF
@@ -62,6 +76,7 @@ var marks: Array[Mark] = []
 var _meshes: Array[MeshInstance3D] = []
 var _batches := {}             # MeshInstance3D -> the MeshInstance3D with its marks
 var _dirty := {}               # MeshInstance3D -> true: its marks changed
+var _to_put: Array = []        # patches still to go on (put_on)
 var _to_lay: Array[Array] = []         # [mark, u, v, face, tint, mesh] still to be laid over the skin (_patch)
 ## Shared by every aircraft of a type (they share their meshes), so each mesh is read back from the
 ## GPU and triangulated once a game, not once per aircraft: on a phone that read-back stalls the frame.
@@ -378,6 +393,7 @@ func _place(hit: Dictionary, kind: String, size: float, along := Vector3.ZERO, s
 		var any := Vector3.UP if absf(nrm.dot(Vector3.UP)) < 0.95 else Vector3.FORWARD
 		along = any.cross(nrm).normalized().rotated(nrm, _rng.randf() * TAU)
 	m.normal = (to_mesh.basis.inverse().transposed() * nrm).normalized()
+	m.along = (to_mesh.basis * along).normalized()
 	var u := to_mesh.basis * (along * size * stretch)
 	var v := to_mesh.basis * (nrm.cross(along).normalized() * size * narrow)
 	var mat := mi.get_active_material(_surface_of(mi.mesh, hit["face"]))
@@ -401,7 +417,7 @@ func _patch(m: Mark, u: Vector3, v: Vector3, face: int, tint: Color) -> void:
 	var glass := m.glass()
 	var cells: Array = CELLS[m.kind]
 	var cell: int = cells[_rng.randi() % cells.size()]
-	var per_row := 2 if glass else 4
+	var per_row := 2 if glass or m.patch() else 4
 	var cell_at := Vector2(cell % per_row, cell / per_row) / per_row
 	var n: int = SQUARES.get(m.kind, 2)
 	var mesh := m.mi.mesh
@@ -479,12 +495,14 @@ func _changed(mi: MeshInstance3D) -> void:
 
 
 func _process(_dt: float) -> void:
+	if not _to_put.is_empty():
+		_put(_to_put.pop_front())
 	lay(LAY_TIME)
 	for mi in _dirty:
 		if is_instance_valid(mi):
 			_redraw(mi)
 	_dirty.clear()
-	set_process(not _to_lay.is_empty())
+	set_process(not _to_lay.is_empty() or not _to_put.is_empty())
 
 
 ## Lays waiting marks over the skin, at least one, for `time` microseconds (0: all of them, to be
@@ -534,6 +552,8 @@ static func _mesh_of(list: Array[Mark]) -> ArrayMesh:
 	var by := {}
 	for m in list:
 		var k: Variant = "glass" if m.glass() else m.paint
+		if m.patch():
+			k = ["patch", m.paint]
 		if not by.has(k):
 			by[k] = []
 		(by[k] as Array).append(m)
@@ -582,11 +602,13 @@ static func _material(k: Variant) -> ShaderMaterial:
 		m.set_shader_parameter("cracks", load("res://textures/damage/glass.png"))
 		m.render_priority = 2
 	else:
+		var sheet := "patch" if k is Array else "skin"
+		var under: Texture2D = k[1] if k is Array else k
 		m.shader = load("res://scripts/damage/skin_mark.gdshader")
-		m.set_shader_parameter("mark_color", load("res://textures/damage/skin_color.png"))
-		m.set_shader_parameter("mark_shape", load("res://textures/damage/skin_shape.png"))
-		if k != null:
-			m.set_shader_parameter("paint", k)
+		m.set_shader_parameter("mark_color", load("res://textures/damage/%s_color.png" % sheet))
+		m.set_shader_parameter("mark_shape", load("res://textures/damage/%s_shape.png" % sheet))
+		if under != null:
+			m.set_shader_parameter("paint", under)
 		m.render_priority = 1
 	_mats[k] = m
 	return m
@@ -640,8 +662,86 @@ func cut_off(mi: MeshInstance3D, xf: Transform3D, cut: float) -> Array:
 	return [mesh, mats]
 
 
+# --- patches ------------------------------------------------------------------------------------
+## What is on the skin once the ground crew has been over it: a patch for every hole, the soot washed
+## off, the odd cracked window still in. [[path of the mesh, kind, at, normal, along, size], ...], all
+## in the mesh's own space and plain numbers, for put_on() and the save file.
+func patches() -> Array:
+	var out := []
+	var cracked := 0
+	for m in marks:
+		if not is_instance_valid(m.mi):
+			continue
+		var kind := m.kind
+		var size := m.size
+		# the same mark always gets the same patch
+		var odd := absi(hash(m.at)) % 10
+		match m.kind:
+			"hole", "exit":
+				kind = "tape" if odd < 3 else ("plate_round" if odd < 6 else "plate")
+				size = 0.13 + 0.004 * odd
+			"torn", "exit_big":
+				kind = "plate"
+				size = 0.24 + 0.006 * odd
+			"gash":
+				kind = "plate"
+				size = 0.44
+			"blast":
+				kind = "plate"
+				size = 0.85
+			"graze":
+				kind = "primer"
+				size *= 0.7
+			"soot", "scrape":
+				continue
+			"crack", "crack_acrylic", "crazed":
+				cracked += 1
+				if m.kind == "crazed":
+					continue                 # no seeing through that: new glass
+		var path := String(model.get_path_to(m.mi))
+		if path.contains("@"):
+			continue                         # a mesh without a name of its own can't be found again
+		out.append([path, kind, _list(m.at), _list(m.normal), _list(m.along), snappedf(size, 0.001)])
+	if cracked > MAX_CRACKED:
+		out = out.filter(func(p: Array) -> bool: return not String(p[1]).begins_with("crack"))
+	for p in _to_put:
+		out.push_front(p)
+	return out.slice(-MAX_PATCHES)
+
+
+static func _list(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.001), snappedf(v.y, 0.001), snappedf(v.z, 0.001)]
+
+
+## Puts patches on the skin, one a frame.
+func put_on(list: Array) -> void:
+	_to_put.append_array(list)
+	set_process(not _to_put.is_empty())
+
+
+func _put(p: Array) -> void:
+	if p.size() < 6 or not CELLS.has(p[1]):
+		return
+	var mi := model.get_node_or_null(NodePath(String(p[0]))) as MeshInstance3D
+	if mi == null or mi.mesh == null or not mi in _meshes:
+		return                               # the model has changed since
+	var at := HeliDamageModel._vec(p[2])
+	var n := HeliDamageModel._vec(p[3]).normalized()
+	var tm := _triangles(mi.mesh)
+	var r := tm.intersect_ray(at + n * 0.2, -n) if tm else {}
+	if r.is_empty() or (r["position"] as Vector3).distance_to(at) > 0.3:
+		return
+	var xf := model.global_transform.affine_inverse() * mi.global_transform
+	var face := int(r["face_index"])
+	if _is_glass(mi, face) != String(p[1]).begins_with("crack"):
+		return
+	_place({"point": xf * (r["position"] as Vector3), "normal": (xf.basis.inverse().transposed() * n).normalized(),
+		"mesh": mi, "face": face}, p[1], float(p[5]), (xf.basis * HeliDamageModel._vec(p[4])).normalized())
+
+
 ## All mended (FOB repair, reset).
 func clear() -> void:
+	_to_put.clear()
 	marks.clear()
 	_to_lay.clear()
 	_dirty.clear()
@@ -651,10 +751,10 @@ func clear() -> void:
 	_batches.clear()
 
 
-## How many marks there are; `kind`: of one kind ("crack": any broken glass).
+## How many marks there are; `kind`: of one kind ("crack": any broken glass, "patch": any patch).
 func count(kind := "") -> int:
 	var n := 0
 	for m in marks:
-		if kind == "" or m.kind == kind or (kind == "crack" and m.glass()):
+		if kind == "" or m.kind == kind or (kind == "crack" and m.glass()) or (kind == "patch" and m.patch()):
 			n += 1
 	return n

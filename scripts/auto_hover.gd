@@ -145,6 +145,8 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	var loaded := fm.ext_force.y < 0.0
 	var ff := (fm.mass * HeliFlightModel.G - fm.ext_force.y) / (maxf(lift_per_unit, 0.3) * fm.rated_weight())
 	collective_out = clampf(ff + vs_err * 0.08 + _vs_i * 0.05, 0.0, 0.92 if loaded else 1.0)
+	if fm.vortex > 0.3:
+		collective_out = minf(collective_out, ff * 0.75)     # caught in a vortex ring: fly out of it first
 	fm.collective = collective_out
 
 	# --- position: a gentle velocity toward the spot, the attitude follows the velocity error
@@ -165,6 +167,8 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	var pitch_cmd := atan(a_fwd / HeliFlightModel.G) / deg_to_rad(fm.assist_pitch_limit())
 	var bank_cmd := atan(a_right / HeliFlightModel.G) / deg_to_rad(fm.assist_bank_limit())
 	fm.cyclic = Vector2(clampf(bank_cmd, -0.5, 0.5), clampf(pitch_cmd, -0.5, 0.5))
+	if fm.vortex > 0.3:
+		fm.cyclic = Vector2(0.0, 0.8)
 
 
 ## How far the aircraft is from the held spot, metres over the ground.

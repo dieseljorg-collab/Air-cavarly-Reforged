@@ -124,6 +124,7 @@ var _prop_blur: PropBlur                # an aeroplane's spinning propellers
 var _nav_mats: Array[StandardMaterial3D] = []
 var _strobe_mats: Array[StandardMaterial3D] = []
 var _strobe_t := 0.0
+var _sweep := -1.0                    # the swinging wings, 0 forward to 1 back; -1 = not looked yet
 var _keys_collective := 0.0
 var _assist_before_hover := true
 var _was_gunner := false
@@ -214,6 +215,8 @@ signal aircraft_changed
 signal was_reset
 ## The crew or the missile warner called a missile launch at this aircraft (the warning tone).
 signal missile_warned
+## Where the last missile called was fired from, by the clock (12 = the nose).
+var missile_clock := 12
 
 
 func _ready() -> void:
@@ -826,7 +829,6 @@ func _on_action(id: String) -> void:
 			drop_bombs()
 		"jet_weapon":
 			weapons.next()
-			controls.show_message("WEAPON: %s, %d" % [weapons.title(), weapons.left()], 1.5)
 		"jet_fire":
 			_fire_picked()
 		"hover":
@@ -893,6 +895,9 @@ func _on_action(id: String) -> void:
 			var why := radar.press_jam()
 			if why != "":
 				controls.show_message(why, 1.5)
+		"voice":
+			GameSettings.voice_warnings = not GameSettings.voice_warnings
+			GameSettings.save_settings()
 		"jam_auto":
 			radar.jam_mode = "manual" if radar.jam_mode == "auto" else "auto"
 			controls.show_message("JAMMER AUTO: starts when a radar tracks you" if radar.jam_mode == "auto"
@@ -1000,23 +1005,23 @@ func _hover_off(text: String) -> void:
 		controls.show_message(text, 1.5)
 
 
-## A jet's FIRE: the gun fires while it is held (_read_inputs), the rest goes one press at a time.
+## A jet's FIRE: the gun fires while it is held (_read_inputs), the rest goes one press at a time. Lock and launch are
+## never written on the screen (the person's rule): the tone, the head-up display and the button's colour tell. Only a
+## switch in the cockpit that holds a weapon back is named.
 func _fire_picked() -> void:
 	match weapons.current():
 		"gun":
-			if guns_safe != "" or cannon.ammo <= 0:
-				controls.show_message(guns_safe if guns_safe != "" else "GUN EMPTY", 1.5)
+			if guns_safe != "":
+				controls.show_message(guns_safe, 1.5)
 		"bomb":
 			drop_bombs()
 		_:
-			var had := weapons.left()
-			var what := weapons.title()
-			var at := weapons.target_name()
 			var why := weapons.shoot()
-			if why != "":
-				controls.show_message(why, 1.5)
-			elif weapons.left() < had:
-				controls.show_message("%s AWAY AT %s" % [what, at], 2.0)
+			if weapons.current() == "camera":
+				if why != "":
+					controls.show_message(why, 1.5)
+			elif missiles_safe != "":
+				controls.show_message(missiles_safe, 1.5)
 
 
 ## BOMBS: as many as the cockpit's release panel is set for, in pairs, one from each wing.
@@ -1176,7 +1181,9 @@ func _physics_process(dt: float) -> void:
 	fm.lift_mass = _full_mass
 	if load_step.is_valid():
 		load_step.call(dt)
+	fm.dangers = controls != null
 	fm.step(dt)
+	_rotor_dangers(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
 	for e: Dictionary in fm.pop_impacts():
 		_on_impact(e)
@@ -1192,6 +1199,22 @@ func _physics_process(dt: float) -> void:
 		for z: HeliDamageModel.Zone in damage.zones:
 			if z.on_fire:
 				z.fire_t += dt
+
+
+## Vortex ring and blade stall: a message with the way out as each one starts to bite.
+func _rotor_dangers(dt: float) -> void:
+	_danger_said = maxf(0.0, _danger_said - dt)
+	var text := ""
+	if fm.in_vortex_ring:
+		text = "VORTEX RING: LOWER COLLECTIVE, FLY FORWARD"
+	elif fm.in_blade_stall:
+		text = "BLADE STALL: SLOW DOWN, LOWER COLLECTIVE"
+	if controls and text != "" and _danger_said <= 0.0 and _red_msg_left <= 0.0 and _missile_alert <= 0.0:
+		controls.show_message(text, 2.0)
+		_danger_said = 5.0
+
+
+var _danger_said := 0.0
 
 
 ## The crew's look-out for missiles, whoever is flying: how long the warning stays up, and the
@@ -1250,6 +1273,7 @@ func _fly_autopilot(dt: float) -> void:
 	fm.mass = fuel_mass()
 	if def.plane:
 		wings().free_roll = false
+	fm.still_rotor_dangers()
 	autopilot.call(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
 	_take_blows()
@@ -1751,6 +1775,11 @@ func _wing_surfaces() -> void:
 	anim.set_value("Aileron", 0.5 + 0.5 * _vis_cyclic.x)
 	anim.set_value("Elevator", 0.5 - 0.5 * _vis_cyclic.y)
 	anim.set_value("Rudder", 0.5 + 0.5 * _vis_pedals)
+	# wings that swing: forward to land, take off and turn slowly, back at speed
+	var kt := fm.airspeed_kt()
+	var back := 0.0 if w.flap > 0.02 or w.gear > 0.5 else 0.5 * smoothstep(300.0, 380.0, kt) + 0.5 * smoothstep(480.0, 580.0, kt)
+	_sweep = back if _sweep < 0.0 else move_toward(_sweep, back, get_process_delta_time() / 7.0)
+	anim.set_value("Wing_Sweep", _sweep)
 	if _prop_blur:
 		_prop_blur.show_speed(fm.rpm)
 
@@ -1990,6 +2019,8 @@ func _update_hud() -> void:
 	controls.lit["flares_auto"] = flares.auto
 	controls.labels["jam_auto"] = "JAMMER: %s" % radar.jam_mode.to_upper()
 	controls.lit["jam_auto"] = radar.jam_mode == "auto"
+	controls.labels["voice"] = "VOICE WARNINGS: %s" % ("ON" if GameSettings.voice_warnings else "OFF")
+	controls.lit["voice"] = GameSettings.voice_warnings
 	controls.lit["ir_jam"] = radar.ir_on
 	controls.lit["jam"] = radar.jam_on
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it
@@ -2014,6 +2045,8 @@ func _update_hud() -> void:
 		status = "AUTO HOVER %d FT" % int(hover.target_height * HeliFlightModel.FT)
 	if fm.in_vortex_ring:
 		status = "VORTEX RING: lower collective, push forward"
+	elif fm.in_blade_stall:
+		status = "BLADE STALL: slow down, lower collective"
 	if def.plane:
 		_plane_hud()
 		return
@@ -2059,8 +2092,6 @@ func _plane_hud() -> void:
 			int(fm.airspeed_kt()), int(fm.radar_alt_ft()), int(fm.vertical_speed_fpm()), int(fm.heading_deg()),
 			roundi(w.flap * 100.0), "DOWN" if w.gear > 0.98 else ("UP" if w.gear < 0.02 else "MOVING"), WeatherDef.report(fm.wind), plane_status()],
 	])
-	if weapons.fitted():
-		controls.hud_lines.append(weapons.line())
 	if load_line != "":
 		controls.hud_lines.append(load_line)
 	if fm.on_ground and not _was_down and not fm.crashed and w.touchdown_fpm > 1.0:
@@ -2255,6 +2286,7 @@ func missile_launched(from: Vector3) -> void:
 	var local := global_transform.basis.inverse() * d
 	var clock := int(round(fposmod(rad_to_deg(atan2(local.x, -local.z)), 360.0) / 30.0))
 	clock = 12 if clock == 0 else clock
+	missile_clock = clock
 	if def.missile_warner:
 		flares.on_launch_warning()
 		_call_launch("MISSILE LAUNCH %d O'CLOCK%s" % [clock, " - FLARES AUTO" if flares.auto and flares.left > 0 else " - FLARES!"])

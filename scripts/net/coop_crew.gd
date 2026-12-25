@@ -292,9 +292,9 @@ func _from_gunner(id: int, m: Array) -> void:
 			heli.guns.taken[s] = _short(id)
 			if heli.guns.guns.has(s):
 				heli.guns.feeds[s] = [clampf(m[3], -PI, PI), clampf(m[4], -PI, PI), bool(m[5])]
-	# what he has fired since comes off our load
+	# what he has fired since comes off our load (since his first word, when we took over the aircraft)
 	var now := [int(m[6][0]), int(m[6][1]), int(m[7])]
-	var before: Array = _counted.get(id, [0, 0, 0])
+	var before: Array = _counted.get(id, now)
 	for i in 2:
 		var g: DoorGunner = heli.guns.guns.get(DoorGuns.SIDES[i])
 		if g:

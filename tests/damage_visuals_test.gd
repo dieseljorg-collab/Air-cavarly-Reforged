@@ -92,15 +92,17 @@ func _aircraft(def: AircraftDef) -> void:
 		return
 	# an RPG on the tail boom: it breaks off and falls away
 	var boom := h.damage.zone("tail_boom")
-	# (the A-10's fins stand in the way further back: it is hit ahead of them)
-	var at := h.global_transform * (boom.center + Vector3(0, 0, boom.size.z * (0.25 if def.id != "a10" else -0.3)))
+	# (on these two the fins or the gap between the engines are in the way further back: hit ahead of them)
+	var at := h.global_transform * (boom.center + Vector3(0, 0, boom.size.z * float({"a10": -0.3, "mig29": -0.3}.get(def.id, 0.25))))
 	var from3 := at + h.global_basis * Vector3(-50.0, 0, 0)
+	var burst := false
 	for i in 4:
 		h.take_round(from3, (at - from3).normalized(), 150.0, INF, "pg7v", 120.0)
+		burst = burst or fx.marks.count("blast") >= 1
 		if h.damage.tail_separated:
 			break
 	_check("%s: RPG tore the tail off" % def.id, h.damage.tail_separated)
-	_check("%s: blast left a scorched hole" % def.id, fx.marks.count("blast") >= 1)
+	_check("%s: blast left a scorched hole" % def.id, burst)
 	h.fm.pos.y = 30.0
 	h.global_position.y = 30.0
 	await process_frame

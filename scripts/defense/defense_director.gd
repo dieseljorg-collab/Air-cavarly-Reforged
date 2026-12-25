@@ -408,6 +408,11 @@ func _our_photos(_kind: String, _at: Vector3) -> void:
 	_news("PHOTOS OF THE COLUMN: CORPS ARTILLERY FIRES, %d SECONDS" % int(CORPS["after"]))
 
 
+## The player's own pictures (JetWeapons), with Soviet vehicles on them.
+func player_photos(at: Vector3) -> void:
+	_our_photos("", at)
+
+
 func _their_photos(_kind: String, at: Vector3) -> void:
 	var p := post_near(at)
 	if p == null:

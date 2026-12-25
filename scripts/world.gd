@@ -128,6 +128,18 @@ func _ready() -> void:
 			heli.def = AircraftDef.by_id(MissionDirector.aircraft_for(MissionDefs.find(MissionDirector.selected), heli.def.id))
 		if home != Vector2.INF:
 			heli.spawn = Vector3(home.x, ground_height(start), home.y)
+	# the player's own aircraft keeps its patches and wear from flight to flight (AirframeKeeper)
+	var keeps_log := not coop and not marine and not MissionDirector.training()
+	var in_shop := ""
+	if keeps_log:
+		var ready_id := AirframeLog.current().ready_or_other(heli.def.id, DefenseDirector.NOT_HERE if defense else [])
+		if ready_id != heli.def.id:
+			var wanted := heli.def
+			heli.def = AircraftDef.by_id(ready_id)
+			if MissionDirector.active():
+				heli.def = AircraftDef.by_id(MissionDirector.aircraft_for(MissionDefs.find(MissionDirector.selected), ready_id))
+			# (a mission may need just that one: then he is lent another of the type)
+			in_shop = wanted.display_name if heli.def.id != wanted.id else ""
 	if heli.def.plane:
 		var rw: Array = MapLayout.runway_start() if not coop else []
 		if rw.is_empty():
@@ -295,6 +307,13 @@ func _ready() -> void:
 	fob.rearmed.connect(night.rearm)
 	if rides_with != 0:
 		fob.process_mode = Node.PROCESS_MODE_DISABLED     # the pilot's game has the ground crew
+	if keeps_log:
+		var keeper := AirframeKeeper.new()
+		keeper.name = "Airframe"
+		add_child(keeper)
+		keeper.setup(heli, AirframeLog.current(), controls)
+		fob.keeper = keeper
+		fob.hangar = keeper.airframes.hangar
 	if not coop:
 		# the hangar: take another aircraft at the base (co-op: everyone keeps the one they picked)
 		fob.swap_to = func(id: String) -> void:
@@ -321,6 +340,8 @@ func _ready() -> void:
 	var audio := GameAudio.new()
 	audio.name = "GameAudio"
 	add_child(audio)
+	heli.weapons.photo_taken.connect(func() -> void: audio.play_ui("a10_click", 4.0))
+	heli.weapons.photos_home.connect(func(at: Vector3, seen: Array) -> void: _photos_home(at, seen, controls))
 	audio.setup(heli, battle)
 	# the enemy's Mi-8s at their capitals (single player for now; never in training)
 	if not coop and not MissionDirector.training() and not MapLayout.peaceful():
@@ -361,6 +382,8 @@ func _ready() -> void:
 	if rides_with == 0:
 		controls.show_message("MENU > ENGINE and FLAPS half, then POWER up and tilt back at the speed it says" if heli.def.plane
 			else "Tap ENGINE, wait for the rotor, then raise the collective", 6.0)
+	if in_shop != "":
+		controls.show_message("%s STILL IN THE WORKSHOP: TODAY YOU FLY THE %s" % [in_shop.to_upper(), heli.def.display_name.to_upper()], 6.0)
 	if GameSettings.show_fps:
 		var fps := FpsCounter.new()
 		layer.add_child(fps)
@@ -699,3 +722,22 @@ func _box(at: Vector3, size: Vector3, mat: Material) -> void:
 	mi.material_override = mat
 	mi.position = at
 	add_child(mi)
+
+
+## The player's reconnaissance pictures are safe: what they show, and what comes of it.
+func _photos_home(at: Vector3, seen: Array, controls: TouchControls) -> void:
+	var defense := get_node_or_null("Defense") as DefenseDirector
+	if defense and not seen.is_empty():
+		defense.player_photos(at)
+		return
+	var count := {}
+	for v: VehicleBrain in seen:
+		var n := v.display_name()
+		count[n] = int(count.get(n, 0)) + 1
+	var parts := PackedStringArray()
+	for n: String in count:
+		parts.append("%d %s" % [count[n], n])
+	controls.show_message("PHOTOS: " + (", ".join(parts) if not parts.is_empty() else "NOTHING THERE"), 4.0)
+	var found := get_tree().root.find_children("*", "ReconDirector", true, false)
+	if not found.is_empty():
+		(found[0] as ReconDirector).photographed(seen)

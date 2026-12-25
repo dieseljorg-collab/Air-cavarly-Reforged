@@ -37,6 +37,8 @@ static var wingman_ids: PackedStringArray = []
 static var graphics_id := ""
 ## A frames-per-second counter in the corner of the game screen.
 static var show_fps := false
+## The cockpit's warning voice (VoiceWarnings), switched in the helicopter's MENU > SENSORS.
+static var voice_warnings := true
 ## SETTINGS > BATTERY SAVER (BatterySaver.ORDER id); AUTO until one is picked.
 static var battery_id := ""
 static var _loaded := false
@@ -60,6 +62,7 @@ static func load_settings(path: String = "") -> void:
 	wingman_ids = PackedStringArray(cfg.get_value("game", "wingman_fleet", PackedStringArray()))
 	graphics_id = str(cfg.get_value("game", "graphics", ""))
 	show_fps = bool(cfg.get_value("game", "show_fps", false))
+	voice_warnings = bool(cfg.get_value("game", "voice_warnings", true))
 	battery_id = str(cfg.get_value("game", "battery", ""))
 	FramePace.level = clampi(int(cfg.get_value("game", "pace", 0)), 0, FramePace.MAX_LEVEL)
 	if int(cfg.get_value("game", "pace_tuning", 0)) != FramePace.TUNING:
@@ -82,6 +85,7 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "wingman_fleet", wingman_ids)
 	cfg.set_value("game", "graphics", graphics_id)
 	cfg.set_value("game", "show_fps", show_fps)
+	cfg.set_value("game", "voice_warnings", voice_warnings)
 	cfg.set_value("game", "battery", battery_id)
 	cfg.set_value("game", "pace", FramePace.level)
 	cfg.set_value("game", "pace_tuning", FramePace.TUNING)

@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ch53", "c130", "a10", "f16", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ch53", "c130", "a10", "f16", "f15", "tornado", "rf4", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "mig29", "su24", "su17", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -177,6 +177,8 @@ var missile_nodes: Array[String] = []
 ## Homing missiles against aircraft, fired by the computer's fighters (FighterJet) in this order: [kind in
 ## Manpads.TYPES, model node].
 var air_missiles: Array = []
+## Pictures its reconnaissance cameras hold (JetWeapons "camera"); 0 = it has none.
+var cameras := 0
 ## Extra parts hung on the model when it loads: {"scene": glb path, "name": prefix, "pos": Vector3
 ## (model frame)}. Nodes named UPK_* in the part are renamed <prefix>_* (UPK_Muzzle -> UPK_L_Muzzle).
 var attachments: Array = []
@@ -350,8 +352,10 @@ func role_text() -> String:
 		return "ASSAULT TRANSPORT: %d troops, %s" % [seats.size(), ", ".join(arms)]
 	if not bomb_nodes.is_empty():
 		return "ATTACK AEROPLANE: %d bombs, %s. Needs a runway" % [bomb_nodes.size(), ", ".join(arms)]
+	if cameras > 0:
+		return "PHOTO JET: cameras for finding the enemy%s. Needs a runway" % (", %d missiles and guns" % air_missiles.size() if not air_missiles.is_empty() else "")
 	if not air_missiles.is_empty():
-		return "FIGHTER: %d missiles against aircraft" % air_missiles.size()
+		return "FIGHTER: %d missiles against aircraft, gun. Needs a runway" % air_missiles.size()
 	if not arms.is_empty():
 		return "ATTACK: " + ", ".join(arms)
 	if plane:
@@ -2075,9 +2079,10 @@ func _fast_jet(at: Dictionary, own: Dictionary, wing: Dictionary) -> void:
 		"plane": {
 			"lift_slope": 4.0, "cl0": 0.08, "cl_max": 1.7, "flap_cl0": 0.45, "flap_cl_max": 0.55,
 			"cd0": 0.028, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.78,
-			"jet": true, "lever_lag": 1.4, "reverse_thrust": 0.0,
+			"jet": true, "lever_lag": 1.4, "reverse_thrust": 0.0, "air_brake_cd": 0.12, "air_brake_dump": 0.7, "wheel_brakes": 0.55,
 			"wheelbase": main.y - float(at["nose_wheel"]), "main_z": main.y, "wing_y": tip.y, "tail_strike": deg_to_rad(12.0),
-			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "roll_gain": 2.0, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0],
+			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "max_g": 7.0, "roll_gain": 2.0, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
+			"glide_kt": 210.0, "engine_out_kt": 180.0, "gear_kt": 250.0,
 		},
 	}
 	flight.merge(own, true)
@@ -2085,10 +2090,13 @@ func _fast_jet(at: Dictionary, own: Dictionary, wing: Dictionary) -> void:
 	aim_point = Vector3(0, (float(at["belly"]) + nose.y) * 0.5 + 0.3, 0.0)
 	engine_sound_at = at["engine"]
 	rotor_sound_at = engine_sound_at
+	# the plain cockpit of tools/jets/office.py
+	cockpit_fov = 56.0
+	cockpit_look = -0.14
 
 
-## F-15C Eagle of the 36th Tactical Fighter Wing at Bitburg: NATO's fighter, flown by the computer only (none of these
-## six is in ORDER). Four Sparrows on the body, four Sidewinders under the wings, M61 with 940 rounds in the right
+## F-15C Eagle of the 36th Tactical Fighter Wing at Bitburg: NATO's fighter, for the player and the computer like the
+## other five below. Four Sparrows on the body, four Sidewinders under the wings, M61 with 940 rounds in the right
 ## wing root. Model: tools/jets/f15.py
 func _f15() -> void:
 	_strike_jet("f15", "F-15C EAGLE")
@@ -2099,6 +2107,7 @@ func _f15() -> void:
 		{"wing_area": 56.5, "span": 13.05, "static_thrust": 205000.0})
 	cockpit_eye = Vector3(0, 3.45, -6.08)
 	cockpit_hide = ["F15_Pilot"]
+	hud_glass = "F15_HudGlass"
 	fixed_gun = {"fire_rate": 100.0, "rounds": 940, "round": "20x102", "velocity": 1030.0, "spread": 0.003, "muzzle": Vector3(1.74, 2.69, -3.4)}
 	air_missiles = []
 	for k in [1, 2, 3, 4]:
@@ -2118,6 +2127,7 @@ func _mig29() -> void:
 		{"wing_area": 38.0, "span": 11.36, "static_thrust": 160000.0})
 	cockpit_eye = Vector3(0, 3.02, -4.58)
 	cockpit_hide = ["MiG29_Pilot"]
+	hud_glass = "MiG29_HudGlass"
 	fixed_gun = {"fire_rate": 25.0, "rounds": 150, "round": "30x165", "velocity": 860.0, "spread": 0.003, "muzzle": Vector3(-0.72, 2.0, -5.75)}
 	air_missiles = []
 	for k in [1, 2]:
@@ -2130,13 +2140,14 @@ func _mig29() -> void:
 ## fires (the 25 mm round is the nearest there is). Model: tools/jets/tornado.py
 func _tornado() -> void:
 	_strike_jet("tornado", "TORNADO GR.1")
-	# 13.9 t empty, two RB199 of 71 kN
+	# 13.9 t empty, two RB199 of 71 kN with thrust reversers, flaps over the whole wing
 	_fast_jet({"nose": Vector3(0, 1.98, -9.15), "belly": 0.95, "canopy": Vector3(0, 3.55, -4.2), "tip": Vector3(6.23, 2.44, 2.4), "tail": Vector3(0, 2.28, 7.3),
 		"fin": Vector3(0, 6.01, 6.4), "stab": Vector3(3.4, 2.2, 6.6), "low": Vector3(2.6, 1.2, 0.8), "nose_wheel": -5.3, "main": Vector2(1.5, 0.35), "engine": Vector3(0, 2.2, 5.0)},
 		{"mass": 21000.0, "inertia": Vector3(170000.0, 200000.0, 40000.0), "top_speed_kt": 780.0, "roll_rate": 1.8},
-		{"wing_area": 34.0, "span": 12.5, "static_thrust": 140000.0})
+		{"wing_area": 34.0, "span": 12.5, "static_thrust": 140000.0, "flap_cl_max": 1.0, "flap_cl0": 0.7, "reverse_thrust": 30000.0})
 	cockpit_eye = Vector3(0, 3.18, -4.95)
 	cockpit_hide = ["Tornado_Pilot"]
+	hud_glass = "Tornado_HudGlass"
 	fixed_gun = {"fire_rate": 28.0, "rounds": 180, "round": "25x137", "velocity": 1025.0, "spread": 0.003, "muzzle": Vector3(0.33, 1.38, -7.15)}
 	bomb_nodes = ["Tornado_Bomb_1", "Tornado_Bomb_2", "Tornado_Bomb_3", "Tornado_Bomb_4"]
 	bomb_kind = "gp1000"
@@ -2150,15 +2161,17 @@ func _su24() -> void:
 	_fast_jet({"nose": Vector3(0, 2.3, -12.65), "belly": 1.2, "canopy": Vector3(0, 3.95, -7.2), "tip": Vector3(7.87, 2.76, 5.4), "tail": Vector3(0, 2.6, 10.9),
 		"fin": Vector3(0, 6.72, 10.3), "stab": Vector3(4.2, 2.4, 9.8), "low": Vector3(2.32, 1.85, 0.2), "nose_wheel": -8.15, "main": Vector2(1.75, 1.0), "engine": Vector3(0, 2.5, 9.0)},
 		{"mass": 34000.0, "inertia": Vector3(420000.0, 470000.0, 75000.0), "top_speed_kt": 750.0, "roll_rate": 1.5, "max_assist_bank": 64.0},
-		{"wing_area": 55.0, "span": 15.75, "static_thrust": 215000.0, "pull_g": 3.0})
+		{"wing_area": 55.0, "span": 15.75, "static_thrust": 215000.0, "pull_g": 3.0, "max_g": 6.0, "flap_cl_max": 0.75, "flap_cl0": 0.6})
 	cockpit_eye = Vector3(-0.36, 3.42, -7.58)
 	cockpit_hide = ["Su24_Pilot"]
+	hud_glass = "Su24_HudGlass"
 	fixed_gun = {"fire_rate": 90.0, "rounds": 500, "round": "23x115", "velocity": 715.0, "spread": 0.004, "muzzle": Vector3(0.46, 1.5, -4.05)}
 	bomb_nodes = ["Su24_Bomb_1", "Su24_Bomb_2", "Su24_Bomb_3", "Su24_Bomb_4", "Su24_Bomb_5", "Su24_Bomb_6"]
 	bomb_kind = "fab500"
 
 
-## RF-4C Phantom of the 26th Tactical Reconnaissance Wing at Zweibruecken: cameras instead of weapons (ReconJet).
+## RF-4C Phantom of the 26th Tactical Reconnaissance Wing at Zweibruecken: cameras instead of weapons, and no head-up
+## display.
 ## Model: tools/jets/rf4.py
 func _rf4() -> void:
 	_strike_jet("rf4", "RF-4C PHANTOM")
@@ -2169,10 +2182,12 @@ func _rf4() -> void:
 		{"wing_area": 49.2, "span": 11.7, "static_thrust": 150000.0})
 	cockpit_eye = Vector3(0, 3.08, -5.55)
 	cockpit_hide = ["RF4_Pilot"]
+	hud_glass = ""
+	cameras = 60
 
 
-## Su-17M4R Fitter with the KKR-1 camera pod under the belly: the Soviet photo jet (ReconJet). Its two R-60s and guns
-## are not used. Model: tools/jets/su17.py
+## Su-17M4R Fitter with the KKR-1 camera pod under the belly, two R-60s and two 30 mm guns in the wing roots with 160
+## shells. The computer's (ReconJet) only takes pictures. Model: tools/jets/su17.py
 func _su17() -> void:
 	_strike_jet("su17", "SU-17M4R FITTER")
 	# 10.8 t empty, one AL-21F of 110 kN
@@ -2182,6 +2197,10 @@ func _su17() -> void:
 		{"wing_area": 38.5, "span": 12.3, "static_thrust": 108000.0})
 	cockpit_eye = Vector3(0, 3.1, -5.18)
 	cockpit_hide = ["Su17_Pilot"]
+	hud_glass = "Su17_HudGlass"
+	cameras = 60
+	fixed_gun = {"fire_rate": 30.0, "rounds": 160, "round": "30x165", "velocity": 780.0, "spread": 0.004, "muzzle": Vector3(1.02, 1.76, -3.8)}
+	air_missiles = [["r60", "Su17_Missile_1"], ["r60", "Su17_Missile_2"]]
 
 
 ## AH-1F Cobra, the US Army's attack helicopter of 1988: flown by the computer only (not in ORDER). M197 under the

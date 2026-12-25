@@ -2,14 +2,15 @@
 sections in "Aviatsiya i Vremya" 3/99 (164 px/m). x metres aft of the radome's tip, y metres up from its axis (the
 ground is at -1.62), s metres to starboard."""
 import math
-
-import bmesh
+from functools import partial
 
 from mathutils import Vector
 from PIL import Image, ImageDraw, ImageFont
 
 import jet_lib as L
+import moving as M
 from jet_lib import K, P, S, W, np
+from office import lay, region_uv
 
 GY = -1.62
 J = L.Jet("F16", K.Frame(7.9, GY, 0.0))
@@ -348,42 +349,8 @@ def art(a, b):
             region_uv(a, o, key, v0, v1)
 
 
-def lay(a, key, img):
-    """A picture into its region, turned a quarter to the left."""
-    r = a.regions[key]
-    a.img.paste(img.resize((r["h"], r["w"]), Image.LANCZOS).transpose(Image.ROTATE_90), (r["x"], r["y"]))
-
-
-def region_uv(a, o, key, v0=0.0, v1=1.0):
-    """A plate() over the piece of a lay()n picture between v0 (its upper edge) and v1 of its height."""
-    r = a.regions[key]
-    X = lambda v: (r["x"] + 1 + (r["w"] - 2) * v) / a.SIZE               # noqa: E731
-    left, right = 1 - (r["y"] + r["h"] - 1) / a.SIZE, 1 - (r["y"] + 1) / a.SIZE
-    uv = o.data.uv_layers.new(name="UVMap")
-    for lp, q in zip(o.data.loops, ((X(v1), left), (X(v1), right), (X(v0), right), (X(v0), left))):
-        uv.data[lp.index].uv = q
-
-
-def carve(o, planes, name):
-    """What lies behind all of `planes` [(drawing point, drawing direction)], as a closed piece of its own."""
-    me = o.data.copy()
-    q = S.mesh_object(name, [], [], None, False)
-    q.data = me
-    q.name = name
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    for at, n in planes:
-        g = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=D(*at), plane_no=F.dir(*n), clear_outer=False, clear_inner=True)
-        ed = [e for e in g["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
-        if ed:
-            bmesh.ops.holes_fill(bm, edges=ed, sides=0)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me)
-    bm.free()
-    me.set_sharp_from_angle(angle=math.radians(40))
-    return q
-
-
+carve = partial(M.carve, J)
+hinged = partial(M.hinged, J)
 FLAP = ((1.38, 9.63), (3.65, 9.86))              # the flaperon's hinge (s, x)
 RUD = ((1.46, 12.70), (3.41, 13.99))             # the rudder's (y, x)
 
@@ -412,19 +379,6 @@ def surfaces(b):
     b.add("body", carve(f, [((rx0, y0, 0), ahead), ((13, y1, 0), (0, -1, 0))], "F16_FinFore"), carve(f, [((13, y1, 0), (0, 1, 0))], "F16_FinTop"), carve(f, [((13, y0 + .015, 0), (0, -1, 0)), ((rx0, y0, 0), back)], "F16_FinRoot"))
     S.delete([f])
     b.add("body", box("rwr", (14.56, 3.49, 0), (.09, .14, .075), m["greyd"], .02), box("rwrf", (13.86, 3.60, 0), (.16, .07, .07), m["greyd"], .02))
-
-
-def hinged(b, name, key, p, q, clip, keys, root):
-    """`key` turned by a clip about the line p-q (drawing points, q to starboard or up). Degrees: + trailing edge down, or to
-    starboard. Returns its node."""
-    p, q = D(*p), D(*q)
-    fr = S.axis_empty(name + "_Hinge", p, q - p, root, .2)
-    pv = J._pivot(name, p, fr)
-    if key:
-        J._joined(b, name + "_Mesh", key, pv)
-    way = -1 if abs((q - p).normalized().z) < .5 else 1
-    S.clip(pv, clip, [(f, math.radians(d * way)) for f, d in keys], index=2, interp='LINEAR')
-    return pv
 
 
 def moving(b):
