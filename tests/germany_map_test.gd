@@ -60,16 +60,31 @@ func _data() -> void:
 		for k in 65:
 			worst = maxf(worst, maxf(absf(a[k * 65 + 64] - e[k * 65]), absf(a[64 * 65 + k] - d[k])))
 	_check("sections join up", worst < 0.001, "%.3f m" % worst)
-	# the airfield
-	var lo := INF
-	var hi := -INF
-	var along := Vector2(cos(GermanyLayout.RUNWAY_YAW), -sin(GermanyLayout.RUNWAY_YAW))
-	for k in range(-10, 11):
-		for w: float in [-14.0, 0.0, 14.0]:
-			var p := GermanyLayout.RUNWAY_CENTRE + along * k * 30.0 + Vector2(-along.y, along.x) * w
-			lo = minf(lo, t.height(p.x, p.y))
-			hi = maxf(hi, t.height(p.x, p.y))
-	_check("the runway is level at the pad's height", lo > -0.1 and hi < 0.1, "%.2f to %.2f" % [lo, hi])
+	# both airfields: level, clear and long enough for jets
+	for side: String in GermanyLayout.AIRFIELDS:
+		var f: Dictionary = GermanyLayout.AIRFIELDS[side]
+		var lo := INF
+		var hi := -INF
+		var bare := true
+		var half := float(f["runway_length"]) * 0.5
+		for k in 41:
+			for w: float in [-60.0, -20.0, 0.0, 20.0]:
+				var p := GermanyLayout.runway_spot(side, lerpf(-half - 55.0, half + 55.0, k / 40.0), w)
+				lo = minf(lo, t.height(p.x, p.y) - float(f["level"]))
+				hi = maxf(hi, t.height(p.x, p.y) - float(f["level"]))
+				bare = bare and g.cover_at(p.x, p.y) == GermanyData.Cover.BARE
+		_check("%s: %d m of level, clear runway" % [f["name"], int(half * 2.0)], half >= 900.0 and lo > -0.1 and hi < 0.1 and bare, "%.2f to %.2f" % [lo, hi])
+		# nothing under a landing 2 degrees flat on either approach, trees and roofs included
+		var low := INF
+		for end: float in [-1.0, 1.0]:
+			for d in range(100, 2000, 40):
+				for w: float in [-40.0, 0.0, 40.0]:
+					var p := GermanyLayout.runway_spot(side, end * (half + d), w)
+					var wood: bool = g.cover_at(p.x, p.y) in [GermanyData.Cover.CONIFER, GermanyData.Cover.BROAD]
+					low = minf(low, float(f["level"]) + (d + 200.0) * tan(deg_to_rad(3.0)) - t.height(p.x, p.y) - (18.0 if wood else 0.0))
+		_check("%s: both approaches are clear" % f["name"], low > 5.0, "%.0f m under a 3 degree approach" % low)
+		var base: Vector2 = f["base"]
+		_check("%s: the pad is level ground" % f["name"], absf(t.height(base.x, base.y) - float(f["level"])) < 0.1)
 	# the highway strip
 	var a: Vector2 = GermanyLayout.strip["a"]
 	var b: Vector2 = GermanyLayout.strip["b"]

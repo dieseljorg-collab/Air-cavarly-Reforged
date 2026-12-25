@@ -9,11 +9,17 @@ extends RefCounted
 const PLACES := "res://data/germany/fulda.json"
 ## Nobody holds it: where a squad would walk to from the airfield, for code that needs a spot.
 const OBJECTIVE := Vector2(900, -900)
-## The runway of Sickels: 600 m of asphalt, a few degrees off east-west.
-const RUNWAY_CENTRE := Vector2(-5, 118)
-const RUNWAY_LENGTH := 600.0
-const RUNWAY_WIDTH := 24.0
-const RUNWAY_YAW := 0.079
+## The two air bases. `base` is the middle of the helicopter pad, `level` the height of their level
+## ground, `runway_yaw` turns the runway's direction from east (counter-clockwise). tools/germany/build_map.py
+## levels the ground, leads the roads round it and must have the same numbers. The real runway of
+## Sickels was 600 m: too short for jets, so here it runs on westwards over the fields. The Soviet
+## airfield is invented: open farmland near Oechsen, 7 km behind the border.
+const AIRFIELDS := {
+	"nato": {"name": "SICKELS", "base": Vector2(0, 0), "level": 0.0, "runway_centre": Vector2(-350, 145.3),
+		"runway_length": 1800.0, "runway_width": 40.0, "runway_yaw": 0.079},
+	"soviet": {"name": "OECHSEN", "base": Vector2(28298, -23627), "level": 76.0, "runway_centre": Vector2(28746, -23920),
+		"runway_length": 2000.0, "runway_width": 45.0, "runway_yaw": 1.1519},
+}
 ## Radar domes on the Wasserkuppe, the Rhoen's highest hill.
 const RADOMES := [Vector2(21560, 4715), Vector2(21625, 4690), Vector2(21690, 4735), Vector2(21600, 4775)]
 const TOWER := Vector2(-189, -143)            # where the airfield's control tower still stands
@@ -51,11 +57,32 @@ static func load_places() -> void:
 		border.append(line)
 
 
-## The west end of the runway, looking down it: [position, heading in degrees].
-static func runway_start() -> Array:
-	var along := Vector2(cos(RUNWAY_YAW), -sin(RUNWAY_YAW))
-	var p := RUNWAY_CENTRE - along * (RUNWAY_LENGTH * 0.5 - 14.0)
-	return [Vector3(p.x, 0.0, p.y), rad_to_deg(atan2(along.x, -along.y))]
+## Where an aeroplane starts its take-off, at the end nearer the parking areas: [position, heading in degrees].
+static func runway_start(side := "nato") -> Array:
+	var f: Dictionary = AIRFIELDS[side]
+	var along := runway_along(side)
+	var p := runway_spot(side, 14.0 - float(f["runway_length"]) * 0.5, 0.0)
+	return [Vector3(p.x, f["level"], p.y), rad_to_deg(atan2(along.x, -along.y))]
+
+
+static func runway_along(side: String) -> Vector2:
+	var yaw: float = AIRFIELDS[side]["runway_yaw"]
+	return Vector2(cos(yaw), -sin(yaw))
+
+
+## The place `u` m along the runway from its middle and `v` m to the right of it. Both bases have
+## their taxiway and parking on the left (v < 0).
+static func runway_spot(side: String, u: float, v: float) -> Vector2:
+	var d := runway_along(side)
+	return (AIRFIELDS[side]["runway_centre"] as Vector2) + d * u + Vector2(-d.y, d.x) * v
+
+
+## Is `p` on that base's runway or the taxiway beside it?
+static func on_runway(p: Vector2, side := "nato") -> bool:
+	var d := runway_along(side)
+	var o := p - (AIRFIELDS[side]["runway_centre"] as Vector2)
+	var v := o.dot(Vector2(-d.y, d.x))
+	return absf(o.dot(d)) < float(AIRFIELDS[side]["runway_length"]) * 0.5 + 70.0 and v > -90.0 and v < 35.0
 
 
 ## Is `p` under the landing approach to one end of the highway strip? APPROACH m long, wider further out.
