@@ -1786,6 +1786,8 @@ func in_pickup_range(sq: Squad = null) -> Array:
 		sq = local_squad()
 	var fit := 0
 	var hurt := 0
+	if sq and sq.heli and sq.heli.def.plane and sq.heli.def.seats.is_empty():
+		return [0, 0]
 	for s in soldiers:
 		if not _pickable(s, sq):
 			continue

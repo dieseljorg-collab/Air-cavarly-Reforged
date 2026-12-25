@@ -412,6 +412,10 @@ func _configure_controls() -> void:
 	else:
 		controls.hidden_buttons.erase("hover")
 		controls.hidden_buttons["flaps"] = true
+	if def.plane and def.seats.is_empty():
+		controls.hidden_buttons["drop"] = true       # nobody gets into a jet
+	else:
+		controls.hidden_buttons.erase("drop")
 	if def.plane and wings().air_brake_cd > 0.0:
 		controls.hidden_buttons.erase("air_brake")
 	else:
@@ -907,7 +911,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_J: "flaps", KEY_B: "air_brake", KEY_Z: "bomb", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_J: "flaps", KEY_O: "air_brake", KEY_Z: "bomb", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:

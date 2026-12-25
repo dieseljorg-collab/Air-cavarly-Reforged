@@ -92,7 +92,8 @@ func _aircraft(def: AircraftDef) -> void:
 		return
 	# an RPG on the tail boom: it breaks off and falls away
 	var boom := h.damage.zone("tail_boom")
-	var at := h.global_transform * (boom.center + Vector3(0, 0, boom.size.z * 0.25))
+	# (the A-10's fins stand in the way further back: it is hit ahead of them)
+	var at := h.global_transform * (boom.center + Vector3(0, 0, boom.size.z * (0.25 if def.id != "a10" else -0.3)))
 	var from3 := at + h.global_basis * Vector3(-50.0, 0, 0)
 	for i in 4:
 		h.take_round(from3, (at - from3).normalized(), 150.0, INF, "pg7v", 120.0)

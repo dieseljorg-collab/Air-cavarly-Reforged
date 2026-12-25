@@ -1,7 +1,9 @@
 extends SceneTree
-## The player's A-10 on the Germany map: godot --headless --fixed-fps 60 --path . --script res://tests/a10_field_test.gd -- [field] [attack]
+## The player's A-10 on the Germany map: godot --headless --fixed-fps 60 --path . --script res://tests/a10_field_test.gd -- [touch] [field] [attack] [defense]
+## touch: fingers on the switches of its cockpit, cold on the runway.
 ## field: it takes off from Sickels, lands there again and stops; the same on the highway strip.
 ## attack: flown by hand in the running game: a gun run and a bomb run on wrecks, aimed by the marks on the glass.
+## defense: the Defense mode with the A-10: bombs on a Soviet column on its way, home, new bombs.
 
 const DT := 1.0 / 60.0
 const KT := HeliFlightModel.KT
@@ -15,6 +17,8 @@ func _initialize() -> void:
 	GameSettings.ensure_loaded()
 	GameSettings.map_id = "germany"          # neither is saved
 	GameSettings.aircraft_id = "a10"
+	GameSettings.wingmen = 0
+	DefenseDirector.on = "defense" in OS.get_cmdline_user_args()
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	_run.call_deferred()
@@ -32,8 +36,10 @@ func _run() -> void:
 	fm = heli.wings()
 	_check("the game starts in the A-10, cold, with its bombs and shells", heli.def.id == "a10" and not fm.engine_on and heli.bombs.left == 8 and heli.cannon.ammo == 1174)
 	var only := OS.get_cmdline_user_args()
+	if only.is_empty() or "touch" in only: await _touch()
 	if only.is_empty() or "field" in only: await _field()
 	if only.is_empty() or "attack" in only: await _attack()
+	if "defense" in only: await _defense()
 	print("FAILURES: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -124,10 +130,11 @@ func _set_out(at: Vector3, dive: float, out: float, speed: float) -> void:
 
 ## A hand on the stick: holds the mark `spot` (as FullPit draws it on the glass) on `at`, with `dive` degrees down
 ## when `dive` is given, until `when` (the way from the mark to the target, metres to it) is true.
-func _aim(at: Vector3, spot: String, dive: float, when: Callable, seconds: float) -> bool:
+func _aim(goal: Callable, spot: String, dive: float, when: Callable, seconds: float) -> bool:
 	for i in int(seconds / DT):
 		await physics_frame
 		if fm.crashed: return false
+		var at: Vector3 = goal.call()
 		var mark: Vector2 = full.sys.air[spot]
 		var err := full._seen_from_seat(at) - (mark if mark != Vector2.INF else Vector2.ZERO)
 		if when.call(err, fm.pos.distance_to(at)): return true
@@ -162,12 +169,13 @@ func _attack() -> void:
 	_check("from the MENU everything is on: %s %s" % [full.sys.no_guns, full.sys.no_bombs], full.sys.no_guns.contains("WHEELS") and full.sys.no_bombs == "")
 	var tank: VehicleBrain = hulks[3]           # a BMP-2
 	_set_out(tank.pos, 12.0, 2600.0, 140.0)
+	var on_tank := func() -> Vector3: return tank.pos + Vector3(0, 1, 0)
 	var close := func(err: Vector2, m: float) -> bool: return m < 1000.0 and err.length() < 0.2
-	var on := await _aim(tank.pos + Vector3(0, 1, 0), "gun_spot", 0.0, close, 20.0)
+	var on := await _aim(on_tank, "gun_spot", 0.0, close, 20.0)
 	_check("the gun's ring comes to rest on a wreck (%.0f m away, %.0f kt)" % [fm.pos.distance_to(tank.pos), fm.airspeed_kt()], on)
 	var shells := heli.cannon.ammo
 	heli.controls.weapon_trigger["cannon"] = true
-	await _aim(tank.pos + Vector3(0, 1, 0), "gun_spot", 0.0, func(_e: Vector2, _m: float) -> bool: return false, 1.6)
+	await _aim(on_tank, "gun_spot", 0.0, func(_e: Vector2, _m: float) -> bool: return false, 1.6)
 	if OS.has_environment("VERBOSE"): print("  tank ", tank.pos, " ", tank.health, " ", hits.slice(0, 12))
 	await _pull_out()
 	_check("a burst of %d shells destroys it (%d left of it)" % [shells - heli.cannon.ammo, tank.health], tank.destroyed)
@@ -178,7 +186,7 @@ func _attack() -> void:
 	_set_out(goal.pos, 22.0, 2600.0, 130.0)
 	hits.clear()
 	var past := func(err: Vector2, _m: float) -> bool: return full.sys.air["bomb_spot"] != Vector2.INF and err.y <= 0.0
-	on = await _aim(goal.pos, "bomb_spot", 22.0, past, 20.0)
+	on = await _aim(func() -> Vector3: return goal.pos, "bomb_spot", 22.0, past, 20.0)
 	_check("the bombs' cross reaches a wreck (%.0f m away, %.0f m high, it falls %.1f s)" % [fm.pos.distance_to(goal.pos), fm.pos.y - world.ground_height(fm.pos), heli.bombs.falls_for], on)
 	heli.controls.action.emit("bomb")
 	var state: Array = [goal.destroyed, goal.pos]
@@ -190,3 +198,94 @@ func _attack() -> void:
 	_check("%d explosions, the nearest %.0f m from it" % [hits.size(), off], hits.size() >= 2 and off < 25.0)
 	_check("the wreck is destroyed", goal.destroyed)
 	_check("it flies on (%s)" % fm.crash_reason, not fm.crashed)
+
+
+func _defense() -> void:
+	var dd: DefenseDirector = world.get_node("Defense")
+	for c in dd.layer.get_children():
+		if c is DefenseMap: (c as DefenseMap).closed.emit()
+	paused = false
+	full = world.get_node("FullPit")
+	var cam: HeliCamera = world.get_children().filter(func(n: Node) -> bool: return n is HeliCamera)[0]
+	cam.mode = HeliCamera.Mode.COCKPIT
+	var start: Array = MapLayout.runway_start()
+	_check("DEFENSE starts it on the runway", dd.phase == "prepare" and fm.pos.distance_to(start[0]) < 2.0)
+	_check("without a team or a squad to take along", heli.controls.hidden_buttons.has("team") and heli.controls.hidden_buttons.has("drop"))
+	dd.start_now()
+	for i in 1200:
+		await physics_frame
+		if not dd.columns.is_empty() and not dd.columns[0].living().is_empty(): break
+	fm.engine_on = true
+	fm.rpm = 1.0
+	fm.turbulence = 0.0
+	var column: SovietColumn = dd.columns[0]
+	for i in int(12.0 / DT): await physics_frame
+	fm.rpm = 1.0
+	var tanks := column.living()
+	var prey: VehicleBrain = tanks[0]
+	var before := tanks.size()
+	print("  column ", tanks.map(func(v: VehicleBrain) -> String: return v.kind), " at ", prey.pos)
+	var was := [prey.pos]
+	var lead := func() -> Vector3:
+		var v: Vector3 = (prey.pos - (was[0] as Vector3)) / DT
+		was[0] = prey.pos
+		return prey.pos + v.limit_length(20.0) * 7.0
+	_set_out(prey.pos, 22.0, 2600.0, 130.0)
+	var past := func(err: Vector2, _m: float) -> bool: return full.sys.air["bomb_spot"] != Vector2.INF and err.y <= 0.0
+	var on := await _aim(lead, "bomb_spot", 22.0, past, 20.0)
+	_check("the bombs' cross reaches the first tank of %d (%s)" % [before, prey.kind], on)
+	heli.controls.action.emit("bomb")
+	await _pull_out()
+	_check("the bombs stop part of the column: %d of %d left" % [column.living().size(), before], column.living().size() < before)
+	# home, for new bombs
+	heli.gear_target = 0.0
+	heli.controls.cyclic = Vector2(0, -0.2)
+	for i in int(12.0 / DT): await physics_frame
+	fm.reset(start[0], float(start[1]))
+	heli.controls.collective = 0.0
+	heli.controls.cyclic = Vector2.ZERO
+	for i in int(40.0 / DT):
+		await physics_frame
+		if heli.bombs.left == 8: break
+	_check("back at Sickels the ground crew hangs new bombs (%d, %s)" % [heli.bombs.left, fm.crash_reason], heli.bombs.left == 8)
+	DefenseDirector.on = false
+
+
+func _tap(id: String) -> void:
+	full.touch.show_control(id)
+	for i in 40: await process_frame
+	var p := full.cam.unproject_position(full.pit.global_transform * full.pit.grab_point(full.pit.item(id)))
+	seen[id] = full.touch.find(p)
+	if seen[id] == id:
+		full.touch.touch_down(7, p)
+		full.touch.touch_up(7)
+	for i in 30: await process_frame
+
+var seen := {}
+
+
+func _touch() -> void:
+	full = world.get_node("FullPit")
+	full.cam.mode = HeliCamera.Mode.COCKPIT
+	for i in 200:
+		await process_frame
+		if full.shown: break
+	var s := full.sys as A10PitSystems
+	_check("cold and dark, with the checklist open", full.shown and not s.dc and full.touch.card)
+	for id: String in ["battery", "inverter", "oxy_sup", "master_arm", "boost_main_l", "sas_yaw_l", "canopy", "hud_mode", "sta_4", "flap_lever", "speedbrake", "thr_l", "fire_l", "stick"]:
+		await _tap(id)
+	var wrong := seen.keys().filter(func(id: String) -> bool: return seen[id] != id)
+	_check("a finger finds every control tried %s" % [wrong.map(func(id: String) -> String: return id + ">" + String(seen[id]))], wrong.is_empty())
+	_check("they move: battery on, armed, fire handle out", s.dc and s.at("master_arm") == 0 and s.at("fire_l") == 1)
+	_check("the throttle comes out of OFF", s.knob("thr_l") >= 0.0 and s.knob("thr_r") < 0.0)
+	_check("a tap folds the stick away", not (full.pit as A10PitModel).cockpit.stick_shown)
+	await _tap("stick")
+	_check("and another brings it back (%s)" % seen["stick"], (full.pit as A10PitModel).cockpit.stick_shown)
+	heli.controls.action.emit("engine")
+	for i in int(14.0 / DT): await process_frame
+	_check("MENU > ENGINE starts it, the checklist is through", fm.engine_on and s.jet.ac and full.steps.over() and s.at("thr_r") == 0)
+	heli.controls.action.emit("engine")
+	for i in 60: await process_frame
+	_check("and stops it, the throttles go to OFF", not fm.engine_on and s.knob("thr_l") < 0.0)
+	heli.controls.action.emit("engine")
+	for i in 60: await process_frame
