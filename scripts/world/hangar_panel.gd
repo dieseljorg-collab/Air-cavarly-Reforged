@@ -13,11 +13,17 @@ func _ready() -> void:
 	footer = "The aircraft you leave is repaired in the hangar for as long as its damage takes."
 
 
+func current_aircraft() -> String:
+	return fob.heli.def.id
+
+
 func rows() -> Array:
 	if fob == null:
 		return []
 	var out := []
 	for c: Dictionary in fob.choices():
+		if Sides.of_aircraft(c["id"]) != side:
+			continue
 		var status := "READY"
 		var col := GOOD
 		if c["current"]:
