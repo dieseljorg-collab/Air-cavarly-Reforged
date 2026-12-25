@@ -249,6 +249,9 @@ func _ready() -> void:
 	if heli.rockets:
 		heli.rockets.ground_height = ground_height
 		heli.rockets.blast = battle.blast_at
+	heli.bombs.blast = func(at: Vector3, radius: float, damage: float, from: Vector3) -> void:
+		battle.blast_at(at, radius, damage, from)
+		AirStrike.show_bomb(battle, at)
 
 	# enemies shoot back at the aircraft; where they hit decides the damage
 	var air_defense: AirDefense = null

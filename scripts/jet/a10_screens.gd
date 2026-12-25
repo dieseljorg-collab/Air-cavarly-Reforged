@@ -10,6 +10,8 @@ const GREEN := Color(0.35, 1.0, 0.45)
 
 var s: A10Systems
 var pit: A10Cockpit
+## Where the eye is in the cockpit's own frame. The picture hangs on the aircraft, so it is looked up from here.
+var eye := Vector3.INF
 var hud_view: SubViewport
 var tv_view: SubViewport
 var tv_cam: Camera3D
@@ -86,8 +88,9 @@ render_mode blend_add, unshaded, cull_disabled, shadows_disabled;
 uniform sampler2D pic : source_color, filter_linear, repeat_disable;
 uniform float tilt;
 uniform float half_fov;
+uniform vec3 eye;                  // handed over: far from the middle of a map it is too coarse in world numbers
 varying vec3 ray;
-void vertex() { ray = VERTEX - (CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz); }
+void vertex() { ray = VERTEX - eye; }
 void fragment() {
 	float x = atan(ray.x, -ray.z);
 	float y = atan(ray.y, length(ray.xz)) - tilt;
@@ -142,6 +145,7 @@ void fragment() {
 
 ## Redraw what is due. One picture a frame at most, so the cost is spread out.
 func step(dt: float) -> void:
+	if _mats.has("hud"): _mats["hud"].set_shader_parameter("eye", eye if eye != Vector3.INF else pit.eye)
 	if not _mats.has("tvm"): return
 	_mats["rwr"].set_shader_parameter("power", (0.3 + 1.3 * s.knob("rwr_int")) if s.rwr > 0.0 else 0.0)
 	_mats["ins"].set_shader_parameter("power", 0.15 + 1.5 * s.knob("ins_brt") if s.at("ins_mode") > 0 and s.ac_ess else 0.0)
@@ -191,10 +195,10 @@ func _paint_hud(c: CanvasItem) -> void:
 	var bright := s.knob("hud_inten") * (0.45 if s.at("hud_disp") == 2 else 1.0)
 	var g := Color(0, clampf(bright, 0.0, 1.0), 0)
 	var wide := 3.0
-	var gun := _spot(0.0, -0.6)
+	var gun := _spot(0.0, s.gun_line)
 	if mode == 6:                             # standby reticle: rings only, own brightness
 		var h := Color(0, s.knob("hud_test"), 0)
-		var p := _spot(0.0, -0.6 - s.knob("hud_depr") * 7.0)
+		var p := _spot(0.0, s.gun_line - s.knob("hud_depr") * 7.0)
 		c.draw_arc(p, 25.0, 0, TAU, 40, h, wide)
 		c.draw_arc(p, 50.0, 0, TAU, 60, h, wide)
 		c.draw_circle(p, 3.5, h)
@@ -207,9 +211,11 @@ func _paint_hud(c: CanvasItem) -> void:
 		return
 	# pitch lines, turned with the wings
 	var level := s.pitch
-	for deg in range(-30, 35, 5):
+	for deg in range(-90, 95, 5):
 		var up := float(deg) - level
-		if up - _tilt > 5.6 or up - _tilt < -3.6: continue
+		if s.path == Vector2.INF:
+			if up - _tilt > 5.6 or up - _tilt < -3.6: continue
+		elif absf(up - _tilt) > 5.6: continue
 		var turn := Transform2D(deg_to_rad(-s.roll), _spot(0, 0))
 		var y := (_spot(0, up) - _spot(0, 0)).y
 		var half := 150.0 if deg == 0 else 92.0
@@ -223,6 +229,8 @@ func _paint_hud(c: CanvasItem) -> void:
 	c.draw_line(gun - Vector2(0, 13), gun + Vector2(0, 13), g, wide)
 	# flight path marker: on the horizon while parked
 	var fp := _spot(0.0, -level)
+	if s.path != Vector2.INF:
+		fp = _spot(clampf(s.path.x, -4.5, 4.5), clampf(s.path.y, _tilt - 5.0, _tilt + 5.5))
 	c.draw_arc(fp, 11.0, 0, TAU, 24, g, wide)
 	for d: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1)]:
 		c.draw_line(fp + d * 11.0, fp + d * 26.0, g, wide)
@@ -231,7 +239,7 @@ func _paint_hud(c: CanvasItem) -> void:
 	_txt(c, _spot(-3.9, mid), str(roundi(s.ias)), 38, g)
 	var alt := s.alt_ft
 	if s.at("hud_disp") == 6:                 # height over the ground instead
-		_txt(c, _spot(3.9, mid), "%d R" % roundi(maxf(0.0, alt - A10Systems.FIELD_ELEV)), 38, g)
+		_txt(c, _spot(3.9, mid), "%d R" % roundi(maxf(0.0, s.agl if s.path != Vector2.INF else alt - s.field_elev)), 38, g)
 	else:
 		_txt(c, _spot(3.9, mid), str(roundi(alt / 10.0) * 10), 38, g)
 	if s.at("hud_disp") == 5:                 # altitude tape
@@ -267,7 +275,9 @@ func _paint_hud(c: CanvasItem) -> void:
 		var p := _spot(look.x, look.y - [0.0, 0.4, 0.8][s.at("tisl_rng")])
 		var k := half * HUD_PX / HUD_FOV
 		c.draw_polyline(PackedVector2Array([p + Vector2(-k, 0), p + Vector2(0, -k), p + Vector2(k, 0), p + Vector2(0, k), p + Vector2(-k, 0)]), g, wide)
-	if mode in [3, 4, 5]:                     # aiming reticle, set down by the DEPR knob
+	if s.path != Vector2.INF:
+		if mode in [3, 4, 5]: _paint_aim(c, g, fp)
+	elif mode in [3, 4, 5]:                   # aiming reticle, set down by the DEPR knob
 		var aim := _spot(0.0, -0.6 - s.knob("hud_depr") * 7.0)
 		c.draw_arc(aim, 40.0, 0, TAU, 48, g, wide)
 		c.draw_circle(aim, 3.5, g)
@@ -276,6 +286,29 @@ func _paint_hud(c: CanvasItem) -> void:
 			c.draw_line(_spot(0, _tilt + 5.0), _spot(0, _tilt - 4.0), g, 2.0)
 			c.draw_line(_spot(-0.6, _tilt + 2.5), _spot(0.6, _tilt + 2.5), g, wide)
 		if mode == 5: c.draw_arc(aim, 80.0, 0, TAU, 64, g, wide)
+
+
+## Flying: the ring with its dot lies where the shells strike now, the cross at the end of the fall line where the
+## next bomb would. Too far below for the glass, the line runs off it: dive steeper until the cross comes up.
+func _paint_aim(c: CanvasItem, g: Color, fp: Vector2) -> void:
+	if s.gun_spot != Vector2.INF:
+		var p := _spot(s.gun_spot.x, s.gun_spot.y)
+		c.draw_arc(p, 30.0, 0, TAU, 40, g, 3.0)
+		c.draw_circle(p, 3.5, g)
+	if s.bomb_spot == Vector2.INF:
+		return
+	var b := _spot(s.bomb_spot.x, s.bomb_spot.y)
+	var low := _spot(0.0, _tilt - 4.6).y
+	var from := fp + (b - fp).normalized() * 11.0
+	if b.y > low:
+		b = from.lerp(b, clampf((low - from.y) / maxf(b.y - from.y, 1.0), 0.0, 1.0))
+		for k in range(0, 10, 2):             # broken: it goes on below
+			c.draw_line(from.lerp(b, k / 10.0), from.lerp(b, (k + 1) / 10.0), g, 3.0)
+	else:
+		c.draw_line(from, b, g, 3.0)
+		for d: Vector2 in [Vector2(14, 14), Vector2(-14, 14)]:
+			c.draw_line(b - d, b + d, g, 3.5)
+	_txt(c, _spot(3.7, _tilt - 1.8), "%d S" % roundi(s.bomb_time), 27, g)
 
 
 # --- radar warning scope --------------------------------------------------------------------------------
@@ -294,6 +327,14 @@ func _paint_rwr(c: CanvasItem) -> void:
 		c.draw_line(o + d * 112.0, o + d * (121.0 if k % 3 else 100.0), GREEN * 0.7, 2.5)
 	var pulse := 1.0 if fposmod(s.t, 1.0) < 0.5 else -1.0
 	c.draw_line(o + Vector2(-14, 0), o + Vector2(-14, -8.0 * pulse), GREEN, 2.0)
+	if s.path != Vector2.INF and not s.held("rwr_test"):
+		for r: Array in s.heard:
+			if r[2] == RadarDefence.Level.SEARCH and not s.rwr_set.get("search", false): continue
+			var at: Vector2 = o + (r[0] as Vector2) * 100.0
+			_txt(c, at, r[1], 34)
+			if r[2] == RadarDefence.Level.TRACK or r[2] == RadarDefence.Level.LOCK and fposmod(s.t, 0.4) < 0.25:
+				c.draw_polyline(PackedVector2Array([at + Vector2(-22, 0), at + Vector2(0, -22), at + Vector2(22, 0), at + Vector2(0, 22), at + Vector2(-22, 0)]), GREEN, 2.5)
+		return
 	# radars on the air: bearing, how far out on the scope, letter, group
 	var seen: Array = [[236.0, 92.0, "A", "own"], [12.0, 84.0, "S", "search"], [341.0, 72.0, "6", "threat"], [349.0, 74.0, "3", "threat"], [62.0, 90.0, "U", "unknown"]]
 	if s.held("rwr_test"):
@@ -337,7 +378,7 @@ func ins_lines() -> Array[String]:
 	match s.at("ins_disp"):
 		0:
 			l[0] = "POS            %4s" % state
-			l[2] = _deg_min(A10Systems.HERE.x, "NS", 2); l[4] = _deg_min(A10Systems.HERE.y, "EW", 3)
+			l[2] = _deg_min(s.here.x, "NS", 2); l[4] = _deg_min(s.here.y, "EW", 3)
 			l[5] = "HDG %03d   GS %3d" % [roundi(s.heading), roundi(s.ias)]
 		1:
 			l[0] = "INS            %4s" % state
@@ -371,3 +412,8 @@ func _paint_ins(c: CanvasItem) -> void:
 		var y := 17.0 + k * 30.5
 		for q in mini(l[k].length(), 20):         # every character has its own place, as on the real tube
 			if l[k][q] != " ": _txt(c, Vector2(16.0 + q * 15.2, y), l[k][q], 23, GREEN)
+
+
+## Called each frame by the cockpit that flies (FullPit).
+func refresh(dt: float) -> void:
+	step(dt)

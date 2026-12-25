@@ -17,40 +17,76 @@ const KINDS := {
 }
 
 var heli: Helicopter
-var ground_height: Callable
 var blast: Callable                    # (at, radius, damage, from)
 var left := 0
 var falling: Array[Dictionary] = []    # {pos, vel, node, safe}
+## The pylons to drop from (AircraftDef.bomb_stations); empty = any.
+var picked: Array = []
 var _nodes: Array[Node3D] = []
-var _next := 0
+var _gone: Array[bool] = []
 
 
+## Again after the aircraft was changed: its own bombs, or none.
 func setup(h: Helicopter) -> void:
 	heli = h
 	top_level = true
-	ground_height = h.fm.ground_height
+	picked = []
+	for b in falling:
+		(b["node"] as Node3D).queue_free()
+	falling.clear()
+	_nodes.clear()
 	for n in h.def.bomb_nodes:
 		_nodes.append(h.model.find_child(n, true, false) as Node3D)
 	rearm()
+	set_physics_process(not _nodes.is_empty())
+
+
+func fitted() -> bool:
+	return not _nodes.is_empty()
+
+
+func capacity() -> int:
+	return _nodes.size()
+
+
+## Their nodes in the model: they come and go one by one.
+func nodes() -> Array:
+	return _nodes
 
 
 func rearm() -> void:
 	left = _nodes.size()
-	_next = 0
+	_gone.resize(_nodes.size())
+	_gone.fill(false)
 	for n in _nodes:
 		n.visible = true
+
+
+## How many still hang on a pylon.
+func on_station(station: int) -> int:
+	var n := 0
+	for k in _nodes.size():
+		if not _gone[k] and k < heli.def.bomb_stations.size() and heli.def.bomb_stations[k] == station: n += 1
+	return n
+
+
+func _choose() -> int:
+	for k in _nodes.size():
+		if not _gone[k] and (picked.is_empty() or heli.def.bomb_stations[k] in picked): return k
+	return -1
 
 
 func stat(what: String) -> float:
 	return float(KINDS[heli.def.bomb_kind][what])
 
 
-## Drops the next one. `safe`: unarmed, it does not go off.
+## Drops the next one from the picked pylons. `safe`: unarmed, it does not go off.
 func drop(safe := false) -> bool:
-	if left <= 0:
+	var at := _choose()
+	if at < 0:
 		return false
-	var n := _nodes[_next]
-	_next += 1
+	var n := _nodes[at]
+	_gone[at] = true
 	left -= 1
 	var node := n.duplicate() as Node3D
 	add_child(node)
@@ -67,18 +103,23 @@ func _fall(p: Vector3, v: Vector3, dt: float) -> Array:
 	return [p + v * dt, v]
 
 
+var falls_for := 0.0                   # seconds, by the last impact_point()
+
+
 ## Where the next one would strike if it went now, INF when it would fall for longer than MAX_FALL.
 func impact_point() -> Vector3:
 	var p := heli.fm.pos
 	var v := heli.fm.vel
 	var t := 0.0
+	falls_for = 0.0
 	while t < MAX_FALL:
 		var s := _fall(p, v, STEP)
-		var g := float(ground_height.call(s[0]))
+		var g := float(heli.fm.ground_height.call(s[0]))
 		if s[0].y <= g:
-			var above := p.y - float(ground_height.call(p))
+			var above := p.y - float(heli.fm.ground_height.call(p))
 			var at := p.lerp(s[0], clampf(above / maxf(above + g - s[0].y, 0.001), 0.0, 1.0))
-			at.y = float(ground_height.call(at))
+			at.y = float(heli.fm.ground_height.call(at))
+			falls_for = t
 			return at
 		p = s[0]
 		v = s[1]
@@ -92,7 +133,7 @@ func _physics_process(dt: float) -> void:
 		var from: Vector3 = b["pos"]
 		var s := _fall(from, b["vel"], dt)
 		var to: Vector3 = s[0]
-		var g := float(ground_height.call(to))
+		var g := float(heli.fm.ground_height.call(to))
 		var hit := Vector3.INF
 		if HeliRockets.hit_world.is_valid() and to.y - g < 40.0:
 			hit = HeliRockets.hit_world.call(from, to)

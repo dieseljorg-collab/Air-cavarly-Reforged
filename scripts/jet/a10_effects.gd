@@ -151,7 +151,7 @@ static func note(s: A10Systems, id: String) -> String:
 		"friction": return "Loose: the throttles creep back" if s.knob(id) < 0.15 else "Holds the throttles where you leave them"
 		"emer_brake": return "%s, %s of the stored pressure left" % ["BRAKES ON" if s.pulled(id) else "Brakes free", _pct(s.gear_brake)]
 		"aux_gear": return "Uplocks released; the wheels are already down" if s.pulled(id) else "Drops the wheels by their own weight"
-		"gear": return "Ground pins hold the wheels down" if s.at(id) == 0 else "Three green: down and locked" if s.lit.get("GEAR_N", 0.0) > 0.0 else ""
+		"gear": return "Ground pins hold the wheels down" if s.gear_forced else "Wheels up" if s.gear_pos < 0.02 else "Three green: down and locked" if s.lit.get("GEAR_N", 0.0) > 0.0 else ""
 		"downlock": return "Hold it to lift the gear handle on the ground"
 		"lg_silence": return "Horn silenced" if s.horn_off else "Stops the gear warning horn"
 		"pedal_l", "pedal_r": return "Wheel brake %s" % ("ON" if s.held(id) else "off")

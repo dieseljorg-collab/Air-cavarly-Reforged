@@ -101,6 +101,7 @@ var _door_target := {}       # anim name -> 0 or 1
 ## Retractable gear (AircraftDef.retractable_gear): 0 down, 1 up; Gear_Retract follows it.
 var gear_target := 0.0
 const GEAR_SECONDS := 6.0
+const CANOPY_SECONDS := 6.5
 const RAMP_ROLLING := 0.93           # the cargo ramp's lowest while the aeroplane rolls
 ## Rescue hoist: 1 = arm out and cable down to the ground (or its full length), 0 = in and stowed.
 var hoist_target := 0.0
@@ -128,6 +129,12 @@ var _cannon_trigger := false
 var guns_safe := ""
 var rockets_safe := ""
 var missiles_safe := ""
+var bombs_safe := ""
+var bomb_run := [2, 0.0]              # how many bombs one press drops, and the seconds between two pairs
+var bombs_dud := false                # dropped with the fuzes on SAFE
+var pit_trigger := false              # the finger on the cockpit's own gun trigger
+var _bombs_due := 0
+var _bombs_t := 0.0
 var rocket_salvo := 1                 # pairs of rockets that one press sends off
 var horn_off := false                 # the low rotor horn is switched off
 var _salvo_left := 0
@@ -136,6 +143,8 @@ var ai_cannon_trigger := false
 var rockets: HeliRockets
 ## The pilot's fixed gun (the Gazelle's 20 mm cannon); fitted() is false on the others.
 var cannon: FixedGun
+## Free-fall bombs (the A-10); fitted() is false on the others.
+var bombs: AirBombs
 var reflex: ReflexSight            # the pilot's gunsight, on aircraft that have one
 ## Guided missiles (the Gazelle's HOT).
 var missiles: HeliMissiles
@@ -226,7 +235,14 @@ func _build() -> void:
 		rockets.name = "Rockets"
 		add_child(rockets)
 	rockets.setup(self, def)
+	if bombs == null:
+		bombs = AirBombs.new()
+		bombs.name = "Bombs"
+		add_child(bombs)
+	bombs.setup(self)
+	_bombs_due = 0
 	cannon = FixedGun.new(model, def)
+	cannon.catch_up = float(def.fixed_gun.get("fire_rate", 0.0)) > 30.0
 	reflex = ReflexSight.new(model, def)
 	if missiles == null:
 		missiles = HeliMissiles.new()
@@ -396,6 +412,10 @@ func _configure_controls() -> void:
 	else:
 		controls.hidden_buttons.erase("hover")
 		controls.hidden_buttons["flaps"] = true
+	if def.plane and wings().air_brake_cd > 0.0:
+		controls.hidden_buttons.erase("air_brake")
+	else:
+		controls.hidden_buttons["air_brake"] = true
 	if def.retractable_gear:
 		controls.hidden_buttons.erase("gear")
 	else:
@@ -404,6 +424,8 @@ func _configure_controls() -> void:
 	controls.weapon_buttons.clear()
 	if cannon.fitted():
 		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo, "offset": Vector2(0.0, -2.3)}
+	if bombs.fitted():
+		controls.weapon_buttons["bomb"] = {"label": "BOMBS", "count": bombs.left, "offset": Vector2(-2.3, 0.0), "hue": Color(1.0, 0.72, 0.2)}
 	if missiles.has_missiles():
 		controls.weapon_buttons["missile"] = {"label": missiles.label(), "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
 	if flares.fitted():
@@ -527,6 +549,7 @@ func _moving_parts() -> Array:
 		if g.stow_in > 0.0:              # the whole mount slides in from the sill
 			out.append(g.yaw_node.get_parent())
 	out.append_array(missiles.rail_nodes())
+	out.append_array(bombs.nodes())
 	out.append_array(cannon.moving_nodes())
 	out.append(reflex.glass)
 	for n in def.cockpit_hide + def.full_pit_hides:
@@ -640,6 +663,13 @@ func _on_action(id: String) -> void:
 		"flaps":
 			if def.plane:
 				_set_flaps()
+		"air_brake":
+			if def.plane:
+				var w := wings()
+				w.air_brake_target = 0.0 if w.air_brake_target > 0.0 else 1.0
+				controls.show_message("SPEED BRAKES OUT: slower and steeper" if w.air_brake_target > 0.0 else "SPEED BRAKES IN", 1.5)
+		"bomb":
+			drop_bombs()
 		"hover":
 			if hover.engaged:
 				_hover_off("AUTO HOVER OFF")
@@ -740,7 +770,9 @@ func _on_action(id: String) -> void:
 				sight_display.zoomed = not sight_display.zoomed
 				controls.menu_open = false
 		_:
-			if DOORS.has(id):
+			if DOORS.get(id, "") == "Canopy_Open" and not fm.on_ground:
+				controls.show_message("THE CANOPY STAYS SHUT IN THE AIR", 1.5)
+			elif DOORS.has(id):
 				var a: String = DOORS[id]
 				_door_target[a] = 0.0 if _door_target[a] > 0.5 else 1.0
 
@@ -803,6 +835,32 @@ func _hover_off(text: String) -> void:
 		controls.show_message(text, 1.5)
 
 
+## BOMBS: as many as the cockpit's release panel is set for, in pairs, one from each wing.
+func drop_bombs() -> void:
+	var why := bombs_safe
+	if why == "" and fm.on_ground:
+		why = "BOMBS: WEIGHT ON WHEELS"
+	if why == "" and bombs.left <= 0:
+		why = "NO BOMBS LEFT"
+	if why != "":
+		controls.show_message(why, 1.5)
+	elif _bombs_due == 0:
+		_bombs_due = int(bomb_run[0])
+		_bombs_t = 0.0
+
+
+func _drop_due(dt: float) -> void:
+	if _bombs_due <= 0:
+		return
+	_bombs_t -= dt
+	if _bombs_t > 0.0:
+		return
+	for k in mini(_bombs_due, 2):
+		_bombs_due -= 1
+		if fm.on_ground or not bombs.drop(bombs_dud): _bombs_due = 0
+	_bombs_t = maxf(float(bomb_run[1]), 0.05)
+
+
 ## New blades fitted (FOB repair after a rotor strike).
 func restore_blades() -> void:
 	for b in _blades:
@@ -825,6 +883,8 @@ func _reset() -> void:
 	rockets.rearm()
 	cannon.rearm()
 	missiles.rearm()
+	bombs.rearm()
+	_bombs_due = 0
 	flares.rearm()
 	radar.reset()
 	_missile_alert = 0.0
@@ -847,7 +907,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	var map := {KEY_E: "engine", KEY_1: "door_cockpit_l", KEY_2: "door_cockpit_r", KEY_3: "door_cabin_l",
-		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_J: "flaps", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
+		KEY_4: "door_cabin_r", KEY_5: "doors_all", KEY_V: "missile", KEY_K: "sight", KEY_L: "lights", KEY_N: "gear", KEY_J: "flaps", KEY_B: "air_brake", KEY_Z: "bomb", KEY_H: "hover", KEY_T: "assist", KEY_G: "tilt", KEY_C: "view", KEY_R: "reset", KEY_Y: "replay", KEY_U: "crew"}
 	if k.physical_keycode == KEY_M and controls:
 		controls.menu_open = not controls.menu_open
 	if map.has(k.physical_keycode) and controls:
@@ -876,6 +936,7 @@ func _physics_process(dt: float) -> void:
 		return
 	_read_inputs(dt)
 	_red_msg_left -= dt
+	_drop_due(dt)
 	if not fm.crashed:
 		damage.update(dt, fm)
 		damage.override_controls(fm, dt)
@@ -1074,13 +1135,13 @@ func _event_text(e: Dictionary) -> String:
 	return t
 
 
-## The same for an aeroplane: it glides, and it flies on two of its four engines.
+## The same for an aeroplane: it glides, and it flies on half of its engines.
 func _plane_event_text(e: Dictionary) -> String:
 	var t: String = e["text"]
 	var z := damage.zone(String(e.get("zone", "")))
 	match String(e["type"]):
 		"fuel_out", "power_lost":
-			return "NO POWER: GLIDE AT 130 KT AND PICK A FIELD"
+			return "NO POWER: GLIDE AT %d KT AND PICK A FIELD" % int(wings().glide_kt)
 		"hyd_fail":
 			return "HYDRAULICS FAILED: CONTROLS HEAVY, LAND AS SOON AS YOU CAN"
 		"tail_off":
@@ -1089,7 +1150,8 @@ func _plane_event_text(e: Dictionary) -> String:
 			if damage.bottles_left > 0:
 				return t + ": MENU > FIRE EXT"
 	if z and z.system == "engine" and e["type"] in ["engine_out", "destroyed"]:
-		return t + (": MORE POWER ON THE OTHERS, KEEP ABOVE 110 KT" if fm.power_available > 0.4 else ": HOLD 130 KT, LAND NOW")
+		return t + (": MORE POWER ON THE OTHER%s, KEEP ABOVE %d KT" % ["S" if damage.zone("engine_3") else "", int(wings().engine_out_kt)]
+				if fm.power_available > 0.4 else ": HOLD %d KT, LAND NOW" % int(wings().glide_kt))
 	return t
 
 
@@ -1152,9 +1214,11 @@ func _read_inputs(dt: float) -> void:
 	controls.rockets_left = rockets.left
 	# fixed gun: hold GUN (or F)
 	_cannon_trigger = cannon.fitted() and not controls.gunner_mode and not fm.crashed \
-			and (bool(controls.weapon_trigger.get("cannon", false)) or Input.is_physical_key_pressed(KEY_F))
+			and (bool(controls.weapon_trigger.get("cannon", false)) or pit_trigger or Input.is_physical_key_pressed(KEY_F))
 	if controls.weapon_buttons.has("cannon"):
 		controls.weapon_buttons["cannon"]["count"] = cannon.ammo
+	if controls.weapon_buttons.has("bomb"):
+		controls.weapon_buttons["bomb"]["count"] = bombs.left
 	if controls.weapon_buttons.has("missile"):
 		controls.weapon_buttons["missile"]["count"] = missiles.left
 	if controls.weapon_buttons.has("flare"):
@@ -1348,7 +1412,10 @@ func _animate(dt: float) -> void:
 				to = minf(to, def.ramp_level)      # level in the air, for drops
 			elif fm.vel.length() > 1.0:
 				to = minf(to, RAMP_ROLLING)        # just off the ground while it rolls
-		anim.set_value(a, move_toward(v, to, dt / (door_open_seconds if not def.plane or a != "Ramp_Open" else 5.0)))
+		if a == "Canopy_Open" and fm.vel.length() > 20.0:
+			to = 0.0
+			_door_target[a] = 0.0
+		anim.set_value(a, move_toward(v, to, dt / (CANOPY_SECONDS if a == "Canopy_Open" else door_open_seconds if not def.plane or a != "Ramp_Open" else 5.0)))
 	_update_hoist(dt)
 	# landing gear: once any of it has left the down lock the aircraft lands on its belly
 	if def.retractable_gear and anim.has(def.gear_clip):
@@ -1410,6 +1477,7 @@ func _wing_surfaces() -> void:
 		w.flap = move_toward(w.flap, w.flap_target, get_process_delta_time() / w.flap_seconds)
 	w.ramp = anim.get_value("Ramp_Open")
 	anim.set_value("Flaps_Down", w.flap)
+	anim.set_value("SpeedBrake", w.air_brake)
 	anim.set_value("Aileron", 0.5 + 0.5 * _vis_cyclic.x)
 	anim.set_value("Elevator", 0.5 - 0.5 * _vis_cyclic.y)
 	anim.set_value("Rudder", 0.5 + 0.5 * _vis_pedals)
@@ -1549,7 +1617,7 @@ func plane_status() -> String:
 		if not fm.engine_on:
 			return "ENGINES OFF: MENU > ENGINE"
 		if fm.rpm < 0.95:
-			return "STARTING THE FOUR ENGINES"
+			return "STARTING THE ENGINES"
 		if w.reversing:
 			return "REVERSE AND BRAKES"
 		if w.braking:
@@ -1562,13 +1630,13 @@ func plane_status() -> String:
 	if w.stalled:
 		return "STALL: nose down, full power"
 	if not fm.engine_on or fm.power_available <= 0.0:
-		return "NO POWER: glide at 130 KT"
+		return "NO POWER: glide at %d KT" % int(w.glide_kt)
 	if w.stall_margin < 0.45:
 		return "TOO SLOW: more power"
 	var low := fm.radar_alt_ft() < 600.0 and fm.vel.y < -1.0
-	if low and gear_target > 0.5 and kt < 170.0:
+	if low and gear_target > 0.5 and kt < w.gear_kt:
 		return "GEAR IS UP"
-	if gear_target < 0.5 and kt > 190.0:
+	if gear_target < 0.5 and kt > w.gear_kt + 20.0:
 		return "GEAR IS DOWN"
 	if low and fm.radar_alt_ft() < 60.0:
 		return "FLARE: level off, POWER back"
@@ -1627,6 +1695,7 @@ func _update_hud() -> void:
 	controls.menu_title = def.display_name if def else ""
 	controls.menu_status = _menu_status()
 	if def.plane:
+		controls.labels["air_brake"] = "SPEED BRAKES: OUT" if wings().air_brake_target > 0.0 else "SPEED BRAKES: IN"
 		controls.labels["flaps"] = ["FLAPS: UP", "FLAPS: HALF", "FLAPS: FULL"][roundi(wings().flap_target * 2.0)]
 	controls.labels["gear"] = "GEAR: UP" if gear_target > 0.5 else "GEAR: DOWN"
 	controls.labels["assist"] = "ASSIST: " + ("OFF" if not fm.assist else ("AGILE" if fm.agile else "ON"))
@@ -1716,7 +1785,7 @@ func _plane_hud() -> void:
 	if load_line != "":
 		controls.hud_lines.append(load_line)
 	if fm.on_ground and not _was_down and not fm.crashed and w.touchdown_fpm > 1.0:
-		controls.show_message("TOUCHDOWN %d FT/MIN: POWER all the way down for reverse and brakes" % int(w.touchdown_fpm), 3.0)
+		controls.show_message("TOUCHDOWN %d FT/MIN: POWER all the way down for %s" % [int(w.touchdown_fpm), "reverse and brakes" if w.reverse_thrust > 0.0 else "the brakes"], 3.0)
 	_was_down = fm.on_ground
 
 
@@ -1821,6 +1890,16 @@ func _update_sights() -> void:
 
 # --- troop drop (used by Battlefield) -------------------------------------------------------
 ## Open or close both cabin doors.
+## The A-10's canopy: open or shut. It stays shut in the air.
+func set_canopy(open: bool) -> void:
+	if _door_target.has("Canopy_Open"):
+		_door_target["Canopy_Open"] = 1.0 if open and fm.on_ground else 0.0
+
+
+func canopy_wanted() -> bool:
+	return float(_door_target.get("Canopy_Open", 0.0)) > 0.5
+
+
 ## The cargo ramp of a transport aeroplane: how far it is open, and the switch.
 func ramp_open() -> float:
 	return anim.get_value("Ramp_Open") if anim and anim.has("Ramp_Open") else 0.0

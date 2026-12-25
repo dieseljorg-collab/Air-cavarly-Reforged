@@ -98,7 +98,7 @@ func _done(s: A10Systems, st: Array) -> bool:
 		"canopy": return s.canopy <= 0.0
 		"trim": return absf(s.trim["pitch"]) + absf(s.trim["roll"]) + absf(s.trim["yaw"]) < 0.02
 		"rwr": return s.rwr_on
-		"baro": return absf(s.val["baro"] - A10Systems.QNH * 100.0) < 1.6
+		"baro": return absf(s.val["baro"] - s.qnh * 100.0) < 1.6
 		"ins": return s.at("ins_mode") in [1, 2, 3]
 		"ins_nav": return s.at("ins_mode") == 3 and s.ins_ready()
 		"nws": return s.nws

@@ -1,7 +1,7 @@
 class_name PlaneFlightModel
 extends HeliFlightModel
-## Engine-independent flight model of a propeller aeroplane (plain math, no scene nodes), first for the
-## C-130H. It has the same inputs, state, damage hooks and crash physics as the helicopter model, so
+## Engine-independent flight model of an aeroplane (plain math, no scene nodes): the C-130H's propellers, and
+## with `jet` the A-10's fans. It has the same inputs, state, damage hooks and crash physics as the helicopter model, so
 ## everything that reads or flies a Helicopter works with it:
 ##   collective  the power levers: 0 flight idle in the air; on the ground 0 is reverse and brakes
 ##   cyclic      the yoke: forward/back and left/right
@@ -42,10 +42,21 @@ var agile_climb_angle := 20.0
 var pull_g := 0.9                    # how hard ASSIST pulls to get to that angle, g on top of the 1 g
 var flap_seconds := 6.0
 var flap_limits_kt := [180.0, 145.0]      # above these the flaps can't go past half, past full
+var jet := false                     # turbofans: they push from idle on, less the faster it flies
+var jet_lapse := 0.0021              # share of the thrust lost for each m/s
+var lever_lag := 1.6                 # how fast the engines follow the power levers, 1/s
+var air_brake_cd := 0.0              # speed brakes wide open; 0 = it has none
+var air_brake_seconds := 2.2
+# What the pilot is told, knots.
+var glide_kt := 130.0
+var engine_out_kt := 110.0
+var gear_kt := 170.0                 # below it, low down: the wheels should be out; 20 faster: they should be in
 
 # Inputs beside the helicopter's.
 var flap_target := 0.0               # 0 up, 0.5 take-off, 1 landing
 var park_brake := false              # set in the cockpit (FullPit): the wheels hold at any power
+var toe_brakes := false              # a wheel brake pedal is held
+var air_brake_target := 0.0
 var ramp := 0.0                      # how far the cargo ramp is open: drag
 ## Metres: the lost engines' share of the power times how far right of the middle they sit (damage).
 var thrust_offset := 0.0
@@ -53,6 +64,8 @@ var thrust_offset := 0.0
 # State.
 var flap := 0.0
 var gear := 1.0                      # 1 down, 0 up (drag)
+var air_brake := 0.0                 # 1 = wide open
+var load_g := 1.0                    # what the pilot feels, g
 var alpha := 0.0                     # angle of attack, rad
 var beta := 0.0                      # sideslip, rad: + when the air comes from the right
 var stalled := false
@@ -81,6 +94,10 @@ func reset(at: Vector3, heading := 0.0) -> void:
 	flap = 0.0
 	flap_target = 0.0
 	park_brake = false
+	toe_brakes = false
+	air_brake = 0.0
+	air_brake_target = 0.0
+	load_g = 1.0
 	gear = 1.0
 	alpha = 0.0
 	beta = 0.0
@@ -110,6 +127,9 @@ func step(dt: float) -> void:
 	_prev_basis = basis
 	_gather_near(dt)
 	_propellers(dt)
+	# on the runway with the levers back they open by themselves to help the wheels
+	var brake_to := maxf(air_brake_target, 1.0 if on_ground and braking and vel.length() > 12.0 else 0.0) if air_brake_cd > 0.0 else 0.0
+	air_brake = move_toward(air_brake, brake_to, dt / air_brake_seconds)
 	flap = move_toward(flap, minf(flap_target, _flap_room()), dt / flap_seconds)
 	var air := vel - _wind_at(dt)
 	if tumbling:
@@ -135,7 +155,7 @@ func _propellers(dt: float) -> void:
 		rpm = minf(minf(governor, 1.0), rpm + dt / spool_up_time)
 	else:
 		rpm = maxf(0.0, rpm - dt / spool_down_time)
-	_thr = lerpf(_thr, clampf(collective, 0.0, 1.0), 1.0 - exp(-dt * 1.6))
+	_thr = lerpf(_thr, clampf(collective, 0.0, 1.0), 1.0 - exp(-dt * lever_lag))
 
 
 func _density() -> float:
@@ -146,6 +166,9 @@ func _density() -> float:
 func _thrust(v: float) -> float:
 	var turn := smoothstep(0.3, 0.95, rpm)
 	var power := power_available if engine_on and not crashed else 0.0
+	if jet:
+		var push := static_thrust * lerpf(0.06, 1.0, _thr) * turn * power * maxf(1.0 - jet_lapse * v, 0.3)
+		return push * _density() / RHO - 0.5 * _density() * v * v * 0.35 * (1.0 - minf(power, 1.0))
 	if on_ground and reversing:
 		return -reverse_thrust * power * turn * smoothstep(1.0, 12.0, v)
 	var idle := 0.05 if on_ground else 0.02
@@ -190,7 +213,7 @@ func _coefficients(a: float) -> Vector2:
 	# close to the ground the wing drags less
 	var h := clampf((pos.y - float(ground_height.call(pos)) + wing_y) * 16.0 / span, 0.2, 100.0)
 	var ground := h * h / (1.0 + h * h)
-	var cd := cd0 + gear_cd * gear + flap_cd * pow(flap, 1.4) + 0.012 * ramp \
+	var cd := cd0 + gear_cd * gear + flap_cd * pow(flap, 1.4) + 0.012 * ramp + air_brake_cd * air_brake \
 		+ ground * cl * cl / (PI * oswald * span * span / wing_area) + 1.5 * broken * sin(a) * sin(a)
 	return Vector2(cl, cd)
 
@@ -223,6 +246,7 @@ func _air_force(air: Vector3) -> Vector3:
 func _fly(dt: float, air: Vector3) -> void:
 	var force := _air_force(air)
 	var lift_acc := (force + basis.z * thrust_now).dot(basis.y) / mass
+	load_g = lerpf(load_g, force.dot(basis.y) / mass / G, 1.0 - exp(-dt * 8.0))
 	vel += (force + ext_force) / mass * dt + Vector3.DOWN * G * dt
 	_turn(dt, air, lift_acc)
 	_rotate(dt)
@@ -291,6 +315,10 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 	var roll: float
 	if assist:
 		var full := deg_to_rad(assist_bank_limit())
+		if not agile:
+			# no steeper than the wing can carry it round without losing height
+			var most := (_cl0_now() + lift_slope * top * 0.80) * qs / (mass * G)
+			full = minf(full, maxf(acos(clampf(1.0 / maxf(most, 1.0), 0.0, 1.0)), deg_to_rad(15.0)))
 		roll = clampf((cyclic.x * full - bank) * 1.5, -roll_rate, roll_rate)
 	else:
 		roll = cyclic.x * roll_rate
@@ -354,12 +382,13 @@ func _roll(dt: float, air: Vector3) -> void:
 	var side := fwd.cross(n).normalized()
 	var ahead := vel.dot(fwd)
 	# levers right back: reverse and brakes until it stands still, then the brakes hold it
-	braking = collective < 0.04 or park_brake
-	if collective >= 0.04 or ahead < 2.5:
+	braking = collective < 0.04 or park_brake or toe_brakes
+	if collective >= 0.04 or ahead < 2.5 or reverse_thrust <= 0.0:
 		reversing = false
 	elif rpm > 0.6 and ahead > 6.0:
 		reversing = true
 	var force := _air_force(air)
+	load_g = 1.0
 	# --- nose wheel up or down
 	var speed_air := maxf((basis.inverse() * air).z * -1.0, 0.0)
 	var elevator := smoothstep(0.62, 0.92, speed_air / maxf(rotate_speed(), 1.0)) * control_authority
