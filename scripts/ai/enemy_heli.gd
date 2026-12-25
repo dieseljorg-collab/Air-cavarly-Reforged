@@ -418,7 +418,9 @@ func _rocket_pass(wing: EnemyAirWing, dt: float) -> void:
 	pilot.aim_at(tp, _run_pitch, 60.0)
 	if _impact != Vector3.INF and d > FIRE_MIN and d < FIRE_MAX and _volley_left > 0 and _t > 2.5:
 		if _flat(_impact - tp).length() < 30.0 + d * 0.02:
-			if heli.rockets.fire_pair() == "":
+			var had := heli.rockets.left
+			heli.rockets.fire_pair()
+			if heli.rockets.left < had:          # not while the next pair is still being made ready
 				_volley_left -= 1
 	if d < BREAK_AT or _volley_left <= 0 and d < FIRE_MAX * 0.7 or _t > 30.0 or heli.rockets.left <= 0:
 		_break_off(tp)

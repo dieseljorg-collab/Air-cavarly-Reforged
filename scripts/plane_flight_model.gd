@@ -39,6 +39,7 @@ var wing_y := 4.2                    # the wing's height over the wheels
 var tail_strike := deg_to_rad(9.5)   # nose-up on the wheels before the tail touches
 var climb_angle := 12.0              # degrees, full yoke in ASSIST ON
 var agile_climb_angle := 20.0
+var pull_g := 0.9                    # how hard ASSIST pulls to get to that angle, g on top of the 1 g
 var flap_seconds := 6.0
 var flap_limits_kt := [180.0, 145.0]      # above these the flaps can't go past half, past full
 
@@ -270,7 +271,7 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 	var want: float
 	if assist:
 		var aim := -cyclic.y * deg_to_rad(agile_climb_angle if agile else climb_angle)
-		var g_load := cos(path) / maxf(cos(bank), 0.45) + clampf(v * (aim - path) / G, -0.8, 0.9)
+		var g_load := cos(path) / maxf(cos(bank), 0.45) + clampf(v * (aim - path) / G, -0.8, pull_g)
 		want = (g_load * mass * G / qs - _cl0_now()) / lift_slope
 		want = clampf(want, -0.10, top * 0.86)
 		if pos.y - float(ground_height.call(pos)) < 6.0:
