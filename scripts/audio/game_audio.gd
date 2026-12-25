@@ -55,6 +55,8 @@ var _delayed := []                  # [due_time, stream, position, volume_db, pi
 var _radio: AudioStreamPlayer
 ## The crew have voices of their own (CrewDirector): the co-pilot says himself that he has the controls.
 var crew_speaks := false
+## The warning voice: fires, missiles, the rotor's dangers and fuel.
+var voice: VoiceWarnings
 var _radio_queue: Array[String] = []
 var _alarm: AudioStreamPlayer
 var _alarm_left := 0.0
@@ -107,6 +109,10 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 	_radio.bus = "Radio"
 	_radio.finished.connect(_next_radio)
 	add_child(_radio)
+	voice = VoiceWarnings.new()
+	voice.name = "VoiceWarnings"
+	add_child(voice)
+	voice.setup(heli)
 	_alarm = AudioStreamPlayer.new()
 	_alarm.bus = "Aircraft"
 	_alarm.stream = _looped("warning_loop")
@@ -488,7 +494,9 @@ func _on_damage_event(e: Dictionary) -> void:
 	if level >= 1 and _ready_for("chime", 1.0):
 		play_ui("caution_chime", -6.0)
 	match type:
-		"fire": _say_radio("radio_engine_fire", "fire", 10.0)
+		"fire":
+			if not voice.on_duty():
+				_say_radio("radio_engine_fire", "fire", 10.0)
 		"fire_bottle": play_ui("fire_bottle", -4.0)
 		"takeover":
 			if not crew_speaks:
@@ -497,8 +505,12 @@ func _on_damage_event(e: Dictionary) -> void:
 		"engine_out", "power_lost": _say_radio("radio_engine_out", "engine_out", 15.0)
 		"hyd_fail": _say_radio("radio_hydraulics", "hydraulics", 30.0)
 		"tr_jam": _say_radio("radio_tail_jam", "tail_jam", 30.0)
-		"bingo": _say_radio("radio_bingo", "bingo", 60.0)
-		"fuel_low": _say_radio("radio_fuel_low", "fuel_low", 60.0)
+		"bingo":
+			if not voice.on_duty():
+				_say_radio("radio_bingo", "bingo", 60.0)
+		"fuel_low":
+			if not voice.on_duty():
+				_say_radio("radio_fuel_low", "fuel_low", 60.0)
 		"destroyed":
 			if String(e["text"]).contains("TAIL ROTOR"):
 				_say_radio("radio_tail_rotor", "tail_rotor", 30.0)
@@ -603,9 +615,9 @@ func _say_radio(line: String, key: String, cooldown: float) -> void:
 		_next_radio()
 
 
-## The squad or the base is on the radio (CrewVoice waits).
+## The squad, the base or the warning voice is speaking (CrewVoice waits).
 func radio_busy() -> bool:
-	return _radio != null and _radio.playing
+	return (_radio != null and _radio.playing) or (voice != null and voice.speaking())
 
 
 func _next_radio() -> void:
