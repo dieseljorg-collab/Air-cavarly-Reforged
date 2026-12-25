@@ -257,7 +257,8 @@ def gear(b):
 
 
 # --- paint --------------------------------------------------------------------------------------------------------------
-DARK, MID, LIGHT = (82, 88, 92), (122, 129, 133), (150, 157, 160)
+# darker than the real paint: the sun of the game bleaches
+DARK, MID, LIGHT = (56, 61, 65), (84, 90, 94), (104, 110, 113)
 
 
 def camo(X, Sd, Y):
@@ -289,7 +290,7 @@ def skin_paint(a):
         c.rgb = camo(c.X, c.S, c.Y)
         low = np.where(c.X < 2.4, .12, .247)
         c.rgb = L.mix(c.rgb, (low - c.Y) * 60, LIGHT)
-        c.rgb = L.mix(c.rgb, (1.62 - c.X) * 60, (112, 118, 121))
+        c.rgb = L.mix(c.rgb, (1.62 - c.X) * 60, (78, 83, 86))
         for x in (1.63, 2.25, 2.83, 4.07, 4.83, 6.23, 6.8, 7.5, 8.7, 9.5, 10.42, 11.4, 12.6):
             if x0 < x < x1:
                 c.ring(x)
@@ -413,7 +414,7 @@ def build():
     S.reset()
     m = L.mats("F16", (.16, .13, .06), .20)
     g = lambda n, c, r=.6: S.material("F16_" + n, tuple((v / 255) ** 2.2 for v in c), r)                 # noqa: E731
-    m["grey"], m["greyl"], m["greyd"] = g("Grey", MID), g("GreyLight", LIGHT), g("GreyDark", (70, 75, 79))
+    m["grey"], m["greyl"], m["greyd"] = g("Grey", MID), g("GreyLight", LIGHT), g("GreyDark", (50, 54, 57))
     m["pod_c"], m["olive"] = m["greyl"], m["white"]
     m["ductw"] = g("DuctWhite", (176, 178, 176), .5)
     b = K.Build(m)

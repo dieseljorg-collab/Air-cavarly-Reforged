@@ -36,15 +36,21 @@ func _until(what: Callable) -> bool:
 	return false
 
 
+var _hold := Callable()                # keeps the camera beside what it looks at
+
+
 func _snap(id: String, h: Helicopter, from: Vector3, to: Vector3, fov := 50.0) -> void:
-	var x := Transform3D(Basis(Vector3.UP, atan2(h.fm.basis.z.x, h.fm.basis.z.z)), h.global_position)
 	cam.fov = fov
-	cam.global_position = x * from
-	cam.global_position.y = maxf(cam.global_position.y, float(strike.ground_height.call(cam.global_position)) + 1.5)
-	cam.look_at(x * to, Vector3.UP)
+	_hold = func() -> void:
+		var x := Transform3D(Basis(Vector3.UP, atan2(h.fm.basis.z.x, h.fm.basis.z.z)), h.global_position)
+		cam.global_position = x * from
+		cam.global_position.y = maxf(cam.global_position.y, float(strike.ground_height.call(cam.global_position)) + 1.5)
+		cam.look_at(x * to, Vector3.UP)
+	_hold.call()
 	cam.current = true
 	hud.visible = false
 	await _save(id)
+	_hold = Callable()
 
 
 func _save(id: String) -> void:
@@ -55,8 +61,13 @@ func _save(id: String) -> void:
 	RenderingServer.render_loop_enabled = true
 	for i in 8:
 		await process_frame
+		if _hold.is_valid():
+			_hold.call()
 	_run(false)
 	RenderingServer.render_loop_enabled = true
+	if _hold.is_valid():
+		_hold.call()
+	await process_frame
 	await process_frame
 	Engine.time_scale = 4.0
 	root.get_viewport().get_texture().get_image().save_jpg("/tmp/shots/strike_%s.jpg" % id, 0.9)
