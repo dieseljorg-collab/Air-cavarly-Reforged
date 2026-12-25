@@ -28,6 +28,9 @@ func _main() -> void:
 	var a: Vector2 = GermanyLayout.strip["a"]
 	var b: Vector2 = GermanyLayout.strip["b"]
 	var al := GermanyLayout.alpha
+	var on := func(side: String, u: float, v: float, up: float) -> Vector3:
+		var p := GermanyLayout.runway_spot(side, u, v)
+		return Vector3(p.x, up, p.y)
 	# name, eye (x, height over the ground, z), target the same way
 	var views := {
 		"base": [Vector3(-330, 90, 260), Vector3(40, 0, -30)],
@@ -49,6 +52,16 @@ func _main() -> void:
 		"kuppe": [Vector3(20900, 120, 5300), Vector3(21620, 0, 4700)],
 		"village": [Vector3(17300, 60, -18900), Vector3(17600, 0, -19300)],
 		"wood": [Vector3(4300, 40, -13000), Vector3(4800, 0, -13600)],
+		"runway": [on.call("nato", -1000, 0, 25), on.call("nato", -600, 0, 0)],
+		"runway_final": [on.call("nato", -1900, 0, 75), on.call("nato", -600, 0, 0)],
+		"runway_start": [on.call("nato", -886, 0, 3), on.call("nato", 0, 0, 2)],
+		"shelters": [on.call("nato", -520, -20, 14), on.call("nato", -640, -110, 3)],
+		"airfield_west": [on.call("nato", -1150, 260, 190), on.call("nato", -250, -80, 0)],
+		"soviet": [on.call("soviet", -1150, 160, 230), on.call("soviet", -300, -200, 0)],
+		"soviet_final": [on.call("soviet", -2000, 0, 72), on.call("soviet", -700, 0, 0)],
+		"soviet_base": [on.call("soviet", -250, -170, 28), on.call("soviet", -470, -350, 2)],
+		"soviet_shelters": [on.call("soviet", -1000, -40, 8), on.call("soviet", -850, -120, 4)],
+		"soviet_high": [on.call("soviet", 0, 1300, 900), on.call("soviet", 0, 0, 0)],
 		"river": [Vector3(-2600, 50, -9000), Vector3(-2900, 0, -9500)],
 	}
 	var only := OS.get_cmdline_user_args()

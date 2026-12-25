@@ -2,14 +2,10 @@ name: Build APK
 
 # Builds the signed APK (release form) and publishes it on the repo's Releases page,
 # so it can be downloaded straight to the phone.
-# Runs on every push to main, and by hand from the Actions tab
-# ("Run workflow", any branch; builds from other branches are marked pre-release).
+# Runs only when started by hand, from the Actions tab ("Run workflow", any branch; builds from
+# other branches are marked pre-release): finished work is collected and goes out in one APK.
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "**.md"
   workflow_dispatch:
 
 permissions:

@@ -22,7 +22,7 @@ extends Node
 
 ## How close to the middle of the base you must land (covers the main pad and the two beside it).
 const RADIUS := 100.0
-## An aeroplane may stop anywhere on the runway.
+## An aeroplane may stop this far out, or anywhere on the runway and its taxiway.
 const PLANE_RADIUS := 340.0
 ## Seconds on the ground, still, before the crew comes out.
 const SETTLE := 2.0
@@ -185,6 +185,8 @@ func bingo_kg() -> float:
 
 func in_area() -> bool:
 	var p := heli.global_position
+	if heli.def and heli.def.plane and MapLayout.germany() and GermanyLayout.on_runway(Vector2(p.x, p.z)):
+		return true
 	return Vector2(p.x - center.x, p.z - center.z).length() <= (PLANE_RADIUS if heli.def and heli.def.plane else RADIUS)
 
 

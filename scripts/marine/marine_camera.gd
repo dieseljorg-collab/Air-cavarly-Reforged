@@ -6,6 +6,7 @@ extends EvadeCamera
 ##     view turns with the aircraft, as it would for a man sitting in it),
 ##   - at a door gun: along the barrels from the gunner's place (dragging swings the gun),
 ##   - VIEW: from outside, behind the aircraft.
+## In a ground vehicle VehicleRide places it (hatch, sight, on the deck, from behind).
 ## AIM looks through the weapon's sight (MarineViewModel: the eye on the sight, the view as
 ## wide as the sight shows it); shots make the view climb and settle, and a magnified sight
 ## breathes with him (less crouched, more on the move).
@@ -59,10 +60,13 @@ func _process(dt: float) -> void:
 		vm.lower_for(0.2)
 	_climb = move_toward(_climb, 0.0, dt * (0.12 + _climb * 4.0))
 	var aboard := director.aboard()
+	var ride := director.ride if director.ride and director.ride.riding() else null
 	var look := Vector2(wrapf(yaw - yaw0, -PI, PI), (pitch if not aboard else rel_pitch) - pitch0) / SENS
 	vm.visible = first_person and director.on_gun == "" and vm.overlay() == "" and m.state != SoldierBrain.State.WOUNDED \
 		and (aboard or aircraft == null)
-	vm.step(dt, m.aiming, m.moving and not aboard, m.running and not aboard, m.crouched, look, m.reload_progress())
+	if ride:
+		vm.visible = ride.post == "rider" and not ride.outside and vm.overlay() == "" and m.door_open
+	vm.step(dt, m.aiming, m.moving and not aboard and ride == null, m.running and not aboard, m.crouched, look, m.reload_progress())
 	# the view: the climb, and a magnified sight breathing
 	var extra := Basis(Vector3.RIGHT, _climb)
 	if vm.overlay() != "":
@@ -72,7 +76,7 @@ func _process(dt: float) -> void:
 		amp *= 2.5 if m.moving else 1.0
 		amp = minf(amp, 0.012)
 		extra = extra * Basis(Vector3.UP, sin(_sway_t * 0.9) * amp) * Basis(Vector3.RIGHT, sin(_sway_t * 1.7 + 0.6) * amp * 0.7)
-	if first_person and director.on_gun == "":
+	if (first_person if ride == null else ride.post == "rider" and not ride.outside) and director.on_gun == "":
 		global_basis = global_basis * extra
 
 
@@ -85,6 +89,9 @@ func _views(dt: float, _m: MarineBrain) -> void:
 			_seat_view(dt, h)
 		else:
 			_chase_view(dt, h)
+		return
+	if director and director.ride and director.ride.riding():
+		director.ride.view(self, dt)
 		return
 	if aircraft != null:
 		aircraft = null

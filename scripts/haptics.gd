@@ -159,8 +159,8 @@ func _physics_process(dt: float) -> void:
 	_was_on_ground = fm.on_ground
 	_last_sink = maxf(-fm.vel.y, 0.0)
 
-	# vortex ring: an irregular shudder
-	if fm.in_vortex_ring:
+	# vortex ring, a stalling blade: an irregular shudder
+	if fm.in_vortex_ring or fm.in_blade_stall:
 		_vrs_t -= dt
 		if _vrs_t <= 0.0:
 			_vrs_t = randf_range(0.18, 0.35)
