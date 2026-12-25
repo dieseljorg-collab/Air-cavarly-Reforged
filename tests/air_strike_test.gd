@@ -49,7 +49,7 @@ func _run() -> void:
 	paused = true                                 # only the strike and what it hits go on: quicker
 	for n: Node in [strike, battle]:
 		n.process_mode = Node.PROCESS_MODE_ALWAYS
-	for id in ["mi24v", "su25", "ah1f", "a10", "f16"]:
+	for id in ["mi24v", "su25", "ah1f", "f16"]:
 		_check("%s is for the computer only" % id, not AircraftDef.ORDER.has(id) and AircraftDef.by_id(id).available())
 	_check("nothing comes by itself", not strike.running() and battle.air_targets.is_empty())
 	_check("the menu offers it", not controls.hidden_buttons.has(button) and controls.labels[button] == title)

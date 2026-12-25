@@ -137,6 +137,22 @@ var heading := 318.0
 var vsi := 0.0
 var g_load := 1.0
 var aoa := 0.0
+var slip := 0.0
+var path := Vector2.INF                   # where it is going, degrees right and up of the nose; INF: parked
+var gear_pos := 1.0                       # 1 down and locked .. 0 up
+var agl := 0.0
+# the aiming marks of the head-up display, degrees right and up of the nose; INF = nothing to show
+var gun_line := -0.6
+var gun_spot := Vector2.INF
+var bomb_spot := Vector2.INF
+var bomb_time := 0.0                      # seconds the next bomb would fall
+var heard: Array = []                     # radars on the warning scope: [place on it, letter, RadarDefence.Level]
+# where it is
+var field_elev := FIELD_ELEV
+var qnh := QNH
+var here := HERE
+var station := STATION.duplicate()
+var tower_words := "altimeter three-zero-zero-two, runway three-two"
 var clock_s := 7.0 * 3600.0 + 24.0 * 60.0
 
 
@@ -429,7 +445,7 @@ func _transmit() -> void:
 	elif who == "TOWER":
 		var id := ""
 		if at("iff_ident") != 1 and iff_works(): id = "Ident observed, squawk %d%d%d%d. " % [at("iff_3_0"), at("iff_3_1"), at("iff_3_2"), at("iff_3_3")]
-		say("TOWER: \"Hog one-one, " + id + "altimeter three-zero-zero-two, runway three-two, " + ("taxi when ready.\"" if burning[0] and burning[1] else "start approved.\""))
+		say("TOWER: \"Hog one-one, " + id + tower_words + ", " + ("taxi when ready.\"" if burning[0] and burning[1] else "start approved.\""))
 	elif who == "GUARD":
 		say("GUARD: \"Station calling on guard, get off this frequency unless it is an emergency.\"")
 	elif who == "AWACS":
@@ -525,7 +541,7 @@ func _ins_line(k: String) -> void:
 		[0, "l2"], [0, "l3"]:                 # the present position: the computer checks it against its own
 			var x := _angle(ins_entry, "NS" if k == "l2" else "EW")
 			good = not is_nan(x)
-			if good and absf(x - (HERE.x if k == "l2" else HERE.y)) > 0.05: ins_fault = "CHECK POSITION"
+			if good and absf(x - (here.x if k == "l2" else here.y)) > 0.05: ins_fault = "CHECK POSITION"
 	if good: ins_entry = ""
 	else: ins_fault = "FORMAT ERROR"
 
@@ -545,11 +561,11 @@ static func _angle(t: String, sides: String) -> float:
 ## A place of the inertial computer in degrees north and east.
 func place_at(n: int) -> Vector2:
 	var b := deg_to_rad(places[n][0])
-	return HERE + Vector2(cos(b) * places[n][1] / 60.0, sin(b) * places[n][1] / (60.0 * cos(deg_to_rad(HERE.x))))
+	return here + Vector2(cos(b) * places[n][1] / 60.0, sin(b) * places[n][1] / (60.0 * cos(deg_to_rad(here.x))))
 
 
 func _put_place(n: int, c: Vector2) -> void:
-	var d := Vector2((c.x - HERE.x) * 60.0, (c.y - HERE.y) * 60.0 * cos(deg_to_rad(HERE.x)))
+	var d := Vector2((c.x - here.x) * 60.0, (c.y - here.y) * 60.0 * cos(deg_to_rad(here.x)))
 	places[n] = [fposmod(rad_to_deg(atan2(d.y, d.x)), 360.0), d.length(), places[n][2]]
 
 
@@ -813,7 +829,7 @@ func _avionics(dt: float) -> void:
 		sai = sai.lerp(Vector2(38, 24), 1.0 - exp(-dt * 0.01))
 	if at("hars_mode") == 1 and ac_ess:       # free gyro: drifts when set for the wrong latitude
 		var set_lat := at("hars_lat") * 15.0 * (1.0 if at("hars_hem") == 0 else -1.0)
-		gyro_drift += (sin(deg_to_rad(set_lat)) - sin(deg_to_rad(29.0))) * dt * 0.25
+		gyro_drift += (sin(deg_to_rad(set_lat)) - sin(deg_to_rad(here.x))) * dt * 0.25
 	else:
 		gyro_drift = near(gyro_drift, 0.0, dt * 3.0)
 	if at("iff_code") == 0 and iff_works(): iff_code_loaded = false
@@ -975,8 +991,8 @@ func _lamps() -> void:
 		return
 	# front panel
 	if cb("land_gear"):
-		for k: String in ["GEAR_N", "GEAR_L", "GEAR_R"]: lit[k] = bright
-	lit["GEAR_HANDLE"] = 1.0 if test or at("gear") == 0 else 0.0
+		for k: String in ["GEAR_N", "GEAR_L", "GEAR_R"]: lit[k] = bright if test or gear_pos > 0.98 else 0.0
+	lit["GEAR_HANDLE"] = 1.0 if test or gear_forced or gear_pos > 0.02 and gear_pos < 0.98 else 0.0
 	lit["CANOPY_UNLOCKED"] = bright if canopy > 0.0 or test else 0.0
 	lit["GUN_READY"] = bright if gun_ready() or test else 0.0
 	lit["STEERING_ENGAGED"] = bright if nws or test else 0.0
@@ -1079,7 +1095,7 @@ func _readings() -> void:
 	val["flaps"] = flaps if dc_ess else 0.0
 	val["asi"] = ias
 	var baro := lerpf(28.6, 31.0, knob("alt_baro"))
-	var shown := alt_ft + (baro - QNH) * 1000.0 + (0.0 if at("alt_mode") == 0 and ac else 25.0)
+	var shown := alt_ft + (baro - qnh) * 1000.0 + (0.0 if at("alt_mode") == 0 and ac else 25.0)
 	val["alt"] = shown; val["alt_hundreds"] = maxf(0.0, shown / 100.0)
 	val["baro"] = roundf(baro * 100.0)
 	val["vvi"] = vsi / 1000.0
@@ -1088,7 +1104,7 @@ func _readings() -> void:
 	val["clock_h"] = fposmod(clock_s / 3600.0, 12.0); val["clock_m"] = fposmod(clock_s / 60.0, 60.0)
 	val["pitch"] = tumble.x + (knob("adi_trim") - 0.5) * 20.0; val["roll"] = tumble.y
 	val["sai_pitch"] = sai.x; val["sai_roll"] = sai.y
-	val["slip"] = 0.0
+	val["slip"] = slip
 	val["adi_off"] = 0.0 if hars >= SETTLE["hars"] else 1.0
 	var good := hars >= SETTLE["hars"]
 	var hand := (knob("hars_hdg") - 0.5) * 60.0 if at("hars_mode") == 1 else 0.0     # turned in by the pilot
@@ -1106,8 +1122,8 @@ func _readings() -> void:
 	match nav:
 		"tcn", "ils", "hars":
 			if fix:
-				to = STATION["brg"]
-				miles = STATION["nm"] if at("tcn_mode") == 2 else 0.0
+				to = station["brg"]
+				miles = station["nm"] if at("tcn_mode") == 2 else 0.0
 		"crs":
 			if ins_ready() and at("ins_mode") in [3, 4]:
 				to = places[ins_str][0]
@@ -1142,7 +1158,7 @@ func _readings() -> void:
 	val["jam"] = [1.0, 0.7, 0.4][at("ecm_xmit")] if ecm_ready() and at("ecm_mode") == 0 and not ecm_on.is_empty() else 0.0
 	val["tv_bright"] = (0.3 + knob("tv_brt")) if on("tv_pwr") else 0.0
 	val["tv_contrast"] = 0.4 + 1.2 * knob("tv_con"); val["tv_bars"] = float(on("tv_test"))
-	val["cabin_alt"] = FIELD_ELEV / 1000.0
+	val["cabin_alt"] = field_elev / 1000.0
 	val["oxy_qty"] = (0.0 if held("oxy_test") else oxygen) if ac_ess else 0.0
 	val["oxy_psi"] = o2_psi
 

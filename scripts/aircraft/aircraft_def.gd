@@ -13,7 +13,7 @@ extends RefCounted
 
 const DEFAULT := "uh60"
 ## In the order the menu cycles through them.
-const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ch53", "c130", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
+const ORDER := ["uh60", "uh1b", "uh1y", "ch47", "ch53", "c130", "a10", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6"]
 
 var id := DEFAULT
 var display_name := "UH-60 BLACK HAWK"
@@ -195,6 +195,8 @@ var sight_fov_names: Array = []
 ## (the UH-1B has no fixed engine extinguisher: the crew shut the engine down and autorotate).
 ## Bombs under the wings (AirBombs): their nodes in the model, in the order they are dropped, and what they are.
 var bomb_nodes: Array[String] = []
+## The pylon each of them hangs on, in the same order.
+var bomb_stations: Array[int] = []
 var bomb_kind := ""
 var fire_bottles: Array[String] = ["MAIN", "RESERVE"]
 ## Mi-8: the first shot discharges by itself when a fire is detected (AUTO), the second is manual.
@@ -325,6 +327,8 @@ func role_text() -> String:
 	var troops := not seats.is_empty()
 	if troops and not arms.is_empty():
 		return "ASSAULT TRANSPORT: %d troops, %s" % [seats.size(), ", ".join(arms)]
+	if not bomb_nodes.is_empty():
+		return "ATTACK AEROPLANE: %d bombs, %s. Needs a runway" % [bomb_nodes.size(), ", ".join(arms)]
 	if not arms.is_empty():
 		return "ATTACK: " + ", ".join(arms)
 	if plane:
@@ -1957,14 +1961,14 @@ func _f16() -> void:
 	engine_sound_at = Vector3(0, 1.9, 5.5)
 
 
-## A-10A Thunderbolt II as the computer flies it (not in ORDER; the one with the full cockpit is scripts/jet/).
-## GAU-8/A with 1,174 shells and eight Mk 82; the Mavericks and Sidewinders are for show. Model: tools/jets/a10_strike.py
+## A-10A Thunderbolt II, for the player and the computer. GAU-8/A with 1,174 shells and eight Mk 82; the Mavericks
+## and Sidewinders are for show. Model: tools/jets/a10_strike.py, cockpit: tools/a10/ and scripts/jet/.
 func _a10() -> void:
 	_strike_jet("a10", "A-10 WARTHOG")
 	model_path = "res://models/a10_strike.glb"
 	flight = {
-		# 11.3 t empty, 18 t with its load; two TF34 turbofans of 40 kN
-		"mass": 18000.0, "spool_up_time": 9.0, "spool_down_time": 25.0,
+		# 11.3 t empty, 3.8 t of weapons, the fuel for a short runway; two TF34 turbofans of 40 kN
+		"mass": 16500.0, "spool_up_time": 9.0, "spool_down_time": 25.0,
 		"pitch_rate": 0.5, "roll_rate": 1.6, "yaw_rate": 0.5, "response": 5.0,
 		"inertia": Vector3(130000.0, 230000.0, 105000.0),
 		"top_speed_kt": 390.0, "max_assist_pitch": 30.0, "max_assist_bank": 62.0, "agile_pitch": 40.0, "agile_bank": 72.0,
@@ -1979,20 +1983,28 @@ func _a10() -> void:
 			[Vector3(0.0, 1.9, 7.9), "tail"], [Vector3(-2.75, 4.4, 7.2), "tail"], [Vector3(2.75, 4.4, 7.2), "tail"],
 		],
 		"plane": {
-			"wing_area": 47.0, "span": 17.5, "lift_slope": 4.9, "cl0": 0.2, "cl_max": 1.7, "flap_cl0": 0.4, "flap_cl_max": 0.5,
+			"wing_area": 47.0, "span": 17.5, "lift_slope": 4.9, "cl0": 0.22, "cl_max": 1.8, "flap_cl0": 0.85, "flap_cl_max": 0.5,
 			"cd0": 0.04, "gear_cd": 0.015, "flap_cd": 0.05, "oswald": 0.85,
-			"static_thrust": 80600.0, "power_w": 1.0e8, "reverse_thrust": 0.0,
+			"jet": true, "lever_lag": 1.1, "static_thrust": 80600.0, "reverse_thrust": 0.0, "air_brake_cd": 0.14, "air_brake_dump": 0.6, "wheel_brakes": 0.48,
 			"wheelbase": 5.53, "main_z": 0.73, "wing_y": 1.95, "tail_strike": deg_to_rad(12.0),
-			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "flap_limits_kt": [230.0, 185.0],
+			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
+			"glide_kt": 150.0, "engine_out_kt": 140.0, "gear_kt": 190.0,
 		},
 	}
-	cockpit_eye = Vector3(0.0, 3.26, -4.38)
+	doors = {"door_cockpit_l": "Canopy_Open"}
+	door_labels = {"door_cockpit_l": "CANOPY"}
+	fire_bottles = ["LEFT", "RIGHT"]
+	full_pit = "a10"
+	full_pit_hides = ["A10_Front", "A10_Glass", "A10_Canopy_Hinge", "A10_Pit", "A10_Gear_N_Hinge", "A10_NoseDoor_Hinge"]
+	cockpit_eye = Vector3(0.0, 3.3, -4.605)
 	cockpit_hide = ["A10_Pilot"]
 	aim_point = Vector3(0, 2.0, 0.0)
 	fixed_gun = {"fire_rate": 65.0, "rounds": 1174, "round": "30x173", "velocity": 1010.0, "spread": 0.0025, "muzzle": Vector3(-0.05, 1.735, -8.2)}
 	rocket_muzzles = []
 	bomb_nodes = ["A10_Bomb_1", "A10_Bomb_4", "A10_Bomb_7", "A10_Bomb_8", "A10_Bomb_2", "A10_Bomb_6", "A10_Bomb_3", "A10_Bomb_5"]
+	bomb_stations = [4, 8, 5, 7, 4, 8, 4, 8]
 	bomb_kind = "mk82"
+	sounds["cannon_loop"] = "a10_gun_loop"
 	rotor_sound_at = Vector3(0, 3.0, 4.6)
 	engine_sound_at = Vector3(0, 3.0, 4.6)
 

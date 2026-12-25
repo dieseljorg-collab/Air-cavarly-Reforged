@@ -36,7 +36,6 @@ var _jump_was := 1
 var _ramp_seen := false                   # as the aircraft had them at the last step
 var _flap_seen := 0
 var _gear_seen := false
-var _asked := {}                          # a lever the aircraft has not followed yet -> since when
 
 
 func _init() -> void:
@@ -295,23 +294,6 @@ func _controls() -> void:
 ## The notch of the flap lever that fits the flaps' setting.
 func _notch() -> int:
 	return roundi(float(air["flap_to"]) * 2.0)
-
-
-## A lever that moves something of the aircraft: it asks for it, follows when the MENU did it, and goes
-## back when nothing came of it.
-func _lever(id: String, is_now: int, was: int, ask: String, no: String) -> void:
-	if is_now != was:
-		put(id, is_now)
-		_asked.erase(id)
-	elif at(id) == is_now:
-		_asked.erase(id)
-	elif not _asked.has(id):
-		_asked[id] = t
-		if no != "": say(no)
-		else: asks.append(ask)
-	elif t - float(_asked[id]) > 0.6:
-		put(id, is_now)
-		_asked.erase(id)
 
 
 func _avionics(dt: float) -> void:

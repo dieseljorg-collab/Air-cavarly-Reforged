@@ -48,9 +48,18 @@ var no_rockets := ""
 var no_missiles := ""
 var salvo := 1                            # pairs of rockets for one press
 var horn_off := false                     # the low rotor horn is silenced
+# an attack aeroplane's panel (the A-10)
+var no_bombs := ""
+var bomb_run := [2, 0.0]                  # bombs for one press, and the seconds between two pairs
+var bombs_dud := false                    # dropped unarmed
+var bombs_from: Array = []                # the pylons picked, empty = any
+var trigger := false                      # a finger on the gun trigger in the cockpit
+var toe_brakes := false
+var power_lever := -1.0                   # where a finger pushed the engines' levers, -1 = nobody did
 
 var _seen := {}                           # caution lights already answered by the master caution
 var _master := false
+var _asked := {}                          # a lever the aircraft has not followed yet -> since when
 
 
 func setup(table: Array) -> void:
@@ -189,6 +198,20 @@ func step(dt: float) -> void:
 	t += dt
 
 
+## The fire handle of an engine, as the table calls it.
+func fire_handle(e: int) -> String:
+	return "fire_t%d" % (e + 1)
+
+
+func brakes_set() -> bool:
+	return at("pbrake") == 1
+
+
+## One line on what a control does at this moment, when its name does not tell.
+func note(_id: String) -> String:
+	return ""
+
+
 ## Panel lighting, circuit 1..6.
 func circuits() -> Array:
 	return [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -205,6 +228,23 @@ func flood() -> Vector3:
 
 
 # --- helpers the cockpits share ----------------------------------------------------------------------
+## A lever that moves something of the aircraft: it asks for it, follows when the MENU did it, and goes
+## back when nothing came of it.
+func _lever(id: String, is_now: int, was: int, ask: String, no: String) -> void:
+	if is_now != was:
+		put(id, is_now)
+		_asked.erase(id)
+	elif at(id) == is_now:
+		_asked.erase(id)
+	elif not _asked.has(id):
+		_asked[id] = t
+		if no != "": say(no)
+		else: asks.append(ask)
+	elif t - float(_asked[id]) > 0.6:
+		put(id, is_now)
+		_asked.erase(id)
+
+
 ## New cautions call the master caution; it goes out when pressed and comes back with the next one.
 func master_caution(cautions: Dictionary, powered: bool) -> bool:
 	for k: String in _seen.keys():

@@ -1,9 +1,12 @@
-"""The A-10A as the computer flies it: the outside of our own A-10 (tools/a10/ext/) with everything that stands still in
-one piece, landing gear that folds by the clip Gear_Up and bombs that drop one by one."""
+"""The A-10A that flies, for the player and the computer: the outside of our own A-10 (tools/a10/ext/) with landing gear
+that folds by the clip Gear_Up, bombs that drop one by one, and moving flaps, ailerons, speed brakes, elevators,
+rudders and canopy. What stands round the pilot is in its own pieces, because the cockpit model takes its place."""
 import math
 
 import jet_lib as L
 from jet_lib import K, S, W, bpy
+
+from mathutils import Vector
 
 import a10_ext as E
 import a10_hull as H
@@ -22,6 +25,37 @@ def swing(b, name, key, p, q, deg, rise=0.0):
     pv = J._pivot(name, fr.matrix_world.translation, fr)
     K.join(b, name + "_Mesh", key, pv)
     S.clip(pv, "Gear_Up", [(1, 0.0), (45, math.radians(deg)), (61, math.radians(deg))], index=0, interp='LINEAR')
+
+
+FRONT = ("front", "frontdecal", "wind", "gun", "aar")
+
+
+def turn(b, name, key, p, q, clip, keys, root):
+    """`key` turned by a clip about the line p-q. Degrees: + trailing edge down, right on a rudder. Returns its node."""
+    fr = H.hinge_frame(name + "_Hinge", p, q, root)
+    x = (q - p).normalized().x
+    way = -1 if x < -.5 else 1
+    pv = J._pivot(name, fr.matrix_world.translation, fr)
+    for i, k in enumerate(key if isinstance(key, tuple) else (key,)):
+        K.join(b, name + "_Mesh" + (str(i) if i else ""), (k,), pv)
+    S.clip(pv, clip, [(f, math.radians(d * way)) for f, d in keys], index=0, interp='LINEAR')
+    return pv
+
+
+def surfaces(b):
+    """The clips as on the C-130: Aileron, Elevator and Rudder stand in the middle at rest (1 stick left, forward, left
+    pedal; 61 right, back, right). Flaps_Down, SpeedBrake and Canopy_Open go from shut to open."""
+    root, h = b.root, b.hinges
+    for sd, nm in ((1, "L"), (-1, "R")):
+        for k in "12":
+            turn(b, "A10_Flap%s_%s" % (k, nm), "flap%s_%s" % (k, nm), *h["flap%s_%s" % (k, nm)], "Flaps_Down", [(1, 0), (61, 20)], root)
+        mid = turn(b, "A10_Aileron_" + nm, "ail_mid_" + nm, *h["ail_mid_" + nm], "Aileron", [(1, -20 * sd), (31, 0), (61, 20 * sd)], root)
+        for half, d in (("up", -80), ("low", 80)):
+            turn(b, "A10_Brake_%s_%s" % (half, nm), "ail_%s_%s" % (half, nm), *h["ail_%s_%s" % (half, nm)], "SpeedBrake", [(1, 0), (61, d)], mid)
+        turn(b, "A10_Elevator_" + nm, "ele_" + nm, *h["ele_" + nm], "Elevator", [(1, 10), (31, 0), (61, -25)], root)
+        turn(b, "A10_Rudder_" + nm, "rud_" + nm, *h["rud_" + nm], "Rudder", [(1, -25), (31, 0), (61, 25)], root)
+    c = H.D(*H.HINGE, 0)
+    turn(b, "A10_Canopy", ("canopy", "canopyglass"), c, c + Vector((1, 0, 0)), "Canopy_Open", [(1, 0), (61, 48)], root)
 
 
 def assemble(b):
@@ -47,9 +81,12 @@ def assemble(b):
     swing(b, "A10_NoseDoor", ("noseg_door",), p, q, -80)
     for o in b.nodes.pop("ladder"):
         bpy.data.objects.remove(o)
-    still = [k for k in b.nodes if b.nodes[k] and k not in ("windglass", "canopyglass", "pit", "pilot") and not k.startswith(("leg_", "wheel_", "bomb_", "noseg"))]
+    surfaces(b)
+    apart = FRONT + ("windglass", "canopy", "canopyglass", "pit", "pilot")
+    still = [k for k in b.nodes if b.nodes[k] and k not in apart and not k.startswith(("leg_", "wheel_", "bomb_", "noseg", "flap", "ail_", "ele_", "rud_"))]
     K.join(b, "A10_Body", still, root)
-    K.join(b, "A10_Glass", ("windglass", "canopyglass"), root)
+    K.join(b, "A10_Front", FRONT, root)
+    K.join(b, "A10_Glass", ("windglass",), root)
     K.join(b, "A10_Pit", ("pit",), root)
     K.join(b, "A10_Pilot", ("pilot",), root)
     b.mat = K.finish_paint(b.atlas, root, "A10_Paint")
@@ -66,6 +103,8 @@ def build():
 SHEETS = {}
 VIEWS = {k: (lambda v: lambda b: v(b)[:3])(v) for k, v in E.VIEWS.items()}
 VIEWS["up"] = lambda b: ((-8, 11, .4), (0, .5, 2.0), 38, 61)
+VIEWS["moved"] = lambda b: ((-10.5, -13, 5), (0, -1.5, 2.0), 42, 61)
+VIEWS["moved2"] = lambda b: ((-8, 13, 5), (0, 2.5, 2.0), 42, 61)
 VIEWS["upn"] = lambda b: ((-3.0, 9.0, .5), (0, 5.4, 1.6), 45, 61)
 
 

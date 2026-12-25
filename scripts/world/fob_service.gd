@@ -225,6 +225,7 @@ func step(dt: float) -> void:
 		heli.rockets.rearm()
 		heli.cannon.rearm()
 		heli.missiles.rearm()
+		heli.bombs.rearm()
 		if heli.flares:
 			heli.flares.rearm()
 		heli.radar.chaff_left = heli.radar.chaff_capacity
@@ -281,6 +282,8 @@ func _ammo_low() -> bool:
 	if heli.cannon and heli.cannon.ammo < heli.cannon.rounds:
 		return true
 	if heli.missiles and heli.missiles.left < heli.def.missile_muzzles.size():
+		return true
+	if heli.bombs.left < heli.bombs.capacity():
 		return true
 	if heli.flares and heli.flares.left < heli.flares.capacity:
 		return true

@@ -159,10 +159,7 @@ func _make(kind: String, at: Vector3, i: int) -> void:
 		if kind == "a10":
 			j.order = ["gun", "bombs", "gun"]         # the aeroplane round the gun
 		h.cannon.catch_up = true
-		j.bombs = AirBombs.new()
-		j.bombs.name = "Bombs"
-		h.add_child(j.bombs)
-		j.bombs.setup(h)
+		j.bombs = h.bombs
 		j.bombs.blast = _burst.bind(h)
 		jets.append(j)
 	else:
@@ -190,10 +187,14 @@ func _make(kind: String, at: Vector3, i: int) -> void:
 func _burst(at: Vector3, radius: float, damage: float, from: Vector3, h: Helicopter) -> void:
 	battle.blast_at(at, radius, damage, from, h.def.display_name.get_slice(" ", 0))
 	if radius > 20.0:
-		# a bomb: a fireball and a column of earth that you see from the other end of the valley
-		for p: Array in BOMB_BURST:
-			battle._spawn_blast(at + p[0], p[1])
+		show_bomb(battle, at)
 	blast_aircraft(at, radius, damage, friendly_aircraft.call())
+
+
+## A bomb goes off: a fireball and a column of earth that you see from the other end of the valley.
+static func show_bomb(where: Battlefield, at: Vector3) -> void:
+	for p: Array in BOMB_BURST:
+		where._spawn_blast(at + p[0], p[1])
 
 
 ## Everything of it in the air that can still fight or be shot at.

@@ -76,30 +76,38 @@ func update(s: A10Systems) -> bool:
 func words(s: A10Systems) -> String:
 	if over():
 		return "READY TO TAXI. Both engines run and the caution panel is dark."
-	var st: Array = STEPS[at]
+	return STEPS[at][0] + note(s, STEPS[at][3])
+
+
+## How far a step that takes a while has come.
+static func note(s: A10Systems, key: String) -> String:
 	var extra := ""
-	match st[3]:
+	match key:
 		"apu": if s.on("apu"): extra = "   %d %%" % roundi(s.apu_rpm)
 		"eng_l": if s.at("thr_l") >= 0 and s.knob("thr_l") >= 0.0: extra = "   %d %%" % roundi(s.core[0])
 		"eng_r": if s.knob("thr_r") >= 0.0: extra = "   %d %%" % roundi(s.core[1])
 		"canopy": if s.at("canopy") == 2: extra = "   closing"
 		"ins_nav": if not s.ins_ready(): extra = "   wait %d s" % ceili(s.ins_need - s.ins)
 		"baro": extra = "   now %.2f" % (s.val["baro"] / 100.0)
-	return st[0] + extra
+	return extra
 
 
 func _done(s: A10Systems, st: Array) -> bool:
-	match st[3]:
+	if st[3] == "did": return did.has(st[1])
+	return reached(s, st[3]) if st[3] != "" else absf(s.sw.get(st[1], -9.0) - float(st[2])) < 0.01
+
+
+static func reached(s: A10Systems, key: String) -> bool:
+	match key:
 		"caution": return not s._master and s.dc_ess
-		"did": return did.has(st[1])
 		"apu": return s.apu_rpm > 99.0
 		"eng_l": return s.burning[0] and s.core[0] > 56.0
 		"eng_r": return s.burning[1] and s.core[1] > 56.0
 		"canopy": return s.canopy <= 0.0
 		"trim": return absf(s.trim["pitch"]) + absf(s.trim["roll"]) + absf(s.trim["yaw"]) < 0.02
 		"rwr": return s.rwr_on
-		"baro": return absf(s.val["baro"] - A10Systems.QNH * 100.0) < 1.6
+		"baro": return absf(s.val["baro"] - s.qnh * 100.0) < 1.6
 		"ins": return s.at("ins_mode") in [1, 2, 3]
 		"ins_nav": return s.at("ins_mode") == 3 and s.ins_ready()
 		"nws": return s.nws
-	return absf(s.sw.get(st[1], -9.0) - float(st[2])) < 0.01
+	return false
