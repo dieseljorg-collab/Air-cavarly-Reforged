@@ -171,6 +171,21 @@ func _pull_out() -> void:
 		await physics_frame
 
 
+## The corners of the numbers' boxes and the ends of the heading tape, seen from the seat, against the glass itself.
+func _numbers_inside() -> bool:
+	var rim := PackedVector2Array()
+	for v: Vector3 in glass.glass.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var d := heli.model.global_transform.affine_inverse() * glass.glass.global_transform * v - heli.def.cockpit_eye
+		rim.append(glass._spot(rad_to_deg(atan2(d.x, -d.z)), rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length()))))
+	rim = Geometry2D.convex_hull(rim)
+	var pts: Array = []
+	for side: float in [-1.0, 1.0]:
+		for y: float in [214.0 - GlassHud.BOX.y, 214.0 + GlassHud.BOX.y, 320.0]:
+			pts.append(Vector2(256.0 + side * (GlassHud.SIDE + GlassHud.BOX.x), y))
+		pts.append(Vector2(256.0 + side * (GlassHud.TAPE + 18.0), 44.0))
+	return pts.all(func(p: Vector2) -> bool: return Geometry2D.is_point_in_polygon(p, rim))
+
+
 func _attack() -> void:
 	full = world.get_node("FullPit")
 	var battle: Battlefield = world.get_node("Battlefield")
@@ -186,6 +201,7 @@ func _attack() -> void:
 	if id == "f16":
 		glass = cam.get_node("GlassHud")
 		_check("the head-up display is on its glass", glass.glass != null and glass.glass.material_override is ShaderMaterial and not full.shown)
+		_check("its numbers stand inside the frame", _numbers_inside())
 	else:
 		_check("the full cockpit is there", full.pit is A10PitModel and full.shown and full.screens is A10PitScreens)
 		_check("from the MENU everything is on: %s %s" % [full.sys.no_guns, full.sys.no_bombs], full.sys.no_guns.contains("WHEELS") and full.sys.no_bombs == "")

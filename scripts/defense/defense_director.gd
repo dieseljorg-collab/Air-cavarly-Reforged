@@ -807,9 +807,10 @@ func _shell(dt: float) -> void:
 		return
 	_barrage = BARRAGE_HEAVY if _attack.get("heavy", false) else BARRAGE_EVERY
 	var c: SovietColumn = columns[0]
-	if c.post == null or c.state != "march":
-		return                               # not into their own men
-	var r := PHOTO_SPREAD if photographed.has(c.post) else BLIND_SPREAD
+	var exact: bool = photographed.has(c.post)
+	if c.post == null or not (c.state == "march" or (exact and c.state == "fight")):
+		return                               # not into their own men, unless they know just where to aim
+	var r := PHOTO_SPREAD if exact else BLIND_SPREAD
 	for v in battery:
 		if not v.destroyed and VehicleBrain.KINDS[v.kind].has("artillery"):
 			pool.ground_fire.fire_mission(v, c.post.center + Vector3(_rng.randf_range(-r, r), 0, _rng.randf_range(-r, r)))

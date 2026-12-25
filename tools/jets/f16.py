@@ -208,11 +208,13 @@ def pit(b):
     A(P_("panelback", 0, (PV[0] + PV[1]) / 2, 2 * PW, PV[1] - PV[0], .04, "pgrey", -.043))
     A(shell("hudpod", [(2.66, -.055, .055, .85, .89), (2.78, -.085, .085, .85, .935), (3.0, -.085, .085, .85, .925), (3.03, -.08, .08, .86, .915)], m["black"], .02), J.lathe("hudlens", [(0, .003), (.052, .003), (.058, 0), (.058, -.02)], (2.90, .938, 0), m["steel_d"], 20, F.dir(0, 1)))
     (xt, yt), (xb, yb), hw = HUD
-    for sd in (1, -1):                                 # the two posts that carry the glass
-        A(tube("hudpost", [(xb + .02, yb - .055, sd * .070), (xb + .01, yb + .02, sd * (hw + .004)), (xt - .06, yt - .10, sd * (hw + .004))], .006, m["black"], 8))
     n = 7                                              # rounded upper corners
     top = [(hw - .035 + .035 * math.sin(i / (n - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(i / (n - 1) * math.pi / 2))) for i in range(n)]
     rim = [(-hw, 0), (hw, 0)] + top[::-1] + [(-u, t) for u, t in top]
+    at = lambda u, t: (xb + (xt - xb) * t, yb + (yt - yb) * t, u)      # noqa: E731
+    foot = lambda sd: [(xb + .02, yb - .055, sd * .070), at(sd * (hw + .002), .06), at(sd * (hw + .002), .45)]      # noqa: E731
+    # the frame that carries the glass: one tube, up one side, round the corners and down the other
+    A(tube("hudframe", foot(1) + [at(u, t) for u, t in top[::-1]] + [at(-u, t) for u, t in top] + foot(-1)[::-1], .0042, m["black"], 8))
     g = S.mesh_object("hudglass", [D(xb + (xt - xb) * t, yb + (yt - yb) * t, u) for u, t in rim], [tuple(range(len(rim)))], m["hudglass"], False)
     uv = g.data.uv_layers.new(name="UVMap")
     for lp in g.data.loops:
