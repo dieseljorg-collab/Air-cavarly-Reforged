@@ -43,7 +43,6 @@ var _ko_t := -1.0
 var _service_t := 0.0
 var _tracer := 0
 var _loading := false
-var _engine: AudioStreamPlayer3D
 var _rng := RandomNumberGenerator.new()
 
 
@@ -177,12 +176,6 @@ func _take_view() -> void:
 			_hidden_ui.append(n)
 	if battle._label:
 		battle._label.visible = false
-	if audio and _engine == null:
-		_engine = audio._3d("Aircraft", 9.0)
-		_engine.stream = audio._looped("gazelle_turbine_loop")
-		add_child(_engine)
-	if _engine:
-		_engine.play()
 
 
 ## GET OUT: the pilot's seat again; the tank stays here.
@@ -219,8 +212,6 @@ func release() -> void:
 	_hidden_ui.clear()
 	if battle._label:
 		battle._label.visible = true
-	if _engine:
-		_engine.stop()
 	controls.show_message("BACK IN THE PILOT'S SEAT", 2.5)
 
 
@@ -232,9 +223,6 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	if active:
 		cam.step(dt)
-		if _engine:
-			_engine.global_position = tank.pos + Vector3.UP
-			_engine.pitch_scale = 0.62 + 0.3 * clampf(absf(tank.speed) / 18.0 + absf(tank.throttle) * 0.3, 0.0, 1.0)
 
 
 func step(dt: float) -> void:
@@ -318,7 +306,7 @@ func fire_main() -> void:
 	view().muzzle_blast(at, tank.bore())
 	cam.jolt()
 	if audio:
-		audio.play_at("explosion_%d" % (_rng.randi() % 2), at, 4.0, 1.5)
+		audio.play_at("cannon_tank_%d" % (_rng.randi() % 2), at, 4.0)
 	var hp := get_node_or_null("../Haptics") as Haptics
 	if hp:
 		hp.pulse(120, 1.0)

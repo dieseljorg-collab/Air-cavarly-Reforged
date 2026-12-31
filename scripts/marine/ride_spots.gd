@@ -40,16 +40,16 @@ const SPOTS := {
 ## The gun by cartridge: gap: s between rounds; ammo: carried; slew: how fast it is laid (rad/s);
 ## sound: [key, dB, pitch]; coax: a machine gun beside a tank gun. shell: a big round (TankShells).
 const GUNS := {
-	"25x137": {"gap": 0.3, "ammo": 300, "slew": 1.0, "sound": ["dshk_shot", 3.0, 0.85], "name": "25 MM"},
-	"30x165": {"gap": 0.2, "ammo": 500, "slew": 0.8, "sound": ["dshk_shot", 4.0, 0.75], "name": "30 MM"},
-	"23x152": {"gap": 0.06, "ammo": 2000, "slew": 1.0, "sound": ["dshk_shot", 2.0, 1.0], "name": "23 MM"},
-	"20x102": {"gap": 0.06, "ammo": 500, "slew": 0.9, "sound": ["dshk_shot", 1.0, 1.15], "name": "20 MM"},
-	"127x99": {"gap": 0.12, "ammo": 600, "slew": 2.4, "sound": ["dshk_shot", 0.0, 1.1], "name": ".50 CAL"},
-	"127x108": {"gap": 0.1, "ammo": 500, "slew": 2.4, "sound": ["dshk_shot", 0.0, 1.0], "name": "12.7 MM"},
-	"145x114": {"gap": 0.1, "ammo": 500, "slew": 0.8, "sound": ["dshk_shot", 2.0, 0.9], "name": "14.5 MM"},
-	"125mm": {"gap": 8.0, "ammo": 28, "slew": 0.5, "sound": ["explosion", 4.0, 1.4], "name": "125 MM", "shell": true, "coax": "762x54r"},
-	"122mm": {"gap": 9.0, "ammo": 40, "slew": 0.35, "sound": ["explosion", 4.0, 1.4], "name": "122 MM", "shell": true},
-	"105mm": {"gap": 7.0, "ammo": 40, "slew": 0.4, "sound": ["explosion", 3.0, 1.5], "name": "105 MM", "shell": true},
+	"25x137": {"gap": 0.3, "ammo": 300, "slew": 1.0, "sound": ["autocannon", 2.0, 1.08], "name": "25 MM"},
+	"30x165": {"gap": 0.2, "ammo": 500, "slew": 0.8, "sound": ["autocannon", 3.0, 0.95], "name": "30 MM"},
+	"23x152": {"gap": 0.06, "ammo": 2000, "slew": 1.0, "sound": ["autocannon", 2.0, 1.15], "name": "23 MM"},
+	"20x102": {"gap": 0.06, "ammo": 500, "slew": 0.9, "sound": ["autocannon", 0.0, 1.3], "name": "20 MM"},
+	"127x99": {"gap": 0.12, "ammo": 600, "slew": 2.4, "sound": ["heavy_mg", 0.0, 1.0], "name": ".50 CAL"},
+	"127x108": {"gap": 0.1, "ammo": 500, "slew": 2.4, "sound": ["heavy_mg", 0.0, 0.97], "name": "12.7 MM"},
+	"145x114": {"gap": 0.1, "ammo": 500, "slew": 0.8, "sound": ["heavy_mg", 2.0, 0.85], "name": "14.5 MM"},
+	"125mm": {"gap": 8.0, "ammo": 28, "slew": 0.5, "sound": ["cannon_tank", 4.0, 0.95], "name": "125 MM", "shell": true, "coax": "762x54r"},
+	"122mm": {"gap": 9.0, "ammo": 40, "slew": 0.35, "sound": ["howitzer", 4.0, 1.0], "name": "122 MM", "shell": true},
+	"105mm": {"gap": 7.0, "ammo": 40, "slew": 0.4, "sound": ["howitzer", 3.0, 1.08], "name": "105 MM", "shell": true},
 }
 ## How far up each gun goes in his hands (rad) where VehicleView has no figure, and how far down.
 const UP := {"t80bv": 0.24, "t72": 0.24, "d30": 0.6, "m102": 0.6, "tow": 0.4, "m113": 0.9, "gun_truck": 0.9, "matv": 0.9, "technical": 1.0}
