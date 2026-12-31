@@ -2,6 +2,7 @@ extends SceneTree
 ## Close looks at an aircraft and its full cockpit in the game's light, without a map, for finding gaps, corners and
 ## loose parts. Writes /tmp/shots/<id>_<view>.png:
 ##   eye        what the pilot sees; e00 .. e23 the same in 12 tiles, enlarged (row, column), h00 .. from a raised, shifted head
+##   p30,-40,25 any other look: yaw to port, pitch, field of view
 ##   o_...      from outside
 ## xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --path . --resolution 1280x720 --script res://tools/polish_shots.gd -- mig29 [views]
 var id := "mig29"
@@ -75,6 +76,11 @@ func _go() -> void:
 				if _wants(nm):
 					_look(def.cockpit_eye + (Vector3.ZERO if h == 0 else Vector3(0.10, 0.07, -0.10)), 36 - c * 24, 8 - r * 14, 15)
 					await _save(nm)
+	for v: String in only:                      # any look: p<yaw>,<pitch>,<field of view>, yaw to port
+		if v.begins_with("p") and v.contains(","):
+			var n := v.trim_prefix("p").split_floats(",")
+			_look(def.cockpit_eye, n[0], n[1], n[2])
+			await _save(v)
 	if pit: pit.visible = false
 	for h in hidden: h.visible = true
 	var eye := def.cockpit_eye

@@ -2247,6 +2247,10 @@ func _su17() -> void:
 		{"wing_area": 38.5, "span": 12.3, "static_thrust": 110000.0, "mil_thrust": 76500.0, "swept_span": 10.0, "swept_wave_at": 0.96, "wave_at": 0.82, "cl_max": 1.45, "flap_cl_max": 0.8, "flap_cl0": 0.55, "max_g": 7.0})
 	cockpit_eye = Vector3(0, 3.1, -5.18)
 	cockpit_hide = ["Su17_Pilot"]
+	doors = {"door_cockpit_l": "Canopy_Open"}
+	door_labels = {"door_cockpit_l": "CANOPY"}
+	full_pit = "su17"
+	full_pit_hides = ["Su17_Pit"]
 	hud_glass = "Su17_HudGlass"
 	cameras = 60
 	fixed_gun = {"fire_rate": 30.0, "rounds": 160, "round": "30x165", "velocity": 780.0, "spread": 0.004, "muzzle": Vector3(1.02, 1.76, -3.8)}

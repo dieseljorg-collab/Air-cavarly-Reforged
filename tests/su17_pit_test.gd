@@ -1,0 +1,196 @@
+extends SceneTree
+## The Su-17M4R's full cockpit without the game round it: its systems alone, then the moving model.
+## godot --headless --path . --script res://tests/su17_pit_test.gd
+
+var fails := 0
+
+
+func ok(cond: bool, what: String) -> void:
+	print(("  ok   " if cond else "  FAIL ") + what)
+	if not cond: fails += 1
+
+
+func _initialize() -> void:
+	_go.call_deferred()
+
+
+func run(s: Su17Systems, seconds: float) -> void:
+	for k in int(seconds * 30.0):
+		s.step(1.0 / 30.0)
+		_aircraft(s)
+
+
+## What FullPit makes of the levers' wishes.
+func _aircraft(s: Su17Systems) -> void:
+	for a: String in s.asks.duplicate():
+		if a.begins_with("flaps_"): s.air["flap_to"] = int(a.right(1)) * 0.5
+		elif a == "air_brake": s.air["air_brake_to"] = 0.0 if s.air["air_brake_to"] > 0.5 else 1.0
+		elif a == "gear": s.air["gear_up"] = not s.air["gear_up"]
+		elif a.begins_with("canopy_"): s.air["canopy_to"] = a == "canopy_open"
+		elif a.begins_with("pick_"): s.air["weapon"] = a.trim_prefix("pick_")
+		else: continue
+		s.asks.erase(a)
+	s.air["canopy"] = move_toward(s.air["canopy"], 1.0 if s.air["canopy_to"] else 0.0, 1.0 / 90.0)
+	s.air["gear"] = move_toward(s.air["gear"], 0.0 if s.air["gear_up"] else 1.0, 1.0 / 90.0)
+	if s.power_lever >= 0.0:
+		s.air["collective"] = s.power_lever
+		s.power_lever = -1.0
+
+
+func fresh() -> Su17Systems:
+	var s := Su17Systems.new()
+	s.setup(PitModel.table("su17"))
+	s.cold()
+	return s
+
+
+## Do what the checklist says, the way a finger would.
+func by_list(s: Su17Systems, until := 99) -> int:
+	var c := PitChecklist.new(s)
+	var waited := 0.0
+	while not c.over() and c.at < until and waited < 60.0:
+		var st: Array = c.list[c.at]
+		var it: Dictionary = s.items[st[1]]
+		if waited == 0.0:
+			s.sw[st[1]] = float(st[2])
+			c.used(st[1])
+			if it["kind"] == "button": s.press(st[1])
+		run(s, 0.2)
+		waited += 0.2
+		if waited > 0.7 and PitTouch._springy(it, int(st[2])): s.sw[st[1]] = 1.0
+		if c.update():
+			waited = 0.0
+			if PitTouch._springy(it, int(st[2])): s.sw[st[1]] = 1.0
+			elif it["kind"] == "button" and not it.get("latch", false): s.sw[st[1]] = 0.0
+	return c.at
+
+
+func said(s: Su17Systems, words: String) -> bool:
+	return s.says.any(func(w: String) -> bool: return w.contains(words))
+
+
+func airborne() -> Su17Systems:
+	var s := fresh()
+	s.air["on_ground"] = false; s.air["ias"] = 350.0; s.air["collective"] = 0.6; s.air["alt"] = 5000.0; s.air["agl"] = 4000.0
+	s.air["vel"] = Vector3(0, 0, -180)
+	s.quick_start(1.0); run(s, 6.0)
+	return s
+
+
+func _go() -> void:
+	print("cold and dark")
+	var s := fresh()
+	run(s, 1.0)
+	ok(not s.dc and not s.running and s.share.size() == 1, "nothing has power")
+	ok(s.lit.values().all(func(x: float) -> bool: return x == 0.0), "every lamp is dark")
+	var bad := []
+	for st: Array in s.steps():
+		if not s.items.has(st[1]): bad.append(st[1])
+	for k: String in Su17Systems.SETTINGS:
+		var x: Variant = Su17Systems.SETTINGS[k]
+		if not s.items.has(k): bad.append(k)
+		elif x is String and not s.items[k]["pos"].any(func(p: String) -> bool: return p.strip_edges() == x): bad.append(k + "=" + x)
+	var src := FileAccess.get_file_as_string("res://scripts/pits/su17_systems.gd") + FileAccess.get_file_as_string("res://scripts/pits/su17_screens.gd")
+	for m in RegEx.create_from_string("(?<![a-z_])(?:at|on|held|knob|_lamp|put|_mark)\\(\"([a-zA-Z0-9_]+)\"[,)]").search_all(src):
+		var k := m.get_string(1)
+		if not s.items.has(k) and not s.lit.has(k): bad.append(k)
+	for m in RegEx.create_from_string("(?:is_at|put)\\(\"([a-zA-Z0-9_]+)\", \"([^\"]+)\"[ )]").search_all(src):
+		var it: Dictionary = s.items.get(m.get_string(1), {})
+		if not it.get("pos", []).any(func(p: String) -> bool: return p.strip_edges() == m.get_string(2)): bad.append(m.get_string(0))
+	ok(bad.is_empty(), "%d steps, unknown controls or settings: %s" % [s.steps().size(), bad])
+	var lamps := {}
+	for id: String in s.items:
+		var it: Dictionary = s.items[id]
+		if it["kind"] == "lamp" or it.has("lamp"): lamps[it.get("lamp", id)] = true
+	var ghosts := s.lit.keys().filter(func(k: String) -> bool: return not lamps.has(k))
+	ok(ghosts.is_empty(), "no lamp is lit that the cockpit has not: %s" % [ghosts])
+	var drives := []
+	for id: String in s.items:
+		var it: Dictionary = s.items[id]
+		if it["kind"] in ["needle", "drum", "flag", "digit", "vtape", "tape"] and not s.val.has(it.get("drive", id)): drives.append(id)
+	ok(drives.is_empty(), "every needle has a reading: %s" % [drives])
+	s.put("bat", "ON"); s.sw["lamp_test"] = 1.0; run(s, 0.1)
+	var dark := s.lit.keys().filter(func(k: String) -> bool: return s.lit[k] == 0.0)
+	ok(dark.is_empty(), "the lamp test lights every one: %s" % [dark])
+
+	print("cold start by the checklist")
+	s = fresh()
+	var n := by_list(s)
+	ok(n == s.steps().size(), "all steps can be done (%d of %d, stuck at %s), %d s" % [n, s.steps().size(), "" if n == s.steps().size() else s.steps()[n][0], roundi(s.t)])
+	run(s, 3.0)
+	ok(s.running and s.share == [1.0] and absf(s.engines[0].rpm - 70.0) < 1.0, "the engine idles at %d %%" % roundi(s.engines[0].rpm))
+	ok(not s.apu_on and s.crank == -1 and s.ac and s.hyd == [true, true] and s.volts > 27.0, "the starter shut down, generators and pumps work")
+	ok(s.engines[0].ftit < 700.0 and not s.engines[0].hot, "it did not get too hot")
+	ok(s.ready() and s.rwr_on and s.hud_light() > 0.5 and s.pod_ready() and s.tv_light() > 0.5, "platform, warner, sight, camera pod and television work")
+	ok(s.stab_ok and s.canopy_locked() and not s.brakes_set() and s.landing_light, "damper on, canopy locked, brake off, taxi light")
+	ok(s.no_guns == "GEAR IS DOWN" and s.air["flap_to"] == 0.5 and s.lit["FLAP_TO"] == 0.0, "the guns wait for the gear to come up, flaps for take-off")
+	var on := []
+	for k: String in s.warn:
+		if s.warn[k]: on.append(k)
+	ok(on.is_empty() and s.lit["GEAR_RED"] == 0.0 and s.lit["MASTER_CAUTION"] == 0.0, "nothing warns: %s %s %s" % [on, s.lit["GEAR_RED"], s._seen])
+	ok(s.says.is_empty(), "nothing went wrong on the way: %s" % [s.says])
+	print("shutting it down")
+	s.quick_stop(); run(s, 16.0)
+	ok(not s.running and s.sw["thr1"] < 0.0 and not s.ac and s.ess, "throttle at СТОП: only the battery is left")
+	s.put("bat", "OFF"); run(s, 0.2); ok(s.lit.values().all(func(x: float) -> bool: return x == 0.0), "battery off: dark")
+
+	print("what goes wrong when a step is missed")
+	s = fresh(); s.press("gnd_start"); run(s, 0.5); ok(said(s, "АККУМ") and not s.apu_on, "no battery: no start")
+	s.put("bat", "ON"); run(s, 0.1); s.press("gnd_start"); ok(said(s, "wire frame"), "nor without the starter's switches")
+	s.put("el_frame", 1); run(s, 0.1); ok(s.on("pw_start") and s.on("pw_trim") and s.at("el_frame") == 0, "the frame pushes them on and springs back")
+	s.press("gnd_start"); ok(said(s, "throttle"), "nor with the throttle at СТОП")
+	s.sw["thr1"] = 0.0; run(s, 5.0); ok(not s.engines[0].lit, "the throttle pushed forward alone starts nothing"); s.press("gnd_start"); run(s, 25.0); ok(s.running and not s.ac and s.lit["T_GEN_AC"] > 0.0, "the button does; without its switch the generator stays off line")
+	s.press("af_damp"); ok(said(s, "САУ"), "the damper needs its switches"); s.put("wall_frame", 1); s.put("sys_frame", 1); run(s, 0.1); s.press("af_damp"); run(s, 0.1); ok(s.stab_ok and s.lit["AF_DAMP"] > 0.0, "then it holds")
+	s.put("ins_op", "РАБОТА"); run(s, 0.2); ok(said(s, "not ready"), "РАБОТА too early: it says wait")
+	s = fresh(); s.air["canopy_to"] = true; s.air["canopy"] = 1.0; s.cold(); run(s, 0.2); ok(s.at("canopy") == 0, "canopy open: its lever stands at ОТКР")
+	s.put("canopy", "ГЕРМ"); run(s, 0.2); ok(s.at("canopy") == 2 and said(s, "close first"), "ГЕРМ too early: it closes first"); run(s, 4.0); s.put("canopy", "ГЕРМ"); run(s, 0.2); ok(s.canopy_locked(), "then it locks")
+
+	print("in flight")
+	s = airborne()
+	ok(s.running and s.ac and s.ready() and s.pod_ready() and s.at("seat_arm") == 1, "quick start: all there at once")
+	ok(absf(s.val["ias_km"] - 648.2) < 0.5 and s.val["alt_km"] == 1.0 and absf(s.val["alt_m"] - 524.0) < 1.0 and absf(s.val["ralt"] - 1000.0) < 1.0, "metric: %d km/h, %d m" % [s.val["ias_km"], s.val["alt_km"] * 1000 + s.val["alt_m"]])
+	s.sw["thr1"] = 1.0; run(s, 5.0); ok(s.air["collective"] == 1.0 and s.lit["L_FORS"] > 0.0, "throttle all the way: ФОРСАЖ"); s.put("ab_off", "ОТКЛ"); run(s, 1.0); ok(s.lit["L_FORS"] == 0.0, "its switch off: no afterburner")
+	s.air["sweep"] = 1.0; run(s, 0.1); ok(s.val["wing_i"] == 63.0 and s.lit["T_WING63"] > 0.0 and s.lit["T_WING30"] == 0.0, "wings back: gauge and lamp follow"); s.put("wings", "30°"); run(s, 0.1); ok(said(s, "by themselves") and s.at("wings") == 1, "their switch springs back and says why")
+	s.put("gear", "UP"); run(s, 4.0); ok(s.air["gear_up"] and s.lit["G_NOSE"] == 0.0 and s.no_guns == "", "gear up: the guns are free")
+	s.press("fl_up"); run(s, 0.1); ok(s.air["flap_to"] == 0.0, "flaps up"); s.put("spd_brk", "ВЫП"); run(s, 1.0); s.air["air_brake"] = 1.0; run(s, 0.1)
+	ok(s.air["air_brake_to"] == 1.0 and s.lit["BRK_UP"] > 0.0, "speed brakes out, their lamps"); s.air["air_brake_to"] = 0.0; run(s, 0.1); ok(s.at("spd_brk") == 0, "taken in by the MENU: the switch follows")
+	s.air["hyd"] = [false, true, true]; run(s, 0.3); s.put("gear", "DN"); run(s, 1.5); ok(s.air["gear_up"] and said(s, "no pressure") and s.lit["T_HYD1"] > 0.0 and s.lit["T_HYD2"] == 0.0, "pressure 1 lost: the gear stays up")
+	s.put("alt_gear", 1); s.put("gear", "DN"); run(s, 4.0); ok(not s.air["gear_up"] and s.lit["G_LEFT"] > 0.0 and s.val["brk_a"] == 60.0, "АВАР ШАССИ blows it down")
+	s.press("fl_dn"); ok(not s.asks.has("flaps_2"), "no pressure: no flaps"); s.put("alt_flap", 1); s.press("fl_dn"); ok(s.asks.has("flaps_2"), "but under the red cover they come"); s.air["hyd"] = [true, true, true]; run(s, 0.1)
+	s.put("gear", "UP"); run(s, 4.0)
+	ok(s.air["weapon"] == "camera" and s.is_at("wpn", "АФА") and s.no_missiles == "", "the camera is chosen and ready")
+	s.air["camera_left"] = 59; run(s, 0.1); ok(s.lit["KK_FLOW"] > 0.0 and s.val["film"] == 59.0, "a picture: РАСХОД blinks, the counter goes down")
+	s.put("kk_plan", "ОТКЛ"); s.put("kk_night", "ОТКЛ"); run(s, 0.1); ok(s.no_missiles.contains("ПЛАН"), "no camera on: no picture"); s.put("kk_plan", "ВКЛ"); s.put("kk_pwr", "ОТКЛ"); run(s, 0.1); ok(s.no_missiles.contains("ККР") and not s.pod_ready(), "nor without the pod")
+	s.put("wpn", "УР"); run(s, 0.2); ok(s.air["weapon"] == "r60" and s.no_missiles == "", "the selector picks the R-60s, which do not need the pod"); s.air["locked"] = true; run(s, 0.1); ok(s.lit["CUE_Y"] > 0.0 and s.lit["CUE_G"] > 0.0, "the lamps beside the sight: locked, ready")
+	s.air["weapon"] = "gun"; run(s, 0.1); ok(s.is_at("wpn", "ВПУ") and s.asks.is_empty(), "the WEAPON button moves it too")
+	s.put("master_arm", "ОТКЛ"); run(s, 0.1); ok(s.no_guns != "" and s.lit["CUE_G"] == 0.0, "ГЛАВ off: nothing fires")
+	ok(s.hud_modes()["aims"] and s.hud_modes()["cross"], "the sight shows cross and mark"); s.put("hud_mode", "НЕПОДВ"); ok(not s.hud_modes()["aims"], "НЕПОДВ: the cross alone"); s.put("pw_asp", "OFF"); ok(s.hud_light() == 0.0, "its breaker off: a clear glass")
+	s.press("mc"); s.air["fire"] = [true]; run(s, 0.1); ok(s.lit["T_FIRE_1"] > 0.0 and s._master, "engine burns: lamp and master warning")
+	s.put("fire_ext", 0); run(s, 0.1); ok(not s.asks.has("bottle") and said(s, "ПЕРЕКР"), "the bottle needs the fuel shut first"); s.put("fire_ext", 1); run(s, 0.1)
+	s.put("fsov1", "ЗАКР"); run(s, 0.1); s.put("fire_ext", 0); run(s, 0.1); ok(s.asks.has("bottle") and not s.engines[0].lit, "shut, then ТУШИТЬ: the bottle goes"); s.asks.clear(); s.air["fire"] = [false]
+	run(s, 16.0); ok(not s.running and s.ess and not s.ac and s.boost < 0.5, "engine out: battery only, heavy controls"); s.put("em_pump", "ON"); run(s, 0.1); ok(s.boost > 0.5, "the emergency pump helps")
+	s.quick_start(0.3); run(s, 5.0); ok(s.running, "and back from the MENU")
+	s = airborne(); s.air["pos"] = Vector3(12000, 100, 0); run(s, 2.0); ok(absf(wrapf(float(s.val["hsi_brg"]) + float(s.val["hsi_card"]) - 270.0, -180, 180)) < 2.0 and s.val["way_km"] == 12.0 and s.lit["AR_1"] > 0.0, "course dial: the base, 12 km west")
+	s.press("wp_2"); run(s, 0.1); ok(s.stpt == 2 and s.lit["WP_2"] > 0.0 and s.lit["AR_1"] == 0.0, "the keys pick a point"); s.press("nav_ret"); ok(s.stpt == 0, "ВОЗВРАТ leads home"); s.press("ar_3"); ok(said(s, "no airfield"), "an empty key says so")
+	s.air["radars"] = [{"level": RadarDefence.Level.LOCK, "tag": "23", "pos": s.air["pos"] + Vector3(2000, 0, -1200)}, {"level": RadarDefence.Level.SEARCH, "tag": "15", "pos": s.air["pos"] + Vector3(-100, 0, 3000)}]; run(s, 0.05)
+	ok(s.lit["SPO_LOCK"] > 0.0 and s.lit["SPO_R50"] > 0.0 and s.lit["SPG_L180"] > 0.0 and s.lit["SPT_E"] > 0.0 and s.lit["PM_HEARD"] > 0.0, "the warner: a gun follows us from the right, a fighter searches behind")
+	s.put("spo_on", "ОТКЛ"); run(s, 0.1); ok(not s.rwr_on and s.lit["SPO_LOCK"] == 0.0, "switched off: silent")
+	s.press("flare"); ok(s.asks.has("flare"), "a flare"); s.asks.clear(); s.put("pw_aso", "OFF"); s.press("flare"); ok(not s.asks.has("flare"), "not without АСО")
+	s.air["agl"] = 100.0; run(s, 0.1); ok(s.lit["RA_LOW"] > 0.0 and s.lit["T_ALT_LOW"] > 0.0 and absf(s.val["ralt"] - 30.5) < 0.2, "lower than the bug: both lamps")
+	s.air["fpm"] = -4000.0; s.air["gear_up"] = true; s.air["gear"] = 0.0; s.t = 0.0; run(s, 0.1); ok(s.lit["CUE_R"] > 0.0, "diving at the ground: red PULL OUT lamp")
+	s.put("pw_ikv", "OFF"); run(s, 0.2); ok(s.val["att_flag"] == 1.0, "platform off: flags")
+
+	print("the model")
+	var pit := PitModel.new()
+	root.add_child(pit)
+	pit.setup("su17", load(PitModel.model_path("su17")), load("res://models/pits/su17.png"))
+	pit.pose_controls({"thr1": -0.2, "gear": 0.0}, 0.0)
+	var a := pit.grab_point(pit.item("thr1"))
+	pit.moved("thr1")
+	pit.pose_controls({"thr1": 1.0}, 9.0)
+	var far := a.z - pit.grab_point(pit.item("thr1")).z
+	ok(far > 0.1 and far < 0.2, "the throttle slides %.3f m forward" % far)
+	pit.pose_readings(s.val)
+	ok(pit.screens != null, "the television has its glass")
+	print("%d failed" % fails)
+	quit(1 if fails else 0)
