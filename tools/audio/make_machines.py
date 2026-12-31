@@ -1,0 +1,529 @@
+#!/usr/bin/env python3
+"""The engines, rotors, jets, tracks and big guns of every aircraft and vehicle, built from what makes the noise
+in the real machine: blade counts and rotor speeds, shaft speeds and compressor blades, cylinders and firing order,
+track link pitch, the size and speed of a jet. CC0 like the rest (audio/LICENSE.md).
+
+    python3 tools/audio/make_machines.py             # all of them, a few processes at a time
+    python3 tools/audio/make_machines.py rotor_uh60  # only names starting with that
+
+Loops play at pitch 1.0 at 100 % rotor speed, 100 % engine speed, or the rpm or road speed given in
+scripts/audio/sound_table.gd. A loop holds a whole number of turns and all its noise is periodic, so it has no seam.
+All loops have the same loudness (RMS), so the levels in the game mean something.
+"""
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from make_sounds import write  # noqa: E402
+
+SR = 32000
+TAU = 2 * np.pi
+
+
+# --- building blocks (everything of length n is periodic) -------------------------------------------------------
+def noise(n, lo, hi, tilt, r, sr=SR):
+    """Periodic noise lo..hi Hz with a slope in dB per octave, RMS 1."""
+    spec = np.fft.rfft(r.standard_normal(n))
+    f = np.fft.rfftfreq(n, 1 / sr)
+    f[0] = 1e-3
+    g = 1 / np.sqrt(1 + (lo / f) ** 6) / np.sqrt(1 + (f / hi) ** 6) * (np.maximum(f, 5) / 500.0) ** (tilt / 6.02)
+    g[0] = 0
+    x = np.fft.irfft(spec * g, n)
+    return x / (np.std(x) + 1e-12)
+
+
+def slow(n, hi, r, sr=SR):
+    """A slow periodic wander, RMS 1, nothing in it above `hi` Hz."""
+    f = np.fft.rfftfreq(n, 1 / sr)
+    spec = np.zeros(len(f), complex)
+    k = np.nonzero((f > 0) & (f <= hi))[0]
+    if len(k) == 0:
+        return np.zeros(n)
+    spec[k] = r.standard_normal(len(k)) + 1j * r.standard_normal(len(k))
+    x = np.fft.irfft(spec, n)
+    return x / (np.std(x) + 1e-12)
+
+
+def ring(x, ir):
+    """Circular convolution."""
+    n = len(x)
+    h = np.zeros(n)
+    m = min(n, len(ir))
+    h[:m] = ir[:m]
+    return np.fft.irfft(np.fft.rfft(x) * np.fft.rfft(h), n)
+
+
+def place(n, at, shape, amp):
+    """`shape` at each time in `at` (samples, may be fractional), wrapped round."""
+    out = np.zeros(n)
+    idx = np.floor(at).astype(int)
+    frac = at - idx
+    np.add.at(out, idx % n, amp * (1 - frac))
+    np.add.at(out, (idx + 1) % n, amp * frac)
+    return ring(out, shape)
+
+
+def tones(n, hz, r, wander=0.0012, breath=0.3, fuzz=0.25, sr=SR):
+    """A machine's tone: it holds its pitch within `wander`, its loudness breathes with the air, and it has a skirt of noise."""
+    t = np.arange(n) / sr
+    cycles = max(1, round(hz * n / sr))
+    ph = TAU * cycles * t * sr / n + np.minimum(wander * hz * 0.12, 1.2) * slow(n, 3.0, r)
+    side = slow(n, min(30 + hz * 0.012, 120), r)
+    return np.sin(ph + r.uniform(0, TAU)) * np.clip(1 + breath * slow(n, 5.0, r), 0.15, 2.5) + fuzz * side * np.sin(ph + 1.0)
+
+
+def rms(x, db=-17.0, crest=0.97):
+    """Same loudness for all; what sticks out is bent over softly, not cut."""
+    x = x - np.mean(x)
+    for _ in range(3):
+        x = x / (np.std(x) + 1e-12) * 10 ** (db / 20)
+        x = np.where(np.abs(x) > 0.6, np.sign(x) * (0.6 + 0.37 * np.tanh((np.abs(x) - 0.6) / 0.37)), x)
+    return np.clip(x, -crest, crest)
+
+
+def whole(turn_hz, seconds):
+    """Samples of a loop with a whole number of turns, and that number."""
+    turns = max(1, round(turn_hz * seconds))
+    return int(round(turns / turn_hz * SR)), turns
+
+
+# --- rotors -------------------------------------------------------------------------------------------------------
+# blades, rpm, radius m, chord m, loudness of the wash's low end (disc loading), extra for a rigid or tandem rotor
+ROTORS = {
+    "uh60": (4, 258, 8.18, 0.53, 1.0), "ah64": (4, 289, 7.32, 0.53, 1.0), "uh1b": (2, 324, 6.71, 0.53, 1.25), "uh1y": (4, 330, 7.44, 0.63, 0.95),
+    "ch47": (3, 225, 9.14, 0.81, 1.2), "ch53": (6, 185, 11.0, 0.66, 1.15), "mi8": (5, 192, 10.65, 0.52, 1.1), "mi35": (5, 240, 8.65, 0.58, 1.1),
+    "gazelle": (3, 378, 5.25, 0.30, 0.7), "bo105": (4, 424, 4.92, 0.27, 0.8), "mh6": (5, 492, 4.17, 0.17, 0.6), "mi2": (3, 246, 7.25, 0.40, 0.85),
+    "mi6": (5, 120, 17.5, 1.0, 1.4),
+}
+
+
+def blade_times(kind, r, seconds=4.0):
+    blades, rpm, radius, chord, low = ROTORS[kind]
+    n, turns = whole(rpm / 60, seconds)
+    per_turn = [k / blades for k in range(blades)]
+    if kind == "ch47":              # two rotors, the blades of one half way between those of the other
+        per_turn = sorted(per_turn + [k / 3 + 1 / 6 for k in range(3)])
+    at = np.array([(t + p) for t in range(turns) for p in per_turn]) * n / turns
+    own = 1 + 0.09 * r.standard_normal(len(per_turn))          # no two blades track the same
+    if kind == "ch47":
+        own[1::2] *= 0.72                                       # the rear rotor cuts the front one's wake
+    if blades == 2:
+        own[:] = [1.0, 0.82]
+    amp = np.tile(own, turns)
+    return n, at, amp, len(per_turn) * rpm / 60
+
+
+def rotor(kind):
+    r = np.random.default_rng(100 + list(ROTORS).index(kind))
+    blades, rpm, radius, chord, low = ROTORS[kind]
+    n, at, amp, bpf = blade_times(kind, r)
+    vt = rpm / 60 * TAU * radius
+    period = SR / bpf
+    # the pressure of a blade going by: a doublet as long as the chord takes, spread by the distance along the span
+    w = chord / vt * SR * 1.9
+    t = np.arange(int(w * 14)) - w * 5
+    push = -(t / w) * np.exp(-0.5 * (t / w) ** 2)
+    shaken = amp * np.clip(1 + 0.12 * r.standard_normal(len(at)), 0.4, 1.7)
+    jitter = r.standard_normal(len(at)) * SR * 0.0006
+    pulse = place(n, at + jitter, push, shaken)
+    pulse /= np.std(pulse)
+    # the whop: turbulence cut by the blade, swelling as it comes and falling off faster
+    k = np.arange(int(period * 1.0)) / period
+    swell = np.where(k < 0.34, np.sin(np.pi / 2 * np.minimum(k / 0.34, 1)) ** 2.2, np.exp(-(k - 0.34) / 0.15))
+    gate = place(n, at - period * 0.34, swell, shaken)
+    gate = np.clip(gate / np.max(gate), 0, 1)
+    f0 = vt / 220.0
+    body = noise(n, 45 * f0, 420 * f0, -2.5, r) * gate ** 1.3
+    # the hiss of the trailing edges rises and falls with the blade nearest to you
+    edge = noise(n, 500, 0.12 * vt / max(chord, 0.2) * 40, -4.0, r) * (0.22 + gate) * np.clip(1 + 0.15 * slow(n, 2.0, r), 0.4, 2)
+    wash = noise(n, 25, 160, -3.0, r) * (0.55 + 0.45 * gate)
+    x = 0.62 * low * pulse + 1.25 * body / np.std(body) + 0.42 * edge / np.std(edge) + 0.5 * low * wash
+    # the ground and the airframe throw it back once, a little later
+    ir = np.zeros(int(0.03 * SR))
+    ir[0], ir[int(0.0065 * SR)], ir[int(0.019 * SR)] = 1.0, 0.35, 0.2
+    return rms(ring(x, ir))
+
+
+def slap(kind):
+    """Blade slap: each blade hits the tip vortex of the one before it. Sharp cracks in twos and threes."""
+    r = np.random.default_rng(200 + list(ROTORS).index(kind))
+    blades, rpm, radius, chord, low = ROTORS[kind]
+    n, at, amp, bpf = blade_times(kind, r)
+    vt = rpm / 60 * TAU * radius
+    w = 0.13 * chord / vt * SR * 2.6 + 4
+    t = np.arange(int(w * 16)) - w * 5
+    crack = -(t / w) * np.exp(-0.5 * (t / w) ** 2)
+    x = np.zeros(n)
+    for late, loud in ((0.0, 1.0), (0.0042, 0.55), (0.0091, 0.32)):
+        hit = np.exp(0.35 * r.standard_normal(len(at)))
+        x += place(n, at + late * SR + r.standard_normal(len(at)) * 7, crack, amp * hit * loud)
+    x /= np.std(x)
+    m = int(0.16 * SR)
+    tail = r.standard_normal(m) * np.exp(-np.arange(m) / SR / 0.028)
+    tail[0] = 0
+    air = ring(np.abs(x) * x, tail)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    air = np.fft.irfft(np.fft.rfft(air) / (1 + (f / 1300) ** 2) * (f / (f + 90)), n)
+    thud = noise(n, 60, 350, -2, r) * place(n, at, np.exp(-np.arange(int(0.07 * SR)) / SR / 0.014), amp)
+    return rms(x + 0.45 * air / np.std(air) + 0.5 * thud / np.std(thud), -18.0)
+
+
+# tail rotor: blades, rpm, how rough. The Gazelle has a fan of 13 blades in the fin.
+TAILS = {"uh60": (4, 1190, 0.5), "ah64": (4, 1403, 0.8), "uh1b": (2, 1654, 0.6), "uh1y": (4, 1660, 0.5), "ch53": (4, 790, 0.7), "mi8": (3, 1124, 0.7),
+    "bo105": (2, 2219, 0.7), "mh6": (2, 2848, 0.7), "mi2": (2, 1445, 0.7), "gazelle": (13, 5774, 0.3)}
+
+
+def tail(kind):
+    r = np.random.default_rng(300 + list(TAILS).index(kind))
+    blades, rpm, rough = TAILS[kind]
+    shaft = rpm / 60
+    n, turns = whole(shaft, 3.0)
+    x = np.zeros(n)
+    if kind == "gazelle":
+        for h, a in ((1, 1.0), (2, 0.35), (3, 0.12)):
+            x += a * tones(n, h * blades * shaft, r, 0.002, 0.35, 0.5)
+            for side in (-2, -1, 1, 2):
+                x += a * 0.22 * tones(n, (h * blades + side) * shaft, r, 0.002, 0.4, 0.3)
+        return rms(x / np.std(x) + 0.7 * noise(n, 500, 5000, -4, r), -18.0)
+    # AH-64: the four blades stand at 55 and 125 degrees, so it buzzes at half the note and in between
+    spots = [0, 55 / 360, 0.5, 235 / 360] if kind == "ah64" else [k / blades for k in range(blades)]
+    at = np.array([t + p for t in range(turns) for p in spots]) * n / turns
+    own = np.tile(1 + 0.12 * r.standard_normal(len(spots)), turns) * (1 + 0.08 * r.standard_normal(len(at)))
+    w = SR * 0.00055
+    t = np.arange(int(w * 12)) - w * 5
+    x = place(n, at, -(t / w) * np.exp(-0.5 * (t / w) ** 2), own)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    x = np.fft.irfft(np.fft.rfft(x) / (1 + (f / 420.0) ** 1.6), n)
+    gate = place(n, at, np.exp(-np.arange(int(SR / shaft / blades)) / (SR / shaft / blades) / 0.3), own)
+    hiss = noise(n, 350, 3500, -4, r) * gate
+    return rms(x / np.std(x) + rough * hiss / np.std(hiss), -18.0)
+
+
+# --- turboshafts and turboprops ----------------------------------------------------------------------------------
+# gas generator rev/s, the orders of it that carry, gearbox tones Hz, roar of the exhaust, hiss, engines
+TURBINES = {
+    "t700": (745, ((1, .5), (2, .32), (3, .16), (5, .12), (8, .10)), ((1130, .30), (2260, .16), (3420, .1)), 0.9, 0.35, 2),
+    "t53": (419, ((1, .25), (3, .75), (7, .55), (11, .4), (13, .3)), ((540, .16), (1080, .1)), 1.0, 0.3, 1),
+    "t55": (312, ((1, .3), (2, .3), (5, .4), (9, .5), (13, .25)), ((620, .3), (1870, .35), (3010, .15)), 1.2, 0.3, 2),
+    "t64": (283, ((1, .35), (3, .3), (6, .4), (11, .45), (17, .2)), ((760, .22), (2090, .25)), 1.3, 0.3, 2),
+    "tv3": (325, ((1, .4), (2, .25), (4, .35), (9, .5), (14, .35)), ((1010, .30), (2030, .3), (2710, .15)), 1.25, 0.4, 2),
+    "d25v": (170, ((1, .5), (3, .35), (9, .4), (17, .45), (24, .2)), ((430, .35), (1290, .3)), 1.6, 0.3, 2),
+    "gtd350": (750, ((1, .55), (2, .35), (3, .2), (6, .12)), ((910, .3), (1825, .25)), 0.8, 0.35, 2),
+    "astazou": (725, ((1, .7), (2, .45), (3, .2), (4, .15), (7, .1)), ((1450, .2), (2350, .12)), 0.7, 0.35, 1),
+    "a250": (850, ((1, .6), (2, .35), (3, .18), (5, .12)), ((1240, .25), (2210, .22)), 0.6, 0.3, 1),
+    "t56": (230, ((1, .3), (4, .3), (8, .35), (13, .55), (20, .35)), ((1020, .15), (2990, .3)), 1.1, 0.35, 4),
+}
+
+
+def turbine(kind):
+    r = np.random.default_rng(400 + list(TURBINES).index(kind))
+    n1, orders, gears, roar, hiss, engines = TURBINES[kind]
+    n = SR * 5
+    whine = np.zeros(n)
+    for e in range(engines):        # two engines never turn exactly alike: they beat
+        off = 1 + (0.0043 * e if engines < 4 else 0.0011 * e)
+        for order, a in orders:
+            whine += a * tones(n, n1 * order * off, r, 0.0015, 0.32, 0.4)
+            whine += a * 0.16 * tones(n, n1 * (order + 0.5) * off, r, 0.002, 0.4, 0.4)
+    for hz, a in gears:             # gear teeth, with the shaft's turn on both sides
+        for side, k in ((0, 1.0), (-1, 0.35), (1, 0.3)):
+            whine += a * 1.1 * k * tones(n, hz + side * 21.5, r, 0.0005, 0.2, 0.12)
+    stream = noise(n, 60, 700, -3.0, r) * np.clip(1 + 0.22 * slow(n, 7, r), 0.3, 2)
+    burn = noise(n, 250, 2600, -4.0, r) * np.clip(1 + 0.18 * slow(n, 11, r), 0.3, 2)
+    air = noise(n, 3500, 11000, -1.0, r)
+    return rms(whine / np.std(whine) + roar * (0.75 * stream + 0.45 * burn) + hiss * 0.55 * air, -18.0)
+
+
+def prop(kind="c130"):
+    """Four Hamilton Standard propellers of four blades at 1,020 rpm, held almost but not quite in step."""
+    r = np.random.default_rng(480)
+    n = SR * 8
+    x = np.zeros(n)
+    for e in range(4):
+        base = 68.0 + (e - 1.5) * 0.125
+        for h in range(1, 16):
+            x += 0.86 ** h * (1.25 if h in (2, 3) else 1.0) * tones(n, base * h, r, 0.0004, 0.12, 0.08)
+    rip = noise(n, 200, 3200, -4.5, r) * (1 + 0.5 * np.sin(TAU * 68 * np.arange(n) / SR)) * np.clip(1 + 0.15 * slow(n, 3, r), 0.3, 2)
+    return rms(x / np.std(x) + 0.55 * rip / np.std(rip) + 0.35 * noise(n, 30, 200, -3, r), -17.0)
+
+
+# --- jets --------------------------------------------------------------------------------------------------------
+# fan or low shaft rev/s, carrying orders (fan blades and the buzz-saw below them), hiss of the intake, engines
+WHINES = {
+    "tf34": (122.8, ((28, 1.0), (56, .22), (14, .12), (3, .1), (7, .1)), 0.5, 2),          # the A-10's moan
+    "f110": (133, ((32, .7), (4, .18), (9, .2), (16, .3), (23, .25)), 0.9, 1),
+    "f100": (173, ((3, .16), (7, .22), (12, .3), (19, .3), (28, .4)), 0.9, 2),
+    "j79": (124, ((21, .8), (2, .2), (6, .35), (10, .4), (14, .35), (42, .2)), 0.7, 2),     # its howl
+    "rd33": (182, ((3, .2), (8, .28), (13, .4), (20, .45), (28, .25)), 0.85, 2),
+    "rb199": (200, ((2, .16), (6, .25), (11, .3), (23, .55)), 0.8, 2),
+    "al21": (139, ((4, .25), (9, .35), (15, .4), (21, .55), (31, .2)), 0.8, 1),
+    "r95": (148, ((2, .2), (5, .3), (11, .4), (18, .55), (24, .3)), 0.75, 2),
+}
+
+
+def whine(kind):
+    r = np.random.default_rng(500 + list(WHINES).index(kind))
+    n1, orders, hiss, engines = WHINES[kind]
+    n = SR * 5
+    x = np.zeros(n)
+    for e in range(engines):
+        off = 1 + 0.0037 * e
+        for order, a in orders:
+            if n1 * order < SR * 0.42:
+                x += a * tones(n, n1 * order * off, r, 0.0016, 0.35, 0.55)
+                x += a * 0.2 * tones(n, n1 * (order - 1) * off, r, 0.002, 0.4, 0.5)
+                x += a * 0.2 * tones(n, n1 * (order + 1) * off, r, 0.002, 0.4, 0.5)
+    rush = noise(n, 700, 9000, -2.5, r) * np.clip(1 + 0.12 * slow(n, 6, r), 0.4, 2)
+    return rms(x / np.std(x) + hiss * 1.1 * rush + 0.3 * noise(n, 120, 900, -3, r), -18.0)
+
+
+def steepen(x, k):
+    """What loud sound does to itself on its way through the air: the peaks run ahead, the fronts become shocks."""
+    n = len(x)
+    at = np.arange(n) - k * x
+    at = np.maximum.accumulate(at)
+    long_at = np.concatenate([at[-4000:] - n, at, at[:4000] + n]) + np.arange(n + 8000) * 1e-7
+    long_x = np.concatenate([x[-4000:], x, x[:4000]])
+    return np.interp(np.arange(n), long_at, long_x)
+
+
+def roar(kind):
+    """Jet noise: the mixing of the exhaust with the air round it. Deeper the bigger the nozzle."""
+    seed, peak, shock, seconds = {"jet_roar": (560, 210, 6, 7), "jet_burner": (561, 105, 26, 7)}[kind]
+    r = np.random.default_rng(seed)
+    n = SR * seconds
+    f = np.fft.rfftfreq(n, 1 / SR)
+    f[0] = 1e-3
+    g = 1 / np.sqrt((peak / f) ** 3.2 + (f / peak) ** 1.9)        # the haystack
+    g[0] = 0
+    x = np.fft.irfft(np.fft.rfft(r.standard_normal(n)) * g, n)
+    x /= np.std(x)
+    x += 0.18 * (x ** 2 - 1)                                      # the crackle: sharp up, slow down
+    x = steepen(x, shock)
+    x *= np.clip(1 + 0.16 * slow(n, 4, r) + 0.08 * slow(n, 14, r), 0.35, 2)
+    if kind == "jet_burner":                                      # the flame's own howl in the pipe
+        x += 0.10 * tones(n, 74, r, 0.02, 0.6, 0.9) + 0.35 * noise(n, 28, 80, 0, r)
+    return rms(x, -16.0)
+
+
+# --- piston engines ----------------------------------------------------------------------------------------------
+# cylinders, strokes, rpm of the loop, diesel knock, exhaust pipe m, turbo Hz (0 = none), bangs' unevenness, deep
+PISTONS = {
+    "v8_diesel": (8, 4, 1800, 0.8, 3.2, 0, 0.16, 1.0),          # Humvee 6.2 l
+    "i6_diesel": (6, 4, 1500, 0.9, 3.0, 6900, 0.12, 1.1),       # M-ATV's Caterpillar
+    "multifuel": (6, 4, 1600, 1.0, 1.6, 5400, 0.2, 1.1),        # M35's LDT-465: the whistler
+    "v8_petrol": (8, 4, 2000, 0.12, 3.8, 0, 0.2, 1.0),          # Ural-375, BRDM-2, BTR-70
+    "i4_diesel": (4, 4, 2000, 0.8, 3.0, 0, 0.14, 0.7),          # the pickup
+    "v12_diesel": (12, 4, 1500, 0.55, 1.2, 0, 0.2, 1.5),        # T-72 and the Scud's truck
+    "v6_diesel": (6, 4, 1800, 0.7, 1.0, 0, 0.24, 1.25),         # BMP-2, Shilka
+    "v6_twostroke": (6, 2, 1800, 0.65, 1.0, 1980, 0.14, 0.9),   # M113's Detroit Diesel, the blower screams
+    "v8_turbo": (8, 4, 1900, 0.7, 1.2, 6100, 0.14, 1.35),       # Bradley's Cummins VTA-903
+}
+
+
+def piston(kind):
+    r = np.random.default_rng(600 + list(PISTONS).index(kind))
+    cyl, strokes, rpm, knock, pipe, turbo, uneven, deep = PISTONS[kind]
+    cycle_hz = rpm / 60 / (2 if strokes == 4 else 1)
+    n, cycles = whole(cycle_hz, 4.0)
+    order = np.arange(cyl) / cyl
+    if kind in ("v8_petrol", "v8_diesel"):         # each pipe gets four of the eight, unevenly spaced: the burble
+        order = order + np.array([0, .02, -.015, .01, 0, -.02, .018, -.008])
+    if kind in ("v6_diesel", "v12_diesel"):
+        order = order + 0.022 * np.where(np.arange(cyl) % 2, 1, -1)
+    at = np.array([c + o for c in range(cycles) for o in order]) * n / cycles
+    own = np.tile(1 + uneven * r.standard_normal(cyl), cycles) * (1 + 0.07 * r.standard_normal(len(at)))
+    at = at + r.standard_normal(len(at)) * SR * 0.00012
+    # out of the exhaust valve: a hard puff, then the pipe rings at its quarter waves
+    t = np.arange(int(0.09 * SR)) / SR
+    puff = np.exp(-t / 0.0045) * np.sin(TAU * 95 * t + 0.5) + 0.5 * np.exp(-t / 0.0018) * np.sin(TAU * 260 * t)
+    x = place(n, at, puff, own)
+    ir = np.zeros(int(0.12 * SR))
+    ir[0] = 1
+    back, k = 2 * pipe / 480.0, 1
+    while k * back < 0.11:
+        ir[int(k * back * SR)] += (-0.52) ** k
+        k += 1
+    x = ring(x, ir)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    cut = 900 / deep
+    x = np.fft.irfft(np.fft.rfft(x) / (1 + (f / cut) ** 1.8) * (f / (f + 22)), n)
+    x /= np.std(x)
+    rasp = noise(n, 150, 2600, -4, r) * place(n, at, np.exp(-np.arange(int(0.03 * SR)) / SR / 0.006), own)
+    x += 0.45 * rasp / np.std(rasp)
+    # diesel knock: the block and the covers rung by each bang
+    m = int(0.02 * SR)
+    u = np.arange(m) / SR
+    rattle = sum(a * np.exp(-u / d) * np.sin(TAU * h * u + p) for h, a, d, p in ((1150, 1, .0022, 0), (1840, .8, .0016, 1), (2900, .5, .0011, 2), (4300, .3, .0008, 0.4)))
+    k = place(n, at + 0.0009 * SR, rattle, own * np.exp(0.3 * r.standard_normal(len(at))))
+    x += knock * 0.5 * k / np.std(k)
+    # valves and gears, the fan and the air going in
+    tick = place(n, np.arange(cycles * cyl * 2) * n / (cycles * cyl * 2), rattle[:200] * np.hanning(400)[200:], 1 + 0.4 * r.standard_normal(cycles * cyl * 2))
+    x += 0.1 * tick / np.std(tick) + 0.16 * noise(n, 300, 3500, -4, r)
+    x += 0.1 * tones(n, rpm / 60 * 7, r, 0.001, 0.3, 0.4) + 0.05 * tones(n, rpm / 60 * 31, r, 0.001, 0.3, 0.3)
+    if turbo:
+        a = {"multifuel": 0.34, "v6_twostroke": 0.42}.get(kind, 0.12)
+        x += a * (tones(n, turbo, r, 0.006, 0.35, 0.5) + 0.3 * tones(n, turbo * 1.5, r, 0.006, 0.4, 0.5))
+    return rms(x, -17.0)
+
+
+def tank_turbine(kind):
+    """The gas turbine tanks: almost no exhaust note, a whistle and a rush of air."""
+    r = np.random.default_rng(650 if kind == "agt1500" else 651)
+    n = SR * 5
+    n1 = 375 if kind == "agt1500" else 440
+    x = sum(a * tones(n, hz, r, 0.002, 0.3, 0.45) for hz, a in ((n1, .35), (2 * n1, .3), (n1 * 5.03, .55), (n1 * 7.4, .3), (n1 * 11, .22)))
+    fan = tones(n, 610, r, 0.002, 0.2, 0.3) + 0.4 * tones(n, 1220, r, 0.002, 0.2, 0.3)
+    low = noise(n, 45, 420, -2.5, r) * np.clip(1 + 0.2 * slow(n, 6, r), 0.3, 2)
+    return rms(x / np.std(x) + 0.3 * fan + 1.0 * low + 0.6 * noise(n, 500, 7000, -3, r), -18.0)
+
+
+# --- running gear, at 8 m/s ----------------------------------------------------------------------------------------
+def track(kind):
+    steel = kind == "track_steel"
+    r = np.random.default_rng(700 if steel else 701)
+    link = 0.137 if steel else 0.152                    # pitch of a link, m
+    links = round(8 / link * 5)
+    n = SR * 5
+    at = np.arange(links) * n / links + r.standard_normal(links) * SR * 0.0011
+    loud = np.exp(0.38 * r.standard_normal(links))
+    u = np.arange(int(0.06 * SR)) / SR
+    modes = ((390, 1, .011), (815, .9, .009), (1430, .8, .007), (2380, .6, .005), (3650, .4, .004)) if steel else ((210, 1, .010), (470, .8, .007), (930, .4, .005), (1700, .2, .003))
+    clank = sum(a * np.exp(-u / d) * np.sin(TAU * h * u + i) for i, (h, a, d) in enumerate(modes))
+    x = place(n, at, clank, loud)
+    x /= np.std(x)
+    # the sprocket teeth, and the road wheels rolling over the joints
+    teeth = place(n, (np.arange(links) + 0.45) * n / links, clank[: len(u) // 2] * np.exp(-u[: len(u) // 2] / 0.004), np.exp(0.5 * r.standard_normal(links)))
+    x += 0.45 * teeth / np.std(teeth)
+    grind = noise(n, 70, 900, -3, r) * np.clip(1 + 0.35 * slow(n, 9, r), 0.1, 2.5)
+    x += (0.55 if steel else 0.9) * grind + 0.12 * noise(n, 1500, 7000, -3, r)
+    if steel:                                           # dry pins squeal now and then
+        for hz in (1130, 1490, 1980):
+            x += 0.5 * tones(n, hz, r, 0.012, 0.3, 0.5) * np.clip(slow(n, 1.6, r) - 0.9, 0, 1.5)
+    return rms(x, -18.0)
+
+
+def tyres(_kind):
+    r = np.random.default_rng(710)
+    n = SR * 5
+    lugs = tones(n, 62, r, 0.01, 0.4, 0.5) + 0.6 * tones(n, 124, r, 0.01, 0.4, 0.5)
+    stones = place(n, r.uniform(0, n, 260), np.exp(-np.arange(200) / 22) * np.sin(np.arange(200) * 0.55), np.exp(0.9 * r.standard_normal(260)))
+    return rms(noise(n, 60, 1400, -3.5, r) * np.clip(1 + 0.2 * slow(n, 6, r), 0.3, 2) + 0.3 * lugs + 0.3 * stones / np.std(stones), -20.0)
+
+
+# --- guns ---------------------------------------------------------------------------------------------------------
+def tail_off(x, seconds):
+    k = min(len(x), int(seconds * SR))
+    x[-k:] *= np.linspace(1, 0, k) ** 2
+    return x
+
+
+def lowpass_sweep(x, f_from, f_to, tau):
+    """A one-pole low-pass whose corner sinks with time: the high notes of an echo die first."""
+    out = np.zeros(len(x))
+    block = 256
+    y1 = y2 = 0.0
+    for s in range(0, len(x), block):
+        fc = f_to + (f_from - f_to) * np.exp(-s / SR / tau)
+        a = 1 - np.exp(-TAU * fc / SR)
+        for i in range(s, min(s + block, len(x))):
+            y1 += a * (x[i] - y1)
+            y2 += a * (y1 - y2)
+            out[i] = y2
+    return out
+
+
+def bang(seed, size, seconds, echo, hard, far=False):
+    """A blast: shock, the gas behind it, its reflection off the ground, then the land answering. `size` 1 = 120 mm gun."""
+    r = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    d = 0.010 * size ** 0.5
+    wave = (1 - t / d) * np.exp(-t / d)                              # Friedlander's curve
+    dirt = r.standard_normal(n)
+    gas = lowpass_sweep(dirt, 5200, 130 / size ** 0.4, 0.045 * size ** 0.4) * (np.exp(-t / (0.11 * size ** 0.5)) + 0.22 * np.exp(-t / (0.42 * size ** 0.3)))
+    x = 1.3 * wave + hard * gas / np.max(np.abs(gas))
+    late = int(0.011 * SR)
+    x[late:] += 0.55 * x[:-late]
+    roll = lowpass_sweep(r.standard_normal(n), 1500, 110, 0.5)
+    shape = np.zeros(n)
+    for _ in range(11):                                              # hills and woods, each at its own distance
+        a = r.uniform(0.02, seconds * 0.5)
+        shape += np.where(t > a, np.exp(-(t - a) / r.uniform(0.18, 0.55)) * np.clip((t - a) / 0.05, 0, 1), 0) * np.exp(-a * 1.5)
+    roll = roll / np.std(roll) * shape / np.max(shape)
+    x = np.tanh(x * 1.8) + echo * 0.30 * roll
+    if far:
+        x = lowpass_sweep(x, 420, 95, 0.5)
+        x *= np.clip(t / 0.012, 0, 1)
+    x = tail_off(x, seconds * 0.45)
+    return np.tanh(x / np.max(np.abs(x)) * 1.5) / np.tanh(1.5) * 0.95
+
+
+SHOTS = {
+    "cannon_tank_0": (800, 1.0, 3.6, 1.0, 1.0, False), "cannon_tank_1": (801, 1.1, 3.6, 1.0, 1.0, False), "cannon_far_0": (802, 1.6, 4.5, 1.6, 0.8, True), "cannon_far_1": (803, 1.9, 4.5, 1.7, 0.8, True),
+    "howitzer_0": (804, 1.5, 4.0, 1.3, 1.1, False), "howitzer_1": (805, 1.6, 4.0, 1.3, 1.1, False),
+    "autocannon_0": (806, 0.16, 1.3, 0.55, 0.9, False), "autocannon_1": (807, 0.17, 1.3, 0.55, 0.9, False), "autocannon_2": (808, 0.15, 1.3, 0.55, 0.9, False),
+    "heavy_mg_0": (809, 0.07, 1.0, 0.45, 0.9, False), "heavy_mg_1": (810, 0.075, 1.0, 0.45, 0.9, False),
+    "blast_0": (811, 2.2, 4.0, 1.1, 1.5, False), "blast_1": (812, 2.8, 4.4, 1.2, 1.6, False), "blast_2": (813, 2.0, 3.8, 1.0, 1.4, False),
+    "blast_far_0": (814, 3.0, 5.0, 1.8, 1.0, True), "blast_far_1": (815, 3.6, 5.0, 1.9, 1.0, True),
+}
+# rounds a second, calibre factor: six barrels at 100 a second are a tearing note, a GSh-30-1 at 25 still hammers
+GUNS = {"gun_m61_loop": (100, 0.10), "gun_gsh623_loop": (90, 0.13), "gun_gsh302_loop": (45, 0.2), "gun_30mm_loop": (30, 0.22), "gun_bk27_loop": (28, 0.18), "gun_gsh301_loop": (25, 0.24), "gun_gau8_loop": (65, 0.24), "gun_m197_loop": (11, 0.12)}
+
+
+def gun_loop(kind):
+    r = np.random.default_rng(850 + list(GUNS).index(kind))
+    rate, size = GUNS[kind]
+    n = SR * 2
+    count = rate * 2
+    at = np.arange(count) * n / count + r.standard_normal(count) * SR * 0.00035
+    t = np.arange(int(0.16 * SR)) / SR
+    d = 0.006 * size ** 0.5
+    x = np.zeros(n)
+    for k in range(6):                                 # each barrel sounds a little different
+        gas = r.standard_normal(len(t)) * np.exp(-t / (0.030 * size ** 0.5))
+        gas = np.convolve(gas, np.hanning(9) / 4, "same")
+        shot = 1.4 * (1 - t / d) * np.exp(-t / d) + 0.75 * gas
+        who = np.arange(count) % 6 == k
+        x += place(n, at[who], shot, (1 + 0.1 * r.standard_normal(count))[who])
+    x /= np.std(x)
+    boom = noise(n, 45, 500, -3, r) * np.clip(1 + 0.2 * slow(n, 8, r), 0.3, 2)
+    x = x + 0.55 * boom + (0.12 * tones(n, 640, r, 0.002, 0.2, 0.3) if rate > 40 else 0)
+    return rms(np.tanh(x * 0.8), -13.0)
+
+
+JOBS = {}
+for _k in ROTORS:
+    JOBS["rotor_" + _k] = (rotor, _k)
+    JOBS["slap_" + _k] = (slap, _k)
+for _k in TAILS:
+    JOBS["tail_" + _k] = (tail, _k)
+for _k in TURBINES:
+    JOBS["turbine_" + _k] = (turbine, _k)
+JOBS["prop_c130"] = (prop, "c130")
+for _k in WHINES:
+    JOBS["whine_" + _k] = (whine, _k)
+JOBS["jet_roar"], JOBS["jet_burner"] = (roar, "jet_roar"), (roar, "jet_burner")
+for _k in PISTONS:
+    JOBS["engine_" + _k] = (piston, _k)
+for _k in ("agt1500", "gtd1250"):
+    JOBS["engine_" + _k] = (tank_turbine, _k)
+JOBS["track_steel"], JOBS["track_rubber"], JOBS["tyres"] = (track, "track_steel"), (track, "track_rubber"), (tyres, "")
+for _k in GUNS:
+    JOBS[_k] = (gun_loop, _k)
+for _k in SHOTS:
+    JOBS[_k] = (None, _k)
+
+
+def run(name):
+    make, arg = JOBS[name]
+    write(name, bang(*SHOTS[arg]) if make is None else make(arg), SR, 3)
+
+
+if __name__ == "__main__":
+    wanted = [k for k in JOBS if len(sys.argv) < 2 or any(k.startswith(a) for a in sys.argv[1:])]
+    with ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        list(pool.map(run, wanted))
