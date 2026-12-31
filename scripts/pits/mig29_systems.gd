@@ -47,6 +47,7 @@ var warn := {}
 var stop_t := 0.0                         # the clock's stop watch
 var stop_on := false
 var volts := 0.0
+var mark_mm := 1.1                        # millimetres for one step of a little pointer's scale
 var _cut := [true, true]
 var _thr_was := [-0.2, -0.2]
 var _gear_seen := false
@@ -144,7 +145,7 @@ func cold() -> void:
 	gyro = 0.0; radar_t = 0.0; spo_t = 0.0; damped = false; ap = ""
 	stpt = 0; way = 0.0; ramps = [0.0, 0.0]; aek_t = 0.0; aek_k = 0; stop_t = 0.0; stop_on = false
 	_cut = [true, true]; _thr_was = [-0.2, -0.2]; _fire_was = 1; _aek_seen = 0
-	for k in 2:
+	for k in engines.size():
 		(engines[k] as PitTurbofan).cold(float(air["oat"]))
 		sw["thr%d" % (k + 1)] = -0.2
 		changed.append("thr%d" % (k + 1))
@@ -302,12 +303,12 @@ func _frames() -> void:
 
 ## The throttles: a finger moves the POWER lever with either of them, and both follow that.
 func _levers_follow() -> void:
-	for k in 2:
+	for k in engines.size():
 		var x: float = sw["thr%d" % (k + 1)]
 		if not is_equal_approx(x, _thr_was[k]):
 			_cut[k] = x < -0.001
 			if not _cut[k] and _thr_was[k] >= -0.001: power_lever = x
-	for k in 2:
+	for k in engines.size():
 		var id := "thr%d" % (k + 1)
 		var x: float = -0.2 if _cut[k] else (power_lever if power_lever >= 0.0 else float(air["collective"]))
 		if not is_equal_approx(sw[id], x): changed.append(id)
@@ -401,7 +402,7 @@ func _controls() -> void:
 	if not damped: ap = ""
 	stab_ok = damped
 	boost = 1.0 if hyd[0] and hyd[1] else (0.85 if hyd[0] or hyd[1] else (0.6 if is_at("em_pump", "ON") else 0.4))
-	if brakes_set() and running and maxf(sw["thr1"], sw["thr2"]) > 0.25: put("pbrake", "ОТКЛ")
+	if brakes_set() and running and maxf(sw["thr1"], sw.get("thr2", 0.0)) > 0.25: put("pbrake", "ОТКЛ")
 	var up: bool = air["gear_up"]
 	var spare := at("alt_gear") == 1 and up                  # compressed air, down only
 	_lever("gear", 0 if up else 1, 0 if _gear_seen else 1, "gear", "" if hyd[0] or spare or at("gear") == 0 and air["on_ground"] else "ШАССИ: no pressure in the general system. Pull АВАР ШАССИ, then put the lever down")
@@ -490,9 +491,18 @@ func hud_word() -> String:
 	return String(items["wcs"]["pos"][at("wcs")])
 
 
+func to_land() -> bool:
+	return is_at("landing", "ПОСАДКА")
+
+
+## The set that hears the base's beacon works.
+func beacon_on() -> bool:
+	return conv and is_at("pw_nav", "ON")
+
+
 ## Where the way leads: the base, or one of three points.
 func goal() -> Vector3:
-	if stpt <= 0 or stpt > MapLayout.LANDING_ZONES.size() or is_at("landing", "ПОСАДКА"): return air["base"]
+	if stpt <= 0 or stpt > MapLayout.LANDING_ZONES.size() or to_land(): return air["base"]
 	var p: Vector2 = MapLayout.LANDING_ZONES[stpt - 1]["center"]
 	return Vector3(p.x, 0.0, p.y)
 
@@ -666,8 +676,9 @@ func aoa() -> float:
 # --- readings ---------------------------------------------------------------------------------------------
 ## The little pointers beside their scales are drawn by place: half the scale's length up is 1, down is -1.
 func _mark(id: String, x: float) -> void:
-	var it: Dictionary = items[id]
-	val[id] = clampf(-PitModel.on_scale(it["cal"], x) * 0.0011 / float(it["slide_mm"][1]), -1.0, 1.0)
+	var it: Dictionary = items.get(id, {})
+	if not it.has("slide_mm"): val[id] = x                       # a dial, or not in this cockpit
+	else: val[id] = clampf(-PitModel.on_scale(it["cal"], x) * mark_mm * 0.001 / float(it["slide_mm"][1]), -1.0, 1.0)
 
 
 func _readings(dt: float) -> void:
@@ -677,14 +688,15 @@ func _readings(dt: float) -> void:
 	v["stick"] = air["cyclic"]
 	v["can_open"] = 0.0 if canopy_locked() else 1.0
 	v["volt"] = volts
-	for k in 2:
+	for k in engines.size():
 		var e: PitTurbofan = engines[k]
 		var n := str(k + 1)
 		v["rpm" + n] = e.rpm if conv else 0.0
 		follow("egt" + n, maxf(e.ftit, 200.0) if conv else 200.0, dt, 0.3)
 		_mark("ramp" + n, ramps[k] if ess else 0.0)
 	follow("fuel", kg / 1000.0 if ess else 0.0, dt, 0.5)
-	var burn: float = (engines[0].flow + engines[1].flow) / LB / 3600.0
+	var burn := 0.0
+	for e: PitTurbofan in engines: burn += e.flow / LB / 3600.0
 	var kmh := (air["vel"] as Vector3).length() * 3.6
 	follow("range_km", clampf(maxf(kg - LOW, 0.0) / maxf(burn, 0.4) / 3600.0 * maxf(kmh, 750.0 if is_at("fu_opt", "ОПТ") else 0.0), 0.0, 9990.0) if ac and running else 0.0, dt, 2.0)
 	# pressures. Compressed air for brakes, canopy and emergencies stays in its bottles.
@@ -733,14 +745,14 @@ func _readings(dt: float) -> void:
 	var card: float = v.get("hsi_card", 0.0)
 	var home := to_place(air["base"])
 	var to := to_place(goal())
-	var tuned := conv and is_at("pw_nav", "ON")
+	var tuned := beacon_on()
 	_swing("hsi_brg", float(to[0] if is_at("brg_src", "РСБН") else home[0]) - card if tuned else 90.0, dt)
 	_swing("hsi_crs", course - card, dt)
 	v["course"] = fposmod(roundf(course), 360.0)
 	v["way_km"] = minf(roundf(float(to[1]) / 1000.0), 999.0) if tuned else 0.0
 	follow("steer", steer(float(to[0])) if up and tuned else 0.0, dt, 0.3)
 	var slope := rad_to_deg(atan2(float(air["agl"]) / 3.28084, maxf(float(home[1]), 1.0)))
-	follow("gs", clampf(2.7 - slope, -1.0, 1.0) if tuned and is_at("landing", "ПОСАДКА") and float(home[1]) < 20000.0 else 0.0, dt, 0.3)
+	follow("gs", clampf(2.7 - slope, -1.0, 1.0) if tuned and to_land() and float(home[1]) < 20000.0 else 0.0, dt, 0.3)
 	v["nav_ch"] = 1000.0 + 37.0 * (at("nav_chk") + 1)
 	v["ldg_ch"] = at("ldg_chk") + 1.0
 	v["r_ch"] = float(at("r_ch"))

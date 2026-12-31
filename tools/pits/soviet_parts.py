@@ -271,5 +271,45 @@ def seat(g, D, ox, oy, s0=0.0, low=0.0):
         g.tube([tuple(p) for p in curve(loop + loop[:1], 3)[:-1]], .0080, "RedPaint", 8, close=True)
 
 
+def gear29(g, p, i, m):
+    """The gear lever: a flat arm with a clear ribbed wheel at its end, in a slot."""
+    g.box((0, 0, .5), (11, 60, 1), "Void")
+    for s in (-1, 1):
+        g.box((s * 6.4, 0, 1), (1.4, 62, 2), "White")
+    g.item = record(i, p, m, (0, 0, -14), 24, deg=[-a for a in i["swing"]], ax="x", grab=[0, 0, 56])
+    g.box((0, 0, 16), (6, 14, 60), "KnobBlack", 2)
+    g.lathe([(14, -7), (15.5, -5), (15.5, 5), (14, 7)], "Clear", (0, 0, 56), 26, axis="x", cap=(True, True))
+    for x in (-3.6, 0, 3.6):
+        g.lathe([(16.1, x - .8), (16.1, x + .8)], "KnobGrey", (0, 0, 56), 26, axis="x", cap=(True, True))
+
+
+def frame(g, p, i, m):
+    """The wire frame over a block of switches: pulled down, its bars push them all to ON at once."""
+    w, h = i["w"] / 2, i["h"]
+    for s in (-1, 1):
+        g.lathe([(4, -4), (4, 4)], "Steel", (s * (w + 4), 2, 7), 12, axis="x", cap=(True, True)); g.box((s * (w + 4), 0, 3), (7, 12, 6), "PitBlue", 1)
+    g.item = record(i, p, m, (0, 2, 7), 16, deg=[i["swing"][1], i["swing"][0]], ax="x", grab=[0, h, 18])
+    g.tube([(-w, 2, 7), (-w, 10, 21), (-w, h - 6, 24), (-w + 6, h, 24), (w - 6, h, 24), (w, h - 6, 24), (w, 10, 21), (w, 2, 7)], 2.2, "PitBlue", 8)
+    for x in (-w / 3, w / 3):
+        g.tube([(x, h, 24), (x, 6, 24)], 1.7, "PitBlue", 6)
+    for y in (14, h * .52):
+        g.tube([(-w, y, 23), (w, y, 23)], 1.7, "PitBlue", 6)
+
+
+def airlev(g, p, i, m):
+    """The cockpit air's lever: a black ball on a cranked arm, over a yellow quadrant."""
+    g.box((0, -16, 1), (74, 7, 2), "Yellow", .8); g.box((0, -16, 2.1), (66, 2.4, .6), "Void")
+    g.item = record(i, p, m, (0, -22, 0), 20, deg=[-a for a in i["swing"]], ax="z", grab=[0, 28, 22])
+    g.lathe([(8, 0), (8, 5), (6, 7)], "DarkSteel", (0, -22, 0), 16); g.tube([(0, -22, 5), (0, 4, 8), (0, 22, 16)], 3, "Steel", 8); g.lathe([(4, 12), (9, 16), (10.5, 22), (8, 29), (3, 32)], "KnobBlack", (0, 27, -2), 16, smooth=70)
+
+
+def on_face(f):
+    """A plane of the layout as a drawing frame in millimetres: x right, y up, z out of it."""
+    np = kit.np
+    m = np.eye(4)
+    m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = f.r / 1000, f.u / 1000, f.n / 1000, f.o
+    return m
+
+
 KINDS.update(dot=dot, bird=bird, mark=mark, ringbut=ringbut, redcap=redcap, nkey=nkey, bigbut=bigbut, crossknob=crossknob, rotvalve=rotvalve, throttles=throttles, slider=slider)
-LOOKS.update(redloop=redloop, cover=cover, canlev=canlev, pinflag=pinflag, redtab=redtab)
+LOOKS.update(gear29=gear29, frame=frame, airlev=airlev, redloop=redloop, cover=cover, canlev=canlev, pinflag=pinflag, redtab=redtab)
