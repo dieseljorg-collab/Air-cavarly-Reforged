@@ -152,6 +152,10 @@ func _paint() -> void:
 	if bool(_modes.get("eagle", false)):
 		_paint_eagle()
 		return
+	if bool(_modes.get("fulcrum", false)):
+		MiG29Hud.paint(_sheet, _font, heli, _modes)
+		_paint_aim(_spot(0, 0))
+		return
 	if bool(_modes.get("scales_move", false)):
 		_paint_viper()
 		return
@@ -397,7 +401,7 @@ func _box(at: Vector2, t: String, fs := 46, half := BOX) -> void:
 func _paint_aim(fp: Vector2) -> void:
 	var c := _sheet
 	var w := heli.weapons
-	var own := bool(_modes.get("scales_move", false)) or bool(_modes.get("eagle", false))
+	var own := bool(_modes.get("scales_move", false)) or bool(_modes.get("eagle", false)) or bool(_modes.get("fulcrum", false))
 	if not own: _txt(Vector2(256 - SIDE, 300), "%s %d" % [{"bomb": "BOMB", "agm65": "MAV"}.get(w.current(), w.title()), w.left()], 30)
 	var at := w.target_spot()
 	if at != Vector2.INF:

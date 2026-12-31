@@ -410,9 +410,9 @@ def needle(g, p, i, m, ink):
         up = -2.7
     g.item = record(i, p, m, (0, 0, 0), max(4, r * .8), **kw)
     if look == "bar_h":
-        g.box((0, 0, up), (L * 2, 1.1, .4), ink)
+        g.box((0, 0, up), (L * 2, 1.1, .4), i.get("col", ink))
     elif look == "bar_v":
-        g.box((0, 0, up), (1.1, L * 2, .4), ink)
+        g.box((0, 0, up), (1.1, L * 2, .4), i.get("col", ink))
     elif look == "ball":
         g.lathe([(3.2, up - .5), (3.2, up + .6), (2, up + 1.4)], "KnobBlack", seg=14)
     elif look == "tick":
