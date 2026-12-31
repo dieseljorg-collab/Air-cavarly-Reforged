@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""The engines, rotors, jets, tracks and big guns of every aircraft and vehicle, built from what makes the noise
+"""The engines, rotors, jets and tracks of every aircraft and vehicle, built from what makes the noise
 in the real machine: blade counts and rotor speeds, shaft speeds and compressor blades, cylinders and firing order,
 track link pitch, the size and speed of a jet, and with real blades, jets, trucks and tanks out of recordings/ worked
-in. CC0 like the rest (audio/LICENSE.md).
+in. CC0 like the rest (audio/LICENSE.md). Guns and explosions: make_real.py.
 
     python3 tools/audio/make_machines.py             # all of them, a few processes at a time
     python3 tools/audio/make_machines.py rotor_uh60  # only names starting with that
@@ -583,39 +583,6 @@ def bang(seed, size, seconds, echo, hard, far=False):
     return np.tanh(x / np.max(np.abs(x)) * 1.5) / np.tanh(1.5) * 0.95
 
 
-SHOTS = {
-    "cannon_tank_0": (800, 1.0, 3.6, 1.0, 1.0, False), "cannon_tank_1": (801, 1.1, 3.6, 1.0, 1.0, False), "cannon_far_0": (802, 1.6, 4.5, 1.6, 0.8, True), "cannon_far_1": (803, 1.9, 4.5, 1.7, 0.8, True),
-    "howitzer_0": (804, 1.5, 4.0, 1.3, 1.1, False), "howitzer_1": (805, 1.6, 4.0, 1.3, 1.1, False),
-    "autocannon_0": (806, 0.16, 1.3, 0.55, 0.9, False), "autocannon_1": (807, 0.17, 1.3, 0.55, 0.9, False), "autocannon_2": (808, 0.15, 1.3, 0.55, 0.9, False),
-    "heavy_mg_0": (809, 0.07, 1.0, 0.45, 0.9, False), "heavy_mg_1": (810, 0.075, 1.0, 0.45, 0.9, False),
-    "blast_0": (811, 2.2, 4.0, 1.1, 1.5, False), "blast_1": (812, 2.8, 4.4, 1.2, 1.6, False), "blast_2": (813, 2.0, 3.8, 1.0, 1.4, False),
-    "blast_far_0": (814, 3.0, 5.0, 1.8, 1.0, True), "blast_far_1": (815, 3.6, 5.0, 1.9, 1.0, True),
-}
-# rounds a second, calibre factor: six barrels at 100 a second are a tearing note, a GSh-30-1 at 25 still hammers
-GUNS = {"gun_m61_loop": (100, 0.10), "gun_gsh623_loop": (90, 0.13), "gun_gsh302_loop": (45, 0.2), "gun_30mm_loop": (30, 0.22), "gun_bk27_loop": (28, 0.18), "gun_gsh301_loop": (25, 0.24), "gun_gau8_loop": (65, 0.24), "gun_m197_loop": (11, 0.12)}
-
-
-def gun_loop(kind):
-    r = np.random.default_rng(850 + list(GUNS).index(kind))
-    rate, size = GUNS[kind]
-    n = SR * 2
-    count = rate * 2
-    at = np.arange(count) * n / count + r.standard_normal(count) * SR * 0.00035
-    t = np.arange(int(0.16 * SR)) / SR
-    d = 0.006 * size ** 0.5
-    x = np.zeros(n)
-    for k in range(6):                                 # each barrel sounds a little different
-        gas = r.standard_normal(len(t)) * np.exp(-t / (0.030 * size ** 0.5))
-        gas = np.convolve(gas, np.hanning(9) / 4, "same")
-        shot = 1.4 * (1 - t / d) * np.exp(-t / d) + 0.75 * gas
-        who = np.arange(count) % 6 == k
-        x += place(n, at[who], shot, (1 + 0.1 * r.standard_normal(count))[who])
-    x /= np.std(x)
-    boom = noise(n, 45, 500, -3, r) * np.clip(1 + 0.2 * slow(n, 8, r), 0.3, 2)
-    x = x + 0.55 * boom + (0.12 * tones(n, 640, r, 0.002, 0.2, 0.3) if rate > 40 else 0)
-    return rms(np.tanh(x * 0.8), -13.0)
-
-
 JOBS = {}
 for _k in ROTORS:
     JOBS["rotor_" + _k] = (rotor, _k)
@@ -633,15 +600,11 @@ for _k in PISTONS:
 for _k in ("agt1500", "gtd1250"):
     JOBS["engine_" + _k] = (tank_turbine, _k)
 JOBS["track_steel"], JOBS["track_rubber"], JOBS["tyres"] = (track, "track_steel"), (track, "track_rubber"), (tyres, "")
-for _k in GUNS:
-    JOBS[_k] = (gun_loop, _k)
-for _k in SHOTS:
-    JOBS[_k] = (None, _k)
 
 
 def run(name):
     make, arg = JOBS[name]
-    write(name, bang(*SHOTS[arg]) if make is None else make(arg), SR, 3)
+    write(name, make(arg), SR, 3)
 
 
 if __name__ == "__main__":

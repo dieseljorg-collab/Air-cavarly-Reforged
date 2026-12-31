@@ -84,7 +84,16 @@ def fade_out(x, sr, seconds):
     return x
 
 
-def write(name, x, sr=SR, quality=3):
+# made from real recordings by make_real.py, and the radio by make_radio.py: the older scripts leave these alone
+REAL = ("rifle_", "mg_shot", "sniper_shot", "m60_", "heavy_mg_", "dshk_", "autocannon_", "cannon_", "howitzer_", "blast_", "explosion_", "bullet_crack", "rpg_launch",
+        "ffar_rocket_", "s5_rocket_", "sneb_rocket_", "hot_launch", "m621_burst_loop", "minigun_loop", "gun_", "a10_gun_", "hit_metal_", "flare_pop", "wind_loop",
+        "bh_door_", "mi8_door_", "uh1b_door_", "uh1b_pilotdoor_", "gazelle_door_", "radio_")
+
+
+def write(name, x, sr=SR, quality=3, real=False):
+    if name.startswith(REAL) and not real:
+        print(f"{name}: kept, it is made from recordings")
+        return
     os.makedirs(OUT, exist_ok=True)
     pcm = (np.clip(x, -1, 1) * 32767).astype("<i2")
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
