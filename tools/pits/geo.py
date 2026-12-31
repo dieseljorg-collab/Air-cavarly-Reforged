@@ -125,7 +125,7 @@ class Geo:
     def lathe(self, prof, mat, at=(0, 0, 0), seg=16, axis="z", smooth=40.0, cap=(False, True), col=None, sx=1.0):
         """(radius, height) pairs from the bottom up, spun round `axis`."""
         if self.coarse < 1:
-            seg = max(6, round(seg * self.coarse))
+            seg = max(6, round(seg * self.coarse), min(seg, getattr(self, "fine", 0)) if seg >= 28 else 0)      # fine: big rims stay this round
 
         def q(r, h, a):
             x, y = r * math.cos(a) * sx, r * math.sin(a)

@@ -81,7 +81,7 @@ class Office:
         Y = lambda y: ey - 1.14 + y                       # noqa: E731
         A(k.shell("hudpod", [(X(2.66), s - .055, s + .055, Y(.85), Y(.89)), (X(2.78), s - .085, s + .085, Y(.85), Y(.935)), (X(3.0), s - .085, s + .085, Y(.85), Y(.925)), (X(3.03), s - .08, s + .08, Y(.86), Y(.915))], m["black"], .02),
           k.J.lathe("hudlens", [(0, .003), (.052, .003), (.058, 0), (.058, -.02)], (X(2.90), Y(.938), s), m["steel_d"], 20, k.F.dir(0, 1)))
-        xt, yt, xb, yb = X(3.05), Y(1.195), X(2.90), Y(.945)
+        xt, yt, xb, yb = X(3.05), Y(self.o.get("hud_top", 1.195)), X(2.90), Y(.945)
         n = 10
         top = [(hw - .035 + .035 * math.sin(i / (n - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(i / (n - 1) * math.pi / 2))) for i in range(n)]
         rim = [(-hw, 0), (hw, 0)] + top[::-1] + [(-u, t) for u, t in top]

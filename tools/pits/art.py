@@ -28,6 +28,35 @@ class Atlas:
     def later(self, im, done, pad=4):
         self.jobs.append((im, done, pad))
 
+    def tight(self):
+        """The same as pack(), for sheets of many different shapes: every picture goes to the lowest gap it fits."""
+        line = [[0, 0, SIZE]]                         # x, height so far, width: the upper outline of what lies there
+        H = self.im.size[1]
+        for im, done, pad in sorted(self.jobs, key=lambda j: (-j[0].size[1], -j[0].size[0])):
+            w, h = im.size[0] + pad * 2, im.size[1] + pad * 2
+            best = None
+            for k in range(len(line)):
+                x, j, y, left = line[k][0], k, 0, w
+                if x + w > SIZE:
+                    break
+                while left > 0:
+                    y = max(y, line[j][1]); left -= line[j][2]; j += 1
+                if best is None or (y, x) < best[:2]:
+                    best = (y, x)
+            y, x = best
+            assert y + h <= H, "atlas full"
+            new = []
+            for a, b, c in line:                      # cut what it covers out of the outline
+                if a < x:
+                    new.append([a, b, min(c, x - a)])
+                if a + c > x + w:
+                    q = max(a, x + w); new.append([q, b, a + c - q])
+            line = sorted(new + [[x, y + h, w]])
+            edge = Image.new("RGB", (w, h)); edge.paste(im.resize((w, h)), (0, 0)); edge.paste(im, (pad, pad))
+            self.im.paste(edge, (x, y)); x += pad; y += pad
+            done((x / SIZE, y / H, (x + im.size[0]) / SIZE, (y + im.size[1]) / H))
+        print(f"  atlas filled to {max(q[1] for q in line)} of {H}")
+
     def pack(self):
         self.jobs.sort(key=lambda j: -j[0].size[1])
         shelves = []                                  # y, height, x used
