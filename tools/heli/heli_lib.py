@@ -310,9 +310,11 @@ def export(path, root):
         o.hide_set(False)
         o.select_set(True)
     bpy.context.view_layer.objects.active = root
+    # the jets' corners carry their shade (tools/jets/polish.py)
+    more = dict(export_vertex_color='ACTIVE') if any(o.type == 'MESH' and "Shade" in o.data.color_attributes for o in keep) else {}
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_extras=True,
                               export_animations=True, export_animation_mode='NLA_TRACKS', export_apply=True,
-                              export_yup=True, export_image_format='AUTO')
+                              export_yup=True, export_image_format='AUTO', **more)
 
 
 def preview(out_dir, views, centre=(0, 0, 2), dist=24.0, res=(1100, 620), hide=()):
@@ -609,6 +611,34 @@ def fix_normals(ob):
     bm.to_mesh(ob.data)
     bm.free()
     ob.data.update()
+
+
+def round_path(path, times=2):
+    """A broken line with its corners cut off again and again; the ends stay."""
+    for _ in range(times):
+        path = [path[0]] + [tuple(a + (b - a) * t for a, b in zip(p, q)) for p, q in zip(path, path[1:]) for t in (.25, .75)] + [path[-1]]
+    return path
+
+
+def drape(name, f, D, path, rows, sink, mat, cols=25):
+    """The top of a glare shield from the hood to the windscreen's foot: `rows` (x, y, half width) of drawing points, falling
+    off to the sides with the hood's own outline `path` (u, v) in the panel's frame `f`."""
+    us, hs = [p[0] for p in path], [f.p(u, v).z for u, v in path]
+    top = max(hs)
+
+    def drop(s):
+        for a, b, ha, hb in zip(us, us[1:], hs, hs[1:]):
+            if a <= s <= b:
+                return ha + (hb - ha) * (s - a) / max(b - a, 1e-6) - top
+        return hs[0] - top
+    vs = [D(x, y, w * (2 * k / (cols - 1) - 1)) for x, y, w in rows for k in range(cols)]
+    for v in vs:
+        v.z += min(drop(v.x) - sink, 0)
+    fs = [(r * cols + k, r * cols + k + 1, (r + 1) * cols + k + 1, (r + 1) * cols + k) for r in range(len(rows) - 1) for k in range(cols - 1)]
+    ob = mesh_object(name, vs, fs, mat, True)
+    if ob.data.polygons[len(fs) // 2].normal.z < 0:
+        ob.data.flip_normals()
+    return ob
 
 
 def tube(name, pts, radius, segs=8, mat=None, cap=True, radii=None):

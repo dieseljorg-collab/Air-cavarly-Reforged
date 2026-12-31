@@ -309,6 +309,7 @@ class Atlas:
         self.ppm = ppm
         self.img = Image.new("RGB", (self.SIZE, self.SIZE), (60, 62, 55))
         self.orm = Image.new("RGB", (self.SIZE // 4, self.SIZE // 4), (255, 190, 0))
+        self.relief = None         # Atlas.raise_skin(): how high the skin stands, for the jets' normal map
         self.regions = {}
         self.sw = {}
         self.dials = {}            # panel region -> [(u, v, radius, kind)]
@@ -318,6 +319,20 @@ class Atlas:
     def region(self, name, x0, y0, w, h, u0=0.0, v0=0.0, ppm=None):
         """Pixel box (x0, y0) sized w x h; its corner is (u0, v0) metres."""
         self.regions[name] = dict(x=x0, y=y0, w=w, h=h, u0=u0, v0=v0, ppm=ppm or self.ppm)
+
+    def raise_skin(self):
+        """From here on the canvases also press their seams and screws into a relief and give the skin its sheen."""
+        from PIL import Image
+        self.relief = np.zeros((self.SIZE, self.SIZE), np.float32)
+        self.orm = Image.new("RGB", (self.SIZE // 2, self.SIZE // 2), (255, 128, 0))
+
+    def normal_map(self):
+        from PIL import Image
+        gy, gx = np.gradient(self.relief)
+        n = np.stack([-gx, gy, np.ones_like(gx)], -1)
+        n /= np.linalg.norm(n, axis=-1, keepdims=True)
+        im = Image.fromarray(np.clip(n * 127.5 + 128, 0, 255).astype(np.uint8))
+        return im
 
     def px(self, name, u, v):
         r = self.regions[name]
@@ -340,7 +355,8 @@ class Atlas:
         x, y = self.sw_at
         self.img.paste(tuple(col), (x, y, x + 24, y + 24))
         o = (255, int(255 * b.inputs["Roughness"].default_value), int(255 * b.inputs["Metallic"].default_value))
-        self.orm.paste(o, (x // 4, y // 4, x // 4 + 6, y // 4 + 6))
+        q = self.SIZE // self.orm.size[0]
+        self.orm.paste(o, (x // q, y // q, x // q + 24 // q, y // q + 24 // q))
         self.sw[key] = ((x + 12) / self.SIZE, 1 - (y + 12) / self.SIZE)
         self.sw_at[0] += 24
         if self.sw_at[0] > self.sw_box[1] - 24:
@@ -371,6 +387,12 @@ class Atlas:
         t.links.new(o.outputs[0], sep.inputs[0])
         t.links.new(sep.outputs[1], p.inputs["Roughness"])
         t.links.new(sep.outputs[2], p.inputs["Metallic"])
+        if self.relief is not None:
+            r = t.nodes.new("ShaderNodeTexImage")
+            r.image = img("normal", self.normal_map(), True)
+            nm = t.nodes.new("ShaderNodeNormalMap")
+            t.links.new(r.outputs[0], nm.inputs["Color"])
+            t.links.new(nm.outputs[0], p.inputs["Normal"])
         t.nodes.active = c
         return m
 

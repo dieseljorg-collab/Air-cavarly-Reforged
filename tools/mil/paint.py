@@ -157,12 +157,30 @@ class Canvas:
         st = np.asarray(Image.fromarray((ink * 255).astype(np.uint8)).resize((self.w, max(self.h // 14, 1)), Image.BOX).resize((self.w, self.h), Image.BILINEAR), np.float32) / 255
         self.rgb *= (1 - .35 * np.clip(st, 0, 1))[..., None]
         halo = np.asarray(self.dark.filter(ImageFilter.GaussianBlur(2.2)), np.float32) / 255
-        self.rgb *= (1 - .45 * halo)[..., None]
-        self.rgb *= (1 - .62 * ink)[..., None]
+        lines = 1.0 if self.a.relief is None else .62            # a pressed seam needs less ink
+        self.rgb *= (1 - .45 * lines * halo)[..., None]
+        self.rgb *= (1 - .62 * lines * ink)[..., None]
         li = np.asarray(self.light, np.float32)[..., None] / 255
-        self.rgb += (np.array([190, 188, 170]) - self.rgb) * li * .45
+        self.rgb += (np.array([190, 188, 170]) - self.rgb) * li * .45 * lines
         im = Image.fromarray(np.clip(self.rgb, 0, 255).astype(np.uint8))
         self.a.img.paste(im, (self.r["x"], self.r["y"]))
+        if self.a.relief is not None:
+            self.press(ink, seed)
+
+    def press(self, ink, seed):
+        """Seams and screws lie a little under the skin, the sheets between the frames are never quite flat, and the
+        sheen changes from sheet to sheet, less where dirt and streaks lie."""
+        x, y, w, h = (self.r[k] for k in "xywh")
+        soft = np.asarray(Image.fromarray((ink * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7)), np.float32) / 255
+        wave = field(w, h, .30 * self.ppm, seed + 71, 1) - .5
+        self.a.relief[y:y + h, x:x + w] = -soft * 1.5 + wave * .30 * self.ppm * .055
+        k = self.a.SIZE // self.a.orm.size[0]
+        sw, sh = max(w // k, 1), max(h // k, 1)
+        patch = field(sw, sh, .55 * self.ppm / k, seed + 5, 3)
+        dirt = np.asarray(Image.fromarray((ink * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)).resize((sw, sh), Image.BOX), np.float32) / 255
+        rough = np.clip(.47 + (patch - .5) * .30 + dirt * .5, .3, .9)
+        o = np.stack([np.full_like(rough, 255), rough * 255, np.zeros_like(rough)], -1).astype(np.uint8)
+        self.a.orm.paste(Image.fromarray(o), (x // k, y // k))
 
 
 class Camo:

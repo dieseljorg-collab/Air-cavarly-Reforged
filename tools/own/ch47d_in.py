@@ -107,6 +107,7 @@ def main_panel(b):
     # glare shield: two arches, one over each pilot's panel, meeting low in the middle under the compass
     path = [(-.845, .050), (-.815, .090), (-.765, .128), (-.66, .176), (-.52, .213), (-.40, .222), (-.29, .214), (-.21, .200), (-.10, .196), (0, .196)]
     path += [(-u, v) for u, v in reversed(path[:-1])]
+    path = S.round_path(path)                # no corners along its edge
     vs, fs = [], []
     for u, v in path:
         k = .022 / max(math.hypot(u, v), .2)
@@ -142,12 +143,8 @@ def main_panel(b):
     # shelf from the hood to the foot of the windscreen
     rows = []
     for x, y, lim in ((.95, .335, .30), (.90, .345, .55), (.84, .345, .74), (.76, .335, 2), (.68, .322, 2), (.60, .305, 2), (.52, .278, 2), (.44, .235, 2)):
-        rows.append((x, y, max(min(CORE.half(x, y) + .02, lim), .05)))
-    vs = [D(x, y, k * s) for x, y, s in rows for k in (-1, 1)]
-    ob = S.mesh_object("shelf", vs, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(1, len(rows) - 1)], m["hood"], True)
-    if ob.data.polygons[0].normal.z < 0:
-        ob.data.flip_normals()
-    b.add("pit", ob)
+        rows.append((x, y, max(min(CORE.half(x, y) - .055, lim), .05)))
+    b.add("pit", S.drape("shelf", f, D, path, rows[1:], .004, m["hood"]))
     # standby compass on the hood, panel legs and looms
     b.add("pit", box("cmpb", (.735, .352, 0), (.09, .030, .10), m["pdark"], .006), box("cmp", (.745, .405, 0), (.075, .085, .085), m["pdark"], .012))
     b.add("panel", box("cmpf", (.7845, .412, 0), (.004, .032, .056), m["pgrey"]))

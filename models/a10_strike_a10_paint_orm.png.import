@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/a10_strike_a10_paint_orm.png-e7b5068dc7d59427
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -82,12 +82,12 @@ class Office:
         A(k.shell("hudpod", [(X(2.66), s - .055, s + .055, Y(.85), Y(.89)), (X(2.78), s - .085, s + .085, Y(.85), Y(.935)), (X(3.0), s - .085, s + .085, Y(.85), Y(.925)), (X(3.03), s - .08, s + .08, Y(.86), Y(.915))], m["black"], .02),
           k.J.lathe("hudlens", [(0, .003), (.052, .003), (.058, 0), (.058, -.02)], (X(2.90), Y(.938), s), m["steel_d"], 20, k.F.dir(0, 1)))
         xt, yt, xb, yb = X(3.05), Y(1.195), X(2.90), Y(.945)
-        n = 7
+        n = 10
         top = [(hw - .035 + .035 * math.sin(i / (n - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(i / (n - 1) * math.pi / 2))) for i in range(n)]
         rim = [(-hw, 0), (hw, 0)] + top[::-1] + [(-u, t) for u, t in top]
         at = lambda u, t: (xb + (xt - xb) * t, yb + (yt - yb) * t, s + u)      # noqa: E731
-        foot = lambda sd: [(xb + .02, yb - .055, s + sd * .070), at(sd * (hw + .002), .06), at(sd * (hw + .002), .45)]      # noqa: E731
-        A(k.tube("hudframe", foot(1) + [at(u, t) for u, t in top[::-1]] + [at(-u, t) for u, t in top] + foot(-1)[::-1], .0042, m["black"], 8))
+        foot = lambda sd: [k.F.inv(p) for p in L.polish.smooth([k.D(*q) for q in ((xb + .03, yb - .075, s + sd * .055), (xb + .005, yb - .045, s + sd * .084), at(sd * (hw - .004), .02), at(sd * (hw + .001), .20), at(sd * hw, .45))], 28)]      # noqa: E731
+        A(k.tube("hudframe", foot(1) + [at(u, t) for u, t in top[::-1]] + [at(-u, t) for u, t in top] + foot(-1)[::-1], .0044, m["black"], 10))
         g = S.mesh_object("hudglass", [k.D(*at(u, t)) for u, t in rim], [tuple(range(len(rim)))], m["hudglass"], False)
         uv = g.data.uv_layers.new(name="UVMap")
         for lp in g.data.loops:

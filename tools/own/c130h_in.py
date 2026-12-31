@@ -69,8 +69,8 @@ def cockpit(b):
             for q in (-.05, .05):
                 b.add("pit", K.lathe("kn", [(.013, 0), (.011, .018), (0, .018)], D(2.55 + .24 * k + q, DECK + .50, sd * (CORE.half(2.8, DECK + .3) - .12)), F.dir(0, 1), m["black"], 8, caps=False))
         b.add("pit", tube("sill", [w(x, 2.62, .010) for x in (2.1, 2.5, 2.9, 3.3)], .020, m["pdark"], 7))
-        b.add("pit", tube("oxh", [w(3.10, 2.45, .02), w(3.12, 2.30, .10), w(3.0, 2.12, .14), w(2.94, 2.16, .10)], .014, m["black"], 6))
-        b.add("pit", tube("grab", [w(2.06, 2.86, .05), w(2.05, 2.90, .10), w(2.20, 3.10, .13), w(2.22, 3.14, .07)], .012, m["pmetal"], 6))
+        b.add("pit", tube("oxh", S.round_path([w(3.10, 2.45, -.01), w(3.12, 2.30, .10), w(3.0, 2.12, .14), w(2.94, 2.20, -.01)]), .014, m["black"], 8))
+        b.add("pit", tube("grab", S.round_path([w(2.06, 2.84, -.01), w(2.06, 2.86, .09), w(2.21, 3.13, .11), w(2.22, 3.15, -.01)]), .012, m["pdark"], 10))
         b.add("pit", box("ics", w(3.40, 2.70, .05), (.16, .22, .08), m["pdark"], .008))
     main_panel(b)
     quadrant(b)
@@ -104,6 +104,7 @@ def main_panel(b):
     # the hood over it, the radar scope standing on top in the middle, compass on the centre post
     path = [(-w / 2 - .015, hi - .16), (-w / 2 - .010, hi - .09), (-w / 2 + .06, hi - .015), (-w / 2 + .20, hi + .022), (-.50, hi + .030), (0, hi + .032)]
     path += [(-u, v) for u, v in reversed(path[:-1])]
+    path = S.round_path(path)                # no corners along its edge
     vs, fs = [], []
     for u, v in path:
         dp = .02 + .12 * min(max((v - hi + .16) / .16, 0), 1)
@@ -119,12 +120,8 @@ def main_panel(b):
     ob.data.set_sharp_from_angle(angle=.7)
     b.add("pit", ob)
     top = PANEL_Y + hi
-    rows = [(x, y, max(min(CORE.half(x, y) + .03, w / 2 - .03), .05)) for x, y in ((2.12, top + .022), (2.00, top + .016), (1.88, top + .005), (1.78, top - .02), (1.68, top - .06))]
-    vs = [D(x, y, k * s) for x, y, s in rows for k in (-1, 1)]
-    ob = S.mesh_object("shelf", vs, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(rows) - 1)], m["hood"], True)
-    if ob.data.polygons[0].normal.z < 0:
-        ob.data.flip_normals()
-    b.add("pit", ob)
+    rows = [(x, y, max(min(CORE.half(x, y) - .055, w / 2 - .03), .05)) for x, y in ((2.12, top + .022), (2.00, top + .016), (1.88, top + .005), (1.78, top - .02), (1.68, top - .06))]
+    b.add("pit", S.drape("shelf", f, D, path, rows, .004, m["hood"]))
     b.add("pit", box("cmpb", (2.02, 3.13, 0), (.07, .07, .075), m["pdark"], .012), box("cmpf", (2.058, 3.13, 0), (.004, .030, .050), m["pgrey"]))
     b.add("pit", box("rad", (2.09, top + .165, .0), (.20, .225, .215), m["pdark"], .012), box("rst", (2.09, top + .035, .0), (.10, .06, .10), m["pdark"], .004))
     c = D(2.191, top + .175, 0)
