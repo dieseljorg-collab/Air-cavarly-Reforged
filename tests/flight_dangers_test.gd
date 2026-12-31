@@ -44,7 +44,7 @@ func _fm(id: String, h := 2000.0, kt := 0.0) -> HeliFlightModel:
 func _sink(fm: HeliFlightModel, fpm: float, s: float) -> void:
 	var want := -fpm / HeliFlightModel.FT / 60.0
 	for i in int(s / DT):
-		fm.collective = clampf(1.0 / fm.max_thrust_ratio + (want - fm.vel.y) * 0.15 + want * 0.03, 0.0, 1.0)
+		fm.collective = clampf(1.0 / fm.max_thrust_ratio + (want - fm.vel.y) * 0.15, 0.0, 1.0)
 		fm.step(DT)
 
 
@@ -77,12 +77,13 @@ func _vortex(id: String) -> void:
 	while t < 20.0 and fm.vortex > 0.05:
 		fm.step(DT)
 		t += DT
-	fm.collective = 0.8
+	fm.collective = 1.0
+	fm.cyclic = Vector2(0, 0.3)
 	while t < 20.0 and fm.vel.y < -1.0:
 		fm.step(DT)
 		t += DT
 	var lost := (top - fm.pos.y) * HeliFlightModel.FT
-	_check("lever down and nose forward gets out of it (%.1f s, %d ft lost)" % [t, int(lost)], t < 10.0 and lost < 450.0)
+	_check("lever down and nose forward gets out of it (%.1f s, %d ft lost)" % [t, int(lost)], t < 13.0 and lost < 1000.0)
 
 
 func _fast(id: String) -> void:

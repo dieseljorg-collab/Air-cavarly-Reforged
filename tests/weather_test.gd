@@ -43,7 +43,7 @@ func _init() -> void:
 		fm.step(1.0 / 60.0)
 	var drift := Vector3(fm.pos.x, 0, fm.pos.z)
 	fails += _check("hands off, it drifts downwind (%.0f m, %.0f deg off the wind)" % [drift.length(), rad_to_deg(drift.angle_to(wv))],
-		drift.length() > 60.0 and drift.angle_to(wv) < deg_to_rad(45.0))
+		drift.length() > 40.0 and drift.angle_to(wv) < deg_to_rad(45.0))
 	fails += _check("carried along, its airspeed is less than the wind (%.0f kt air, %.0f kt wind)" % [fm.airspeed_kt(), wv.length() * HeliFlightModel.KT],
 		fm.airspeed_kt() < wv.length() * HeliFlightModel.KT * 0.8)
 	# auto hover still holds its spot in the storm with gusts

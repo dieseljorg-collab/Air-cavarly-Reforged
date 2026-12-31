@@ -229,6 +229,7 @@ func _sense() -> void:
 	a["crashed"] = fm.crashed
 	a["rpm"] = fm.rpm
 	a["collective"] = fm.collective
+	a["pull"] = clampf((fm.torque - 0.12) / 0.78, -0.15, 1.5)      # the lever that used to stand for this torque
 	a["ias"] = fm.airspeed_kt()
 	a["alt"] = fm.altitude_ft()
 	a["agl"] = fm.radar_alt_ft()

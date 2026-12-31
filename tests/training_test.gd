@@ -126,12 +126,12 @@ func _assist_tests() -> void:
 	var lb := HeliFlightModel.new()
 	lb.configure(AircraftDef.by_id("ah6").flight)
 	lb.turbulence = 0.0
-	lb.reset(Vector3(0, 60, 0))
+	lb.reset(Vector3(0, 160, 0))   # (75 degrees of bank costs a real one this much height)
 	lb.on_ground = false
 	lb.engine_on = true
 	lb.rpm = 1.0
 	lb.assist = false
-	var lowest := 60.0
+	var lowest := 160.0
 	var spin := 0.0
 	for i in int(12.0 / DT):
 		var t := i * DT
@@ -143,7 +143,7 @@ func _assist_tests() -> void:
 			spin = maxf(spin, absf(rad_to_deg(lb.ang_vel.y)))
 	var bank := rad_to_deg(-asin(lb.basis.x.y))
 	_check("ASSIST OFF: 3 s of tilt, then it rights itself (lowest %.0f m, bank %.0f, still yawing %.0f deg/s after 9 s)" % [lowest, bank, spin],
-		lowest > 15.0 and absf(bank) < 10.0 and not lb.crashed and spin < 10.0)
+		lowest > 60.0 and absf(bank) < 10.0 and not lb.crashed and spin < 10.0)
 
 
 func _logic_tests() -> void:
@@ -216,6 +216,7 @@ func _logic_tests() -> void:
 
 ## The training world: flat ground, the lesson's battlefield and director (as in mission_test).
 func _world(lesson: String) -> Array:
+	paused = false          # (the debrief of the lesson before may be up already)
 	MissionDirector.selected = lesson
 	var world := Node3D.new()
 	root.add_child(world)

@@ -596,7 +596,7 @@ func _readings(dt: float) -> void:
 		follow("ptit" + n, T.tgt * (1.02 if on("epwr" + n) else 0.98) / 100.0 if dc else 0.0, dt, 0.4)
 		follow("ot" + n, T.oil_c if dc else -70.0, dt, 0.5)
 		follow("op" + n, T.oil_psi * 1.1 if ac else 0.0, dt, 0.5)
-		var tq := (12.0 + 76.0 * float(air["collective"])) * minf(2.0 / maxf(pulling, 1.0), 1.7) * share[e] if governor > 0.9 else (6.0 if T.driving() else 0.0)
+		var tq := (12.0 + 76.0 * float(air.get("pull", air["collective"]))) * minf(2.0 / maxf(pulling, 1.0), 1.7) * share[e] if governor > 0.9 else (6.0 if T.driving() else 0.0)
 		follow("tq" + n, tq * clampf(nr / 90.0, 0.0, 1.0) if ac else 0.0, dt, 0.35)
 	var dry: bool = air["xmsn_dry"]
 	var which := at("xsel_press")

@@ -49,7 +49,9 @@ func _run() -> void:
 			h.fm.rpm = 1.0
 			h.fm.engine_on = true
 			h.fm.collective = 0.5
-			_check("torque reads with the collective up", p.torque() > 0.4)
+			h.fm.on_ground = false
+			h.fm.torque = h.fm.steady_torque()
+			_check("torque reads with the rotor pulling", p.torque() > 0.25)
 		if id == "uh1b":
 			# painted faces with their own scales: the needle points at the number
 			var at := func(kind: String) -> float:

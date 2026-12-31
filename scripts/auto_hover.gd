@@ -27,6 +27,7 @@ var drift_speed := MAX_DRIFT_SPEED
 var collective_out := 0.0            # what it set last, so a pilot change can be spotted
 var _vel_i := Vector2.ZERO           # integral of the velocity error (wind)
 var _vs_i := 0.0
+var _escaping := false
 
 
 ## Why it can't engage now, or "" when it can.
@@ -139,14 +140,14 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	var vs_err := want_vs - fm.vel.y
 	_vs_i = clampf(_vs_i + vs_err * dt, -1.5, 1.5)
 	# collective that just balances the weight right now (rotor speed, ground effect, tilt)
-	var ge := 1.0 + 0.15 * clampf(1.0 - h / fm.rotor_diameter, 0.0, 1.0)
-	var lift_per_unit := fm.max_thrust_ratio * fm.rpm * fm.rpm * maxf(fm.rotor_thrust_scale, 0.2) * ge * maxf(fm.basis.y.y, 0.5)
 	# with a load on the hook it holds up both, and stops short of the lever that droops the rotor
 	var loaded := fm.ext_force.y < 0.0
-	var ff := (fm.mass * HeliFlightModel.G - fm.ext_force.y) / (maxf(lift_per_unit, 0.3) * fm.rated_weight())
+	var ff := fm.lever_for((fm.mass * HeliFlightModel.G - fm.ext_force.y) / maxf(fm.basis.y.y, 0.5), want_vs)
 	collective_out = clampf(ff + vs_err * 0.08 + _vs_i * 0.05, 0.0, 0.92 if loaded else 1.0)
+	# caught in a vortex ring: fly out of it forward first, and only then stop
+	_escaping = fm.vortex > 0.3 or (_escaping and fm.vel.y < -3.0)
 	if fm.vortex > 0.3:
-		collective_out = minf(collective_out, ff * 0.75)     # caught in a vortex ring: fly out of it first
+		collective_out = minf(collective_out, 1.0 / fm.max_thrust_ratio)
 	fm.collective = collective_out
 
 	# --- position: a gentle velocity toward the spot, the attitude follows the velocity error
@@ -167,8 +168,8 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	var pitch_cmd := atan(a_fwd / HeliFlightModel.G) / deg_to_rad(fm.assist_pitch_limit())
 	var bank_cmd := atan(a_right / HeliFlightModel.G) / deg_to_rad(fm.assist_bank_limit())
 	fm.cyclic = Vector2(clampf(bank_cmd, -0.5, 0.5), clampf(pitch_cmd, -0.5, 0.5))
-	if fm.vortex > 0.3:
-		fm.cyclic = Vector2(0.0, 0.8)
+	if _escaping:
+		fm.cyclic = Vector2(0.0, 0.8 if fm.vortex > 0.05 else 0.2)
 
 
 ## How far the aircraft is from the held spot, metres over the ground.
