@@ -7,6 +7,7 @@ Su17_Pit of models/su17.glb (the plain cockpit that everyone but the player keep
 stick and throttle are here too; the walls and the sight's glass stay that model's.
 """
 import math
+import types
 import os
 import sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..", "..")
@@ -27,6 +28,7 @@ kit.start(L.LIGHTS, 4096)
 art.RES = 3.4
 kit.SOFTEN = .3
 P.use(D)
+R.use(types.SimpleNamespace(PANELS=L.PANELS, K=1.0))                   # the little pointers' scales are drawn in millimetres here
 MATS["PitBlue"] = ("body", (166, 182, 176), .62, 0, SHELL)           # the cockpit's pale grey green
 MATS["PitDark"] = ("body", (112, 126, 122), .65, 0, SHELL)
 MATS["Coaming"] = ("body", (62, 63, 64), .94, 0, SHELL)
@@ -336,7 +338,7 @@ def main():
     g = kit.geo(); g.coarse = .6; P.begin(g)
     kit.controls(g); print({k: v for k, v in sorted(kit.COUNT.items(), key=lambda q: -q[1])})
     n = g.tris
-    for part in (main_panel, coaming, hud, consoles, behind, stick, seat, fixings):
+    for part in (main_panel, coaming, hud, consoles, behind, stick, lambda g: seat(g, D, 1.02, .18), fixings):
         flat()
         part(g)
     flat(); print("housings", g.tris - n, "all", g.tris)

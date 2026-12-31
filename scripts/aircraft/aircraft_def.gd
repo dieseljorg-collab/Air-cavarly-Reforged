@@ -2210,6 +2210,10 @@ func _su24() -> void:
 		{"wing_area": 55.0, "span": 15.75, "static_thrust": 220000.0, "mil_thrust": 153000.0, "store_cd": 0.009, "swept_span": 10.4, "swept_wave_at": 0.96, "wave_at": 0.80, "pull_g": 3.0, "max_g": 5.5, "max_g_clean": 6.5, "flap_cl_max": 0.75, "flap_cl0": 0.6})
 	cockpit_eye = Vector3(-0.36, 3.42, -7.58)
 	cockpit_hide = ["Su24_Pilot"]
+	doors = {"door_cockpit_l": "Canopy_Open"}
+	door_labels = {"door_cockpit_l": "CANOPY"}
+	full_pit = "su24"
+	full_pit_hides = ["Su24_Pit"]
 	hud_glass = "Su24_HudGlass"
 	fixed_gun = {"fire_rate": 90.0, "rounds": 500, "round": "23x115", "velocity": 715.0, "spread": 0.004, "muzzle": Vector3(0.46, 1.5, -4.05)}
 	bomb_nodes = ["Su24_Bomb_1", "Su24_Bomb_2", "Su24_Bomb_3", "Su24_Bomb_4", "Su24_Bomb_5", "Su24_Bomb_6"]

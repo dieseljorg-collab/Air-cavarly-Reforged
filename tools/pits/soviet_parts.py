@@ -1,27 +1,40 @@
-"""Parts the full cockpits of the Soviet jets share: the round lamps, the horizon's little aeroplane, the pointers that
-slide beside a scale, buttons, valves, levers, wire frames over blocks of switches, the seat's pin and the K-36 seat.
-A build script imports what it needs and calls jet_parts.use(D) and begin(g) first; MM[0] is how many millimetres one
-unit of a sliding pointer's scale is.
+"""Parts that Soviet jets' full cockpits share: round signal lamps, the horizon whose little aeroplane banks, small pointers
+beside a scale, levers, the K-36 seat. A build script calls use(module) with its layout first, then register().
 """
 import math
 
 import art
-import jet_parts as P
 import kit
 from geo import move, turn
 from jet_parts import curve, flat, slab
-from kit import KINDS, LOOKS, MATS, SHELL, UV, record
+from kit import KINDS, LOOKS, MATS, SHELL, UV, picture, record
 
-np = kit.np
-MM = [1.0]
-MATS["Pink"] = ("body", (214, 160, 140), .5, 0, 0)
+L = None                      # the layout in hand (PANELS, K)
+
+MATS["PitBlue"] = ("body", (172, 188, 194), .62, 0, SHELL)
+MATS["PitDark"] = ("body", (118, 132, 138), .65, 0, SHELL)
+MATS["Ice"] = ("body", (70, 190, 220), .45, 0, 0); MATS["Pink"] = ("body", (214, 160, 140), .5, 0, 0)
 MATS["Amber"] = ("body", (240, 150, 40), .5, 0, 0)
 MATS["Leather"] = ("body", (132, 100, 90), .75, 0, SHELL)
 MATS["RedPaint"] = ("body", (206, 44, 34), .45, 0, SHELL)
+MATS["Hose"] = ("body", (140, 122, 96), .9, 0, SHELL)
 
 
-def D(*p):
-    return P.D(*p)
+def use(layout):
+    global L
+    L = layout
+
+
+def pictures():
+    picture("ball", band()); picture("card", art.compass_card(420, True)); picture("band", art.compass_band())
+    for p in L.PANELS:
+        for i in p["items"]:
+            if i["kind"] == "dot":
+                picture("sprite:" + i["id"], disc(i))
+            elif i["kind"] == "nkey":
+                picture("sprite:" + i["id"], art.legend(i["w"] - 2, i["h"] - 2, i["legend"], 5 if len(i["legend"]) < 2 else None, (20, 20, 20), (255, 255, 255)))
+            elif i["kind"] == "redcap":
+                picture("sprite:" + i["id"], art.legend(10, 10, "::", 7, (190, 190, 190), (60, 60, 60)))
 
 
 def disc(i):
@@ -96,7 +109,7 @@ def mark(g, p, i, m):
     """A small pointer beside a scale; it slides from `reach` below the middle to `reach` above."""
     a, b = i["cal"][0], i["cal"][-1]
     d = dict(i, kind="needle", slide=(0, 1)); d.pop("cal")
-    g.item = record(d, p, m, (0, 0, 0), 5, slide_mm=[0, round(i["reach"] * MM[0] / 1000, 5)], cal=[list(a), list(b)])
+    g.item = record(d, p, m, (0, 0, 0), 5, slide_mm=[0, round(i["reach"] * L.K / 1000, 5)], cal=[list(a), list(b)])
     s, z = i["side"], i["size"]
     pts = [(-s * z * .35, z * .42, 1.6), (-s * z * .35, -z * .42, 1.6), (s * z * .5, 0, 1.6)]
     g.add(pts, [(0, 1, 2) if s > 0 else (2, 1, 0)], "Ink_" + p["light"], 0)
@@ -118,6 +131,14 @@ def redcap(g, p, i, m):
     g.lathe([(7.6, 2), (7.6, 12), (6.6, 14.4), (4, 15.2)], "RedCap", seg=24)
 
 
+def nkey(g, p, i, m):
+    """A square key in an orange frame; its figure lights when it is chosen."""
+    w, h = i["w"], i["h"]
+    g.box((0, 0, .6), (w + 2, h + 2, 1.2), "Bezel")
+    g.item = record(dict(i, kind="button"), p, m, (0, 0, 0), max(w, h) / 2 + 2, press=.0025)
+    g.box((0, 0, 3.2), (w, h, 6.4), "Amber", 1.2); g.quad((0, 0, 6.45), w - 3.2, h - 3.2, "Lit", UV["sprite:" + i["id"]], col=tuple(int(255 * c) for c in i["glow"]))
+
+
 def bigbut(g, p, i, m):
     """A pale button in a big hexagonal nut."""
     r = i["w"] / 2
@@ -132,8 +153,8 @@ def crossknob(g, p, i, m):
     g.lathe([(r * .7, 0), (r * .7, 2)], "DarkSteel", seg=20)
     g.item = record(dict(i, kind="rotary"), p, m, (0, 0, 0), r + 2, deg=list(i["degs"]), ax="z")
     for a in (0, 90):
-        g.mx = m @ turn((0, 0, 1), a); g.box((0, 0, 9), (r * .52, r * 2, 14), "Pink", 3.4)
-    g.mx = m; g.lathe([(r * .30, 16), (r * .22, 16.6)], "Pink", seg=12); g.box((0, r * .78, 16.05), (1.4, r * .35, .3), "White")
+        g.mx = m @ turn((0, 0, 1), a); g.box((0, 0, 9), (r * .52, r * 2, 14), i.get("col", "Pink"), 3.4)
+    g.mx = m; g.lathe([(r * .30, 16), (r * .22, 16.6)], i.get("col", "Pink"), seg=12); g.box((0, r * .78, 16.05), (1.4, r * .35, .3), "White")
 
 
 def rotvalve(g, p, i, m):
@@ -143,6 +164,111 @@ def rotvalve(g, p, i, m):
     g.item = record(dict(i, kind="rotary"), p, m, (0, 0, 0), r, deg=list(i["degs"]), ax="z")
     cog = lambda k, z: [((k - (1.8 if q % 3 == 0 else 0)) * math.cos(q * math.tau / 36), (k - (1.8 if q % 3 == 0 else 0)) * math.sin(q * math.tau / 36), z) for q in range(36)]         # noqa: E731
     g.loft([cog(r, 7), cog(r, 20), cog(r * .9, 23)], "KnobBlack", 30); g.box((0, 0, 26), (r * .42, r * 1.7, 9), "KnobBlack", 3); g.box((0, r * .62, 30.6), (2, r * .34, .4), "White")
+
+
+def redloop(g, p, i, m):
+    """The emergency gear handle: a red loop to pull."""
+    g.lathe([(7, 0), (7, 4)], "DarkSteel", seg=14)
+    g.item = record(i, p, m, (0, 0, 0), 22, slide_out=i["travel"], grab=[0, -22, 14])
+    g.tube([(0, 6, -40), (0, 6, 8)], 2.6, "Steel", 8)
+    g.tube([(-7, 8, 9), (-10, -10, 13), (-9, -38, 17), (0, -45, 18), (9, -38, 17), (10, -10, 13), (7, 8, 9)], 4.4, "RedPaint", 8, close=True)
+
+
+def cover(g, p, i, m):
+    """A cover hinged at its upper edge, and the switch it keeps from being touched."""
+    for s in (-1, 1):
+        g.box((s * 7, 12, 3), (2, 6, 6), "DarkSteel")
+    g.lathe([(4, 0), (4, 2), (2.4, 3.4), (1.6, 9), (2.0, 10), (.4, 10.6)], "Steel", (0, -4, 0), seg=10)
+    g.item = record(i, p, m, (0, 13, 4), 13, deg=list(i["swing"]), ax="x", grab=[0, -11, 12])
+    g.loft([[(x, y + 13, z + 4) for x, y, z in ((-w, y0, 0), (w, y0, 0), (w, y0, h), (-w, y0, h))] for y0, w, h in ((1, 6, 4), (-5, 6.4, 10), (-21, 6.4, 11), (-28, 6, 7))], i.get("col", "Red"), 30)
+
+
+def canlev(g, p, i, m):
+    """The canopy's lever: a grey crank with a knob, in the brown quadrant."""
+    g.box((0, 6, .5), (54, 7, 1), "Void")
+    g.item = record(i, p, m, (0, -14, 4), 24, deg=[-a for a in i["swing"]], ax="z", grab=[0, 40, 26])
+    g.lathe([(9, 0), (9, 8), (7, 10)], "Steel", (0, -14, 0), 18); g.tube([(0, -14, 9), (0, 10, 13), (0, 26, 22)], [5, 4.4, 4], "Steel", 10)
+    g.lathe([(3, -15), (8, -12), (9.5, 0), (8, 12), (3, 15)], "Steel", (0, 34, 25), 16, axis="x", smooth=70)
+
+
+def pinflag(g, p, i, m):
+    """The seat's pin: a steel pin with a round red flag."""
+    g.lathe([(8, 0), (8, 5), (5, 7)], "PitBlue", seg=16)
+    g.item = record(i, p, m, (0, 0, 0), 16, slide_out=i["travel"], grab=[0, -12, 14])
+    g.tube([(0, 0, -20), (0, 0, 14)], 2, "Steel", 8); g.lathe([(3.5, -1), (3.5, 1)], "Steel", (0, 0, 14), 12, axis="x", cap=(True, True))
+    g.lathe([(13, 0), (13, 1.6)], "RedPaint", (0, -16, 11), 24, cap=(True, True))
+
+
+def redtab(g, p, i, m):
+    """A small red lever flat against the wall."""
+    g.lathe([(7, 0), (7, 4)], "DarkSteel", seg=14)
+    g.item = record(i, p, m, (0, 0, 3), 15, deg=list(i["swing"]), ax="z", grab=[0, -22, 8])
+    g.box((0, -11, 6), (8, 24, 4), "RedPaint", 1.5); g.box((0, -24, 8), (12, 10, 9), "RedPaint", 3)
+
+
+def rounded(z, dx, dy, a, b, n=16, k=.25):
+    """A soft-cornered ring of points."""
+    out = []
+    for q in range(n):
+        c, s = math.cos(q * math.tau / n), math.sin(q * math.tau / n)
+        out.append((dx + a * c * (abs(c) ** -k if abs(c) > .01 else 1), dy + b * s * (abs(s) ** -k if abs(s) > .01 else 1), z))
+    return out
+
+
+def throttles(g, p, i, m):
+    """One of the two throttles: broad ribbed grips side by side. They slide forward through a long slot."""
+    out = -1 if i["e"] == 1 else 1
+    g.box((0, 58, .3), (7, 190, .8), "Void")
+    for s in (-1, 1):
+        g.box((s * 9, 58, .8), (9, 196, 1.6), "DarkSteel", .6)
+    g.item = record(dict(i, kind="throttle"), p, m @ turn((0, 0, 1), 90), (0, 0, 0), 24, travel=i["travel"], grab=[0, 0, 78])
+    g.box((0, 0, 30), (6, 26, 74), "DarkSteel", 1.5)
+    x = out * 4
+    g.loft([rounded(62, x, 0, 17, 18), rounded(66, x, 0, 20, 25), rounded(78, x, 0, 20.5, 28), rounded(90, x, -2, 19.5, 26), rounded(97, x, -4, 16, 20), rounded(99, x, -4, 11, 14)], "KnobBlack", 55)
+    for q in range(5):
+        g.box((x, 14 - 9 * q, 98.6 - abs(q - 2) * .7), (26, 2.4, 2.2), "KnobGrey", .6)
+    if out < 0:                                          # air brake and manoeuvre switches at the thumb of the left hand
+        g.lathe([(4.6, 0), (4.6, 5), (3.4, 6.5)], "KnobGrey", (x + 4, -29, 82), 12); g.box((x - 8, -26, 84), (9, 9, 8), "KnobGrey", 2)
+    else:
+        g.lathe([(7, -5), (7.6, -4), (7.6, 4), (7, 5)], "KnobGrey", (x + 21, 4, 80), 16, axis="y", cap=(True, True)); g.lathe([(4.2, 0), (4.2, 4), (3, 5.5)], "Red", (x + 6, -27, 84), 12)
+
+
+def slider(g, p, i, m):
+    """The lever for the wings: a bent black handle on a rail; it runs forward and aft."""
+    g.box((0, 50, .3), (6, 150, .8), "Void")
+    for s in (-1, 1):
+        g.box((s * 7.5, 50, .8), (7, 154, 1.6), "DarkSteel", .6)
+    g.item = record(dict(i, kind="throttle"), p, m @ turn((0, 0, 1), 90), (0, 0, 0), 20, travel=i["travel"], grab=[0, 0, 40])
+    g.box((0, 0, 16), (5, 20, 36), "Steel", 1)
+    g.loft([rounded(30, 0, -4, 8, 24, 14), rounded(36, 0, 0, 10, 30, 14), rounded(48, 1, 8, 10, 25, 14), rounded(56, 2, 14, 8, 16, 14), rounded(58, 2, 14, 5, 11, 14)], "KnobBlack", 55)
+    g.box((0, -18, 37), (14, 2, 3), "White", .5)
+
+
+def seat(g, D, ox, oy, s0=0.0, low=0.0):
+    """The K-36: a box of a head rest between two tubes for its booms, brown leather, and the two red handles between the knees."""
+    E = lambda x, y, s: D(x + ox, y + oy, s + s0)                                      # noqa: E731
+    b = lambda x, y, s, sz, mt, r=.008, tilt=0: (setattr(g, "mx", move(*E(x, y, s)) @ turn((1, 0, 0), tilt)), g.box((0, 0, 0), (sz[2], sz[0], sz[1]), mt, r), flat())      # noqa: E731
+    sl = lambda prof, a, b_, mt: slab([(x + ox, y + oy) for x, y in prof], a + s0, b_ + s0, mt)               # noqa: E731
+    b(3.60, .29, 0, (.46, .12, .38), "PitDark", .01, 6); 
+    g.mx = move(*E(3.61, .375, 0)) @ turn((1, 0, 0), 6)                                 # the cushion, full in the middle
+    g.loft([rounded(z, 0, 0, .185 - i, .21 - i, 36, .28) for z, i in ((-.03, .004), (-.012, 0), (.006, .001), (.020, .008), (.029, .022), (.034, .045), (.037, .085))], "Leather", 60); flat()
+    for s in (-1, 1):
+        sl([(3.34, .22), (3.34, .40), (3.44, .455), (3.86, .49), (3.99, 1.02), (4.04, 1.02), (3.90, .22)], s * .190, s * .204, "PitDark")
+        b(3.45, .475, s * .197, (.11, .055, .024), "Black", .010, 0)                      # the knee paddles that swing in
+        b(3.50, .455, s * .197, (.05, .06, .012), "Steel", .002)
+        g.tube([E(3.985, .94, s * .165), E(4.035, 1.30 - low, s * .165)], .032, "PitDark", 14); g.lathe([(.034, 0), (.034, .02), (.020, .035)], "Black", E(4.035, 1.298 - low, s * .165), 14)
+    b(3.89, .70, 0, (.055, .62, .36), "Leather", .024, -14); b(3.955, .70, 0, (.07, .78, .37), "PitDark", .01, -14)
+    b(4.02, 1.135, 0, (.12, .25, .25), "Black", .03, -10); b(3.952, 1.13, 0, (.04, .18, .20), "Leather", .02, -10)
+    for s in (-1, 1):
+        b(3.945, 1.13, s * .115, (.09, .20, .03), "Black", .012, -10)
+        g.tube([E(3.955, 1.03, s * .07), E(3.900, .86, s * .085), E(3.836, .60, s * .10), E(3.796, .43, s * .125), E(3.745, .408, s * .13)], .019, "Cloth", 6, flat=.25)
+        g.lathe([(.022, 0), (.022, .008), (.016, .011)], "Steel", E(3.745, .412, s * .13), 12)
+    # the two handles: red loops leaning apart on one bracket
+    b(3.37, .37, 0, (.07, .10, .06), "Black", .008, 20); b(3.330, .392, 0, (.008, .055, .05), "Orange", .002, 20)
+    for s in (-1, 1):
+        q = lambda x, y, z: E(x, y, s * z)                                         # noqa: E731, B023
+        loop = [q(3.355, .420, .010), q(3.335, .465, .012), q(3.316, .507, .026), q(3.311, .520, .055), q(3.316, .508, .084), q(3.334, .470, .094), q(3.350, .435, .076), q(3.357, .417, .036)]
+        g.tube([tuple(p) for p in curve(loop + loop[:1], 3)[:-1]], .0080, "RedPaint", 8, close=True)
 
 
 def gear29(g, p, i, m):
@@ -155,15 +281,6 @@ def gear29(g, p, i, m):
     g.lathe([(14, -7), (15.5, -5), (15.5, 5), (14, 7)], "Clear", (0, 0, 56), 26, axis="x", cap=(True, True))
     for x in (-3.6, 0, 3.6):
         g.lathe([(16.1, x - .8), (16.1, x + .8)], "KnobGrey", (0, 0, 56), 26, axis="x", cap=(True, True))
-
-
-def cover(g, p, i, m):
-    """A cover hinged at its upper edge, and the switch it keeps from being touched."""
-    for s in (-1, 1):
-        g.box((s * 7, 12, 3), (2, 6, 6), "DarkSteel")
-    g.lathe([(4, 0), (4, 2), (2.4, 3.4), (1.6, 9), (2.0, 10), (.4, 10.6)], "Steel", (0, -4, 0), seg=10)
-    g.item = record(i, p, m, (0, 13, 4), 13, deg=list(i["swing"]), ax="x", grab=[0, -11, 12])
-    g.loft([[(x, y + 13, z + 4) for x, y, z in ((-w, y0, 0), (w, y0, 0), (w, y0, h), (-w, y0, h))] for y0, w, h in ((1, 6, 4), (-5, 6.4, 10), (-21, 6.4, 11), (-28, 6, 7))], i.get("col", "Red"), 30)
 
 
 def frame(g, p, i, m):
@@ -186,46 +303,13 @@ def airlev(g, p, i, m):
     g.lathe([(8, 0), (8, 5), (6, 7)], "DarkSteel", (0, -22, 0), 16); g.tube([(0, -22, 5), (0, 4, 8), (0, 22, 16)], 3, "Steel", 8); g.lathe([(4, 12), (9, 16), (10.5, 22), (8, 29), (3, 32)], "KnobBlack", (0, 27, -2), 16, smooth=70)
 
 
-def pinflag(g, p, i, m):
-    """The seat's pin: a steel pin with a round red flag."""
-    g.lathe([(8, 0), (8, 5), (5, 7)], "PitBlue", seg=16)
-    g.item = record(i, p, m, (0, 0, 0), 16, slide_out=i["travel"], grab=[0, -12, 14])
-    g.tube([(0, 0, -20), (0, 0, 14)], 2, "Steel", 8); g.lathe([(3.5, -1), (3.5, 1)], "Steel", (0, 0, 14), 12, axis="x", cap=(True, True))
-    g.lathe([(13, 0), (13, 1.6)], "RedPaint", (0, -16, 11), 24, cap=(True, True))
-
-
 def on_face(f):
     """A plane of the layout as a drawing frame in millimetres: x right, y up, z out of it."""
+    np = kit.np
     m = np.eye(4)
     m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = f.r / 1000, f.u / 1000, f.n / 1000, f.o
     return m
 
 
-def seat(g):
-    """The K-36: a box of a head rest between two tubes for its booms, brown leather, and the two red handles between the knees."""
-    ox, oy = 1.02, .18
-    E = lambda x, y, s: D(x + ox, y + oy, s)                                      # noqa: E731
-    b = lambda x, y, s, sz, mt, r=.008, tilt=0: (setattr(g, "mx", move(*E(x, y, s)) @ turn((1, 0, 0), tilt)), g.box((0, 0, 0), (sz[2], sz[0], sz[1]), mt, r), flat())      # noqa: E731
-    sl = lambda prof, *k: slab([(x + ox, y + oy) for x, y in prof], *k)               # noqa: E731
-    b(3.60, .29, 0, (.46, .12, .38), "PitDark", .01, 6); b(3.61, .375, 0, (.42, .06, .37), "Leather", .024, 6)
-    for s in (-1, 1):
-        sl([(3.34, .22), (3.34, .40), (3.44, .455), (3.86, .49), (3.99, 1.02), (4.04, 1.02), (3.90, .22)], s * .190, s * .204, "PitDark")
-        b(3.45, .475, s * .197, (.11, .055, .024), "Black", .010, 0)                      # the knee paddles that swing in
-        b(3.50, .455, s * .197, (.05, .06, .012), "Steel", .002)
-        g.tube([E(3.985, .94, s * .165), E(4.035, 1.30, s * .165)], .032, "PitDark", 14); g.lathe([(.034, 0), (.034, .02), (.020, .035)], "Black", E(4.035, 1.298, s * .165), 14)
-    b(3.89, .70, 0, (.055, .62, .36), "Leather", .024, -14); b(3.955, .70, 0, (.07, .78, .37), "PitDark", .01, -14)
-    b(4.02, 1.135, 0, (.12, .25, .25), "Black", .03, -10); b(3.952, 1.13, 0, (.04, .18, .20), "Leather", .02, -10)
-    for s in (-1, 1):
-        b(3.945, 1.13, s * .115, (.09, .20, .03), "Black", .012, -10)
-        g.tube([E(3.955, 1.03, s * .07), E(3.900, .86, s * .085), E(3.836, .60, s * .10), E(3.796, .43, s * .125), E(3.745, .408, s * .13)], .019, "Cloth", 6, flat=.25)
-        g.lathe([(.022, 0), (.022, .008), (.016, .011)], "Steel", E(3.745, .412, s * .13), 12)
-    # the two handles: red loops leaning apart on one bracket
-    b(3.37, .37, 0, (.07, .10, .06), "Black", .008, 20); b(3.330, .392, 0, (.008, .055, .05), "Orange", .002, 20)
-    for s in (-1, 1):
-        q = lambda x, y, z: E(x, y, s * z)                                         # noqa: E731, B023
-        loop = [q(3.355, .420, .010), q(3.335, .465, .012), q(3.316, .507, .026), q(3.311, .520, .055), q(3.316, .508, .084), q(3.334, .470, .094), q(3.350, .435, .076), q(3.357, .417, .036)]
-        g.tube([tuple(p) for p in curve(loop + loop[:1], 3)[:-1]], .0080, "RedPaint", 8, close=True)
-
-
-KINDS.update(dot=dot, bird=bird, mark=mark, ringbut=ringbut, redcap=redcap, bigbut=bigbut, crossknob=crossknob, rotvalve=rotvalve)
-LOOKS.update(gear29=gear29, cover=cover, frame=frame, airlev=airlev, pinflag=pinflag)
+KINDS.update(dot=dot, bird=bird, mark=mark, ringbut=ringbut, redcap=redcap, nkey=nkey, bigbut=bigbut, crossknob=crossknob, rotvalve=rotvalve, throttles=throttles, slider=slider)
+LOOKS.update(gear29=gear29, frame=frame, airlev=airlev, redloop=redloop, cover=cover, canlev=canlev, pinflag=pinflag, redtab=redtab)

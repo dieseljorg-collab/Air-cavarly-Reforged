@@ -160,6 +160,10 @@ func _paint() -> void:
 		Su17Hud.paint(_sheet, _spot(0, 0), _spot(gun_spot.x, gun_spot.y) if gun_spot != Vector2.INF else Vector2.INF, gun_spot, heli, _modes)
 		if _modes["aims"]: _paint_aim(_spot(0, 0))
 		return
+	if bool(_modes.get("fencer", false)):
+		Su24Hud.paint(_sheet, _font, heli, _modes)
+		if not _modes["test"] and not _modes["grid"]: _paint_aim(_spot(0, 0))
+		return
 	if bool(_modes.get("tornado", false)):
 		TornadoHud.paint(_sheet, _font, heli, _modes, path)
 		if not _modes["test"]: _paint_aim(TornadoHud.marker(path, _modes))
@@ -409,7 +413,7 @@ func _box(at: Vector2, t: String, fs := 46, half := BOX) -> void:
 func _paint_aim(fp: Vector2) -> void:
 	var c := _sheet
 	var w := heli.weapons
-	var own := bool(_modes.get("scales_move", false)) or bool(_modes.get("eagle", false)) or bool(_modes.get("fulcrum", false)) or bool(_modes.get("tornado", false)) or bool(_modes.get("fitter", false))
+	var own := bool(_modes.get("scales_move", false)) or bool(_modes.get("eagle", false)) or bool(_modes.get("fulcrum", false)) or bool(_modes.get("tornado", false)) or bool(_modes.get("fencer", false)) or bool(_modes.get("fitter", false))
 	if not own: _txt(Vector2(256 - SIDE, 300), "%s %d" % [{"bomb": "BOMB", "agm65": "MAV"}.get(w.current(), w.title()), w.left()], 30)
 	var at := w.target_spot()
 	if at != Vector2.INF:
