@@ -8,7 +8,7 @@ metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "8b88ef2f28db257f7aa3bc99899ab7dd"
+"md5": "790a8477bdc929f817f7e879001b8238"
 }
 
 [deps]
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/tornado_tornado_paint_orm.png-431c093920a4da8
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

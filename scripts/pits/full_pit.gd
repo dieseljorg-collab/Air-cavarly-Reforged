@@ -14,12 +14,12 @@ const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://s
 	"ch53": "res://scripts/pits/ch53_systems.gd", "c130": "res://scripts/pits/c130_systems.gd",
 	"a10": "res://scripts/pits/a10_pit_systems.gd", "f16": "res://scripts/pits/f16_systems.gd",
 	"f15": "res://scripts/pits/f15_systems.gd",
-	"mig29": "res://scripts/pits/mig29_systems.gd"}
+	"mig29": "res://scripts/pits/mig29_systems.gd", "tornado": "res://scripts/pits/tornado_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
 	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd",
 	"c130": "res://scripts/pits/c130_screens.gd", "f16": "res://scripts/pits/f16_screens.gd",
 	"f15": "res://scripts/pits/f15_screens.gd",
-	"mig29": "res://scripts/pits/mig29_screens.gd"}
+	"mig29": "res://scripts/pits/mig29_screens.gd", "tornado": "res://scripts/pits/tornado_screens.gd"}
 const ENGINES := ["engine_1", "engine_2", "engine_3", "engine_4"]
 const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
 const IDLE := 1.0 / 12.0                  # and while you look from outside
@@ -297,6 +297,7 @@ func _sense_plane(a: Dictionary) -> void:
 	a["canopy"] = heli.canopy_at()
 	a["canopy_to"] = heli.canopy_wanted()
 	a["cyclic"] = heli._vis_cyclic
+	a["sweep"] = maxf(heli._sweep, 0.0)
 	if heli.weapons.fitted(): _sense_aim(a)
 	var cargo := _cargo()
 	a["dz"] = Vector3(cargo.zone["center"].x, 0.0, cargo.zone["center"].y) if cargo and not cargo.zone.is_empty() else null

@@ -40,6 +40,8 @@ const VIEWS := {
 		"LEFT": [40, -60, 60, Vector3(0.02, 0.0, 0.0)], "RIGHT": [-40, -60, 60, Vector3(-0.02, 0.0, 0.0)]},
 	"mig29": {"FRONT": [0, -14, 74, Vector3.ZERO], "HUD": [0, -5, 32, Vector3.ZERO], "PANEL": [0, -38, 56, Vector3(0, -0.06, -0.08)],
 		"LEFT": [52, -48, 66, Vector3(0.04, 0.0, 0.0)], "RIGHT": [-52, -48, 66, Vector3(-0.04, 0.0, 0.0)]},
+	"tornado": {"FRONT": [0, -14, 74, Vector3.ZERO], "HUD": [0, -5, 32, Vector3.ZERO], "PANEL": [0, -36, 52, Vector3(0, -0.06, -0.10)],
+		"LEFT": [44, -56, 64, Vector3(0.04, 0.0, 0.0)], "RIGHT": [-44, -56, 64, Vector3(-0.04, 0.0, 0.0)]},
 	"a10": {"FRONT": [0, -7, 78, Vector3.ZERO], "HUD": [0, -4, 32, Vector3.ZERO], "PANEL": [0, -35, 58, Vector3.ZERO],
 		"LEFT": [48, -50, 62, Vector3.ZERO], "RIGHT": [-48, -50, 62, Vector3.ZERO]},
 }
