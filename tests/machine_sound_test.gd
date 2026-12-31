@@ -24,9 +24,12 @@ func _init() -> void:
 		var want := 3
 		if h.def.plane:
 			want = 2 + (1 if SoundTable.JETS.get(id, {}).get("burner", false) else 0) + (1 if SoundTable.JETS.get(id, {}).get("gun", "") != "" else 0)
-		elif SoundTable.heli(id)["tail"] != "":
+		elif not SoundTable.heli(id).has("no_tail"):
 			want = 4
-		if a.layers.size() != want or not (SoundTable.JETS.has(id) or id == "c130" or SoundTable.HELIS.has(id) or id in ["gazelle_dg", "mh6"]):
+		if not h.def.plane and not a.layers.is_empty():
+			var who := SoundTable.heli_id(id)
+			if (a.layers["rotor"] as AudioStreamPlayer3D).stream != null and not audio.has_sound("rotor_" + who): missing.append(id + " rotor")
+		if a.layers.size() != want or not (SoundTable.JETS.has(id) or id == "c130" or SoundTable.HELIS.has(id) or id in ["gazelle_dg", "ah6"]):
 			missing.append("%s %s" % [id, a.layers.keys()])
 		a.free()
 		h.free()

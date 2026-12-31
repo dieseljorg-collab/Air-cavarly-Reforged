@@ -74,12 +74,12 @@ func _process(dt: float) -> bool:
 		"fly":
 			var jet := h.def.plane
 			var speed := 65.0 if not jet else (150.0 if id in ["c130", "a10"] else 230.0)
-			var run := 7.0
+			var run := 5.0
 			h.fm.vel = Vector3(0, 0, -speed)
 			h.fm.collective = 0.62 if not jet else 1.0
 			h.global_position = Vector3(-60.0 if not jet else -120.0, 45.0, speed * (run - t))
 			s.step(dt, Vector3.ZERO, Vector3.ZERO, false)
-			return t > 15.0
+			return t > 11.0
 		"sit":
 			var k := int(t / 4.0)
 			h.fm.collective = [0.0, 1.0, 0.6, 0.25][mini(k, 3)]

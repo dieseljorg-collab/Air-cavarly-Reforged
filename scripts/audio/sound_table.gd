@@ -3,26 +3,28 @@ extends RefCounted
 ## Which sounds every aircraft and vehicle is made of (tools/audio/make_machines.py makes them, or a recording under the
 ## same name). All loops are equally loud as files; `level` here is how loud the thing is next to the others.
 
-## Helicopters: rotor and slap play at pitch 1 at 100 % rotor speed, so does the tail rotor. `slap` is how readily the
-## rotor slaps (two broad blades: always a little), `reach` the size of the noise in metres (AudioStreamPlayer3D.unit_size).
+## Helicopters: each has a rotor, slap, tail rotor and turbine sound of its own (rotor_<id> and so on; loops at pitch 1
+## at 100 % rotor speed). `slap` is how readily the rotor slaps, `always` how much it does so in any flight (two broad
+## blades, a tandem), `reach` the size of the noise in metres (AudioStreamPlayer3D.unit_size), `mix` how loud rotor,
+## tail rotor and turbine are next to each other, dB: a Gazelle is its fan, a Hind its turbines, a Huey its rotor.
 const HELIS := {
-	"uh60": {"rotor": "uh60", "tail": "uh60", "turbine": "t700", "slap": 0.6, "reach": 30.0},
-	"ah64": {"rotor": "ah64", "tail": "ah64", "turbine": "t700", "slap": 0.7, "reach": 30.0},
-	"uh1b": {"rotor": "uh1b", "tail": "uh1b", "turbine": "t53", "slap": 1.0, "always": 0.32, "reach": 36.0},
-	"ah1f": {"rotor": "uh1b", "tail": "uh1b", "turbine": "t53", "slap": 1.0, "always": 0.30, "reach": 35.0},
-	"uh1y": {"rotor": "uh1y", "tail": "uh1y", "turbine": "t700", "slap": 0.7, "reach": 30.0},
-	"ah1z": {"rotor": "uh1y", "tail": "uh1y", "turbine": "t700", "slap": 0.7, "reach": 30.0},
-	"ch47": {"rotor": "ch47", "tail": "", "turbine": "t55", "slap": 0.9, "always": 0.4, "reach": 42.0},
-	"ch53": {"rotor": "ch53", "tail": "ch53", "turbine": "t64", "slap": 0.6, "reach": 42.0},
-	"mi8": {"rotor": "mi8", "tail": "mi8", "turbine": "tv3", "slap": 0.6, "reach": 36.0},
-	"mi17": {"rotor": "mi8", "tail": "mi8", "turbine": "tv3", "slap": 0.6, "reach": 36.0},
-	"mi35": {"rotor": "mi35", "tail": "mi8", "turbine": "tv3", "slap": 0.75, "reach": 37.0},
-	"mi24v": {"rotor": "mi35", "tail": "mi8", "turbine": "tv3", "slap": 0.75, "reach": 37.0},
-	"mi2": {"rotor": "mi2", "tail": "mi2", "turbine": "gtd350", "slap": 0.6, "reach": 26.0},
-	"mi6": {"rotor": "mi6", "tail": "ch53", "turbine": "d25v", "slap": 0.7, "always": 0.15, "reach": 48.0},
-	"gazelle": {"rotor": "gazelle", "tail": "gazelle", "turbine": "astazou", "slap": 0.5, "reach": 22.0},
-	"bo105": {"rotor": "bo105", "tail": "bo105", "turbine": "a250", "slap": 0.9, "always": 0.12, "reach": 25.0},
-	"ah6": {"rotor": "mh6", "tail": "mh6", "turbine": "a250", "slap": 0.4, "reach": 20.0},
+	"uh60": {"slap": 0.6, "reach": 30.0, "mix": [0.0, -1.0, 1.0]},
+	"ah64": {"slap": 0.7, "reach": 30.0, "mix": [1.0, 4.0, -4.0]},
+	"uh1b": {"slap": 1.0, "always": 0.42, "reach": 36.0, "mix": [2.0, -3.0, -1.0]},
+	"ah1f": {"slap": 1.0, "always": 0.30, "reach": 34.0, "mix": [0.0, 1.0, 2.0]},
+	"uh1y": {"slap": 0.5, "reach": 28.0, "mix": [0.0, -1.0, 0.0]},
+	"ah1z": {"slap": 0.6, "reach": 28.0, "mix": [-2.0, 1.0, 4.0]},
+	"ch47": {"slap": 0.9, "always": 0.5, "reach": 42.0, "mix": [1.0, 0.0, 1.0], "no_tail": true},
+	"ch53": {"slap": 0.6, "reach": 42.0, "mix": [1.0, -2.0, 3.0]},
+	"mi8": {"slap": 0.6, "reach": 36.0, "mix": [1.0, -1.0, 1.0]},
+	"mi17": {"slap": 0.6, "reach": 36.0, "mix": [-1.0, 1.0, 3.0]},
+	"mi35": {"slap": 0.75, "reach": 37.0, "mix": [1.0, 0.0, 4.0]},
+	"mi24v": {"slap": 0.75, "reach": 37.0, "mix": [-1.0, 1.0, 6.0]},
+	"mi2": {"slap": 0.6, "reach": 26.0, "mix": [0.0, 1.0, 3.0]},
+	"mi6": {"slap": 0.7, "always": 0.15, "reach": 48.0, "mix": [2.0, -3.0, 1.0]},
+	"gazelle": {"slap": 0.5, "reach": 22.0, "mix": [-3.0, 5.0, 1.0]},
+	"bo105": {"slap": 0.9, "always": 0.2, "reach": 25.0, "mix": [1.0, 1.0, -2.0]},
+	"mh6": {"slap": 0.4, "reach": 20.0, "mix": [0.0, 3.0, 2.0]},
 }
 
 ## Jets: the whine of the engine in front, the roar behind; `deep` pitches the roar (a big nozzle is deeper), `burner`:
@@ -66,7 +68,13 @@ const GUNS := {
 
 
 static func heli(id: String) -> Dictionary:
-	return HELIS.get({"gazelle_dg": "gazelle", "mh6": "ah6", "mi24a": "mi35"}.get(id, id), HELIS["uh60"])
+	return HELIS[heli_id(id)]
+
+
+## Whose sounds it has: the variants of one airframe share them.
+static func heli_id(id: String) -> String:
+	id = {"gazelle_dg": "gazelle", "ah6": "mh6", "mi24a": "mi35"}.get(id, id)
+	return id if HELIS.has(id) else "uh60"
 
 
 ## The high notes the air swallows on the way: the corner in Hz above which a sound is dulled after `metres`.

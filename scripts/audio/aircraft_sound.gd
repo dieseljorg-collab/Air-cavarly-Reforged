@@ -78,12 +78,13 @@ func build() -> void:
 		_layer("turbine", "turbine_t56", 22.0)
 	else:
 		_table = SoundTable.heli(d.id)
+		var who := SoundTable.heli_id(d.id)
 		var reach: float = _table["reach"]
-		_layer("rotor", "rotor_" + str(_table["rotor"]), reach)
-		_layer("slap", "slap_" + str(_table["rotor"]), reach * 1.5)       # it carries for miles
-		if _table["tail"] != "":
-			_layer("tail", "tail_" + str(_table["tail"]), reach * 0.55)
-		_layer("turbine", "turbine_" + str(_table["turbine"]), reach * 0.5)
+		_layer("rotor", "rotor_" + who, reach)
+		_layer("slap", "slap_" + who, reach * 1.5)       # it carries for miles
+		if not _table.has("no_tail"):
+			_layer("tail", "tail_" + who, reach * 0.55)
+		_layer("turbine", "turbine_" + who, reach * 0.5)
 	var gun := str(_table.get("gun", ""))
 	if gun != "" and audio.has_sound(gun):
 		_layer("gun", gun, 50.0, "Weapons")
@@ -224,13 +225,14 @@ func _play_heli(dist: float, ahead: float, to_ear: Vector3, inside: bool) -> voi
 	var level := clampf(rpm * 1.3, 0.0, 1.0)
 	var load := 0.55 + 0.45 * lever + 0.25 * clampf(float(state["speed"]) / 70.0, 0.0, 1.0)
 	var tune := maxf(rpm, 0.05) * doppler
-	_part("rotor", rpm > 0.02, _db(level * level * load) + (-3.0 if inside else 0.0), tune)
+	var mix: Array = _table["mix"]
+	_part("rotor", rpm > 0.02, _db(level * level * load) + float(mix[0]) + (-3.0 if inside else 0.0), tune)
 	# the slap goes out ahead of it and below: under an approaching helicopter it is loudest
 	slap = state["slap"]
 	var beam := lerpf(-8.0, 1.0, clampf(0.5 + 0.5 * ahead, 0.0, 1.0)) - 3.0 * clampf(to_ear.y, 0.0, 1.0)
 	_part("slap", slap > 0.03 and rpm > 0.3 and (detail > 1 or float(_table.get("always", 0.0)) > 0.25), _db(slap * level) + beam + (-5.0 if inside else 0.0), tune)
 	if layers.has("tail"):
-		_part("tail", rpm > 0.05 and (detail > 1), _db(level * level) - 3.0 - 3.0 * absf(ahead) + (-9.0 if inside else 0.0), tune)
+		_part("tail", rpm > 0.05 and (detail > 1), _db(level * level) + float(mix[1]) - 3.0 - 3.0 * absf(ahead) + (-9.0 if inside else 0.0), tune)
 	# gas turbines: they follow the power, loudest from behind; near by they drown the rotor out
 	var on: bool = state["on"]
 	var spool := rpm if on else rpm * 0.6
@@ -238,7 +240,7 @@ func _play_heli(dist: float, ahead: float, to_ear: Vector3, inside: bool) -> voi
 	var turb := clampf(spool * (0.5 + 0.5 * float(state["hot"])), 0.0, 1.0)
 	if own and audio._start and audio._start.playing:
 		turb *= smoothstep(0.6, 1.0, rpm)
-	_part("turbine", turb > 0.01 and (detail > 1 or dist < 250.0), _db(turb) - 4.0 - 5.0 * clampf(ahead, 0.0, 1.0) + (4.0 if inside else 0.0),
+	_part("turbine", turb > 0.01 and (detail > 1 or dist < 250.0), _db(turb) + float(mix[2]) - 4.0 - 5.0 * clampf(ahead, 0.0, 1.0) + (4.0 if inside else 0.0),
 		(0.35 + 0.65 * spool) * (0.9 + 0.1 * (n1 - 0.6) / 0.4) * doppler)
 
 

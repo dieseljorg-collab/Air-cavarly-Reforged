@@ -45,9 +45,9 @@ here with its source and licence). GameAudio picks up whatever is in the folder 
 | sneb_rocket_0..1, hot_launch | 68 mm SNEB rocket; HOT missile eject, boost and sustainer | synthesised | CC0 |
 | rwr_new, rwr_track, rwr_lock | Radar warning receiver: a new radar, tracked, locked on | synthesised by tools/audio/make_radar_sounds.py | CC0 |
 | c130_prop_loop | Four C-130H propellers out of step (68 Hz, 8 s loop) | synthesised by tools/audio/make_c130_sounds.py | CC0 |
-| rotor_*, slap_*, tail_*, turbine_*, prop_c130 | Rotor wash, blade slap, tail rotors, turboshafts and propellers of every helicopter and the C-130, from their blade counts, rotor and shaft speeds | synthesised by tools/audio/make_machines.py | CC0 |
-| whine_*, jet_roar, jet_burner | Jet intakes, exhaust, afterburner | synthesised by tools/audio/make_machines.py | CC0 |
-| engine_*, track_steel, track_rubber, tyres | Ground vehicles' engines, tracks and tyres | synthesised by tools/audio/make_machines.py | CC0 |
+| rotor_*, slap_*, tail_*, turbine_*, prop_c130 | Rotor wash, blade slap, tail rotors, turboshafts and propellers of every helicopter and the C-130, from their blade counts, rotor and shaft speeds; the rotors with real blade passes from the recordings below | tools/audio/make_machines.py | CC0 |
+| whine_*, jet_roar, jet_burner | Jet intakes, exhaust, afterburner, with the recordings below | made by tools/audio/make_machines.py | CC0 |
+| engine_*, track_steel, track_rubber, tyres | Ground vehicles' engines, tracks and tyres, some with the recordings below | made by tools/audio/make_machines.py | CC0 |
 | gun_*_loop, cannon_*, howitzer_*, autocannon_*, heavy_mg_*, blast_* | Aircraft cannons, tank guns, howitzers, autocannons, explosions near and far | synthesised by tools/audio/make_machines.py | CC0 |
 | truck_engine_loop, track_engine_loop, track_clatter_loop | Truck diesel, tracked vehicle's V8 diesel with turbocharger, running track (4 s loops) | synthesised by tools/audio/make_vehicle_sounds.py | CC0 |
 
@@ -61,3 +61,17 @@ The crew's voices (`crew_voice_0..4.ogg`) are made by `tools/audio/make_crew_voi
 
 The cockpit's warning voice (`cockpit_voice.ogg`) is made by `tools/audio/make_cockpit_voice.py` with the
 same Piper voice, so the same CC BY 4.0 credit applies.
+
+## Recordings (tools/audio/recordings/)
+
+Seven-second cuts worked into the rotor, jet, engine and track sounds by `tools/audio/make_machines.py`. All from the
+sound effects of the USC Cinema and Sunset Editorial collections on archive.org, each item marked CC0 1.0:
+
+| cut | recording | item |
+|---|---|---|
+| heli_two_blade | R03-02 Helicopter Flying in Place | https://archive.org/details/Red_Library_Aircraft_Misc |
+| heli_turbine | R03-07 Jet Helicopter In and Stop | https://archive.org/details/Red_Library_Aircraft_Misc |
+| heli_hover, heli_fast, heli_fast_near | G36-19 Constant Hover, G36-11 In Hovering, G36-20 Hovers | https://archive.org/details/GOLD_TAPE_36_Helicopters |
+| jet_far, jet_steady, jet_whine | G08-22, G08-23, G09-18 Constant Jet Noise | https://archive.org/details/GOLD_TAPE_08_09_10_11_Aircraft-Jets |
+| jet_taxi, jet_f4, jet_f105 | G08-27 Jet Idle or Taxi, G08-25 4-E Jet Constant Noise, G10-04 F-105 Jet Constant Whine | https://archive.org/details/GOLD_TAPE_08_09_10_11_Aircraft-Jets |
+| army_truck, bulldozer, light_tank, tanks_close | G15-02 Steady Army Truck, G15-18 Bulldozer Driving, G15-21 Light Tank, G15-26 Tanks Close Up | https://archive.org/details/GOLD_TAPE_15_Tanks_Bulldozers |
