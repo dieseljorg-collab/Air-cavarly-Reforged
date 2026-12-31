@@ -350,8 +350,18 @@ def consoles(g):
         xs = [3.46, 3.6, 3.75, 3.9, 4.05, 4.2, 4.4, 4.6, 4.8, 5.03]
         rows = [[D(x, y, s * w) for w, y in sec] + [D(x, y0 + (sill(x) - y0) * q, s * (rim(x) - d)) for y0 in (.655,) for q, d in ((0, .014), (.10, .009), (.6, .008), (.97, .008), (1.0, .002))] for x in xs]
         g.loft(rows, "PitGrey", 50, (False, False), False, flip=s > 0)
+        # ribs, a rail and two cables on the bare wall, all lying on its curve
+        def wall(x, q, out=0.0, s=s):
+            return D(x, .655 + (sill(x) - .655) * q, s * (rim(x) - float(np.interp(q, (0, .10, .6, .97), (.014, .009, .008, .008))) - out))
+        for x in (3.86, 4.10, 4.34, 4.58, 4.82) if s < 0 else (4.34, 4.58, 4.82):
+            g.loft([[wall(x + dx, q, o) for dx, o in ((-.013, -.002), (-.010, .007), (.010, .007), (.013, -.002))] for q in (.02, .30, .62, .90)], "PitGrey", 20, (False, False), False, flip=s < 0)
+            for q in (.12, .46, .80):
+                h = np.array(wall(x, q, .0068)); g.lathe([(.0032, -.001), (.0032, .0012), (.002, .002)], "DarkSteel", tuple(h * (1, 1, 1)), 6, axis="x", cap=(True, True))
+        long = [x for x in xs if x >= (3.75 if s < 0 else 4.3)]
+        for q, r, mt in ((.40, .0052, "Black"), (.48, .0040, "Hose")):
+            g.tube([wall(long[0] - .05, q, -.012), wall(long[0] - .02, q, .006)] + [wall(x, q, .010) for x in long], r, mt, 7)
         ys = [3.66 + 1.37 * k / 9 for k in range(10)]
-        g.tube([D(x, sill(x) + .001, s * (rim(x) + .006)) for x in ys], .0125, "ShieldBlk", 12)          # the seal along the rim
+        g.tube([D(x, sill(x) + .001, s * (rim(x) + .006)) for x in ys], .0125, "ShieldBlk", 8)          # the seal along the rim
         # the skirt under the quarter panel, down to the console
         q = L.LQ if s < 0 else L.RQ
         pts = [(523, 454), (268, 388), (12, 322), (4, 296)] if s < 0 else [(1452, 454), (1708, 388), (1963, 322), (1971, 296)]
