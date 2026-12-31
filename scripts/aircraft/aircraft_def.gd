@@ -74,6 +74,8 @@ var hook_limit := 0.0
 var flight := {
 	# UH-60: the agile one. Fast (cruise ~150 kt), lots of power, a stiff articulated rotor
 	# with plenty of control power, so it banks hard and answers the stick quickly.
+	# UH-60A: two T700-GE-700, 2,828 shp gearbox; drag area 35.1 sq ft
+	"rotor": {"blades": 4, "chord": 0.527, "tip_speed": 221.0, "lock": 8.0, "hub": 0.35, "flat_plate": 3.26, "engine_kw": 2326.0, "gearbox_kw": 2109.0},
 	"mass": 7500.0, "max_thrust_ratio": 2.0, "spool_up_time": 9.0, "spool_down_time": 16.0,
 	"pitch_rate": 1.05, "roll_rate": 1.75, "yaw_rate": 1.2, "response": 3.4,
 	"rotor_diameter": 16.4, "thrust_lag": 0.22, "torque_kick": 0.6, "rotor_clockwise": false,
@@ -405,6 +407,8 @@ func _uh1b() -> void:
 		# the slowest (~110 kt) and sits high on the collective. The two-blade teetering rotor
 		# has little control power: soft, floaty answers to the stick, a lot of nose-up flapback
 		# at speed, and its low weight gets bounced about by gusts.
+		# two 21 in blades on a seesaw, T53 with 1,100 shp through the gearbox
+		"rotor": {"blades": 2, "chord": 0.533, "tip_speed": 249.0, "lock": 6.5, "hub": 0.0, "flat_plate": 2.3, "engine_kw": 1044.0, "gearbox_kw": 820.0},
 		"mass": 4100.0, "max_thrust_ratio": 1.68, "spool_up_time": 11.0, "spool_down_time": 14.0,
 		"pitch_rate": 0.9, "roll_rate": 1.3, "yaw_rate": 1.15, "response": 2.7,
 		"rotor_diameter": 14.71, "thrust_lag": 0.32, "torque_kick": 0.85,
@@ -505,6 +509,8 @@ func _uh1y() -> void:
 		# UH-1Y: lighter than a Black Hawk with the same engines, so plenty of power (hot-day
 		# margins were the point of the upgrade). The stiff four-blade hingeless rotor answers the
 		# stick quickly and crisply, much more than the old two-blade Hueys; cruise ~150 kt.
+		# two T700-GE-401C on a 2,625 shp gearbox
+		"rotor": {"blades": 4, "chord": 0.635, "tip_speed": 221.0, "lock": 7.0, "hub": 0.6, "flat_plate": 2.6, "engine_kw": 2700.0, "gearbox_kw": 1957.0},
 		"mass": 6800.0, "max_thrust_ratio": 1.85, "spool_up_time": 9.0, "spool_down_time": 15.0,
 		"pitch_rate": 1.05, "roll_rate": 1.8, "yaw_rate": 1.25, "response": 3.4,
 		"rotor_diameter": 14.88, "thrust_lag": 0.2, "torque_kick": 0.6,
@@ -598,6 +604,8 @@ func _ch47() -> void:
 	flight.merge({
 		# CH-47D: a heavy lifter with lots of power (two T55s), tandem rotors so no torque to
 		# kick the nose round; long and heavy in pitch, slow to roll. Cruise ~130 kt, Vne ~170.
+		# two T55-L-712, 7,500 shp together
+		"rotor": {"blades": 3, "chord": 0.813, "tip_speed": 215.0, "lock": 8.5, "hub": 0.35, "flat_plate": 4.65, "engine_kw": 5593.0, "gearbox_kw": 5593.0},
 		"mass": 15000.0, "max_thrust_ratio": 1.7, "spool_up_time": 15.0, "spool_down_time": 22.0,
 		"pitch_rate": 0.7, "roll_rate": 1.2, "yaw_rate": 0.8, "response": 2.4,
 		"rotor_diameter": 18.29, "thrust_lag": 0.35, "torque_kick": 0.0,
@@ -695,6 +703,7 @@ func _ch53() -> void:
 	flight.merge({
 		# CH-53G: two T64-GE-7 of 3,925 shp, a 22 m six-blade rotor. Fast for its size (cruise 150 kt; a CH-53
 		# has been looped), but there is a lot of it to turn.
+		"rotor": {"blades": 6, "chord": 0.66, "tip_speed": 213.0, "lock": 9.0, "hub": 0.35, "flat_plate": 4.5, "engine_kw": 5854.0, "gearbox_kw": 5637.0},
 		"mass": 13000.0, "max_thrust_ratio": 1.78, "spool_up_time": 14.0, "spool_down_time": 22.0,
 		"pitch_rate": 0.75, "roll_rate": 1.25, "yaw_rate": 0.85, "response": 2.4,
 		"rotor_diameter": 22.02, "thrust_lag": 0.32, "torque_kick": 0.5,
@@ -820,6 +829,8 @@ func _mi8() -> void:
 		# Mi-8: big and heavy. Fast in a straight line (~135 kt) but slow to start a turn and
 		# slow to stop one: low rates, a lazy response, a big rotor that takes its time to change
 		# thrust. Gusts hardly move it.
+		# five 52 cm blades, two TV3-117MT of 1,900 hp
+		"rotor": {"blades": 5, "chord": 0.52, "tip_speed": 214.0, "lock": 8.0, "hub": 0.3, "flat_plate": 4.2, "engine_kw": 2795.0, "gearbox_kw": 2795.0},
 		"mass": 11100.0, "max_thrust_ratio": 1.75, "spool_up_time": 14.0, "spool_down_time": 22.0,
 		"pitch_rate": 0.65, "roll_rate": 0.95, "yaw_rate": 0.75, "response": 2.1,
 		"rotor_diameter": 21.3, "thrust_lag": 0.45, "torque_kick": 0.5, "rotor_clockwise": true,
@@ -919,6 +930,8 @@ func _mi17() -> void:
 		# Mi-8: big and heavy. Fast in a straight line (~135 kt) but slow to start a turn and
 		# slow to stop one: low rates, a lazy response, a big rotor that takes its time to change
 		# thrust. Gusts hardly move it.
+		# two VK-2500
+		"rotor": {"blades": 5, "chord": 0.52, "tip_speed": 214.0, "lock": 8.0, "hub": 0.3, "flat_plate": 4.2, "engine_kw": 2942.0, "gearbox_kw": 2942.0},
 		"mass": 11500.0, "max_thrust_ratio": 1.85, "spool_up_time": 14.0, "spool_down_time": 22.0,
 		"pitch_rate": 0.65, "roll_rate": 0.95, "yaw_rate": 0.75, "response": 2.1,
 		"rotor_diameter": 21.3, "thrust_lag": 0.45, "torque_kick": 0.5, "rotor_clockwise": true,
@@ -1014,6 +1027,8 @@ func _gazelle() -> void:
 		# Gazelle: the light, nimble scout. ~1.9 t, one Astazou, a stiff hingeless 3-blade rotor:
 		# quick to roll and pitch, little inertia, crisp yaw from the fenestron (no tail rotor torque
 		# kick), fast for its size (~140 kt) but easily pushed about by gusts.
+		# Astazou XIVM
+		"rotor": {"blades": 3, "chord": 0.30, "tip_speed": 208.0, "lock": 6.0, "hub": 0.65, "flat_plate": 0.95, "engine_kw": 640.0, "gearbox_kw": 500.0},
 		"mass": 1900.0, "max_thrust_ratio": 1.75, "spool_up_time": 7.0, "spool_down_time": 10.0,
 		"pitch_rate": 1.25, "roll_rate": 2.1, "yaw_rate": 1.6, "response": 3.9,
 		"rotor_diameter": 10.5, "thrust_lag": 0.18, "torque_kick": 0.45, "rotor_clockwise": true,
@@ -1118,6 +1133,8 @@ func _bo105() -> void:
 	flight.merge({
 		# Bo 105 PAH-1: 2.4 t with six HOT, two Allison 250-C20B. The hingeless titanium rotor head makes it
 		# answer the stick at once (it loops and rolls), but the missiles' drag holds it to ~125 kt.
+		# two Allison 250-C20B
+		"rotor": {"blades": 4, "chord": 0.27, "tip_speed": 218.0, "lock": 5.5, "hub": 0.75, "flat_plate": 1.45, "engine_kw": 626.0, "gearbox_kw": 590.0},
 		"mass": 2380.0, "max_thrust_ratio": 1.72, "spool_up_time": 7.0, "spool_down_time": 10.0,
 		"pitch_rate": 1.35, "roll_rate": 2.2, "yaw_rate": 1.5, "response": 4.4,
 		"rotor_diameter": 9.84, "thrust_lag": 0.16, "torque_kick": 0.6,
@@ -1306,6 +1323,8 @@ func _ah64() -> void:
 	flight.merge({
 		# AH-64A: ~8 t combat weight, two T700-701s, a stiff four-blade 14.6 m rotor. Powerful and
 		# agile for its size, quick in roll, cruises ~145 kt, ~160 kt flat out with stores.
+		# two T700-GE-701, 2,828 shp gearbox
+		"rotor": {"blades": 4, "chord": 0.533, "tip_speed": 221.0, "lock": 8.0, "hub": 0.4, "flat_plate": 3.3, "engine_kw": 2530.0, "gearbox_kw": 2109.0},
 		"mass": 8000.0, "max_thrust_ratio": 1.7, "spool_up_time": 10.0, "spool_down_time": 16.0,
 		"pitch_rate": 1.05, "roll_rate": 1.7, "yaw_rate": 1.2, "response": 3.2,
 		"rotor_diameter": 14.63, "thrust_lag": 0.22, "torque_kick": 0.6,
@@ -1407,6 +1426,8 @@ func _ah1z() -> void:
 	flight.merge({
 		# AH-1Z: ~7.5 t combat weight on the UH-1Y's two T700-401Cs and stiff four-blade rotor. A
 		# slim, quick gunship: crisp in roll, cruises ~150 kt, ~170 kt flat out with stores.
+		# as the UH-1Y
+		"rotor": {"blades": 4, "chord": 0.635, "tip_speed": 221.0, "lock": 7.0, "hub": 0.6, "flat_plate": 2.3, "engine_kw": 2700.0, "gearbox_kw": 1957.0},
 		"mass": 7500.0, "max_thrust_ratio": 1.7, "spool_up_time": 9.0, "spool_down_time": 15.0,
 		"pitch_rate": 1.1, "roll_rate": 1.9, "yaw_rate": 1.3, "response": 3.4,
 		"rotor_diameter": 14.63, "thrust_lag": 0.2, "torque_kick": 0.6,
@@ -1508,6 +1529,8 @@ func _mi35() -> void:
 		# Mi-35M: a heavy, fast "flying tank" (~11.5 t, 2 x VK-2500, 17.3 m five-blade rotor). Quick
 		# in a straight line (~165 kt) with the stub wings unloading the rotor at speed, but heavy in
 		# roll and slow to stop; the tail rotor is short of authority.
+		# five 58 cm blades; the stub wings carry a fifth and more of it at speed
+		"rotor": {"blades": 5, "chord": 0.58, "tip_speed": 217.0, "lock": 8.0, "hub": 0.35, "flat_plate": 3.4, "engine_kw": 3319.0, "gearbox_kw": 3319.0, "wing": 0.22},
 		"mass": 11000.0, "max_thrust_ratio": 1.7, "spool_up_time": 13.0, "spool_down_time": 20.0,
 		"pitch_rate": 0.8, "roll_rate": 1.15, "yaw_rate": 0.75, "response": 2.3,
 		"rotor_diameter": 17.3, "thrust_lag": 0.35, "torque_kick": 0.6, "rotor_clockwise": true,
@@ -1613,6 +1636,8 @@ func _little_bird() -> void:
 		# Little Bird: the lightest and most agile of the lot. ~1.4 t, one Allison 250, a small
 		# stiff five-blade rotor: very quick in pitch and roll, almost no inertia, a snappy tail
 		# rotor. Fast for its size (~135 kt loaded) and easily pushed about by gusts.
+		# Allison 250-C30, held to 425 shp by the gearbox
+		"rotor": {"blades": 5, "chord": 0.171, "tip_speed": 208.0, "lock": 7.0, "hub": 0.45, "flat_plate": 0.75, "engine_kw": 485.0, "gearbox_kw": 317.0},
 		"mass": 1400.0, "max_thrust_ratio": 1.72, "spool_up_time": 6.5, "spool_down_time": 9.0,
 		"pitch_rate": 1.4, "roll_rate": 2.4, "yaw_rate": 1.8, "response": 4.3,
 		"rotor_diameter": 8.33, "thrust_lag": 0.15, "torque_kick": 0.7,
@@ -1723,6 +1748,8 @@ func _mi6() -> void:
 	flight = flight.duplicate(true)
 	flight.merge({
 		# 27 t empty, 40 t normal take-off, 300 km/h at the most. Everything about it is slow.
+		# two D-25V of 5,500 hp; the wings carry a quarter of it at speed
+		"rotor": {"blades": 5, "chord": 1.0, "tip_speed": 220.0, "lock": 7.5, "hub": 0.3, "flat_plate": 12.0, "engine_kw": 8090.0, "gearbox_kw": 8090.0, "wing": 0.25},
 		"mass": 38000.0, "max_thrust_ratio": 1.25, "spool_up_time": 25.0, "spool_down_time": 35.0,
 		"pitch_rate": 0.4, "roll_rate": 0.6, "yaw_rate": 0.5, "response": 1.4,
 		"rotor_diameter": 35.0, "thrust_lag": 0.5, "torque_kick": 0.4, "rotor_clockwise": true,
@@ -1795,6 +1822,8 @@ func _mi2() -> void:
 	flight.merge({
 		# Mi-2: light but short of power (two 400 shp turbines for 3.4 t), a big slow rotor for its
 		# size: gentle rates, slower than the Western scouts (~110 kt), easily pushed by gusts.
+		# two GTD-350 of 400 hp
+		"rotor": {"blades": 3, "chord": 0.4, "tip_speed": 187.0, "lock": 7.0, "hub": 0.35, "flat_plate": 1.9, "engine_kw": 588.0, "gearbox_kw": 588.0},
 		"mass": 3400.0, "max_thrust_ratio": 1.5, "spool_up_time": 10.0, "spool_down_time": 14.0,
 		"pitch_rate": 0.9, "roll_rate": 1.4, "yaw_rate": 1.1, "response": 3.0,
 		"rotor_diameter": 14.5, "thrust_lag": 0.3, "torque_kick": 0.5, "rotor_clockwise": true,
@@ -1980,10 +2009,11 @@ func _f16() -> void:
 		],
 		"plane": {
 			"wing_area": 27.9, "span": 9.45, "lift_slope": 4.0, "cl0": 0.08, "cl_max": 1.75, "flap_cl0": 0.45, "flap_cl_max": 0.55,
-			"cd0": 0.03, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.8,
-			"jet": true, "lever_lag": 1.4, "static_thrust": 120000.0, "reverse_thrust": 0.0, "air_brake_cd": 0.18, "air_brake_dump": 0.7, "wheel_brakes": 0.56,
+			# clean 0.018, the bombs and their racks the rest
+			"cd0": 0.03, "store_cd": 0.012, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.8, "wave_at": 0.90, "wave_cd": 0.037, "control_speed": 150.0,
+			"jet": true, "lever_lag": 1.4, "static_thrust": 129000.0, "mil_thrust": 76300.0, "reverse_thrust": 0.0, "air_brake_cd": 0.18, "air_brake_dump": 0.7, "wheel_brakes": 0.56,
 			"wheelbase": 4.04, "main_z": 0.9, "wing_y": 1.9, "tail_strike": deg_to_rad(14.0),
-			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "max_g": 7.5, "roll_gain": 2.2, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
+			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "max_g": 7.5, "max_g_clean": 9.0, "roll_gain": 2.2, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
 			"glide_kt": 200.0, "engine_out_kt": 160.0, "gear_kt": 250.0,
 		},
 	}
@@ -2029,10 +2059,10 @@ func _a10() -> void:
 		],
 		"plane": {
 			"wing_area": 47.0, "span": 17.5, "lift_slope": 4.9, "cl0": 0.22, "cl_max": 1.8, "flap_cl0": 0.85, "flap_cl_max": 0.5,
-			"cd0": 0.04, "gear_cd": 0.015, "flap_cd": 0.05, "oswald": 0.85,
+			"cd0": 0.04, "store_cd": 0.008, "gear_cd": 0.015, "flap_cd": 0.05, "oswald": 0.85, "wave_at": 0.62, "wave_cd": 0.09, "control_speed": 110.0,
 			"jet": true, "lever_lag": 1.1, "static_thrust": 80600.0, "reverse_thrust": 0.0, "air_brake_cd": 0.14, "air_brake_dump": 0.6, "wheel_brakes": 0.52,
 			"wheelbase": 5.53, "main_z": 0.73, "wing_y": 1.95, "tail_strike": deg_to_rad(12.0),
-			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "push_g": 2.0, "max_g": 5.5, "roll_gain": 2.2, "climb_gain": 1.2, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
+			"climb_angle": 30.0, "agile_climb_angle": 45.0, "pull_g": 3.0, "push_g": 2.0, "max_g": 5.5, "max_g_clean": 7.3, "roll_gain": 2.2, "climb_gain": 1.2, "flap_limits_kt": [230.0, 185.0], "flap_seconds": 5.0,
 			"glide_kt": 150.0, "engine_out_kt": 140.0, "gear_kt": 190.0,
 		},
 	}
@@ -2082,7 +2112,7 @@ func _fast_jet(at: Dictionary, own: Dictionary, wing: Dictionary) -> void:
 		],
 		"plane": {
 			"lift_slope": 4.0, "cl0": 0.08, "cl_max": 1.7, "flap_cl0": 0.45, "flap_cl_max": 0.55,
-			"cd0": 0.028, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.78,
+			"cd0": 0.028, "gear_cd": 0.02, "flap_cd": 0.05, "oswald": 0.75, "wave_at": 0.88, "wave_cd": 0.03, "control_speed": 150.0,
 			"jet": true, "lever_lag": 1.4, "reverse_thrust": 0.0, "air_brake_cd": 0.12, "air_brake_dump": 0.7, "wheel_brakes": 0.55,
 			"wheelbase": main.y - float(at["nose_wheel"]), "main_z": main.y, "wing_y": tip.y, "tail_strike": deg_to_rad(12.0),
 			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "max_g": 7.0, "roll_gain": 2.0, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
@@ -2108,7 +2138,7 @@ func _f15() -> void:
 	_fast_jet({"nose": Vector3(0, 1.95, -11.2), "belly": 1.25, "canopy": Vector3(0, 3.8, -5.6), "tip": Vector3(6.5, 2.37, 3.2), "tail": Vector3(0, 2.25, 8.2),
 		"fin": Vector3(1.65, 5.77, 6.3), "stab": Vector3(4.2, 2.25, 8.0), "low": Vector3(2.9, 1.9, 0.5), "nose_wheel": -5.45, "main": Vector2(1.38, 0.05), "engine": Vector3(0, 2.28, 6.0)},
 		{"mass": 19500.0, "inertia": Vector3(220000.0, 260000.0, 38000.0), "top_speed_kt": 800.0, "roll_rate": 2.4},
-		{"wing_area": 56.5, "span": 13.05, "static_thrust": 205000.0})
+		{"wing_area": 56.5, "span": 13.05, "static_thrust": 211000.0, "mil_thrust": 130000.0, "cd0": 0.0235, "store_cd": 0.004, "oswald": 0.7, "max_g": 9.0})
 	cockpit_eye = Vector3(0, 3.45, -6.08)
 	cockpit_hide = ["F15_Pilot"]
 	doors = {"door_cockpit_l": "Canopy_Open"}
@@ -2132,7 +2162,7 @@ func _mig29() -> void:
 	_fast_jet({"nose": Vector3(0, 1.7, -9.2), "belly": 1.05, "canopy": Vector3(0, 3.3, -4.3), "tip": Vector3(5.86, 1.79, 3.1), "tail": Vector3(0, 2.0, 6.8),
 		"fin": Vector3(2.07, 4.65, 4.9), "stab": Vector3(3.8, 1.8, 6.3), "low": Vector3(2.55, 1.35, 0.8), "nose_wheel": -3.25, "main": Vector2(1.55, 0.45), "engine": Vector3(0, 1.6, 4.8)},
 		{"mass": 14800.0, "inertia": Vector3(130000.0, 150000.0, 25000.0), "top_speed_kt": 790.0, "roll_rate": 2.4},
-		{"wing_area": 38.0, "span": 11.36, "static_thrust": 160000.0})
+		{"wing_area": 38.0, "span": 11.36, "static_thrust": 162800.0, "mil_thrust": 98800.0, "cd0": 0.025, "store_cd": 0.004, "oswald": 0.74, "max_g": 9.0})
 	cockpit_eye = Vector3(0, 3.02, -4.58)
 	cockpit_hide = ["MiG29_Pilot"]
 	hud_glass = "MiG29_HudGlass"
@@ -2152,7 +2182,7 @@ func _tornado() -> void:
 	_fast_jet({"nose": Vector3(0, 1.98, -9.15), "belly": 0.95, "canopy": Vector3(0, 3.55, -4.2), "tip": Vector3(6.23, 2.44, 2.4), "tail": Vector3(0, 2.28, 7.3),
 		"fin": Vector3(0, 6.01, 6.4), "stab": Vector3(3.4, 2.2, 6.6), "low": Vector3(2.6, 1.2, 0.8), "nose_wheel": -5.3, "main": Vector2(1.5, 0.35), "engine": Vector3(0, 2.2, 5.0)},
 		{"mass": 21000.0, "inertia": Vector3(170000.0, 200000.0, 40000.0), "top_speed_kt": 780.0, "roll_rate": 1.8},
-		{"wing_area": 34.0, "span": 12.5, "static_thrust": 140000.0, "flap_cl_max": 1.0, "flap_cl0": 0.7, "reverse_thrust": 30000.0})
+		{"wing_area": 34.0, "span": 12.5, "static_thrust": 142000.0, "mil_thrust": 81000.0, "store_cd": 0.008, "swept_span": 8.6, "swept_wave_at": 0.96, "wave_at": 0.80, "max_g": 6.0, "max_g_clean": 7.5, "flap_cl_max": 1.0, "flap_cl0": 0.7, "reverse_thrust": 30000.0})
 	cockpit_eye = Vector3(0, 3.18, -4.95)
 	cockpit_hide = ["Tornado_Pilot"]
 	hud_glass = "Tornado_HudGlass"
@@ -2169,7 +2199,7 @@ func _su24() -> void:
 	_fast_jet({"nose": Vector3(0, 2.3, -12.65), "belly": 1.2, "canopy": Vector3(0, 3.95, -7.2), "tip": Vector3(7.87, 2.76, 5.4), "tail": Vector3(0, 2.6, 10.9),
 		"fin": Vector3(0, 6.72, 10.3), "stab": Vector3(4.2, 2.4, 9.8), "low": Vector3(2.32, 1.85, 0.2), "nose_wheel": -8.15, "main": Vector2(1.75, 1.0), "engine": Vector3(0, 2.5, 9.0)},
 		{"mass": 34000.0, "inertia": Vector3(420000.0, 470000.0, 75000.0), "top_speed_kt": 750.0, "roll_rate": 1.5, "max_assist_bank": 64.0},
-		{"wing_area": 55.0, "span": 15.75, "static_thrust": 215000.0, "pull_g": 3.0, "max_g": 6.0, "flap_cl_max": 0.75, "flap_cl0": 0.6})
+		{"wing_area": 55.0, "span": 15.75, "static_thrust": 220000.0, "mil_thrust": 153000.0, "store_cd": 0.009, "swept_span": 10.4, "swept_wave_at": 0.96, "wave_at": 0.80, "pull_g": 3.0, "max_g": 5.5, "max_g_clean": 6.5, "flap_cl_max": 0.75, "flap_cl0": 0.6})
 	cockpit_eye = Vector3(-0.36, 3.42, -7.58)
 	cockpit_hide = ["Su24_Pilot"]
 	hud_glass = "Su24_HudGlass"
@@ -2187,7 +2217,7 @@ func _rf4() -> void:
 	_fast_jet({"nose": Vector3(0, 1.72, -10.25), "belly": 0.95, "canopy": Vector3(0, 3.35, -5.0), "tip": Vector3(5.88, 1.8, 3.7), "tail": Vector3(0, 2.02, 8.1),
 		"fin": Vector3(0, 4.83, 7.2), "stab": Vector3(2.6, 1.6, 7.2), "low": Vector3(3.3, 0.9, 1.0), "nose_wheel": -6.05, "main": Vector2(2.68, 0.95), "engine": Vector3(0, 1.69, 4.5)},
 		{"mass": 20500.0, "inertia": Vector3(200000.0, 225000.0, 38000.0), "top_speed_kt": 780.0},
-		{"wing_area": 49.2, "span": 11.7, "static_thrust": 150000.0})
+		{"wing_area": 49.2, "span": 11.7, "static_thrust": 151000.0, "mil_thrust": 97000.0, "cd0": 0.024, "oswald": 0.62, "cl_max": 1.35, "flap_cl_max": 0.9, "flap_cl0": 0.6, "max_g": 7.3})
 	cockpit_eye = Vector3(0, 3.08, -5.55)
 	cockpit_hide = ["RF4_Pilot"]
 	hud_glass = ""
@@ -2202,7 +2232,7 @@ func _su17() -> void:
 	_fast_jet({"nose": Vector3(0, 2.18, -8.43), "belly": 0.75, "canopy": Vector3(0, 3.4, -4.8), "tip": Vector3(6.16, 1.68, 3.9), "tail": Vector3(0, 2.48, 8.4),
 		"fin": Vector3(0, 4.98, 7.6), "stab": Vector3(2.4, 1.9, 7.2), "low": Vector3(1.45, 1.2, -0.7), "nose_wheel": -4.75, "main": Vector2(1.95, 0.6), "engine": Vector3(0, 1.92, 6.8)},
 		{"mass": 15200.0, "inertia": Vector3(115000.0, 125000.0, 22000.0), "top_speed_kt": 760.0},
-		{"wing_area": 38.5, "span": 12.3, "static_thrust": 108000.0})
+		{"wing_area": 38.5, "span": 12.3, "static_thrust": 110000.0, "mil_thrust": 76500.0, "swept_span": 10.0, "swept_wave_at": 0.96, "wave_at": 0.82, "cl_max": 1.45, "flap_cl_max": 0.8, "flap_cl0": 0.55, "max_g": 7.0})
 	cockpit_eye = Vector3(0, 3.1, -5.18)
 	cockpit_hide = ["Su17_Pilot"]
 	hud_glass = "Su17_HudGlass"
@@ -2225,6 +2255,8 @@ func _ah1f() -> void:
 	tail_blades = ["AH1F_TailRotor"]
 	flight.merge({
 		# 4.5 t with eight TOW; one T53-L-703 of 1,800 hp
+		# two broad blades on a seesaw, 1,290 shp gearbox
+		"rotor": {"blades": 2, "chord": 0.76, "tip_speed": 227.0, "lock": 6.0, "hub": 0.0, "flat_plate": 1.7, "engine_kw": 1342.0, "gearbox_kw": 962.0},
 		"mass": 4500.0, "max_thrust_ratio": 1.5, "pitch_rate": 1.0, "roll_rate": 1.5, "yaw_rate": 1.1, "response": 2.8,
 		"rotor_diameter": 13.41, "thrust_lag": 0.26, "inertia": Vector3(19000.0, 18000.0, 3600.0),
 		"top_speed_kt": 135.0, "max_ang_accel": Vector3(2.4, 1.8, 3.8), "flapback": 0.009,

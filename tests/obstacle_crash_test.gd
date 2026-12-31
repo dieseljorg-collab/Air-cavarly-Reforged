@@ -13,7 +13,7 @@ func _init() -> void:
 	fm.vel = Vector3(0, 0, -20.0)
 	var ev := _collect(fm, 3.0)
 	fails += _check("40 kt into a house: wrecked (%s / %s)" % [_texts(ev), fm.crash_reason], fm.crashed and fm.crash_reason.contains("building"))
-	fails += _check("and it didn't go through the house (nose z %.1f)" % (fm.pos.z - 4.5), fm.pos.z - 4.5 > -24.0)
+	fails += _check("and it didn't go through the house (nose z %.1f)" % (fm.pos + fm.basis * Vector3(0, 0.6, -4.5)).z, (fm.pos + fm.basis * Vector3(0, 0.6, -4.5)).z > -25.5)
 	fails += _check("worst hit is recorded (%.1f m/s)" % fm.worst_impact, fm.worst_impact > 9.0)
 
 	# drifting into the wall at walking pace: a bump, not a wreck
@@ -60,8 +60,8 @@ func _init() -> void:
 	var on_roof := func(p: Vector3) -> float: return 4.0 if house.has_point(Vector3(p.x, 1.0, p.z)) else 0.0
 	fm = _flying(Vector3(0, 6.0, 0), roof, on_roof)
 	fm.vel = Vector3(0, -1.0, 0)
-	fm.collective = 0.4
-	fm._thrust_frac = 0.4
+	fm.collective = 0.33
+	fm._thrust_frac = 0.33
 	ev = _collect(fm, 6.0)
 	fails += _check("landing on a flat roof: settled up there (y %.2f, %s)" % [fm.pos.y, _texts(ev)], absf(fm.pos.y - 4.0) < 0.15 and not fm.crashed and not fm.tumbling)
 

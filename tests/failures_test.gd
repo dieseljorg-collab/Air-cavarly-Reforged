@@ -284,7 +284,8 @@ static func autorotate(id: String, pilot := true) -> Array:
 					fm.cyclic.y = clampf((kt - 70.0) * -0.03, -0.4, 0.5)
 					if h < 30.0: phase = "flare"
 				"flare":
-					fm.cyclic.y = -0.8
+					# as much nose-up as keeps it coming down: a light rotor climbs away in a hard flare
+					fm.cyclic.y = clampf(-0.8 + (fm.vel.y + 5.0) * 0.25, -0.8, 0.0)
 					if h < 7.0 or kt < 20.0: phase = "level"
 				"level":
 					fm.cyclic.y = 0.15
@@ -320,7 +321,7 @@ func _autorotation() -> int:
 		fm.cyclic.y = clampf((fm.airspeed_kt() - 70.0) * -0.03, -0.4, 0.5)
 		fm.step(DT)
 		sink = -fm.vertical_speed_fpm()
-	fails += _check("steady glide: rotor %d%%, %d ft/min down (real UH-60 ~1,500-2,000)" % [int(fm.rpm * 100), int(sink)],
+	fails += _check("steady glide: rotor %d%%, %d ft/min down (real UH-60 ~2,000-2,300)" % [int(fm.rpm * 100), int(sink)],
 		fm.rpm > 0.9 and sink > 1200.0 and sink < 2400.0)
 	return fails
 

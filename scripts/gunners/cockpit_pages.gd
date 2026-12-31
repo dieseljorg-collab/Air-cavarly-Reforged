@@ -478,7 +478,7 @@ func dial_value(kind: String) -> float:
 ## Engine torque, 0..1 (as the Black Hawk's gauge clip uses it).
 func torque() -> float:
 	var fm := heli.fm
-	return clampf((0.15 + 0.75 * fm.collective) * fm.rpm * (fm.power_available if fm.engine_on else 0.0), 0.0, 1.0)
+	return clampf(fm.torque * 0.9, 0.0, 1.0)
 
 
 func _process(dt: float) -> void:

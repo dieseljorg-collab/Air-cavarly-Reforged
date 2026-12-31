@@ -12,7 +12,7 @@ const FT := 3.28084        # m -> feet
 
 # Airframe, loosely after a UH-60 at a light combat weight, tuned for a phone.
 var mass := 7500.0
-var max_thrust_ratio := 2.0          # full collective at full RPM lifts 2 g, so hover is about half collective
+var max_thrust_ratio := 2.0          # where the lever stands in a hover at `mass`: 1 / this
 var spool_up_time := 9.0             # seconds from rest to full rotor RPM
 var spool_down_time := 16.0
 var pitch_rate := 1.0                # rad/s at full cyclic
@@ -20,7 +20,7 @@ var roll_rate := 1.6
 var yaw_rate := 1.1
 var response := 3.0                  # how quickly rates follow the stick
 var rotor_diameter := 16.4
-var thrust_lag := 0.25               # seconds for rotor thrust to follow the collective (blade inertia)
+var thrust_lag := 0.25               # seconds for the blades' pitch to follow the collective, and the disc to cone
 var max_ang_accel := Vector3(2.2, 1.6, 3.5)   # rad/s^2 the rotor can produce in pitch, yaw, roll
 var flapback := 0.010                # nose-up tendency per m/s of forward speed (rad/s)
 var torque_kick := 0.6               # rad/s of yaw per unit of collective above the hover setting
@@ -28,16 +28,13 @@ var torque_kick := 0.6               # rad/s of yaw per unit of collective above
 ## torque swings the nose right as the collective comes up (left pedal to hold it). Russian and
 ## French rotors turn clockwise, so their nose swings left (right pedal).
 var rotor_clockwise := false
-var vrs_loss := 0.35                 # thrust lost at the heart of the vortex ring state
-## Autorotation: lift a freewheeling rotor makes from air coming up through the disc, as a
-## fraction of the weight per m/s of up-flow (with forward speed; 60 % of it straight down).
-## With the lever down a UH-60 settles at about 1,500 ft/min at 70 kt; the flare turns forward
-## speed into up-flow, which slows the descent and spins the rotor up for the cushion.
-var autorotation_lift := 0.06
+## The blades, the engines and the drag: RotorModel's settings (AircraftDef.flight["rotor"]). The defaults are a UH-60A.
+var rotor := {}
+var aero := RotorModel.new()
 var turbulence := 1.0                # 0 = still air
 var gust_response := 1.0             # how much this airframe is thrown about by gusts (light = more)
-## Top speed in level flight at full forward stick (assist), knots. The forward drag is set from
-## it, and past it the retreating blade stalls: drag climbs steeply and the ride gets rough.
+## The speed it may fly, knots: ASSIST brings the nose up as it gets there (what the drag and the engines
+## allow is the rotor model's business), and past it the retreating blade stalls and the ride gets rough.
 var top_speed_kt := 140.0
 var wind := Vector3.ZERO             # steady wind, m/s (world); the game's Weather sets it
 
@@ -62,6 +59,10 @@ var agile_bank := 0.0
 ## pitches gently back toward level (rad/s per rad off level), so a tilt held a moment too long
 ## doesn't keep rolling it over, and the heading is held in the hover like in assist.
 const RATE_SAS := 0.3
+## ASSIST ON for a player: the stick asks for a speed as much as for an attitude, and the nose comes up as it is
+## reached (like the speed hold of a modern flight control computer). Without it a real, slippery helicopter
+## would run on to its top speed however little the phone is tilted. The computer's pilots do that themselves.
+var speed_hold := false
 
 # State.
 var pos := Vector3.ZERO
@@ -78,6 +79,9 @@ var dangers := false
 var vortex := 0.0                    # 0..1, how far the vortex ring has built up
 var blade_stall := 0.0               # 0..1, how much of the retreating side has stalled
 var in_blade_stall := false          # read by the HUD, the voice and the vibration
+var torque := 0.0                    # what the gearbox carries, share of its limit: the torque gauges
+var shaft_w := 0.0                   # power the engines give the rotor now, W
+var load_g := 1.0                    # what the pilot feels, g
 ## Wrecked: it can't fly any more (rotor gone, airframe broken). The physics keeps running, so
 ## a wreck slides and rolls to a stop; restarting is up to the player.
 var crashed := false
@@ -129,10 +133,8 @@ var jammed_pedals := 0.0
 ## N m (body axes).
 var ext_force := Vector3.ZERO
 var ext_moment := Vector3.ZERO
-## The mass the rotor's lift is rated for (full tanks), 0 = the mass now. With a load on the hook, fuel
-## burnt off is lift to spare.
-var lift_mass := 0.0
 var _noise_t := 0.0
+var _droop := 0.0                    # how far ASSIST lets the lever's pull down to save the rotor speed
 var _thrust_frac := 0.0              # lagged collective actually acting on the rotor
 var _last_collective := 0.0
 var _torque_yaw := 0.0
@@ -202,7 +204,23 @@ var _hit_r := Vector3.ZERO           # and where on the airframe (model frame)
 var _hit_probe: Array = []           # [depth, normal, surface] of the last _first_contact() hit
 
 
+func _init() -> void:
+	calibrate()
+
+
+## Works the rotor out of the aircraft's numbers: after any of them change.
+func calibrate() -> void:
+	aero = RotorModel.new()
+	if MAIN_ROTOR_RADIUS > 0.0:
+		aero.setup(rotor, rotor_diameter * 0.5, TANDEM, mass * G, max_thrust_ratio)
+
+
 func reset(at: Vector3, heading_deg: float = 0.0) -> void:
+	aero.inflow = -1.0
+	_droop = 0.0
+	torque = 0.0
+	shaft_w = 0.0
+	load_g = 1.0
 	pos = at
 	vel = Vector3.ZERO
 	ang_vel = Vector3.ZERO
@@ -307,56 +325,34 @@ func step(dt: float) -> void:
 	_prev_pos = pos
 	_prev_basis = basis
 	_gather_near(dt)
-	# --- rotor RPM -------------------------------------------------------------------------
 	var weight := mass * G
 	var gh: float = ground_height.call(pos)
 	var height := pos.y - gh
-	var vb0 := basis.inverse() * vel
+	var air := vel - _wind_at(dt)
+	var vb := basis.inverse() * air
+	var across := Vector2(vb.x, vb.z).length()
+	var rho := air_density()
 	var power := power_available if engine_on else 0.0
 	if governor < 1.0 and rpm > governor + 0.01:
 		power = 0.0                       # levers at idle: the rotor coasts down to what they hold
-	if power > 0.0:
-		# the engines hold full RPM while they have the power for the collective pulled; with
-		# one engine out, pulling hard droops the rotor (hover is about half collective)
-		var demand := maxf(collective * 1.1, 0.05)
-		var hold := minf(governor, power / demand)
-		if rpm < hold:
-			rpm = minf(hold, rpm + dt / spool_up_time)
-		else:
-			rpm = maxf(hold, rpm - dt / 4.0)
-	else:
-		# unpowered: the rotor slows, faster with the lever up, and air coming up through the
-		# disc in a descent keeps it turning (autorotation: lever down, let it sink, flare)
-		rpm -= dt * (1.0 / spool_down_time + collective * 0.12)
-		if not on_ground:
-			# (a light rotor has less inertia: it slows faster, and speeds up faster too)
-			rpm += dt * maxf(-vb0.y, 0.0) * 0.0098 * 16.0 / spool_down_time
-	rpm = clampf(rpm - rotor_brake * dt, 0.0, 1.05)
-	if main_rotor_struck:
-		rpm = move_toward(rpm, 0.0, dt * 1.2)    # what's left of the blades stops quickly
-	var authority := clampf((rpm - 0.35) / 0.65, 0.0, 1.0)
+	var freewheel := 1.0 - minf(power * 2.0, 1.0)
 
 	# --- thrust ----------------------------------------------------------------------------
-	# the blades take a moment to change pitch and the inflow to build: thrust lags the lever
-	_thrust_frac = lerpf(_thrust_frac, collective, 1.0 - exp(-dt / thrust_lag))
-	var thrust := _thrust_frac * max_thrust_ratio * rated_weight() * rpm * rpm * rotor_thrust_scale
+	# the blades take a moment to change pitch, and the air through the disc another (RotorModel)
+	_thrust_frac = lerpf(_thrust_frac, collective, 1.0 - exp(-dt / (thrust_lag * 0.6)))
+	# ASSIST with the engines whole: pulled past what they give, it holds some of the lever back
+	# before the rotor slows down much
+	var guard := smoothstep(0.6, 0.95, power) if assist and not on_ground else 0.0
+	_droop = lerpf(_droop, clampf((minf(governor, 1.0) - 0.02 - rpm) * 9.0, 0.0, 0.6) * guard, 1.0 - exp(-dt * 5.0))
+	var hub_height := height + MAIN_ROTOR_CENTER.y
+	var thrust := aero.step(dt, _thrust_frac * (1.0 - _droop), rpm, vb.y, across, rho, hub_height, rotor_thrust_scale)
+	_turn_rotor(dt, power, rho)
+	var authority := clampf((rpm - 0.35) / 0.65, 0.0, 1.0)
 	if main_rotor_struck or crashed:
 		thrust = 0.0
 		authority = 0.0
-	# ground effect: up to +15 % within one rotor diameter of the ground
-	var ge := 0.15 * clampf(1.0 - height / rotor_diameter, 0.0, 1.0)
-	# translational lift: up to +12 % between about 10 and 25 kt of airspeed (so a hover into
-	# a strong wind gets it too)
-	var air := vel - _wind_at(dt)
-	var etl := 0.12 * smoothstep(5.0, 13.0, Vector2(air.x, air.z).length())
-	thrust *= 1.0 + ge + etl
-	# autorotation: with no power driving it the rotor freewheels, and air coming up through
-	# the disc in a descent (or a flare) both keeps it turning and makes it lift, lever down too
-	var freewheel := 1.0 - minf(power * 2.0, 1.0)
-	if freewheel > 0.0 and not main_rotor_struck and not crashed:
-		var up_flow := maxf(-(basis.inverse() * air).y, 0.0)
-		var glide := lerpf(0.6, 1.0, smoothstep(5.0, 30.0, Vector2(air.x, air.z).length()))
-		thrust += weight * autorotation_lift * up_flow * glide * rpm * rotor_thrust_scale * freewheel
+	# the wash pushes down on the fuselage until it is blown behind it
+	thrust *= 1.0 - RotorModel.DOWNLOAD * (1.0 - smoothstep(5.0, 15.0, across))
 	# vortex ring state: sinking into your own downwash with power on and little forward speed
 	# (over about 800 ft/min down, under about 15 kt) the rotor loses lift and shudders
 	var sink := -air.y
@@ -366,47 +362,55 @@ func step(dt: float) -> void:
 		vrs = _build_vortex(dt, sink, horiz, height, 1.0 - freewheel)
 		in_vortex_ring = vortex > 0.2 and not on_ground
 		# the blades churn their own downwash: more pitch only feeds the ring, so the lift stays
-		# under half of what holds the aircraft up until it flies out sideways
-		var churned := minf(thrust * 0.6, VORTEX_LIFT * (weight - minf(ext_force.y, 0.0)))
+		# under half of what holds the aircraft up until it flies out sideways, or falls so fast that the
+		# air comes up through the disc again (some 3,500 ft/min)
+		var churned := minf(thrust * 0.6, lerpf(VORTEX_LIFT, 1.0, smoothstep(0.8, 1.6, sink / downwash())) * (weight - minf(ext_force.y, 0.0)))
 		thrust = lerpf(thrust, minf(thrust, churned), vrs)
 	else:
-		in_vortex_ring = vrs > 0.3 and not on_ground
-		thrust *= 1.0 - vrs_loss * vrs
+		in_vortex_ring = vrs > 0.3 and not on_ground      # (the lost lift is in the inflow already)
 
 	# retreating blade stall (dangers): some of the lift goes, more of it on a tandem, which has a
 	# stalled side on each rotor and so sinks instead of rolling
 	var load := thrust / maxf(weight, 1.0)
 	thrust *= 1.0 - blade_stall * (0.35 if TANDEM else 0.25)
+	# with no lift on it a hinged rotor hardly turns the aircraft, a seesaw (Huey, Cobra) not at all
+	if not on_ground:
+		authority *= clampf(aero.hub + (1.0 - aero.hub) * load, 0.05, 1.0)
 
 	var up := basis.y
 	var force := up * thrust + Vector3.DOWN * weight
 
+	# stub wings: they carry more the faster it flies, less with the nose down
+	if aero.wing > 0.0 and vb.z < -1.0:
+		var fast := -vb.z / (top_speed_kt / KT)
+		force += up * aero.wing * weight * fast * fast * clampf(1.0 + 3.0 * atan2(-vb.y, -vb.z), 0.0, 1.8)
+
 	# --- drag in body axes -----------------------------------------------------------------
-	var vb := basis.inverse() * air
-	var k := Vector3(weight / (30.0 * 30.0), weight / (25.0 * 25.0), forward_drag_k())
-	# up and down the airframe: the climb or descent (world vertical air) meets the full flat
-	# plate and the rotor's heave damping; the share of forward speed that a nose-down attitude
-	# turns into body-vertical flow is what the tilted disc flies on, so it meets only a little
-	# fuselage drag (otherwise cruise needs more than full collective and nothing tops 100 kt)
-	var vy_climb := (basis.inverse() * Vector3(0.0, air.y, 0.0)).y
-	var vy_fwd := vb.y - vy_climb
-	var drag_b := Vector3(-k.x * vb.x * absf(vb.x),
-		-k.y * vy_climb * absf(vy_climb) - 0.1 * k.y * vy_fwd * absf(vy_fwd),
-		-k.z * vb.z * absf(vb.z))
-	# retreating blade stall past the top speed: a wall of drag, and the aircraft shudders
-	var v_top := top_speed_kt / KT
-	var over := maxf(-vb.z - v_top, 0.0)
+	# the published drag area nose on (three times that flying backwards), the fuselage's side and plan,
+	# and the turning blades themselves
+	var q := 0.5 * rho
+	var size := aero.radius * aero.radius * (1.5 if TANDEM else 1.0)
+	var drag_b := Vector3(-q * 0.42 * size * vb.x * absf(vb.x), -q * 0.35 * size * vb.y * absf(vb.y) * (1.0 - smoothstep(10.0, 25.0, across) * 0.7),
+		-q * aero.flat_plate * (1.0 if vb.z < 0.0 else 3.0) * vb.z * absf(vb.z))
+	if across > 0.1:
+		var blade := aero.blade_drag(rpm, across, rho) / across
+		drag_b.x -= vb.x * blade
+		drag_b.z -= vb.z * blade
+	# past the top speed the advancing blades near the speed of sound and the retreating ones stall
+	var over := maxf(-vb.z - top_speed_kt / KT, 0.0)
+	drag_b.z += q * aero.flat_plate * over * over * 6.0
 	if dangers:
-		drag_b.z += k.z * over * over * 3.0       # a dive can take it well past the limit
 		_stall_blades(dt, Vector2(vb.y, vb.z).length() if vb.z < 0.0 else 0.0, load)
 	else:
-		drag_b.z += k.z * over * over * 12.0
-		_blade_stall = smoothstep(0.0, 4.0, over)
-	# rotor heave damping (a rotor in its own wake has little)
-	drag_b.y -= mass * 0.5 * vy_climb * rpm * (1.0 - 0.8 * vortex)
+		_blade_stall = smoothstep(4.0, 12.0, over)
+	# the tail rotor holds the nose straight by pushing the whole aircraft sideways: ASSIST leans against it,
+	# without it a Black Hawk drifts to the right until you hold about three degrees of left bank
+	if not assist and not TANDEM and not tail_rotor_lost and not tail_rotor_struck and not on_ground:
+		drag_b.x -= _torque_sign() * shaft_w / (aero.omega * maxf(rpm, 0.5)) / maxf(TAIL_ROTOR_CENTER.z, 3.0) * (1.0 - 0.6 * smoothstep(20.0, 45.0, across))
 	force += basis * drag_b + ext_force
 
 	vel += force / mass * dt
+	load_g = lerpf(load_g, force.dot(up) / weight + up.y, 1.0 - exp(-dt * 8.0))
 
 	# --- attitude --------------------------------------------------------------------------
 	var fwd := -basis.z
@@ -418,6 +422,8 @@ func step(dt: float) -> void:
 	if assist:
 		# attitude mode: the stick sets a pitch and bank angle, and letting go levels the aircraft
 		var want_pitch := -cyclic.y * deg_to_rad(assist_pitch_limit())
+		if want_pitch < 0.0:
+			want_pitch = maxf(want_pitch, -_nose_down_for_speed(-vb.z))
 		var want_bank := cyclic.x * deg_to_rad(assist_bank_limit())
 		# how hard the attitude is chased: a slow airframe (low response) chased as hard as a quick
 		# one overshot the angle asked for by 15-20 % and rocked back past level on release, which
@@ -459,12 +465,13 @@ func step(dt: float) -> void:
 	# the nose against the rotor's turn (right for an anticlockwise rotor, left for a clockwise
 	# one) until the pedals, or assist's heading hold, catch it
 	_last_collective = collective
+	var pull := shaft_w / maxf(rpm, 0.5) / aero.hover_w      # torque, 1 in a hover
 	# With the engines gone the main rotor stops pulling the nose round, but the tail rotor is
 	# still pushing what it was trimmed for the hover: the nose kicks the way the blades turn
 	# (left on a UH-60) until the pedals catch it
 	var drive := minf(power * 2.0, 1.0)
 	var trim := 0.5 if not (tail_rotor_lost or tail_rotor_struck) else 0.5 * drive
-	_torque_yaw = (_thrust_frac * drive - trim) * torque_kick * rpm * _torque_sign()
+	_torque_yaw = (0.5 * pull - trim) * torque_kick * rpm * _torque_sign() * (1.0 - 0.75 * smoothstep(12.0, 35.0, fwd_speed))
 	if on_ground:
 		# wheels on the ground: tyre friction holds the nose against the small torque change
 		# (flat pitch is far below the hover trim, which swung every parked or landed aircraft
@@ -490,6 +497,8 @@ func step(dt: float) -> void:
 			target.y -= _torque_yaw * authority * 0.8
 	else:
 		_heading_hold = INF
+		if assist and absf(pedals) < 0.05 and not pedals_jammed and not tail_rotor_lost and not tail_rotor_struck:
+			target.y -= _torque_yaw * authority * 0.8
 	# gusts rock a light airframe more than a heavy one
 	if not on_ground and turbulence > 0.0:
 		var tg := _gust_t
@@ -505,9 +514,9 @@ func step(dt: float) -> void:
 	# rotor is gone; less with the power
 	# off (autorotation) and in fast forward flight, where the tail fin keeps it straight
 	if tail_rotor_lost or tail_rotor_struck:
-		var torque := collective * rpm * minf(power * 2.0, 1.0)
+		var twist := 0.5 * pull * rpm
 		var fin := 0.0 if tail_off else 0.85 * smoothstep(15.0, 45.0, fwd_speed)
-		target.y += torque_yaw_rate * torque * (1.0 - fin) * _torque_sign()
+		target.y += torque_yaw_rate * twist * (1.0 - fin) * _torque_sign()
 	if tail_off and not on_ground:
 		# the centre of gravity jumps forward: the nose goes down and the cyclic can't hold it
 		target.x -= tail_off_pitch
@@ -653,12 +662,73 @@ func _stall_blades(dt: float, speed: float, load: float) -> void:
 	_blade_stall = 0.0 if on_ground else maxf(blade_stall, 0.35 * smoothstep(0.97, 1.0, speed / at))
 
 
-## The weight that full collective lifts max_thrust_ratio times, N. It goes from the weight now to the
-## rated one as a load comes on the hook, so nothing jumps.
-func rated_weight() -> float:
-	if lift_mass <= mass or ext_force.y >= 0.0:
-		return mass * G
-	return G * lerpf(mass, lift_mass, clampf(-ext_force.y / (0.15 * mass * G), 0.0, 1.0))
+## The turning rotor: the engines give what it takes to hold the speed, up to what they and the gearbox can;
+## short of that it slows down. With no engine the air coming up through it drives it, or it runs down.
+func _turn_rotor(dt: float, power: float, rho: float) -> void:
+	var have := aero.engine_limit(rho, power) * minf(rpm / 0.92, 1.0)
+	var j := aero.spin * aero.omega * aero.omega
+	shaft_w = 0.0
+	if main_rotor_struck:
+		rpm = move_toward(rpm, 0.0, dt * 1.2)    # what's left of the blades stops quickly
+	elif power > 0.0 and on_ground and rpm < 0.85:
+		shaft_w = minf(have * 0.5, maxf(aero.needs_w, 0.0) + j * rpm / spool_up_time)
+		rpm = minf(rpm + dt / spool_up_time, governor)      # starting up
+	elif power > 0.0:
+		var asked := aero.needs_w + j * maxf(rpm, 0.2) * clampf((governor - rpm) * 2.5, -1.0 / 4.0, 1.0 / spool_up_time)
+		shaft_w = clampf(asked, 0.0, have)
+		rpm += (shaft_w - aero.needs_w) / (j * maxf(rpm, 0.2)) * dt
+	else:
+		var falls := aero.needs_w / (j * maxf(rpm, 0.2))
+		rpm -= dt * (maxf(falls, 1.0 / spool_down_time) if on_ground else falls)
+	rpm = clampf(rpm - rotor_brake * dt, 0.0, 1.12)
+	torque = shaft_w / (maxf(rpm, 0.3) * aero.gearbox_kw * 1000.0)
+
+
+## kg/m^3 at this height.
+func air_density() -> float:
+	return RotorModel.RHO0 * exp(-maxf(pos.y, 0.0) / 9200.0)
+
+
+## Lever that carries `lift` N along the shaft, climbing at `climb` m/s: what the autopilots start from.
+func lever_for(lift: float, climb := 0.0) -> float:
+	var vb := basis.inverse() * (vel - _last_wind)
+	var across := Vector2(vb.x, vb.z).length()
+	var height := pos.y - float(ground_height.call(pos)) + MAIN_ROTOR_CENTER.y
+	var up := climb * basis.y.y + vb.y - vel.y * basis.y.y
+	return clampf(aero.lever_for(lift / maxf(rotor_thrust_scale, 0.2) / (1.0 - RotorModel.DOWNLOAD * (1.0 - smoothstep(5.0, 15.0, across))),
+		rpm, up, across, air_density(), height), 0.0, 1.0)
+
+
+## The torque it takes to go on as it does now: for an aircraft that is shown and not flown here (a replay, a
+## friend's in co-op).
+func steady_torque() -> float:
+	if on_ground or not engine_on or rpm < 0.6 or MAIN_ROTOR_RADIUS <= 0.0:
+		return 0.15 * rpm if engine_on else 0.0
+	var vb := basis.inverse() * vel
+	var height := pos.y - float(ground_height.call(pos)) + MAIN_ROTOR_CENTER.y
+	var w := aero.power_for(mass * G, rpm, vb.y, Vector2(vb.x, vb.z).length(), air_density(), height)
+	return clampf(w, 0.0, aero.engine_limit(air_density())) / (rpm * aero.gearbox_kw * 1000.0)
+
+
+## The heaviest it can be and still hover with the power it has now, its wheels this high over the ground, kg.
+func hover_mass(wheels := 1.0e4) -> float:
+	return aero.hover_limit(air_density(), power_available, wheels + MAIN_ROTOR_CENTER.y) * rotor_thrust_scale / G
+
+
+## The drag nose on at `v` m/s in level flight, N.
+func drag_at(v: float) -> float:
+	var rho := air_density()
+	return 0.5 * rho * aero.flat_plate * v * v + aero.blade_drag(rpm, v, rho)
+
+
+## ASSIST: the nose-down angle (rad) that still suits the speed: that which holds the speed asked for,
+## and more the further it is from it.
+func _nose_down_for_speed(v: float) -> float:
+	var top := top_speed_kt / KT * (1.1 if agile else 1.0)
+	if speed_hold and not agile:
+		var full := deg_to_rad(max_assist_pitch)
+		top *= sqrt(tan(clampf(cyclic.y, 0.0, 1.0) * full) / tan(full))
+	return maxf(atan(drag_at(top) / (mass * G)) + (top - v) * (0.03 if agile else 0.022), 0.0)
 
 
 ## Steady wind plus gusts (turbulence 0 = still air). Both grow with height: near the ground
@@ -1159,16 +1229,16 @@ func stabilator_deg() -> float:
 ## Take an aircraft's numbers (AircraftDef.flight): mass, rates, rotors, ground contacts.
 ## Everything an aircraft's flight dict can set (configure), rotor and contact geometry included.
 const CONFIG_KEYS := ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
-		"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia",
+		"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia", "rotor",
 		"top_speed_kt", "max_assist_pitch", "max_assist_bank", "agile_pitch", "agile_bank", "max_ang_accel", "flapback",
-		"gust_response", "autorotation_lift", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "MAIN_ROTOR_CENTER_2", "TANDEM", "CONTACTS", "GEAR_COUNT"]
+		"gust_response", "MAIN_ROTOR_CENTER", "MAIN_ROTOR_RADIUS", "TAIL_ROTOR_CENTER", "TAIL_ROTOR_RADIUS", "MAIN_ROTOR_CENTER_2", "TANDEM", "CONTACTS", "GEAR_COUNT"]
 
 
 func configure(d: Dictionary) -> void:
 	for k in ["mass", "max_thrust_ratio", "spool_up_time", "spool_down_time", "pitch_rate", "roll_rate",
-			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia",
+			"yaw_rate", "response", "rotor_diameter", "thrust_lag", "torque_kick", "rotor_clockwise", "inertia", "rotor",
 			"top_speed_kt", "max_assist_pitch", "max_assist_bank", "agile_pitch", "agile_bank", "max_ang_accel", "flapback",
-			"gust_response", "autorotation_lift"]:
+			"gust_response"]:
 		if d.has(k):
 			set(k, d[k])
 	MAIN_ROTOR_CENTER = d.get("main_rotor_center", MAIN_ROTOR_CENTER)
@@ -1177,6 +1247,7 @@ func configure(d: Dictionary) -> void:
 	TAIL_ROTOR_RADIUS = d.get("tail_rotor_radius", TAIL_ROTOR_RADIUS)
 	MAIN_ROTOR_CENTER_2 = d.get("main_rotor_center_2", Vector3.ZERO)
 	TANDEM = d.get("tandem", false)
+	calibrate()
 	if d.has("contacts") and not (d["contacts"] as Array).is_empty():
 		CONTACTS = d["contacts"]
 		GEAR_COUNT = d.get("gear_count", 3)
@@ -1194,11 +1265,3 @@ func assist_bank_limit() -> float:
 	if not agile:
 		return max_assist_bank
 	return agile_bank if agile_bank > 0.0 else minf(max_assist_bank + 15.0, 60.0)
-
-
-## Forward drag coefficient that makes full forward stick in assist settle at top_speed_kt:
-## thrust tilted by max_assist_pitch pushes about weight * tan(pitch) forward against k v^2.
-## 0.9 covers what else slows it at that attitude (measured with tools/handling_probe.gd).
-func forward_drag_k() -> float:
-	var v := maxf(top_speed_kt, 40.0) / KT
-	return 0.9 * mass * G * tan(deg_to_rad(max_assist_pitch)) / (v * v)

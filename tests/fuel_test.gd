@@ -148,7 +148,7 @@ func _flight() -> int:
 	fails += _check("auto hover let go", not heli.hover.engaged)
 	# lever down: the air coming up through the disc keeps the rotor turning
 	fm.pos.y = 600.0
-	fm.collective = 0.1
+	fm.collective = 0.0
 	var lowest := 9.0
 	for i in int(20.0 / DT):
 		heli._physics_process(DT)

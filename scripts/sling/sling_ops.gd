@@ -306,7 +306,7 @@ func _guide(ring: Vector3, hook: Vector3, most: float) -> void:
 ## The most this aircraft can get off the ground now, with the hover's margin, kg.
 func can_lift() -> float:
 	var fm := heli.fm
-	return fm.lift_mass * fm.max_thrust_ratio * 0.88 * fm.rotor_thrust_scale * minf(fm.power_available, 1.0) - fm.mass
+	return fm.hover_mass(6.0) * 0.98 - fm.mass
 
 
 func _hook_up() -> void:

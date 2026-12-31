@@ -479,7 +479,7 @@ func _readings(dt: float) -> void:
 		follow("t5" + n, T.tgt * 0.92 / 100.0 if dc else 0.0, dt, 0.4)
 		follow("oilp" + n, T.oil_psi * 0.95 if dc else 0.0, dt, 0.5)
 		follow("oilt" + n, T.oil_c if dc else -50.0, dt, 0.5)
-		var tq := (12.0 + 78.0 * float(air["collective"])) * minf(2.0 / maxf(pulling, 1.0), 1.7) * share[e] if governor > 0.9 else (6.0 if T.driving() else 0.0)
+		var tq := (12.0 + 78.0 * float(air.get("pull", air["collective"]))) * minf(2.0 / maxf(pulling, 1.0), 1.7) * share[e] if governor > 0.9 else (6.0 if T.driving() else 0.0)
 		follow("tq" + n, tq * clampf(nr / 90.0, 0.0, 1.0) if ac else 0.0, dt, 0.35)
 		follow("hyd" + n, (3.0 if servo[e] else 0.0) if dc else 0.0, dt, 0.5)
 		follow("fuel" + n, lb / 2000.0 if ac and not is_at("fuel_test", "TEST") else 0.0, dt, 0.6)

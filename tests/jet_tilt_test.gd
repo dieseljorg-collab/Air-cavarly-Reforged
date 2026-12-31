@@ -6,7 +6,7 @@ const DT := 1.0 / 60.0
 const HOLD := 40.0                     # degrees the phone leans back in the hand
 ## speed m/s, the bank and the climb it has to reach (degrees), the power it taxies with
 const EXPECT := {"a10": [135.0, 20.0, 5.0, 0.35], "f16": [190.0, 20.0, 5.0, 0.12], "c130": [110.0, 10.0, 3.0, 0.35],
-	"f15": [190.0, 20.0, 5.0, 0.12], "mig29": [190.0, 20.0, 5.0, 0.12], "tornado": [190.0, 18.0, 5.0, 0.18], "su24": [190.0, 15.0, 4.0, 0.2], "rf4": [190.0, 18.0, 5.0, 0.16], "su17": [190.0, 18.0, 5.0, 0.16]}
+	"f15": [190.0, 20.0, 5.0, 0.12], "mig29": [190.0, 20.0, 5.0, 0.12], "tornado": [190.0, 18.0, 5.0, 0.22], "su24": [190.0, 15.0, 4.0, 0.2], "rf4": [190.0, 18.0, 5.0, 0.16], "su17": [190.0, 18.0, 5.0, 0.16]}
 var fails := 0
 var world: Node3D
 var heli: Helicopter
@@ -77,7 +77,7 @@ func _aerobatics(speed: float) -> void:
 	await _fresh(speed, 1500.0)
 	await _count(24.0, 24.0, 4.0)
 	_check("a hard climbing turn does not roll it (%.0f degrees)" % turned, turned < 95.0)
-	await _fresh(speed, float(fm.ground_height.call(fm.pos)) + 30.0)
+	await _fresh(speed, float(fm.ground_height.call(fm.pos)) + 20.0)
 	await _count(27.0, 0.0, 1.5)
 	_check("nor does it roll close to the ground (%.0f)" % turned, turned < 95.0)
 	fm.agile = true
