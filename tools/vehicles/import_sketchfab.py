@@ -1,6 +1,7 @@
 """Gulf War ground vehicles from Sketchfab models, split and slimmed for the game.
 
-Sources and licences: models/licenses/{t72,scud,humvee}_model_license.txt.
+Sources and licences: models/licenses/{t72,scud}_model_license.txt.
+(The game's Humvee is no longer the Sketchfab one: tools/coldwar/humvee.py. Do not write over it.)
 
 For each vehicle this reads the unpacked Sketchfab glTF, brings it to real size in the game frame
 (Blender: X right, Y forward, Z up, ground at z 0), sorts its loose pieces into the nodes

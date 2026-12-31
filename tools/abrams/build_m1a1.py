@@ -202,13 +202,14 @@ def shade(mat, group, cache, image):
     upright = n.math("SUBTRACT", 1.0, n.math("ABSOLUTE", pn.outputs[2]))
     flat = n.ramp(pn.outputs[2], .5, .95)
     grime = n.ramp(ao, .25, .95, .42 if outside else .50, 1.0)
-    if kind == "paint":
-        for k, (tone, shift, over) in enumerate(EARTH["camo"]):
+    if kind in ("paint", "inside"):
+        plain = kind == "inside"               # no camouflage, no markings
+        for k, (tone, shift, over) in enumerate(() if plain else EARTH["camo"]):
             at = n.new("ShaderNodeVectorMath", operation="ADD")
             n.link(pos, at.inputs[0])
             at.inputs[1].default_value = (shift, shift * 1.7, shift * .6)
             c = n.mix(n.ramp(n.noise(at.outputs[0], .62, 1.5, .45), over - .006, over + .006), c, tone)
-        for name, y, z, w, h, force in DECALS[group]:
+        for name, y, z, w, h, force in () if plain else DECALS[group]:
             tex = n.new("ShaderNodeTexImage", extension="CLIP", interpolation="Linear")
             tex.image = bpy.data.images.load(os.path.join(cache, name), check_existing=True)
             sgn = n.math("SIGN", px.outputs[0])

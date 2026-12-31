@@ -23,13 +23,15 @@ import parts as P
 
 NAMES = ["Body", "Road", "Idler", "Sprocket", "TrackLink", "Turret", "Gun", "Radar", "Dish"]
 SIZE = 2048
-SAND = (.47, .355, .205)
-SUNLIT = np.array([.46, .415, .355], np.float32)      # the game's desert sun is bright: keeps the sand from bleaching
+GREEN = (.078, .092, .044)       # Soviet protective green, as on the 1988 vehicles (tools/coldwar/)
+SUNLIT = np.array([.70, .70, .68], np.float32)      # the game's sun is bright: keeps the paint from bleaching
 G = "hull"                      # the M1A1 script's outdoor look
 paint.GROUPS = {G: NAMES}
 paint.SIZE = {G: SIZE}
-paint.LOOK.update(Paint=("paint", SAND, .80, 0), Gun=("dusty", (.030, .031, .034), .50, .5), Wood=("dusty", (.20, .125, .065), .9, 0),
-                  Dish=("paint", (.40, .33, .22), .85, 0), Rubber=("clean", (.052, .049, .045), .9, 0), Steel=("dusty", (.15, .095, .060), .65, .5))
+paint.LOOK.update(Paint=("paint", GREEN, .72, 0), Gun=("dusty", (.030, .031, .034), .50, .5), Wood=("dusty", (.20, .125, .065), .9, 0),
+                  Dish=("paint", (.095, .110, .060), .80, 0), Rubber=("dusty", (.028, .028, .027), .92, 0), Steel=("dusty", (.095, .085, .072), .6, .5),
+                  Dark=("clean", (.012, .012, .012), .8, 0), Glass=("clean", (.012, .022, .030), .08, 0))
+paint.EARTH.update(dust=(.105, .085, .055), edge=tuple(v * 1.7 + .02 for v in GREEN), dusty=(.10, .085, .060), heavy=.55, sign=(.70, .70, .66), soot=None)
 paint.DECALS = {G: [("d_number.png", .80, 2.19, .50, .20, .85)]}
 
 
@@ -182,7 +184,7 @@ def shoot(out, views=None, grey=False, size=(960, 600), samples=20):
 def bake(cache):
     os.makedirs(cache, exist_ok=True)
     im = Image.new("L", (256, 100), 0)
-    ImageDraw.Draw(im).text((128, 50), "\u0664\u0661\u0665", font=ImageFont.truetype(paint.FONT, 84), fill=255, anchor="mm")
+    ImageDraw.Draw(im).text((128, 50), "415", font=ImageFont.truetype(paint.FONT, 84), fill=255, anchor="mm")
     im.save(os.path.join(cache, "d_number.png"))
     obs = assemble()
     paint.unwrap(G, obs)

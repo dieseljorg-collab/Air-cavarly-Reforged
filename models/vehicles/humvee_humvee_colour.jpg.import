@@ -2,21 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0tcd5sf11g1a"
-path.s3tc="res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.s3tc.ctex"
-path.etc2="res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.etc2.ctex"
+uid="uid://ck7ajuva1s6jq"
+path.s3tc="res://.godot/imported/humvee_humvee_colour.jpg-3b63536494255cd2d6e1644aff7983e5.s3tc.ctex"
+path.etc2="res://.godot/imported/humvee_humvee_colour.jpg-3b63536494255cd2d6e1644aff7983e5.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "22dc463cee6fde7317520b4d6988d683"
+"md5": "7dd5eadc0fa6330cee6e4a5d9b86a8a2"
 }
 
 [deps]
 
-source_file="res://models/vehicles/humvee_humvee.jpg"
-dest_files=["res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.s3tc.ctex", "res://.godot/imported/humvee_humvee.jpg-3269106e3ef762f93a4eb6327cf239ed.etc2.ctex"]
+source_file="res://models/vehicles/humvee_humvee_colour.jpg"
+dest_files=["res://.godot/imported/humvee_humvee_colour.jpg-3b63536494255cd2d6e1644aff7983e5.s3tc.ctex", "res://.godot/imported/humvee_humvee_colour.jpg-3b63536494255cd2d6e1644aff7983e5.etc2.ctex"]
 
 [params]
 

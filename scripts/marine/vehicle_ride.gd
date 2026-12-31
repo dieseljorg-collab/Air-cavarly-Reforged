@@ -368,6 +368,8 @@ func _left() -> void:
 		v.lay = Vector2.INF
 		v.lay_rate = 0.0
 		v.close_by.clear()
+		if _view():
+			_view().open_up(false)
 	var yaw := world_yaw()
 	v = null
 	post = ""
@@ -737,6 +739,8 @@ func _sight_from() -> Vector3:
 		return v.pos + Vector3(0, float(v.stat("height")) + 0.3, 0)
 	if sighted():
 		return view.gun.global_position + v.stance * Vector3(0, 0.42, 0)
+	if RideSpots.SIGHTS.has(v.kind):
+		return view.gun.global_transform * (RideSpots.SIGHTS[v.kind] as Vector3)
 	# behind an open gun, turning with it
 	var frame := v.stance * Basis(Vector3.UP, view.turret.rotation.y if view.turret else 0.0)
 	return view.gun.global_position + frame * Vector3(0, 0.3, 0.75)
@@ -950,6 +954,9 @@ func view(cam: MarineCamera, dt: float) -> void:
 		look_yaw = wrapf(look_yaw, -PI, PI)
 	elif post == "driver":
 		var side := 2.4 if RideSpots.hatch(v) else 1.7
+		if RideSpots.periscope(v):
+			side = 0.9
+			look_pitch = clampf(look_pitch, -0.35, 0.3)
 		look_yaw = clampf(wrapf(look_yaw, -PI, PI), -side, side)
 	else:
 		var at := _rider_faces()
@@ -970,6 +977,8 @@ func view(cam: MarineCamera, dt: float) -> void:
 	cam.fov = want
 	cam._hide_body(not outside)
 	cam._hide_neighbours(false)
+	if _view():
+		_view().open_up(not outside and RideSpots.opened(v, post))
 	if outside:
 		cam.near = 0.1
 		_chase(cam, level, dt)

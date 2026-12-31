@@ -34,6 +34,7 @@ def setup(kind):
     paint.LOOK.update(Rubber=("dusty", (.028, .028, .027), .92, 0), Steel=("dusty", (.095, .085, .072), .6, .5), Wood=("dusty", (.16, .105, .055), .9, 0),
                       Dark=("clean", (.012, .012, .012), .8, 0), Glass=("clean", (.012, .022, .030), .08, 0))
     paint.LOOK.update(m.LOOK)
+    paint.LOOK["Inside"] = ("inside", *m.LOOK["Paint"][1:])
     paint.DECALS = {G: m.DECALS}
     paint.EARTH.update(dust=MUD, edge=tuple(min(1, v * 1.7 + .02) for v in m.LOOK["Paint"][1]), dusty=(.10, .085, .060), heavy=.55, sign=getattr(m, "SIGN", (.70, .70, .66)), camo=getattr(m, "CAMO", ()), soot=None)
     return m
@@ -131,11 +132,14 @@ def views(m):
     return v
 
 
-TINT = dict(Rubber=(.03, .03, .03), Steel=(.12, .10, .08), Glass=(.03, .06, .09), Dark=(.01, .01, .01), Gun=(.04, .04, .045), Wood=(.2, .12, .06), Canvas=(.13, .13, .08), Lamp=(.3, .3, .28))
+TINT = dict(Rubber=(.03, .03, .03), Steel=(.12, .10, .08), Glass=(.03, .06, .09), Dark=(.01, .01, .01), Gun=(.04, .04, .045), Wood=(.2, .12, .06), Canvas=(.13, .13, .08), Lamp=(.3, .3, .28), Inside=(.42, .47, .30))
 
 
 def shoot(m, out, names=None, grey=False, size=(880, 544), samples=10):
     sc = bpy.context.scene
+    hide = "Shut" if os.environ.get("OPEN") else "Open"            # OPEN=1: with the hatches open
+    if hide in bpy.data.objects:
+        bpy.data.objects[hide].hide_render = True
     os.makedirs(out, exist_ok=True)
     if grey:
         for mt in bpy.data.materials:
@@ -176,6 +180,20 @@ def shoot(m, out, names=None, grey=False, size=(880, 544), samples=10):
         bpy.ops.render.render(write_still=True)
 
 
+def grow(pic, full, steps):
+    """The islands' colours spread `steps` pixels over the empty ground around them."""
+    for _ in range(steps):
+        total, count = np.zeros_like(pic), np.zeros(full.shape, np.float32)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            near = np.roll(full, (dy, dx), (0, 1))
+            total += np.roll(pic, (dy, dx), (0, 1)) * near[..., None]
+            count += near
+        new = ~full & (count > 0)
+        pic[new] = total[new] / count[new][:, None]
+        full = full | new
+    return pic
+
+
 def bake(m, cache):
     os.makedirs(cache, exist_ok=True)
     for name, text in getattr(m, "TEXTS", {m.NAME + "_number.png": getattr(m, "NUMBER", "")}).items():
@@ -197,17 +215,34 @@ def bake(m, cache):
     image = bpy.data.images.new("target", m.SIZE, m.SIZE, float_buffer=True)
     image.colorspace_settings.name = "Non-Color"
     sets = {mt.name: paint.shade(mt, G, cache, image) for mt in list(bpy.data.materials) if mt.name in paint.LOOK}
-    for o in obs.values():
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = next(iter(obs.values()))
+    # "Open" and "Shut" lie in the same place: each is painted without the other's shade on it
+    rounds = [[n for n in obs if n != "Open"], ["Open"]] if "Open" in obs else [list(obs)]
     out = {}
+
+    def one(k):
+        for n, o in obs.items():
+            o.select_set(n in rounds[k])
+            o.hide_render = n == ("Shut" if k else "Open")
+        bpy.context.view_layer.objects.active = obs[rounds[k][0]]
+        bpy.ops.object.bake(type='EMIT', use_clear=True)
+        return paint.pixels(image).copy()
+    # Blender's own margin runs over the islands of the other objects next to it, so it bakes without one:
+    # first where each round paints, then the pictures, their margin grown here
+    wide, sc.render.bake.margin = sc.render.bake.margin, 0
+    sc.cycles.samples = 1
+    for s in sets.values():
+        s["emit"].inputs[0].default_value = (1, 1, 1, 1)
+        s["n"].link(s["emit"].outputs[0], s["out"].inputs[0])
+    own = [one(k)[..., 0] > .5 for k in range(len(rounds))]
     for key, samples in (("colour", 8), ("orm", 3)):
         for s in sets.values():
             s["n"].link(s[key], s["emit"].inputs[0])
             s["n"].link(s["emit"].outputs[0], s["out"].inputs[0])
         sc.cycles.samples = samples
-        bpy.ops.object.bake(type='EMIT')
-        out[key] = paint.pixels(image).copy()
+        pic = np.zeros((m.SIZE, m.SIZE, 3), np.float32)
+        for k, mine in enumerate(own):
+            pic[mine] = one(k)[mine]
+        out[key] = grow(pic, np.logical_or.reduce(own), wide)
     paint.save(paint.srgb(out["colour"] * SUNLIT), os.path.join(cache, m.NAME + "_colour.jpg"), 90)
     h = m.SIZE // 4
     paint.save(out["orm"].reshape(h, 4, h, 4, 3).mean((1, 3)), os.path.join(cache, m.NAME + "_orm.jpg"), 86)

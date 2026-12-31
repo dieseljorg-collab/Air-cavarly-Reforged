@@ -22,7 +22,8 @@ SPOTS = {"Muzzle": MUZZLE, "Launcher": ("Turret", V((0, .30, 2.365)))}
 GEAR = dict(wheels=dict(Road=[(y, WHEEL_Z) for y in WHEEL_Y], Idler=[IDLER[:2]], Sprocket=[SPROCKET[:2]]),
             track=dict(x=TRACK_X, links=85, pitch=.139, circles=[(WHEEL_Y[-1], WHEEL_Z, WHEEL_R), (WHEEL_Y[0], WHEEL_Z, WHEEL_R), SPROCKET] + [(y, .885, .07) for y in ROLLERS] + [IDLER], half=.020))
 VIEW = .92
-VIEWS = dict(gear=((-3.2, -.2, .9), (-1.2, .4, .5), 40), gap=((-.9, 5.6, .5), (-1.3, 2.0, .5), 24))
+HATCH = V((-.62, .98, 1.625))
+VIEWS = dict(eye=((-0.62, 0.92, 1.88), (-0.62, 1.98, 1.62), 80), eyed=((-0.62, 0.92, 1.88), (-0.62, 1.33, 1.27), 80), over=((-2.22, 2.58, 2.92), (-0.52, 0.88, 1.62), 50), gear=((-3.2, -.2, .9), (-1.2, .4, .5), 40), gap=((-.9, 5.6, .5), (-1.3, 2.0, .5), 24))
 # outline of the hull's middle: sharp nose, long glacis, flat roof, sloping tail
 NOSE = V((0, 3.36, 1.10))
 TOP = V((0, 1.28, 1.60))
@@ -121,7 +122,9 @@ def front(b):
         b.pipe([c + V((-.06, 0, 0)), c + V((-.06, .13, -.01)), c + V((.06, .13, -.01)), c + V((.06, 0, 0))], .022, PAINT, 6)
     # driver's hatch on the left, three periscopes round its front; the man behind him has his own
     c = V((-.62, .98, 1.60))
-    for cc, r in ((c, .29), (V((-.62, .16, 1.60)) + V((0, .10, 0)), .25)):
+    b.lathe([(.33, 0), (.33, .020), (.28, .024)], c, (0, 0, 1), PAINT, 28, cap=False)
+    cut(b, HATCH, (0, 0, 1), .28, .06)
+    for cc, r in ((V((-.62, .26, 1.60)), .25),):
         b.lathe([(r + .04, 0), (r + .04, .025), (r, .035), (r, .055), (r * .8, .07), (0, .075)], cc, (0, 0, 1), PAINT, 22)
         handle(b, cc + V((-.08, -.05, .07)), cc + V((.08, -.05, .07)), (0, 0, .035))
     for x, y, d in ((-.22, .30, -30), (0, .37, 0), (.22, .30, 30)):
@@ -251,12 +254,18 @@ def gun():
     return g
 
 
+def openings():
+    shut, open_ = Part("Shut"), Part("Open")
+    hatch(shut, open_, HATCH, (0, 0, 1), .28, (90, 172, .02), "bar", .035, .02, grip=.05, rise=.025)
+    return [(shut, None), (open_, None)]
+
+
 def parts():
     face = [(.93, -.004), (.89, -.016), (.40, -.036), (.33, -.020), (.27, .030), (.17, .045), (0, .05)]
     w = twin_wheel("Road", TRACK_X, WHEEL_Y[2], WHEEL_Z, WHEEL_R, .105, .07, face, .045, 20, 8)
     spokes(w, WHEEL_Y[2])
     return [(body(), None), (w, None), (twin_wheel("Idler", TRACK_X, IDLER[0], IDLER[1], IDLER[2], .08, .08, [(.9, -.01), (.5, -.045), (.34, -.03), (.3, .02), (0, .03)], .02, 18, 6), None),
-            (sprocket("Sprocket", TRACK_X, SPROCKET[0], SPROCKET[1], SPROCKET[2], .09, 12, .58, .025), None), (shoe(.139, TRACK_W, horn=.065), None), (turret(), None), (gun(), "Turret")]
+            (sprocket("Sprocket", TRACK_X, SPROCKET[0], SPROCKET[1], SPROCKET[2], .09, 12, .58, .025), None), (shoe(.139, TRACK_W, horn=.065), None), (turret(), None), (gun(), "Turret")] + openings()
 
 
 def spokes(w, y):
