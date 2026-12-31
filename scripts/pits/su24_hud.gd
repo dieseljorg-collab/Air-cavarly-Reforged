@@ -9,6 +9,8 @@ const THIN := 3.0
 const MIDDLE := Vector2(256, 256)
 const PITCH := 6.0                    # px for a degree
 const G := GlassHud.GREEN
+## The outer corners of what it writes: headings, speed and height, climb scale, the lowest line.
+const CORNERS: Array[Vector2] = [Vector2(172, 68), Vector2(340, 68), Vector2(62, 112), Vector2(62, 150), Vector2(446, 112), Vector2(446, 316), Vector2(62, 396), Vector2(458, 396)]
 
 
 static func _txt(c: CanvasItem, font: Font, at: Vector2, t: String, fs: int) -> void:

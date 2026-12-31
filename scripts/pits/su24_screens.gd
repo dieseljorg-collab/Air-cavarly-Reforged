@@ -22,6 +22,7 @@ func _draw() -> void:
 	if s == null or heli == null:
 		return
 	if s.tv_t > 0.0 and s.knob("tv_brt") > 0.03: _camera()
+	draw_rect(Rect2(0, 240, 368, 240), Color(0.004, 0.007, 0.006))      # what the camera drew over its lower edge goes
 	if s.radar_t > 0.0 and s.knob("rdr_brt") > 0.03: _map()
 	# what ran over the edge of a tube goes
 	draw_rect(Rect2(368, 0, 272, 480), Color.BLACK)
