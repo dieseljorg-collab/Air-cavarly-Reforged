@@ -395,7 +395,7 @@ func _readings(dt: float) -> void:
 		var n: String = NAMES[e]
 		v["np" + n] = eng[e].np * (beep if share[e] > 0.0 and at("thr" + n) == 2 else 1.0) if eng[e].np < nr else nr
 		v["ng" + n] = eng[e].ng
-		var tq := (9.0 + 68.0 * float(air["collective"])) * minf(2.0 / maxf(pulling, 1.0), 1.45) * share[e] if governor > 0.9 else (7.0 if share[e] > 0.0 else 0.0)
+		var tq := (9.0 + 68.0 * float(air.get("pull", air["collective"]))) * minf(2.0 / maxf(pulling, 1.0), 1.45) * share[e] if governor > 0.9 else (7.0 if share[e] > 0.0 else 0.0)
 		follow("tq" + n, tq * clampf(nr / 90.0, 0.0, 1.0) if dc and cb("cb_otq") else 0.0, dt, 0.35)
 		follow("tot" + n, eng[e].tgt / 100.0 if dc and cb("cb_otot") else 0.0, dt, 0.2)
 		follow("oilp" + n, eng[e].oil_psi * 0.12 if dc and cb("cb_ooil") else 0.0, dt, 0.5)

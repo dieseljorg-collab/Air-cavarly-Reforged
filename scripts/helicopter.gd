@@ -432,8 +432,9 @@ func other_seat_eye() -> Vector3:
 
 ## An aeroplane flies by another model than a helicopter; the world round it stays the same.
 func _fit_flight_model() -> void:
-	if def.plane == (fm is PlaneFlightModel):
+	if not def.plane and not fm is PlaneFlightModel:
 		return
+	# (from one aeroplane to another too: each sets only what differs from the defaults)
 	var old := fm
 	fm = PlaneFlightModel.new() if def.plane else HeliFlightModel.new()
 	for k in ["ground_height", "bed_height", "water_level", "obstacles", "wind", "turbulence", "assist", "agile", "pos", "basis"]:
@@ -1180,10 +1181,11 @@ func _physics_process(dt: float) -> void:
 	fm.mass = fuel_mass()
 	if def.plane:
 		wings().thrust_offset = _thrust_offset()
-	fm.lift_mass = _full_mass
+		wings().stores_left = _weapon_kg(false) / maxf(_weapon_kg(true), 1.0)
 	if load_step.is_valid():
 		load_step.call(dt)
 	fm.dangers = controls != null
+	fm.speed_hold = controls != null and not hover.engaged
 	fm.step(dt)
 	_rotor_dangers(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
@@ -1276,6 +1278,7 @@ func _fly_autopilot(dt: float) -> void:
 	if def.plane:
 		wings().free_roll = false
 	fm.still_rotor_dangers()
+	fm.speed_hold = false
 	autopilot.call(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
 	_take_blows()
@@ -1321,7 +1324,30 @@ func set_wreck_burning() -> void:
 func fuel_mass() -> float:
 	if _full_mass <= 0.0 or damage == null:
 		return fm.mass
-	return _full_mass - maxf(0.0, damage.fuel_capacity - damage.fuel) + cargo_kg
+	return _full_mass - maxf(0.0, damage.fuel_capacity - damage.fuel) + cargo_kg - fired_kg()
+
+
+## What the bombs, missiles and rockets already gone weighed, kg.
+func fired_kg() -> float:
+	return _weapon_kg(true) - _weapon_kg(false)
+
+
+const WEAPON_KG := {"fab250": 250.0, "mk82": 241.0, "gp1000": 454.0, "fab500": 500.0, "aim9": 86.0, "aim7": 230.0, "r27": 253.0, "r60": 44.0,
+	"agm65": 210.0, "hellfire": 46.0, "hot": 24.0, "tow": 19.0, "ataka": 49.0, "shturm": 46.0, "s8": 11.3, "s5": 5.1}
+
+
+func _weapon_kg(full: bool) -> float:
+	var kg := 0.0
+	if bombs and bombs.fitted():
+		kg += WEAPON_KG.get(def.bomb_kind, 230.0) * (bombs.capacity() if full else bombs.left)
+	if missiles:
+		kg += WEAPON_KG.get(def.missile_kind, 24.0) * (def.missile_muzzles.size() if full else missiles.left)
+	if rockets:
+		kg += WEAPON_KG.get(def.rocket_kind, 10.4) * (def.rockets_per_pod * def.rocket_muzzles.size() if full else rockets.left)
+	if weapons and weapons.fitted():
+		for m: Array in (def.air_missiles if full else weapons.missiles):
+			kg += WEAPON_KG.get(m[0], 80.0)
+	return kg
 
 
 ## The lost engines' share of the power, each times how far right of the middle it hangs, m.
@@ -1688,7 +1714,7 @@ func _animate(dt: float) -> void:
 	anim.set_value("Rotor_Spin", _rotor_phase)
 	anim.set_value("TailRotor_Spin", _rotor_phase)
 	anim.set_value("Gauge_RotorRPM", fm.rpm / 1.1)
-	anim.set_value("Gauge_Torque", clampf((0.15 + 0.75 * fm.collective) * fm.rpm * (fm.power_available if fm.engine_on else 0.0), 0.0, 1.0))
+	anim.set_value("Gauge_Torque", clampf(fm.torque * 0.9, 0.0, 1.0))
 
 	# stabilator follows airspeed, as on the real aircraft
 	var stab := (fm.stabilator_deg() + 10.0) / 50.0
@@ -1779,7 +1805,7 @@ func _wing_surfaces() -> void:
 	anim.set_value("Rudder", 0.5 + 0.5 * _vis_pedals)
 	# wings that swing: forward to land, take off and turn slowly, back at speed
 	var kt := fm.airspeed_kt()
-	var back := 0.0 if w.flap > 0.02 or w.gear > 0.5 else 0.5 * smoothstep(300.0, 380.0, kt) + 0.5 * smoothstep(480.0, 580.0, kt)
+	var back := PlaneFlightModel.sweep_wanted(kt, w.flap, w.gear)
 	_sweep = back if _sweep < 0.0 else move_toward(_sweep, back, get_process_delta_time() / 7.0)
 	anim.set_value("Wing_Sweep", _sweep)
 	if _prop_blur:
@@ -2134,7 +2160,7 @@ func autorotation_cue() -> String:
 				return "AUTOROTATE: COLLECTIVE DOWN!"
 			if fm.rpm < 0.9:
 				return "AUTOROTATE: ROTOR LOW, keep the lever down"
-			if fm.rpm > 1.03:
+			if fm.rpm > 1.07:
 				return "AUTOROTATE: ROTOR HIGH, raise the lever a little"
 			return "AUTOROTATE: hold 60-70 KT, flare at 80 ft"
 		"flare":

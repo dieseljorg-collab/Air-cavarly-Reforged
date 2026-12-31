@@ -58,6 +58,17 @@ var flap_seconds := 6.0
 var flap_limits_kt := [180.0, 145.0]      # above these the flaps can't go past half, past full
 var jet := false                     # turbofans: they push from idle on, less the faster it flies
 var jet_lapse := 0.0021              # share of the thrust lost for each m/s
+## Fighters: thrust without the afterburner, N (static_thrust is with it); 0 = it has none. The burner lights past
+## MIL on the lever.
+var mil_thrust := 0.0
+const MIL := 0.75
+var wave_at := 9.0                   # Mach number where shock waves begin to cost drag; 9 = never gets there
+var wave_cd := 0.03                  # what they have added at Mach 1.1
+var store_cd := 0.0                  # the part of cd0 that the weapons hang into the wind
+var max_g_clean := 0.0               # max_g once they are gone; 0 = the same
+var swept_span := 0.0                # swinging wings right back; 0 = they don't swing
+var swept_wave_at := 0.95
+var control_speed := 75.0            # m/s from which the ailerons give the full roll rate and the tail its full grip
 var lever_lag := 1.6                 # how fast the engines follow the power levers, 1/s
 var air_brake_cd := 0.0              # speed brakes wide open; 0 = it has none
 var air_brake_seconds := 2.2
@@ -78,10 +89,12 @@ var ramp := 0.0                      # how far the cargo ramp is open: drag
 var thrust_offset := 0.0
 
 # State.
+var mach := 0.0
+var sweep := 0.0                     # 0 forward, 1 right back
+var stores_left := 1.0               # share of the weapons still hanging there
 var flap := 0.0
 var gear := 1.0                      # 1 down, 0 up (drag)
 var air_brake := 0.0                 # 1 = wide open
-var load_g := 1.0                    # what the pilot feels, g
 var alpha := 0.0                     # angle of attack, rad
 var beta := 0.0                      # sideslip, rad: + when the air comes from the right
 var stalled := false
@@ -153,6 +166,9 @@ func step(dt: float) -> void:
 	air_brake = move_toward(air_brake, brake_to, dt / air_brake_seconds)
 	flap = move_toward(flap, minf(flap_target, _flap_room()), dt / flap_seconds)
 	var air := vel - _wind_at(dt)
+	mach = air.length() / (340.3 * sqrt(maxf(1.0 - 0.0000225577 * maxf(pos.y, 0.0), 0.75)))
+	if swept_span > 0.0:
+		sweep = move_toward(sweep, sweep_wanted(air.length() * KT, flap, gear), dt / 7.0)
 	if tumbling:
 		_wreck_step(dt, air)
 	elif on_ground:
@@ -185,6 +201,11 @@ func _watch_roll(dt: float) -> void:
 		_roll_wish = 0.0
 
 
+## Wings that swing: forward to land, take off and turn slowly, back at speed.
+static func sweep_wanted(kt: float, flaps: float, wheels: float) -> float:
+	return 0.0 if flaps > 0.02 or wheels > 0.5 else 0.5 * smoothstep(300.0, 380.0, kt) + 0.5 * smoothstep(480.0, 580.0, kt)
+
+
 ## How far the flaps can stay out at this speed.
 func _flap_room() -> float:
 	var kt := airspeed_kt()
@@ -210,6 +231,15 @@ func _density() -> float:
 func _thrust(v: float) -> float:
 	var turn := smoothstep(0.3, 0.95, rpm)
 	var power := power_available if engine_on and not crashed else 0.0
+	if jet and mil_thrust > 0.0:
+		# in the aircraft a sixth of the test bench thrust is lost standing still. The air rammed in brings it
+		# back with speed, and to the afterburner more than that (F110 in an F-14: 104 kN standing, 134 at Mach 0.9)
+		var thin := _density() / RHO
+		var m := minf(mach, 1.5)
+		var mil := mil_thrust * (0.86 - 0.12 * m + 0.16 * m * m) * pow(thin, 0.8)
+		var burn := static_thrust * (0.84 + 0.10 * m + 0.20 * m * m) * pow(thin, 0.75)
+		var give := lerpf(0.05, 1.0, _thr / MIL) * mil if _thr < MIL else lerpf(mil, burn, (_thr - MIL) / (1.0 - MIL))
+		return give * turn * power - 0.5 * _density() * v * v * 0.35 * (1.0 - minf(power, 1.0))
 	if jet:
 		var push := static_thrust * lerpf(0.06, 1.0, _thr) * turn * power * maxf(1.0 - jet_lapse * v, 0.3)
 		return push * _density() / RHO - 0.5 * _density() * v * v * 0.35 * (1.0 - minf(power, 1.0))
@@ -230,12 +260,20 @@ func _cl0_now() -> float:
 
 
 func _cl_max_now() -> float:
-	return (cl_max + flap_cl_max * flap + 0.2 * _thr * flap) * rotor_thrust_scale
+	# shock waves on top of the wing break the flow away sooner; a swept wing lifts less
+	var clean := cl_max * (1.0 - 0.35 * smoothstep(0.5, 1.0, mach)) if jet else cl_max
+	return (clean * (1.0 - 0.25 * sweep) + flap_cl_max * flap + 0.2 * _thr * flap) * rotor_thrust_scale
+
+
+## How steeply the lift grows with the angle of attack: more near the speed of sound (Prandtl and Glauert), less swept.
+func _slope() -> float:
+	var s := lift_slope * (1.0 - 0.3 * sweep)
+	return s / sqrt(1.0 - 0.6 * minf(mach, 0.9) * minf(mach, 0.9)) if jet else s
 
 
 ## The angle of attack at which the wing stalls now, rad.
 func stall_alpha() -> float:
-	return maxf((_cl_max_now() - _cl0_now()) / lift_slope, 0.02)
+	return maxf((_cl_max_now() - _cl0_now()) / _slope(), 0.02)
 
 
 ## The stalling speed in level flight with this weight and these flaps, m/s.
@@ -246,20 +284,31 @@ func stall_speed() -> float:
 ## Lift and drag coefficients at angle of attack `a`.
 func _coefficients(a: float) -> Vector2:
 	var top := stall_alpha()
-	var cl := _cl0_now() + lift_slope * a
+	var slope := _slope()
+	var cl := _cl0_now() + slope * a
 	var broken := 0.0
 	if a > top:
 		broken = smoothstep(0.0, 0.12, a - top)
 		cl = lerpf(_cl_max_now(), 0.95 * sin(2.0 * a), broken)
 	elif cl < -0.9:
-		broken = smoothstep(0.0, 0.15, -(cl + 0.9) / lift_slope)
+		broken = smoothstep(0.0, 0.15, -(cl + 0.9) / slope)
 		cl = lerpf(-0.9, 0.95 * sin(2.0 * a), broken)
 	# close to the ground the wing drags less
 	var h := clampf((pos.y - float(ground_height.call(pos)) + wing_y) * 16.0 / span, 0.2, 100.0)
 	var ground := h * h / (1.0 + h * h)
-	var cd := cd0 + gear_cd * gear + flap_cd * pow(flap, 1.4) + 0.012 * ramp + air_brake_cd * air_brake \
-		+ ground * cl * cl / (PI * oswald * span * span / wing_area) + 1.5 * broken * sin(a) * sin(a)
+	var wide := lerpf(span, swept_span, sweep) if swept_span > 0.0 else span
+	var cd := cd0 - store_cd * (1.0 - stores_left) + _wave_drag(cl) + gear_cd * gear + flap_cd * pow(flap, 1.4) + 0.012 * ramp + air_brake_cd * air_brake \
+		+ ground * cl * cl / (PI * oswald * wide * wide / wing_area) + 1.5 * broken * sin(a) * sin(a)
 	return Vector2(cl, cd)
+
+
+## Drag of the shock waves, and of the flow coming loose from the wing before it stalls.
+func _wave_drag(cl: float) -> float:
+	if not jet:
+		return 0.0
+	var from := lerpf(wave_at, swept_wave_at, sweep) - 0.05 * absf(cl)      # a hard turn brings them on sooner
+	var loose := maxf(absf(cl) - 0.6 * cl_max, 0.0)
+	return wave_cd * smoothstep(from, 1.1, mach) + 0.25 * loose * loose
 
 
 ## Everything the air and the propellers do, N (world), and the angles that go with it.
@@ -341,8 +390,9 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 	var fbw := free_roll and assist and agile
 	if fbw:
 		var pull := -cyclic.y
-		var g_load := cos(path) * cos(bank) + pull * (max_g - 1.0 if pull > 0.0 else 2.5)
-		want = clampf((g_load * mass * G / qs - _cl0_now()) / lift_slope, -0.12, top * 0.92)
+		var limit := lerpf(max_g_clean, max_g, stores_left) if max_g_clean > 0.0 else max_g
+		var g_load := cos(path) * cos(bank) + pull * (limit - 1.0 if pull > 0.0 else 2.5)
+		want = clampf((g_load * mass * G / qs - _cl0_now()) / _slope(), -0.12, top * 0.92)
 	elif assist:
 		var aim := -cyclic.y * deg_to_rad(agile_climb_angle if agile else climb_angle)
 		var g_load := cos(path) / maxf(cos(bank), 0.45) + clampf(climb_gain * v * (aim - path) / G, -push_g, pull_g)
@@ -350,12 +400,12 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 			# on its side or its back: pull or push so that the path stays where it is, as far as that goes
 			var up_g := cos(path) + clampf(climb_gain * v * (aim - path) / G, -1.0, 1.0)
 			g_load = lerpf(up_g * cos(bank), g_load, clampf(cos(bank) / 0.35, 0.0, 1.0))
-		want = (g_load * mass * G / qs - _cl0_now()) / lift_slope
+		want = (g_load * mass * G / qs - _cl0_now()) / _slope()
 		want = clampf(want, -0.10, top * 0.86)
 		if pos.y - float(ground_height.call(pos)) < 6.0:
 			want = minf(want, tail_strike - deg_to_rad(1.0) - path)       # mind the tail in the flare
 	else:
-		want = (cos(path) * mass * G / qs - _cl0_now()) / lift_slope
+		want = (cos(path) * mass * G / qs - _cl0_now()) / _slope()
 		want = clampf(want, -0.08, top * 0.92) - cyclic.y * 0.17
 		want = clampf(want, -0.14, top + 0.10)
 	if tail_off:
@@ -375,13 +425,16 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 		var full := deg_to_rad(assist_bank_limit())
 		if not agile:
 			# no steeper than the wing can carry it round without losing height
-			var most := (_cl0_now() + lift_slope * top * 0.80) * qs / (mass * G)
+			var most := (_cl0_now() + _slope() * top * 0.80) * qs / (mass * G)
 			full = minf(full, maxf(acos(clampf(1.0 / maxf(most, 1.0), 0.0, 1.0)), deg_to_rad(15.0)))
 		var asked := clampf(cyclic.x / ROLL_AT, -1.0, 1.0) if free_roll else cyclic.x
 		roll = clampf(wrapf(asked * full - bank, -PI, PI) * roll_gain, -roll_rate, roll_rate)
 	else:
 		roll = cyclic.x * roll_rate
-	target.z = -roll * control
+	# ailerons turn it a set angle for each metre flown, so slower flight rolls slower; close to the stall they
+	# lose their grip, and very fast the wing twists against them
+	var bite := clampf(v / control_speed, 0.0, 1.0) * (1.0 - 0.5 * smoothstep(0.5, 1.0, alpha / top)) * (1.0 - 0.3 * smoothstep(260.0, 380.0, v))
+	target.z = -roll * control * (bite if absf(roll) > roll_rate * 0.3 else 1.0)
 	# rudder and fin: the nose turns into the air and round the turn
 	var rudder := jammed_pedals if pedals_jammed else pedals * yaw_authority
 	var fin := 0.25 if tail_off else 1.0
@@ -407,7 +460,9 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 		_noise_t += dt
 		var t2 := _noise_t
 		target += Vector3(sin(t2 * 2.3), 0.4 * sin(t2 * 1.7 + 1.0), sin(t2 * 3.1 + 2.0)) * control_noise * 0.25
-	var follow := ang_vel.lerp(target, 1.0 - exp(-dt * response * control_lag))
+	# the tail damps and steers in proportion to the air going over it
+	var quick := response * clampf(_density() / RHO * v / control_speed, 0.4, 1.3)
+	var follow := ang_vel.lerp(target, 1.0 - exp(-dt * quick * control_lag))
 	var most := max_ang_accel * dt
 	ang_vel += (follow - ang_vel).clamp(-most, most)
 

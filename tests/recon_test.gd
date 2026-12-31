@@ -138,6 +138,11 @@ func _target(id: String) -> Dictionary:
 func _find(g: Dictionary) -> bool:
 	if not _hover(g["center"], 1700.0, 60.0):
 		return false
+	# put into the air from cold: the cockpit's engines take a step to follow, and that lets go of the hover
+	for i in 3:
+		await physics_frame
+	if not heli.hover.engaged:
+		heli.hover.engage_for_sight(heli.fm)
 	await process_frame
 	heli.set_sight(true)
 	heli.sight.zoom = 2

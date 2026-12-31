@@ -77,7 +77,7 @@ func _approach(from: Vector3, to: Vector3) -> void:
 		var off := line.cross(fm.pos - from).y
 		var err := wrapf(hdg - fm.heading_deg() + clampf(off * 0.4, -10.0, 10.0), -180.0, 180.0)
 		fm.cyclic.x = clampf(err * 0.08, -0.5, 0.5) if h > 5.0 else 0.0
-		fm.collective = clampf(0.30 + (approach * 0.937 - fm.airspeed_kt() / KT) * 0.06, 0.05, 1.0) if h > 4.0 else 0.0
+		fm.collective = clampf((0.42 if fm.mil_thrust > 0.0 else 0.30) + (approach * 0.937 - fm.airspeed_kt() / KT) * 0.06, 0.05, 1.0) if h > 4.0 else 0.0
 		fm.step(DT)
 	print("     down at ", fm.pos, " ", int(fm.airspeed_kt()), " kt ", int(fm.touchdown_fpm), " ft/min ", fm.crash_reason)
 	fm.cyclic = Vector2.ZERO
