@@ -31,6 +31,19 @@ def lin(c):
     return tuple(((v / 255 + .055) / 1.055) ** 2.4 if v > 10 else v / 255 / 12.92 for v in c)
 
 
+def inward(V, T):
+    """Is this a closed part (every edge has a neighbour) that is inside out?"""
+    if len(T) < 4:
+        return False
+    v = V[T] - V[T].mean((0, 1))
+    if np.einsum("ij,ij->i", v[:, 0], np.cross(v[:, 1], v[:, 2])).sum() >= 0:
+        return False
+    at = np.unique(np.round(V, 6), axis=0, return_inverse=True)[1].reshape(-1)[T]
+    e = np.concatenate([at[:, [0, 1]], at[:, [1, 2]], at[:, [2, 0]]]); e = e[e[:, 0] != e[:, 1]]
+    big = int(at.max()) + 1
+    return bool(np.isin(e[:, 0] * big + e[:, 1], e[:, 1] * big + e[:, 0]).all())
+
+
 class Geo:
     def __init__(self, mats, white):
         self.mats, self.white = mats, white
@@ -60,6 +73,8 @@ class Geo:
         area = np.linalg.norm(N, axis=1)
         keep = area > 1e-13
         T, N, area = T[keep], N[keep], area[keep]
+        if inward(V, T):                                  # a closed part whose faces look inward: turned the right way out
+            T, N = T[:, ::-1], -N
         F = N / area[:, None]
         corner = np.repeat(F[:, None], 3, 1)
         if smooth > 0:

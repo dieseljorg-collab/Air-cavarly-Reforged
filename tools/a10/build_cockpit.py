@@ -16,6 +16,7 @@ import numpy as np
 import art
 import kit
 import layout
+from jet_parts import curve, rounded
 from geo import circle, move, turn
 from kit import KINDS, RECORDS, UV, frame, picture, record
 
@@ -208,15 +209,16 @@ def shell(g):
 
 
 def lip(x):
-    return float(np.interp(abs(x), [0, .285, .32, .36, .42, .48, .53, .565], [.957, .957, .935, .895, .80, .725, .688, .682]))
+    f = lambda q: float(np.interp(abs(q), [0, .285, .32, .36, .42, .48, .53, .565, .7], [.957, .957, .935, .895, .80, .725, .688, .682, .680]))          # noqa: E731
+    return sum(f(x + .035 * j / 6) * (7 - abs(j)) for j in range(-6, 7)) / 49          # its corners are rounded
 
 
 def glareshield(g):
-    xs = sorted(set([round(s * q, 4) for s in (-1, 1) for q in (0, .06, .15, .24, .285, .305, .33, .36, .39, .42, .45, .48, .505, .53, .565)]))
+    xs = [-.565 + 1.13 * i / 56 for i in range(57)]
     rings = []
     for x in xs:
         z = lip(x); a = abs(x)
-        back = float(np.interp(a, [0, .20, .45, .565], [.31, .30, .10, .0]))
+        back = sum(float(np.interp(abs(x + .06 * j / 6), [0, .20, .45, .565, .7], [.31, .30, .10, .0, -.1])) * (7 - abs(j)) for j in range(-6, 7)) / 49
         y0 = -.062 + max(0, a - .30) * .08
         rings.append([(x, y0 + .004, z - .042), (x, y0, z - .038), (x, y0, z - .006), (x, y0 + .008, z), (x, y0 + .06, z + .008), (x, max(back, y0 + .09), z + .004), (x, max(back, y0 + .09), z - .02), (x, y0 + .075, z - .026), (x, y0 + .06, z - .042)])
     g.loft(rings, "Coaming", 50, flip=True)
@@ -242,7 +244,7 @@ def bar(g, pts, w, d, mat, up=None):
 
 def windscreen(g):
     g.item = 0
-    a = arch(BOW)
+    a = [tuple(p) for p in curve(arch(BOW), 4)]
     prof = lambda p, o, i, y: (p[0] * o / 1.0 if False else p[0], p[1] + y, p[2])
     rings = []
     n = len(a)
@@ -250,20 +252,20 @@ def windscreen(g):
         q0, q1 = np.array(a[max(0, k - 1)]), np.array(a[min(n - 1, k + 1)])
         t = (q1 - q0) / np.linalg.norm(q1 - q0); inn = np.cross(t, (0, 1, 0)); inn /= np.linalg.norm(inn)
         P = np.array(p)
-        rings.append([tuple(P + inn * u + np.array((0, v, 0))) for u, v in ((-.012, -.030), (.018, -.030), (.024, -.022), (.024, .016), (.016, .026), (-.012, .026))])
+        rings.append([tuple(P + inn * u + np.array((0, v, 0))) for u, v in rounded([(-.012, -.030), (.024, -.030), (.024, .026), (-.012, .026)], .010)])
     c = np.array((0, -.1, 1.0))
     fl = np.dot(np.cross(np.subtract(rings[0][1], rings[0][0]), np.subtract(rings[1][0], rings[0][0])), c - np.array(rings[0][0])) > 0
     g.loft(rings, "Skin", 30, flip=not fl)
     for s in (-1, 1):
         A, Bq = [np.array((s * q[0], q[1], q[2])) for q in POST[0]]
-        g.tube([tuple(A), tuple((A + Bq) / 2 + np.array((0, .012, .012))), tuple(Bq)], [.017, .015, .017], "Skin", 8, flat=1.3)
-        g.tube([tuple(A), (s * .40, .12, .815), (s * .60, -.13, .705)], [.014, .014, .016], "Skin", 8)
+        g.tube([tuple(A), tuple((A + Bq) / 2 + np.array((0, .012, .012))), tuple(Bq)], [.017, .015, .017], "Skin", 16, flat=1.3)
+        g.tube([tuple(A), (s * .40, .12, .815), (s * .60, -.13, .705)], [.014, .014, .016], "Skin", 14)
         v = [tuple(A), tuple((A + Bq) / 2 + np.array((0, .012, .012))), tuple(Bq)]
         side = [(s * p[0], p[1], p[2]) for p in BOW[:7]]
         g.add([v[0], v[1], v[2]] + side[::-1] + [(s * .40, .12, .815)], [(9, 0, 1, 7), (1, 6, 7), (1, 5, 6), (1, 4, 5), (1, 2, 3, 4), (7, 8, 9)] if False else [(0, 1, 10), (1, 7, 10), (7, 8, 10), (8, 9, 10), (1, 6, 7), (1, 5, 6), (1, 4, 5), (1, 3, 4), (1, 2, 3)], "Glass", 80)
         # stand-offs that carry the G meter, indexer, compass and refuel lights
-        for zz, x in ((1.12, .176), (1.05, .174)):
-            t = (zz - .945) / .47; g.tube([(s * x, .135, zz), (s * (.205 - .04 * t), .30 - .36 * t + .012, zz + .004)], .006, "DarkSteel", 6)
+        for zz, x, yy in ((1.12, .176, .160), (1.05, .174, .172)):
+            t = (zz - .945) / .47; g.tube([(s * x, yy, zz), (s * (.205 - .04 * t), .30 - .36 * t + .012, zz + .004)], .006, "DarkSteel", 6)
         g.box((s * .174, .155, 1.119), (.058, .056, .056), "KnobBlack", .005); g.box((s * .173, .168, 1.047), (.036 if s < 0 else .05, .03, .058), "KnobBlack", .004)
     A, Bq = np.array(POST[0][0]), np.array(POST[0][1]); mm = (A + Bq) / 2 + np.array((0, .012, .012))
     g.add([(-A[0], A[1], A[2]), (A[0], A[1], A[2]), tuple(mm), (-mm[0], mm[1], mm[2]), tuple(Bq), (-Bq[0], Bq[1], Bq[2])], [(0, 1, 2, 3), (3, 2, 4, 5)], "Glass", 60)
@@ -277,12 +279,13 @@ def hud(g):
     g.item, g.mx = 0, np.eye(4)
     g.box((0, .10, .978), (.150, .22, .040), "KnobBlack", .008); g.box((0, .11, 1.004), (.120, .15, .016), "KnobBlack", .004)
     g.lathe([(.046, 1.010), (.046, 1.016), (.040, 1.0175)], "Bezel", (0, .12, 0), 28, cap=(False, False)); g.lathe([(.040, 1.0125), (.02, 1.0145)], "Glass", (0, .12, 0), 28)
-    for s in (-1, 1):                                    # arms that hold the combiner glass
-        g.loft([[(s * .078, y, z) for y, z in r] + [(s * .083, y, z) for y, z in r[::-1]] for r in ([(.02, .985), (.16, .985)], [(.055, 1.05), (.115, 1.05)], [(.120, 1.17), (.142, 1.17)])], "KnobBlack", 20, flip=s < 0)
+    for s in (-1, 1):                                    # arms that hold the combiner glass, right along its edges
+        secs = [curve([np.array(q, float) for q in ((.950, .050, .074), (.990, .050, .068), (1.03, .066, .046), (1.09, .098, .026), (1.14, .125, .015), (1.172, .1415, .007))], 4)][0]
+        g.loft([[(s * (.0785 + u), y + v, z) for u, v in rounded([(-.004, -h), (.004, -h), (.004, h), (-.004, h)], .003, 2)] for z, y, h in secs], "KnobBlack", 40, flip=s < 0)
     g.mx = move(*HUD_C) @ turn((1, 0, 0), HUD_T)
     g.quad((0, 0, 0), HUD_W, HUD_H, "Combiner", (0, 0, 1, 1))
     g.mx = np.eye(4)
-    g.tube([(-.08, .1375, 1.166), (.08, .1375, 1.166)], .003, "KnobBlack", 6)
+    g.tube([(-.0795, .1385, 1.1655), (.0795, .1385, 1.1655)], .0032, "KnobBlack", 10)
 
 
 def seat(g):

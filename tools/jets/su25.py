@@ -73,7 +73,7 @@ def nac_shift(o, sd=1):
 
 def hull(b):
     m = b.m
-    o = K.skin("Su25_Hull", F, BODY, BODY_X, 13, m["skin"])
+    o = K.skin("Su25_Hull", F, BODY, L.K_dense(BODY_X, .30), 24, m["skin"])
     # the cockpit opening under the glass
     K.boolean(o, K.prism_top("cut", F, [(2.42, -.25), (2.42, .25), (2.8, .35), (3.98, .37), (3.98, -.37), (2.8, -.35)], 1.30, 2.6, m["pit"]))
     b.add("body", o)
@@ -97,7 +97,7 @@ def hull(b):
                     b.add("body", box("vane", (x, y, sd * .17), (.05, .20 if t == 0 else .006, .006 if t == 0 else .20), m["steel_d"]))
     b.add("body", J.blade("nblade", 0, (1.33, 1.42, 2.03), (1.20, 1.46, 1.86), .03, m["olive"]))
     # spine behind the glass
-    sp = K.skin("Su25_Spine", F, HUMP, [4.10, 4.4, 5.1, 5.83, 6.9, 7.98, 8.6, 9.10], 10, m["skin"])
+    sp = K.skin("Su25_Spine", F, HUMP, L.K_dense([4.10, 4.4, 5.1, 5.83, 6.9, 7.98, 8.6, 9.10], .35), 18, m["skin"])
     b.add("body", sp)
     b.add("body", tube("mast", [(6.36, 2.60, 0), (6.66, 2.92, 0)], .03, m["olive"], 6), box("mastt", (6.68, 2.93, 0), (.46, .018, .05), m["olive"]))
     # the scoop in front of the fin, the tail cone above the jet pipe, the brake chute box
@@ -134,23 +134,31 @@ def can(x, q, lift=0.0):
 
 def canopy(b):
     m = b.m
+    PO = L.polish
     bow, rear = 2.87, 3.80
-    fx = [2.24, 2.45, 2.66, bow]
-    cx = [2.90, 3.05, 3.25, 3.5, rear]
-    qs = [0, .15, .3, .42, .56, .72, .88, 1.0]
-    qc = [i / 9 for i in range(10)]
+    fx = L.K_dense([2.24, 2.45, 2.66, bow], .11)
+    cx = L.K_dense([2.90, 3.05, 3.25, 3.5, rear], .13)
+    qs = [0, .15, .3] + [.3 + .7 * i / 10 for i in range(1, 11)]
+    qc = [i / 18 for i in range(19)]
+    three = L.frame_mats(m, m["pod_c"])
+    P3 = lambda pts, sg=1: [D(x, y, s * sg) for x, y, s in pts]            # noqa: E731
     for sd in (0, 1):
         fix = K.mirrored if sd else (lambda o: o)
         sg = -1 if sd else 1
         A = lambda n, *o: b.add(n, *o)                         # noqa: E731
         A("glass", fix(J.grid("wind", [[can(x, q) for q in qs] for x in fx], m["glass"])), fix(J.grid("bubble", [[can(x, q) for q in qc] for x in cx], m["glass"])))
         A("body", fix(J.grid("rearshell", [[can(x, q, .004) for q in qc] for x in (rear, 3.95, 4.10)], m["pod_c"])), fix(J.grid("rearin", [[can(x, q, -.012) for q in qc] for x in (rear, 4.10)], m["frame"], True)))
-        P_ = lambda pts, r: tube("frame", [(x, y, s * sg) for x, y, s in pts], r, m["pod_c"], 6)          # noqa: E731, B023
-        A("body", P_([can(x, .3, .003) for x in fx], .020), P_([can(x, 1, .004) for x in fx], .024), P_([can(x, 1, .004) for x in cx + [4.1]], .026))
-        A("body", P_([can(bow, q, .006) for q in qs], .030), P_([can(2.92, q, .008) for q in qc], .026), P_([can(rear, q, .004) for q in qc], .026), P_([can(4.10, q, 0) for q in qc], .028))
-    A("body", tube("wbase", [(2.24, can(2.24, 0)[1], -.18), (2.24, can(2.24, 0)[1], .18)], .026, m["pod_c"], 6))
-    A("body", tube("bowtop", [(bow, can(bow, 0)[1], -.15), (bow, can(bow, 0)[1], .15)], .028, m["pod_c"], 6))
-    A("body", shell("periscope", [(3.10, -.05, .05, 2.65, 2.685), (3.25, -.075, .075, 2.66, 2.755), (3.36, -.07, .07, 2.67, 2.74), (3.50, -.04, .04, 2.68, 2.70)], m["pod_c"], .02), box("periglass", (3.12, 2.69, 0), (.015, .035, .09), m["lens"], 0, -40))
+        rail = lambda pts, out, w, d: A("body", PO.strip("frame", PO.smooth(P3(pts, sg), 14), [Vector((out[0] * sg, out[1], out[2])).normalized()] * 15, w, d, three))        # noqa: E731, B023
+        rail([can(x, .3, .002) for x in fx], (.62, .35, .70), .042, .030)
+        rail([can(x, 1, .003) for x in fx], (1, 0, .3), .046, .034)
+        rail([can(x, 1, .003) for x in cx + [3.95, 4.1]], (1, 0, .3), .048, .034)
+    for x, w, q0 in ((bow - .012, .050, qs), (2.915, .050, qc), (rear, .050, qc), (4.10, .046, qc)):
+        crown = [can(x, 0, .004)]
+        pts, outs = PO.arch(P3(crown + [can(x, q, .004) for q in q0[1:]]), 26)
+        b.add("body", PO.strip("frame", pts, outs, w, .034, three))
+    y0 = can(2.24, 0)[1]
+    b.add("body", PO.strip("frame", P3([(2.245, y0, -.20), (2.24, y0, 0), (2.245, y0, .20)]), [F.dir(-.5, .85)] * 3, .046, .034, three))
+    b.add("body", shell("periscope", [(3.10, -.05, .05, 2.65, 2.685), (3.17, -.066, .066, 2.655, 2.735), (3.25, -.075, .075, 2.66, 2.755), (3.36, -.07, .07, 2.67, 2.74), (3.50, -.04, .04, 2.68, 2.70)], m["pod_c"], .02), box("periglass", (3.12, 2.69, 0), (.015, .035, .09), m["lens"], 0, -40))
 
 
 def pit(b):
@@ -169,12 +177,12 @@ def pit(b):
 def engines(b):
     m = b.m
     for sd in (1, -1):
-        o = nac_shift(K.skin("Su25_Nacelle", F, NAC, NAC_X, 13, m["skin"], closed=False), sd)
+        o = nac_shift(K.skin("Su25_Nacelle", F, NAC, L.K_dense(NAC_X, .30), 22, m["skin"], closed=False), sd)
         b.add("body", o)
         # lip and duct: smaller sections of the same oval, down to the compressor's face
         secs = [(4.98, .000, 1), (4.965, .020, 1), (4.975, .045, 1), (5.05, .062, 1), (5.4, .070, 0), (5.72, .065, 0)]
         lp = NAC.sec(4.98)
-        def ring(x, inset, n=13):
+        def ring(x, inset, n=22):
             lo = K.Loft([(0, lp[0] + inset, lp[1], lp[2] - inset, lp[3] - inset, 2.7, 2.7), (1, lp[0] + inset, lp[1], lp[2] - inset, lp[3] - inset, 2.7, 2.7)])
             sdv = lo.side(.5, n)
             return [(x, y, s) for y, s in sdv] + [(x, y, -s) for y, s in reversed(sdv[1:-1])]
@@ -208,8 +216,8 @@ def engines(b):
 def surfaces(b):
     m = b.m
     for sd in (1, -1):
-        b.add("body", J.wing("Su25_Wing", WING, m["skin"], 10, sd))
-        b.add("body", J.wing("Su25_Stab", STAB, m["skin"], 7, sd))
+        b.add("body", J.wing("Su25_Wing", WING, m["skin"], 14, sd))
+        b.add("body", J.wing("Su25_Stab", STAB, m["skin"], 10, sd))
         # the pods at the tips: split air brakes at the back, a landing lamp at the front
         b.add("body", shell("Su25_WingPod", [(7.55, sd * 6.72, sd * 6.98, 1.61, 1.73), (7.75, sd * 6.67, sd * 7.09, 1.585, 1.775), (8.2, sd * 6.65, sd * 7.15, 1.57, 1.79), (9.0, sd * 6.65, sd * 7.15, 1.575, 1.785), (9.47, sd * 6.68, sd * 7.10, 1.64, 1.72)], m["skin"], .10))
         b.add("body", S.uv_sphere("podlamp", D(7.62, 1.67, sd * 6.85), 1.0, 12, 8, m["lamp"], (.11, .10, .05)), S.uv_sphere("nav", D(8.0, 1.68, sd * 7.13), .035, 8, 6, m["green_lamp" if sd > 0 else "red_lamp"], (1, 2, 1)))
@@ -219,7 +227,7 @@ def surfaces(b):
         for s in (2.2, 3.5):                          # flap track fairings
             le, te, y, th = wsec(s)
             b.add("body", shell("track", [(te - .75, sd * (s - .02), sd * (s + .02), y - .09, y), (te - .4, sd * (s - .035), sd * (s + .035), y - .13, y), (te + .12, sd * (s - .015), sd * (s + .015), y - .05, y)], m["white_b"], .02))
-    b.add("body", J.fin("Su25_Fin", FIN, m["skin"], 9))
+    b.add("body", J.fin("Su25_Fin", FIN, m["skin"], 12))
     b.add("body", box("fincap", (12.95, 4.55, 0), (.25, .05, .03), m["steel_d"]))
     for y in (3.95, 3.07, 2.68):
         b.add("body", box("rudact", (12.95 + (4.0 - y) * .08, y, 0), (.36, .045, .16), m["olive"], .015))
@@ -323,6 +331,7 @@ def gear(b):
         J.door(b, "N" + nm, (4.1, .886, .04 + sd * .24), (5.5, .886, .04 + sd * .24), [(4.1, .884, .04 + sd * .24), (4.1, .884, .04), (5.5, .884, .04), (5.5, .884, .04 + sd * .24)], m["blue"], sd * 88)
 
 
+SHADE = .60
 # --- paint --------------------------------------------------------------------------------------------------------------
 GREEN, TAN, LEAF, BLUE = (54, 66, 44), (128, 110, 78), (92, 104, 62), (122, 150, 166)
 Z = L.Blotches([(GREEN, .40), (TAN, .46), (LEAF, 1)], 5, 2.3)
@@ -481,6 +490,7 @@ def build():
     b.root = S.empty("Su25", (0, 0, 0), size=1.0)
     hull(b); canopy(b); pit(b); engines(b); surfaces(b)
     a = b.atlas = K.Atlas()
+    a.raise_skin()
     layout(a)
     skin_paint(a)
     gear(b)

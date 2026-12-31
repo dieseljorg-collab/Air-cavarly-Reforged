@@ -44,16 +44,17 @@ HINGE = (4.98, 3.30)
 PLAN = [(x, s) for x, y, s in SILL] + [(b[2], b[4]) for b in BUB[1:]]
 
 
+_shape = [K.pchip(list(range(len(SHAPE))), [p[c] for p in SHAPE]) for c in (0, 1)]
+_bub = [K.pchip(list(range(len(BUB))), [p[c] for p in BUB]) for c in range(5)]
+
+
 def bow_at(q):
     """The bow's outline, q 0 at the top centre to 1 at the sill: (s share, height share)."""
-    f = q * (len(SHAPE) - 1)
-    k = min(int(f), len(SHAPE) - 2)
-    t = f - k
-    return tuple(SHAPE[k][c] + (SHAPE[k + 1][c] - SHAPE[k][c]) * t for c in (0, 1))
+    return tuple(f(q * (len(SHAPE) - 1)) for f in _shape)
 
 
 def bub(i, q, lift=0.0):
-    tx, ty, sx, sy, ss = BUB[i]
+    tx, ty, sx, sy, ss = (f(i) for f in _bub)            # i: which station, also between two
     a, b = bow_at(q)
     return tx + (sx - tx) * (1 - b), sy + (ty + lift - sy) * b, (ss + lift) * a
 
@@ -86,22 +87,25 @@ def build_canopy(b):
     m = b.m
     # glass from the crown to the frame, painted frame from there to the sill
     edge = [.80, .79, .775, .755, .73, .70, .66, .60, .52, .30, .10]
+    ed = K.pchip(list(range(len(edge))), edge)
+    last = len(BUB) - 1
+    at = [i / 2 for i in range(2 * last + 1)]
+    from polish import arch, screws, smooth, strip
+    three = [m["olive"], m["rubber"], m["frame"]]
     for sd in (0, 1):
         fix = (lambda o: K.mirrored(o)) if sd else (lambda o: o)
-        ge = [[bub(i, edge[i] * k / 9) for k in range(10)] for i in range(len(BUB) - 1)]
-        b.add("canopyglass", fix(grid("A10_Bubble", ge, m["glass"])))
-        fe = [[bub(i, edge[i] + (1.0 - edge[i]) * k / 4) for k in range(5)] for i in range(len(BUB))]
+        b.add("canopyglass", fix(grid("A10_Bubble", [[bub(i, ed(i) * k / 18) for k in range(19)] for i in at if i <= last - 1], m["glass"])))
+        fe = [[bub(i, ed(i) + (1.0 - ed(i)) * k / 6) for k in range(7)] for i in at]
         b.add("canopy", fix(grid("A10_CanopyFrame", fe, m["skin"])))
         b.add("canopy", fix(grid("A10_CanopyFrameIn", [[(x, y - .004, s * .955) for x, y, s in r] for r in fe], m["frame"], True)))
-        ends = [[bub(i, edge[i] * k / 5) for k in range(6)] for i in (len(BUB) - 2, len(BUB) - 1)]
+        ends = [[bub(i, ed(i) * k / 8) for k in range(9)] for i in (last - 1, last - .5, last)]
         b.add("canopy", fix(grid("A10_CanopyFrame", ends, m["skin"])))
-        # the bow frame: a flat strip on the glass' front edge, and the windscreen's own behind it
-        for node, dx, w in (("canopy", .002, .055), ("wind", -.062, .060)):
-            o = []
-            for k in range(23):
-                x, y, s = bub(0, k / 22, .008)
-                o.append([(x + dx, y - .035, max(s - .035, 0)), (x + dx, y, s), (x + dx + w, y + (.010 if node == "canopy" else -.012), s), (x + dx + w, y - .035, max(s - .035, 0))])
-            b.add(node, fix(grid("A10_Bow", o, m["olive"], True)))
+    # the bow: one flat frame on the glass' front edge, and the windscreen's own ahead of it
+    for node, dx, w, lift in (("canopy", .030, .055, .006), ("wind", -.032, .058, -.002)):
+        pts, outs = arch([D(x + dx, y, s) for x, y, s in (bub(0, k / 40, lift) for k in range(41))], 30)
+        b.add(node, strip("A10_Bow", pts, outs, w, .034, three))
+        if node == "canopy":
+            b.add(node, screws("A10_Screws", pts, outs, .062, .0246, m["black"]))
     # windscreen
     pa, pb = Vector((1.70, 2.845, POST_S)), Vector((2.73, 3.612, POST_S))
     def post(t, s=POST_S):
@@ -109,7 +113,7 @@ def build_canopy(b):
         return p.x, p.y, s
     b.add("windglass", grid("A10_Wind", [[post(t, s) for s in (-POST_S, POST_S)] for t in (0, 1)], m["glass"], False))
     q0 = next(k / 200 for k in range(200) if bow_at(k / 200)[0] * .465 >= POST_S)
-    fa = [bow_at(q0 + (1 - q0) * k / 9) for k in range(10)]
+    fa = [bow_at(q0 + (1 - q0) * k / 18) for k in range(19)]
     un = [((a - fa[0][0]) / (1 - fa[0][0]), (b_ - fa[0][1]) / (0 - fa[0][1])) for a, b_ in fa]
     cols = 9
     side = []
@@ -124,9 +128,11 @@ def build_canopy(b):
         fix = (lambda o: K.mirrored(o)) if sd else (lambda o: o)
         b.add("windglass", fix(grid("A10_Quarter", side[1:], m["glass"])))
         b.add("wind", fix(grid("A10_WindBase", side[:2], m["olive"])))
-        b.add("wind", tube("post", [(p[0], p[1] + .004, p[2] * (-1 if sd else 1)) for p in (post(0), post(.5), post(1))], .020, m["olive"], 6))
-        b.add("wind", tube("sillrail", [(x, y + .012, s * (-1 if sd else 1)) for x, y, s in SILL], .020, m["olive"], 6))
-    b.add("wind", tube("base", [(1.70, 2.843, -POST_S), (1.70, 2.843, POST_S)], .022, m["olive"], 6))
+        sg = -1 if sd else 1
+        go = lambda q, n=14: smooth([D(x, y, s * sg) for x, y, s in q], n)           # noqa: E731, B023
+        b.add("wind", strip("A10_Post", go([post(t) for t in (0, .5, 1)]), [Vector((.62 * sg, .35, .70)).normalized()] * 15, .044, .032, three))
+        b.add("wind", strip("A10_Sill", go([(x, y + .008, s) for x, y, s in SILL], 18), [Vector((sg, 0, .4)).normalized()] * 19, .046, .034, three))
+    b.add("wind", strip("A10_Base", [D(1.70, 2.843, -POST_S - .02), D(1.70, 2.843, 0), D(1.70, 2.843, POST_S + .02)], [F.dir(-.5, .85)] * 3, .046, .034, three))
     b.add("wind", box("rain", (1.66, 2.835, 0), (.05, .035, .26), m["steel_d"], .01))
 
 

@@ -100,6 +100,8 @@ def assemble(b):
     K.join(b, "A10_Pit", ("pit",), root)
     K.join(b, "A10_Pilot", ("pilot",), root)
     b.mat = K.finish_paint(b.atlas, root, "A10_Paint")
+    L.polish.right_way_out(root)
+    L.polish.shade_corners(root, skip=("Glass", "Bomb", "Maverick", "Missile"))
     bpy.context.scene.render.fps = 30
     bpy.context.scene.frame_start, bpy.context.scene.frame_end = 1, 61
     bpy.context.scene.frame_set(1)
@@ -111,6 +113,7 @@ def build():
 
 
 SHEETS = {}
+SHADE = .62
 VIEWS = {k: (lambda v: lambda b: v(b)[:3])(v) for k, v in E.VIEWS.items()}
 VIEWS["up"] = lambda b: ((-8, 11, .4), (0, .5, 2.0), 38, 61)
 VIEWS["moved"] = lambda b: ((-10.5, -13, 5), (0, -1.5, 2.0), 42, 61)

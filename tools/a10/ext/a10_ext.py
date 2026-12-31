@@ -58,6 +58,7 @@ def build():
         if o.name.startswith("A10_Hull"):
             K.loft_normals(o, H.F, H.BODY)
     a = b.atlas = K.Atlas()
+    a.raise_skin()
     T.layout(a)
     T.skin_paint(a)
     T.unwrap_all(a, b)

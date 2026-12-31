@@ -2,6 +2,8 @@
 helpers for the housings that everything stands on. A build script calls use(D) with its drawing frame's function
 (x aft, y up, s to starboard -> the kit's space) and begin(g) before it builds.
 """
+import math
+
 from PIL import ImageDraw
 import art
 import kit
@@ -108,16 +110,86 @@ def cap(pts, mat, flip):
 def slab(prof, s0, s1, mat, smooth=0):
     """A side view (drawing points x, y) drawn out from s0 to s1."""
     a = sum(prof[k][0] * prof[(k + 1) % len(prof)][1] - prof[(k + 1) % len(prof)][0] * prof[k][1] for k in range(len(prof)))
-    if (a > 0) != (s1 > s0):
+    if (a > 0) == (s1 > s0):
         prof = prof[::-1]
     r = [[D(x, y, s) for x, y in prof] for s in (s0, s1)]
     g.loft(r, mat, smooth, (False, False)); cap(r[0], mat, True); cap(r[1], mat, False)
 
 
 def ring_loft(secs, mat, smooth=40):
-    """Sections across the aircraft, each (x, [(s, y) ...]) with its points clockwise as the pilot sees them."""
+    """Sections across the aircraft, each (x, [(s, y) ...]) with its points either way round."""
+    a = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(secs[0][1], secs[0][1][1:] + secs[0][1][:1]))
+    if (a > 0) != (secs[-1][0] > secs[0][0]):
+        secs = [(x, pts[::-1]) for x, pts in secs]
     r = [[D(x, y, s) for s, y in pts] for x, pts in secs]
     g.loft(r, mat, smooth, (False, False)); cap(r[0], mat, True); cap(r[-1], mat, False)
+
+
+def curve(pts, n):
+    """More points on a smooth line through the given ones."""
+    np = kit.np
+    p = [np.array(q, float) for q in pts]; p = [2 * p[0] - p[1]] + p + [2 * p[-1] - p[-2]]; out = []
+    for k in range(1, len(p) - 2):
+        a, b, c, d = p[k - 1:k + 3]
+        out += [.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) for t in (j / n for j in range(n))]
+    return out + [p[-2]]
+
+
+def soft(pts, n, r):
+    """n points at even steps along a broken line whose corners are rounded over a length of about r; the ends stay."""
+    np = kit.np
+    p = np.array([tuple(q) for q in pts], float)
+    arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    at = lambda a: np.array([np.interp(a, arc, p[:, k]) for k in range(3)])          # noqa: E731
+    out = []
+    for i in range(n):
+        a = arc[-1] * i / (n - 1)
+        e = min(r, a, arc[-1] - a)
+        out.append(sum(at(a + e * (j / 6)) * (7 - abs(j)) for j in range(-6, 7)) / 49)
+    return out
+
+
+def rounded(pts, r, n=3):
+    """An outline with its corners rounded off by r (always the same number of points, for lofts)."""
+    np = kit.np
+    q, out = [np.array(p, float) for p in pts], []
+    for k, b in enumerate(q):
+        a, c = q[k - 1], q[(k + 1) % len(q)]
+        u, v = a - b, c - b
+        lu, lv = np.linalg.norm(u), np.linalg.norm(v)
+        e = min(r, lu * .45, lv * .45)
+        s, t = b + u / lu * e, b + v / lv * e
+        out += [tuple(s * (1 - w) ** 2 + b * 2 * w * (1 - w) + t * w * w) for w in (j / n for j in range(n + 1))]
+    return out
+
+
+def pad(pts, r, mat="Black", n=4, seg=10):
+    """A padded rail with rounded ends."""
+    q = curve(pts, n)
+    t0, t1 = [(a - b) / kit.np.linalg.norm(a - b) for a, b in ((q[0], q[1]), (q[-1], q[-2]))]
+    ends = ((2.2, .22), (1.7, .55), (.9, .86))
+    q = [q[0] + t0 * r * e for e, _ in ends] + q + [q[-1] + t1 * r * e for e, _ in ends[::-1]]
+    rr = [r * k for _, k in ends] + [r] * (len(q) - 6) + [r * k for _, k in ends[::-1]]
+    g.tube([tuple(p) for p in q], rr, mat, seg)
+
+
+def hud_frame(at, hw, r, feet, base=-.06, mat="Black"):
+    """The frame of a head-up display's glass and the two arms that carry it. at(u, q, back): a place on the glass, u from its
+    middle, q from its lower edge (0) to the upper (1), `back` towards the pilot; feet: drawing points (x, y, s) from inside
+    the display's box up to the arm, starboard side."""
+    np = kit.np
+    m = 10
+    top = [(hw - .035 + .035 * math.sin(a / (m - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(a / (m - 1) * math.pi / 2))) for a in range(m)]
+    rim = [(hw, .0), (hw, .45)] + top[::-1] + [(-u, q) for u, q in top] + [(-hw, .45), (-hw, 0)]
+    g.tube([at(u, q, 0) for u, q in rim], r, mat, 10)
+    for s in (-1, 1):
+        rings = []
+        for q, w, t in ((base, .030, .0052), (.05, .027, .0050), (.25, .021, .0046), (.45, .014, .0040), (.65, .008, .0032), (.82, .004, .0016), (.90, .001, .0006)):
+            c = [(a * t, b * w * (.62 if b > 0 else .38)) for a, b in ((abs(math.cos(k)) ** .5 * math.copysign(1, math.cos(k)), abs(math.sin(k)) ** .5 * math.copysign(1, math.sin(k))) for k in (math.tau * (j + .5) / 12 for j in range(12)))]
+            o = .6 * min(1, (.90 - q) / .4)          # it runs out in the middle of the thin rim
+            rings.append([at(s * (hw + r * o + d * s), q, f) for d, f in c])
+        g.loft(rings, mat, 50, flip=True)
+        g.tube([tuple(p) for p in curve([D(x, y, s * w) for x, y, w in feet] + [at(s * (hw + r * .6), base - .02, .004), at(s * (hw + r * .6), base + .10, .004)], 4)], .0115, mat, 12)
 
 
 def seat(at=(0, 0), sides=False):

@@ -76,12 +76,12 @@ def fin_half(x, y):
 
 def hull(b):
     m = b.m
-    o = K.skin("F16_Hull", F, BODY, BODY_X, 40, m["skin"])
+    o = K.skin("F16_Hull", F, BODY, L.K_dense(BODY_X, .30), 60, m["skin"])
     K.boolean(o, K.prism_top("cut", F, [(2.58, -.20), (2.58, .20), (2.9, .355), (3.0, .378), (3.8, .378), (4.45, .34), (4.45, -.34), (3.8, -.378), (3.0, -.378), (2.9, -.355)], .10, 1.6, m["pit"]))
     # below the sills the office is as wide as its consoles
     K.boolean(o, K.prism_top("cutlow", F, [(2.99, -.426), (2.99, .426), (4.14, .426), (4.14, -.426)], .10, .625, m["pit"]))
     b.add("body", o)
-    b.add("body", K.skin("F16_Belly", F, BELLY, BELLY_X, 18, m["skin"], closed=False))
+    b.add("body", K.skin("F16_Belly", F, BELLY, L.K_dense(BELLY_X, .30), 28, m["skin"], closed=False))
     # pitot and the two probes by the nose
     b.add("body", tube("pitot", [(.05, .015, 0), (-.18, .012, 0), (-.55, .0, 0)], .02, m["steel"], 8, [.034, .020, .010]))
     for sd in (1, -1):
@@ -169,19 +169,61 @@ def nozzle(b):
 
 def canopy(b):
     m = b.m
-    cx = [2.30, 2.38, 2.52, 2.75, 3.0, 3.3, 3.6, 3.95, 4.3, BOW]
+    PO = L.polish
+    cx = L.K_dense([2.30, 2.34, 2.38, 2.45, 2.52, 2.63, 2.75, 3.0, 3.3, 3.6, 3.95, 4.3, BOW], .14)
     ax = [BOW + .03, 4.85, 5.1, 5.45, 5.85]
-    qs = [i / 10 for i in range(11)]
+    qs = [i / 20 for i in range(21)]
+    three = L.frame_mats(m, m["grey"])
     for sd in (0, 1):
         fix = K.mirrored if sd else (lambda o: o)
-        sg = -1 if sd else 1
         b.add("canopy", fix(J.grid("bubble", [[can(x, q) for q in qs] for x in cx], m["glass"])))
         b.add("body", fix(J.grid("aft", [[can(x, q) for q in qs] for x in ax], m["grey"])), fix(J.grid("aftin", [[can(x, q, -.012) for q in qs] for x in ax], m["coam"], True)))
-        T_ = lambda pts, r, mt="grey": tube("frame", [(x, y, s * sg) for x, y, s in pts], r, m[mt], 6)            # noqa: E731, B023
-        b.add("canopy", T_([can(x, 1, .012) for x in cx], .028), T_([can(BOW, q, .003) for q in qs], .026))
-        b.add("body", T_([can(x, 1, .012) for x in ax], .028), T_([can(BOW + .035, q, -.022) for q in qs], .020, "coam"))
-    x, y, w = can(cx[0], 1, .012)
-    b.add("canopy", tube("frame", [(x, y, -w), (x - .012, y, 0), (x, y, w)], .028, m["grey"], 6))                    # the two sides meet at the nose
+
+    def bow(x, w, d, on, mats, lift):
+        half = PO.smooth([D(*can(x, k / 40, lift)) for k in range(41)], 26)
+        pts = [Vector((-p.x, p.y, p.z)) for p in reversed(half[1:])] + half
+        outs = []
+        for i in range(len(pts)):
+            t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+            outs.append(Vector((-t.z, 0, t.x)))
+        b.add(on, PO.strip("frame", pts, outs, w, d, mats))
+        if on == "canopy":
+            b.add(on, PO.screws("screw", pts, outs, .062, d * .70 + .0008, m["gunblack"]))
+    bow(BOW - .012, .062, .034, "canopy", three, .003)
+    bow(BOW + .045, .045, .034, "body", [m["coam"]] * 3, -.012)
+    # the sill: one rail from the port bow round the nose to the starboard one
+    star = [D(*can(x, 1, .010)) for x in cx]
+    x, y, w = can(cx[0], 1, .010)
+    nose = [D(x - .012 * (1 - (k / 4) ** 2), y, w * k / 4) for k in range(4)]
+    half = PO.smooth(nose + star, 44)
+    pts = [Vector((-p.x, p.y, p.z)) for p in reversed(half[1:])] + half
+    outs = []
+    for i in range(len(pts)):
+        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        outs.append((Vector((-t.y, t.x, 0)).normalized() * -1 + Vector((0, 0, .45))).normalized())
+    if outs[-1].x < 0:
+        outs = [Vector((-o.x, -o.y, o.z)) for o in outs]
+    b.add("canopy", PO.strip("frame", pts, outs, .058, .044, three, .45))
+    for sg in (1, -1):
+        p = PO.smooth([D(a_, b_, c * sg) for a_, b_, c in (can(x, 1, .010) for x in ax)], 12)
+        b.add("body", PO.strip("frame", p, [Vector((sg, 0, .45)).normalized()] * 13, .058, .044, [m["grey"], m["grey"], m["frame"]], .45))
+    # dull black under the glass, from the nose to the cockpit's edge
+    prof = lambda x: BODY.side(x, 60)                         # noqa: E731
+    rows = []
+    for x in [2.32 + .30 * i / 6 for i in range(7)]:
+        w = _g[2](x) - .010
+        sd = prof(x)[30:]
+        rows.append([(x, float(np.interp(-abs(k) * w, [-p[1] for p in sd], [p[0] for p in sd])) + .005, k * w) for k in (i / 7 - 1 for i in range(15))])
+    rows.append([(x, y - .04, z) for x, y, z in rows[-1]])
+    b.add("body", J.grid("apron", rows, m["coam"]))
+    cut = lambda x: float(np.interp(x, [2.58, 2.9, 3.0, 3.8, 4.45], [.20, .355, .378, .378, .34]))        # noqa: E731
+    top_at = lambda x, s_: float(np.interp(-s_, [-p[1] for p in prof(x)[30:]], [p[0] for p in prof(x)[30:]]))            # noqa: E731
+    for sg in (1, -1):                                        # and the ledge between the glass and the cockpit's walls
+        rows = []
+        for x in [2.56 + 1.99 * i / 20 for i in range(21)]:
+            i0, i1 = cut(x) - .006, _g[2](x) - .002
+            rows.append([(x, top_at(x, i0) - .035, sg * i0)] + [(x, top_at(x, k) + .006, sg * k) for k in (i0, (i0 + i1) / 2, max(i1, i0 + .01))])
+        b.add("body", J.grid("ledge", rows, m["coam"], sg < 0))
     b.add("body", box("deck", (4.80, 1.00, 0), (.40, .10, .44), m["coam"], .02))
 
 
@@ -368,18 +410,18 @@ def surfaces(b):
     for sd in (0, 1):
         nm, sg = ("L", -1) if sd else ("R", 1)
         fix = K.mirrored if sd else (lambda o: o)
-        w = J.wing("F16_WingWhole", WING, m["skin"], 10)
+        w = J.wing("F16_WingWhole", WING, m["skin"], 14)
         aft = (x1 - x0, 0, s1 - s0)                                # along the hinge
         back, ahead = (aft[2], 0, -aft[0]), (-aft[2], 0, aft[0])
         b.add("flap_" + nm, fix(carve(w, [((x0 + .004, fy, s0), back), ((9.8, fy, s0 + .006), (0, 0, 1)), ((9.8, fy, s1 - .006), (0, 0, -1))], "F16_WingFlap")))
         b.add("body", fix(carve(w, [((x0, fy, s0), ahead), ((9.8, fy, s1), (0, 0, -1))], "F16_WingIn")), fix(carve(w, [((9.8, fy, s1), (0, 0, 1))], "F16_WingOut")), fix(carve(w, [((9.8, fy, s0), (0, 0, -1)), ((x0, fy, s0), back)], "F16_WingRoot")))
         S.delete([w])
-        b.add("stab_" + nm, J.wing("F16_Stab", STAB, m["skin"], 7, sg), tube("staract", [(12.95, .26, sg * .98), (12.95, .26, sg * 1.10)], .10, m["greyd"], 12))
+        b.add("stab_" + nm, J.wing("F16_Stab", STAB, m["skin"], 10, sg), tube("staract", [(12.95, .26, sg * .98), (12.95, .26, sg * 1.10)], .10, m["greyd"], 12))
         for s in (2.35, 3.25, 3.9):                   # static wicks
             b.add("body" if s > s1 else "flap_" + nm, tube("wick", [(10.33, .29, sg * s), (10.50, .29, sg * s)], .005, m["black"], 5))
         b.add("body", J.lathe("wtnav", [(0, 0), (.012, .02), (.02, .06), (0, .16)], (9.06, .278, sg * 4.62), m["green_lamp" if sg > 0 else "red_lamp"], 8))
     (y0, rx0), (y1, rx1) = RUD
-    f = J.fin("F16_FinWhole", FIN, m["skin"], 9)
+    f = J.fin("F16_FinWhole", FIN, m["skin"], 12)
     back, ahead = (y1 - y0, -(rx1 - rx0), 0), (-(y1 - y0), rx1 - rx0, 0)
     b.add("rudder", carve(f, [((rx0 + .004, y0, 0), back), ((13, y1 - .006, 0), (0, -1, 0)), ((13, y0 + .02, 0), (0, 1, 0))], "F16_FinRudder"))
     b.add("body", carve(f, [((rx0, y0, 0), ahead), ((13, y1, 0), (0, -1, 0))], "F16_FinFore"), carve(f, [((13, y1, 0), (0, 1, 0))], "F16_FinTop"), carve(f, [((13, y0 + .015, 0), (0, -1, 0)), ((rx0, y0, 0), back)], "F16_FinRoot"))
@@ -633,6 +675,7 @@ def build():
     b.root = S.empty("F16", (0, 0, 0), size=1.0)
     hull(b); intake(b); nozzle(b); canopy(b); pit(b); surfaces(b)
     a = b.atlas = K.Atlas()
+    a.raise_skin()
     layout(a)
     skin_paint(a)
     gear(b)
@@ -666,6 +709,7 @@ def seat(at, lens, f=1):
     return view
 
 
+SHADE = .60
 VIEWS = {
     "ahead": seat((0, 1, -.22), 22), "panel": seat((0, 1, -.85), 26), "consl": seat((-.5, .7, -.9), 26), "consr": seat((.5, .7, -.9), 26), "moved": lambda b: ((-7, -10, 5), (0, -3.0, 2.0), 42, 61),
     "f34": lambda b: ((-8, 13, 3.4), (0, .1, 1.7), 42), "r34": lambda b: ((-9, -13, 5), (0, -.6, 1.9), 42), "f34r": lambda b: ((7, 13, 1.0), (0, .3, 1.7), 42), "side": lambda b: ((-20, 0, 1.9), (0, 0, 1.9), 48), "front": lambda b: ((0, 22, 1.9), (0, 0, 1.9), 48),

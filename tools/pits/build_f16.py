@@ -92,20 +92,15 @@ def coaming(g):
         top = [(-b, y1), (-a, y0), (-a * .5, y0 + .003), (a * .5, y0 + .003), (a, y0), (b, y1)]
         return x, top + [(b - .004, y1 - th), (a, y0 - th), (-a, y0 - th), (-b + .004, y1 - th)]
     ring_loft([sec(2.56, .10, .15, .845, .805), sec(2.72, .16, .25, .862, .800), sec(2.86, .19, .335, .870, .765), sec(2.975, .206, .372, .866, .738), sec(2.986, .204, .369, .860, .734, .008)], "Coaming", 25)
-    box = lambda x, s, y0, y1, w0, w1: (x, [(s - w1, y1), (s + w1, y1), (s + w0, y0), (s - w0, y0)])       # noqa: E731
-    ring_loft([box(2.66, 0, .85, .888, .055, .05), box(2.78, 0, .85, .934, .086, .075), box(3.0, 0, .85, .926, .086, .078), box(3.03, 0, .858, .916, .082, .075)], "Black", 20)
+    box = lambda x, s, y0, y1, w0, w1: (x, jet.rounded([(s - w1, y1), (s + w1, y1), (s + w0, y0), (s - w0, y0)], .012))       # noqa: E731
+    ring_loft([box(2.66, 0, .85, .888, .055, .05), box(2.78, 0, .85, .934, .086, .075), box(3.0, 0, .85, .926, .086, .078), box(3.03, 0, .858, .916, .082, .075)], "Black", 40)
     # the video camera and the lens under the glass
-    g.lathe([(.058, -.02), (.058, 0), (.052, .003), (.050, .001)], "DarkSteel", D(2.90, .938, 0), 28); g.lathe([(.050, .0015), (.0, .006)], "Void", D(2.90, .938, 0), 28)
+    g.lathe([(.058, -.02), (.058, 0), (.052, .003), (.050, .001)], "DarkSteel", D(2.90, .938, 0), 52); g.lathe([(.050, .0015), (.0, .006)], "Void", D(2.90, .938, 0), 52)
     (xt, yt), (xb, yb), hw = ((3.05, 1.195), (2.90, .945), .115)                 # tools/jets/f16.py HUD
     at = lambda u, q: D(xb + (xt - xb) * q, yb + (yt - yb) * q, u)       # noqa: E731
-    n = 7
-    top = [(hw - .035 + .035 * math.sin(a / (n - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(a / (n - 1) * math.pi / 2))) for a in range(n)]
-    rim = [(hw, .0), (hw, .45)] + top[::-1] + [(-u, q) for u, q in top] + [(-hw, .45), (-hw, 0)]
-    g.tube([at(u, q) for u, q in rim], .0042, "Black", 8)
-    for s in (-1, 1):                                                            # the two arms that carry the glass
-        g.loft([[tuple(kit.np.array(at(s * (hw + .004 + d), q)) + kit.np.array((0, f, 0))) for d, f in ((-.004, .022 * w), (.004, .022 * w), (.004, -.012), (-.004, -.012))] for q, w in ((-.10, 1.5), (.05, 1.3), (.35, .8), (.62, .3))], "Black", 30, flip=False)
-        g.tube([D(2.94, .872, s * .07), D(2.915, .90, s * .10), at(s * (hw + .003), -.05)], .012, "Black", 8)
-        slab([(2.94, .86), (2.985, .86), (2.985, .90), (2.955, .92)], s * .152 - .010, s * .152 + .010, "Black")     # the indexers' feet
+    jet.hud_frame(lambda u, q, f=0.0: tuple(kit.np.array(at(u, q)) - kit.np.array((0, f, 0))), hw, .0042, [(2.94, .878, .040), (2.94, .884, .078), (2.925, .902, .102)], -.08)
+    for s in (-1, 1):
+        slab([(2.925, .84), (2.972, .84), (2.972, .905), (2.945, .905)], s * .152 - .013, s * .152 + .013, "Black")     # the indexers' feet
 
 
 def consoles(g):
@@ -115,7 +110,7 @@ def consoles(g):
         slab([L.AX0, L.AX1, (4.13, L.CY), (4.13, f), (3.0, f), (3.0, .53)], a, b, "Pit")
         # a rounded edge along the inner side, and the grey step the panels lie on
         g.tube([D(L.AX0[0], L.AX0[1], a), D(L.AX1[0], L.AX1[1], a), D(4.13, L.CY, a)], .005, "Pit", 8)
-        g.tube([D(2.93, .800, s * .360), D(3.5, .828, s * .366), D(4.2, .912, s * .345)], .017, "Black", 8)              # the canopy rail's pad
+        jet.pad([D(2.93, .800, s * .360), D(3.5, .828, s * .366), D(4.2, .912, s * .345)], .017)              # the canopy rail's pad
         for x in (3.10, 3.45, 3.80, 4.05):
             g.lathe([(.0045, 0), (.0045, .002), (.003, .003)], "DarkSteel", D(x, .36, a - s * .0005), 8, axis="x", cap=(True, True))
     g.box(D(3.55, .175, 0), (.46, 1.2, .02), "Floor")

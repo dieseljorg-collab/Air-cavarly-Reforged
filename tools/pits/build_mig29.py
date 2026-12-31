@@ -16,7 +16,7 @@ import jet_parts as P
 import kit
 import mig29_layout as L
 from geo import move, turn
-from jet_parts import cap, flat, slab
+from jet_parts import curve, rounded, soft, cap, flat, slab
 from kit import KINDS, LOOKS, MATS, SHELL, UV, picture, record
 from mig29_layout import D
 
@@ -329,8 +329,8 @@ def extrude(sec, x0, x1, mat):
 def main_panel(g):
     U, V = L.U, L.V
     f = lambda q: [(U(x), -V(y)) for x, y in q]                            # noqa: E731
-    back(g, L.MAIN, f([(176, 236), (216, 234), (216, 120), (616, 112), (750, 112), (750, 270), (726, 274), (726, 486), (524, 486), (520, 610), (386, 610), (384, 486), (176, 486)]), "PitBlue", 14, -.5)
-    back(g, L.PSR, [(-4, 40), (146, -8), (182, -8), (182, 122), (-4, 122)], "PitBlue", 14, 7)
+    back(g, L.MAIN, f([(176, 240), (216, 238), (216, 166), (254, 126), (340, 122), (500, 126), (562, 123), (614, 107), (690, 102), (750, 107), (750, 270), (726, 274), (726, 486), (524, 486), (520, 610), (386, 610), (384, 486), (176, 486)]), "PitBlue", 14, -.5)
+    back(g, L.PSR, [(-4, 46), (146, -2), (166, -2), (182, 24), (182, 122), (-4, 122)], "PitBlue", 14, 7)
     back(g, L.SLIM, [(66, -4), (164, -4), (164, 334), (150, 384), (-4, 384), (-4, 134), (28, 106), (64, 62)], "PitBlue", 14)
     back(g, L.TLP, [(-4, -6), (100, -6), (102, 306), (-4, 306)], "PitBlue", 30, 1)
     back(g, L.A323, [(-6, -6), (122, -6), (122, 190), (-6, 190)], "PitBlue", 24, 2)
@@ -346,20 +346,18 @@ def main_panel(g):
     g.mx = on_face(L.MAIN); g.box((U(450), (V(146) + V(222)) / 2, 22), (226, 82, 46), "PitDark", 3); flat()
     roll = [(4.060 + .026 * math.cos(a) * (1 if math.cos(a) > 0 else 2.6), 1.126 + .022 * math.sin(a)) for a in (k * math.tau / 14 for k in range(14))]
     slab(roll, -.104, .104, "Coaming", 50)
-    for s in (-.07, .07):
-        g.lathe([(.004, 0), (.004, .002), (.0025, .003)], "DarkSteel", D(4.060, 1.148, s), 8)
     # shade round the head-down display
     g.mx = on_face(L.MAIN); a, b, c, d = U(618), U(742), V(238), V(126)
-    g.box(((a + b) / 2, d + 1.5, 44), (b - a + 8, 3, 34), "Black", 1); g.box((b + 2.5, (c + d) / 2, 44), (3, d - c, 34), "Black", 1); g.box((U(682), (V(104) + V(262)) / 2, 10), (148, V(104) - V(262), 34), "Black", 3); flat()
-    g.mx = on_face(L.TLP); g.tube([(-3, 6, 6), (-3, 6, 34), (10, 13, 44), (86, 13, 44), (101, 4, 34), (103, -90, 30), (103, -190, 12)], 2, "Black", 6)
-    g.loft([[(x, 7, z) for x, z in ((-4, 0), (0, 40), (98, 40), (102, 0))], [(x, 9, z) for x, z in ((-4, 0), (0, 40), (98, 40), (102, 0))]], "Coaming", 0); g.box((102, -90, 20), (2, 196, 38), "Coaming"); flat()
+    g.box(((a + b) / 2, d + 1.5, 44), (b - a + 8, 3, 34), "Black", 1); g.box((b + 2.5, (c + d) / 2, 44), (3, d - c, 34), "Black", 1); g.box((U(682), (V(108) + V(262)) / 2, 10), (148, V(108) - V(262), 34), "Black", 3); flat()
+    hood = [(49 - 54 * math.cos(math.pi * k / 16), 42 * (1 - abs(math.cos(math.pi * k / 16)) ** 5) ** .2) for k in range(17)]      # a visor over the warning lamps
+    g.mx = on_face(L.TLP); g.loft([[(x, y, z) for x, z in hood] for y in (6.5, 9.5)], "Coaming", 40); g.box((102, -90, 16), (2, 196, 30), "Coaming", .8); flat()
 
 
 def lip():
-    """The edge under the glare shield, from the port sill over all the instruments to the starboard one."""
+    """The edge of the glare shield, a smooth line from the port sill over all the instruments to the starboard one."""
     U, V, M = L.U, L.V, L.MAIN
     q = lambda px, py: M.at(U(px), -V(py), .002)                             # noqa: E731
-    return [np.array(D(4.20, .905, -.392)), L.PSR.at(-6, 96), L.PSR.at(-6, 42), L.PSR.at(70, 18), L.PSR.at(146, -8), q(214, 158), q(250, 120), q(288, 116), q(336, 118), q(400, 122), q(500, 122), q(562, 118), q(612, 102), q(690, 98), q(752, 104), L.TLP.at(-2, -10), L.TLP.at(50, -12), L.TLP.at(100, -8), L.TLP.at(106, 60), np.array(D(4.15, .905, .392))]
+    return soft([np.array(D(4.20, .905, -.392)), L.PSR.at(-6, 96), L.PSR.at(-6, 42), L.PSR.at(70, 18), L.PSR.at(146, -8), q(214, 158), q(250, 120), q(288, 116), q(336, 118), q(400, 122), q(500, 122), q(562, 118), q(612, 102), q(690, 98), q(752, 104), L.TLP.at(-2, -10), L.TLP.at(50, -12), L.TLP.at(100, -8), L.TLP.at(106, 60), np.array(D(4.15, .905, .392))], 72, .016)
 
 
 def coaming(g):
@@ -370,41 +368,47 @@ def coaming(g):
     for p in Q:
         d = np.array((p[0], 0, max(p[2] - mid[2], .02))); out.append(p + d / np.linalg.norm(d) * .010)
     aft = [.004 if k in (0, n - 1) else .020 for k in range(n)]
+    # a dark curtain behind the instruments, so that no daylight comes in under the shield
+    g.loft([[tuple(p + np.array((0, .030, -.002))) for p in Q], [(p[0], p[1] + .045, min(p[2], .84 + L.GROUND)) for p in Q]], "PitDark", 0, (False, False), False, flip=True)
     A = lambda pts, f: [tuple(p - np.array((0, f(k), 0))) for k, p in enumerate(pts)]                 # noqa: E731
-    rows = [A(Q, lambda k: -.02), A(Q, lambda k: aft[k]), A(out, lambda k: aft[k]), A(out, lambda k: -.03)]
-    for x, wide, high in ((3.70, .92, .62), (3.44, .78, .26), (3.20, .60, .04)):
+    rows = [A(Q, lambda k: -.03), A(Q, lambda k: -.02), A(Q, lambda k: aft[k]), A(out, lambda k: aft[k]), A(out, lambda k: -.03)]
+    for x, wide, high in ((3.80, .955, .82), (3.70, .92, .62), (3.57, .85, .42), (3.44, .78, .26), (3.32, .69, .13), (3.20, .60, .04), (3.12, .54, .03)):
         rows.append([D(x, .895 + max(p[2] - L.GROUND - .895, 0) * high, p[0] * wide) for p in out])
     v = [p for r in rows for p in r]
     f = [(k * n + i, k * n + i + 1, (k + 1) * n + i + 1, (k + 1) * n + i) for k in range(len(rows) - 1) for i in range(n - 1)]
-    g.add(v, f, "Coaming", 35)
+    g.add(v, f, "Coaming", 50)
     # the head-up display: the lens in the shield, the frame of the glass (the glass itself is the aircraft's)
     c = D(3.92, 1.118, 0)
-    g.lathe([(.064, -.03), (.064, 0), (.058, .003), (.055, .001)], "DarkSteel", c, 28); g.lathe([(.055, .0015), (.0, .006)], "Void", c, 28)
+    g.lathe([(.064, -.03), (.064, 0), (.058, .003), (.055, .001)], "DarkSteel", c, 52); g.lathe([(.055, .0015), (.0, .006)], "Void", c, 52)
     g.box(D(3.935, 1.108, 0), (.20, .20, .03), "Black", .008)
 
 
 def hud(g):
     (xt, yt), (xb, yb), hw = (4.07, 1.375), (3.92, 1.125), .115               # tools/jets/office.py hud()
     at = lambda u, q, f=0.0: D(xb + (xt - xb) * q + f, yb + (yt - yb) * q, u)       # noqa: E731
-    m = 7
+    m = 10
     top = [(hw - .035 + .035 * math.sin(a / (m - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(a / (m - 1) * math.pi / 2))) for a in range(m)]
     rim = [(hw, .0), (hw, .45)] + top[::-1] + [(-u, q) for u, q in top] + [(-hw, .45), (-hw, 0)]
-    g.tube([at(u, q) for u, q in rim], .0032, "Black", 8)
-    for s in (-1, 1):                                                            # tall flat posts either side, a broad bow over them, as in the photographs
-        g.loft([[at(s * (hw + .004 + d), q, f) for d, f in ((0, -.012), (.007, -.012), (.007, w), (0, w))] for q, w in ((-.14, .040), (.1, .040), (.6, .030), (.94, .020))], "PitGrip", 0, flip=s < 0)
-        g.box(D(3.955, 1.088, s * .108), (.020, .09, .07), "PitGrip", .004)
-    brow = [(-(hw + .013), .90)] + [(-u * 1.10, q + .03) for u, q in top[::-1]] + [(u * 1.10, q + .03) for u, q in top] + [(hw + .013, .90)]      # the pale shade over it
-    g.loft([[at(u, q, f), at(u, q + .018, f), at(u, q + .018, f + .062), at(u, q, f + .062)] for (u, q), f in zip(brow, [-.012] * len(brow))], "PitBlue", 30)
+    g.tube([at(u, q) for u, q in rim], .0032, "Black", 10)
+    # one broad band round the glass, as in the photographs: two tall posts, and the pale shade that bends over from one to the other
+    tall = math.hypot(xt - xb, yt - yb)
+    line = [(hw, -.20), (hw, -.08), (hw, .05), (hw, .25), (hw, .45), (hw, .62), (hw, .74)] + [(u, q) for u, q in top[::-1]] + [(.04, 1.0)]
+    line = line + [(-u, q) for u, q in line[::-1]]
+    wide = lambda q: float(np.interp(q, (-.2, .1, .6, .86, 1.0), (.046, .040, .031, .040, .052)))        # noqa: E731
 
-
-
-def curve(pts, n):
-    """More points on a smooth line through the given ones."""
-    p = [np.array(q, float) for q in pts]; p = [2 * p[0] - p[1]] + p + [2 * p[-1] - p[-2]]; out = []
-    for k in range(1, len(p) - 2):
-        a, b, c, d = p[k - 1:k + 3]
-        out += [.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) for t in (j / n for j in range(n))]
-    return out + [p[-2]]
+    def band(pts, lo, hi, mat, more=0.0):
+        rings = []
+        for k in range(lo, hi):
+            a, b = np.array(pts[max(k - 1, 0)]) * (1, tall), np.array(pts[min(k + 1, len(pts) - 1)]) * (1, tall)
+            t = (b - a) / np.linalg.norm(b - a); n = np.array((t[1], -t[0])); u, q = pts[k]; w = wide(q) + more
+            sec = [(.0035 - more, -.012 - more), (.0115 + more, -.012 - more), (.0125 + more, -.010), (.0125 + more, w - .002), (.0115 + more, w), (.0035 - more, w)]
+            rings.append([at(u + n[0] * o, q + n[1] * o / tall, f) for o, f in sec])
+        g.loft(rings, mat, 40, flip=True)
+    band(line, 0, len(line), "PitGrip")
+    band(line, 6, len(line) - 6, "PitBlue", .0011)
+    for s in (-1, 1):                                                            # rubber boots where the posts go into the shield
+        boot = lambda q, e: [at(s * (hw + .008) + a * (.005 + e), q, f) for a, f in rounded([(-1, -.013 - e), (1, -.013 - e), (1, .047 + e), (-1, .047 + e)], .006)]       # noqa: E731, B023
+        g.loft([boot(-.16, .011), boot(-.07, .010), boot(-.035, .006), boot(-.02, .0015)], "Coaming", 50, flip=False)
 
 
 def consoles(g):
@@ -442,7 +446,7 @@ def consoles(g):
     # the pedestal under the panel and the lead of the oxygen hose
     slab([(4.075, .62), (4.075, .33), (3.66, .33), (3.66, .72), (4.02, .73)], -.062, .062, "PitDark")
     g.tube([tuple(q) for q in curve([D(5.02, .50, -.36), D(4.93, .60, -.33), D(4.84, .645, -.30), D(4.79, .60, -.25), D(4.83, .52, -.225)], 5)], .016, "Hose", 10); g.tube([D(4.70, .605, -.33), D(4.705, .66, -.31)], .020, "Steel", 12)
-    g.tube([D(3.775, 1.352, .185), D(3.765, 1.378, .185)], .006, "DarkSteel", 8)       # the magnetic compass hangs from the windscreen's arch
+    g.tube([D(3.780, 1.325, .185), D(3.762, 1.400, .185)], .006, "DarkSteel", 8)       # the magnetic compass hangs from the windscreen's arch
     # the walls between the rails and the sills
     for s in (-1, 1):
         w = [(4.00, .378), (4.2, .386), (4.4, .389), (4.6, .390), (4.8, .387), (5.0, .385), (5.2, .382), (5.30, .381)]

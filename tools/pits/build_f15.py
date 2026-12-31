@@ -128,32 +128,27 @@ def main_panel(g):
 
 def coaming(g):
     """The glare shield: a hood that follows the panel's bell shape, and falls forward to the foot of the windscreen."""
-    n = len(BELL)
-    out = inset(BELL[::-1], -11)[::-1]
+    bell = [tuple(p) for p in P.curve(BELL, 4)]
+    n = len(bell)
+    out = inset(bell[::-1], -11)[::-1]
     out[0], out[-1] = (-410, -62), (410, -62)
-    deep = [.050 + .026 * min(1, max(0, (v + 62) / 200)) for u, v in BELL]
+    deep = [.050 + .026 * min(1, max(0, (v + 62) / 200)) for u, v in bell]
     row = lambda pts, lift: [L.on(u, v, f if (f := lift(k)) is not None else 0) for k, (u, v) in enumerate(pts)]       # noqa: E731
-    mid = [((a + c) / 2, (b + d) / 2) for (a, b), (c, d) in zip(BELL, out)]
-    rows = [row(BELL, lambda k: -.004), row(BELL, lambda k: deep[k]), row(mid, lambda k: deep[k] + .005), row(out, lambda k: deep[k]), row(out, lambda k: -.03)]
-    for x, wide, high in ((4.18, .90, .60), (3.92, .72, .22), (3.66, .50, .03)):
+    mid = [((a + c) / 2, (b + d) / 2) for (a, b), (c, d) in zip(bell, out)]
+    rows = [row(bell, lambda k: -.06), row(bell, lambda k: -.004), row(bell, lambda k: deep[k]), row(mid, lambda k: deep[k] + .005), row(out, lambda k: deep[k]), row(out, lambda k: -.03)]
+    for x, wide, high in ((4.30, .95, .80), (4.18, .90, .60), (4.05, .81, .39), (3.92, .72, .22), (3.79, .61, .10), (3.66, .50, .03)):
         rows.append([D(x, 1.0 + max(p[2] - L.GROUND - 1.0, -.05) * high, p[0] * wide) for p in row(out, lambda k: 0)])
     v = [p for r in rows for p in r]
     f = [(k * n + i, k * n + i + 1, (k + 1) * n + i + 1, (k + 1) * n + i) for k in range(len(rows) - 1) for i in range(n - 1)]
-    g.add(v, f, "Coaming", 35)
+    g.add(v, f, "Coaming", 50)
     # the head-up display: its box in the hood, the lens, the glass's frame (the glass itself is the aircraft's)
-    bx = lambda x, y0, y1, w0, w1: (x, [(-w1, y1), (w1, y1), (w0, y0), (-w0, y0)])       # noqa: E731
-    P.ring_loft([bx(4.16, 1.14, 1.19, .06, .055), bx(4.28, 1.20, 1.284, .092, .080), bx(4.44, 1.262, 1.286, .092, .084), bx(4.50, 1.268, 1.286, .092, .084), bx(4.52, 1.272, 1.282, .088, .080)], "Black", 20)
+    bx = lambda x, y0, y1, w0, w1: (x, P.rounded([(-w1, y1), (w1, y1), (w0, y0), (-w0, y0)], .012))       # noqa: E731
+    P.ring_loft([bx(4.16, 1.14, 1.19, .06, .055), bx(4.28, 1.20, 1.284, .092, .080), bx(4.44, 1.262, 1.286, .092, .084), bx(4.50, 1.268, 1.286, .092, .084), bx(4.52, 1.272, 1.282, .088, .080)], "Black", 40)
     c = D(4.42, 1.296, 0)
-    g.lathe([(.062, -.02), (.062, 0), (.056, .003), (.054, .001)], "DarkSteel", c, 28); g.lathe([(.054, .0015), (.0, .006)], "Void", c, 28)
+    g.lathe([(.062, -.02), (.062, 0), (.056, .003), (.054, .001)], "DarkSteel", c, 52); g.lathe([(.054, .0015), (.0, .006)], "Void", c, 52)
     (xt, yt), (xb, yb), hw = ((4.57, 1.555), (4.42, 1.305), .125)                 # tools/jets/office.py hud()
     at = lambda u, q: D(xb + (xt - xb) * q, yb + (yt - yb) * q, u)       # noqa: E731
-    m = 7
-    top = [(hw - .035 + .035 * math.sin(a / (m - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(a / (m - 1) * math.pi / 2))) for a in range(m)]
-    rim = [(hw, .0), (hw, .45)] + top[::-1] + [(-u, q) for u, q in top] + [(-hw, .45), (-hw, 0)]
-    g.tube([at(u, q) for u, q in rim], .0036, "Black", 8)
-    for s in (-1, 1):                                                            # the two arms that carry the glass
-        g.loft([[tuple(kit.np.array(at(s * (hw + .004 + d), q)) + kit.np.array((0, f, 0))) for d, f in ((-.004, .020 * w), (.004, .020 * w), (.004, -.010), (-.004, -.010))] for q, w in ((-.08, 1.5), (.05, 1.3), (.35, .8), (.62, .3))], "Black", 30)
-        g.tube([D(4.46, 1.262, s * .078), D(4.43, 1.275, s * .110), at(s * (hw + .003), -.04)], .011, "Black", 8)
+    P.hud_frame(lambda u, q, f=0.0: tuple(kit.np.array(at(u, q)) - kit.np.array((0, f, 0))), hw, .0036, [(4.45, 1.262, .045), (4.45, 1.270, .085), (4.44, 1.282, .110)])
 
 
 def arch(g):
@@ -171,7 +166,7 @@ def consoles(g):
         a, b = s * L.INNER, s * L.EDGE
         slab([(4.604, .672), (4.628, L.CY), (x1, L.CY), (x1, f), (4.604, f)], a, b, "PitDark")
         g.tube([D(4.604, .672, a), D(4.628, L.CY, a), D(x1, L.CY, a)], .004, "PitDark", 8)
-        g.tube([D(4.42, 1.000, s * .408), D(4.9, 1.042, s * .421), D(5.4, 1.094, s * .423), D(5.9, 1.134, s * .419)], .014, "Black", 8)       # the canopy sill's pad
+        P.pad([D(4.42, 1.000, s * .408), D(4.9, 1.042, s * .421), D(5.4, 1.094, s * .423), D(5.9, 1.134, s * .419)], .014)       # the canopy sill's pad
         for x in (4.75, 5.05, 5.35, 5.6):
             g.lathe([(.0045, 0), (.0045, .002), (.003, .003)], "DarkSteel", D(x, .62, a - s * .0005), 8, axis="x", cap=(True, True))
     g.box(D(4.70, .45, 0), (.80, 2.0, .02), "Floor")

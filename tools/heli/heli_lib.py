@@ -310,9 +310,11 @@ def export(path, root):
         o.hide_set(False)
         o.select_set(True)
     bpy.context.view_layer.objects.active = root
+    # the jets' corners carry their shade (tools/jets/polish.py)
+    more = dict(export_vertex_color='ACTIVE') if any(o.type == 'MESH' and "Shade" in o.data.color_attributes for o in keep) else {}
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_extras=True,
                               export_animations=True, export_animation_mode='NLA_TRACKS', export_apply=True,
-                              export_yup=True, export_image_format='AUTO')
+                              export_yup=True, export_image_format='AUTO', **more)
 
 
 def preview(out_dir, views, centre=(0, 0, 2), dist=24.0, res=(1100, 620), hide=()):
