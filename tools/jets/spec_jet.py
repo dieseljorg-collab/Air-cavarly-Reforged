@@ -12,11 +12,13 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
                 part of its root chord where the tailplane turns; roll: the tailplanes help to roll; rudder (y from, y to,
                 part of the chord); sweep (wing, pivot x, s, degrees forward to landing, degrees back to full sweep)
   brakes        [(where, x from the hinge, x to, s or y from, to, degrees)], where: over, under, side, wing
-  opens         the canopy: what lies behind the windscreen turns about a hinge (x, y, degrees), clip Canopy_Open
+  opens         the canopy: what lies behind the windscreen turns about a hinge (x, y, degrees), clip Canopy_Open;
+                a list of hinges: every canopy has its own, and the metal between them stays
   split         two seats side by side: (half width of the windscreen's post, of the beam over the seats); the canopy is two
                 halves either side of a fixed beam, nodes _CanopyL and _CanopyR, both moved by the clip Canopy_Open
   well          how far aft the cockpit is cut out of the hull, when that is farther than the glass goes
-  room          the cockpit below the sills is wider than between them: (x from, x to, half width, y of its ceiling)
+  room          the cockpit below the sills is wider than between them: (x from, x to, half width, y of its ceiling), or a list of such rooms
+  frame_in      the canopy frame's colour towards the pilot (linear), else dull black
   office        the plain cockpit, see office.py"""
 import math
 import os
@@ -150,8 +152,8 @@ class Maker:
         self.opening = (xs, [p[1] for p in side(1)])
         o = K.boolean(o, K.prism_top("cut", self.F, side(1) + side(-1)[::-1], lo, 4, m["pit"]))
         if "room" in q:
-            a, c, w, top = q["room"]
-            o = K.boolean(o, K.prism_top("cutlow", self.F, [(a, -w), (a, w), (c, w), (c, -w)], lo, top, m["pit"]))
+            for a, c, w, top in q["room"] if isinstance(q["room"], list) else [q["room"]]:
+                o = K.boolean(o, K.prism_top("cutlow", self.F, [(a, -w), (a, w), (c, w), (c, -w)], lo, top, m["pit"]))
         for nz in q["nozzles"]:                       # room for the jet pipes in the solid tail
             for sd in ((1, -1) if nz[2] else (1,)):
                 if nz[0] - 1 < self.body.x1:
@@ -222,6 +224,11 @@ class Maker:
             outs.append(Vector((0, -t.z, t.y)) if t.y > 0 else Vector((0, t.z, -t.y)))
         return L.polish.strip("frame", pts, outs, 2 * half, .045, mats, .22, 18)
 
+    def lid(self, i):
+        """The moving part that pane i belongs to, None for one that stays."""
+        o = self.q.get("opens")
+        return None if i == 0 or not o else "canopy%d" % i if i > 1 and isinstance(o, list) else "canopy"
+
     def canopy(self):
         q, b, m, can = self.q, self.b, self.b.m, self.can
         PO = L.polish
@@ -231,6 +238,10 @@ class Maker:
         r = q.get("frame", .022)
         fm = m[q.get("frame_mat", "pod_c")]
         end = q.get("spine", gl[-1][1] + .3) + .02
+        if "frame_in" in q:                               # painted towards the pilot too, linear colour
+            c = m["frame"] = m["frame"].copy()
+            c.name = self.n + "_FrameIn"
+            c.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*q["frame_in"], 1)
         three = L.frame_mats(m, fm)
         wb = q.get("bow", 2.6 * r)                        # how wide the bows are, fore and aft
         db = 1.5 * r
@@ -249,8 +260,7 @@ class Maker:
                 return
             b.add(on, PO.strip("frame", pts, outs, w, db, three), PO.screws("screw", pts, outs, .062, db * .70 + .0008, m["gunblack"]))
         for i, (a, c) in enumerate(gl):
-            moves = i > 0 and "opens" in q
-            on = "canopy" if moves else "body"
+            on = self.lid(i) or "body"
             for x in ((c,) if i == 0 else (a, c)):
                 bow(x + (0 if i == 0 and gl[1][0] - c > wb * .8 else -wb * .30 if x == c else wb * .30), on)
         for sd in (0, 1):
@@ -264,8 +274,8 @@ class Maker:
                 flat = i == 0 and q.get("flat")
                 tt = ts if flat else tc
                 n = max(3, int((c - a) / .13))
-                moves = i > 0 and "opens" in q
-                on = ("canopy_L" if sd else "canopy_R") if moves and split else "canopy" if moves else "body"
+                moves = self.lid(i)
+                on = ("canopy_L" if sd else "canopy_R") if moves and split else moves or "body"
                 edge = lambda x: self.beside(x, post(i) + (.008 if i else -.004))        # noqa: E731, B023
                 spread = lambda x: [edge(x) + (1 - edge(x)) * t for t in tt] if split else tt        # noqa: E731, B023
                 b.add(on if moves else "glass", fix(self.J.grid("pane", [[can(a + (c - a) * k / n, t) for t in spread(a + (c - a) * k / n)] for k in range(n + 1)], m["glass"])))
@@ -279,7 +289,7 @@ class Maker:
                 nx = gl[i + 1][0] if i + 1 < len(gl) else end
                 if nx - c > .02:                      # metal between two panes, or behind the last
                     xs = [c + (nx - c) * k / 3 for k in range(4)]
-                    b.add("body" if i + 1 == len(gl) else on, fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
+                    b.add("body" if i + 1 == len(gl) or isinstance(q.get("opens"), list) else on, fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
         if split:
             xs = lambda a, c, n: [a + (c - a) * k / n for k in range(n + 1)]        # noqa: E731
             b.add("body", self.beam(xs(gl[0][0] + .01, gl[0][1], 14), split[0], three), self.beam(xs(gl[0][1] - .03, gl[-1][1] + .06, 14), split[1], three))
@@ -512,9 +522,12 @@ class Maker:
             S.delete([o])
         self.brakes()
         if "opens" in q:
-            x, y, deg = q["opens"]
-            for tag in ("L", "R") if "split" in q else ("",):
-                hinged(n + "_Canopy" + tag, "canopy" + ("_" + tag if tag else ""), (x, y, -.3), (x, y, .3), "Canopy_Open", [(1, 0), (61, deg)], b.root)
+            if split := "split" in q:
+                x, y, deg = q["opens"]
+                for tag in ("L", "R"):
+                    hinged(n + "_Canopy" + tag, "canopy_" + tag, (x, y, -.3), (x, y, .3), "Canopy_Open", [(1, 0), (61, deg)], b.root)
+            for i, (x, y, deg) in enumerate([] if split else q["opens"] if isinstance(q["opens"], list) else [q["opens"]]):
+                hinged(n + "_Canopy" + (str(i + 1) if i else ""), self.lid(i + 1), (x, y, -.3), (x, y, .3), "Canopy_Open", [(1, 0), (61, deg)], b.root)
 
     def hang_wings(self):
         """After the small parts and the markings have joined the wings: wings that swing, their flaps, the tail."""

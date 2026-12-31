@@ -1,7 +1,7 @@
 """The cockpit's artwork: panel faces, dial faces, legends and number drums in one picture."""
 import math
 import random
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
 
 SIZE = 4096
 RES = 3.7                       # pixels per mm on panels
@@ -264,7 +264,9 @@ def compass_band(w=720, h=60):
         x = (a + 5) / 360 * w * s
         d.line((x, h * s * .98, x, h * s * (.62 if a % 10 == 0 else .78)), fill=INK, width=2 * s)
         if a % 30 == 0:
-            d.text((x, h * s * .3), {0: "N", 90: "E", 180: "S", 270: "W"}.get(a, str(a // 10)), font=font(26 * s), fill=INK, anchor="mm")
+            t = Image.new("RGB", (48 * s, 34 * s), (12, 12, 12))        # the band goes on back to front (its numbers rise to port), so the figures are turned round here
+            ImageDraw.Draw(t).text((24 * s, 17 * s), {0: "N", 90: "E", 180: "S", 270: "W"}.get(a, str(a // 10)), font=font(26 * s), fill=INK, anchor="mm")
+            im.paste(ImageOps.mirror(t), (int(x) - 24 * s, int(h * s * .3) - 17 * s))
     return small(im)
 
 

@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://yau0e6vbct8u"
-path="res://.godot/imported/rf4_rf4_paint_orm.png-730c4900b226fc983944063a56101a07.ctex"
+path.s3tc="res://.godot/imported/rf4_rf4_paint_orm.png-730c4900b226fc983944063a56101a07.s3tc.ctex"
+path.etc2="res://.godot/imported/rf4_rf4_paint_orm.png-730c4900b226fc983944063a56101a07.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "1de769de996cc15751ce3a9626502d0a"
+"md5": "2e8d4a44f8d0f8df61c1e244587f7014"
 }
 
 [deps]
 
 source_file="res://models/rf4_rf4_paint_orm.png"
-dest_files=["res://.godot/imported/rf4_rf4_paint_orm.png-730c4900b226fc983944063a56101a07.ctex"]
+dest_files=["res://.godot/imported/rf4_rf4_paint_orm.png-730c4900b226fc983944063a56101a07.s3tc.ctex", "res://.godot/imported/rf4_rf4_paint_orm.png-730c4900b226fc983944063a56101a07.etc2.ctex"]
 
 [params]
 
