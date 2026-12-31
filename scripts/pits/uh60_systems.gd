@@ -578,7 +578,7 @@ func _readings(dt: float) -> void:
 		v["tgt" + n] = eng[e].tgt
 		v["ot" + n] = eng[e].oil_c
 		v["op" + n] = eng[e].oil_psi
-		var tq := (12.0 + 78.0 * float(air["collective"])) * minf(2.0 / maxf(pulling, 1.0), 1.7) * share[e] if governor > 0.9 else (9.0 if eng[e].driving() else 0.0)
+		var tq := (12.0 + 78.0 * float(air.get("pull", air["collective"]))) * minf(2.0 / maxf(pulling, 1.0), 1.7) * share[e] if governor > 0.9 else (9.0 if eng[e].driving() else 0.0)
 		follow("tq" + n, tq * clampf(nr / 90.0, 0.0, 1.0), dt, 0.35)
 		v["fuel" + n] = float(air["fuel_kg"]) * LB * 0.5
 	follow("xm_t", (75.0 if not air["xmsn_dry"] else 145.0) if nr > 30.0 else float(air["oat"]), dt, 60.0)

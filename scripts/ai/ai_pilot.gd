@@ -194,9 +194,7 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 			want_vs = maxf(want_vs, 6.0)
 	var vs_err := want_vs - fm.vel.y
 	_vs_i = clampf(_vs_i + vs_err * dt, -6.0, 6.0)
-	var ge := 1.0 + 0.15 * clampf(1.0 - agl / fm.rotor_diameter, 0.0, 1.0)
-	var lift_per_unit := fm.max_thrust_ratio * fm.rpm * fm.rpm * maxf(fm.rotor_thrust_scale, 0.2) * ge * maxf(fm.basis.y.y, 0.5)
-	var ff := 1.0 / maxf(lift_per_unit, 0.3)
+	var ff := fm.lever_for(fm.mass * HeliFlightModel.G / maxf(fm.basis.y.y, 0.5), want_vs)
 	fm.collective = clampf(ff + vs_err * 0.07 + _vs_i * 0.03, 0.0, 1.0)
 
 	if mode == "aim":
@@ -219,7 +217,7 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	var accel := err_v * vel_gain + _vel_i * 0.15
 	var spd := v.length()
 	if spd > 3.0:
-		accel += v / spd * (fm.forward_drag_k() * spd * spd / fm.mass)
+		accel += v / spd * (fm.drag_at(spd) / fm.mass)
 	var fwd := Vector2(-fm.basis.z.x, -fm.basis.z.z).normalized()
 	var right := Vector2(fm.basis.x.x, fm.basis.x.z).normalized()
 	var pitch_cmd := atan(accel.dot(fwd) / HeliFlightModel.G) / deg_to_rad(fm.max_assist_pitch)

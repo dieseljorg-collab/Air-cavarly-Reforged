@@ -288,6 +288,7 @@ func _apply(at: float) -> void:
 	var f: int = s["flags"]
 	fm.engine_on = f & NetProto.F_ENGINE != 0
 	fm.on_ground = f & NetProto.F_GROUND != 0
+	fm.torque = fm.steady_torque()
 	fm.crashed = f & NetProto.F_CRASHED != 0
 	ghost.lights_on = f & NetProto.F_LIGHTS != 0
 	ghost.set_door_bits(s["doors"])

@@ -394,7 +394,7 @@ func _readings(dt: float) -> void:
 	v["n1"] = eng.ng
 	v["egt"] = eng.tgt * 0.74 / 100.0
 	# pressures and torque come through transmitters on the inverter, temperatures off the battery
-	var tq := (5.0 + 44.0 * float(air["collective"])) if governor > 0.9 and running else (4.0 if running else 0.0)
+	var tq := (5.0 + 44.0 * float(air.get("pull", air["collective"]))) if governor > 0.9 and running else (4.0 if running else 0.0)
 	follow("torque", tq * clampf(nr / 0.9, 0.0, 1.0) if ac else 0.0, dt, 0.35)
 	follow("eng_psi", eng.oil_psi * 1.36 if ac else 0.0, dt, 0.5)
 	follow("xm_psi", (0.0 if nr < 0.05 else (52.0 * clampf(nr / 0.6, 0.0, 1.0) if not air["xmsn_dry"] else 8.0)) if ac else 0.0, dt, 0.8)

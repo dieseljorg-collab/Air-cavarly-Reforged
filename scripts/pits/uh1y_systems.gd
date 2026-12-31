@@ -516,7 +516,7 @@ func _readings(dt: float) -> void:
 	var nr := float(air["rpm"]) * 100.0
 	var pulling := share[0] + share[1]
 	for e in 2:
-		var tq := (12.0 + 78.0 * float(air["collective"])) * minf(2.0 / maxf(pulling, 1.0), 1.7) * share[e] if governor > 0.9 else (9.0 if share[e] > 0.0 else 0.0)
+		var tq := (12.0 + 78.0 * float(air.get("pull", air["collective"]))) * minf(2.0 / maxf(pulling, 1.0), 1.7) * share[e] if governor > 0.9 else (9.0 if share[e] > 0.0 else 0.0)
 		follow("tq%d" % (e + 1), tq * clampf(nr / 90.0, 0.0, 1.0), dt, 0.35)
 	follow("xm_c", (78.0 if not air["xmsn_dry"] else 145.0) if nr > 30.0 else float(air["oat"]), dt, 60.0)
 	follow("xm_psi", 0.0 if nr < 5.0 else (52.0 * clampf(nr / 60.0, 0.0, 1.0) if not air["xmsn_dry"] else 9.0), dt, 1.0)

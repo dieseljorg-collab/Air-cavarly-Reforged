@@ -714,7 +714,11 @@ func update(dt: float, fm: HeliFlightModel) -> void:
 	var was := fuel
 	burn_now = 0.0
 	if running:
-		burn_now = fuel_burn * FuelPlan.scale * FuelPlan.burn_factor(fm.collective, fm.rpm, fm.power_available)
+		# a helicopter's engines drink by the power they give: least at 60 to 80 kt, most in a hover or a climb
+		var lever := fm.collective
+		if not plane and not fm.on_ground:
+			lever = FuelPlan.CRUISE_COLLECTIVE * fm.shaft_w / fm.aero.hover_w / maxf(fm.power_available, 0.1)
+		burn_now = fuel_burn * FuelPlan.scale * FuelPlan.burn_factor(lever, fm.rpm, fm.power_available)
 	fuel = maxf(0.0, fuel - (fuel_leak + burn_now) * dt)
 	if was > 0.0 and fuel <= 0.0:
 		_event("FUEL EXHAUSTED: ENGINES FLAMED OUT", 2, "fuel_out", null)
