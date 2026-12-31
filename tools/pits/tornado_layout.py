@@ -515,8 +515,8 @@ for _k, (_id, _p, _s, _n) in enumerate((("nav", ON, 1, "NAVIGATION LIGHTS"), ("n
 
 # --- on the starboard sill: the canopy's handle ----------------------------------------------------------------------------
 sheet.SCALE[0] = 1.12
-SILL = Face(D(4.030, .742, .4060), (0, -1, 0), (0, 0, 1))
-bd(SILL, "canp", 0, 0, 190, 58, "Canopy", lift=.010, base=CONS, light="CONSOLE", thick=12, shape=[(0, 0), (190, 0), (178, 58), (12, 58)])
+SILL = Face(D(4.030, .742, .4095), (0, -1, 0), (0, 0, 1))
+bd(SILL, "canp", 0, 0, 190, 58, "Canopy", lift=.004, base=CONS, light="CONSOLE", thick=5, shape=[(0, 0), (190, 0), (178, 58), (12, 58)])
 item("lever", "canopy", 95, 48, "CANOPY handle: RAISE opens it, LOWER closes it, right forward is LOCKED", look="canh", pos=["LOCKED", "LOWER", "RAISE"], start=2, swing=(-46, 14, 44)); text(26, 10, "LOCKED", 3); text(122, 8, "LOWER", 2.6); text(166, 12, "RAISE", 3); text(80, 10, "CANOPY", 3)
 # on the seat's port side
 panel("seat_p", 70, 34, D(4.42, .528, -.2070), 0, 90, name="Ejection seat", light="CONSOLE", base=(48, 52, 50), thick=4)

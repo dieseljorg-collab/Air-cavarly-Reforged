@@ -18,7 +18,7 @@ const GEARED := 30.0                      # % NH from which an engine drives its
 const CSAS := ["air", "roll", "pitch", "yaw", "eng", "spoil", "link", "rud"]
 const RAPID := ["bat", "pump_f", "pump_r", "pitot", "ws_heat", "apu_bleed", "ign", "t1", "flt_inst"]
 const HOLDS := ["aprch", "track", "hdg", "mach", "alt", "rh"]
-const TH := ["6", "8", "9", "13", "Z", "A", "AI", "M"]           # the threat lamps, by the marks on the warner's scope
+const TH := {"6": 1, "8": 2, "9": 3, "13": 4, "23": 5, "57": 6}   # the threat lamps, by the marks on the warner's scope; the rest are fighters
 const SCALES := [5.0, 12.0, 30.0]         # km from the middle of the map to its rim
 const LOW := 1300.0                       # kg
 
@@ -632,12 +632,12 @@ func _lamps() -> void:
 	_lamp("BRSL_L", ess and at("brsl_l") == 0 or all or ess and is_at("brsl_t", "TEST"))
 	_lamp("BRSL_R", ess and at("brsl_r") == 0 or all or ess and is_at("brsl_t", "TEST"))
 	# the warner's eight threat lamps
-	var heard := {}
-	for r: Dictionary in air["radars"]: heard[String(r.get("tag", "")).to_upper()] = int(r["level"])
-	for k in 8:
-		var there: int = heard.get(TH[k], -1)
-		if TH[k] == "M" and air["missile"]: there = RadarDefence.Level.LOCK
-		_lamp("TH_%d" % (k + 1), rwr_on and there >= 0 and (there != RadarDefence.Level.LOCK or blink) or ac and held("rw_test") or all)
+	var heard := {8: RadarDefence.Level.LOCK} if air["missile"] else {}
+	for r: Dictionary in air["radars"]:
+		var lamp: int = TH.get(String(r.get("tag", "")), 7)
+		heard[lamp] = maxi(int(heard.get(lamp, 0)), int(r["level"]))
+	for k in range(1, 9):
+		_lamp("TH_%d" % k, rwr_on and heard.has(k) and (heard[k] != RadarDefence.Level.LOCK or blink) or ac and held("rw_test") or all)
 	# radios, map, fuel panel
 	_lamp("TX", ess and at("uhf_mode") > 0 or all)
 	_lamp("IFF4", all); _lamp("IFF_R", ess and at("iff_m") >= 2 and rwr_on and not (air["radars"] as Array).is_empty() and blink or all)

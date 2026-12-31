@@ -289,7 +289,7 @@ def lip():
 def coaming(g):
     """The anti-glare shield: a padded roll round the panel's upper edge, and the skin from there to the windscreen."""
     Q = lip(); n = len(Q); mid = np.array((0, 0, .62 + L.GROUND))
-    xs = (3.62, 3.46, 3.30, 3.10, 2.90, 2.735)
+    xs = (3.62, 3.46, 3.30, 3.10, 2.90, 2.70, 2.56, 2.485)
     rows = [[] for _ in range(6 + len(xs))]
     for k, p in enumerate(Q):
         d = np.array((p[0], 0, max(p[2] - mid[2], .04))); d /= np.linalg.norm(d)
@@ -299,8 +299,8 @@ def coaming(g):
             rows[j].append(tuple(p + d * R * (1 + math.sin(t)) - fwd * R * math.cos(t) * 1.15))
         top = p + d * R * 2
         for j, x in enumerate(xs):                       # and forward: vaulted between the two rims, falling to the foot of the windscreen
-            w, y0 = rim(x) + .004, sill(x) - .004
-            yc = np.interp(x, (2.7, 3.0, 3.3, 3.62, 3.80), (.716, .800, .885, .955, .985))
+            w, y0 = rim(x) + .004 + float(np.interp(x, (2.5, 2.75), (.022, 0))), sill(x) + float(np.interp(x, (2.5, 2.75), (.006, -.004)))
+            yc = np.interp(x, (2.485, 2.7, 3.0, 3.3, 3.62, 3.80), (.696, .722, .800, .885, .955, .985))
             u = math.copysign(min(abs(top[0]) / .385, 1.0), top[0])
             rows[6 + j].append(D(x, y0 + (yc - y0) * max(1 - abs(u) ** 2.4, 0), u * w))
     v = [q for r in rows for q in r]
