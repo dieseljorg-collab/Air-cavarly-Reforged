@@ -8,12 +8,13 @@ const GREEN := Color(0.30, 1.0, 0.42)
 const SWEEP := 60.0                       # degrees the antenna looks to each side
 
 var s: PitSystems
+var metric := false                     # heights beside the targets in kilometres, else thousands of feet
 
 
 ## The radar: straight up the picture is away from you, sideways is the angle off the nose. Aircraft of the other side
 ## are solid squares, the one your missile has picked is ringed. `ground`: it looks for vehicles instead.
 ## `not_yet`: why there is no picture. The words beside the keys are the cockpit's own business. The square is 320 px wide, with room for the keys' words round it.
-func radar(r: Rect2, nm: int, col: Color, not_yet := "", ground := false) -> void:
+func radar(r: Rect2, nm: float, col: Color, not_yet := "", ground := false) -> void:
 	var o := r.position
 	if not_yet != "":
 		centre(r.get_center(), not_yet, 26, col)
@@ -45,11 +46,11 @@ func radar(r: Rect2, nm: int, col: Color, not_yet := "", ground := false) -> voi
 			draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), col)
 			if is_same(one, heli.weapons.target):
 				draw_arc(p, 11.0, 0, TAU, 20, col, 2.0)
-				centre(p + Vector2(0, 27), "%d" % roundi(JetWeapons.place(one).y * 3.281 / 1000.0), 16, col)
+				centre(p + Vector2(0, 27), "%.1f" % (JetWeapons.place(one).y / 1000.0) if metric else "%d" % roundi(JetWeapons.place(one).y * 3.281 / 1000.0), 16, col)
 	draw_rect(box, faint, false, 1.0)
 
 
-func _scope(at: Vector3, box: Rect2, nm: int) -> Vector2:
+func _scope(at: Vector3, box: Rect2, nm: float) -> Vector2:
 	var to: Array = s.to_place(at)
 	var off := wrapf(float(to[0]) - float(s.air["hdg"]), -180.0, 180.0)
 	var far := float(to[1]) / (nm * NM)

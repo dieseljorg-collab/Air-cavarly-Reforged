@@ -2135,6 +2135,10 @@ func _mig29() -> void:
 		{"wing_area": 38.0, "span": 11.36, "static_thrust": 160000.0})
 	cockpit_eye = Vector3(0, 3.02, -4.58)
 	cockpit_hide = ["MiG29_Pilot"]
+	doors = {"door_cockpit_l": "Canopy_Open"}
+	door_labels = {"door_cockpit_l": "CANOPY"}
+	full_pit = "mig29"
+	full_pit_hides = ["MiG29_Pit"]
 	hud_glass = "MiG29_HudGlass"
 	fixed_gun = {"fire_rate": 25.0, "rounds": 150, "round": "30x165", "velocity": 860.0, "spread": 0.003, "muzzle": Vector3(-0.72, 2.0, -5.75)}
 	air_missiles = []
