@@ -187,7 +187,9 @@ func quick_start(speed: float) -> void:
 	if air["on_ground"] and float(air["flap_to"]) < 0.1 and not air["gear_up"]: asks.append("flaps_1")
 	if air["night"]:
 		for id: String in ["lt_panel", "lt_cons", "lt_hud"]:
-			if knob(id) < 0.1: put(id, 0.5)
+			if knob(id) < 0.1: put(id, 0.8)
+		if knob("lt_fpan") < 0.1: put("lt_fpan", 0.35)
+		if knob("map_brt") > 0.3: put("map_brt", 0.15)
 
 
 func quick_stop() -> void:

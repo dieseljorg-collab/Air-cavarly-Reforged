@@ -266,7 +266,7 @@ LIP = 104
 _X, _HW, _SY = (2.46, 2.7, 3.0, 3.2, 3.4, 3.52, 3.62, 3.8, 4.0, 4.5, 5.0, 5.5), (.239, .283, .325, .350, .371, .382, .391, .405, .415, .425, .425, .424), (.676, .705, .746, .772, .794, .804, .812, .825, .841, .883, .923, .963)
 rim = lambda x: float(np.interp(x, _X, _HW))                                      # noqa: E731
 sill = lambda x: float(np.interp(x, _X, _SY))                                     # noqa: E731
-_G = ((2.4, .74, .27), (3.0, 1.05, .37), (3.55, 1.31, .43), (4.0, 1.43, .46), (4.6, 1.485, .47))
+_G = ((2.4, .705, .27), (3.0, 1.05, .37), (3.55, 1.31, .43), (4.0, 1.43, .46), (4.6, 1.485, .47))
 
 
 def glass(x, t, deep=0.0):
@@ -315,18 +315,18 @@ def coaming(g):
 def hud(g):
     """The head-up display: lens, the two tall arms and the frame round its glass (the glass is the aircraft's), and the
     instruments that stand beside it, each on a foot."""
-    c = D(3.735, .972, 0)
-    g.lathe([(.068, -.05), (.068, 0), (.062, .003), (.059, .001)], "DarkSteel", c, 36); g.lathe([(.059, .0015), (.0, .007)], "Void", c, 36)
-    g.box(D(3.745, .950, 0), (.232, .19, .034), "ShieldBlk", .010)
+    g.mx = move(*D(3.735, .984, 0)) @ turn((1, 0, 0), 9)                          # lies along the coaming, proud of it all round
+    g.lathe([(.080, -.030), (.080, -.002), (.076, .002), (.070, .003), (.066, -.001)], "ShieldBlk", (0, 0, 0), 40, axis="z"); g.lathe([(.066, -.001), (.05, .003), (.0, .006)], "Void", (0, 0, 0), 40, axis="z"); flat()
+    g.box(D(3.790, .950, 0), (.232, .10, .034), "ShieldBlk", .010)
     (xt, yt), (xb, yb), hw = (3.90, 1.255), (3.75, 1.005), .115                 # tools/jets/office.py hud()
     at = lambda u, q, f=0.0: D(xb + (xt - xb) * q + f, yb + (yt - yb) * q, u)       # noqa: E731
-    m = 9
+    m = 14
     top = [(hw - .035 + .035 * math.sin(a / (m - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(a / (m - 1) * math.pi / 2))) for a in range(m)]
     rim = [(hw, .0), (hw, .45)] + top[::-1] + [(-u, q) for u, q in top] + [(-hw, .45), (-hw, 0)]
     g.tube([at(u, q) for u, q in rim], .0042, "ShieldBlk", 10)
     for s in (-1, 1):                                    # the arms: broad at the foot, inside the box below, thin at the top
-        prof = [(-.20, .020, .062), (-.05, .020, .058), (.15, .016, .046), (.40, .012, .034), (.65, .009, .022), (.86, .005, .010)]
-        ring = lambda q, a, b: [at(s * (hw + .003 + .0065 + .0065 * cx), q, .5 * (b - a) + .5 * (a + b) * cy) for cx, cy in ((math.cos(t * math.tau / 12), math.sin(t * math.tau / 12)) for t in range(12))]        # noqa: E731, B023
+        prof = [(-.20, .020, .062), (-.05, .020, .058), (.15, .016, .046), (.40, .012, .034), (.65, .009, .022), (.80, .004, .009), (.855, -.0005, .003)]
+        ring = lambda q, a, b: [at(s * (hw + .003 + .0065 + .0065 * cx), q, .5 * (b - a) + .5 * (a + b) * cy) for cx, cy in ((min(1, (.875 - q) / .20) * math.cos(t * math.tau / 12), math.sin(t * math.tau / 12)) for t in range(12))]        # noqa: E731, B023
         g.loft([ring(*r) for r in prof], "ShieldBlk", 60, flip=s > 0)
         g.box(D(3.775, .972, s * .121), (.020, .070, .050), "ShieldBlk", .006)
         g.lathe([(.007, -.003), (.007, .003)], "Steel", D(3.80, 1.000, s * .1285), 14, axis="x", cap=(True, True))
@@ -360,6 +360,8 @@ def consoles(g):
         long = [x for x in xs if x >= (3.75 if s < 0 else 4.3)]
         for q, r, mt in ((.40, .0052, "Black"), (.48, .0040, "Hose")):
             g.tube([wall(long[0] - .05, q, -.012), wall(long[0] - .02, q, .006)] + [wall(x, q, .010) for x in long], r, mt, 7)
+        if s > 0:                                        # the box they come out of
+            g.box(wall(long[0] - .035, .44, .002), (.034, .075, .062), "PitGrey", .006); g.box(wall(long[0] - .035, .44, .0195), (.004, .052, .040), "DarkSteel", .001)
         ys = [3.66 + 1.37 * k / 9 for k in range(10)]
         g.tube([D(x, sill(x) + .001, s * (rim(x) + .006)) for x in ys], .0125, "ShieldBlk", 8)          # the seal along the rim
         # the skirt under the quarter panel, down to the console
