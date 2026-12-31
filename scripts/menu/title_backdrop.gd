@@ -92,6 +92,7 @@ func _environment() -> void:
 	sun.light_color = Color(1.0, 0.72, 0.48)
 	sun.light_energy = 1.4
 	sun.shadow_enabled = true
+	sun.shadow_normal_bias = 4.0                  # less draws stripes on glare shields and noses
 	sun.directional_shadow_max_distance = 120.0
 	add_child(sun)
 

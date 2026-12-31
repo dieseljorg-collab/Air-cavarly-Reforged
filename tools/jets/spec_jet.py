@@ -253,6 +253,9 @@ class Maker:
         half = [can(a, t) for t in ([i / 24 for i in range(25)])]
         base = PO.smooth(D_([(x, y, -s) for x, y, s in reversed(half[1:])] + half), 40)
         b.add("body", PO.strip("frame", base, [self.F.dir(-.5, .85)] * 41, 2.0 * r, 1.4 * r, three))
+        foot = [(x + .004, y, s) for x, y, s in [(x, y, -s) for x, y, s in reversed(half[1:])] + half]            # nothing shows through under it
+        down = [[(x, y - d, s) for x, y, s in foot] for d in (0, .07)]
+        b.add("body", self.J.grid("foot", down, fm), self.J.grid("foot", down, m["coam"], True))
         # dull black from there to the cockpit's edge, under the glass
         x1, x2 = a + .28, gl[-1][1] - .03
         xs = [a + .012 + (x2 - a - .012) * i / 24 for i in range(25)]

@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/mig29_mig29_paint_orm.png-07ecdc46a85a4b6dc4c
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

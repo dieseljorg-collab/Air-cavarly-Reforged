@@ -50,6 +50,8 @@ func _go() -> void:
 			pit.screens.material_override = dark
 	var w: Node3D = load("res://scripts/world.gd").new()
 	w._environment()
+	var sb := OS.get_environment("SUN_BIAS")
+	if sb != "": (w.get_node("Sun") as DirectionalLight3D).shadow_normal_bias = float(sb)
 	for c in w.get_children():
 		w.remove_child(c)
 		if c is WorldEnvironment: (c as WorldEnvironment).environment.fog_enabled = false

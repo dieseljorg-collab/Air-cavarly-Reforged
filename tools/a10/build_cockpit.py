@@ -151,7 +151,7 @@ def shell(g):
         g.tube([(s * .565, -.02, .655), (s * .560, -.35, .660), (s * .565, -.70, .655)], .007, "Rubber", 8)      # oxygen hose and cable runs
         g.tube([(s * .575, .0, .60), (s * .570, -.5, .605), (s * .575, -1.1, .60)], .0045, "DarkSteel", 6)
         for y in (-.18, -.58, -.98):                       # canopy hooks
-            B((s * .552, y - .018, .690), (s * .575, y + .018, .728), "Steel", .004)
+            B((s * .552, y - .018, .690), (s * .575, y + .018, .728), "DarkSteel", .008)
     # the nose ahead of the panel: dark walls, and the deck under the side windows
     for s in (-1, 1):
         g.add([(s * .604, .03, 0), (s * .50, .34, 0), (s * .50, .34, .71), (s * .604, .03, .70), (s * .604, -.02, .70), (s * .604, -.02, 0)], [(0, 1, 2, 3), (5, 0, 3, 4)] if s < 0 else [(3, 2, 1, 0), (4, 3, 0, 5)], "SkinDark", 0)
@@ -286,6 +286,7 @@ def hud(g):
     g.quad((0, 0, 0), HUD_W, HUD_H, "Combiner", (0, 0, 1, 1))
     g.mx = np.eye(4)
     g.tube([(-.0795, .1385, 1.1655), (.0795, .1385, 1.1655)], .0032, "KnobBlack", 10)
+    g.tube([(-.0795, .053, 1.0025), (.0795, .053, 1.0025)], .0062, "KnobBlack", 12)              # the rail the glass stands in
 
 
 def seat(g):

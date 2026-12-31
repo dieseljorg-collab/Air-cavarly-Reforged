@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/rf4_rf4_paint_orm.png-730c4900b226fc983944063
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

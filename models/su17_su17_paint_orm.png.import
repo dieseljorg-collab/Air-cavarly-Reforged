@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/su17_su17_paint_orm.png-06ff65f214ee4e0804a8a
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -96,6 +96,7 @@ def main_panel(b):
     # glare shield: one long flat hood, its corners rounded down
     path = [(-w / 2 - .012, hi - .13), (-w / 2 - .008, hi - .085), (-w / 2 + .03, hi - .035), (-w / 2 + .10, hi + .000), (-w / 2 + .20, hi + .018), (-.40, hi + .022), (-.18, hi + .024), (0, hi + .024)]
     path += [(-u, v) for u, v in reversed(path[:-1])]
+    path = S.round_path(path)                # no corners along its edge
     vs, fs = [], []
     for u, v in path:
         dp = .02 + .115 * min(max((v - hi + .13) / .13, 0), 1)
@@ -116,12 +117,8 @@ def main_panel(b):
     top = PANEL_Y + hi
     rows = []
     for x, y in ((.80, top + .020), (.72, top + .024), (.66, top + .020), (.60, top + .000), (.54, top - .030)):
-        rows.append((x, y, max(min(CORE.half(x, y) + .03, w / 2 - .02), .05)))
-    vs = [D(x, y, k * s) for x, y, s in rows for k in (-1, 1)]
-    ob = S.mesh_object("shelf", vs, [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(rows) - 1)], m["hood"], True)
-    if ob.data.polygons[0].normal.z < 0:
-        ob.data.flip_normals()
-    b.add("pit", ob)
+        rows.append((x, y, max(min(CORE.half(x, y) - .055, w / 2 - .02), .05)))
+    b.add("pit", S.drape("shelf", f, D, path, rows, .004, m["hood"]))
     b.add("pit", box("cmpb", (.76, top + .045, 0), (.08, .030, .09), m["pdark"], .006), box("cmp", (.77, top + .095, 0), (.075, .080, .085), m["pdark"], .012))
     b.add("panel", box("cmpf", (.8095, top + .100, 0), (.004, .032, .056), m["pgrey"]))
     for sd in (1, -1):

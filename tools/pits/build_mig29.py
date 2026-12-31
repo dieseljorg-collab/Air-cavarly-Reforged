@@ -332,7 +332,7 @@ def main_panel(g):
     back(g, L.MAIN, f([(176, 240), (216, 238), (216, 166), (254, 126), (340, 122), (500, 126), (562, 123), (614, 107), (690, 102), (750, 107), (750, 270), (726, 274), (726, 486), (524, 486), (520, 610), (386, 610), (384, 486), (176, 486)]), "PitBlue", 14, -.5)
     back(g, L.PSR, [(-4, 46), (146, -2), (166, -2), (182, 24), (182, 122), (-4, 122)], "PitBlue", 14, 7)
     back(g, L.SLIM, [(66, -4), (164, -4), (164, 334), (150, 384), (-4, 384), (-4, 134), (28, 106), (64, 62)], "PitBlue", 14)
-    back(g, L.TLP, [(-4, -6), (100, -6), (102, 306), (-4, 306)], "PitBlue", 30, 1)
+    back(g, L.TLP, [(-4, 8), (10, -5), (82, -5), (102, 22), (102, 306), (-4, 306)], "PitBlue", 30, 1)        # its upper corners stay under the shield
     back(g, L.A323, [(-6, -6), (122, -6), (122, 190), (-6, 190)], "PitBlue", 24, 2)
     # the recorder boxes with their little windows, either side of the head-up display's box
     for x0, x1 in ((286, 338), (562, 612)):
@@ -357,7 +357,7 @@ def lip():
     """The edge of the glare shield, a smooth line from the port sill over all the instruments to the starboard one."""
     U, V, M = L.U, L.V, L.MAIN
     q = lambda px, py: M.at(U(px), -V(py), .002)                             # noqa: E731
-    return soft([np.array(D(4.20, .905, -.392)), L.PSR.at(-6, 96), L.PSR.at(-6, 42), L.PSR.at(70, 18), L.PSR.at(146, -8), q(214, 158), q(250, 120), q(288, 116), q(336, 118), q(400, 122), q(500, 122), q(562, 118), q(612, 102), q(690, 98), q(752, 104), L.TLP.at(-2, -10), L.TLP.at(50, -12), L.TLP.at(100, -8), L.TLP.at(106, 60), np.array(D(4.15, .905, .392))], 72, .016)
+    return soft([np.array(D(4.20, .905, -.392)), L.PSR.at(-6, 96), L.PSR.at(-6, 42), L.PSR.at(70, 18), L.PSR.at(146, -8), q(214, 158), q(250, 120), q(288, 116), q(336, 118), q(400, 122), q(500, 122), q(562, 118), q(612, 102), q(690, 98), q(752, 104), L.TLP.at(-2, -10), L.TLP.at(50, -12), L.TLP.at(100, -8), L.TLP.at(106, 60), np.array(D(4.15, .905, .392))], 96, .034)
 
 
 def coaming(g):
@@ -396,10 +396,11 @@ def hud(g):
     line = line + [(-u, q) for u, q in line[::-1]]
     wide = lambda q: float(np.interp(q, (-.2, .1, .6, .86, 1.0), (.046, .040, .031, .040, .052)))        # noqa: E731
 
-    def band(pts, lo, hi, mat, more=0.0):
+    def band(pts, lo, hi, mat, over=0.0):
         rings = []
         for k in range(lo, hi):
             a, b = np.array(pts[max(k - 1, 0)]) * (1, tall), np.array(pts[min(k + 1, len(pts) - 1)]) * (1, tall)
+            more = over * min(1, (k - lo) / 2, (hi - 1 - k) / 2) + (.0001 if over else 0)       # its ends lie flush
             t = (b - a) / np.linalg.norm(b - a); n = np.array((t[1], -t[0])); u, q = pts[k]; w = wide(q) + more
             sec = [(.0035 - more, -.012 - more), (.0115 + more, -.012 - more), (.0125 + more, -.010), (.0125 + more, w - .002), (.0115 + more, w), (.0035 - more, w)]
             rings.append([at(u + n[0] * o, q + n[1] * o / tall, f) for o, f in sec])
