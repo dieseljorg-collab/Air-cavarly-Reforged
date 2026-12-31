@@ -79,6 +79,8 @@ def draw_panel(p):
             bg, col = (20, 20, 20), (240, 190, 40)
         elif col == "dark":
             col = (30, 30, 30)
+        elif col == "plate":                                # a small black name plate, white letters
+            bg, col = (46, 45, 48), (238, 238, 230)
         f = font(size * K * (1.12 if dialface else 1.36))
         for k, t in enumerate(s.split("\n")):
             vv = v + (k - s.count("\n") / 2) * size * (1.12 if len(s) > 2 * s.count("\n") + 1 else 1.45)     # words set letter under letter need air
@@ -98,6 +100,8 @@ def draw_panel(p):
         for k in range(-40, 60, 2):
             q.polygon([(k * t, s.size[1]), ((k + 1) * t, s.size[1]), ((k + 1) * t + s.size[1], 0), (k * t + s.size[1], 0)], fill=(20, 20, 20))
         im.paste(s, (int((u - w / 2) * K), int((v - h / 2) * K)))
+    for (u, v, w, h, col) in p.get("fills", ()):              # painted fields
+        d.rectangle(px(u - w / 2, v - h / 2, u + w / 2, v + h / 2), fill=col)
     for (u, v, w, h) in p["boxes"]:
         d.rectangle(px(u - w / 2, v - h / 2, u + w / 2, v + h / 2), fill=(12, 12, 13) if not p["stripes"] else (24, 24, 25), outline=(70, 72, 74), width=max(1, int(.3 * K)))
     for u, v in screws_for(p):
@@ -212,13 +216,13 @@ def ball(w=768, h=384):
     return small(im)
 
 
-def compass_card(n=640):
+def compass_card(n=640, figures=False):
     s = SS; N = n * s; im = Image.new("RGB", (N, N), (13, 13, 14)); d = ImageDraw.Draw(im); c = N / 2
     P = lambda a, r: (c + math.sin(math.radians(a)) * r * c, c - math.cos(math.radians(a)) * r * c)
     for a in range(0, 360, 5):
         d.line([P(a, .985), P(a, .90 if a % 10 == 0 else .94)], fill=INK, width=3 * s)
     for a in range(0, 360, 30):
-        t = {0: "N", 90: "E", 180: "S", 270: "W"}.get(a, str(a // 10)); f = font(.17 * c)
+        t = str(a // 10) if figures else {0: "N", 90: "E", 180: "S", 270: "W"}.get(a, str(a // 10)); f = font(.17 * c)
         q = Image.new("L", (int(.4 * c), int(.4 * c)), 0); ImageDraw.Draw(q).text((q.size[0] / 2, q.size[1] / 2), t, font=f, fill=255, anchor="mm")
         q = q.rotate(-a, Image.BICUBIC); x, y = P(a, .76)
         im.paste(INK, (int(x - q.size[0] / 2), int(y - q.size[1] / 2)), q)

@@ -14,8 +14,8 @@ extends Node
 const DIR := "res://audio/"
 const SPEED_OF_SOUND := 343.0
 const VOICES := 14                  # pooled 3D players for one-shot battle sounds
-const BLADE_HZ_IN_LOOP := 16.0      # rotor_loop.ogg has 32 slaps in 2 s
-const BLADE_HZ_REAL := 17.2         # UH-60: 4 blades at 258 rpm
+const FULL_PARTS := 3               # other aircraft near by whose every part is heard
+const HEARD := 7                    # and how many at all; beyond that the nearest win
 
 ## Squad message (part of the on-screen text) -> radio line.
 const SAY_TO_RADIO := {
@@ -43,7 +43,8 @@ var heli: Helicopter
 var battle: Battlefield
 
 var _streams := {}
-var _rotor: AudioStreamPlayer3D
+var own: AircraftSound              # rotor, turbines, tail rotor, jet of the aircraft flown now
+var _rotor: AudioStreamPlayer3D      # two of its parts
 var _turbine: AudioStreamPlayer3D
 var _start: AudioStreamPlayer3D
 var _wind: AudioStreamPlayer
@@ -70,10 +71,13 @@ var _warn_poll := 0.0
 var _radar_tones := {}                # radar warning: rwr_track, rwr_lock -> player
 var _friendlies_up := -1
 var _rng := RandomNumberGenerator.new()
-var _blade_hz_loop := BLADE_HZ_IN_LOOP
-var _blade_hz_real := BLADE_HZ_REAL
-var _turbine_idle := 0.55
-var _remotes: Array[Dictionary] = []   # co-op: other players' aircraft
+var _remotes: Array[AircraftSound] = []   # other aircraft: the computer's, and other players' in co-op
+var ground: VehicleSounds
+var _ear := Vector3.ZERO
+var _ear_vel := Vector3.ZERO
+var _ear_known := false
+var _cabin: AudioEffectLowPassFilter     # what the cockpit keeps out
+var _cabin_hz := 20500.0
 
 
 func setup(h: Helicopter, b: Battlefield) -> void:
@@ -82,6 +86,13 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 	_make_buses()
 	_load_streams()
 
+	own = AircraftSound.new()
+	add_child(own)
+	own.setup(heli, self, true)
+	ground = VehicleSounds.new()
+	ground.name = "VehicleSounds"
+	add_child(ground)
+	ground.setup(self)
 	_aircraft_sounds()
 	_wind = AudioStreamPlayer.new()
 	_wind.stream = _looped("wind_loop")
@@ -154,18 +165,17 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 
 ## The engine, rotor and door-gun sounds of the aircraft flown now (again after a swap at the base).
 func _aircraft_sounds() -> void:
-	for p in [_rotor, _turbine, _start, _cannon]:
+	for p in [_start, _cannon]:
 		if is_instance_valid(p):
 			p.queue_free()
 	_guns.clear()      # their players hung on the old guns, gone with the old model
 	var d := heli.def if heli.def else AircraftDef.new()
 	_eye_reach = d.cockpit_eye.length() + 1.0 if d.plane else 6.0
-	_blade_hz_loop = d.blade_hz_in_loop if _streams.has(d.sounds["rotor"]) else BLADE_HZ_IN_LOOP
-	_blade_hz_real = d.blade_hz_real
-	_turbine_idle = d.turbine_pitch_idle if _streams.has(d.sounds["turbine"]) else 0.55
-	_rotor = _loop_player(_key("rotor", "rotor_loop"), "Aircraft", 30.0, d.rotor_sound_at)
-	_turbine = _loop_player(_key("turbine", "turbine_loop"), "Aircraft", 12.0, d.engine_sound_at)
-	_start = _3d("Aircraft", 12.0)
+	if own.layers.is_empty() or own.built_for != d.id:
+		own.build()
+	_rotor = own.layers.get("rotor")
+	_turbine = own.layers.get("turbine")
+	_start = _3d("Airframe", 12.0)
 	_start.stream = _streams[_key("start", "turbine_start")]
 	_start.position = d.engine_sound_at
 	heli.add_child(_start)
@@ -180,7 +190,7 @@ func _aircraft_sounds() -> void:
 			_guns[side] = {"loop": loop, "spin": spin, "was_firing": false, "was_shooting": false}
 	# the pilot's fixed cannon (Gazelle) burst loop
 	_cannon = null
-	if heli.cannon and heli.cannon.fitted() and _streams.has(str(d.sounds.get("cannon_loop", ""))):
+	if heli.cannon and heli.cannon.fitted() and not own.layers.has("gun") and _streams.has(str(d.sounds.get("cannon_loop", ""))):
 		_cannon = _3d("Weapons", 22.0)
 		_cannon.stream = _looped(d.sounds["cannon_loop"])
 		_cannon.position = d.fixed_gun.get("muzzle", Vector3.ZERO)
@@ -203,6 +213,16 @@ func _make_buses() -> void:
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, bus_name)
 		AudioServer.set_bus_send(i, "Master")
+	# the noise of your own aircraft goes through its walls first; warnings and switches do not
+	if AudioServer.get_bus_index("Airframe") == -1:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, "Airframe")
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Aircraft")
+	var frame := AudioServer.get_bus_index("Airframe")
+	if AudioServer.get_bus_effect_count(frame) == 0:
+		AudioServer.add_bus_effect(frame, AudioEffectLowPassFilter.new())
+	_cabin = AudioServer.get_bus_effect(frame, 0)
+	_cabin.cutoff_hz = 20500.0
 	# the battle is loud and busy: keep it from swamping the aircraft and the radio
 	var battle_bus := AudioServer.get_bus_index("Battle")
 	if AudioServer.get_bus_effect_count(battle_bus) == 0:
@@ -232,6 +252,18 @@ func _load_streams() -> void:
 				_streams[key] = load(DIR + file)
 
 
+func has_sound(key: String) -> bool:
+	return _streams.has(key)
+
+
+func looped(key: String) -> AudioStream:
+	return _looped(key)
+
+
+func make_3d(bus: String, unit: float) -> AudioStreamPlayer3D:
+	return _3d(bus, unit)
+
+
 func _looped(key: String) -> AudioStream:
 	var s: AudioStreamOggVorbis = (_streams[key] as AudioStreamOggVorbis).duplicate()
 	s.loop = true
@@ -249,63 +281,51 @@ func _3d(bus: String, unit: float) -> AudioStreamPlayer3D:
 	return p
 
 
-func _loop_player(key: String, bus: String, unit: float, at: Vector3) -> AudioStreamPlayer3D:
-	var p := _3d(bus, unit)
-	p.stream = _looped(key)
-	p.position = at
-	p.max_distance = 4000.0
-	p.volume_db = -80.0
-	heli.add_child(p)
-	return p
-
-
-# --- other players' aircraft (co-op) -----------------------------------------------------------
-## Rotor and turbine sound for another player's helicopter.
+# --- other aircraft (the computer's and, in co-op, other players') ------------------------------
 func add_remote_aircraft(h: Helicopter) -> void:
 	if _streams.is_empty():
 		return
-	var d := h.def if h.def else AircraftDef.new()
-	var rk: String = d.sounds.get("rotor", "rotor_loop")
-	var tk: String = d.sounds.get("turbine", "turbine_loop")
-	var has_rotor := _streams.has(rk)
-	var has_turb := _streams.has(tk)
-	var rotor := _3d("Aircraft", 30.0)
-	rotor.stream = _looped(rk if has_rotor else "rotor_loop")
-	rotor.position = d.rotor_sound_at
-	rotor.max_distance = 4000.0
-	rotor.volume_db = -80.0
-	h.add_child(rotor)
-	var turb := _3d("Aircraft", 12.0)
-	turb.stream = _looped(tk if has_turb else "turbine_loop")
-	turb.position = d.engine_sound_at
-	turb.max_distance = 1500.0
-	turb.volume_db = -80.0
-	h.add_child(turb)
+	var a := AircraftSound.new()
+	add_child(a)
+	a.setup(h, self, false)
 	if h.flares:
 		h.flares.dispensed.connect(func(at: Vector3) -> void:
 			play_at("flare_pop", at, -2.0, _rng.randf_range(0.92, 1.08), false))
-	_remotes.append({"heli": h, "rotor": rotor, "turbine": turb,
-		"hz_loop": d.blade_hz_in_loop if has_rotor else BLADE_HZ_IN_LOOP, "hz_real": d.blade_hz_real,
-		"idle": d.turbine_pitch_idle if has_turb else 0.55})
+	_remotes.append(a)
 
 
-func _remote_aircraft() -> void:
-	var i := 0
-	while i < _remotes.size():
-		var r: Dictionary = _remotes[i]
-		var h: Helicopter = r["heli"] if is_instance_valid(r["heli"]) else null
-		if h == null:
+func _remote_aircraft(dt: float) -> void:
+	for i in range(_remotes.size() - 1, -1, -1):
+		if not is_instance_valid(_remotes[i].heli):
+			_remotes[i].queue_free()
 			_remotes.remove_at(i)
-			continue
-		var fm := h.fm
-		var load := clampf(0.55 + 0.45 * fm.collective + 0.25 * clampf(fm.vel.length() / 70.0, 0.0, 1.0), 0.0, 1.2)
-		_set_loop(r["rotor"], h.visible and fm.rpm > 0.02, linear_to_db(clampf(fm.rpm * 1.3, 0.0, 1.0) * load),
-			maxf(fm.rpm, 0.05) * float(r["hz_real"]) / float(r["hz_loop"]))
-		var spool := fm.rpm if fm.engine_on else fm.rpm * 0.6
-		var lvl := clampf(spool, 0.0, 1.0)
-		var idle: float = r["idle"]
-		_set_loop(r["turbine"], h.visible and lvl > 0.01, linear_to_db(lvl) - 4.0, idle + (1.0 - idle) * spool)
-		i += 1
+	_share -= dt
+	if _share <= 0.0:              # the nearest get every part, the far ones their loudest, the rest none
+		_share = 0.4
+		var near := _remotes.duplicate()
+		near.sort_custom(func(a: AircraftSound, b: AircraftSound) -> bool:
+			return a.heli.global_position.distance_squared_to(_ear) < b.heli.global_position.distance_squared_to(_ear))
+		for i in near.size():
+			near[i].detail = 2 if i < FULL_PARTS else (1 if i < HEARD else 0)
+	for a in _remotes:
+		a.step(dt, _ear, _ear_vel, false)
+
+
+var _share := 0.0
+
+
+## Where the ear is and how it moves. A cut to another camera is no movement.
+func _listen(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var at := cam.global_position
+	var vel := (at - _ear) / maxf(dt, 0.001)
+	if not _ear_known or vel.length() > 700.0:
+		vel = _ear_vel if _ear_known else Vector3.ZERO
+	_ear_vel = _ear_vel.lerp(vel, 1.0 - exp(-dt * 12.0))
+	_ear = at
+	_ear_known = true
 
 
 # --- every frame -----------------------------------------------------------------------------
@@ -313,8 +333,15 @@ func _process(dt: float) -> void:
 	if heli == null or _streams.is_empty():
 		return
 	_time += dt
-	_remote_aircraft()
+	_listen(dt)
+	_remote_aircraft(dt)
 	_aircraft(dt)
+	if battle and battle.motor_pool:
+		var aboard: VehicleBrain = null
+		for v in battle.motor_pool.vehicles:
+			if v.player and v.pos.distance_squared_to(_ear) < 16.0:
+				aboard = v
+		ground.step(dt, battle.motor_pool.vehicles, _ear, _ear_vel, aboard)
 	_door_guns()
 	if _cannon:
 		var on := heli.cannon.firing
@@ -334,38 +361,29 @@ var _eye_reach := 6.0
 func _aircraft(dt: float) -> void:
 	var fm := heli.fm
 	var rpm := fm.rpm
-	# rotor: blade rate follows rotor RPM; the slap gets heavier with blade loading
-	var load := clampf(0.55 + 0.45 * fm.collective + 0.25 * clampf(fm.vel.length() / 70.0, 0.0, 1.0), 0.0, 1.2)
-	_set_loop(_rotor, rpm > 0.02, linear_to_db(clampf(rpm * 1.3, 0.0, 1.0) * load), maxf(rpm, 0.05) * _blade_hz_real / _blade_hz_loop)
-
 	# turbines: the start sequence plays once, then the loop takes over as the rotor comes up
 	if fm.engine_on and not _engine_was_on and rpm < 0.5 and not fm.crashed:
 		_start.play()
 	if not fm.engine_on and _start.playing:
 		_start.stop()
 	_engine_was_on = fm.engine_on
-	var power := fm.power_available if fm.engine_on else 0.0
-	var spool := rpm if fm.engine_on else rpm * 0.6
-	var turb_level := clampf(spool * (0.4 + 0.6 * power), 0.0, 1.0)
-	if _start.playing:
-		turb_level *= smoothstep(0.6, 1.0, rpm)
-	_set_loop(_turbine, turb_level > 0.01, linear_to_db(turb_level) - 4.0, _turbine_idle + (1.0 - _turbine_idle) * spool)
-
 	# wind past the airframe, only worth hearing from inside (cockpit or door gun)
 	var cam := get_viewport().get_camera_3d()
 	var inside := cam != null and cam.global_position.distance_to(heli.global_position) < maxf(6.0, _eye_reach)
+	own.step(dt, _ear, _ear_vel, inside)
+	_cabin_hz = lerpf(_cabin_hz, _keeps_out() if inside else 20500.0, 1.0 - exp(-dt * 10.0))
+	_cabin.cutoff_hz = _cabin_hz
 	# (the airspeed, so a strong wind howls round a hovering aircraft too)
 	var wind := clampf(((fm.vel - fm.wind_now()).length() - 5.0) / 60.0, 0.0, 1.0) * (1.0 if inside else 0.4)
 	_set_2d_loop(_wind, wind > 0.01, linear_to_db(wind) - 6.0, 0.8 + 0.4 * wind)
 
 
-func _set_loop(p: AudioStreamPlayer3D, on: bool, db: float, pitch: float) -> void:
-	if on and not p.playing:
-		p.play(_rng.randf() * 1.5)
-	elif not on and p.playing:
-		p.stop()
-	p.volume_db = db
-	p.pitch_scale = clampf(pitch, 0.05, 4.0)
+## The highest notes that come through to the pilot's helmet: a closed jet canopy lets little in, a helicopter with its
+## doors open nearly all.
+func _keeps_out() -> float:
+	if heli.def and heli.def.plane:
+		return 2200.0
+	return 7000.0 if not heli.def or not heli.def.doors_open_at_start.is_empty() else 4200.0
 
 
 func _set_2d_loop(p: AudioStreamPlayer, on: bool, db: float, pitch: float) -> void:
@@ -438,15 +456,25 @@ func _voice(stream: AudioStream, at: Vector3, db: float, pitch: float) -> void:
 	p.global_position = at
 	p.volume_db = db
 	p.pitch_scale = pitch
+	p.attenuation_filter_cutoff_hz = SoundTable.air_corner(at.distance_to(_ear))
 	p.play()
 
 
 func _on_shot(at: Vector3, role: String, team: int) -> void:
 	var pitch := _rng.randf_range(0.93, 1.07)
+	var gun := _vehicle_at(at)
 	match role:
-		"machine_gunner": play_at("mg_shot", at, 0.0, pitch)
+		"machine_gunner":
+			if gun != null:
+				_gun_shot(gun, at, pitch)
+			elif not _aircraft_gun(at):
+				play_at("mg_shot", at, 0.0, pitch)
 		"sniper": play_at("sniper_shot", at, 2.0, pitch)
-		"cannon": play_at("explosion_%d" % _rng.randi_range(0, 1), at, 3.0, pitch * 1.35)      # a tank gun
+		"cannon":
+			if gun != null:
+				_gun_shot(gun, at, pitch)
+			else:
+				_big_gun("125mm", at, pitch)
 		"grad": play_at("rpg_launch", at, 6.0, pitch * 0.72)
 		_: play_at("rifle_%d" % _rng.randi_range(0, 2), at, -2.0, pitch)
 	if team == SoldierBrain.ENEMY:
@@ -457,6 +485,50 @@ func _on_shot(at: Vector3, role: String, team: int) -> void:
 			play_at("bullet_crack", near, -4.0, _rng.randf_range(0.9, 1.1), false)
 
 
+## The vehicle or gun this shot came from: its muzzle is there.
+func _vehicle_at(at: Vector3) -> VehicleBrain:
+	if battle == null or battle.motor_pool == null:
+		return null
+	var best: VehicleBrain = null
+	var least := 100.0
+	for v in battle.motor_pool.vehicles:
+		var d := v.pos.distance_squared_to(at)
+		if d < least and SoundTable.GUNS.has(String(v.stat("gun_round"))):
+			least = d
+			best = v
+	return best
+
+
+func _gun_shot(v: VehicleBrain, at: Vector3, pitch: float) -> void:
+	_big_gun(String(v.stat("gun_round")), at, pitch)
+
+
+func _big_gun(round_id: String, at: Vector3, pitch: float) -> void:
+	var g: Array = SoundTable.GUNS[round_id]
+	_near_or_far(g[0], str(g[3]), at, float(g[1]), float(g[2]) * lerpf(1.0, pitch, 0.6))
+
+
+## A big gun or bomb: the crack and the blast near by, only the thunder rolling over the hills from far off.
+func _near_or_far(near: Array, far: String, at: Vector3, db: float, pitch: float) -> void:
+	var key: String = near[_rng.randi() % near.size()]
+	if at.distance_to(_ear) > 650.0:
+		db += 9.0                    # these carry
+		if far != "" and _streams.has(far + "_0"):
+			key = far + "_%d" % _rng.randi_range(0, 1)
+			db += 11.0
+	if not _streams.has(key):
+		key = "explosion_%d" % _rng.randi_range(0, 1)
+	play_at(key, at, db, pitch)
+
+
+## An aircraft with a gun sound of its own fired it (AircraftSound plays the burst).
+func _aircraft_gun(at: Vector3) -> bool:
+	for a in _remotes:
+		if a.layers.has("gun") and is_instance_valid(a.heli) and a.heli.global_position.distance_squared_to(at) < 300.0:
+			return true
+	return false
+
+
 func _on_rocket(at: Vector3, team: int) -> void:
 	play_at("rpg_launch", at, 2.0, _rng.randf_range(0.95, 1.05))
 	if team == SoldierBrain.ENEMY and at.distance_to(heli.global_position) < 900.0:
@@ -464,7 +536,7 @@ func _on_rocket(at: Vector3, team: int) -> void:
 
 
 func _on_blast(at: Vector3) -> void:
-	play_at("explosion_%d" % _rng.randi_range(0, 1), at, 4.0, _rng.randf_range(0.9, 1.1))
+	_near_or_far(["blast_0", "blast_1", "blast_2"], "blast_far", at, 4.0, _rng.randf_range(0.9, 1.1))
 
 
 ## A wall or building coming down: the blast sound slowed down to a long rumble.

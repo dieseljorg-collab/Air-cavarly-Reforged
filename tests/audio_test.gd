@@ -22,7 +22,7 @@ func _init() -> void:
 	_check("start sequence plays on ENGINE", audio._start.playing)
 	await _frames(60 * 10)
 	_check("rotor and turbine loops at full RPM (rpm %.2f, rotor pitch %.2f)" % [heli.fm.rpm, audio._rotor.pitch_scale],
-		audio._rotor.playing and audio._turbine.playing and absf(audio._rotor.pitch_scale - 17.2 / 16.0) < 0.05)
+		audio._rotor.playing and audio._turbine.playing and absf(audio._rotor.pitch_scale - 1.0) < 0.05)
 
 	if heli.guns.available():
 		var gc: GunControls = world.find_children("*", "GunControls", true, false)[0]

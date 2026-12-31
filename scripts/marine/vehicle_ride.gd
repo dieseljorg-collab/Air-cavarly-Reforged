@@ -59,8 +59,6 @@ var _stood_up := {}                   # seat -> the man who gave it up for him
 var _flags := {}                      # vehicle id -> [vehicle, drill, posted] as it was found
 var _plans: Array[Dictionary] = []    # ways being worked out: {v, way, last, stale, task}
 var _far := {}                        # vehicle id -> where it is bound for beyond this stage
-var _engine: AudioStreamPlayer3D
-var _tracks: AudioStreamPlayer3D
 var _rng := RandomNumberGenerator.new()
 
 
@@ -146,7 +144,6 @@ func enter(x: VehicleBrain, where := "") -> bool:
 	_mag = m.mag
 	outside = false
 	_shells.tank = v
-	_start_engine()
 	_sit(where)
 	director._say("%s: %s" % [v.display_name(), _place_name()], 2.5)
 	return true
@@ -377,7 +374,6 @@ func _left() -> void:
 	order = ""
 	zoomed = false
 	_stood_up.clear()
-	_stop_engine()
 	if director.cam:
 		director.cam.yaw = yaw
 		director.cam._apply_view()
@@ -637,7 +633,6 @@ func step(dt: float) -> void:
 		if coax:
 			_fire_coax()
 	_rearm(dt)
-	_run_engine()
 
 
 ## Houses, tree trunks and other vehicles it could drive into.
@@ -1001,45 +996,6 @@ func _chase(cam: MarineCamera, level: Basis, _dt: float) -> void:
 	var pos := focus + back * k
 	pos.y = maxf(pos.y, float(director.ground.call(pos)) + 1.2)
 	cam.global_transform = Transform3D(level, pos)
-
-
-# --- sound ------------------------------------------------------------------------------------------------------
-func _start_engine() -> void:
-	if audio == null or v.is_static():
-		return
-	var tracked := v.kind in VehicleBrain.TRACKED
-	_engine = audio._3d("Aircraft", 10.0)
-	_engine.stream = audio._looped("track_engine_loop" if tracked else "truck_engine_loop")
-	add_child(_engine)
-	_engine.play()
-	if tracked:
-		_tracks = audio._3d("Aircraft", 8.0)
-		_tracks.stream = audio._looped("track_clatter_loop")
-		_tracks.volume_db = -60.0
-		add_child(_tracks)
-		_tracks.play()
-
-
-func _run_engine() -> void:
-	if _engine == null:
-		return
-	var k := clampf(absf(v.speed) / float(v.stat("max_speed")), 0.0, 1.0)
-	var work := absf(v.hand.y) if v.by_hand else minf(k * 2.0, 1.0)
-	_engine.global_position = v.pos + Vector3.UP
-	_engine.pitch_scale = lerpf(_engine.pitch_scale, 0.62 + 0.55 * k + 0.22 * work, 0.06)
-	_engine.volume_db = -9.0 + 5.0 * work
-	if _tracks:
-		_tracks.global_position = v.pos
-		_tracks.pitch_scale = 0.45 + 0.85 * k
-		_tracks.volume_db = -40.0 if k < 0.02 else -16.0 + 10.0 * k
-
-
-func _stop_engine() -> void:
-	for p: AudioStreamPlayer3D in [_engine, _tracks]:
-		if p:
-			p.queue_free()
-	_engine = null
-	_tracks = null
 
 
 func _to_go() -> String:
