@@ -150,6 +150,8 @@ func shoot() -> String:
 func _photograph() -> String:
 	if _again > 0.0 or film <= 0 or heli.fm.on_ground:
 		return ""
+	if heli.missiles_safe != "":                # a full cockpit's camera switches
+		return heli.missiles_safe
 	var h := heli.fm.radar_alt_ft() / 3.281
 	if h < float(PHOTO["low"]) or h > float(PHOTO["high"]):
 		return "CAMERAS: FLY BETWEEN 200 AND 4,000 FT OVER IT"

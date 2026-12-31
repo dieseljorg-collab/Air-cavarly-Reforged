@@ -12,8 +12,9 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
                 part of its root chord where the tailplane turns; roll: the tailplanes help to roll; rudder (y from, y to,
                 part of the chord); sweep (wing, pivot x, s, degrees forward to landing, degrees back to full sweep)
   brakes        [(where, x from the hinge, x to, s or y from, to, degrees)], where: over, under, side, wing
-  opens         the canopy: what lies behind the windscreen turns about a hinge (x, y, degrees), clip Canopy_Open
-  room          the cockpit below the sills is wider than between them: (x from, x to, half width, y of its ceiling)
+  opens         the canopy: what lies behind the windscreen turns about a hinge (x, y, degrees), clip Canopy_Open;
+                a list of hinges: every canopy has its own, and the metal between them stays
+  room          the cockpit below the sills is wider than between them: (x from, x to, half width, y of its ceiling), or a list of such rooms
   office        the plain cockpit, see office.py"""
 import math
 import os
@@ -147,8 +148,8 @@ class Maker:
         self.opening = (xs, [p[1] for p in side(1)])
         o = K.boolean(o, K.prism_top("cut", self.F, side(1) + side(-1)[::-1], lo, 4, m["pit"]))
         if "room" in q:
-            a, c, w, top = q["room"]
-            o = K.boolean(o, K.prism_top("cutlow", self.F, [(a, -w), (a, w), (c, w), (c, -w)], lo, top, m["pit"]))
+            for a, c, w, top in q["room"] if isinstance(q["room"], list) else [q["room"]]:
+                o = K.boolean(o, K.prism_top("cutlow", self.F, [(a, -w), (a, w), (c, w), (c, -w)], lo, top, m["pit"]))
         for nz in q["nozzles"]:                       # room for the jet pipes in the solid tail
             for sd in ((1, -1) if nz[2] else (1,)):
                 if nz[0] - 1 < self.body.x1:
@@ -205,6 +206,11 @@ class Maker:
             out.append(o if o.z > 0 or abs(o.z) < 1e-9 else o)
         return whole, out
 
+    def lid(self, i):
+        """The moving part that pane i belongs to, None for one that stays."""
+        o = self.q.get("opens")
+        return None if i == 0 or not o else "canopy%d" % i if i > 1 and isinstance(o, list) else "canopy"
+
     def canopy(self):
         q, b, m, can = self.q, self.b, self.b.m, self.can
         PO = L.polish
@@ -223,8 +229,7 @@ class Maker:
             pts, outs = self.bow(x, w, db)
             b.add(on, PO.strip("frame", pts, outs, w, db, three), PO.screws("screw", pts, outs, .062, db * .70 + .0008, m["gunblack"]))
         for i, (a, c) in enumerate(gl):
-            moves = i > 0 and "opens" in q
-            on = "canopy" if moves else "body"
+            on = self.lid(i) or "body"
             for x in ((c,) if i == 0 else (a, c)):
                 bow(x + (0 if i == 0 and gl[1][0] - c > wb * .8 else -wb * .30 if x == c else wb * .30), on)
         for sd in (0, 1):
@@ -238,9 +243,8 @@ class Maker:
                 flat = i == 0 and q.get("flat")
                 tt = ts if flat else tc
                 n = max(3, int((c - a) / .13))
-                moves = i > 0 and "opens" in q
-                on = "canopy" if moves else "body"
-                b.add("canopy" if moves else "glass", fix(self.J.grid("pane", [[can(a + (c - a) * k / n, t) for t in tt] for k in range(n + 1)], m["glass"])))
+                on = self.lid(i) or "body"
+                b.add(self.lid(i) or "glass", fix(self.J.grid("pane", [[can(a + (c - a) * k / n, t) for t in tt] for k in range(n + 1)], m["glass"])))
                 xs = [a + (c - a) * k / 14 for k in range(15)]
                 rail([can(x, 1, .002) for x in xs], [Vector((1, 0, .25)).normalized()] * 15, 2.0 * r, 1.5 * r, on)
                 if flat:                                 # the posts beside the flat pane
@@ -248,7 +252,7 @@ class Maker:
                 nx = gl[i + 1][0] if i + 1 < len(gl) else end
                 if nx - c > .02:                      # metal between two panes, or behind the last
                     xs = [c + (nx - c) * k / 3 for k in range(4)]
-                    b.add("body" if i + 1 == len(gl) else on, fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
+                    b.add("body" if i + 1 == len(gl) or isinstance(q.get("opens"), list) else on, fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
         a = gl[0][0]
         half = [can(a, t) for t in ([i / 24 for i in range(25)])]
         base = PO.smooth(D_([(x, y, -s) for x, y, s in reversed(half[1:])] + half), 40)
@@ -476,8 +480,8 @@ class Maker:
             S.delete([o])
         self.brakes()
         if "opens" in q:
-            x, y, deg = q["opens"]
-            hinged(n + "_Canopy", "canopy", (x, y, -.3), (x, y, .3), "Canopy_Open", [(1, 0), (61, deg)], b.root)
+            for i, (x, y, deg) in enumerate(q["opens"] if isinstance(q["opens"], list) else [q["opens"]]):
+                hinged(n + "_Canopy" + (str(i + 1) if i else ""), self.lid(i + 1), (x, y, -.3), (x, y, .3), "Canopy_Open", [(1, 0), (61, deg)], b.root)
 
     def hang_wings(self):
         """After the small parts and the markings have joined the wings: wings that swing, their flaps, the tail."""
