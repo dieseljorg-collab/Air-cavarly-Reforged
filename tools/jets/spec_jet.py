@@ -13,6 +13,9 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
                 part of the chord); sweep (wing, pivot x, s, degrees forward to landing, degrees back to full sweep)
   brakes        [(where, x from the hinge, x to, s or y from, to, degrees)], where: over, under, side, wing
   opens         the canopy: what lies behind the windscreen turns about a hinge (x, y, degrees), clip Canopy_Open
+  split         two seats side by side: (half width of the windscreen's post, of the beam over the seats); the canopy is two
+                halves either side of a fixed beam, nodes _CanopyL and _CanopyR, both moved by the clip Canopy_Open
+  well          how far aft the cockpit is cut out of the hull, when that is farther than the glass goes
   room          the cockpit below the sills is wider than between them: (x from, x to, half width, y of its ceiling)
   office        the plain cockpit, see office.py"""
 import math
@@ -139,7 +142,7 @@ class Maker:
     def hull(self):
         q, b, m = self.q, self.b, self.b.m
         o = K.skin(self.n + "_Hull", self.F, self.body, self.stations(q["body"], .30), 24, m["skin"])
-        x0, x1 = q["glass"][0][0] + .22, q["glass"][-1][1] - .03
+        x0, x1 = q["glass"][0][0] + .22, q.get("well", q["glass"][-1][1] - .03)
         hw = lambda x: self.hump.sec(x)[3] - .045                  # noqa: E731
         xs = [x0 + (x1 - x0) * i / 6 for i in range(7)]
         lo = min(self.sill(x) for x in xs) - q.get("deep", .62)
@@ -205,6 +208,20 @@ class Maker:
             out.append(o if o.z > 0 or abs(o.z) < 1e-9 else o)
         return whole, out
 
+    def beside(self, x, s):
+        """The t of can() where the glass is s from the middle."""
+        return math.asin(min(s / self.hump.sec(x)[3], 1) ** (1 / .93)) / (math.pi / 2)
+
+    def beam(self, xs, half, mats):
+        """The fixed beam along the crown between two canopy halves: a rounded box section, seen from inside too."""
+        pts = [Vector(self.D(*self.can(x, 0))) for x in xs]
+        n = len(pts)
+        outs = []
+        for i in range(n):
+            t = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+            outs.append(Vector((0, -t.z, t.y)) if t.y > 0 else Vector((0, t.z, -t.y)))
+        return L.polish.strip("frame", pts, outs, 2 * half, .045, mats, .22, 18)
+
     def canopy(self):
         q, b, m, can = self.q, self.b, self.b.m, self.can
         PO = L.polish
@@ -219,8 +236,17 @@ class Maker:
         db = 1.5 * r
         D_ = lambda pts: [self.D(*p) for p in pts]             # noqa: E731
 
+        split = q.get("split")
+        post = lambda i: split[min(i, 1)] if split else 0          # noqa: E731
+
         def bow(x, on, w=wb):
             pts, outs = self.bow(x, w, db)
+            if split and on == "canopy":
+                for sg, nm in ((1, "canopy_R"), (-1, "canopy_L")):
+                    k = [i for i, p in enumerate(pts) if p.x * sg > split[1] + .012]
+                    p2, o2 = [pts[i] for i in k], [outs[i] for i in k]
+                    b.add(nm, PO.strip("frame", p2, o2, w, db, three), PO.screws("screw", p2, o2, .062, db * .70 + .0008, m["gunblack"]))
+                return
             b.add(on, PO.strip("frame", pts, outs, w, db, three), PO.screws("screw", pts, outs, .062, db * .70 + .0008, m["gunblack"]))
         for i, (a, c) in enumerate(gl):
             moves = i > 0 and "opens" in q
@@ -239,8 +265,13 @@ class Maker:
                 tt = ts if flat else tc
                 n = max(3, int((c - a) / .13))
                 moves = i > 0 and "opens" in q
-                on = "canopy" if moves else "body"
-                b.add("canopy" if moves else "glass", fix(self.J.grid("pane", [[can(a + (c - a) * k / n, t) for t in tt] for k in range(n + 1)], m["glass"])))
+                on = ("canopy_L" if sd else "canopy_R") if moves and split else "canopy" if moves else "body"
+                edge = lambda x: self.beside(x, post(i) + (.008 if i else -.004))        # noqa: E731, B023
+                spread = lambda x: [edge(x) + (1 - edge(x)) * t for t in tt] if split else tt        # noqa: E731, B023
+                b.add(on if moves else "glass", fix(self.J.grid("pane", [[can(a + (c - a) * k / n, t) for t in spread(a + (c - a) * k / n)] for k in range(n + 1)], m["glass"])))
+                if split and moves:                      # the half's inner edge, beside the beam
+                    xs = [a + (c - a) * k / 14 for k in range(15)]
+                    rail([can(x, self.beside(x, split[1] + .016), .002) for x in xs], [Vector((.1, 0, 1)).normalized()] * 15, 1.4 * r, 1.4 * r, on)
                 xs = [a + (c - a) * k / 14 for k in range(15)]
                 rail([can(x, 1, .002) for x in xs], [Vector((1, 0, .25)).normalized()] * 15, 2.0 * r, 1.5 * r, on)
                 if flat:                                 # the posts beside the flat pane
@@ -249,9 +280,14 @@ class Maker:
                 if nx - c > .02:                      # metal between two panes, or behind the last
                     xs = [c + (nx - c) * k / 3 for k in range(4)]
                     b.add("body" if i + 1 == len(gl) else on, fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
+        if split:
+            xs = lambda a, c, n: [a + (c - a) * k / n for k in range(n + 1)]        # noqa: E731
+            b.add("body", self.beam(xs(gl[0][0] + .01, gl[0][1], 14), split[0], three), self.beam(xs(gl[0][1] - .03, gl[-1][1] + .06, 14), split[1], three))
         a = gl[0][0]
         half = [can(a, t) for t in ([i / 24 for i in range(25)])]
-        base = PO.smooth(D_([(x, y, -s) for x, y, s in reversed(half[1:])] + half), 40)
+        ends = [can(a + d, 1) for d in (.035, .10)] if split else []       # it bends round into the rails at the sides
+        arch = half + ends
+        base = PO.smooth(D_([(x, y, -s) for x, y, s in reversed(arch[1:])] + arch), 40)
         b.add("body", PO.strip("frame", base, [self.F.dir(-.5, .85)] * 41, 2.0 * r, 1.4 * r, three))
         foot = [(x + .004, y, s) for x, y, s in [(x, y, -s) for x, y, s in reversed(half[1:])] + half]            # nothing shows through under it
         down = [[(x, y - d, s) for x, y, s in foot] for d in (0, .07)]
@@ -267,7 +303,7 @@ class Maker:
             b.add("body", self.J.grid("ledge", rows, m["coam"], sg < 0))
         xs, ks = [a + .012 + (x1 - a - .012) * i / 6 for i in range(7)], [i / 12 * 2 - 1 for i in range(13)]
         rows = [[(x, self.top_at(x, k * (self.hump.sec(x)[3] - .012)) + .005, k * (self.hump.sec(x)[3] - .012)) for k in ks] for x in xs]
-        rows.append([(x, y - .04, z) for x, y, z in rows[-1]])
+        rows.append([(x, y - .04 * max(1 - abs(k / .8) ** 3, 0) if split else y - .04, z) for (x, y, z), k in zip(rows[-1], ks)])
         b.add("body", self.J.grid("apron", rows, m["coam"]))
         for x, t, w, h in q.get("mirrors", []):          # (x, place on the arch, wide, high), hung inside the bow
             for sg in ((1, -1) if t > .02 else (1,)):
@@ -477,7 +513,8 @@ class Maker:
         self.brakes()
         if "opens" in q:
             x, y, deg = q["opens"]
-            hinged(n + "_Canopy", "canopy", (x, y, -.3), (x, y, .3), "Canopy_Open", [(1, 0), (61, deg)], b.root)
+            for tag in ("L", "R") if "split" in q else ("",):
+                hinged(n + "_Canopy" + tag, "canopy" + ("_" + tag if tag else ""), (x, y, -.3), (x, y, .3), "Canopy_Open", [(1, 0), (61, deg)], b.root)
 
     def hang_wings(self):
         """After the small parts and the markings have joined the wings: wings that swing, their flaps, the tail."""
