@@ -347,10 +347,11 @@ def one(g, p, i, m, pic, ink, k, sp):
     elif k == "compass":
         r = i["r"]; b = UV["band"]
         g.lathe([(r + 3, 0), (r + 3, 12), (r + 1, 14), (r - 2, 14), (r - 2, 1)], "Bezel", seg=28, cap=(False, False)); g.disc((0, 0, 1), r - 2, "Void")
-        g.item = record(i, p, m, (0, 0, 0), r)
-        n, R = 36, r - 4.5
-        v = [(R * math.sin(a), y, 1 + max(0, R * .55 * math.cos(a)) if False else R * math.cos(a) * .55 + 1) for y in (-7, 7) for a in [q * math.tau / n for q in range(n + 1)]]
-        uv = [(b[0] + (b[2] - b[0]) * (1 - (q / n + .5) % 1.0 if q != n // 2 else 1 - 0.0), b[t]) for t in (3, 1) for q in range(n + 1)]
+        n, R = 36, min(r - 4.5, 16)
+        z = 12 - R                                       # a round card about its own axis, so it stays behind the line on every heading
+        g.item = record(i, p, m, (0, 0, z), r)
+        v = [(R * math.sin(a), y, z + R * math.cos(a)) for y in (-7, 7) for a in [math.pi + q * math.tau / n for q in range(n + 1)]]        # begins at its seam, at the back
+        uv = [(b[0] + (b[2] - b[0]) * (1 - q / n), b[t]) for t in (3, 1) for q in range(n + 1)]
         g.add(v, [(q, q + 1, n + 2 + q, n + 1 + q) for q in range(n)], pic, 60, uv)
         g.item = 0; g.box((0, 0, 13.2), (.8, 18, .3), "Ivory")
     elif k == "breaker":

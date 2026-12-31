@@ -2228,6 +2228,10 @@ func _rf4() -> void:
 		{"wing_area": 49.2, "span": 11.7, "static_thrust": 151000.0, "mil_thrust": 97000.0, "cd0": 0.024, "oswald": 0.62, "cl_max": 1.35, "flap_cl_max": 0.9, "flap_cl0": 0.6, "max_g": 7.3})
 	cockpit_eye = Vector3(0, 3.08, -5.55)
 	cockpit_hide = ["RF4_Pilot"]
+	doors = {"door_cockpit_l": "Canopy_Open"}
+	door_labels = {"door_cockpit_l": "CANOPY"}
+	full_pit = "rf4"
+	full_pit_hides = ["RF4_Pit"]
 	hud_glass = ""
 	cameras = 60
 
