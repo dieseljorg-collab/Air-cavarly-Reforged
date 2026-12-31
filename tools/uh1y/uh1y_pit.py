@@ -160,7 +160,11 @@ def build_cockpit(m):
     face.append(obox("UH1Y_Pit_Panel", pc - n * 0.10, u, v, (1.86, 0.44, 0.20), m["panel"]))
     # glareshield: flat top over the panel, a lip overhanging it, sides turned down at the ends
     gs_c = P(1.08, 1.655, 0.0)
-    parts.append(obox("UH1Y_Pit_Glareshield", gs_c, STB, AFT, (1.88, 0.40, 0.035), m["dark"]))
+    shield = obox("UH1Y_Pit_Glareshield", gs_c, STB, AFT, (1.88, 0.40, 0.035), m["dark"])
+    for q in shield.data.vertices:                       # narrower ahead, so that its corners stay behind the windscreen
+        if (q.co - gs_c).dot(AFT) < 0:
+            q.co += STB * (-0.27 if (q.co - gs_c).dot(STB) > 0 else 0.27)
+    parts.append(shield)
     face.append(obox("UH1Y_Pit_GlareLip", P(1.29, 1.640, 0.0), STB, UPV, (1.88, 0.05, 0.03), m["dark"]))
     for k in (1, -1):
         face.append(obox("UH1Y_Pit_GlareEnd%d" % k, P(1.15, 1.55, k * 0.93), AFT, UPV, (0.32, 0.22, 0.03), m["dark"]))

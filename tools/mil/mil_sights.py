@@ -23,6 +23,7 @@ def _glass(b, F, c, w, h, tilt, mat, top_round=0.0):
     else:
         k = w * .16
         pts = [(-w / 2, h / 2), (-w / 2, -h / 2 + k), (-w / 2 + k, -h / 2), (w / 2 - k, -h / 2), (w / 2, -h / 2 + k), (w / 2, h / 2)]
+        pts = S.round_path(pts)
     P = lambda u, v, d=0.0: F.D(x + v * ax + d * ay, y + v * ay - d * ax, s + u)          # noqa: E731
     g = S.mesh_object("sgl", [P(u, v) for u, v in pts], [tuple(range(len(pts)))], mat, False)
     if g.data.polygons[0].normal.dot(F.dir(1, 0)) < 0:
@@ -45,7 +46,7 @@ def pkv(b, F, eye, node, mount):
     # its frame: a thin black rim all the way round, over the glass's border
     k = w * .16
     rim = [(-w / 2, h / 2 + .006), (-w / 2, -h / 2 + k), (-w / 2 + k, -h / 2), (w / 2 - k, -h / 2), (w / 2, -h / 2 + k), (w / 2, h / 2 + .006)]
-    A(S.tube("skr", [P(u, v) for u, v in rim], .0034, 6, dk, True))
+    A(S.tube("skr", [P(u, v) for u, v in S.round_path(rim)], .0034, 8, dk, True))
     t = y + .068                                # the body's floor
     # body: a deep casting, its lens looking down on the glass, the forehead pad towards the pilot
     A(K.prism_side("skb", F, K.round_poly([(x - .075, t + .004), (x + .070, t), (x + .070, t + .052), (x + .012, t + .082), (x - .050, t + .078), (x - .090, t + .040)], .007), s - .052, s + .052, dk))

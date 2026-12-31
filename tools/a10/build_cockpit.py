@@ -286,6 +286,7 @@ def hud(g):
     g.quad((0, 0, 0), HUD_W, HUD_H, "Combiner", (0, 0, 1, 1))
     g.mx = np.eye(4)
     g.tube([(-.0795, .1385, 1.1655), (.0795, .1385, 1.1655)], .0032, "KnobBlack", 10)
+    g.tube([(-.0795, .053, 1.0025), (.0795, .053, 1.0025)], .0062, "KnobBlack", 12)              # the rail the glass stands in
 
 
 def seat(g):

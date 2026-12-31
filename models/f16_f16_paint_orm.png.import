@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/f16_f16_paint_orm.png-7711d65a13b658d1c4580a5
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

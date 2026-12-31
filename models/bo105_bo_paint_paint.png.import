@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/bo105_bo_paint_paint.png-58736e78661d29751fe6
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -281,7 +281,7 @@ def reflex_sight(b):
     for k in (-1, 1):          # the yoke: flat straps, out round the glass and in to the lamp housing
         out = [(.086, top + .002), (.090, Y + .010), (.088, Y - .022), (.050, bot - .002), (.014, bot - .004)]
         inn = [(.014, bot + .008), (.045, bot + .010), (.077, Y - .017), (.079, Y + .010), (.074, top + .002)]
-        pts = [(Z + k * u, v) for u, v in out + inn]
+        pts = [(Z + k * u, v) for u, v in S.round_path(out) + S.round_path(inn)]
         B(K.prism_front("syk", F, pts, X - .012, X + .012, dk))
         B(box("sar", (X + .001, Y + .006, Z + k * .0745), (.020, .040, .011), dk, .003))
         for v in (-.006, .018):
@@ -289,7 +289,7 @@ def reflex_sight(b):
         B(tube("swh", [(X + .004, Y + .012, Z + k * .089), (X + .018, Y + .012, Z + k * .097), (X + .030, Y + .006, Z + k * .100)], .0085, dk, 7))
     B(K.lathe("slh", [(0, -.056), (.012, -.054), (.021, -.044), (.021, -.036)] + [q for i in range(4) for q in ((.026, -.034 + i * .011), (.026, -.028 + i * .011), (.021, -.027 + i * .011), (.021, -.024 + i * .011))] + [(.024, .010), (.017, .014), (0, .014)], D(X, bot, Z), up, dk, 18, caps=False))
     B(K.lathe("skn", [(.031, 0), (.034, .003), (.034, .020), (.031, .023), (0, .023)], D(X - .004, Y + .036, Z - .090), -sd, dk, 24, caps=False), K.lathe("skp", [(.022, .0235), (0, .0235)], D(X - .004, Y + .036, Z - .090), -sd, mt, 16, caps=False))
-    B(tube("swg", [(X + .030, Y + .006, Z + k) for k in (-.100,)] + [(X + .046, Y - .020, Z - .098), (X + .056, Y - .046, Z - .072), (X + .060, Y - .060, Z - .034), (X + .061, Y - .064, Z), (X + .060, Y - .060, Z + .034), (X + .056, Y - .046, Z + .072), (X + .046, Y - .020, Z + .098), (X + .030, Y + .006, Z + .100)], .0042, dk, 6))
+    B(tube("swg", S.round_path([(X + .030, Y + .006, Z + k) for k in (-.100,)] + [(X + .046, Y - .020, Z - .098), (X + .056, Y - .046, Z - .072), (X + .060, Y - .060, Z - .034), (X + .061, Y - .064, Z), (X + .060, Y - .060, Z + .034), (X + .056, Y - .046, Z + .072), (X + .046, Y - .020, Z + .098), (X + .030, Y + .006, Z + .100)]), .0042, dk, 8))
     # the arm: a boxy casting up to the knuckle, its range placard, the bracket on the roof beam
     kx = X + .125
     ky = H.roof(kx, Z, CORE) - .055
