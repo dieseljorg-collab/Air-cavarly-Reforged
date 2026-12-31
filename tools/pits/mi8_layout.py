@@ -770,7 +770,7 @@ for sd, _q in ((-1, "p"), (1, "c")):
     toggle(n + "net", *G(45, 82), "INTERCOM SPU-7: net 1 or 2", ["1", "2"], 0, hide=True)
 _u = V3(-.10, 1); _u = unit(_u)
 KI = Board("ki13", "Compass", D(.615, .335, 0) - EAST * .028, EAST, _u, 0, 0, 56, 60, 1.0, "CENTRE", [(10, 0), (46, 0), (56, 10), (56, 46), (46, 60), (10, 60), (0, 46), (0, 10)], base=(26, 26, 27), deep=.05, res=3)
-item("compass", "mag", 28, 27, "Magnetic compass KI-13", r=22); text(28, 55, "КИ-13", 3)
+item("compass", "mag", 28, 27, "Magnetic compass KI-13", r=20.5); text(28, 56.4, "КИ-13", 2.8)
 
 # --- levers -------------------------------------------------------------------------------------------------------
 # the engines' fuel levers (стоп-краны) hang from the roof behind the breakers
