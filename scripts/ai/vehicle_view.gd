@@ -1,10 +1,11 @@
 class_name VehicleView
 extends Node3D
 ## Draws a VehicleBrain with its model (models/vehicles/<kind>.glb, built by
-## tools/vehicles/build_vehicles.gd): Humvee, M-ATV, pickup technical, BRDM-2 or BTR-70; or by
-## tools/vehicles/import_sketchfab.py: the 1991 Humvee, T-72M1 and Scud launcher; or by
+## tools/vehicles/build_vehicles.gd): gun truck, M-ATV and pickup technical; or by
+## tools/vehicles/import_sketchfab.py: the T-72M1 and Scud launcher; or by
 ## tools/shilka/build_zsu234.py: the ZSU-23-4; or by tools/coldwar/build.py: the 1988 vehicles, whose
-## tracks run (track.gdshader).
+## tracks run (track.gdshader) and which have a driver's place inside ("Open") that shows in place of
+## the closed hatch, dark windows and canvas flap ("Shut") while the player sits there: open_up().
 ## The body follows the slope, the wheels turn, the turret follows the gunner and the gun lifts
 ## toward his target, a muzzle flash shows while he fires, and a destroyed vehicle becomes a
 ## burnt-out wreck.
@@ -12,8 +13,7 @@ extends Node3D
 ## Each model is about 3-5k triangles in one body mesh (2 materials) plus the turret, gun and
 ## wheels, all sharing one small palette texture, so a vehicle costs ~10-20 draw calls.
 
-const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "brdm2": 0.535, "btr70": 0.55, "zu23": 0.36,
-	"humvee": 0.45, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175, "zsu234": 0.335}      # the others are measured
+const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175, "zsu234": 0.335}      # the others are measured
 ## How far up a gun points at an aircraft (rad), where it isn't the usual 0.6.
 const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45, "bmp2": 1.29, "m2": 1.03, "m113": 0.9, "m167": 1.1}
 const TRACK_SHADER := preload("res://scripts/ai/track.gdshader")
@@ -43,6 +43,8 @@ var _shoe := 0.15                    # length of one shoe
 var _shot_seen := -INF
 var _kick := 0.0
 var _wrecked := false
+var _open: Node3D                    # what only the player inside sees
+var _shut: Node3D                    # and what it stands in for
 var _flash: MeshInstance3D
 
 static var _models := {}             # kind -> PackedScene (or null when missing)
@@ -84,6 +86,9 @@ func _ready() -> void:
 	_gun = _model.find_child("Gun", true, false) as Node3D
 	_radar = _model.find_child("Radar", true, false) as Node3D
 	_dish = _model.find_child("Dish", true, false) as Node3D
+	_open = _model.find_child("Open", true, false) as Node3D
+	_shut = _model.find_child("Shut", true, false) as Node3D
+	open_up(false)
 	for c in _model.get_children():
 		if c.name.begins_with("Wheel_"):
 			_wheels.append(c)
@@ -107,6 +112,15 @@ func _ready() -> void:
 		_flash.scale = Vector3.ONE * 5.0      # a tank gun
 	var muzzle := _model.find_child("Muzzle", true, false) as Node3D
 	(muzzle if muzzle else self).add_child(_flash)
+
+
+## The player sits in the driver's place, the cab or under the canvas: hatch open, inside shown.
+func open_up(on: bool) -> void:
+	on = on and not _wrecked
+	if _open and _open.visible != on:
+		_open.visible = on
+		if _shut:
+			_shut.visible = not on
 
 
 ## A box with a turret, for a kind without a model.
@@ -286,6 +300,7 @@ func _turn_radar(dt: float, g: SoldierBrain, k: float) -> void:
 ## Burnt out: everything black and rust, tyres gone, turret knocked askew.
 func _wreck() -> void:
 	_wrecked = true
+	open_up(false)
 	_model.rotation = Vector3.ZERO
 	_flash.visible = false
 	var burnt := _mat("wreck", Color(0.09, 0.08, 0.07))

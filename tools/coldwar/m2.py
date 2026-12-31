@@ -24,7 +24,8 @@ SPOTS = {"Muzzle": MUZZLE, "Launcher": ("Turret", V((-1.04, .20, 2.38)))}
 GEAR = dict(wheels=dict(Road=[(y, WHEEL_Z) for y in WHEEL_Y], Idler=[IDLER[:2]], Sprocket=[SPROCKET[:2]]),
             track=dict(x=TRACK_X, links=82, pitch=.152, circles=[(WHEEL_Y[-1], WHEEL_Z, WHEEL_R), (WHEEL_Y[0], WHEEL_Z, WHEEL_R), SPROCKET] + [(y, .85, .07) for y in ROLLERS] + [IDLER], half=.045))
 VIEW, VIEW_Z = .92, 1.4
-VIEWS = dict(turret=((-3.0, 2.6, 4.2), (0, -.4, 2.3), 44), turret_r=((3.2, 2.6, 3.9), (.2, -.4, 2.3), 44), gear=((3.6, 1.0, .7), (1.2, .4, .6), 50))
+HATCH = V((-.63, 1.14, ROOF + .085))
+VIEWS = dict(eye=((-0.63, 1.08, 2.27), (-0.63, 2.14, 2.02), 80), eyed=((-0.63, 1.08, 2.27), (-0.63, 1.49, 1.67), 80), over=((-2.23, 2.74, 3.32), (-0.53, 1.04, 2.02), 50), turret=((-3.0, 2.6, 4.2), (0, -.4, 2.3), 44), turret_r=((3.2, 2.6, 3.9), (.2, -.4, 2.3), 44), gear=((3.6, 1.0, .7), (1.2, .4, .6), 50))
 GA, GB = V((0, 3.03, 1.13)), V((0, 1.62, ROOF))                    # the glacis from nose to roof
 GD = (GB - GA).normalized()
 GN = V((0, -GD.z, GD.y)) * -1 if GD.y > 0 else V((0, GD.z, -GD.y))
@@ -164,13 +165,12 @@ def roof(b):
     b.lathe([(.095, 0), (.095, .03), (.07, .045), (0, .045)], (.52, 1.60 - .02, z - .01), (0, 0, 1), PAINT, 14)
     # driver's raised hatch ring on the left with four periscopes, his lid hinged at the back
     c = V((-.63, 1.14, z))
-    b.lathe([(.43, -.06), (.41, .05), (.36, .085), (.32, .09)], c, (0, 0, 1), PAINT, 24)
-    b.lathe([(.31, .085), (.30, .125), (.24, .15), (0, .155)], c + V((0, -.03, 0)), (0, 0, 1), PAINT, 24)
+    b.lathe([(.43, -.02), (.41, .05), (.36, .080), (.30, .084)], c, (0, 0, 1), PAINT, 28, cap=False)
+    cut(b, HATCH, (0, 0, 1), .30, .12)
     for d in (-52, -18, 18, 52):
-        periscope(b, c + rot('Z', d) @ V((0, .34, .04)), .19, .09, .09, -d)
+        periscope(b, c + rot('Z', d) @ V((0, .354, .04)), .19, .09, .09, -d)
     b.box(c + V((0, -.36, .09)), (.42, .10, .07), PAINT, .012)
     b.cyl(c + V((-.24, -.40, .11)), c + V((.24, -.40, .11)), .025, STEEL, 8)
-    handle(b, c + V((-.10, .02, .15)), c + V((.10, .02, .15)), (0, 0, .04))
     # cargo hatch behind the turret: a shallow pyramid on a frame, with its torsion hinge
     x0, x1, y0, y1 = -.66, .62, -1.99, -2.69
     b.span((x0 - .04, y0 + .03, z - .01), (x1 + .04, y1 - .03, z + .03), PAINT, .010)
@@ -277,9 +277,9 @@ def turret():
     for p in rail:
         t.pipe([V(p) + V((0, .06, -.03)), V(p), V(p) + V((0, 0, .14)), V(p) + V((0, .10, .13))], .011, PAINT, 4)
     # a rolled tarpaulin and two packs lashed in it
-    t.cyl((.70, -1.99 + .02, 2.52), (-.10, -1.98 + .02, 2.52), .095, CANVAS, 10)
+    t.cyl((.70, -1.99 + .02, 2.52), (-.10, -1.98 + .02, 2.52), .095, CANVAS, 18)
     for x in (.5, .1):
-        t.lathe([(.099, -.012), (.099, .012)], (x, -1.965, 2.52), (1, 0, 0), DARK, 10, cap=False)
+        t.lathe([(.099, -.012), (.099, .012)], (x, -1.965, 2.52), (1, 0, 0), DARK, 18, cap=False)
     us.antenna(t, (1.08, -.62, z), 2.0)
     us.antenna(t, (.10, -1.52, z), 2.0)
     for x, y, d in ((1.02, -.02, 30), (-.50, -.05, 60), (.60, -1.52, 0), (-.45, -1.42, 0)):
@@ -329,8 +329,14 @@ def gun():
     return g
 
 
+def openings():
+    shut, open_ = Part("Shut"), Part("Open")
+    hatch(shut, open_, HATCH, (0, 0, 1), .30, (180, 104, .02), "bar", .040, .03, grip=.06, rise=.085)
+    return [(shut, None), (open_, None)]
+
+
 def parts():
     face = [(.95, -.004), (.90, -.022), (.52, -.055), (.46, -.040), (.40, -.030), (.36, .030), (.22, .045), (0, .05)]
     return [(body(), None), (twin_wheel("Road", TRACK_X, WHEEL_Y[2], WHEEL_Z, WHEEL_R, .165, .08, face, .055, 24, 10), None),
             (twin_wheel("Idler", TRACK_X, IDLER[0], IDLER[1], IDLER[2], .12, .08, [(.9, -.01), (.5, -.05), (.34, -.03), (.3, .03), (0, .04)], .025, 20, 8), None),
-            (sprocket("Sprocket", TRACK_X, SPROCKET[0], SPROCKET[1], SPROCKET[2], .17, 11, .62, .035), None), (shoe(.152, TRACK_W, True, True, .075), None), (turret(), None), (gun(), "Turret")]
+            (sprocket("Sprocket", TRACK_X, SPROCKET[0], SPROCKET[1], SPROCKET[2], .17, 11, .62, .035), None), (shoe(.152, TRACK_W, True, True, .075), None), (turret(), None), (gun(), "Turret")] + openings()

@@ -78,4 +78,4 @@ def body():
 
 
 def parts():
-    return [(body(), None), (ural.wheel(), None)]
+    return [(body(), None), (ural.wheel(), None)] + ural.openings()

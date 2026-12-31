@@ -5,7 +5,7 @@ import m35
 import us
 from kit import *
 
-NAME, SIZE = "m49", 1024
+NAME, SIZE = "m49", 2048
 CAMO, SIGN, LOOK, GEAR, VIEW, VIEW_Z, MUZZLE = us.CAMO, (.42, .40, .30), us.LOOK, m35.GEAR, m35.VIEW, 1.15, m35.MUZZLE
 TEXTS = {"m49_sign.png": "FLAMMABLE"}
 SIGNS = {"m49_star.png": us.star}
@@ -86,4 +86,4 @@ def body():
 
 
 def parts():
-    return [(body(), None), (m35.front_wheel(), None), (m35.rear_wheel(), None)]
+    return [(body(), None), (m35.front_wheel(), None), (m35.rear_wheel(), None)] + m35.openings()

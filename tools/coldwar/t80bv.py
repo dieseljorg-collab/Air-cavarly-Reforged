@@ -17,6 +17,9 @@ TRACK_X, TRACK_W = 1.40, .58
 DECK, FENDER, HALF = 1.42, 1.10, 1.70
 GREEN = (.072, .088, .042)
 LOOK = dict(Paint=("paint", GREEN, .72, 0), Gun=("dusty", (.035, .038, .033), .5, .5), Lamp=("clean", (.10, .11, .10), .35, .2), Canvas=("dusty", (.085, .085, .050), .95, 0))
+EYE = V((0, 2.19, 1.525))                 # at the driver's middle periscope
+VIEW = 1.0
+VIEWS = dict(left=((0, 2.19, 1.525), (-1, 2.19, 1.525), 80), back=((0, 2.19, 1.525), (0, 1, 1.525), 80), eye=((0, 2.19, 1.525), (0, 3.2, 1.40), 80), eyel=((0, 2.19, 1.525), (-.8, 2.99, 1.45), 80), eyed=((0.00, 1.56, 1.70), (0.00, 1.97, 1.10), 80), over=((-1.60, 3.22, 2.75), (0.10, 1.52, 1.45), 50), )
 DECALS = [("t80bv_number.png", -.98, 1.86, .44, .20, .9)]
 NUMBER = "317"
 GEAR = dict(wheels=dict(Road=[(y, WHEEL_Z) for y in WHEEL_Y], Idler=[IDLER[:2]], Sprocket=[SPROCKET[:2]]),
@@ -32,7 +35,7 @@ def glacis(x, t, h=0.0):
     return G0 + V((x, 0, 0)) + GD * t + GN * h
 
 
-def block(b, c, n, u, w=.135, h=.255, t=.075, lug=False):
+def block(b, c, n, u, w=.135, h=.255, t=.075):
     """One Kontakt-1 box on a surface: n out of it, u along its length."""
     n, u = V(n).normalized(), V(u).normalized()
     a = u.cross(n)
@@ -41,8 +44,6 @@ def block(b, c, n, u, w=.135, h=.255, t=.075, lug=False):
     hi = [c + n * t + a * x * (w / 2 - .016) + u * y * (h / 2 - .016) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     mid = [p + n * (t - .014) for p in lo]
     b.add(lo + mid + hi, [(i, (i + 1) % 4, (i + 1) % 4 + 4, i + 4) for i in range(4)] + [(i + 4, (i + 1) % 4 + 4, (i + 1) % 4 + 8, i + 8) for i in range(4)] + [(8, 9, 10, 11)], PAINT)
-    if lug:
-        b.box(c - u * (h / 2 + .004) + n * .022, (.03, .03, .03), STEEL)
 
 
 def body():
@@ -123,11 +124,11 @@ def front(b):
     for row, n in ((0, 8), (1, 8), (2, 7)):
         t = 1.12 - row * .272
         for k in range(n):
-            block(b, glacis((k - (n - 1) / 2) * w, t, .004), GN, GD, w, .262, .07, True)
+            block(b, glacis((k - (n - 1) / 2) * w, t, .004), GN, GD, w, .262, .07)
     for s in (-1, 1):
         for k, (x, t) in enumerate(((.66, .64), (.81, .64), (.60, .36), (.75, .36), (.90, .42), (.55, .10), (.70, .10), (.85, .15))):
-            block(b, glacis(s * x, t, .004), GN, GD, w, .262, .07, True)
-        block(b, glacis(s * .93, 1.10, .004), GN, GD, w, .262, .07, True)
+            block(b, glacis(s * x, t, .004), GN, GD, w, .262, .07)
+        block(b, glacis(s * .93, 1.10, .004), GN, GD, w, .262, .07)
         # towing hook, head lamp on its bracket with the hoop guard
         c = glacis(s * .69, 1.08)
         b.pipe([c + GN * .0, c + GN * .13 + GD * .01, c + GN * .165 + GD * .08, c + GN * .13 + GD * .15, c + GN * .03 + GD * .16], .026, PAINT, 6)
@@ -142,8 +143,11 @@ def front(b):
         c = V((s * .70, 3.30, .80))
         b.pipe([c + V((-.07, 0, 0)), c + V((-.07, .10, -.02)), c + V((.07, .10, -.02)), c + V((.07, 0, 0))], .024, PAINT, 6)
     # the driver: hatch, its cover ring, three periscopes under a hood
-    b.lathe([(.33, 0), (.33, .03), (.29, .05), (0, .058)], (0, 1.62, DECK + .005), (0, 0, 1), PAINT, 20)
-    handle(b, (-.10, 1.50, DECK + .06), (.10, 1.50, DECK + .06), (0, 0, .035))
+    b.lathe([(.32, 0), (.32, .024), (.28, .028)], (0, 1.62, DECK), (0, 0, 1), PAINT, 28)
+    b.mx = Matrix.Translation((0, 1.62, DECK + .02))
+    lid(b, .275, .035, .02, 28, False)
+    b.mx = Matrix.Identity(4)
+    handle(b, (-.07, 1.67, DECK + .065), (.07, 1.67, DECK + .065), (0, 0, .035))
     b.hexa([(-.38, 1.90, DECK), (.38, 1.90, DECK), (.36, 2.06, DECK - .01), (-.36, 2.06, DECK - .01), (-.38, 1.90, DECK + .10), (.38, 1.90, DECK + .10), (.36, 2.08, DECK + .085), (-.36, 2.08, DECK + .085)], PAINT, .012)
     for x in (-.23, 0, .23):
         b.box((x, 2.078, DECK + .036), (.17, .012, .055), GLASS)
@@ -234,7 +238,7 @@ def mantlet(t):
     # the gun's opening with its canvas collar
     t.lathe([(.30, 1.10), (.335, 1.30), (.325, 1.46), (.27, 1.60), (.235, 1.72), (.20, 1.74)], (0, 0, TRUNNION.z - .01), (0, 1, 0), CANVAS, 18, cap=False)
     for r, y in ((.335, 1.47), (.275, 1.59)):
-        t.lathe([(r - .01, y - .025), (r + .012, y - .012), (r + .012, y + .012), (r - .01, y + .025)], (0, 0, TRUNNION.z - .01), (0, 1, 0), CANVAS, 18, cap=False)
+        t.lathe([(r - .05, y - .025), (r + .012, y - .012), (r + .012, y + .012), (r - .05, y + .025)], (0, 0, TRUNNION.z - .01), (0, 1, 0), CANVAS, 18, cap=False)
     # Luna searchlight on its arm, right of the gun, and the coaxial gun's port
     l = V((.56, 1.72, 1.79))
     t.lathe([(.06, -.20), (.17, -.12), (.205, -.02), (.205, .05), (.185, .055)], l, (0, 1, 0), PAINT, 20, cap=False)
@@ -361,9 +365,30 @@ def gun():
     return g
 
 
+def openings():
+    """The gun lies right over the driver's hatch, so he drives with it shut and looks through his three periscopes."""
+    open_ = Part("Open")
+    r, up, low = .130, .058, .050                     # how far the glasses are from his eye, and their half heights
+    side = 2 * r * math.tan(math.radians(22.5))
+    for k in range(8):
+        open_.mx = Matrix.Translation(EYE) @ Matrix.Rotation(math.radians(-45 * k), 4, 'Z')
+        w = side / 2 + .012
+        if k in (0, 1, 7):
+            open_.span((-w, r, up), (w, r + .02, .16), DARK)
+            open_.span((-w, r, -.16), (w, r + .02, -low), DARK)
+            for s in (-1, 1):
+                open_.span((s * (w - .012), r, -low), (s * w, r + .02, up), DARK)
+        else:
+            open_.span((-w, r, -.16), (w, r + .02, .16), DARK)
+    open_.mx = Matrix.Identity(4)
+    for z in (-.17, .14):
+        open_.span((EYE.x - .16, EYE.y - .16, EYE.z + z), (EYE.x + .16, EYE.y + .16, EYE.z + z + .02), DARK)
+    return [(open_, None)]
+
+
 def parts():
     face = [(.93, -.004), (.88, -.035), (.62, -.075), (.52, -.070), (.34, -.055), (.30, .015), (.20, .030), (0, .034)]
     return [(body(), None), (twin_wheel("Road", TRACK_X, WHEEL_Y[2], WHEEL_Z, WHEEL_R, .17, .11, face), None),
             (twin_wheel("Idler", TRACK_X, IDLER[0], IDLER[1], IDLER[2], .13, .12, [(.9, -.01), (.5, -.05), (.34, -.03), (.3, .02), (0, .03)], .02, 18, 6), None),
             (sprocket("Sprocket", TRACK_X, SPROCKET[0], SPROCKET[1], SPROCKET[2], .19, 12), None), (shoe(.164, TRACK_W), None),
-            (turret(), None), (gun(), "Turret")]
+            (turret(), None), (gun(), "Turret")] + openings()

@@ -5,33 +5,35 @@ extends RefCounted
 ## places worked out from its size, so any new vehicle can be ridden.
 ## Plain data, engine-free.
 
-## driver: his eye. hatch: true when his head is out of a roof hatch. The cabs' glass is
-## painted on, so from a cab he looks from just outside it: over the bonnet, or out of his side window.
+## driver: his eye. hatch: true when his head is out of a roof hatch; periscope: he stays under his closed
+## one and looks through its glass blocks. The 1988 trucks have a cab inside that VehicleView opens for him;
+## the desert vehicles' glass is painted on, so there he looks from just outside the cab.
 ## deck: men sitting outside, [where (on the deck), the way he faces]. bench: the same, inside under a
 ## cover. cab: the passenger seat's eye point and the way he faces.
 const SPOTS := {
-	"m2": {"driver": Vector3(-0.62, 2.38, -1.1), "hatch": true,
-		"deck": [[Vector3(1.42, 1.97, 2.2), -PI * 0.5], [Vector3(-1.42, 1.97, 2.2), PI * 0.5], [Vector3(1.42, 1.97, 2.85), -PI * 0.5], [Vector3(-1.42, 1.97, 2.85), PI * 0.5], [Vector3(0.45, 1.97, 2.95), PI], [Vector3(-0.45, 1.97, 2.95), PI]]},
-	"m113": {"driver": Vector3(-0.68, 2.25, -1.0), "hatch": true,
-		"deck": [[Vector3(1.18, 1.9, 0.9), -PI * 0.5], [Vector3(-1.18, 1.9, 0.9), PI * 0.5], [Vector3(1.18, 1.9, 1.6), -PI * 0.5], [Vector3(-1.18, 1.9, 1.6), PI * 0.5], [Vector3(0.45, 1.9, 2.2), PI], [Vector3(-0.45, 1.9, 2.2), PI]]},
-	"bmp2": {"driver": Vector3(-0.62, 1.95, -1.0), "hatch": true,
+	"m2": {"driver": Vector3(-0.63, 2.265, -1.08), "hatch": true,
+		"deck": [[Vector3(1.05, 1.95, 2.1), -PI * 0.5], [Vector3(-1.05, 1.95, 2.1), PI * 0.5], [Vector3(1.05, 1.95, 2.7), -PI * 0.5], [Vector3(-1.05, 1.95, 2.7), PI * 0.5], [Vector3(0.4, 1.95, 2.85), PI], [Vector3(-0.4, 1.95, 2.85), PI]]},
+	"m113": {"driver": Vector3(-0.68, 2.135, -0.94), "hatch": true,
+		"deck": [[Vector3(1.1, 1.85, 1.1), -PI * 0.5], [Vector3(-1.1, 1.85, 1.1), PI * 0.5], [Vector3(1.1, 1.85, 1.7), -PI * 0.5], [Vector3(-1.1, 1.85, 1.7), PI * 0.5], [Vector3(0.45, 1.85, 1.95), PI], [Vector3(-0.45, 1.85, 1.95), PI]]},
+	"bmp2": {"driver": Vector3(-0.62, 1.875, -0.92), "hatch": true,
 		"deck": [[Vector3(1.12, 1.62, 1.5), -PI * 0.5], [Vector3(-1.12, 1.62, 1.5), PI * 0.5], [Vector3(1.12, 1.62, 2.1), -PI * 0.5], [Vector3(-1.12, 1.62, 2.1), PI * 0.5], [Vector3(0.45, 1.62, 2.75), PI], [Vector3(-0.45, 1.62, 2.75), PI]]},
-	"btr70": {"driver": Vector3(-0.5, 2.55, -2.1), "hatch": true,
-		"deck": [[Vector3(0.92, 1.86, 0.3), -PI * 0.5], [Vector3(-0.92, 1.86, 0.3), PI * 0.5], [Vector3(0.92, 1.86, 0.95), -PI * 0.5], [Vector3(-0.92, 1.86, 0.95), PI * 0.5], [Vector3(0.92, 1.86, 1.6), -PI * 0.5], [Vector3(-0.92, 1.86, 1.6), PI * 0.5]]},
-	"brdm2": {"driver": Vector3(-0.45, 2.5, -1.1), "hatch": true,
-		"deck": [[Vector3(0.72, 1.85, 1.0), -PI * 0.5], [Vector3(-0.72, 1.85, 1.0), PI * 0.5]]},
-	"t80bv": {"driver": Vector3(-0.35, 1.65, -2.2), "hatch": true,
-		"deck": [[Vector3(1.55, 1.45, 1.9), -PI * 0.5], [Vector3(-1.55, 1.45, 1.9), PI * 0.5]]},
+	"btr70": {"driver": Vector3(-0.4, 2.13, -1.98), "hatch": true,
+		"deck": [[Vector3(0.86, 1.86, 0.3), -PI * 0.5], [Vector3(-0.86, 1.86, 0.3), PI * 0.5], [Vector3(0.86, 1.86, 0.95), -PI * 0.5], [Vector3(-0.86, 1.86, 0.95), PI * 0.5], [Vector3(0.8, 1.94, 1.6), -PI * 0.5], [Vector3(-0.8, 1.94, 1.6), PI * 0.5]]},
+	"brdm2": {"driver": Vector3(-0.4, 2.21, -1.0), "hatch": true,
+		"deck": [[Vector3(0.66, 1.98, 1), -PI * 0.5], [Vector3(-0.66, 1.98, 1), PI * 0.5]]},
+	"t80bv": {"driver": Vector3(0.0, 1.525, -2.19), "periscope": true,
+		"deck": [[Vector3(1.5, 1.41, 1.9), -PI * 0.5], [Vector3(-1.5, 1.41, 1.9), PI * 0.5]]},
 	"t72": {"driver": Vector3(0.0, 1.65, -2.2), "hatch": true,
 		"deck": [[Vector3(1.55, 1.4, 1.9), -PI * 0.5], [Vector3(-1.55, 1.4, 1.9), PI * 0.5]]},
-	"m35": {"driver": Vector3(-0.45, 2.2, -1.56),
+	"m35": {"driver": Vector3(-0.42, 2.14, -0.84),
 		"bench": [[Vector3(0.9, 1.72, 2.9), PI * 0.5], [Vector3(-0.9, 1.72, 2.9), -PI * 0.5], [Vector3(0.9, 1.72, 2.2), PI * 0.5], [Vector3(-0.9, 1.72, 2.2), -PI * 0.5], [Vector3(0.9, 1.72, 1.5), PI * 0.5], [Vector3(-0.9, 1.72, 1.5), -PI * 0.5]]},
-	"ural": {"driver": Vector3(-0.5, 2.25, -1.62),
+	"ural": {"driver": Vector3(-0.56, 2.26, -0.72),
 		"bench": [[Vector3(0.95, 1.85, 2.9), PI * 0.5], [Vector3(-0.95, 1.85, 2.9), -PI * 0.5], [Vector3(0.95, 1.85, 2.2), PI * 0.5], [Vector3(-0.95, 1.85, 2.2), -PI * 0.5], [Vector3(0.95, 1.85, 1.5), PI * 0.5], [Vector3(-0.95, 1.85, 1.5), -PI * 0.5]]},
-	"m49": {"driver": Vector3(-0.45, 2.2, -1.56), "cab": [Vector3(0.9, 2.1, -0.85), -PI * 0.5]},
-	"uralfuel": {"driver": Vector3(-0.5, 2.25, -1.62), "cab": [Vector3(1.14, 2.2, -1.0), -PI * 0.5]},
-	"bm21": {"driver": Vector3(-0.5, 2.25, -1.62), "cab": [Vector3(1.14, 2.2, -1.0), -PI * 0.5]},
-	"humvee": {"driver": Vector3(-0.6, 1.5, -0.95), "cab": [Vector3(1.22, 1.45, -0.25), -PI * 0.5]},
+	"m49": {"driver": Vector3(-0.42, 2.14, -0.84), "cab": [Vector3(0.42, 2.14, -0.84), -PI * 0.5]},
+	"uralfuel": {"driver": Vector3(-0.56, 2.26, -0.72), "cab": [Vector3(0.6, 2.26, -0.72), -PI * 0.5]},
+	"bm21": {"driver": Vector3(-0.56, 2.26, -0.72), "cab": [Vector3(0.6, 2.26, -0.72), -PI * 0.5]},
+	"humvee": {"driver": Vector3(-0.52, 1.5, -0.04),
+		"deck": [[Vector3(0.7, 1.27, 1.75), PI * 0.5], [Vector3(-0.7, 1.27, 1.75), -PI * 0.5], [Vector3(0.7, 1.27, 1.05), PI * 0.5]]},
 	"gun_truck": {"driver": Vector3(-0.5, 1.65, -0.72), "cab": [Vector3(1.15, 1.6, 0.0), -PI * 0.5]},
 	"matv": {"driver": Vector3(-0.55, 2.25, -1.24), "cab": [Vector3(1.27, 2.2, -0.25), -PI * 0.5]},
 	"technical": {"driver": Vector3(-0.38, 1.4, -0.72), "cab": [Vector3(0.9, 1.35, -0.1), -PI * 0.5]},
@@ -54,6 +56,8 @@ const GUNS := {
 ## How far up each gun goes in his hands (rad) where VehicleView has no figure, and how far down.
 const UP := {"t80bv": 0.24, "t72": 0.24, "d30": 0.6, "m102": 0.6, "tow": 0.4, "m113": 0.9, "gun_truck": 0.9, "matv": 0.9, "technical": 1.0}
 const DOWN := -0.14
+## The gunner's eye behind the sight of an open gun, in the gun's own frame.
+const SIGHTS := {"zu23": Vector3(-0.33, 0.445, 0.5), "m167": Vector3(0, 0.588, 0.76)}
 
 
 ## A vehicle the player can get into: not a pallet, a towed gun without direct sights or the Abrams
@@ -91,6 +95,15 @@ static func rider_seats(v: VehicleBrain) -> int:
 
 static func hatch(v: VehicleBrain) -> bool:
 	return bool((SPOTS.get(v.kind, {}) as Dictionary).get("hatch", false))
+
+
+static func periscope(v: VehicleBrain) -> bool:
+	return bool((SPOTS.get(v.kind, {}) as Dictionary).get("periscope", false))
+
+
+## The player's place is one behind an opened hatch, in the cab or under the canvas (VehicleView.open_up).
+static func opened(v: VehicleBrain, post: String) -> bool:
+	return post == "driver" or (post == "rider" and under_cover(v))
 
 
 static func driver_eye(v: VehicleBrain) -> Vector3:

@@ -7,12 +7,13 @@ extends SceneTree
 ## alone; Stingers, a Vulcan and a Bradley bring an enemy helicopter down.
 
 const DT := 1.0 / 30.0
-## kind: [length, width of the hull, most triangles, most draw calls]
+## kind: [length, width of the hull, most triangles, most draw calls], as the vehicle is seen from outside
 const MODELS := {
-	"t80bv": [7.4, 3.6, 41000, 12], "bmp2": [6.74, 3.15, 32500, 12], "bm21": [7.35, 2.7, 21000, 6],
-	"d30": [4.4, 5.0, 6500, 3], "ural": [7.35, 2.7, 14500, 4], "uralfuel": [7.4, 2.7, 16000, 4],
-	"m2": [6.45, 3.2, 42500, 12], "m113": [4.86, 2.69, 30500, 12], "m35": [7.4, 2.5, 18000, 4], "m49": [7.4, 2.5, 20500, 4],
+	"t80bv": [7.4, 3.6, 41000, 12], "bmp2": [6.74, 3.15, 32500, 13], "bm21": [7.35, 2.7, 22500, 7],
+	"d30": [4.4, 5.0, 6500, 3], "ural": [7.35, 2.7, 14500, 5], "uralfuel": [7.4, 2.7, 16000, 5],
+	"m2": [6.45, 3.2, 42500, 13], "m113": [4.86, 2.69, 30500, 12], "m35": [7.4, 2.5, 18000, 5], "m49": [7.4, 2.5, 20500, 5],
 	"m102": [1.4, 1.4, 9000, 3], "m198": [5.6, 5.1, 12000, 3], "m167": [3.6, 2.0, 8000, 3], "tow": [1.6, 2.0, 4500, 3],
+	"btr70": [7.54, 2.8, 30000, 8], "brdm2": [5.75, 2.35, 24500, 6], "humvee": [4.72, 2.6, 20000, 4], "zu23": [3.12, 2.3, 15500, 3],
 	"stores": [1.25, 1.1, 2600, 1], "bladder": [1.4, 2.2, 3100, 1],
 }
 
@@ -47,7 +48,7 @@ func _model(kind: String, want: Array) -> void:
 	var draws := 0
 	var box := AABB()
 	for n: MeshInstance3D in view._model.find_children("*", "MeshInstance3D", true, false):
-		if n.name == "" or n == view._flash:
+		if n.name == "" or n == view._flash or not n.visible:
 			continue
 		draws += n.mesh.get_surface_count()
 		for s in n.mesh.get_surface_count():
@@ -59,6 +60,13 @@ func _model(kind: String, want: Array) -> void:
 		absf(box.position.y) < (0.2 if kind == "m198" else 0.09) and absf(box.size.z - float(want[0])) < 0.45 and absf(box.size.x - float(want[1])) < 0.35)
 	_check("%s has what its weapons need" % kind, (not v.armed() or view._gun != null) and view._model.find_child("Muzzle", true, false) != null
 		and (not VehicleBrain.KINDS[kind].has("missile") or view._model.find_child("Launcher", true, false) != null))
+	if RideSpots.posts(v).has("driver"):
+		var open: Node3D = view._open
+		var hidden: bool = open != null and not open.visible and (view._shut == null or view._shut.visible)
+		view.open_up(true)
+		var shown: bool = open != null and open.visible and (view._shut == null or not view._shut.visible)
+		view.open_up(false)
+		_check("%s: its driver's place opens for the player only" % kind, hidden and shown and not open.visible)
 	if kind in ["t80bv", "bmp2", "m2", "m113"]:
 		_check("%s: a shoe is %.0f mm long" % [kind, view._shoe * 1000.0], view._shoe > 0.13 and view._shoe < 0.18)
 		v.speed = 4.0

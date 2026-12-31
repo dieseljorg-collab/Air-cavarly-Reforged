@@ -7,7 +7,7 @@ from kit import *
 
 GREEN = (.082, .092, .042)
 LOOK = dict(Paint=("paint", GREEN, .68, 0), Gun=("dusty", (.030, .031, .030), .6, .3), Lamp=("clean", (.35, .33, .28), .25, .1), Canvas=("dusty", (.105, .100, .062), .95, 0))
-NAME, SIZE = "ural", 1024
+NAME, SIZE = "ural", 2048
 DECALS = [("ural_number.png", .97, 1.30, .62, .13, .85)]
 NUMBER = "48-17 CA"
 R, WZ, TX, TW = .625, .605, 1.0, .37
@@ -15,6 +15,7 @@ FRONT_Y, REAR = 2.24, (-1.285, -2.685)
 MUZZLE = V((0, 0, 2.0))
 GEAR = dict(wheels=dict(Tyre=[(FRONT_Y, WZ), (REAR[0], WZ), (REAR[1], WZ)]))
 VIEW = 1.02
+VIEWS = dict(eye=((-.56, .72, 2.26), (-.56, 1.7, 2.12), 80), eyed=((-.56, .72, 2.26), (-.30, 1.35, 1.72), 80), eyer=((-.56, .72, 2.26), (.7, 1.0, 2.0), 80), bench=((-.90, -1.6, 2.45), (.6, -3.6, 2.0), 85), benchf=((.90, -3.0, 2.45), (-.4, -.4, 2.1), 85), cab_l=((-3.6, 4.2, 2.8), (-.3, 1.2, 1.9), 40), tail=((-2.6, -6.4, 2.4), (0, -3.6, 1.6), 40))
 
 
 def chassis(b, tail=-3.62):
@@ -39,6 +40,7 @@ def chassis(b, tail=-3.62):
         b.pipe([(s * .54, REAR[0] + .02, .70), (s * .54, m + .3, .86), (s * .54, m, .90), (s * .54, m - .3, .86), (s * .54, REAR[1] - .02, .70)], .055, DARK, 4)
         b.box((s * .54, m, .86), (.16, .22, .26), DARK, .02)
         # tail lamps, tow hooks, mud flaps
+        b.box((s * .82, tail - .005, 1.13), (.05, .03, .26), DARK, 0)
         b.box((s * .82, tail - .02, .98), (.22, .07, .11), DARK, .01)
         b.box((s * .82, tail - .058, .98), (.17, .010, .07), GLASS)
     # bumper with hooks, winch rope guides
@@ -86,20 +88,43 @@ def nose(b):
     b.pipe([(-.45, 1.6, .80), (-.62, 1.0, .72), (-.62, .2, .70), (-1.16, .0, .70)], .05, STEEL, 8)
 
 
+CAB = dict(z0=1.12, z1=1.84, zr=2.62, yf=1.62, yb=.22, ys=1.46, W=1.17, T=1.10)     # yf, yb: fire and back wall; ys: top of the windscreen
+
+
+def panes(shut):
+    """The painted windows and the dark behind them, as seen from outside."""
+    z1, zt, yf, yb, ys, W = CAB["z1"], CAB["zr"] - .15, CAB["yf"], CAB["yb"], CAB["ys"], CAB["W"]
+    shut.span((-CAB["T"] + .06, yb + .10, z1 - .02), (CAB["T"] - .06, ys - .12, zt), DARK)
+
+    def half(s):
+        shut.hexa([(W - .034, yb + .12, z1), (W - .026, yb + .12, z1), (W - .026, yf - .05, z1), (W - .034, yf - .05, z1), (W - .034, yb + .12, zt), (W - .026, yb + .12, zt), (W - .026, ys - .03, zt), (W - .034, ys - .03, zt)], GLASS)
+        shut.hexa([(.03, yf - .022, z1 + .03), (W - .07, yf - .022, z1 + .03), (W - .07, yf - .014, z1 + .03), (.03, yf - .014, z1 + .03), (.03, ys - .012, zt), (W - .07, ys - .012, zt), (W - .07, ys - .004, zt), (.03, ys - .004, zt)], GLASS)
+    shut.both(half)
+
+
+def openings(cargo=False):
+    shut, open_ = Part("Shut"), Part("Open")
+    panes(shut)
+    c = CAB
+    cabin(open_, c["W"] - .055, c["yb"] + .066, c["yf"] - .055, c["z0"] + .02, c["z1"] + .002, c["zr"] - .162, None, (.24, .26), (.22, .07, 42), (.56,), .40, None, INSIDE, INSIDE,
+          ((-.13, .055), (.01, .045), (.13, .045)), 1.10, panes=((-.55, 2.14, .47, .25), (.55, 2.14, .47, .25)))
+    return [(shut, None), (open_, None)]
+
+
 def cab(b):
     """Three-man steel cab: split windscreen, doors, a round-cornered roof."""
-    z0, z1, zr = 1.12, 1.84, 2.62
-    yf, yb = 1.62, .22                  # fire wall, back wall
-    ys = 1.46                           # top of the windscreen
-    W, T = 1.17, 1.10
+    z0, z1, zr = CAB["z0"], CAB["z1"], CAB["zr"]
+    yf, yb = CAB["yf"], CAB["yb"]
+    ys = CAB["ys"]
+    W, T = CAB["W"], CAB["T"]
     # tub up to the window sills, floor to sill, in one closed shell
     b.loft([[(-W, y0, z0), (W, y0, z0), (W, yb, z0), (-W, yb, z0)] if k == 0 else [(-W, y0, z), (W, y0, z), (W, yb, z), (-W, yb, z)] for k, (y0, z) in enumerate(((1.52, z0), (yf, 1.40), (yf + .02, z1)))], PAINT, cap=True)
+    x, q = W - .055, (yb + yf) / 2
+    cut(b, (0, q, z1), (0, 0, 1), 0, outline=[(-x, yb + .055 - q), (x, yb + .055 - q), (x, yf - .055 - q), (-x, yf - .055 - q)])
     # roof: rounded edges
     r = [(0, .0, W * .985, 0), (.05, .02, W, 0), (.12, .05, W * .985, 0), (.18, .12, W * .90, 0), (.20, .24, W * .72, 0)]
     b.loft([[(-w, ys + .10 - i, zr - .16 + h), (w, ys + .10 - i, zr - .16 + h), (w, yb - .03 + i, zr - .16 + h), (-w, yb - .03 + i, zr - .16 + h)] for h, i, w, _ in r], PAINT)
     b.lathe([(.13, 0), (.13, .03), (.09, .05), (0, .05)], (.45, .85, zr + .035), (0, 0, 1), PAINT, 14)
-    # pillars, dark inside behind the glass
-    b.span((-T + .06, yb + .10, z1 - .02), (T - .06, ys - .12, zr - .15), DARK)
     zt = zr - .15
 
     def pil(x0, x1, y0, y1, yt0, yt1, xt=0.0):
@@ -110,7 +135,6 @@ def cab(b):
         pil(W - .07, W - .003, yf + .015, yf - .06, ys + .035, ys - .04)                # windscreen pillar
         pil(W - .05, W, 1.16, 1.12, 1.16, 1.12)                                # quarter light's post
         # side glass and door lines
-        b.hexa([(W - .034, yb + .12, z1), (W - .026, yb + .12, z1), (W - .026, yf - .05, z1), (W - .034, yf - .05, z1), (W - .034, yb + .12, zt), (W - .026, yb + .12, zt), (W - .026, ys - .03, zt), (W - .034, ys - .03, zt)], GLASS)
         for a, c in (((1.48, z0 + .06), (1.48, z1)), ((.42, z0 + .06), (.42, z1)), ((.42, z0 + .06), (1.48, z0 + .06))):
             b.pipe([(W + .001, a[0], a[1]), (W + .001, c[0], c[1])], .009, DARK, 4)
         b.plate((W, .95, 1.42), .74, .36, .012, .05, PAINT)
@@ -124,7 +148,6 @@ def cab(b):
         for y in (1.20, .66):
             b.pipe([(W - .28, y, 1.12), (W - .06, y, .74)], .014, PAINT, 4)
         # windscreen half with its wiper
-        b.hexa([(.03, yf - .022, z1 + .03), (W - .07, yf - .022, z1 + .03), (W - .07, yf - .014, z1 + .03), (.03, yf - .014, z1 + .03), (.03, ys - .012, zt), (W - .07, ys - .012, zt), (W - .07, ys - .004, zt), (.03, ys - .004, zt)], GLASS)
         b.pipe([(.55, yf + .02, z1 + .02), (.30, yf - .035, z1 + .32)], .007, DARK, 4)
     b.both(half)
     pil(-.03, .03, yf + .02, yf - .05, ys + .03, ys - .04)
@@ -157,7 +180,7 @@ def spare(b, y, z=1.50, x=0.0):
         b.box((x + math.cos(a) * R * .965, y, z + math.sin(a) * R * .965), (.030, .28, .07), RUBBER, 0, rot('Y', -math.degrees(a)))
 
 
-def cargo(b):
+def cargo(b, shut, open_):
     """Wooden drop-side bed under a canvas tilt on hoops."""
     y0, y1, z, w = -.12, -4.02, 1.32, 1.235
     y1 = -3.72
@@ -190,22 +213,22 @@ def cargo(b):
         prof = [(-w - .012, 1.90), (-w - .012 + sag * .8, 2.35), (-w + .02 + sag, 2.60), (-w + .16, 2.80 - sag), (-w * .45, 2.90 - sag * 1.4), (0, 2.93 - sag * 1.6)]
         prof += [(-x, zz) for x, zz in reversed(prof[:-1])]
         rings.append([(x, y, zz) for x, zz in prof])
-    b.loft(rings, CANVAS, True)
+    tilt(b, shut, open_, rings, 2.80, w, (.78, 1.18, 1.80, z))
     # its rear flap, lashed down, and the ropes along the side
-    b.plate((0, y1 - .032, 2.36), 1.30, .86, .012, .06, CANVAS, (0, -1, 0))
+    shut.plate((0, y1 - .032, 2.36), 1.30, .86, .012, .06, CANVAS, (0, -1, 0))
     for s in (-1, 1):
         for k in range(9):
             y = y0 - .2 - k * .40
             b.pipe([(s * (w + .008), y, 1.96), (s * (w + .026), y - .04, 1.80)], .006, DARK, 4)
 
 
-def body():
+def body(shut, open_):
     b = Part("Body")
     chassis(b)
     nose(b)
     cab(b)
     under(b)
-    cargo(b)
+    cargo(b, shut, open_)
     # mud flaps
     for s in (-1, 1):
         for y in (REAR[0] + .74, REAR[1] - .74):
@@ -218,4 +241,5 @@ def wheel(y=REAR[0]):
 
 
 def parts():
-    return [(body(), None), (wheel(), None)]
+    more = openings()
+    return [(body(more[0][0], more[1][0]), None), (wheel(), None)] + more
