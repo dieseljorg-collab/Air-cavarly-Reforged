@@ -304,6 +304,8 @@ func _build() -> void:
 		anim.set_value(a, 1.0)
 	_find_effects()
 	_prop_blur = PropBlur.fit(model, def)
+	if def.plane:
+		CanopyGlass.fit(model)
 	for n in def.main_blades + def.tail_blades:
 		var b := model.find_child(n, true, false) as Node3D
 		if b:

@@ -276,7 +276,8 @@ static func _under(n: Node3D, top: Node3D) -> Transform3D:
 
 
 static func is_clear(m: Material) -> bool:
-	return m is BaseMaterial3D and (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+	return CanopyGlass.is_ours(m) \
+			or m is BaseMaterial3D and (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
 
 
 ## Nothing but a colour, a roughness and a metalness.
@@ -413,9 +414,12 @@ static func join_arrays(parts: Array, plain: bool, shadow: bool) -> Array:
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
 	var with_tangents := not plain and not shadow
+	var with_shade := with_tangents          # the shade the jets' builder baked into their corners
 	for p: Array in parts:
 		if p[0][Mesh.ARRAY_TANGENT] == null:
 			with_tangents = false
+		if p[0][Mesh.ARRAY_COLOR] == null:
+			with_shade = false
 	for p: Array in parts:
 		var a: Array = p[0]
 		var xf: Transform3D = p[1]
@@ -446,6 +450,8 @@ static func join_arrays(parts: Array, plain: bool, shadow: bool) -> Array:
 			var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
 			u.resize(v.size())
 			uvs.append_array(u)
+			if with_shade:
+				cols.append_array(a[Mesh.ARRAY_COLOR])
 			if with_tangents:
 				var t: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
 				for i in range(0, t.size(), 4):
@@ -463,9 +469,9 @@ static func join_arrays(parts: Array, plain: bool, shadow: bool) -> Array:
 	if not shadow:
 		arr[Mesh.ARRAY_NORMAL] = norms
 		arr[Mesh.ARRAY_TEX_UV] = uvs
-		if plain:
+		if plain or with_shade:
 			arr[Mesh.ARRAY_COLOR] = cols
-		elif with_tangents:
+		if with_tangents:
 			arr[Mesh.ARRAY_TANGENT] = tans
 	return arr
 

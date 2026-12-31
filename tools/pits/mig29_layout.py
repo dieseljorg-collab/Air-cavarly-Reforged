@@ -299,10 +299,9 @@ knob("hud_brt", *at(392, 190), "ЯРК: brightness of the head-up display", 0, 1
 button("hud_test", *at(450, 188), "ТЕСТ: hold it, the head-up display shows its test picture", 7, 7, None, None, "round", (196, 96, 60)); TG(*at(450, 166), "ТЕСТ", 2.6)
 rotary("hud_mode", *at(508, 190), "HEAD-UP DISPLAY: day, night, or the fixed grid to aim with when the computer is out", ["ДЕНЬ", "НОЧЬ", "СЕТКА"], 0, degs=[-90, -35, 50], r=11, look="pointer", size=2.5, rl=17)
 front("hdd", 616, 122, 748, 262, "Head-down display", lift=.030, base=(38, 40, 44), light="PANEL")
-screen("hdd_scr", *at(678, 186), 124, 104, "HEAD-DOWN DISPLAY (ИПВ): the head-up display's picture, or the radar's from above", reg(0, 0, 480, 400)); knob("hdd_brt", *at(704, 250), "HEAD-DOWN DISPLAY: brightness", .8, 7.5, "black", None, None); TG(*at(672, 250), "ЯРК", 2.8)
-front("hdds", 616, 104, 700, 121, "Display source", lift=.026, base=(38, 40, 44), light="PANEL")
-toggle("tv_src", *at(626, 112.5), "ЦЕЛЬ / ТРЕК: what the head-down display follows", ["ЦЕЛЬ", "ТРЕК"], 0, hide=True); text(*at(644, 109), "ЦЕЛЬ", 2.0); text(*at(644, 117), "ТРЕК", 2.0)
-toggle("hdd_src", *at(688, 112.5), "ТАКТ / ДУБЛ: the situation from above, or a copy of the head-up display", ["ТАКТ", "ДУБЛ"], 1, hide=True); text(*at(668, 109), "ТАКТ", 2.0); text(*at(668, 117), "ДУБЛ", 2.0)
+screen("hdd_scr", *at(678, 186), 124, 104, "HEAD-DOWN DISPLAY (ИПВ): the head-up display's picture, or the radar's from above", reg(0, 0, 480, 400)); knob("hdd_brt", *at(704, 250), "HEAD-DOWN DISPLAY: brightness", .8, 7.5, "black", None, None); TG(*at(688, 250), "ЯРК", 2.4)
+toggle("tv_src", *at(628, 251), "ЦЕЛЬ / ТРЕК: what the head-down display follows", ["ЦЕЛЬ", "ТРЕК"], 0, hide=True); text(*at(641, 247.5), "ЦЕЛЬ", 2.0); text(*at(641, 254.5), "ТРЕК", 2.0)
+toggle("hdd_src", *at(658, 251), "ТАКТ / ДУБЛ: the situation from above, or a copy of the head-up display", ["ТАКТ", "ДУБЛ"], 1, hide=True); text(*at(671, 247.5), "ТАКТ", 2.0); text(*at(671, 254.5), "ДУБЛ", 2.0)
 
 # angle of attack and load, master warning
 front("aoap", 220, 122, 294, 234, "Angle of attack and load", lift=.006, shape=[(220, 160), (252, 128), (294, 122), (294, 234), (220, 234)])

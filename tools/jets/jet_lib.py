@@ -21,6 +21,7 @@ import a10_stores as W            # noqa: E402
 import heli_lib as S              # noqa: E402
 import mil_lib as K               # noqa: E402
 import paint as P                 # noqa: E402
+import polish                     # noqa: E402
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 Flat, unwrap_faces, rect, stencils = T.Flat, T.unwrap_faces, T.rect, T.stencils
@@ -255,6 +256,22 @@ def finish(jet, b, statics, extra=()):
     for node, key in (("Glass", "glass"), ("Pit", "pit"), ("Pilot", "pilot")) + tuple(extra):
         K.join(b, "%s_%s" % (n, node), (key,), b.root)
     b.mat = K.finish_paint(b.atlas, b.root, n + "_Paint")
+    polish.right_way_out(b.root)
+    polish.shade_corners(b.root, skip=("Glass",) + tuple("%s_%s" % (n, k) for k, _ in getattr(b, "loads", [])))
+
+
+def K_dense(xs, step):
+    """The stations and more between them, no further apart than `step`."""
+    out = [xs[0]]
+    for a, c in zip(xs, xs[1:]):
+        n = max(1, math.ceil((c - a) / step - 1e-6))
+        out += [a + (c - a) * i / n for i in range(1, n + 1)]
+    return out
+
+
+def frame_mats(m, outside):
+    """The three of a canopy frame: painted outside, rubber along the glass, dull black towards the pilot."""
+    return [outside, m["rubber"], m["frame"]]
 
 
 def godot(v):

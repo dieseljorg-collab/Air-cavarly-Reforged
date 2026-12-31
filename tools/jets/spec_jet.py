@@ -109,7 +109,7 @@ class Maker:
         return secs[-1][1:] if s > secs[-1][0] else secs[0][1:]
 
     @staticmethod
-    def thick(u, th, n=10):
+    def thick(u, th, n=14):
         """Half the thickness of a wing at the part u of its chord: straight between the points K.foil makes."""
         f = lambda u: 5 * th * (.2969 * math.sqrt(u) - .1260 * u - .3516 * u * u + .2843 * u ** 3 - .1036 * u ** 4)       # noqa: E731
         i = min(int(math.acos(1 - 2 * min(max(u, 0), 1)) / math.pi * n), n - 1)
@@ -133,17 +133,18 @@ class Maker:
 
     def fin_out(self, x, y):
         le, te, s, th = self.sect(self.q["fin"], y)
-        return s + self.thick((x - le) / (te - le), th, 9)
+        return s + self.thick((x - le) / (te - le), th, 12)
 
     # --- fuselage -------------------------------------------------------------------------------------------------------
     def hull(self):
         q, b, m = self.q, self.b, self.b.m
-        o = K.skin(self.n + "_Hull", self.F, self.body, self.stations(q["body"], .55), 14, m["skin"])
+        o = K.skin(self.n + "_Hull", self.F, self.body, self.stations(q["body"], .30), 24, m["skin"])
         x0, x1 = q["glass"][0][0] + .22, q["glass"][-1][1] - .03
         hw = lambda x: self.hump.sec(x)[3] - .045                  # noqa: E731
         xs = [x0 + (x1 - x0) * i / 6 for i in range(7)]
         lo = min(self.sill(x) for x in xs) - q.get("deep", .62)
         side = lambda sg: [(x, sg * hw(x) * (.6 if x == x0 else 1)) for x in xs]                 # noqa: E731
+        self.opening = (xs, [p[1] for p in side(1)])
         o = K.boolean(o, K.prism_top("cut", self.F, side(1) + side(-1)[::-1], lo, 4, m["pit"]))
         if "room" in q:
             a, c, w, top = q["room"]
@@ -159,8 +160,10 @@ class Maker:
         b.add("body", o)
         rear = q["glass"][-1][1]
         at = q.get("spine", rear + .3)
-        sp = K.skin(self.n + "_Spine", self.F, self.hump, [at] + [x for x in self.stations(q["hump"], .6) if x > at + .02], 10, m["skin"])
+        sp = K.skin(self.n + "_Spine", self.F, self.hump, [at] + [x for x in self.stations(q["hump"], .32) if x > at + .02], 18, m["skin"])
         b.add("body", sp)
+        a = q["glass"][0][0]                          # the fairing that lifts the skin to the windscreen's foot
+        b.add("body", K.skin(self.n + "_SpineFore", self.F, self.hump, [self.hump.x0 + (a + .012 - self.hump.x0) * i / 4 for i in range(5)], 18, m["skin"]))
 
     def can(self, x, t, lift=0.0):
         """A point of the glass: t 0 at the crown to 1 at the sill; `flat`: half width of a flat front pane."""
@@ -177,35 +180,110 @@ class Maker:
             return x, ys + (yt - ys) * (1 - t ** 1.45) + lift * (1 - t), fl + (w - fl) * t ** .72 + lift * t
         return x, ys + (yt - ys) * max(math.cos(a), 0) ** .88 + lift * math.cos(a), (w + lift) * math.sin(a) ** .93
 
+    def out_of(self, x, t):
+        """Which way the outside lies at a point of the glass, square to it (model)."""
+        e = .004
+        p = [Vector(self.D(*self.can(x, min(max(k, 0), 1)))) for k in (t - e, t + e)]
+        d = p[1] - p[0]
+        if t <= e:
+            return self.F.dir(0, 1)
+        n = Vector((-d.z, 0, d.x)) if d.length > 1e-9 else self.F.dir(0, 1)
+        if n.x < -1e-6 or (abs(n.x) <= 1e-6 and n.z < 0):
+            n = -n
+        return n.normalized()
+
+    def bow(self, x, w, d, n=28, lift=.0):
+        """A frame over the glass at x from sill to sill, in one piece: points, outward directions."""
+        half = P_ = [self.D(*self.can(x, k / 60, lift)) for k in range(61)]
+        half = L.polish.smooth(P_, n)
+        whole = [Vector((-p.x, p.y, p.z)) for p in reversed(half[1:])] + half
+        k = len(whole)
+        out = []
+        for i in range(k):
+            t = (whole[min(i + 1, k - 1)] - whole[max(i - 1, 0)]).normalized()
+            o = Vector((-t.z, 0, t.x))                     # the arch lies across, port to starboard
+            out.append(o if o.z > 0 or abs(o.z) < 1e-9 else o)
+        return whole, out
+
     def canopy(self):
         q, b, m, can = self.q, self.b, self.b.m, self.can
+        PO = L.polish
         gl = q["glass"]
-        ts = [0, .15, .3, .42, .56, .72, .88, 1.0]
-        tc = [i / 9 for i in range(10)]
+        ts = [0, .15, .3] + [.3 + .7 * i / 14 for i in range(1, 15)]
+        tc = [i / 18 for i in range(19)]
         r = q.get("frame", .022)
         fm = m[q.get("frame_mat", "pod_c")]
         end = q.get("spine", gl[-1][1] + .3) + .02
+        three = L.frame_mats(m, fm)
+        wb = q.get("bow", 2.6 * r)                        # how wide the bows are, fore and aft
+        db = 1.5 * r
+        D_ = lambda pts: [self.D(*p) for p in pts]             # noqa: E731
+
+        def bow(x, on, w=wb):
+            pts, outs = self.bow(x, w, db)
+            b.add(on, PO.strip("frame", pts, outs, w, db, three), PO.screws("screw", pts, outs, .062, db * .70 + .0008, m["gunblack"]))
+        for i, (a, c) in enumerate(gl):
+            moves = i > 0 and "opens" in q
+            on = "canopy" if moves else "body"
+            for x in ((c,) if i == 0 else (a, c)):
+                bow(x + (0 if i == 0 and gl[1][0] - c > wb * .8 else -wb * .30 if x == c else wb * .30), on)
         for sd in (0, 1):
             fix = K.mirrored if sd else (lambda o: o)
             sg = -1 if sd else 1
-            tb = lambda pts, rr: self.tube("frame", [(x, y, s * sg) for x, y, s in pts], rr, fm, 6)       # noqa: E731, B023
+            side = lambda pts: [(x, y, s * sg) for x, y, s in pts]               # noqa: E731, B023
+
+            def rail(pts, outs, w, d, on):
+                b.add(on, PO.strip("frame", D_(side(pts)), [Vector((o.x * sg, o.y, o.z)) for o in outs], w, d, three))        # noqa: B023
             for i, (a, c) in enumerate(gl):
-                tt = ts if i == 0 and q.get("flat") else tc
-                n = max(2, int((c - a) / .22))
+                flat = i == 0 and q.get("flat")
+                tt = ts if flat else tc
+                n = max(3, int((c - a) / .13))
                 moves = i > 0 and "opens" in q
                 on = "canopy" if moves else "body"
                 b.add("canopy" if moves else "glass", fix(self.J.grid("pane", [[can(a + (c - a) * k / n, t) for t in tt] for k in range(n + 1)], m["glass"])))
-                for x in ((c,) if i == 0 else (a, c)):
-                    b.add(on, tb([can(x, t, .003) for t in tt], r * 1.1))
-                b.add(on, tb([can(a + (c - a) * k / 8, 1, .004) for k in range(9)], r))
-                if i == 0 and q.get("flat"):
-                    b.add("body", tb([can(a + (c - a) * k / 4, .3, .003) for k in range(5)], r * .85))
+                xs = [a + (c - a) * k / 14 for k in range(15)]
+                rail([can(x, 1, .002) for x in xs], [Vector((1, 0, .25)).normalized()] * 15, 2.0 * r, 1.5 * r, on)
+                if flat:                                 # the posts beside the flat pane
+                    rail([can(x, .3, .002) for x in xs], [Vector((.62, .35, .70)).normalized()] * 15, 2.1 * r, 1.4 * r, "body")
                 nx = gl[i + 1][0] if i + 1 < len(gl) else end
                 if nx - c > .02:                      # metal between two panes, or behind the last
                     xs = [c + (nx - c) * k / 3 for k in range(4)]
                     b.add("body" if i + 1 == len(gl) else on, fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
         a = gl[0][0]
-        b.add("body", self.tube("wbase", [(can(a, t)[0], can(a, t)[1], can(a, t)[2] * g) for g, tt in ((-1, reversed(ts)), (1, ts[1:])) for t in tt], r, fm, 6))
+        half = [can(a, t) for t in ([i / 24 for i in range(25)])]
+        base = PO.smooth(D_([(x, y, -s) for x, y, s in reversed(half[1:])] + half), 40)
+        b.add("body", PO.strip("frame", base, [self.F.dir(-.5, .85)] * 41, 2.0 * r, 1.4 * r, three))
+        # dull black from there to the cockpit's edge, under the glass
+        x1, x2 = a + .28, gl[-1][1] - .03
+        xs = [a + .012 + (x2 - a - .012) * i / 24 for i in range(25)]
+        for sg in (1, -1):                               # and the ledge between the glass and the cockpit's walls
+            rows = []
+            for x in xs:
+                k0, k1 = float(np.interp(x, *self.opening)) - .008, self.hump.sec(x)[3] - .004
+                rows.append([(x, self.top_at(x, k0) - .035, sg * k0)] + [(x, self.top_at(x, k) + .006, sg * k) for k in (k0, (k0 + k1) / 2, k1)])      # its inner edge folds down
+            b.add("body", self.J.grid("ledge", rows, m["coam"], sg < 0))
+        xs, ks = [a + .012 + (x1 - a - .012) * i / 6 for i in range(7)], [i / 12 * 2 - 1 for i in range(13)]
+        rows = [[(x, self.top_at(x, k * (self.hump.sec(x)[3] - .012)) + .005, k * (self.hump.sec(x)[3] - .012)) for k in ks] for x in xs]
+        rows.append([(x, y - .04, z) for x, y, z in rows[-1]])
+        b.add("body", self.J.grid("apron", rows, m["coam"]))
+        for x, t, w, h in q.get("mirrors", []):          # (x, place on the arch, wide, high), hung inside the bow
+            for sg in ((1, -1) if t > .02 else (1,)):
+                px, py, ps = can(x, t)
+                o = self.out_of(x, t) if t > .02 else self.F.dir(0, 1)
+                o = Vector((o.x * sg, o.y, o.z))
+                at = Vector(self.D(px, py, ps * sg)) - o * (db * .7 + h * .52)
+                eye = Vector(self.D(*q["crew"][0]))
+                aft = (eye - at).normalized() + self.aft_dir()
+                on = "canopy" if "opens" in q and x > gl[1][0] - .01 else "body"
+                b.add(on, *PO.mirror(at + self.F.dir(1, 0) * .03, aft, o, w, h, m["frame"], m["looking"]), self.tube("mfoot", [self.F.inv(at + o * h * .4 + self.F.dir(1, 0) * .012), self.F.inv(at + o * (h * .52 + .012))], .008, m["frame"], 8))
+
+    def top_at(self, x, s):
+        """The height of the fuselage's skin on top."""
+        _, yc, yt, w, nt, _ = self.body.sec(x)
+        return yc + (yt - yc) * max(1 - (abs(s) / w) ** nt, 0) ** (1 / nt)
+
+    def aft_dir(self):
+        return self.F.dir(1, 0)
 
     def pit(self):
         q, b, m = self.q, self.b, self.b.m
@@ -240,7 +318,7 @@ class Maker:
         tab = K.girth_table(T.loft)
         ax = self.F.dir(1, 0)
         for sd in (1, -1):
-            o = K.skin(self.n + "_Trunk", self.F, T.loft, self.stations(q["trunk"], .5), 12, m["skin"], closed=False)
+            o = K.skin(self.n + "_Trunk", self.F, T.loft, self.stations(q["trunk"], .30), 20, m["skin"], closed=False)
             K.loft_normals(o, self.F, T.loft)
             self.uv(o, lambda p: (lambda v: self.a.uv("trunk", self.F.inv(v)[0], K.girth(tab, *self.F.inv(v)))))
             nrm = [Vector(c.vector) for c in o.data.corner_normals]
@@ -253,7 +331,7 @@ class Maker:
 
             def ring(x, inset):
                 lo = K.Loft([(k, lp[0] + inset, lp[1], lp[2] - inset, lp[3] - inset, max(lp[4] - inset * 14, 2.4), max(lp[5] - inset * 14, 2.4)) for k in (0, 1)])
-                h = lo.side(.5, 12)
+                h = lo.side(.5, 20)
                 return [(x, y, s) for y, s in h] + [(x, y, -s) for y, s in reversed(h[1:-1])]
             rs = [ring(T.x0 + x, i) for x, i in ((0, 0), (-.012, .010), (0, .022), (.10, .032), (.5, .045), (deep * .6, .055), (deep, .065))]
             for lo, hi, mt in ((0, 3, q.get("lip", "steel_d")), (3, 6, "duct")):
@@ -278,7 +356,7 @@ class Maker:
                 b.add("body", S.mesh_object("vane", [p + r * rf * .25 - t * .02, p + r * rf * .25 + t * .02, p + r * rf + t * .045, p + r * rf - t * .045], [(3, 2, 1, 0), (0, 1, 2, 3)], m["blade"], False))
             if q["nozzles"][0][3] < T.loft.sec(T.x1)[3] * .97 or T.loft.sec(T.x1)[4] > 2.1:         # a plate round the jet pipe
                 x = T.x1 - .05
-                h = T.loft.side(x, 12)
+                h = T.loft.side(x, 20)
                 pts = [self.D(x, y, sd * (T.cs(x) + s)) for y, s in h] + [self.D(x, y, sd * (T.cs(x) - s)) for y, s in reversed(h[1:-1])]
                 nz = q["nozzles"][0]
                 pipe = [self.D(x, nz[1] + nz[3] * .98 * math.sin(a), sd * (nz[2] + nz[3] * .98 * math.cos(a))) for a in (-math.pi / 2 + 2 * math.pi * i / len(pts) for i in range(len(pts)))]
@@ -357,7 +435,7 @@ class Maker:
             fix = (lambda o: o) if sg > 0 else K.mirrored
             turn = lambda p, r: [p, r][::sg]                             # a hinge that runs to starboard        # noqa: E731, B023
             for wing, secs in q["wings"].items():
-                w = self.J.wing(n + "_Wing" + wing, secs, m["skin"], 10)
+                w = self.J.wing(n + "_Wing" + wing, secs, m["skin"], 14)
                 at = lambda s, f, e=secs: self.sect(e, s)[0] + (self.sect(e, s)[1] - self.sect(e, s)[0]) * f          # noqa: E731
                 cuts = [(key, (e[1], at(e[1], e[3])), (e[2], at(e[2], e[3]))) for key, e in ((c, mv.get(c)) for c in ("flap", "aileron")) if e and e[0] == wing]
                 cuts.sort(key=lambda c: c[1][0])
@@ -371,7 +449,7 @@ class Maker:
                     b.add(node, *[skin(fix(o), wing_uv) for o in fixed])
                     S.delete([w])
                 self.moving_wing.append((sg, nm, node, {k_: skin(fix(o), wing_uv) for k_, o in pieces.items()}, cuts, secs))
-            b.add("stab_" + nm, skin(self.J.wing(n + "_Stab", st, m["skin"], 7, sg), stab_uv))
+            b.add("stab_" + nm, skin(self.J.wing(n + "_Stab", st, m["skin"], 10, sg), stab_uv))
             px = root[1] + (root[2] - root[1]) * mv["stab"]
             line = turn((px, root[3], sg * root[0]), (px, root[3], sg * (root[0] + .6)))
             tail = hinged("%s_Elevator_%s" % (n, nm), None, *line, "Elevator", [(1, 10), (31, 0), (61, -20)], b.root)
@@ -381,7 +459,7 @@ class Maker:
         hx = lambda y: self.sect(fi, y)[0] + (self.sect(fi, y)[1] - self.sect(fi, y)[0]) * f          # noqa: E731
         for sd in ((1, -1) if twin else (1,)):
             side = sd if twin else 0
-            o = self.J.fin(n + "_FinWhole", [(y, a, c, s * side, t) for y, a, c, s, t in fi], m["skin"], 9)
+            o = self.J.fin(n + "_FinWhole", [(y, a, c, s * side, t) for y, a, c, s, t in fi], m["skin"], 12)
             S.fix_normals(o)
             x0, x1, s0, s1 = hx(y0), hx(y1), self.sect(fi, y0)[2] * side, self.sect(fi, y1)[2] * side
             back, ahead = (y1 - y0, -(x1 - x0), 0), (-(y1 - y0), x1 - x0, 0)
@@ -851,7 +929,9 @@ class Maker:
         b.root = S.empty(n, (0, 0, 0), size=1.0)
         b.loads, self.count = [], 0
         self.moving_wing, self.tails = [], []
+        m["looking"] = S.material(n + "_Mirror", (.42, .45, .48), .05, 1.0)
         a = self.a = b.atlas = K.Atlas()
+        a.raise_skin()
         self.layout()
         self.skin_paint()
         self.hull(); self.canopy(); self.pit(); self.engines(); self.surfaces(); self.gear()
