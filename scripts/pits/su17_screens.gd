@@ -14,7 +14,7 @@ func _init() -> void:
 	sh.code = """shader_type canvas_item;
 varying vec4 tint;
 void vertex() { tint = COLOR; }
-void fragment() { float g = dot(COLOR.rgb, vec3(0.30, 0.59, 0.11)); COLOR = vec4(g * vec3(0.88, 1.0, 0.92), COLOR.a); }"""
+void fragment() { float g = dot(COLOR.rgb, vec3(0.30, 0.59, 0.11)); g *= 0.4 + 1.4 * g; COLOR = vec4(g * vec3(0.88, 1.0, 0.92), COLOR.a); }"""
 	material = ShaderMaterial.new()
 	(material as ShaderMaterial).shader = sh
 
