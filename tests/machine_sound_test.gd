@@ -70,6 +70,12 @@ func _init() -> void:
 	_check("it comes in high (%.2f) and leaves low (%.2f)" % [coming, going], coming > 1.8 and coming < 2.6 and absf(going - 343.0 / 543.0) < 0.04)
 	_check("heard %.0f m behind where it is as it goes by" % lag, lag > 55.0 and lag < 110.0)
 	_check("the afterburner is lit at full power", (s.layers["burner"] as AudioStreamPlayer3D).playing)
+	jet.fm.collective = PlaneFlightModel.MIL
+	for i in 180: s.step(DT, jet.global_position + Vector3(20, 0, 0), Vector3.ZERO, false)
+	_check("at full dry power the engine is flat out and the afterburner out", s.state["power"] > 0.95 and not (s.layers["burner"] as AudioStreamPlayer3D).playing)
+	jet.fm.collective = 0.85
+	for i in 180: s.step(DT, jet.global_position + Vector3(20, 0, 0), Vector3.ZERO, false)
+	_check("a little past it the afterburner lights", (s.layers["burner"] as AudioStreamPlayer3D).playing)
 	s.detail = 0
 	s.step(DT, ear, Vector3.ZERO, false)
 	_check("silent when it is not its turn", s.layers.values().all(func(p: AudioStreamPlayer3D) -> bool: return not p.playing))
@@ -88,6 +94,16 @@ func _init() -> void:
 	huey.fm.vel = Vector3(0, -4, -35)
 	for i in 120: r.step(DT, Vector3(30, 0, 0), Vector3.ZERO, false)
 	_check("blade slap in a descent (%.2f), none in a hover (%.2f)" % [r.slap, hover], r.slap > 0.4 and hover < 0.05)
+
+	# the engines are heard to work by the torque, not by the lever
+	huey.fm.vel = Vector3.ZERO
+	huey.fm.torque = 0.1
+	for i in 120: r.step(DT, Vector3(30, 0, 0), Vector3.ZERO, false)
+	var easy := (r.layers["rotor"] as AudioStreamPlayer3D).volume_db
+	huey.fm.torque = 1.0
+	for i in 120: r.step(DT, Vector3(30, 0, 0), Vector3.ZERO, false)
+	var hard := (r.layers["rotor"] as AudioStreamPlayer3D).volume_db
+	_check("the rotor is louder at full torque (%.1f dB) than unloaded (%.1f dB)" % [hard, easy], hard > easy + 1.5)
 
 	# vehicles
 	var v := VehicleBrain.new(0, SoldierBrain.FRIENDLY, "m35", Vector3(20, 0, 0), 0.0)

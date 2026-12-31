@@ -37,6 +37,7 @@ var _count := 0
 var _t := 0.0
 var _power := 0.0                  # the engines behind the levers
 var _burner := 0.0
+var _torque := 0.0                 # what the rotor takes of its gearbox's limit: how hard the blades and turbines work
 var _vel := Vector3.ZERO
 var _climb := 0.0
 var _last_vel := Vector3.ZERO
@@ -113,12 +114,24 @@ func _now(dt: float) -> Dictionary:
 	var fm := heli.fm
 	var lever := clampf(fm.collective, 0.0, 1.0)
 	var alive := fm.engine_on and not fm.crashed
-	_power = lerpf(_power, lever if alive else 0.0, 1.0 - exp(-dt * 1.3))
-	_burner = lerpf(_burner, 1.0 if alive and lever > 0.92 and _power > 0.8 else 0.0, 1.0 - exp(-dt * 4.0))
+	# with an afterburner the engine is flat out at MIL, and the lever past that only feeds the burner
+	var dry := lever
+	var lit := 0.0
+	if _jet and _table["burner"]:
+		dry = minf(lever / PlaneFlightModel.MIL, 1.0)
+		if alive and lever > PlaneFlightModel.MIL + 0.01 and _power > 0.8:
+			lit = lerpf(0.6, 1.0, (lever - PlaneFlightModel.MIL) / (1.0 - PlaneFlightModel.MIL))
+	_power = lerpf(_power, dry if alive else 0.0, 1.0 - exp(-dt * 1.3))
+	_burner = lerpf(_burner, lit, 1.0 - exp(-dt * 4.0))
+	if not _jet and not _prop:
+		var takes := fm.torque
+		if takes <= 0.0 and alive and not fm.on_ground:
+			takes = fm.steady_torque()       # one that is shown, not flown here
+		_torque = lerpf(_torque, clampf(takes, 0.0, 1.3), 1.0 - exp(-dt * 6.0))
 	var acc := (fm.vel - _last_vel) / maxf(dt, 0.001)
 	_last_vel = fm.vel
 	_g = lerpf(_g, clampf((acc + Vector3.UP * 9.81).length() / 9.81, 0.0, 4.0), 1.0 - exp(-dt * 3.0))
-	return {"rpm": fm.rpm, "power": _power, "burner": _burner, "lever": lever, "slap": 0.0 if _jet or _prop else _slapping(fm), "speed": fm.vel.length(),
+	return {"rpm": fm.rpm, "power": _power, "burner": _burner, "torque": _torque, "slap": 0.0 if _jet or _prop else _slapping(fm), "speed": fm.vel.length(),
 		"fwd": -heli.global_basis.z, "vel": fm.vel, "on": alive, "fire": layers.has("gun") and heli.cannon != null and heli.cannon.firing,
 		"hot": fm.power_available if alive else 0.0}
 
@@ -138,7 +151,7 @@ func _slapping(fm: HeliFlightModel) -> float:
 	var always := float(_table.get("always", 0.0))
 	if always > 0.25:
 		x = maxf(x, smoothstep(42.0, 60.0, v) * 0.8)
-	return clampf(maxf(x * float(_table["slap"]), always * (0.5 + 0.5 * fm.collective)), 0.0, 1.0)
+	return clampf(maxf(x * float(_table["slap"]), always * (0.5 + 0.5 * minf(_torque, 1.0))), 0.0, 1.0)
 
 
 func _record(dt: float) -> void:
@@ -221,9 +234,9 @@ func step(dt: float, ear: Vector3, ear_vel: Vector3, inside: bool) -> void:
 
 func _play_heli(dist: float, ahead: float, to_ear: Vector3, inside: bool) -> void:
 	var rpm: float = state["rpm"]
-	var lever: float = state["lever"]
+	var work: float = state["torque"]
 	var level := clampf(rpm * 1.3, 0.0, 1.0)
-	var load := 0.55 + 0.45 * lever + 0.25 * clampf(float(state["speed"]) / 70.0, 0.0, 1.0)
+	var load := 0.55 + 0.45 * work + 0.25 * clampf(float(state["speed"]) / 70.0, 0.0, 1.0)
 	var tune := maxf(rpm, 0.05) * doppler
 	var mix: Array = _table["mix"]
 	_part("rotor", rpm > 0.02, _db(level * level * load) + float(mix[0]) + (-3.0 if inside else 0.0), tune)
@@ -236,7 +249,7 @@ func _play_heli(dist: float, ahead: float, to_ear: Vector3, inside: bool) -> voi
 	# gas turbines: they follow the power, loudest from behind; near by they drown the rotor out
 	var on: bool = state["on"]
 	var spool := rpm if on else rpm * 0.6
-	var n1 := 0.6 + 0.4 * clampf(0.35 + 0.65 * lever, 0.0, 1.0)
+	var n1 := 0.6 + 0.4 * clampf(0.35 + 0.65 * work, 0.0, 1.0)
 	var turb := clampf(spool * (0.5 + 0.5 * float(state["hot"])), 0.0, 1.0)
 	if own and audio._start and audio._start.playing:
 		turb *= smoothstep(0.6, 1.0, rpm)
