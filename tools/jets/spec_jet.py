@@ -295,7 +295,7 @@ class Maker:
             b.add("body", self.beam(xs(gl[0][0] + .01, gl[0][1], 14), split[0], three), self.beam(xs(gl[0][1] - .03, gl[-1][1] + .06, 14), split[1], three))
         a = gl[0][0]
         half = [can(a, t) for t in ([i / 24 for i in range(25)])]
-        ends = [can(a + d, 1) for d in (.035, .10)] if split else []       # it bends round into the rails at the sides
+        ends = [(p[0], p[1] - h, p[2]) for p, h in ((can(a + .05, 1), .004), (can(a + .12, 1), .02), (can(a + .20, 1), .05))] if split else []       # it bends round into the rails at the sides
         arch = half + ends
         base = PO.smooth(D_([(x, y, -s) for x, y, s in reversed(arch[1:])] + arch), 40)
         b.add("body", PO.strip("frame", base, [self.F.dir(-.5, .85)] * 41, 2.0 * r, 1.4 * r, three))

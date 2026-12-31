@@ -33,7 +33,7 @@ MATS["TealDark"] = ("body", (84, 102, 99), .7, 0, SHELL)
 MATS["Coaming"] = ("body", (64, 66, 67), .93, 0, SHELL)
 MATS["Black"] = ("body", (70, 71, 73), .6, 0, SHELL)
 MATS["Dome"] = ("body", (206, 206, 192), .4, 0, 0)
-MATS["Grip"] = ("body", (176, 178, 172), .5, 0, 0)
+MATS["Grip"] = ("body", (120, 123, 118), .5, 0, 0)
 MATS["Smoke"] = ("body", (54, 56, 58), .4, 0, 0)
 MATS["Gold"] = ("body", (226, 190, 104), .4, .1, 0)
 
@@ -108,7 +108,7 @@ def housing(g, id, down, mat, grow=1.5, bevel=3.0):
 
 def main_panel(g):
     f = lambda q: [(U(x, d), V(y)) for x, y, d in q]                       # noqa: E731
-    back(g, MAIN, f([(104, 410, PILOT), (230, 360, PILOT), (283, 341, PILOT), (463, 334, PILOT), (467, 327, 0), (791, 327, 0), (788, 337, NAV), (1010, 342, NAV), (1172, 406, NAV), (1172, 716, NAV), (788, 716, NAV), (788, 719, 0), (440, 719, 0), (440, 802, PILOT), (290, 802, PILOT), (290, 716, PILOT), (104, 716, PILOT)]), deep=16)
+    back(g, MAIN, f([(104, 418, PILOT), (230, 367, PILOT), (283, 348, PILOT), (463, 340, PILOT), (467, 334, 0), (791, 334, 0), (788, 343, NAV), (1010, 349, NAV), (1172, 414, NAV), (1172, 716, NAV), (788, 716, NAV), (788, 719, 0), (440, 719, 0), (440, 802, PILOT), (290, 802, PILOT), (290, 716, PILOT), (104, 716, PILOT)]), deep=16)
     for id, down, mat in (("sight", 64, "Smoke"), ("p_rv", 26, "Teal"), ("tv", 64, "Smoke")):      # the others are thick enough themselves
         housing(g, id, down, mat, .6, 1.2)
     # the hood round the television tube: one bent sheet with round corners
@@ -140,21 +140,28 @@ def lip():
 def coaming(g):
     """The anti-glare shield: a padded roll round the panel's upper edge, and the skin from there to the windscreen's foot."""
     Q = lip(); n = len(Q); mid = np.array((0, 0, .30 + L.GROUND))
-    xs = (5.26, 5.12, 4.98, 4.82, 4.66, 4.50, 4.36, 4.275)
+    xs = (5.26, 5.12, 4.98, 4.84, 4.70, 4.58, 4.48, 4.38, 4.37)
+    def skin(x, s_):                                     # the hull in front of the hole in it (the body's sections in tools/jets/su24.py)
+        c, t, w, e = (float(np.interp(x, (4.4, 6.0), q)) for q in ((.03, .10), (.77, .96), (.88, .88), (2.6, 3.2)))
+        return c + (t - c) * (1 - min(abs(s_) / w, 1) ** e) ** (1 / e)
     rows = [[] for _ in range(6 + len(xs))]
     for k, p in enumerate(Q):
         e = np.array(Q[min(k + 1, n - 1)]) - np.array(Q[max(k - 1, 0)]); e[1] = 0; e /= np.linalg.norm(e)
         d = np.array((-e[2], 0, e[0]))
-        fwd = np.array((0, 1.0, 0)); R = .0095
+        fwd = np.array((0, 1.0, 0)); R = .0095 * min(1, .25 + .75 * min(k, n - 1 - k) / 7)      # it runs out thin at both ends
         for j, a in enumerate((-150, -105, -60, -15, 30, 75)):              # the roll: from under the edge round to its top
             t = math.radians(a)
             rows[j].append(tuple(p + d * (R * (1 + math.sin(t)) - .0055) - fwd * R * math.cos(t) * 1.3))
         top = p + d * (R * 2 - .0055)
         for j, x in enumerate(xs):                       # and forward: vaulted, falling to the foot of the windscreen
-            w, y0 = rim(x) + .004, sill(x) - .012
+            w, y0 = rim(x) + .022, sill(x) - .034
             yc = float(np.interp(x, (4.27, 4.5, 4.82, 5.12, 5.30, 5.42), (.706, .728, .762, .806, .838, .85)))
             u = max(-1, min(1, top[0] / .70))
-            rows[6 + j].append(D(x, y0 + (yc - y0) * max(1 - abs(u) ** 3.0, 0), u * w))
+            y = y0 + (yc - y0) * max(1 - abs(u) ** 3.0, 0)
+            over = float(np.interp(x, (4.70, 5.12), (1, 0)))       # it rides up over the hull's edge there and lies on the skin
+            wide = float(np.interp(x, (4.24, 4.7), (.403, .58))) - .012
+            ss = u * (w + (wide - w) * over)
+            rows[6 + j].append(D(x, y + (skin(x, ss) + (.013 if x > 4.375 else -.004) - y) * over, ss))
     v = [q for r in rows for q in r]
     g.add(v, [(k * n + i, k * n + i + 1, (k + 1) * n + i + 1, (k + 1) * n + i) for k in range(len(rows) - 1) for i in range(n - 1)], "Coaming", 60)
     # a dark curtain behind the panel's edge: no daylight comes in under the shield
@@ -219,9 +226,12 @@ def consoles(g):
             x = 5.62 + k * .12; g.lathe([(.0036, 0), (.0036, .0014), (.0024, .0022)], "DarkSteel", D(x, .345 - (x - 5.545) * .07 - .024, a - s * .0002), 8, axis="x", cap=(True, True))
         # the wall: up from the console, in under the sill, up to the rim
         xs = [5.17, 5.26, 5.34, 5.44, 5.54, 5.74, 5.94, 6.14, 6.34, 6.60]
-        sec = lambda x: [(.7530, FLOOR), (.7530, .560), (.7500, .580), (.7420, .592), (max(rim(x) - .004, .60), .604), (rim(x) - .012, .614), (rim(x) - .012, sill(x) - .010), (rim(x) - .004, sill(x) + .001)]     # noqa: E731
+        sec = lambda x: [(.7530, FLOOR), (.7530, .560), (.7500, .580), (.7420, .592), (max(rim(x) - .004, .60), .604), (rim(x) - .012, .614), (rim(x) - .012, sill(x) - .010 if x > 5.3 else .620), (rim(x) - .004, sill(x) + .001 if x > 5.3 else .622)]     # noqa: E731
         g.loft([[D(x, y, s * w) for w, y in sec(x)] for x in xs], "Teal", 40, (False, False), False, flip=s > 0)
-        g.tube([D(x, sill(x) - .002, s * (rim(x) - .004)) for x in (5.36, 5.5, 5.7, 5.9, 6.1, 6.3, 6.5, 6.60)], .0095, "Coaming", 8)          # the seal along the rim
+        q = lip()[::s]                                  # the seal along the rim, one piece with the end of the shield's roll
+        k = max(k for k in range(len(q)) if abs(q[k][0]) < rim(13.6 - q[k][1]) - .012)
+        ln = [tuple(q[j] + np.array((0, .002, .004))) for j in (k - 9, k - 5, k - 1)] + [D(x, sill(x) + .001, s * (rim(x) - .006)) for x in (5.435, 5.50, 5.6, 5.8, 6.0, 6.2, 6.4, 6.60)]
+        ln = [tuple(p) for p in curve(ln, 4)]; g.tube(ln, [.007 + .0030 * min(1, k / 5) for k in range(len(ln))], "Coaming", 10)
         for x in (5.72, 5.96, 6.20, 6.44):               # ribs under the sill, and what runs along the wall
             g.box(D(x, .604, s * (rim(x) + .012)), (.030, .022, .020), "TealDark", .003)
         g.tube([D(x, .600, s * (rim(x) - .018)) for x in (5.60, 5.8, 6.0, 6.2, 6.4, 6.58)], .0070, "Black", 8); g.tube([D(x, .583, s * (rim(x) - .012)) for x in (5.60, 5.8, 6.0, 6.2, 6.4, 6.58)], .0050, "Hose", 7)
@@ -231,7 +241,7 @@ def consoles(g):
     for s in (-1, 1):
         g.tube([D(5.50, .3565, s * .1055), D(6.205, .2325, s * .1055)], .0045, "Teal", 8)
     g.box(D(5.88, FLOOR - .006, 0), (1.51, 1.45, .012), "Floor")
-    g.box(D(5.175, .26, 0), (1.52, .012, .60), "TealDark"); g.box(D(5.175, .64, 0), (1.22, .012, .20), "TealDark")
+    g.box(D(5.175, .26, 0), (1.52, .012, .60), "TealDark"); g.box(D(5.175, .59, 0), (1.22, .012, .11), "TealDark")
     # pedals for the pilot, foot rests for the navigator
     for c in (-.36, .36):
         for s in (-1, 1):

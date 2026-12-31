@@ -7,7 +7,7 @@ const TV := Rect2(0, 0, 368, 240)
 const RADAR := Rect2(0, 240, 308, 240)
 const YELLOW := Color(0.82, 1.0, 0.30)
 const LOOK := 36.0                        # degrees the antenna sweeps to each side
-const CELLS := 15
+const CELLS := 18
 
 var _cam := Transform3D()
 var _zoom := 400.0
@@ -66,21 +66,25 @@ func _camera() -> void:
 	var wide := 184.0 / _zoom * far
 	var deep := minf(wide * 1.5 * far / maxf(up, far * 0.12), far * 0.85)
 	var row := PackedVector2Array()
+	var tones := PackedColorArray()
 	for j in range(CELLS + 1):
 		var f := 1.0 - 2.0 * j / CELLS                          # 1 far, -1 near
 		var along := deep * (f * 2.2 if f > 0.0 else f)
 		var next := PackedVector2Array()
+		var lit := PackedColorArray()
 		var half := wide * 1.35 * (far + along) / far
 		for i in range(CELLS + 1):
 			var p := spot + ahead * along + side * half * (2.0 * i / CELLS - 1.0)
 			p.y = fm.ground_height.call(p)
 			next.append(_see(p))
+			var field := fposmod(sin(floorf(p.x / 110.0) * 12.9898 + floorf(p.z / 85.0) * 78.233) * 43758.5, 1.0)      # fields, each with its own grey
+			var shade := 0.38 + 0.24 * (field - 0.5) + 0.012 * (p.y - spot.y) / maxf(wide * 0.1, 1.0)
+			lit.append(_grey(lerpf(shade, 0.7, clampf(f, 0.0, 1.0) * 0.6)))
 			if j > 0 and i > 0 and not (next[i] == Vector2.INF or next[i - 1] == Vector2.INF or row[i] == Vector2.INF or row[i - 1] == Vector2.INF):
-				var cell := Vector2(snappedf(p.x, 90.0), snappedf(p.z, 70.0))
-				var shade := 0.36 + 0.13 * (fposmod(sin(cell.x * 0.0127 + cell.y * 0.0311) * 437.5, 1.0) - 0.5) + 0.012 * (p.y - spot.y) / maxf(wide * 0.1, 1.0)
 				var quad := PackedVector2Array([row[i - 1], row[i], next[i], next[i - 1]])
-				if absf((quad[2] - quad[0]).cross(quad[3] - quad[1])) > 3.0: draw_primitive(quad, _four(_grey(lerpf(shade, 0.7, clampf(f, 0.0, 1.0) * 0.6))), PackedVector2Array())
+				if absf((quad[2] - quad[0]).cross(quad[3] - quad[1])) > 3.0: draw_primitive(quad, PackedColorArray([tones[i - 1], tones[i], lit[i], lit[i - 1]]), PackedVector2Array())
 		row = next
+		tones = lit
 	var reach := maxf(deep * 2.2, wide * 2.0) + 200.0
 	for road: Array in MapLayout.ROADS:
 		for k in range(1, road.size()):
@@ -120,10 +124,6 @@ func _camera() -> void:
 	put(Vector2(300, 230), "%d" % roundi(rad_to_deg(asin(clampf((eye.y - spot.y) / far, -1.0, 1.0)))), 20, white)
 
 
-func _four(col: Color) -> PackedColorArray:
-	return PackedColorArray([col, col, col, col])
-
-
 func _house(at: Vector3, high: float) -> void:
 	var foot := _see(at)
 	var top := _see(at + Vector3(0, high, 0))
@@ -147,23 +147,27 @@ func _map() -> void:
 	var yaw := deg_to_rad(fm.heading_deg())
 	var gain := 0.5 + s.knob("rdr_gain")
 	var beam := absf(fposmod(s.t / 2.4, 2.0) - 1.0) * 2.0 - 1.0
-	var last_h := PackedFloat32Array()
-	for j in range(1, 15):
-		var r0 := tall * (j - 1) / 14.0
-		var r1 := tall * j / 14.0
-		for i in 18:
-			var x := (i + 0.5) / 18.0 * 2.0 - 1.0
-			var ang := yaw + deg_to_rad(x * LOOK)
-			var p := fm.pos + Vector3(sin(ang), 0, -cos(ang)) * km * 1000.0 * j / 14.0
+	var heights := PackedFloat32Array()
+	var inner := PackedColorArray()
+	for j in range(0, 16):
+		var outer := PackedColorArray()
+		var r0 := tall * maxf(j - 1, 0) / 15.0
+		var r1 := tall * j / 15.0
+		for i in 19:
+			var ang := deg_to_rad((i / 9.0 - 1.0) * LOOK)
+			var p := fm.pos + Vector3(sin(yaw + ang), 0, -cos(yaw + ang)) * km * 1000.0 * j / 15.0
 			var h := float(fm.ground_height.call(p))
-			if j == 1: last_h.append(h)
-			var slope := (h - last_h[i]) / (km * 1000.0 / 14.0)
-			last_h[i] = h
+			if j == 0: heights.append(h)
+			var slope := (h - heights[i]) / (km * 1000.0 / 15.0)
+			heights[i] = h
 			var grain := fposmod(sin(floorf(p.x / 300.0) * 12.9898 + floorf(p.z / 300.0) * 78.233) * 43758.5, 1.0)
-			var glow := clampf((0.13 + slope * 7.0 + 0.16 * grain) * gain, 0.02, 0.6)
-			var t0 := deg_to_rad((i / 9.0 - 1.0) * LOOK) - PI * 0.5
-			var t1 := deg_to_rad(((i + 1) / 9.0 - 1.0) * LOOK) - PI * 0.5
-			draw_primitive(PackedVector2Array([own + Vector2.from_angle(t0) * r0, own + Vector2.from_angle(t0) * r1, own + Vector2.from_angle(t1) * r1, own + Vector2.from_angle(t1) * r0]), _four(Color(col.r * glow, col.g * glow, col.b * glow)), PackedVector2Array())
+			var glow := clampf((0.08 + slope * 7.0 + 0.30 * grain * grain) * gain, 0.02, 0.7)
+			outer.append(Color(col.r * glow, col.g * glow, col.b * glow))
+			if j > 0 and i > 0:
+				var a0 := Vector2.from_angle(ang - deg_to_rad(LOOK / 9.0) - PI * 0.5)
+				var a1 := Vector2.from_angle(ang - PI * 0.5)
+				draw_primitive(PackedVector2Array([own + a0 * r0, own + a0 * r1, own + a1 * r1, own + a1 * r0]), PackedColorArray([inner[i - 1], outer[i - 1], outer[i], inner[i]]), PackedVector2Array())
+		inner = outer
 	var bright := col * minf(0.5 + 0.5 * gain, 1.0)
 	bright.a = 1.0
 	for v in MapLayout.VILLAGES:

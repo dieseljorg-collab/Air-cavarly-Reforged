@@ -125,7 +125,7 @@ def course(n, px, py, who):
 
 # the pilot's left part: speed, heights, attitude, course
 front("p_main", 108, 338, 283, 712, "Pilot's instruments", PILOT, shape=[(108, 412), (164, 386), (230, 361), (283, 344), (283, 712), (108, 712)])
-fits(at(148, 440), at(184, 426), at(242, 399), at(143, 468), at(121, 461), at(177, 461))
+fits(at(148, 440), at(184, 426), at(242, 399), at(177, 461))
 toggle("ldg_dir", *at(187, 409), "ПОСАДКА: circle to the left or to the right", ["ЛЕВ", "ПРАВ"], 0, side=True, hide=True); TG(*at(174, 409), "ЛЕВ", 1.8); TG(*at(200, 409), "ПРАВ", 1.8)
 dot("L_IKV", *at(133, 444), 4.6, GRN, "ИКВ: the platform that feeds the horizon works"); TG(*at(133, 433), "ИКВ", 1.8); dot("L_LEFT", *at(171, 427), 4.6, GRN, "The steering bars lead you"); TG(*at(156, 427), "УПР", 1.8)
 nut("again", *at(229, 399), "ПОВТОРНЫЙ ЗАХОД: go round, levels the wings and climbs", 6); TG(*at(212, 399), "ПОВТОРНЫЙ\nЗАХОД", 1.6); dot("AF_AGAIN", *at(215, 412), 4.6, GRN, "ПОВТОРНЫЙ ЗАХОД is on"); TG(*at(236, 412), "ПРЯМОЙ", 1.7)
@@ -342,7 +342,7 @@ rotary("pns_show", *at(749, 514), "ПНС: what the red numbers say. Distance an
 nut("pns_corr_go", *at(713, 508), "Corrects the platform with what the left knob says", 7); toggle("pns_sys", *at(703, 518), "СИСТЕМЫ: the computer's own test", ["РАБ", "ТЕСТ"], 0, hide=True, tip="white"); TG(*at(716, 521), "СИСТЕМЫ", 1.5); nut("pns_in", *at(771, 519), "ВВОД: takes the numbers in", 7); nut("pns_rst", *at(782, 519), "СБРОС: clears the numbers", 7)
 # below
 over("c_main")
-nut("lamp_test", *at(661, 534), "КОНТР ЛАМП: hold it, every lamp must light", 6); TG(*at(676, 534), "КОНТР ЛАМП", 1.6); fits(at(690, 534), at(646, 551), at(605, 551), at(668, 607), at(453, 555))
+nut("lamp_test", *at(661, 534), "КОНТР ЛАМП: hold it, every lamp must light", 6); TG(*at(676, 534), "КОНТР ЛАМП", 1.6); fits(at(690, 534), at(646, 551), at(605, 551), at(453, 555))
 dot("FU_RUN", *at(454, 578), 4.6, GRN, "ЗАПРАВКА: fuel flows in"); TG(*at(452, 566), "ЗАПРАВКА", 1.5)
 dial("sweep_i", *at(603, 575), 19, "WING SWEEP, degrees: 16 for take-off and landing, 69 when fast", ((16, 60), (35, 98), (45, 118), (69, 166)), {16: "16", 35: "35", 45: "45", 69: "69"}, 0, 0, ("χ",), length=.86)
 speed("ias2", 661, 580, " (navigator's)")
@@ -459,7 +459,7 @@ LS.board("l_side", LS_EDGE, "Left panel", .008)
 dial("cab_p", *at(72, 556), 30, "CABIN: needle, height in the cockpit, km", ((0, -150), (5, -60), (10, 30), (15, 120)), {0: "0", 5: "5", 10: "10", 15: "15"}, 1, 5, ("КМ",), arcs=((8, 15, R_ARC),))
 dial("brk_l", *at(35, 616), 30, "WHEEL BRAKES, pressure left, kg/cm²", ((0, -172), (150, -8)), {50: "50", 100: "100", 150: "150"}, 10, 50, (), arcs=((0, 20, R_ARC),), length=.7, ring=None)
 cur()["dials"].append(dict(id="brk_rf", u=at(35, 616)[0], v=at(35, 616)[1], r=30, cal=((0, 172), (150, 8)), labels={50: "50", 100: "100", 150: "150"}, minor=10, major=50, title=(), arcs=(), ring=None, bare=True)); item("needle", "brk_r", *at(35, 616), "WHEEL BRAKES, pressure right, kg/cm²", r=30, length=.7, look="white", cal=((0, 172), (150, 8)), drive="brk_r", up=-1.4)
-fits(at(95, 520), at(92, 580), at(28, 575), at(20, 648))
+fits(at(92, 580), at(28, 575), at(20, 648))
 button("shut_go", *at(52, 703), "ПРЕДКРЫЛКИ: draws the slats in", 8, 8, None, None, "round", (60, 120, 70)); dot("SLATS_IN", *at(84, 703), 4.6, GRN, "ПРЕДКР УБРАНЫ: the slats are in"); TG(*at(67, 691), "ЗАКРЫЛ   ПРЕДКР УБР", 1.7)
 LS.board("l_gear", [(103, 590), (103, 648), (60, 648), (60, 590)], "Landing gear", .012, (81, 105, 102), "INST")
 item("lever", "gear", *at(90, 618), "LANDING GEAR lever (white grip): up or down. It stays down with weight on the wheels", look="gear24", pos=["UP", "DN"], start=1, swing=(24, -24)); TG(*at(76, 597), "УБРАНО", 1.8); TG(*at(76, 642), "ВЫПУЩЕНО", 1.6)
@@ -478,7 +478,7 @@ dial("air_i", *at(1198, 616), 21, "COMPRESSED AIR for brakes and emergencies, kg
 dial("volt", *at(1198, 673), 21, "VOLTMETER, volts", ((0, -120), (30, 120)), {0: "0", 10: "10", 20: "20", 30: "30"}, 2, 10, ("V",))
 dial("brk2", *at(1243, 660), 27, "WHEEL BRAKES, pressure, kg/cm²", ((0, -140), (150, 140)), {0: "0", 50: "50", 100: "100", 150: "150"}, 10, 50, (), drive="brk_l")
 rotary("em_bus", *at(1246, 608), "АВАР ШИНА: what feeds the emergency bus, battery or left generator", ["АККУМ", "ГЕН ЛЕВ"], 0, degs=[-50, 50], r=8, look="pointer", size=1.8, rl=12); TG(*at(1243, 586), "АВАР ШИНА", 1.8)
-fits(at(1182, 470), at(1182, 700), at(1222, 700), at(1248, 556)); toggle("n_light", *at(1206, 484), "ПОДСВЕТ: red light on the navigator's part", ON, 0, hide=True, tip="white"); TG(*at(1206, 470), "ПОДСВЕТ", 1.7)
+fits(at(1182, 700), at(1222, 700), at(1248, 556)); toggle("n_light", *at(1206, 484), "ПОДСВЕТ: red light on the navigator's part", ON, 0, hide=True, tip="white"); TG(*at(1206, 470), "ПОДСВЕТ", 1.7)
 
 # --- CONSOLES beside the seats, u to starboard, v aft. Their exact order is partly a guess --------------------------------------
 LC, RC, CC = Face(D(5.565, .346, -.750), 0, 86), Face(D(5.565, .346, .570), 0, 86), Face(D(5.50, .362, -.105), 0, 80)

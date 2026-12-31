@@ -249,7 +249,9 @@ def seat(g, D, ox, oy, s0=0.0, low=0.0):
     E = lambda x, y, s: D(x + ox, y + oy, s + s0)                                      # noqa: E731
     b = lambda x, y, s, sz, mt, r=.008, tilt=0: (setattr(g, "mx", move(*E(x, y, s)) @ turn((1, 0, 0), tilt)), g.box((0, 0, 0), (sz[2], sz[0], sz[1]), mt, r), flat())      # noqa: E731
     sl = lambda prof, a, b_, mt: slab([(x + ox, y + oy) for x, y in prof], a + s0, b_ + s0, mt)               # noqa: E731
-    b(3.60, .29, 0, (.46, .12, .38), "PitDark", .01, 6); b(3.61, .375, 0, (.42, .06, .37), "Leather", .024, 6)
+    b(3.60, .29, 0, (.46, .12, .38), "PitDark", .01, 6); 
+    g.mx = move(*E(3.61, .375, 0)) @ turn((1, 0, 0), 6)                                 # the cushion, full in the middle
+    g.loft([rounded(z, 0, 0, .185 - i, .21 - i, 36, .28) for z, i in ((-.03, .004), (-.012, 0), (.006, .001), (.020, .008), (.029, .022), (.034, .045), (.037, .085))], "Leather", 60); flat()
     for s in (-1, 1):
         sl([(3.34, .22), (3.34, .40), (3.44, .455), (3.86, .49), (3.99, 1.02), (4.04, 1.02), (3.90, .22)], s * .190, s * .204, "PitDark")
         b(3.45, .475, s * .197, (.11, .055, .024), "Black", .010, 0)                      # the knee paddles that swing in
