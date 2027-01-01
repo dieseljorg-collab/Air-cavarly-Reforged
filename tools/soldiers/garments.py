@@ -192,6 +192,7 @@ if __name__ == "__main__":                            # python garments.py <out.
     man = human.Human(human.YOUNG)
     b = body(man)
     o = {"US_Jacket": lambda: jacket(man, b), "US_Trousers": lambda: trousers(man, b, 0.255),
+         "AIR_Suit": lambda: __import__("airman").suit(man, b),
          "SU_Jacket": lambda: jacket(man, b, hem=0.785, slack=0.09), "SU_Trousers": lambda: trousers(man, b, 0.365, bag=1.15, tight=0.068)}[piece]()
     o.name = o.data.name = piece
     bpy.data.libraries.write(out, {o})
