@@ -192,6 +192,14 @@ def hud_frame(at, hw, r, feet, base=-.06, mat="Black"):
         g.tube([tuple(p) for p in curve([D(x, y, s * w) for x, y, w in feet] + [at(s * (hw + r * .6), base - .02, .004), at(s * (hw + r * .6), base + .10, .004)], 4)], .0115, mat, 12)
 
 
+def stuffed(at, sz, mat, tilt):
+    """A stuffed seat cushion: soft corners, full in the middle. sz: length, height, width."""
+    from soviet_parts import rounded
+    g.mx = move(*at) @ turn((1, 0, 0), tilt)
+    a, b, h = sz[2] / 2, sz[0] / 2, sz[1] / 2
+    g.loft([rounded(z, 0, 0, a - i, b - i, 44, .6) for z, i in ((-h, .004), (-h * .4, 0), (h * .3, .001), (h * .3 + .014, .008), (h * .3 + .023, .022), (h * .3 + .028, .045), (h * .3 + .031, .085))], mat, 60); flat()
+
+
 def seat(at=(0, 0), sides=False):
     """The ACES II: bucket, cushions, the ejection handle between the legs, belts and the head box. `at`: how much further
     aft and higher than in the F-16, whose eye is at (3.60, 1.14). `sides`: two ejection handles, one by each knee."""
@@ -200,7 +208,7 @@ def seat(at=(0, 0), sides=False):
     use_D, slab_ = globals()["D"], globals()["slab"]
     b = lambda x, y, s, sz, mt, r=.008, tilt=0: (setattr(g, "mx", move(*D(x, y, s)) @ turn((1, 0, 0), tilt)), g.box((0, 0, 0), (sz[2], sz[0], sz[1]), mt, r), flat())      # noqa: E731
     b(3.60, .30, 0, (.46, .10, .40), "PitDark", .01, 8)
-    b(3.60, .372, 0, (.42, .055, .36), "Cushion", .02, 8)
+    stuffed(D(3.60, .372, 0), (.42, .055, .36), "Cushion", 8)
     for s in (-1, 1):
         slab([(3.36, .31), (3.36, .42), (3.44, .455), (3.87, .49), (4.00, 1.06), (4.05, 1.06), (3.90, .28)], s * .196, s * .212, "PitDark")
     b(3.89, .70, 0, (.05, .62, .36), "Cushion", .02, -14); b(3.955, .70, 0, (.07, .78, .39), "PitDark", .01, -14)

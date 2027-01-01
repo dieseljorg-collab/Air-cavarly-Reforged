@@ -464,7 +464,7 @@ def seat(g):
     E = lambda x, y, s: D(x + ox, y + oy, s)                                      # noqa: E731
     b = lambda x, y, s, sz, mt, r=.008, tilt=0: (setattr(g, "mx", move(*E(x, y, s)) @ turn((1, 0, 0), tilt)), g.box((0, 0, 0), (sz[2], sz[0], sz[1]), mt, r), flat())      # noqa: E731
     sl = lambda prof, *k: slab([(x + ox, y + oy) for x, y in prof], *k)               # noqa: E731
-    b(3.60, .24, 0, (.46, .16, .38), "Black", .012, 6); b(3.61, .345, 0, (.42, .07, .37), "Olive", .026, 6)
+    b(3.60, .24, 0, (.46, .16, .38), "Black", .012, 6); P.stuffed(E(3.61, .345, 0), (.42, .07, .37), "Olive", 6)
     for s in (-1, 1):
         sl([(3.38, .16), (3.38, .39), (3.46, .445), (3.86, .475), (3.99, 1.00), (4.04, 1.00), (3.90, .16)], s * .190, s * .203, "Black")
         g.tube([E(3.93, .20, s * .150), E(4.055, 1.26, s * .150)], .024, "PitDark", 12)

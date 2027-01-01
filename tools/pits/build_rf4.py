@@ -382,7 +382,7 @@ def seat(g):
     striped loops of the face curtain over it, and the two guns' tubes beside it."""
     def b(x, y, s, sz, mt, r=.008, tilt=0):
         g.mx = move(*D(x, y, s)) @ turn((1, 0, 0), tilt); g.box((0, 0, 0), (sz[2], sz[0], sz[1]), mt, r); flat()
-    b(5.26, .50, 0, (.44, .16, .40), "PitDark", .012, 6); b(5.25, .592, 0, (.42, .055, .36), "Olive", .022, 6)
+    b(5.26, .50, 0, (.44, .16, .40), "PitDark", .012, 6); P.stuffed(D(5.25, .592, 0), (.42, .055, .36), "Olive", 6)
     for s in (-1, 1):                                    # the bucket's sides
         slab([(5.02, .42), (5.02, .610), (5.08, .665), (5.32, .690), (5.50, .725), (5.62, 1.06), (5.68, 1.06), (5.60, .42)], s * .190, s * .203, "PitDark")
         g.tube([D(5.03, .612, s * .1965), D(5.085, .668, s * .1965), D(5.32, .693, s * .1965), D(5.50, .728, s * .1965)], .0085, "Black", 8)
