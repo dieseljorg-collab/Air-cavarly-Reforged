@@ -20,8 +20,8 @@ extends RefCounted
 ## sniper (sees and hits far, slow single shots) and medic (patches up wounded buddies in the
 ## field so they can fight again: TREAT state).
 
-enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED, TREAT, MOUNT, IN_VEHICLE, SURRENDER, FLEE }
-const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded", "treating", "mounting up", "in vehicle", "surrendered", "fleeing"]
+enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED, TREAT, MOUNT, IN_VEHICLE, SURRENDER, FLEE, JUMP }
+const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded", "treating", "mounting up", "in vehicle", "surrendered", "fleeing", "parachuting"]
 
 ## Weapon and behaviour per role. mag: rounds per magazine; burst: rounds per burst (min, max);
 ## gap: seconds between rounds in a burst; rest: seconds between bursts; reload: seconds;
@@ -149,6 +149,10 @@ var perch := false
 var dug_in := false
 ## Hidden and waiting for an aircraft (EnemyLearning): holds his fire at it until the ambush is sprung.
 var lies_in_wait := false
+## Only a target to practise on: never fires (PracticeDirector).
+var holds_fire := false
+## Times how far he sees from the gun of a vehicle.
+var eyes := 1.0
 ## Far from the camera he thinks less often (Battlefield.STEP_AWAY).
 var sparing := false
 ## A soldier of an army, not an insurgent (REGULARS).
@@ -157,6 +161,8 @@ var regular := false
 var buddy: SoldierBrain = null
 ## A MANPADS gunner's missile type (Manpads.TYPES: "strela", "igla"), "" for everyone else.
 var manpads := ""
+## A jet's crewman on foot wears his flying suit: Airman's tone ("west", "raf", "east"), "" = a soldier.
+var airman := ""
 ## Where this soldier last aimed at an aircraft (world), INF = never: a mounted AA gun's barrels
 ## follow it (VehicleView) while there is no ground target.
 var air_aim := Vector3.INF
@@ -183,6 +189,8 @@ var hop_time := 0.5
 ## Seconds left bending his knees after a jump or the bottom of the rope.
 var land_left := 0.0
 var exit_jump := false
+## His parachute jump (ParaDrop), from his seat in the aircraft until he is out of the harness.
+var jump: ParaJump
 ## PICK UP was pressed while he was still on his way out: he turns round once he is on the ground.
 var called_back := false
 var low_seat := false           # no room to stand up in this cabin: he slides off the seat
@@ -331,7 +339,7 @@ static var enemy_eyes := 1.0
 
 func view_range() -> float:
 	if is_vehicle_gunner():
-		return float(vehicle.stat("gun_view"))     # up high on a mounted gun
+		return float(vehicle.stat("gun_view")) * eyes     # up high on a mounted gun
 	return float(ROLES[role]["view"]) * float(team_trait("view")) * (enemy_eyes if team == ENEMY else 1.0)
 
 
@@ -349,7 +357,7 @@ func state_name() -> String:
 
 
 func on_ground() -> bool:
-	return state != State.RIDING and state != State.DISMOUNT and state != State.IN_VEHICLE
+	return state != State.RIDING and state != State.DISMOUNT and state != State.IN_VEHICLE and state != State.JUMP
 
 
 ## Manning a vehicle's gun: exposed in the hatch, so enemies can shoot at us.
@@ -373,8 +381,9 @@ func update(dt: float, world) -> void:
 			pos = carried_by.pos
 			facing = carried_by.facing
 		return
-	if state == State.DEAD or state == State.RIDING:
+	if state == State.DEAD or state == State.RIDING or state == State.JUMP:
 		moving = false
+		firing = false
 		return
 	if state == State.SURRENDER:
 		moving = false

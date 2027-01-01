@@ -141,6 +141,7 @@ func _orders() -> void:
 	_check("all three helicopters fly", dd.lift.flights.size() == 3 and dd.why_not("ammo", p) == "ALL FLYING", str(dd.lift.flights.size()))
 	_check("a Bradley sets off", dd.order("bradley", p) and dd.why_not("cobra", p) != "")
 	_check("the C-130 too", dd.order("c130", dd.posts[2]))
+	_check("and one with paratroopers", dd.order("para", dd.posts[3]) and dd._coming("man", dd.posts[3]) >= 0 and dd.why_not("para", p) == "ALL FLYING", dd.why_not("para", p))
 	_check("and an M109 by road", dd.order("m109", p) and dd._road_jobs.size() == 2)
 	await _until(func() -> bool: return p.in_line() >= DefenseDirector.FIRST_MEN + 8 and p.count("m102") > 0 and p.count("tow") > 0, 420.0)
 	_check("the squad, the gun and the TOW are there", p.in_line() == DefenseDirector.FIRST_MEN + 8 and p.count("m102") == 1 and p.count("tow") == 1, p.summary())
@@ -158,6 +159,8 @@ func _orders() -> void:
 	await _until(func() -> bool: return q.count("m102") > 0, 200.0)
 	_check("the Hercules' gun is manned", q.count("m102") == 1, q.summary())
 	_check("with ammunition", q.ammunition() != "", q.ammunition())
+	var r: DefensePost = dd.posts[3]
+	_check("the paratroopers stand in the line", r.in_line() >= DefenseDirector.FIRST_MEN + 9, r.summary())
 
 
 func _flat(a: Vector3, b: Vector3) -> float:

@@ -52,7 +52,7 @@ func _menu() -> void:
 	controls.action.emit("airlift")
 	controls.action.emit("airlift")
 	_check("the second kind of cargo is chosen: " + controls.labels["airlift"], air.chosen == 1)
-	for i in CargoOps.MANIFESTS.size() - 1:
+	for i in CargoOps.MANIFESTS.size():             # the paratroopers come after the cargo
 		controls.action.emit("airlift")
 	air.step(3.0)
 	_check("after the last one: nothing, and no aircraft comes", air.chosen == -1 and air.flights.is_empty() and air.ready_planes() == Airlift.PLANES)

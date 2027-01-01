@@ -101,7 +101,7 @@ func _main() -> void:
 		await _player("turn", HeliCamera.Mode.COCKPIT, Vector2(0, -8), 56.0)
 	if "lock" in only or only.is_empty():       # a missile's seeker on an enemy jet in front of it
 		var strike: AirStrike = world.get_node("AirStrike")
-		var east := craft in ["mig29", "su24", "su17"]
+		var east := craft in ["mig29", "su24", "su17", "mig21", "mig23"]
 		strike.launch("f15" if east else "su25", 1, 2000.0)
 		for i in 10: await physics_frame
 		var foe: Helicopter = strike.live()[-1]

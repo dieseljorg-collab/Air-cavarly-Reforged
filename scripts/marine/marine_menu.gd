@@ -1,5 +1,5 @@
 class_name MarineMenu
-extends AircraftPicker
+extends RowPicker
 ## MARINE on the main menu: pick the Marine's class (one row each, drag to scroll), the
 ## transport that carries the squad and how it puts them in (LAND or FAST-ROPE), then START.
 ## Emits pressed("pick:<class>"), "transport", "insert", "start" and "close"; the title screen
@@ -9,6 +9,7 @@ extends AircraftPicker
 func _init() -> void:
 	title = "MARINE: CHOOSE YOUR CLASS"
 	count_word = "CLASSES"
+	side = ""          # no NATO and RUSSIAN tabs over them
 
 
 func rows() -> Array:
@@ -41,7 +42,7 @@ func _layout() -> void:
 	buttons.append(["transport", "RIDE: " + AircraftDef.display_name_of(MarineDirector.transport_id), Rect2(x, y, tw, bh), false])
 	x += tw + 10.0
 	var iw := clampf(p.size.x * 0.22, 160.0, 220.0)
-	buttons.append(["insert", "INSERT: FAST-ROPE" if MarineDirector.insert_mode == "rope" else "INSERT: LAND", Rect2(x, y, iw, bh), false])
+	buttons.append(["insert", {"land": "INSERT: LAND", "rope": "INSERT: FAST-ROPE", "para": "INSERT: PARACHUTE"}[MarineDirector.insert_mode], Rect2(x, y, iw, bh), false])
 	x += iw + 10.0
 	buttons.append(["start", "START", Rect2(x, y, p.end.x - 18.0 - 180.0 - 10.0 - x, bh), true])
 

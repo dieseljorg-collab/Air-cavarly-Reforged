@@ -38,6 +38,8 @@ if "--preview" in A:
 if "--export" in A:
     J.bpy.context.scene.frame_set(1)
     J.S.export(args("--export")[0], b.root)
+    from level import level
+    level(args("--export")[0])
     if getattr(mod, "SHADE", None):
         from shade import shade
         shade(args("--export")[0], mod.SHADE)

@@ -373,7 +373,9 @@ func _work(it: Dictionary, x: float) -> void:
 	s.sw[id] = x
 	full.pit.moved(id)
 	full.steps.used(id)
-	if it["kind"] in ["button", "spot"] and (x == 1.0 or it.get("latch", false)):
+	if it.get("look") == "eject" and it["kind"] == "spot":
+		if x == 1.0: s.pull_seat(s.at("seat_arm") == 1)
+	elif it["kind"] in ["button", "spot"] and (x == 1.0 or it.get("latch", false)):
 		s.press(id)
 	if it["kind"] in ["knob", "throttle"]:
 		if floorf(was * 20.0) != floorf(x * 20.0): Haptics.buzz(8, 0.15)

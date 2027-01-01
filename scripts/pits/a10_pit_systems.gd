@@ -272,7 +272,8 @@ func _levers() -> void:
 	for id: String in ["eject_l", "eject_r", "canopy_jett"]:
 		if at(id) == 1:
 			put(id, 0)
-			jet.press(id)
+			if id.begins_with("eject"): pull_seat(at("seat_arm") == 0)
+			else: jet.press(id)
 
 
 func _notch() -> int:

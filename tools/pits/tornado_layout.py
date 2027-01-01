@@ -204,7 +204,7 @@ T(946, 1352, "WAMS", 2.2)
 
 bd(C2, "wcp2", 884, 256, 1102, 372, "Weapon control panel 2", lift=.012, base=BLK, light="PANEL")
 for _k, (_s, _x) in enumerate((("L", 924), ("R", 1060))):
-    button("msl_" + _s.lower(), *at(_x, 291), "MISSILE ARM: SEL chosen, READY armed (this aircraft carries none today)", 15, 14, "SEL\nREADY", "MSL_" + _s, glow=GRN, **KEY)
+    button("msl_" + _s.lower(), *at(_x, 291), "MISSILE ARM: SEL chosen, READY armed (the Sidewinders under the wings)", 15, 14, "SEL\nREADY", "MSL_" + _s, glow=GRN, **KEY)
     lamp("GUN_" + _s, *at(_x, 345), 15, 14, "READY\nFAIL", GRN, "GUN ARM: " + ("left" if _s == "L" else "right") + " cannon is ready", 3.6)
     T(_x, 270, "MSL ARM", 1.8); T(_x, 325, "GUN ARM", 1.8)
     _u = 958 if _s == "L" else 1026

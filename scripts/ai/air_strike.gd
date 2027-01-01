@@ -45,6 +45,8 @@ var spare: Callable                  # () -> Array of Vector3: for jets that com
 var prey: Callable                   # () -> Array of Helicopter: what its fighters hunt
 ## The fighters' missiles: the ones of that side's air defence, or its own (made when the first fighter comes).
 var air_missiles: EnemyMissiles
+## Its fighters follow their prey without firing (practice).
+var hold_fire := false
 var audio: GameAudio
 var jets: Array[AttackJet] = []
 var watching := false
@@ -225,7 +227,7 @@ func _make(kind: String, at: Vector3, i: int) -> void:
 		h.fm.rpm = 1.0
 		h.fm.collective = 0.6
 		h.fm.vel = heading * AttackHeli.cruise_of(h.def)
-		var c := AttackHeli.new(i * 2 + 1)
+		var c := _heli_crew(i * 2 + 1)
 		c.heli = h
 		c.strike = self
 		c.bullets = bullets
@@ -238,6 +240,10 @@ func _make(kind: String, at: Vector3, i: int) -> void:
 		battle.air_targets.append(h)
 	if on_spawn.is_valid():
 		on_spawn.call(h)
+
+
+func _heli_crew(seed_value: int) -> AttackHeli:
+	return AttackHeli.new(seed_value)
 
 
 func _missiles_ready() -> void:

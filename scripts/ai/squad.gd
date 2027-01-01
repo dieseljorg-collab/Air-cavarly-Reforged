@@ -38,6 +38,9 @@ var boarding := false
 var climbing := 0.0
 var close_doors := false
 
+## The aircraft's parachute drops, if it can make any.
+var para: ParaDrop
+
 # a crash with the squad aboard
 var crash_rolled := false            # who was hurt has been decided
 var crash_out := false               # the survivors have climbed out of the wreck

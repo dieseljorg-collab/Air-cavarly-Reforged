@@ -45,6 +45,9 @@ func _process(dt: float) -> void:
 	var snap := vm.overlay() != "" and absf(_zoom_fov - want_fov) > 20.0
 	_zoom_fov = want_fov if dt <= 0.0 or snap else lerpf(_zoom_fov, want_fov, 1.0 - exp(-dt * 12.0))
 	_views(dt, m)
+	if director and director.jumping():
+		vm.visible = false
+		return
 	if m == null or vm.mesh == null:
 		return
 	# the shots: the weapon kicks, the view climbs and comes back down
@@ -82,6 +85,9 @@ func _process(dt: float) -> void:
 
 
 func _views(dt: float, _m: MarineBrain) -> void:
+	if director and director.jumping():
+		director.para.view(self, dt)
+		return
 	if director and director.aboard():
 		var h := director.heli
 		if director.on_gun != "":

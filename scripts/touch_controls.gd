@@ -76,6 +76,7 @@ const MENU_ITEMS := [
 	["seat", "FLY MY OWN", "crew"],
 	["marine", "PLAY AS MARINE", "crew"],
 	["walk", "GET OUT ON FOOT", "crew"],
+	["jump", "PLAY AS PARATROOPER", "crew"],
 	["tank", "DRIVE THE ABRAMS", "crew"],
 	["drill", "VEHICLE DRILL", "crew"],
 	["sling", "SLING LOAD: NONE", "crew"],
@@ -99,6 +100,7 @@ const MENU_ITEMS := [
 	["landing_light", "LANDING LT", "lights"],
 	["nvg", "NVG", "lights"],
 	["illum", "ILLUM FLARE", "lights"],
+	["practice", "PRACTICE ENEMIES", "game"],
 	["replay", "REPLAY", "game"],
 	["reset", "RESET", "game"],
 ]
@@ -115,10 +117,10 @@ const MENU_HINTS := {
 	"fire_ext": "pull the fire handle", "tilt_setup": "sensitivity, curve, centre", "fine_aim": "FIRE steadies the nose",
 	"flaps": "half to take off, full to land", "air_brake": "slow down, dive steeply",
 	"doors_all": "open / close every door", "hoist": "rescue winch", "drop": "squad out at the LZ", "defense_map": "send help to a position", "team": "they get out where you land",
-	"roster": "who flies with you", "hangar": "at the base", "troops": "at the base", "seat": "co-op, land first", "marine": "AI crew flies, you ride in back", "walk": "walk, take a vehicle", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "cargo": "what goes in the hold", "dropzone": "yellow smoke marks it", "airlift": "cargo to the drop zone", "soviet_lift": "from the ground: a camera on it", "air_strike": "they practise on the range", "nato_strike": "they practise on the range", "air_combat": "F-15s against MiG-29s", "station": "gunner's seat and screen",
+	"roster": "who flies with you", "hangar": "at the base", "troops": "at the base", "seat": "co-op, land first", "marine": "AI crew flies, you ride in back", "walk": "walk, take a vehicle", "jump": "a C-130 takes you up", "tank": "M1A1 at the base", "drill": "they drive and fire", "sling": "what to lift next", "cargo": "what goes in the hold", "dropzone": "yellow smoke marks it", "airlift": "cargo to the drop zone", "soviet_lift": "from the ground: a camera on it", "air_strike": "they practise on the range", "nato_strike": "they practise on the range", "air_combat": "F-15s against MiG-29s", "station": "gunner's seat and screen",
 	"flir": "thermal picture, white hot", "fcr": "radar boxes the targets", "display_zoom": "your eye up to the screen",
 	"landing_light": "searchlight ahead", "nvg": "night vision goggles", "illum": "parachute flare",
-	"flares_auto": "missile warner throws flares", "jam_auto": "against gun radars", "ir_jam": "misleads heat seekers", "voice": "the cockpit speaks up", "radar_drill": "Shilkas track you, no live fire", "replay": "watch the last minute", "reset": "back to the base",
+	"flares_auto": "missile warner throws flares", "jam_auto": "against gun radars", "ir_jam": "misleads heat seekers", "voice": "the cockpit speaks up", "radar_drill": "Shilkas track you, no live fire", "practice": "pick who you fight", "replay": "watch the last minute", "reset": "back to the base",
 }
 ## The tilt setup panel's buttons: id, label. Handled here, not sent to the helicopter.
 const CAL_ITEMS := [
@@ -247,7 +249,7 @@ var lit := {}
 var labels := {}
 ## Button ids to leave out (GUNNER when the model has no door guns).
 ## SWAP AIRCRAFT and REQUEST TROOPS show only while landed at the base; the night items only at dusk and night.
-var hidden_buttons := {"flaps": true, "air_brake": true, "defense_map": true, "team": true, "hangar": true, "troops": true, "seat": true, "marine": true, "walk": true, "tank": true, "drill": true, "sling": true, "cargo": true, "dropzone": true, "airlift": true, "soviet_lift": true, "air_strike": true, "nato_strike": true, "air_combat": true, "radar_drill": true, "nvg": true, "landing_light": true, "illum": true}
+var hidden_buttons := {"flaps": true, "air_brake": true, "defense_map": true, "team": true, "hangar": true, "troops": true, "seat": true, "marine": true, "walk": true, "jump": true, "tank": true, "drill": true, "sling": true, "cargo": true, "dropzone": true, "airlift": true, "soviet_lift": true, "air_strike": true, "nato_strike": true, "air_combat": true, "radar_drill": true, "practice": true, "nvg": true, "landing_light": true, "illum": true}
 ## Buttons flashing red for attention (MENU and FIRE EXT during an engine fire): id -> true.
 var alert := {}
 var _blink := 0.0
@@ -622,7 +624,7 @@ func rocket_button_shown() -> bool:
 
 ## The button a weapon has on the screen: they share FIRE.
 func _spot(id: String) -> String:
-	return "fire" if id in ARMS or id == "jet_fire" else id
+	return "fire" if id in ARMS or id == "jet_fire" else ("cargo_drop" if id == "para_drop" else id)       # never both
 
 func weapon_center(id: String) -> Vector2:
 	return _place(_spot(id)).get_center()
@@ -1374,6 +1376,9 @@ func _draw_rocket_button() -> void:
 
 func _draw_weapon_button(id: String) -> void:
 	var b: Dictionary = weapon_buttons[id]
+	if id == "eject":
+		_draw_eject(float(b.get("held", 0.0)))
+		return
 	var n: int = b.get("count", 0)
 	# weapons red, the FLARE that saves you blue, a sight or other switch green
 	var hue := Color(0.95, 0.3, 0.2)
@@ -1387,6 +1392,19 @@ func _draw_weapon_button(id: String) -> void:
 	var call_out: bool = alert.get(id, false) and _blink < 0.4      # flashing: press me (FLARE when a missile is called)
 	_draw_round(weapon_center(id), b.get("label", id.to_upper()), n, Color(1.0, 0.25, 0.1) if call_out else hue,
 		_weapon_touch.has(id), on or call_out, weapon_radius(id))
+
+
+## EJECT: dark glass inside a ring of yellow and black stripes that fills with red while it is held.
+func _draw_eject(held: float) -> void:
+	var c := weapon_center("eject")
+	var rr := weapon_radius("eject")
+	draw_circle(c, rr, Color(0.05, 0.05, 0.05, 0.6), true, -1.0, true)
+	for i in 16:
+		draw_arc(c, rr - 3.5, TAU * i / 16.0, TAU * (i + 1) / 16.0, 5, Color(0.98, 0.78, 0.08, 0.95) if i % 2 == 0 else Color(0.06, 0.06, 0.06, 0.95), 7.0, true)
+	if held > 0.0:
+		draw_circle(c, (rr - 8.0) * held, Color(0.95, 0.15, 0.1, 0.8), true, -1.0, true)
+	var fs := int(clampf(rr * 0.42, 12.0, 22.0))
+	_text(c + Vector2(-_font.get_string_size("EJECT", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, fs * 0.34), "EJECT", fs, Color(1.0, 0.86, 0.3))
 
 
 ## A round weapon button: dark glass inside a coloured ring, the name with the count under it.

@@ -486,6 +486,8 @@ func _ready() -> void:
 				radars.setup(heli, battle, controls)
 				strike.other = nato
 				nato.other = strike
+			if not defense:
+				_practice(heli, battle, controls, layer, audio)
 			if TankDirector.available() and not MapLayout.peaceful():
 				# FREE FLIGHT: MENU > CREW > DRIVE THE ABRAMS, parked at the base
 				var td := TankDirector.new()
@@ -493,12 +495,22 @@ func _ready() -> void:
 				add_child(td)
 				td.setup(heli, battle, controls, layer, cam, audio)
 				controls.hidden_buttons.erase("tank")
+		if rides_with == 0:
+			# paratroopers out of the player's own C-130
+			var para := ParaDrop.new()
+			para.name = "ParaDrop"
+			add_child(para)
+			para.setup(heli, battle, controls, audio, battle.local_squad(), get_node_or_null("CargoOps") as CargoOps, obstacle_index.near)
 		var evade := EvadeDirector.new()
 		evade.name = "Evade"
 		add_child(evade)
 		evade.obstacle_index = obstacle_index
 		var rc := get_node_or_null("RadioCalls") as RadioCalls
 		evade.setup(heli, battle, controls, layer, cam, night, audio, rc.hud if rc else null)
+		var seats := Ejection.new()
+		seats.name = "Ejection"
+		add_child(seats)
+		seats.setup(heli, battle, controls, evade, layer, cam, audio)
 
 	# co-op: the other players' aircraft, and the battle shared between everyone
 	if coop:
@@ -575,6 +587,18 @@ func _defense(heli: Helicopter, battle: Battlefield, controls: TouchControls, la
 	dd.open_map.call_deferred()
 
 
+## FREE FLIGHT: what the player picked to practise against (PracticePanel), now and from MENU > GAME > PRACTICE ENEMIES.
+func _practice(heli: Helicopter, battle: Battlefield, controls: TouchControls, layer: CanvasLayer, audio: GameAudio) -> void:
+	var practice := PracticeDirector.new()
+	practice.name = "Practice"
+	add_child(practice)
+	var rc := get_node_or_null("RadioCalls") as RadioCalls
+	practice.setup(heli, battle, controls, layer, audio, get_node_or_null("Marine") as MarineDirector, rc.hud if rc else null)
+	practice.settle = settle_map
+	if not GameSettings.practice.is_empty():
+		practice.start.call_deferred(GameSettings.practice)
+
+
 ## FREE FLIGHT: MENU > CREW > PLAY AS MARINE hands the aircraft to an AI crew and puts the
 ## player in the back as a Marine (MarineDirector asleep until then); the radio's TAKE THE
 ## CONTROLS hands it back. GET OUT ON FOOT (any aircraft, Defense mode too) leaves it parked and puts
@@ -595,11 +619,13 @@ func _free_flight_marine(heli: Helicopter, battle: Battlefield, controls: TouchC
 			controls.hidden_buttons.erase("marine")
 	show.call()
 	controls.hidden_buttons.erase("walk")
+	if with_crew:
+		controls.hidden_buttons.erase("jump")
 	heli.aircraft_changed.connect(show)
 	controls.action.connect(func(id: String) -> void:
-		if id not in ["marine", "walk"] or md.active:
+		if id not in ["marine", "walk", "jump"] or md.active:
 			return
-		var why := md.resume() if id == "marine" else md.walk()
+		var why := md.resume() if id == "marine" else (md.walk() if id == "walk" else md.jump_from_walk())
 		if why != "":
 			controls.show_message(why, 2.5))
 

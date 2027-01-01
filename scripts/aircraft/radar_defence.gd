@@ -26,6 +26,8 @@ const FITTED := {
 	"f16": [true, false, false, 60], "a10": [true, true, false, 60],
 	"f15": [true, true, false, 90], "tornado": [true, true, false, 60], "rf4": [true, true, false, 30],
 	"mig29": [true, false, false, 30], "su24": [true, true, false, 30], "su17": [true, false, false, 30],
+	# as they flew in 1979
+	"f104": [true, false, false, 0], "mig21": [true, false, false, 0], "mig23": [true, false, false, 0],
 }
 const HEARD_AT := 5000.0             # m: how far off a radar is heard
 const BURN_THROUGH := 600.0          # m: closer than this the radar sees through the jamming

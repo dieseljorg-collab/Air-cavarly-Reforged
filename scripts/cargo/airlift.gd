@@ -17,9 +17,14 @@ const CRUISE_KT := 170.0
 const DROP_KT := 130.0
 const HIGH_BUNDLE := 190.0           # m over the drop zone
 const HIGH_VEHICLE := 260.0
+const HIGH_TROOPS := 245.0           # 800 ft
 const CLEAR := 130.0                 # m over whatever hill is ahead
 const PASS := 2.6                    # m, wheels over the strip in a low pass
 const STOCK := 24                    # this many vehicles, guns and pallets at most; then the oldest are fetched back
+const TROOPS := 1000                 # as a manifest: a stick of paratroopers
+const STICK := 16
+const MOST_TROOPS := 48             # of them on the ground at a time
+const FIRST_SQUAD := 20              # squad ids of the sticks
 const STRIP_NAME := "AUTOBAHN STRIP"
 const KT := HeliFlightModel.KT
 
@@ -31,7 +36,8 @@ class Flight extends RefCounted:
 	var heli: Helicopter
 	var ops: CargoOps
 	var state := "in"                 # in, drop, final, roll, off, out
-	var mode := "chute"               # chute, pass, roll
+	var mode := "chute"               # chute, pass, roll, para
+	var para: ParaDrop                # the paratroopers it brings
 	var manifest := 0
 	var zone := {}
 	var from := Vector3.ZERO          # the line it flies: from here ..
@@ -40,6 +46,8 @@ class Flight extends RefCounted:
 	var state_t := 0.0
 	var power := 0.35
 	var told := false
+	var entry := ENTRY
+	var hook_at := 3600.0             # m before the zone the paratroopers stand up
 
 
 var heli: Helicopter                  # the player's
@@ -47,7 +55,8 @@ var battle: Battlefield
 var controls: TouchControls
 var drill: VehicleDrill
 var audio: GameAudio
-var cargo: CargoOps                   # the player's: it knows the drop zone
+var cargo: CargoOps                   # the player's: it knows the drop zone (null: nobody calls from the menu)
+var obstacles: Callable
 var flights: Array[Flight] = []
 var away: Array[float] = []           # seconds until each absent aircraft is ready again
 var chosen := -1
@@ -58,13 +67,14 @@ var _count := 0
 var _label_t := 0.0
 
 
-func setup(h: Helicopter, b: Battlefield, c: TouchControls, d: VehicleDrill, a: GameAudio, p_cargo: CargoOps) -> void:
+func setup(h: Helicopter, b: Battlefield, c: TouchControls, d: VehicleDrill, a: GameAudio, p_cargo: CargoOps, p_obstacles := Callable()) -> void:
 	heli = h
 	battle = b
 	controls = c
 	drill = d
 	audio = a
 	cargo = p_cargo
+	obstacles = p_cargo.obstacles if p_cargo else p_obstacles
 	if controls:
 		controls.hidden_buttons.erase("airlift")
 		controls.action.connect(func(id: String) -> void:
@@ -95,11 +105,17 @@ func choose_next() -> void:
 	if chosen < 0:
 		ResourceLoader.load_threaded_request(AircraftDef.by_id("c130").model_path)
 	chosen += 1
-	if chosen >= CargoOps.MANIFESTS.size():
+	if chosen == CargoOps.MANIFESTS.size():
+		chosen = TROOPS
+	elif chosen > TROOPS:
 		chosen = -1
 	_choose_t = CHOOSE_SECONDS
-	_say("CALL OFF" if chosen < 0 else "C-130 WITH %s TO %s" % [CargoOps.describe(chosen), String(cargo.zone["name"]).to_upper()], CHOOSE_SECONDS)
+	_say("CALL OFF" if chosen < 0 else "C-130 WITH %s TO %s" % [describe(chosen), String(cargo.zone["name"]).to_upper()], CHOOSE_SECONDS)
 	_label()
+
+
+static func describe(m: int) -> String:
+	return "%d PARATROOPERS" % STICK if m == TROOPS else CargoOps.describe(m)
 
 
 func _label() -> void:
@@ -107,7 +123,7 @@ func _label() -> void:
 		return
 	var text := "CALL C-130: %d READY" % ready_planes()
 	if chosen >= 0:
-		text = "C-130: " + String(CargoOps.MANIFESTS[chosen][0])
+		text = "C-130: " + ("PARATROOPERS" if chosen == TROOPS else String(CargoOps.MANIFESTS[chosen][0]))
 	elif ready_planes() <= 0 and not away.is_empty():
 		text = "C-130: IN " + FuelPlan.clock(away.min())
 	elif ready_planes() <= 0:
@@ -115,15 +131,20 @@ func _label() -> void:
 	controls.labels["airlift"] = text
 
 
-## An aircraft with manifest `m` for `zone` ({name, center}).
-func send(m: int, zone: Dictionary) -> Flight:
+## An aircraft with manifest `m` for `zone` ({name, center}). `how`, for paratroopers: entry and hook_at (m before the
+## zone), dir (the way it flies over it), men (these jump), count (so many new ones), quiet.
+func send(m: int, zone: Dictionary, how := {}) -> Flight:
 	var f := Flight.new()
+	f.entry = how.get("entry", ENTRY)
+	f.hook_at = how.get("hook_at", f.hook_at)
 	f.manifest = m
 	f.zone = zone.duplicate()
 	var c: Vector2 = zone["center"]
 	var heavy := is_heavy(m)
-	var dir := Vector2(1, 0)
-	if zone["name"] == STRIP_NAME and not GermanyLayout.strip.is_empty():
+	var dir: Vector2 = how.get("dir", Vector2(1, 0))
+	if m == TROOPS:
+		f.mode = "para"
+	elif zone["name"] == STRIP_NAME and not GermanyLayout.strip.is_empty():
 		f.mode = "pass" if heavy else "roll"
 		var a: Vector2 = GermanyLayout.strip["a"]
 		var b: Vector2 = GermanyLayout.strip["b"]
@@ -138,7 +159,7 @@ func send(m: int, zone: Dictionary) -> Flight:
 		f.zone["center"] = a + dir * 500.0
 	f.to = Vector3(c.x, 0, c.y)
 	f.to.y = _ground(f.to)
-	var e := c - dir * ENTRY
+	var e := c - dir * f.entry
 	f.from = Vector3(e.x, 0, e.y)
 	var h := Helicopter.new()
 	h.remote = true
@@ -165,22 +186,52 @@ func send(m: int, zone: Dictionary) -> Flight:
 	f.ops = CargoOps.new()
 	f.ops.name = h.name + "_Cargo"
 	get_parent().add_child(f.ops)
-	f.ops.setup(h, battle, null, drill, audio, cargo.obstacles)
+	f.ops.setup(h, battle, null, drill, audio, obstacles)
 	f.ops.zone = f.zone
-	f.ops.load_stock(m, _supplies(m))
+	if f.mode != "para":
+		f.ops.load_stock(m, _supplies(m))
 	f.ops.delivered.connect(func(v: VehicleBrain, _at: Vector3, _intact: bool) -> void:
 		v.home = v.pos                        # it belongs here now
 		v.home_heading = v.heading)
-	f.ops.delivered.connect(cargo.delivered.emit)
+	if cargo:
+		f.ops.delivered.connect(cargo.delivered.emit)
+	if f.mode == "para":
+		_embark(f, how.get("men", []), how.get("count", STICK))
 	flights.append(f)
-	_say("HERCULES INBOUND TO %s, %d SECONDS" % [String(f.zone["name"]).to_upper(), int(ENTRY / (CRUISE_KT / KT))], 3.5)
+	if not how.get("quiet", false):
+		_say("HERCULES INBOUND TO %s, %d SECONDS" % [String(f.zone["name"]).to_upper(), int(f.entry / (CRUISE_KT / KT))], 3.5)
 	_label()
 	return f
 
 
+## The paratroopers in its seats: a squad of their own, which any helicopter can pick up once they are down.
+func _embark(f: Flight, men: Array, fresh: int) -> void:
+	var id := FIRST_SQUAD
+	while battle.squads.has(id):
+		id += 1
+	var sq := battle.add_squad(id, f.heli, 0, fresh)
+	for s: SoldierBrain in men:
+		battle.squad_of[s.id] = id
+		battle._seat_of.erase(s.id)
+		battle._take_seat(s, sq)
+	f.para = ParaDrop.new()
+	f.para.name = f.heli.name + "_Para"
+	get_parent().add_child(f.para)
+	f.para.setup(f.heli, battle, null, audio, sq, null, obstacles)
+	f.para.zone = f.zone
+	f.para.all_down.connect(func() -> void:
+		_say("%d PARATROOPERS DOWN%s%s" % [f.para.count, SlingOps.place_name(Vector3(f.zone["center"].x, 0, f.zone["center"].y)),
+			", %d HURT" % f.para.injured if f.para.injured > 0 else ""], 4.0))
+
+
+## Paratroopers it brought who are still on their feet out there.
+func troops_out() -> int:
+	return battle.soldiers.filter(func(s: SoldierBrain) -> bool: return int(battle.squad_of.get(s.id, 0)) >= FIRST_SQUAD and s.alive()).size()
+
+
 ## Vehicles come out behind their own parachute.
 static func is_heavy(m: int) -> bool:
-	return CargoOps.MANIFESTS[m][1].any(func(part: Array) -> bool: return (SlingGear.LOADS[part[0]]["half"] as Vector2).y > 1.0)
+	return m < CargoOps.MANIFESTS.size() and CargoOps.MANIFESTS[m][1].any(func(part: Array) -> bool: return (SlingGear.LOADS[part[0]]["half"] as Vector2).y > 1.0)
 
 
 static func _tag(text: String) -> Label3D:
@@ -242,7 +293,9 @@ func step(dt: float) -> void:
 		if _choose_t <= 0.0 and chosen >= 0:
 			var m := chosen
 			chosen = -1
-			if not cargo.zone.is_empty() and ready_planes() > 0:
+			if m == TROOPS and troops_out() + STICK > MOST_TROOPS:
+				_say("NO MORE PARATROOPERS: %d ARE OUT THERE" % troops_out(), 3.0)
+			elif not cargo.zone.is_empty() and ready_planes() > 0:
 				send(m, cargo.zone)
 	for i in range(away.size() - 1, -1, -1):
 		away[i] -= dt
@@ -269,6 +322,8 @@ func step(dt: float) -> void:
 func _over_now(f: Flight) -> bool:
 	if f.heli.fm.crashed:
 		return f.state_t > 60.0
+	if f.para and not f.para.out.is_empty():
+		return false
 	if f.state != "out" or f.ops.out.any(func(c: Dictionary) -> bool: return (c["v"] as VehicleBrain).slung):
 		return false
 	return Vector2(f.heli.fm.pos.x - f.to.x, f.heli.fm.pos.z - f.to.z).length() > GONE
@@ -282,6 +337,15 @@ func _finish(f: Flight) -> void:
 		v.home = Vector3.INF                  # (still `slung`: nobody else touches it)
 		v.pos = Vector3(0, -500, 0)
 		(battle.motor_pool.views[v.id] as Node3D).visible = false
+	if f.para:
+		var sq := f.para.sq
+		for s in battle.soldiers:
+			if battle._in_squad(s, sq) and s.state == SoldierBrain.State.RIDING:
+				s.jump = null
+				battle.dismiss(s)                 # he never got out
+		sq.heli = heli
+		sq.para = null
+		f.para.queue_free()
 	f.ops.queue_free()
 	f.heli.queue_free()
 	away.append(TURNAROUND)
@@ -313,6 +377,8 @@ func _fly(f: Flight, dt: float) -> void:
 			_in(f, fm, hdg, left, off)
 		"drop":
 			_drop(f, fm, hdg, off)
+		"jump":
+			_jump(f, fm, hdg, off)
 		"final":
 			_final(f, fm, hdg, left, off, dt)
 		"pass":
@@ -335,16 +401,21 @@ func _in(f: Flight, fm: PlaneFlightModel, hdg: float, left: float, off: float) -
 	var high := f.to.y + (HIGH_VEHICLE if is_heavy(f.manifest) else HIGH_BUNDLE)
 	fm.flap_target = 0.5 if near else 0.0
 	_steer(fm, hdg, off)
-	if f.mode != "chute":
+	if f.mode == "para":
+		high = f.to.y + HIGH_TROOPS
+	elif f.mode != "chute":
 		_level(f, fm, _clear_of_hills(fm, f.to.y + 190.0), DROP_KT if near else CRUISE_KT)
 		if left < 3000.0:
 			_go(f, "final")
 		return
 	_level(f, fm, _clear_of_hills(fm, high), DROP_KT if near else CRUISE_KT)
-	if near:
+	if f.para:
+		if left < f.hook_at and f.para.phase == "" and not f.para.men.is_empty():
+			f.para.hook_up()
+	elif near:
 		f.heli.set_ramp(true)
 	if left < 1800.0:
-		_go(f, "drop")
+		_go(f, "jump" if f.para else "drop")
 
 
 ## Straight and level over the zone; the green light at the moment that puts the middle load on the smoke.
@@ -365,6 +436,29 @@ func _drop(f: Flight, fm: PlaneFlightModel, hdg: float, off: float) -> void:
 		f.ops.press()
 		if f.state_t > 60.0:
 			_go(f, "out")
+
+
+## The same with paratroopers: the green light so that the middle of the stick comes down on the smoke.
+func _jump(f: Flight, fm: PlaneFlightModel, hdg: float, off: float) -> void:
+	_steer(fm, hdg, off)
+	_level(f, fm, _clear_of_hills(fm, f.to.y + HIGH_TROOPS), DROP_KT)
+	var p := f.para
+	if p.men.is_empty():
+		if f.state_t > 2.0:
+			_go(f, "out")
+		return
+	if p.phase != "ready" or p.to_go(p.where()).x > 0.1:
+		if f.state_t > 90.0:
+			_go(f, "out")
+		return
+	if p.problem() != "":
+		if p.to_go(p.where()).x < -8.0 and not f.told:
+			_say("HERCULES: NO JUMP, " + p.problem(), 3.0)
+			_go(f, "out")
+		return
+	p.green()
+	if not f.told:
+		_green(f)
 
 
 func _green(f: Flight) -> void:

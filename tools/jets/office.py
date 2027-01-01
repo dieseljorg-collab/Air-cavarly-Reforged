@@ -68,7 +68,7 @@ class Office:
             A(k.shell("console", [(ex - .54, es + s * .195, es + s * .335, ey - .80, ey - .54), (ex - .10, es + s * .195, es + s * .335, ey - .80, ey - .50), (ex + .45, es + s * .195, es + s * .335, ey - .80, ey - .48)], m["office"], .008))
             A(k.box("pedal", (ex - .64, ey - .80, es + s * .10), (.02, .12, .085), m["steel_d"], .004, 20))
         A(k.J.lathe("stickb", [(.055, 0), (.045, .03), (.022, .05), (.018, .07)], (ex - .36, ey - .95, es), m["black"], 14, k.F.dir(0, 1)))
-        A(k.tube("stick", [(ex - .36, ey - .90, es), (ex - .37, ey - .72, es), (ex - .345, ey - .62, es)], .013, m["steel_d"], 8), k.tube("grip", [(ex - .345, ey - .63, es), (ex - .355, ey - .56, es), (ex - .34, ey - .50, es)], .02, m["coam"], 10, [.017, .021, .020]), k.box("trim", (ex - .336, ey - .49, es), (.012, .012, .012), m["steel"], .002))
+        A(k.tube("stick", [(ex - .36, ey - .90, es), (ex - .37, ey - .62, es), (ex - .33, ey - .47, es)], .013, m["steel_d"], 8), k.tube("grip", [(ex - .33, ey - .48, es), (ex - .322, ey - .40, es), (ex - .300, ey - .335, es)], .02, m["coam"], 10, [.017, .021, .020]), k.box("trim", (ex - .296, ey - .325, es), (.012, .012, .012), m["steel"], .002))
         A(k.shell("quadrant", [(ex - .38, es - .32, es - .205, ey - .54, ey - .495), (ex - .05, es - .32, es - .205, ey - .52, ey - .472)], m["black"], .012))
         for ds in ((-.018, .018) if k.trunk or len(k.q["nozzles"]) > 1 else (0,)):
             A(k.tube("throttle", [(ex - .25, ey - .49, es - .262 + ds), (ex - .25, ey - .415, es - .262 + ds)], .010, m["steel_d"], 8), k.tube("tgrip", [(ex - .27, ey - .40, es - .262 + ds), (ex - .22, ey - .39, es - .262 + ds)], .016, m["coam"], 10))

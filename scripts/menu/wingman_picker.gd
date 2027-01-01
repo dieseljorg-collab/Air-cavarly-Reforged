@@ -1,5 +1,5 @@
 class_name WingmanPicker
-extends AircraftPicker
+extends RowPicker
 ## SETTINGS > AI WINGMEN > AIRCRAFT: which helicopter each AI wingman flies, and as what.
 ## First a row per wingman (callsign, aircraft, role; the ones past the AI WINGMEN count are
 ## shown as staying home). Tapping one lists every aircraft it could take; an aircraft that can
@@ -38,7 +38,7 @@ func rows() -> Array:
 			var f: Array = fleet[i]
 			var d := AircraftDef.by_id(f[0])
 			var flying := i < GameSettings.wingmen
-			out.append({"id": "slot%d" % i, "name": "%s  -  %s" % [f[2], d.display_name], "role": _role_line(d, f[1]),
+			out.append({"id": "slot%d" % i, "aircraft": f[0], "name": "%s  -  %s" % [f[2], d.display_name], "role": _role_line(d, f[1]),
 				"enabled": true, "current": false, "status": "FLYING" if flying else "STAYS HOME",
 				"status_color": AMBER if flying else DIM})
 		return out
@@ -49,7 +49,7 @@ func rows() -> Array:
 			continue
 		for role: String in Wingmen.roles_for(d):
 			var on: bool = cur[0] == id and cur[1] == role
-			out.append({"id": "%s:%s" % [id, role], "name": "%s  -  %s" % [d.display_name, role.to_upper()],
+			out.append({"id": "%s:%s" % [id, role], "aircraft": id, "name": "%s  -  %s" % [d.display_name, role.to_upper()],
 				"role": _role_line(d, role), "enabled": true, "current": on,
 				"status": "SELECTED" if on else "", "status_color": AMBER})
 	return out

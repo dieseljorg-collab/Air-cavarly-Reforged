@@ -6,7 +6,7 @@ extends SceneTree
 
 const CREW := {"uh60": 4, "uh1b": 4, "uh1y": 4, "ch47": 4, "ch53": 2, "c130": 2, "a10": 1, "f16": 1, "f15": 1, "tornado": 2,
 	"rf4": 2, "ah64": 2, "ah1z": 2, "bo105": 2, "mi8": 4, "mi17": 4, "gazelle": 2, "gazelle_dg": 4, "mi35": 2, "mig29": 1,
-	"su24": 2, "su17": 1, "ah6": 2, "mh6": 2}
+	"su24": 2, "su17": 1, "f104": 1, "mig21": 1, "mig23": 1, "ah6": 2, "mh6": 2}
 
 var fails := 0
 
@@ -21,7 +21,7 @@ func _shown(h: Helicopter) -> Array:
 		var n := String(m.name)
 		if not m.is_visible_in_tree() or m.mesh == null:
 			continue
-		if RegEx.create_from_string("_Pilot(_[LR])?($|_Arm|_Leg)|_Gunner($|_Arm|_Leg)|^DoorGunner_[LR]$").search(n):
+		if RegEx.create_from_string("_Pilot(_[LR])?($|_Arm|_Leg)|_Gunner($|_Arm|_Leg)|^DoorGunner_[LR]$|^Airman$").search(n):
 			out.append(n)
 	return out
 

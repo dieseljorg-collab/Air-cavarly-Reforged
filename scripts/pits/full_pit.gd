@@ -316,6 +316,8 @@ func _sense_aim(a: Dictionary) -> void:
 	a["firing"] = heli.cannon.firing
 	var on := {}
 	for n in heli.def.bomb_stations: on[n] = heli.bombs.on_station(n)
+	for n: Node3D in heli.bombs.nodes() + heli.missiles.rail_nodes() + heli.weapons.missiles.map(func(m: Array) -> Node3D: return m[1]):
+		if n: on[String(n.name)] = n.visible
 	a["stations"] = on
 	a["weapon"] = heli.weapons.current()
 	a["weapon_text"] = "%s %d" % [heli.weapons.title(), heli.weapons.left()]
@@ -347,6 +349,10 @@ func _seen_from_seat(at: Vector3) -> Vector2:
 
 func _cargo() -> CargoOps:
 	return heli.get_parent().get_node_or_null("CargoOps") as CargoOps
+
+
+func _para() -> ParaDrop:
+	return heli.get_parent().get_node_or_null("ParaDrop") as ParaDrop if heli.def.para_doors else null
 
 
 func _act() -> void:
@@ -415,12 +421,19 @@ func _act() -> void:
 				heli.set_flaps(int(ask.right(1)) * 0.5)
 			"canopy_open", "canopy_shut":
 				heli.set_canopy(ask == "canopy_open")
+			"eject":
+				heli.eject_pulled.emit()
 			"jettison":
 				heli.bombs.picked = sys.bombs_from
 				while heli.bombs.drop(true): pass
 			"drop", "drop_stop":
 				var cargo := _cargo()
-				if cargo: cargo.jump_light(ask == "drop")
+				var para := _para()
+				# the same light for the men in the doors and for what stands in the hold
+				if para and (para.phase != "" or (not para.men.is_empty() and (cargo == null or cargo.hold.is_empty()))):
+					para.jump_light(ask == "drop")
+				elif cargo:
+					cargo.jump_light(ask == "drop")
 	sys.asks.clear()
 	for w in sys.says: touch.say(w)
 	sys.says.clear()
