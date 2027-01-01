@@ -12,7 +12,7 @@ const SIDE := 24000.0
 const BLUE := Color(0.45, 0.72, 1.0)
 const RED := Color(1.0, 0.32, 0.25)
 const SHORT := {"squad": "8 MEN", "tow": "TOW MISSILES", "stinger": "STINGERS", "gun": "M102 GUN", "vulcan": "VULCAN GUN",
-	"ammo": "AMMUNITION", "bradley": "M2 BRADLEY", "leopard": "LEOPARD 2", "marder": "MARDER", "gepard": "GEPARD", "m109": "M109 GUN", "c130": "C-130 DROP", "cobra": "2 COBRAS", "a10": "2 A-10", "f15": "2 F-15",
+	"ammo": "AMMUNITION", "bradley": "M2 BRADLEY", "leopard": "LEOPARD 2", "marder": "MARDER", "gepard": "GEPARD", "m109": "M109 GUN", "c130": "C-130 DROP", "para": "12 PARATROOPERS", "cobra": "2 COBRAS", "a10": "2 A-10", "f15": "2 F-15",
 	"tornado": "2 TORNADOS", "rf4": "RF-4C PHOTOS"}
 const ROW := 57.0                    # of the order buttons, with the gap
 const ROW_LOW := 50.0                # where there is only room for two of them side by side
@@ -172,6 +172,7 @@ func _how(id: String) -> String:
 	match id:
 		"bradley", "leopard", "marder", "gepard", "m109": return "BY ROAD, " + clock((DefensePlan.length(p.road) - p.along) / DefenseDirector.ROAD_SPEED + 20.0)
 		"c130": return "GUN + 4 AMMUNITION, BY PARACHUTE"
+		"para": return "JUMP FROM A C-130 IN %s" % clock(DefenseDirector.PARA_TIME)
 		"cobra", "a10": return "ATTACK THE SOVIET COLUMN"
 		"f15": return "SHOOT DOWN THEIR AIRCRAFT HERE"
 		"tornado": return "BOMB THE SOVIET GUNS" if director.battery_left() > 0 else "BOMB THE SOVIET COLUMN"

@@ -206,7 +206,9 @@ func press() -> void:
 
 ## The cockpit's jump light: GREEN lets them go, off GREEN stops them.
 func jump_light(green_: bool) -> void:
-	if green_ != (phase == "go"):
+	if green_ and phase == "":
+		press()                                   # nobody has hooked up yet: that comes first
+	elif green_ != (phase == "go") and phase in ["ready", "go"]:
 		press()
 
 

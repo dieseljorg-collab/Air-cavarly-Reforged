@@ -51,6 +51,7 @@ func _run(part: String) -> void:
 			_drop()
 		"limits":
 			_limits()
+			_cockpit_light()
 		"call":
 			_call_one()
 		"player", "marine":
@@ -230,6 +231,18 @@ func _limits() -> void:
 	for i in int(70.0 / DT):
 		para.step(DT)
 	_check("those in the air came down all the same", para.out.is_empty())
+
+
+## The jump light switch in the cockpit works for the men too.
+func _cockpit_light() -> void:
+	var pit := heli.find_children("*", "FullPit", true, false)
+	if pit.is_empty():
+		pit = world.find_children("*", "FullPit", true, false)
+	_check("the C-130 has its cockpit", not pit.is_empty())
+	if pit.is_empty():
+		return
+	var p := pit[0] as FullPit
+	_check("its jump light reaches the paratroopers", p._para() == para)
 
 
 func _call_one() -> void:

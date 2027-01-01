@@ -355,7 +355,7 @@ func why_not(what: String, p: DefensePost) -> String:
 		return "POSITION LOST"
 	if int(left[what]) <= 0:
 		return "NONE LEFT"
-	const KIND := {"squad": "man", "tow": "tow", "stinger": "stinger", "gun": "m102", "c130": "m102", "vulcan": "m167", "bradley": "m2", "leopard": "leo2", "marder": "marder", "gepard": "gepard", "m109": "m109"}
+	const KIND := {"squad": "man", "para": "man", "tow": "tow", "stinger": "stinger", "gun": "m102", "c130": "m102", "vulcan": "m167", "bradley": "m2", "leopard": "leo2", "marder": "marder", "gepard": "gepard", "m109": "m109"}
 	if KIND.has(what) and not p.has_room(KIND[what], _coming(KIND[what], p)):
 		return "FULL"
 	match what:
@@ -367,7 +367,7 @@ func why_not(what: String, p: DefensePost) -> String:
 				return "WHEN THEY ATTACK"
 	if AIR.has(what) and _wing(what).running():
 		return "ON THE WAY"
-	if what == "c130":
+	if what in ["c130", "para"]:
 		return "" if airlift and airlift.ready_planes() > 0 else "ALL FLYING"
 	if DefensePlan.ORDERS[what]["by"][0] in ["uh60", "ch53"] and lift.free_craft(what) < 0:
 		var t := lift.next_ready()
@@ -381,6 +381,10 @@ func _coming(kind: String, p: DefensePost) -> int:
 	for f in lift.flights:
 		if f.post == p:
 			n += int({"squad": 8, "tow": 1, "stinger": 1, "gun": 1, "vulcan": 1}.get(f.what, 0)) if kind == {"squad": "man", "gun": "m102", "vulcan": "m167"}.get(f.what, f.what) else 0
+	if airlift and kind == "man":
+		for f in airlift.flights:
+			if f.para and f.zone["name"] == p.name:
+				n += f.para.men.size() + f.para.out.size()
 	for j: Dictionary in _road_jobs:
 		n += int(j["post"] == p and j["v"] == null and (j["kind"] == kind or (j["kind"] in DefensePost.ON_TRACKS and kind in DefensePost.ON_TRACKS)))
 	for a: Array in _arrivals:
@@ -404,11 +408,27 @@ func order(what: String, p: DefensePost) -> bool:
 			_news("%s ON THE ROAD TO %s, %s" % [DefensePlan.ORDERS[what]["name"], p.name, MenuCanvas.clock(t)], 3.0)
 		"c130":
 			airlift.send(4, {"name": p.name, "center": Vector2(p.center.x, p.center.z)})
+		"para":
+			_jump_in(p)
 		"cobra", "a10", "f15", "tornado", "rf4":
 			_order_air(what, p)
 		_:
 			lift.send(what, p)
 	return true
+
+
+const PARA_MEN := 12
+const PARA_TIME := Airlift.ENTRY / (Airlift.CRUISE_KT / Airlift.KT) + 50.0      # s until they stand by their holes
+
+
+## A stick of paratroopers comes down behind `p` and goes into its line.
+func _jump_in(p: DefensePost) -> void:
+	var at := p.center - p.toward * 90.0
+	var f := airlift.send(Airlift.TROOPS, {"name": p.name, "center": Vector2(at.x, at.z)}, {"count": PARA_MEN, "quiet": true})
+	_news("HERCULES WITH %d PARATROOPERS FOR %s, %s" % [PARA_MEN, p.name, MenuCanvas.clock(PARA_TIME)], 3.0)
+	f.para.landed.connect(func(s: SoldierBrain) -> void:
+		if s.alive() and s.state != SoldierBrain.State.WOUNDED and not p.lost and p.in_line() < DefensePost.MEN:
+			p.take_man(s))
 
 
 func _order_air(what: String, p: DefensePost) -> void:
