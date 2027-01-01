@@ -197,6 +197,10 @@ func _paint_land() -> void:
 	draw_rect(Rect2(base - Vector2(6, 6), Vector2(12, 12)), BLUE)
 	text_outlined(base + Vector2(-20, 26), "BASE", 16, BLUE)
 	text_outlined(_to_map(Vector2(19300, -11200)), "EAST", 20, Color(RED, 0.9))
+	for t in director.towns:                     # the towns with a few men of ours: small squares
+		var s := _at(t.center)
+		draw_rect(Rect2(s - Vector2(5, 5), Vector2(10, 10)), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(s - Vector2(3.5, 3.5), Vector2(7, 7)), Color(RED, 0.8) if t.lost else BLUE)
 	for p in director.posts:
 		var s := _at(p.center)
 		var col := DIM if p.lost else (BLUE if not p.empty() else Color(0.75, 0.78, 0.82))
@@ -230,6 +234,10 @@ func _paint_land() -> void:
 		draw_circle(_at(f.heli.fm.pos).clamp(mr.position, mr.end), 6.0, GOOD)
 	for h: Helicopter in director.nato_air():
 		draw_circle(_at(h.fm.pos).clamp(mr.position, mr.end), 4.0, BLUE)
+	var towns := "TOWNS HELD: %d OF %d" % [director.towns_held(), director.towns.size()]
+	var key := Vector2(mr.position.x + 14, mr.end.y - 14)
+	draw_rect(Rect2(key + Vector2(0, -11), Vector2(9, 9)), BLUE)
+	text_outlined(key + Vector2(17, 0), towns, 16)
 	var me := _at(director.heli.fm.pos).clamp(mr.position, mr.end)
 	draw_circle(me, 6.0, AMBER)
 	draw_arc(me, 10.0, 0, TAU, 20, AMBER, 2.0, true)

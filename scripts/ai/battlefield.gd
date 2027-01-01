@@ -799,6 +799,15 @@ func post_stinger(at: Vector3, facing: float) -> SoldierBrain:
 	return pair[0]
 
 
+## Houses a battle on foot comes to (TownPost): they block sight, fire and the way from now on, and give cover.
+func add_houses(boxes: Array[AABB]) -> void:
+	if boxes.is_empty():
+		return
+	all_obstacles.append_array(boxes)
+	_cover.append_array(CombatMath.cover_spots(boxes))
+	_update_active()
+
+
 ## Enemies are never put inside the base's safe radius (MapLayout.SAFE_RADIUS).
 func _too_close_to_base(p: Vector3) -> bool:
 	if safe_radius <= 0.0 or Vector2(p.x - safe_center.x, p.z - safe_center.z).length() >= safe_radius:

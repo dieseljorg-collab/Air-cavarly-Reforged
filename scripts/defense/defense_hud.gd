@@ -4,6 +4,7 @@ extends Control
 ## fly to (a tap opens the map), and marks over the positions and Soviet columns within sight.
 
 const MARKS := 9000.0                # m: positions further off are only on the map
+const TOWN_MARKS := 1800.0
 const SEEN := 2500.0                 # m: columns this close get a mark, photographed ones from as far as a position
 const BLUE := Color(0.45, 0.72, 1.0)
 const RED := Color(1.0, 0.32, 0.25)
@@ -77,6 +78,14 @@ func _marks() -> void:
 		var k := 7.0 if p != director.marked else 10.0
 		draw_colored_polygon(PackedVector2Array([s + Vector2(0, -k), s + Vector2(k, 0), s + Vector2(0, k), s + Vector2(-k, 0)]), Color(col, 0.9))
 		_text(s + Vector2(k + 5, 6), "%.1f km" % (d / 1000.0) if d < 3000.0 else "%s  %.1f km" % [p.name, d / 1000.0], 17, Color(col, 0.95))
+	for t in director.towns:             # a town of ours close by: its name and who holds it
+		var at := t.center + Vector3(0, 16, 0)
+		var d := at.distance_to(cam.global_position)
+		if t.lost or d > TOWN_MARKS or d < 90.0 or cam.is_position_behind(at):
+			continue
+		var s := cam.unproject_position(at)
+		draw_rect(Rect2(s - Vector2(4, 4), Vector2(8, 8)), Color(BLUE, 0.85))
+		_text(s + Vector2(10, 5), "%s  %d MEN" % [t.name, t.fit_men()], 15, Color(BLUE, 0.85))
 	for c in director.columns:
 		if c.state == "gone" or c.beaten():
 			continue
