@@ -43,6 +43,7 @@ const RUN_GROUND_HEIGHT := 140.0     # a run at troops starts this high above th
 const BREAK_GROUND := 300.0          # and breaks off this close
 const BREAK_AIR := 200.0             # a run at a helicopter breaks off this close
 const RUN_TIME := 25.0               # a run that hasn't closed by now is given up
+const LINE_UP := deg_to_rad(25.0)    # a gun run starts with the nose this close to the target
 const ON_TARGET := 0.012             # radians between the barrel and the aim point to fire
 const PILOT_ERROR := 0.007           # radians, one sigma of the pilot's aim wander
 
@@ -326,7 +327,11 @@ func _cannon_run(wing: EnemyAirWing, dt: float) -> void:
 	if _t > RUN_TIME or flat < (BREAK_AIR if air else BREAK_GROUND):
 		_break_off(tp)
 		return
-	if dist > RUN_RANGE:
+	# flying towards it with the nose about on it? Coming round after a break it is still going the other way:
+	# pointing the gun from there left it sliding backwards, out of range for the whole run
+	var to := _flat(tp - fm.pos).normalized()
+	var lined_up := pilot.mode == "aim" or (_facing(tp) < LINE_UP and _flat(fm.vel).dot(to) > 12.0)
+	if dist > RUN_RANGE or not lined_up:
 		# close in: at its height for a helicopter, else high enough for a shallow dive
 		var h := RUN_GROUND_HEIGHT
 		if air:

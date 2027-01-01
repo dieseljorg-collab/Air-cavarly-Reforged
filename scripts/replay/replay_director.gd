@@ -86,6 +86,11 @@ func setup(w: Node3D, h: Helicopter, c: TouchControls, layer: CanvasLayer) -> vo
 	add_to_group("replay")
 	if controls:
 		controls.action.connect(_on_action)
+	h.aircraft_changed.connect(func() -> void:
+		if h == heli and not playing:
+			# another aircraft: the old one's flight can't be shown on it
+			recorder.clear()
+			_bent_log.clear())
 	h.hit_taken.connect(func(point: Vector3, _zones: Array) -> void:
 		recorder.add_event(_clock, "hit", h.global_transform.affine_inverse() * point))
 	if h.rockets:

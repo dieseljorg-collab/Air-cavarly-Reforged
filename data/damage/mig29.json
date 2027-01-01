@@ -3,7 +3,7 @@
  "aircraft": "MIG-29",
  "plane": true,
  "fuel_kg": 3400.0,
- "fuel_burn_kg_s": 1.4,
+ "fuel_burn_kg_s": 1.1,
  "armour": "MiG-29: a plate behind the seat and little else; two engines far apart, so one hit seldom takes both.",
  "boost_off": {
   "authority": 0.2,

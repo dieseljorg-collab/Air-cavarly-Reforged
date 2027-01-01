@@ -109,10 +109,20 @@ func _hover(at: Vector3, far: float, up: float) -> bool:
 		var d := Vector2.from_angle(PI + k * TAU / 48.0) * far
 		var p := Vector3(at.x + d.x, 0, at.z + d.y)
 		p.y = ground.height(p.x, p.z) + up
-		if ground.clear_line(at + Vector3(0, 2, 0), p):
+		if _clear(ground, at + Vector3(0, 1.0, 0), p):
 			_put(p, at)
 			return true
 	return false
+
+
+## Terrain.clear_line looks every 35 m on a line this long: a low crest between two looks hid the vehicles.
+func _clear(ground: Terrain, a: Vector3, b: Vector3) -> bool:
+	var n := int(a.distance_to(b) / 5.0)
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / n)
+		if p.y < ground.height(p.x, p.z) + 0.3:
+			return false
+	return true
 
 
 func _put(p: Vector3, look: Vector3) -> void:
@@ -164,8 +174,8 @@ func _shell(g: Dictionary, most := 12) -> int:
 		var alive := ReconDirector._living(g)
 		if alive.is_empty():
 			break
-		_hover(g["center"], 1700.0, 60.0)
 		var v: VehicleBrain = alive[0]
+		_hover(v.pos, 1700.0, 60.0)
 		heli.sight.look_at_point(v.pos + Vector3(0, 1.0, 0))
 		await process_frame
 		await process_frame

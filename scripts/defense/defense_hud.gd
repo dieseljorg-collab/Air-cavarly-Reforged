@@ -66,6 +66,7 @@ func _draw() -> void:
 
 func _marks() -> void:
 	var cam := get_viewport().get_camera_3d()
+	var screen := get_viewport_rect().grow(150.0)
 	if cam == null:
 		return
 	for p in director.posts:
@@ -74,6 +75,8 @@ func _marks() -> void:
 		if (d > MARKS and p != director.marked) or d < 120.0 or cam.is_position_behind(at):
 			continue
 		var s := cam.unproject_position(at)
+		if not screen.has_point(s):
+			continue
 		var col := MenuCanvas.DIM if p.lost else BLUE
 		var k := 7.0 if p != director.marked else 10.0
 		draw_colored_polygon(PackedVector2Array([s + Vector2(0, -k), s + Vector2(k, 0), s + Vector2(0, k), s + Vector2(-k, 0)]), Color(col, 0.9))
@@ -84,6 +87,8 @@ func _marks() -> void:
 		if t.lost or d > TOWN_MARKS or d < 90.0 or cam.is_position_behind(at):
 			continue
 		var s := cam.unproject_position(at)
+		if not screen.has_point(s):
+			continue
 		draw_rect(Rect2(s - Vector2(4, 4), Vector2(8, 8)), Color(BLUE, 0.85))
 		_text(s + Vector2(10, 5), "%s  %d MEN" % [t.name, t.fit_men()], 15, Color(BLUE, 0.85))
 	for c in director.columns:
@@ -93,6 +98,8 @@ func _marks() -> void:
 		if at.distance_to(cam.global_position) > (MARKS if director.time < director.seen_until else SEEN) or cam.is_position_behind(at):
 			continue
 		var s := cam.unproject_position(at)
+		if not screen.has_point(s):
+			continue
 		draw_colored_polygon(PackedVector2Array([s + Vector2(-9, -8), s + Vector2(9, -8), s + Vector2(0, 7)]), Color(RED, 0.6 + 0.4 * sin(_t * 5.0)))
 		_text(s + Vector2(14, 4), "COLUMN  %d" % c.living().size(), 17, RED)
 

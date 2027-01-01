@@ -38,7 +38,12 @@ var _warm_cd := 30        # frames to the next DamageMarks.warm()
 ## Where the wreck goes when the tail comes off, how fast it was going, and the ground under it.
 var world_parent: Node
 var velocity: Callable = func() -> Vector3: return Vector3.ZERO
-var ground: Callable = func(_p: Vector3) -> float: return 0.0
+## (Torn-off parts keep it after the aircraft is gone: hand in a function that needs neither the aircraft nor this.)
+var ground: Callable = func(_p: Vector3) -> float: return 0.0:
+	set(g):
+		ground = g
+		if wreck:
+			wreck.ground = g
 
 
 func _init(d: HeliDamageModel) -> void:
@@ -55,7 +60,7 @@ func attach(model: Node3D, keep: Array[Node] = [], aircraft_id := "") -> void:
 	model.add_child(wreck)
 	wreck.setup(model, damage, marks)
 	wreck.velocity = func() -> Vector3: return velocity.call()
-	wreck.ground = func(p: Vector3) -> float: return ground.call(p)
+	wreck.ground = ground
 	var boom := _first_of("tail_boom")
 	if boom:
 		var cut := float(boom.p("tear_at_z", boom.center.z + boom.size.z * 0.1))

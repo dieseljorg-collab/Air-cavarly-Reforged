@@ -279,7 +279,13 @@ func _press(id: String) -> void:
 			if m.aiming:
 				_running = false
 		"special":
-			var msg := m.use_special(director.battle, director.aim_point() if m.special in ["frag", "launcher", "rocket"] else Vector3.ZERO)
+			var at := Vector3.ZERO
+			if m.special in ["frag", "launcher", "rocket"]:
+				at = director.aim_point()
+				var eye := get_viewport().get_camera_3d()
+				if at == Vector3.INF and eye:
+					at = eye.global_position - eye.global_basis.z * 2000.0      # at the sky: as far as it goes that way
+			var msg := m.use_special(director.battle, at)
 			if msg != "":
 				director._say(msg, 2.0)
 		"radio":
@@ -420,6 +426,8 @@ func _draw() -> void:
 	var ride := _ride()
 	if ride and ride.post == "gunner":
 		_draw_gun_sight(ride)
+	elif director.on_gun == "" and m.aiming:
+		_draw_sight(m)          # first: the scope's black tube must not cover FIRE and the other buttons
 	var ring := Color(1, 1, 1, 0.35)
 	var fill := Color(0, 0, 0, 0.25)
 	if _has_stick():
@@ -539,10 +547,8 @@ func _draw() -> void:
 					var corner := sp + Vector2(sx, sy) * k
 					draw_line(corner, corner - Vector2(sx * 7.0, 0), col, 2.0)
 					draw_line(corner, corner - Vector2(0, sy * 7.0), col, 2.0)
-	else:
+	elif not m.aiming:
 		draw_circle(size * 0.5, 2.5, Color(1, 1, 1, 0.6))
-	if director.on_gun == "" and m.aiming:
-		_draw_sight(m)
 	_draw_hit_marks(m)
 
 	# hit marker and ENEMY DOWN

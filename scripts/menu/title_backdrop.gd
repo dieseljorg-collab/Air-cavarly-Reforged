@@ -138,7 +138,7 @@ func _put(id: String) -> void:
 	for c in def.flight["contacts"]:
 		z0 = minf(z0, (c[0] as Vector3).z)
 		z1 = maxf(z1, (c[0] as Vector3).z)
-	_scale = clampf(maxf(z1 - z0 + 3.0, float(def.flight["rotor_diameter"])) / 17.1, 0.6, 1.5)
+	_scale = clampf(maxf(z1 - z0 + 3.0, float(def.flight.get("rotor_diameter", 0.0))) / 17.1, 0.6, 2.2)
 	_middle = (z0 + z1) * 0.5
 	var model := (load(def.model_path) as PackedScene).instantiate() as Node3D
 	heli.add_child(model)
@@ -194,6 +194,7 @@ func _process(dt: float) -> void:
 		_anim.set_value("Cyclic_Pitch", 0.5)
 		_anim.set_value("Cyclic_Roll", 0.5)
 		_anim.set_value("Pedals", 0.5)
+		_anim.set_value("Gear_Up", 1.0)
 		_anim.apply()
 	var strobe_on := fposmod(_t, 1.2) < 0.12
 	for m in _strobe:
