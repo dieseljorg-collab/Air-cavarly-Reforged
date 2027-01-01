@@ -74,8 +74,8 @@ func steps() -> Array:
 		["СОД, the transponder: up", "pw_sod", 0, ""],
 		["СПО-10, the radar warner: up", "spo_on", 0, ""],
 		["Wait until АРРЕТИР goes out, then hold СОГЛАС КСИ: the compass agrees", "ksi_sync", 1, "sync"],
-		["Left wall, in front. Canopy lever: ЗАКР, it shuts and locks", "canopy", 1, "shut"],
-		["The red lever beside it: ГЕРМ, the cockpit holds its pressure", "seal", 1, ""],
+		["Left wall, in front. The red canopy lever: ЗАКР, it shuts and locks", "canopy", 1, "shut"],
+		["The dark lever behind it: ГЕРМ, the cockpit holds its pressure", "seal", 1, ""],
 		["Left console. ВЕНТИЛЬ О2, the oxygen valve: ОТКР", "o2_valve", 1, ""],
 		["Right console. ЧЕКА КРЕСЛА: pull the red pin out, the seat is armed", "seat_arm", 1, ""],
 		["Pedestal. ОБОГРЕВ ПВД, pitot heat: up", "pvd_main", 0, ""],
@@ -149,6 +149,10 @@ func unsteady() -> String:
 
 func fire_handle(_e: int) -> String:
 	return "pw_fire_handle"                   # it has none: the throttle shuts the fuel
+
+
+func fire_first() -> String:
+	return "" if _cut[0] else "thr1"
 
 
 func note(id: String) -> String:
@@ -348,7 +352,7 @@ func _controls() -> void:
 	landing_light = ess and not is_at("ldg_lts", "УБРАНЫ")
 
 
-## Two levers: the black one moves and locks it, the red one blows the seal up. Both work on compressed air.
+## Two levers: the red one moves and locks it, the dark one behind it blows the seal up. Both work on compressed air.
 func _canopy() -> void:
 	var open: bool = air["canopy_to"]
 	var now := at("canopy")

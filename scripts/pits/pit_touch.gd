@@ -134,7 +134,8 @@ func fire_control() -> String:
 		var handle := full.sys.fire_handle(e)
 		if full.heli.damage.zone(FullPit.ENGINES[e]) == z and full.sys.items.has(handle) and full.sys.at(handle) == 0:
 			return handle
-	return full.controls.in_pit["fire_ext"]
+	var first := full.sys.fire_first()
+	return first if first != "" else String(full.controls.in_pit["fire_ext"])
 
 
 func card_rect() -> Rect2:
