@@ -269,7 +269,8 @@ def roof(b):
         n = 16
         for r in (1.440,):
             q = [V((s * r * math.sin(math.radians(32 + 108 * k / n)), .10 + r * math.cos(math.radians(32 + 108 * k / n)), 0)) for k in range(n + 1)]
-            bridge([[p + V((0, 0, z - .020)), p + V((0, 0, z + .038)), p * 1 + (V((0, .10, 0)) - p).normalized() * .010 + V((0, 0, z + .038)), p + (V((0, .10, 0)) - p).normalized() * .010 + V((0, 0, z - .020))] for p in q]).to(b, PAINT)
+            e = lambda p, d, h: p + (V((0, .10, 0)) - p).normalized() * d + V((0, 0, z + h))        # deep enough to throw a whole shadow
+            bridge([[e(p, 0, -.062), e(p, 0, .038), e(p, .022, .038), e(p, .022, -.062)] for p in q]).to(b, PAINT)
         for a in (52, 70, 90, 108, 124):
             d = V((s * math.sin(math.radians(a)), math.cos(math.radians(a)), 0))
             p0, p1 = V((0, .10, 0)) + d * 1.06, V((0, .10, 0)) + d * 1.435

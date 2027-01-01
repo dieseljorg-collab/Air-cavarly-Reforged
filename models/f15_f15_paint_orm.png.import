@@ -3,18 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfyil6e8oha75"
-path="res://.godot/imported/f15_f15_paint_orm.png-fa5fb9cc221afc59e0ec62527b63d5b3.ctex"
+path.s3tc="res://.godot/imported/f15_f15_paint_orm.png-fa5fb9cc221afc59e0ec62527b63d5b3.s3tc.ctex"
+path.etc2="res://.godot/imported/f15_f15_paint_orm.png-fa5fb9cc221afc59e0ec62527b63d5b3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "607573b670ee3b4c1fab76c090e34cb6"
+"md5": "9a38ad35910730e2de2097b35c9cd6c0"
 }
 
 [deps]
 
 source_file="res://models/f15_f15_paint_orm.png"
-dest_files=["res://.godot/imported/f15_f15_paint_orm.png-fa5fb9cc221afc59e0ec62527b63d5b3.ctex"]
+dest_files=["res://.godot/imported/f15_f15_paint_orm.png-fa5fb9cc221afc59e0ec62527b63d5b3.s3tc.ctex", "res://.godot/imported/f15_f15_paint_orm.png-fa5fb9cc221afc59e0ec62527b63d5b3.etc2.ctex"]
 
 [params]
 

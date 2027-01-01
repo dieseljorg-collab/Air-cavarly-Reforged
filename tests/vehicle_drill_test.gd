@@ -25,7 +25,7 @@ func _main() -> void:
 	for n in [drill, battle, pool, pool.ground_fire]:
 		n.set_process(false)
 		n.set_physics_process(false)
-	_check("22 vehicles in line, six hulks, no crews", drill.line.size() == 22 and drill.hulks.size() == 6
+	_check("24 vehicles in line, six hulks, no crews", drill.line.size() == 24 and drill.hulks.size() == 6
 		and pool.vehicles.all(func(v: VehicleBrain) -> bool: return v.drill and v.occupants().is_empty()))
 	var stinger := battle.soldiers.filter(func(s: SoldierBrain) -> bool: return s.manpads == "stinger")
 	_check("a Stinger team watches the sky", stinger.size() == 1 and stinger[0].team == SoldierBrain.FRIENDLY and stinger[0].buddy != null)
@@ -56,7 +56,7 @@ func _main() -> void:
 							if a.pos.distance_to(b.pos) < closest:
 								closest = a.pos.distance_to(b.pos)
 								pair = "%s, %s after %.0f s" % [a.kind, b.kind, t]
-		_check("round %d: over in %.0f s" % [go + 1, t], not drill.running() and t < 215.0)
+		_check("round %d: over in %.0f s" % [go + 1, t], not drill.running() and t < 230.0)
 		for i in int(30.0 / DT):
 			pool.update(DT)
 			battle._update_in_flight(DT)

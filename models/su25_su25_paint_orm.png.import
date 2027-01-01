@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dciepy6bx7sj"
-path="res://.godot/imported/su25_su25_paint_orm.png-932ce000cf949e7133200c762e7253db.ctex"
+path.s3tc="res://.godot/imported/su25_su25_paint_orm.png-932ce000cf949e7133200c762e7253db.s3tc.ctex"
+path.etc2="res://.godot/imported/su25_su25_paint_orm.png-932ce000cf949e7133200c762e7253db.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f00973e5d64cf819696d515d430169d4"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://models/su25_su25_paint_orm.png"
-dest_files=["res://.godot/imported/su25_su25_paint_orm.png-932ce000cf949e7133200c762e7253db.ctex"]
+dest_files=["res://.godot/imported/su25_su25_paint_orm.png-932ce000cf949e7133200c762e7253db.s3tc.ctex", "res://.godot/imported/su25_su25_paint_orm.png-932ce000cf949e7133200c762e7253db.etc2.ctex"]
 
 [params]
 
