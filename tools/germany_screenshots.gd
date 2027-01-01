@@ -8,6 +8,7 @@ var cam: Camera3D
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
 	GameSettings.with_enemies = false      # not saved
+	GameSettings.weather_id = OS.get_environment("WEATHER") if OS.has_environment("WEATHER") else GameSettings.weather_id      # WEATHER=winter ...
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	_main.call_deferred()

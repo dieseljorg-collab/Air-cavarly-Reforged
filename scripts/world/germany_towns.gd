@@ -28,10 +28,7 @@ var _loaded := {}                    # section -> [nodes, count]
 func setup(t: Terrain, obstacle_index: ObstacleIndex) -> void:
 	terrain = t
 	index = obstacle_index
-	var sh := Shader.new()
-	sh.code = SHADER
-	_mat = ShaderMaterial.new()
-	_mat.shader = sh
+	_mat = GermanyGround._mat(SHADER)
 	_house = _house_mesh()
 	_spire = _spire_mesh()
 
@@ -437,6 +434,17 @@ void fragment() {
 		c *= 0.9 + 0.1 * step(0.12, fract(at.x / 0.5)) ;
 		c = mix(c, vec3(0.16, 0.12, 0.10), step(abs(at.x), 1.9) * step(at.y, 3.7) * (1.0 - gable));
 	}
+#ifdef SNOW
+	// roofs under snow, thinner over warm houses; a rim of it against the wall's foot
+	vec3 lying = pow(SNOW_COLOUR, vec3(0.4545));
+	if (at.z > 0.5) {
+		float warm = kind == 0.0 ? 0.14 * step(0.7, fract(seed * 17.0)) : 0.0;
+		float thin = smoothstep(0.55, 0.95, hash(floor(at.xy * vec2(0.45, 0.6)) + seed * 9.0)) * (1.0 - smoothstep(0.3, 1.5, px));
+		c = mix(c, lying, 0.95 - warm - thin * 0.07);
+	} else if (at.y < 0.28 + 0.2 * sin(at.x * 0.9 + seed * 30.0)) {
+		c = lying;
+	}
+#endif
 	if (hurt > 0.5) {
 		bool roofed = at.z > 0.5;
 		float e = hole(at.xy + floor(seed * 57.0) * 3.0 + gable * 31.0, hurt > 1.5 ? 0.45 : 0.22, hurt > 1.5 ? (roofed ? 1.8 : 1.15) : 0.85);

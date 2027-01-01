@@ -19,6 +19,8 @@ func _ready() -> void:
 	GameSettings.ensure_loaded()
 	GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), get_node("Sun") as DirectionalLight3D, env)
 	BatterySaver.game_scene = self       # frame cap / sim rate while flying (SETTINGS > BATTERY SAVER)
+	var sky := Weather.choose()          # before the map: in winter the land is made with snow on it
+	Winter.begin(WeatherDef.winter(sky))
 	MapLayout.use(MapLayout.choose())    # do the Soviets hold the villages round the base in this game?
 	var coop := NetSession.session().active and NetSession.session().in_game
 	# DEFENSE: hold Fulda against the Soviet Army (single player)
@@ -89,7 +91,7 @@ func _ready() -> void:
 	weather = Weather.new()
 	weather.name = "Weather"
 	add_child(weather)
-	weather.setup(Weather.choose(), env, get_node("Sun") as DirectionalLight3D, terrain, ground_height)
+	weather.setup(sky, env, get_node("Sun") as DirectionalLight3D, terrain, ground_height)
 	# day, dusk or night (co-op: the host's; a mission may fix its own) over the weather's sky
 	night = NightWorld.new()
 	night.name = "Night"

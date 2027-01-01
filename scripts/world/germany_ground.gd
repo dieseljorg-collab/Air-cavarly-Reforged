@@ -56,7 +56,7 @@ func _init(t: Terrain) -> void:
 
 static func _mat(code: String) -> ShaderMaterial:
 	var sh := Shader.new()
-	sh.code = code
+	sh.code = Winter.shader(code)
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	return m
@@ -371,9 +371,15 @@ uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_origin;
 uniform float map_size;
 varying vec2 wpos;
+#ifdef SNOW
+varying float level;
+#endif
 
 void vertex() {
 	wpos = VERTEX.xz;
+#ifdef SNOW
+	level = NORMAL.y;
+#endif
 }
 
 void fragment() {
@@ -385,6 +391,9 @@ void fragment() {
 	vec3 c = texture(picture, uv).rgb;
 	float dist = length(VERTEX);
 	float near = 1.0 - smoothstep(150.0, 900.0, dist);
+#ifdef SNOW
+	vec3 land = c;                       // what the picture shows here, before any close-up detail
+#endif
 	float water = smoothstep(1.02, 1.16, c.b / max(c.g, 0.001)) * smoothstep(1.3, 1.7, c.b / max(c.r, 0.001));
 	// the picture has the towns' red roofs for the far view: close by, where the houses stand, yards instead
 	c = mix(c, vec3(0.140, 0.162, 0.075), smoothstep(1.7, 2.3, c.r / max(c.g, 0.001)) * near);
@@ -409,7 +418,37 @@ void fragment() {
 	c = mix(c, vec3(0.42, 0.35, 0.24) * (0.4 + 1.2 * d1.g), bare);
 #endif
 	c *= mix(1.0, 0.72 + 0.56 * g1, 0.35 + 0.25 * near) * (0.86 + 0.28 * g2);
-	ALBEDO = c * 0.62;                   // the sun and sky here are strong: the picture's own colours would wash out
+	c *= 0.62;                           // the sun and sky here are strong: the picture's own colours would wash out
+#ifdef SNOW
+	float wood = (1.0 - smoothstep(0.050, 0.085, land.g)) * (1.0 - water);
+	float grey = smoothstep(0.55, 0.75, land.b / max(land.g, 0.001)) * (1.0 - water);      // roads and yards
+	float red = smoothstep(1.5, 2.0, land.r / max(land.g, 0.001));                         // far towns' roofs
+	// fields keep a little of their own shade, drifts and wind-blown patches over all of it
+	float drift = mix(g1 * 0.5 + g2 * 0.5, 0.5, 0.65 * smoothstep(500.0, 2500.0, dist));
+	float cover = 0.95 - 0.10 * smoothstep(0.55, 0.75, g2);
+	float shade = 0.83 + 0.27 * drift + 0.7 * (land.g - 0.15);
+	// furrows and stubble come through on ploughed land, a few stalks and clods on grass
+	cover -= dry * (0.10 + 0.34 * rows * near * (1.0 - smoothstep(90.0, 420.0, dist)));
+#ifdef FINE
+	cover -= (1.0 - smoothstep(20.0, 90.0, dist)) * smoothstep(0.60, 0.80, d1.g * 0.55 + d2.a * 0.45) * 0.55;
+	shade *= 0.84 + 0.32 * d2.a;
+#endif
+	cover -= smoothstep(0.80, 0.55, level) * 0.45;        // steep banks
+	// woods: a thin cover on the floor, dark crowns with snow in them from far off
+	float far_wood = smoothstep(700.0, 2300.0, dist);
+	cover = mix(cover, mix(0.62 - 0.25 * g1, 0.20 + 0.16 * g1, far_wood), wood);
+	c = mix(c, mix(vec3(0.13, 0.115, 0.095), vec3(0.055, 0.065, 0.055) + land * 0.5, far_wood), wood);
+	c = mix(c, vec3(0.16, 0.165, 0.17), grey * 0.8);
+	cover = mix(cover, 0.45 + 0.25 * g1, grey);
+	cover = mix(cover, 0.78, red);
+	// lakes are frozen over, with snow blown across the ice
+	c = mix(c, vec3(0.27, 0.34, 0.39) * (0.85 + 0.3 * g1), water);
+	cover = mix(cover, smoothstep(0.42, 0.62, drift) * 0.75, water);
+	shade *= 1.0 - 0.08 * smoothstep(300.0, 2500.0, dist);
+	c = mix(c, SNOW_COLOUR * shade, clamp(cover, 0.0, 1.0));
+	water *= 0.75 * (1.0 - cover);
+#endif
+	ALBEDO = c;
 	ROUGHNESS = mix(1.0, 0.12, water);
 	SPECULAR = mix(0.12, 0.6, water);
 }

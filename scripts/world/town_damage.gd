@@ -538,6 +538,7 @@ func _start_mesh() -> void:
 
 static func _build(ruins: Array, heights: PackedFloat32Array, corner: Vector2, out: Array) -> void:
 	var b := MeshBatch.new()
+	b.snow = false                           # freshly broken
 	for d: Dictionary in ruins:
 		draw_ruin(b, d, heights, corner)
 	out.append(b)

@@ -336,10 +336,12 @@ func _oechsen() -> void:
 	var o := Vector2(-450.0, -290.0)
 	_link(o.x, -220.0, v - 9.0, 18.0, SLABS)
 	_paved(Kind.APRON, o.x, o.y, Vector2(260.0, 140.0), SLABS)
+	b.snow = false                                # the pad is swept
 	b.cylinder(Vector3(o.x, 0, o.y), 11.0, 0.07, 20, Color(0.30, 0.30, 0.30))
 	for x: float in [-2.5, 2.5]:
 		b.box(Vector3(o.x + x, 0.07, o.y), Vector3(1.0, 0.02, 8.0), WHITE)
 	b.box(Vector3(o.x, 0.07, o.y), Vector3(4.0, 0.02, 1.0), WHITE)
+	b.snow = Winter.on
 	for x: float in [-122.0, 122.0]:
 		_floodlights(o.x + x, -364.0)
 	# two hangars with their doors to the apron
@@ -638,7 +640,16 @@ void fragment() {
 	}
 	if (kind > 3.5) m = 1.0;               // nothing but paint
 	c = mix(c, paint, clamp(m, 0.0, 1.0) * worn * (1.0 - 0.5 * smoothstep(0.55, 0.8, s1.r * 0.6 + s1.a * 0.4) * (1.0 - smoothstep(0.02, 0.2, far))));
-	ALBEDO = pow(c, vec3(2.2)) * 1.25;
+	c = pow(c, vec3(2.2)) * 1.25;
+#ifdef SNOW
+	// swept: bare down the middle with snow blown across in streaks, more of it at the sides, in the joints and on aprons
+	float streak = s2.a * 0.55 + noise(p * vec2(0.05, 0.33) + 3.0) * 0.45;
+	float rim = kind > 3.5 ? 0.0 : smoothstep(2.5, 0.3, half_size.y - abs(p.y) + (s2.a - 0.5) * 3.0);
+	float lying = smoothstep(kind < 1.5 ? 0.60 : 0.50, kind < 1.5 ? 0.80 : 0.72, streak + (s1.b - 0.5) * 0.12) * (kind < 1.5 ? 0.45 : 0.62);
+	if (kind > 2.5 && kind < 3.5) lying = 0.7 + 0.3 * lying;
+	c = mix(c * 0.85, SNOW_COLOUR * (0.9 + 0.16 * s2.a), max(lying, rim * 0.9));
+#endif
+	ALBEDO = c;
 	ROUGHNESS = 0.93;
 	SPECULAR = 0.2;
 }
