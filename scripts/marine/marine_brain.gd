@@ -38,6 +38,11 @@ var kill_flash := 0.0
 ## [{"from": Vector3, "t": seconds left, "hit": bool}].
 var hits_from: Array[Dictionary] = []
 const HIT_MARK_TIME := 1.6
+## The M16A2's three-round burst: rounds fired of this one, and the finger's pause before the next.
+const BURST_REST := 0.22
+var _in_burst := 0
+## The magazine was changed before it was empty: a round is still in the chamber, the bolt shut.
+var chambered := false
 
 
 func _init(p_id: int, at: Vector3, p_class := "rifleman") -> void:
@@ -73,6 +78,10 @@ func resupply() -> void:
 
 
 func update(dt: float, world) -> void:
+	if not trigger:
+		_in_burst = 0
+	if _reload <= 0.0:
+		chambered = false
 	_count_kills(dt)
 	for h: Dictionary in hits_from:
 		h["t"] = float(h["t"]) - dt
@@ -159,7 +168,19 @@ func _ride(dt: float, world) -> void:
 func _shoot(world) -> void:
 	if target and _gap <= 0.0 and _reload <= 0.0 and mag > 0:
 		shot_at[target] = 3.0
+	var before := shots
 	super(world)
+	var n := int(MarineClass.get_class_def(class_id).get("burst", 0))
+	if shots > before and n > 0:
+		_in_burst += 1
+		if _in_burst >= n:
+			_in_burst = 0
+			_gap = BURST_REST
+
+
+## Rounds in one magazine of his class's weapon.
+func mag_size() -> int:
+	return int(MarineClass.get_class_def(class_id).get("mag", super()))
 
 
 ## An enemy he was shooting at went down within a few seconds: his.
@@ -189,6 +210,7 @@ func _count_kills(dt: float) -> void:
 func reload() -> bool:
 	if _reload > 0.0 or spare <= 0 or mag >= mag_size() or state == State.DEAD or state == State.WOUNDED:
 		return false
+	chambered = mag > 0
 	spare += mag
 	mag = 0
 	_reload = float(stat("reload"))

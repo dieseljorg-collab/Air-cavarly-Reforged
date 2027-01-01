@@ -66,6 +66,7 @@ func _process(dt: float) -> void:
 		and (aboard or aircraft == null)
 	if ride:
 		vm.visible = ride.post == "rider" and not ride.outside and vm.overlay() == "" and m.door_open
+	vm.empty = m.mag == 0 and not m.chambered
 	vm.step(dt, m.aiming, m.moving and not aboard and ride == null, m.running and not aboard, m.crouched, look, m.reload_progress())
 	# the view: the climb, and a magnified sight breathing
 	var extra := Basis(Vector3.RIGHT, _climb)

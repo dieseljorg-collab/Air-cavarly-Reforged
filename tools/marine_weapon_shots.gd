@@ -51,7 +51,7 @@ func _main() -> void:
 	await _wait(30)
 	var classes := OS.get_cmdline_user_args()
 	if classes.is_empty():
-		classes = ["rifleman", "grenadier", "autorifleman", "marksman"]
+		classes = ["rifleman", "grenadier", "autorifleman", "marksman", "aircrew"]
 	for cid: String in classes:
 		m.set_class(cid)
 		m.aiming = false
@@ -69,7 +69,7 @@ func _main() -> void:
 		m.mag = 3
 		m.reload()
 		var total := float(m.stat("reload"))
-		for p in [0.22, 0.5, 0.7]:
+		for p in [0.2, 0.34, 0.56, 0.7]:
 			while m.reload_progress() >= 0.0 and m.reload_progress() < p:
 				m.update(1.0 / 60.0, md.battle)
 				await process_frame
