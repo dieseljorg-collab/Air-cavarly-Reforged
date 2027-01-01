@@ -121,43 +121,67 @@ def can(x, q, lift=0.0):
     """A point of the glass: q 0 at the crown to 1 at the sill; ahead of the bow the front pane is flat."""
     yb, yc, yt, w, nt, nb = HUMP.sec(x)
     ys = SILL(x)
-    y = lambda t: ys + (yt - ys) * t                          # noqa: E731
     a = q * math.pi / 2
-    if x < 2.88:                                              # flat front pane, then a curved quarter pane
-        ps = .15 + .03 * (2.87 - x) / .65
-        if q <= .3:
-            return x, yt + lift, ps * q / .3
+    arch = x, ys + (yt - ys) * max(math.cos(a), 0) ** .86 + lift * math.cos(a), (w + lift) * math.sin(a) ** .92
+    if x > 3.66:                                              # the opaque back of the hood runs into the spine's own section
+        k = min((x - 3.66) / .40, 1)
+        k = k * k * (3 - 2 * k)
+        arch = x, arch[1], arch[2] + (HUMP.half(x, min(arch[1], yt)) - arch[2]) * k * (1 - q ** 6)
+    k = min(max((x - 2.70) / .18, 0), 1)                      # the metal behind the flat pane bends into the bow's arch
+    k = k * k * (3 - 2 * k)
+    if k >= 1:
+        return arch
+    ps = .15 + .03 * (2.87 - min(x, 2.87)) / .65              # flat front pane, then a curved quarter pane
+    if q <= .3:
+        flat = x, yt + lift, ps * q / .3
+    else:
         t = (q - .3) / .7
-        return x, ys + (yt - ys) * (1 - t ** 1.35) + lift * (1 - t), ps + (w - ps) * t ** .72 + lift * t
-    return x, y(max(math.cos(a), 0) ** .86) + lift * math.cos(a), (w + lift) * math.sin(a) ** .92
+        flat = x, ys + (yt - ys) * (1 - t ** 1.35) + lift * (1 - t), ps + (w - ps) * t ** .72 + lift * t
+    return tuple(f + (r - f) * k for f, r in zip(flat, arch))
+
+
+BOW = (2.87, 3.05)                                            # the joint of windscreen and canopy leans: crown, sill
+
+
+class Glass:
+    """What the jets' metal shells with cut windows (spec_jet.framed) want to know about this canopy."""
+    def __init__(self, b):
+        self.b, self.q, self.D, self.F = b, {"panes": {}, "glass": [(2.20, BOW[1]), (BOW[0], 4.10)]}, D, F
+
+    def can(self, x, t, lift=0.0):
+        return can(x, t, lift)
+
+    def sill(self, x):
+        return SILL(x)
 
 
 def canopy(b):
-    m = b.m
+    import spec_jet
+    for f in ("framed", "wrap", "fall", "bow"):
+        setattr(Glass, f, getattr(spec_jet.Maker, f))
+    m = dict(b.m)
+    b.m.setdefault("gunblack", m["black"])
     PO = L.polish
-    bow, rear = 2.87, 3.80
-    fx = L.K_dense([2.24, 2.45, 2.66, bow], .11)
-    cx = L.K_dense([2.90, 3.05, 3.25, 3.5, rear], .13)
-    qs = [0, .15, .3] + [.3 + .7 * i / 10 for i in range(1, 11)]
-    qc = [i / 18 for i in range(19)]
+    g = Glass(b)
     three = L.frame_mats(m, m["pod_c"])
-    P3 = lambda pts, sg=1: [D(x, y, s * sg) for x, y, s in pts]            # noqa: E731
-    for sd in (0, 1):
-        fix = K.mirrored if sd else (lambda o: o)
-        sg = -1 if sd else 1
-        A = lambda n, *o: b.add(n, *o)                         # noqa: E731
-        A("glass", fix(J.grid("wind", [[can(x, q) for q in qs] for x in fx], m["glass"])), fix(J.grid("bubble", [[can(x, q) for q in qc] for x in cx], m["glass"])))
-        A("body", fix(J.grid("rearshell", [[can(x, q, .004) for q in qc] for x in (rear, 3.95, 4.10)], m["pod_c"])), fix(J.grid("rearin", [[can(x, q, -.012) for q in qc] for x in (rear, 4.10)], m["frame"], True)))
-        rail = lambda pts, out, w, d: A("body", PO.strip("frame", PO.smooth(P3(pts, sg), 14), [Vector((out[0] * sg, out[1], out[2])).normalized()] * 15, w, d, three))        # noqa: E731, B023
-        rail([can(x, .3, .002) for x in fx], (.62, .35, .70), .042, .030)
-        rail([can(x, 1, .003) for x in fx], (1, 0, .3), .046, .034)
-        rail([can(x, 1, .003) for x in cx + [3.95, 4.1]], (1, 0, .3), .048, .034)
-    for x, w, q0 in ((bow - .012, .050, qs), (2.915, .050, qc), (rear, .050, qc), (4.10, .046, qc)):
-        crown = [can(x, 0, .004)]
-        pts, outs = PO.arch(P3(crown + [can(x, q, .004) for q in q0[1:]]), 26)
-        b.add("body", PO.strip("frame", pts, outs, w, .034, three))
-    y0 = can(2.24, 0)[1]
-    b.add("body", PO.strip("frame", P3([(2.245, y0, -.20), (2.24, y0, 0), (2.245, y0, .20)]), [F.dir(-.5, .85)] * 3, .046, .034, three))
+    wind = [(.035, [(2.32, 0), (2.33, .235), (2.77, .235), (2.79, 0)]),
+            (.040, [(2.43, .87), (2.45, .47), (2.77, .385), (2.885, .60), (2.945, .89)])]
+    hood = [dict(r=.055, fore=(2.965, 3.145), aft=(3.60, 3.66), t=(0, .855))]
+    g.framed((2.204, 2.204), (BOW[0] - .003, BOW[1] - .003), wind, three, "body", .055)
+    g.framed((BOW[0] + .003, BOW[1] + .003), (4.11, 4.11), hood, three, "body", .055)
+    for x in ((BOW[0] - .009, BOW[1] - .009), (BOW[0] + .009, BOW[1] + .009)):          # rubber in the joint, a rib under it
+        pts, outs = g.bow(x, .02, .02)
+        b.add("body", PO.strip("seal", pts, outs, .016, .014, [m["rubber"]] * 3, .55, 8), PO.strip("rib", pts, outs, .045, .030, [m["frame"]] * 3, 0, 10))
+    for sg in (1, -1):                                        # the joint between the canopy's metal and the hull
+        for a, c in ((2.206, BOW[1]), (BOW[1], 4.10)):
+            xs = [a + (c - a) * k / 14 for k in range(15)]
+            pts = [D(x, y, s * sg) for x, y, s in (can(x, 1, .003) for x in xs)]
+            b.add("body", PO.strip("frame", pts, [Vector((sg, 0, .25)).normalized()] * 15, .012, .010, three))
+    pts, outs = g.bow((4.10, 4.10), .05, .012, lift=.006)    # the band over the joint with the spine
+    b.add("body", PO.strip("frame", pts, outs, .050, .014, three))
+    front = [can(2.206, abs(v) / 10) for v in range(-10, 11)]
+    front = [D(x, y - .002, s * (-1 if v < 0 else 1)) for (x, y, s), v in zip(front, range(-10, 11))]
+    b.add("body", PO.strip("frame", front, [F.dir(-.5, .85)] * 21, .030, .026, three))
     b.add("body", shell("periscope", [(3.10, -.05, .05, 2.65, 2.685), (3.17, -.066, .066, 2.655, 2.735), (3.25, -.075, .075, 2.66, 2.755), (3.36, -.07, .07, 2.67, 2.74), (3.50, -.04, .04, 2.68, 2.70)], m["pod_c"], .02), box("periglass", (3.12, 2.69, 0), (.015, .035, .09), m["lens"], 0, -40))
 
 
