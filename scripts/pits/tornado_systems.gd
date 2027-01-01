@@ -240,7 +240,6 @@ func note(id: String) -> String:
 		"hook": return "There is no cable on these runways"
 		"dump_f", "dump_r", "dump_m": return "FUEL DUMP is blocked in this aircraft"
 		"probe": return "No tanker is about"
-		"msl_l", "msl_r": return "This one carries no Sidewinders"
 		"phc_sel": return "The navigator keeps the map on the aircraft"
 	return ""
 
@@ -255,6 +254,7 @@ func press(id: String) -> void:
 		"cs_test": _engage("eng")
 		"w_too", "w_ag": if ess: asks.append("pick_bomb")
 		"w_gun": if ess: asks.append("pick_gun")
+		"msl_l", "msl_r": if ess: asks.append("pick_aim9")
 		"w_otf": if ac: stpt = (stpt + 1) % (MapLayout.LANDING_ZONES.size() + 1)
 		"fire_e1", "fire_e2":
 			if at(id) == 1 and ess: asks.append("bottle")                 # pressing the light closes the engine off and empties a bottle into it
@@ -630,7 +630,11 @@ func _lamps() -> void:
 	_lamp("BOMB_RDY", ess and w == "bomb" and no_bombs == "" and int(air["bombs_left"]) > 0 or all)
 	for k: String in ["GUN_L", "GUN_R"]: _lamp(k, ess and free and w == "gun" and int(air["gun"]) > 0 or all)
 	_lamp("GUN_SLOW", ess and held("gun_rate") or all)
-	for k: String in ["W_RPR", "W_LOW", "W_HIGH", "W_MSL", "MSL_L", "MSL_R"]: _lamp(k, all)
+	for k: String in ["W_RPR", "W_LOW", "W_HIGH"]: _lamp(k, all)
+	var winders := int(air.get("aim9_left", 0))
+	_lamp("W_MSL", ess and w == "aim9" and no_missiles == "" and winders > 0 or all)
+	_lamp("MSL_R", ess and w == "aim9" and winders > 1 or all)          # the starboard one goes first
+	_lamp("MSL_L", ess and w == "aim9" and winders > 0 or all)
 	_lamp("BRSL_L", ess and at("brsl_l") == 0 or all or ess and is_at("brsl_t", "TEST"))
 	_lamp("BRSL_R", ess and at("brsl_r") == 0 or all or ess and is_at("brsl_t", "TEST"))
 	# the warner's eight threat lamps

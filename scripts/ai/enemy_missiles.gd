@@ -23,6 +23,7 @@ var hits := 0
 var _puffs: Array[Dictionary] = []     # {pos, age}
 var _puff_t := 0.0
 var _trail: MultiMeshInstance3D
+var _bodies: Array[Node3D] = []        # of the missiles in the air
 var _body_mesh: CapsuleMesh
 var _body_mat: StandardMaterial3D
 var _flame_mat: StandardMaterial3D
@@ -76,9 +77,14 @@ func armed(b: SoldierBrain) -> bool:
 	return b.manpads != "" and logic.left(b) > 0
 
 
-## A fighter fires one at `target`, which hears of it like of any other.
-func launch(from: Vector3, vel: Vector3, kind: String, target: Helicopter, guide := Callable()) -> void:
+## A fighter fires one at `target`, which hears of it like of any other. `rail`: the node it hung there as, for its looks.
+func launch(from: Vector3, vel: Vector3, kind: String, target: Helicopter, guide := Callable(), rail: Node3D = null) -> void:
 	logic.launch(from, vel, kind, target.get_instance_id(), guide)
+	if rail:
+		var n := FlyingMissile.of(rail)
+		add_child(n)
+		_bodies.append(n)
+		logic.missiles[-1]["node"] = n
 	launches += 1
 	battle.rocket.emit(from, side)
 	target.missile_launched(from, bool(Manpads.type_of(kind).get("radar", false)))
@@ -185,7 +191,7 @@ func _draw(dt: float) -> void:
 	for m: Dictionary in logic.missiles:
 		if not m.has("node"):
 			m["node"] = _make_missile()
-		var n: MeshInstance3D = m["node"]
+		var n: Node3D = m["node"]
 		var v: Vector3 = m["vel"]
 		if v.length() > 0.1:
 			var up := Vector3.UP if absf(v.normalized().y) < 0.99 else Vector3.RIGHT
@@ -193,9 +199,10 @@ func _draw(dt: float) -> void:
 		live[n] = true
 		if float(m["age"]) > 0.3:
 			_puff_t += dt
-	for n in get_children():
-		if n is MeshInstance3D and not live.has(n):
-			n.queue_free()
+	for i in range(_bodies.size() - 1, -1, -1):
+		if not live.has(_bodies[i]):
+			_bodies[i].queue_free()
+			_bodies.remove_at(i)
 	# smoke: a puff behind each missile every PUFF_EVERY, fading out over PUFF_LIFE
 	while _puff_t >= PUFF_EVERY:
 		_puff_t -= PUFF_EVERY
@@ -250,4 +257,5 @@ func _make_missile() -> MeshInstance3D:
 	flame.position = Vector3(0, -0.8, 0)
 	n.add_child(flame)
 	add_child(n)
+	_bodies.append(n)
 	return n

@@ -316,6 +316,8 @@ func _sense_aim(a: Dictionary) -> void:
 	a["firing"] = heli.cannon.firing
 	var on := {}
 	for n in heli.def.bomb_stations: on[n] = heli.bombs.on_station(n)
+	for n: Node3D in heli.bombs.nodes() + heli.missiles.rail_nodes() + heli.weapons.missiles.map(func(m: Array) -> Node3D: return m[1]):
+		if n: on[String(n.name)] = n.visible
 	a["stations"] = on
 	a["weapon"] = heli.weapons.current()
 	a["weapon_text"] = "%s %d" % [heli.weapons.title(), heli.weapons.left()]

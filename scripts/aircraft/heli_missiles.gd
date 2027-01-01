@@ -77,6 +77,10 @@ const KINDS := {
 	"agm65": {"label": "MAVERICK", "cruise_speed": 330.0, "boost_accel": 160.0, "boost_time": 1.2, "sustain_accel": 30.0,
 		"burn_time": 6.0, "turn_rate": 1.4, "max_range": 9000.0, "wire_angle": 60.0, "reload": 0.8,
 		"max_life": 32.0, "blast_radius": 9.0, "blast_damage": 900.0, "radius": 0.15, "length": 2.49},
+	# Kh-29T (Su-24M): the Soviet one of that kind, twice as heavy, 317 kg of warhead
+	"kh29": {"label": "KH-29T", "cruise_speed": 400.0, "boost_accel": 150.0, "boost_time": 1.6, "sustain_accel": 35.0,
+		"burn_time": 6.0, "turn_rate": 1.2, "max_range": 10000.0, "wire_angle": 60.0, "reload": 0.8,
+		"max_life": 32.0, "blast_radius": 14.0, "blast_damage": 1500.0, "radius": 0.2, "length": 3.8},
 }
 
 var heli: Node3D
@@ -192,21 +196,28 @@ func fire(track := Callable()) -> String:
 	var m: Vector3 = def.missile_muzzles[slot]
 	_next += 1
 	# the missile leaves its rail: hide the one on the model
-	if slot < _rail_nodes.size() and _rail_nodes[slot]:
-		_rail_nodes[slot].visible = false
+	var rail := _rail_nodes[slot] if slot < _rail_nodes.size() else null
+	if rail:
+		rail.visible = false
 	var p := xf * m
 	var vel: Vector3 = heli.get("fm").vel if heli.get("fm") else Vector3.ZERO
 	var fwd := (-xf.basis.z).normalized()
-	var node := MeshInstance3D.new()
-	node.mesh = _mesh
-	var flame := MeshInstance3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.11
-	fm.height = 0.36
-	fm.material = _flame_mat
-	flame.mesh = fm
-	flame.position = Vector3(0, -0.72, 0)
-	node.add_child(flame)
+	var node: Node3D
+	var flame: MeshInstance3D
+	if rail and def.plane:
+		node = FlyingMissile.of(rail)
+		flame = node.get_node("Flame")
+	else:
+		node = MeshInstance3D.new()
+		(node as MeshInstance3D).mesh = _mesh
+		flame = MeshInstance3D.new()
+		var fm := SphereMesh.new()
+		fm.radius = 0.11
+		fm.height = 0.36
+		fm.material = _flame_mat
+		flame.mesh = fm
+		flame.position = Vector3(0, -0.72, 0)
+		node.add_child(flame)
 	add_child(node)
 	node.global_position = p
 	var tp: Vector3 = track.call() if track.is_valid() else _sight_point()
@@ -350,7 +361,7 @@ func step(dt: float) -> void:
 			continue
 		m.pos = np
 		m.vel = v
-		var n: MeshInstance3D = m.node
+		var n: Node3D = m.node
 		n.global_position = np
 		if v.length_squared() > 1.0:
 			var y := v.normalized()

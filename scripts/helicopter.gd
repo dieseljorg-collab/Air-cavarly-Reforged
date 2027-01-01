@@ -1431,7 +1431,7 @@ func fired_kg() -> float:
 
 
 const WEAPON_KG := {"fab250": 250.0, "mk82": 241.0, "gp1000": 454.0, "fab500": 500.0, "aim9": 86.0, "aim7": 230.0, "r27": 253.0, "r60": 44.0,
-	"agm65": 210.0, "hellfire": 46.0, "hot": 24.0, "tow": 19.0, "ataka": 49.0, "shturm": 46.0, "s8": 11.3, "s5": 5.1}
+	"agm65": 210.0, "kh29": 680.0, "hellfire": 46.0, "hot": 24.0, "tow": 19.0, "ataka": 49.0, "shturm": 46.0, "s8": 11.3, "s5": 5.1}
 
 
 func _weapon_kg(full: bool) -> float:

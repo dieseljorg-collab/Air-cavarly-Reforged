@@ -141,11 +141,11 @@ class Jet:
         S.clip(pv, "Gear_Up", [(1, 0.0), (45, a), (61, a)], index=2, interp='BEZIER')
         return pv
 
-    def store(self, b, name, parts, at):
+    def store(self, b, name, parts, at, parent=None):
         """A load of its own node, so that it can be dropped."""
         key = "store_" + name
         b.add(key, *parts)
-        e = S.empty("%s_%s" % (self.name, name), self.D(*at), b.root, .2)
+        e = S.empty("%s_%s" % (self.name, name), self.D(*at), parent or b.root, .2)
         self._joined(b, "%s_%s_Mesh" % (self.name, name), key, e)
         return e
 

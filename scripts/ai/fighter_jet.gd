@@ -180,7 +180,7 @@ func _fire(kind: String, h: Helicopter) -> void:
 			from = node.global_position
 			node.visible = false
 		var guide := guides.bind(h.get_instance_id()) if Manpads.type_of(kind).get("radar", false) else Callable()
-		strike.air_missiles.launch(from, heli.fm.vel, kind, h, guide)
+		strike.air_missiles.launch(from, heli.fm.vel, kind, h, guide, node)
 		fired += 1
 		_lock = 0.0
 		_since = 0.0

@@ -2178,7 +2178,8 @@ func _mig29() -> void:
 		air_missiles.append(["r60", "MiG29_Missile_%d" % k])
 
 
-## Tornado GR.1 of the RAF in Germany, in under the radar with four 1,000 lb bombs; one of its two 27 mm Mausers
+## Tornado GR.1 of the RAF in Germany, in under the radar with four 1,000 lb bombs and two Sidewinders
+## on the inner sides of the wing pylons; one of its two 27 mm Mausers
 ## fires (the 25 mm round is the nearest there is). Model: tools/jets/tornado.py
 func _tornado() -> void:
 	_strike_jet("tornado", "TORNADO GR.1")
@@ -2197,9 +2198,11 @@ func _tornado() -> void:
 	fixed_gun = {"fire_rate": 28.0, "rounds": 180, "round": "25x137", "velocity": 1025.0, "spread": 0.003, "muzzle": Vector3(0.33, 1.38, -7.15)}
 	bomb_nodes = ["Tornado_Bomb_1", "Tornado_Bomb_2", "Tornado_Bomb_3", "Tornado_Bomb_4"]
 	bomb_kind = "gp1000"
+	air_missiles = [["aim9", "Tornado_Missile_5"], ["aim9", "Tornado_Missile_6"]]
 
 
-## Su-24M Fencer of the 24th Air Army: the Soviet bomber for the big bombs, six FAB-500. GSh-6-23 under the belly.
+## Su-24M Fencer of the 24th Air Army: the Soviet bomber for the big bombs: four FAB-500, two
+## television guided Kh-29T and two R-60M to defend itself. GSh-6-23 under the belly.
 ## Model: tools/jets/su24.py
 func _su24() -> void:
 	_strike_jet("su24", "SU-24M FENCER")
@@ -2216,8 +2219,12 @@ func _su24() -> void:
 	full_pit_hides = ["Su24_Pit"]
 	hud_glass = "Su24_HudGlass"
 	fixed_gun = {"fire_rate": 90.0, "rounds": 500, "round": "23x115", "velocity": 715.0, "spread": 0.004, "muzzle": Vector3(0.46, 1.5, -4.05)}
-	bomb_nodes = ["Su24_Bomb_1", "Su24_Bomb_2", "Su24_Bomb_3", "Su24_Bomb_4", "Su24_Bomb_5", "Su24_Bomb_6"]
+	bomb_nodes = ["Su24_Bomb_1", "Su24_Bomb_2", "Su24_Bomb_3", "Su24_Bomb_4"]
 	bomb_kind = "fab500"
+	missile_kind = "kh29"
+	missile_nodes = ["Su24_Missile_5", "Su24_Missile_6"]
+	missile_muzzles = [Vector3(2.32, 1.995, 0.05), Vector3(-2.32, 1.995, 0.05)]
+	air_missiles = [["r60", "Su24_Missile_7"], ["r60", "Su24_Missile_8"]]
 
 
 ## RF-4C Phantom of the 26th Tactical Reconnaissance Wing at Zweibruecken: cameras instead of weapons, and no head-up

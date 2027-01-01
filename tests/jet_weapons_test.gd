@@ -82,7 +82,7 @@ func _run() -> void:
 	if full and full.sys: full.sys.quick_start(1.0)
 	for k: String in w.carried:
 		if k in ["gun", "bomb"]: continue
-		if k == "agm65": await _maverick()
+		if k in JetWeapons.GROUND: await _maverick(k)
 		elif k == "camera": await _cameras()
 		else: await _air(k)
 	_check("nothing broke (%s)" % fm.crash_reason, not fm.crashed)
@@ -138,14 +138,14 @@ func _cameras() -> void:
 	_check("away from there it does: %s" % heli.controls.message, home.size() == 1 and goal in home[0][1] and heli.controls.message.begins_with("PHOTOS: "))
 
 
-func _maverick() -> void:
+func _maverick(kind: String) -> void:
 	var hulks: Array = world.get_node("AirStrike")._drill.hulks
-	w.pick("agm65")
+	w.pick(kind)
 	var goal: VehicleBrain = hulks[0]
 	_fly(goal.pos + Vector3(1500, 700, 2000), goal.pos, 140.0)
 	var aim := func() -> Vector3: return goal.pos + Vector3(0, 1, 0)
 	var got := await _point(aim, 5.0, w.locked)
-	_check("MAVERICK locks: %s %s" % [w.target_name(), heli.missiles_safe], got)
+	_check("%s locks: %s %s" % [w.title(), w.target_name(), heli.missiles_safe], got)
 	if not got: return
 	goal = w.target
 	_press("jet_fire")
