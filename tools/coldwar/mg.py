@@ -419,7 +419,7 @@ def dshkm(t, c, tilt=0.0):
     on the left, the K-10T ring sight. `c`: the middle of the post's foot; the bore lies .29 m over it."""
     c = V(c)
     with at(t, c):
-        t.lathe([(.125, -.06), (.125, .012), (.085, .020), (.076, .030), (.076, .085), (.092, .092), (.092, .120), (0, .124)], (0, 0, 0), Z, PAINT, 20, cap=False)
+        t.lathe([(0, -.06), (.125, -.06), (.125, .012), (.085, .020), (.076, .030), (.076, .085), (.092, .092), (.092, .120), (0, .124)], (0, 0, 0), Z, PAINT, 20, cap=False)
         t.bolts([(math.cos(k * math.tau / 8) * .106, math.sin(k * math.tau / 8) * .106, .012) for k in range(8)], Z, .010, .010, STEEL)
         for s in (-1, 1):                                                                     # the fork
             k = extrude([(-.075, .115), (.070, .115), (.060, .190), (.032, .290), (-.032, .290), (-.070, .190)], 'x', s * .078 - .007, s * .078 + .007)
