@@ -21,6 +21,7 @@ func _go() -> void:
 	var def := AircraftDef.by_id(id)
 	var model := (load(def.model_path) as PackedScene).instantiate() as Node3D
 	root.add_child(model)
+	CrewSeats.clear_plain(model, def)        # the game puts its own seats and crew in, hidden in the cockpit view
 	CanopyGlass.fit(model)
 	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var hidden: Array[Node3D] = []

@@ -5,18 +5,20 @@ extends RefCounted
 ## seeker takes whatever is nearest to the nose, and once it has a lock, FIRE sends it off. Nothing is written on the
 ## screen about it: the seeker's tone and the box on the head-up display tell the pilot.
 ##   air missiles  AircraftDef.air_missiles, flown by EnemyMissiles (`air`), the same as the computer's fighters fire
-##   Maverick      AircraftDef.missile_kind "agm65", flown by HeliMissiles; it follows its own vehicle, nobody has to steer
+##   Maverick, Kh-29T  AircraftDef.missile_kind, flown by HeliMissiles; they follow their own vehicle, nobody has to steer
 ## Targets are always the other side's, whichever side the player is on: world.gd gives `prey` and `vehicles`.
 
 ## The pictures of the place `at` are safe; `seen` = the enemy vehicles on them.
 signal photos_home(at: Vector3, seen: Array)
 signal photo_taken
 
-const NAMES := {"gun": "GUN", "bomb": "BOMBS", "agm65": "MAVERICK", "aim9": "AIM-9", "aim7": "AIM-7", "r60": "R-60", "r27": "R-27", "camera": "CAMERA"}
+const NAMES := {"gun": "GUN", "bomb": "BOMBS", "agm65": "MAVERICK", "kh29": "KH-29T", "aim9": "AIM-9", "aim7": "AIM-7", "r60": "R-60", "r27": "R-27", "camera": "CAMERA"}
 ## A picture shows what stands within `half` metres of the place under the aircraft; it has to fly between these heights
 ## and not lean over more than `bank` degrees. The pictures count once they are `away` metres from there, or on the ground.
 const PHOTO := {"half": 420.0, "low": 60.0, "high": 1200.0, "bank": 35.0, "gap": 0.7, "away": 4200.0}
-const GROUND := {"reach": Vector2(500.0, 7000.0), "cone": 0.30, "lock_time": 1.2}
+## The missiles that look for a vehicle: what each one's seeker sees.
+const GROUND := {"agm65": {"reach": Vector2(500.0, 7000.0), "cone": 0.30, "lock_time": 1.2},
+	"kh29": {"reach": Vector2(700.0, 8000.0), "cone": 0.28, "lock_time": 1.4}}
 const LOOK := 0.1                    # s between two looks round
 const LET_GO := 1.25                 # how much further off the nose a target it already has may get
 const RADAR := 1.1                   # rad off the nose where the radar still holds a target for its missile
@@ -87,7 +89,7 @@ func left(id := "") -> int:
 		"": return 0
 		"gun": return heli.cannon.ammo
 		"bomb": return heli.bombs.left
-		"agm65": return heli.missiles.left
+		"agm65", "kh29": return heli.missiles.left
 		"camera": return film
 	return missiles.filter(func(m: Array) -> bool: return m[0] == (id if id != "" else current())).size()
 
@@ -126,9 +128,9 @@ func shoot() -> String:
 	if left() <= 0:
 		return "NO %s LEFT" % what
 	if not locked():
-		return "%s: NO LOCK, POINT THE NOSE AT %s" % [what, "A VEHICLE" if id == "agm65" else "AN AIRCRAFT"]
+		return "%s: NO LOCK, POINT THE NOSE AT %s" % [what, "A VEHICLE" if id in GROUND else "AN AIRCRAFT"]
 	_again = 0.8
-	if id == "agm65":
+	if id in GROUND:
 		var v: VehicleBrain = target
 		return heli.missiles.fire(func() -> Vector3: return v.pos + Vector3(0, 1.0, 0) if v else Vector3.INF)
 	var h: Helicopter = target
@@ -141,7 +143,7 @@ func shoot() -> String:
 		if node:
 			from = node.global_position
 			node.visible = false
-		air.launch(from, heli.fm.vel, id, h, holds.bind(h.get_instance_id()) if is_radar(id) else Callable())
+		air.launch(from, heli.fm.vel, id, h, holds.bind(h.get_instance_id()) if is_radar(id) else Callable(), node)
 		break
 	return ""
 
@@ -246,7 +248,7 @@ func _drop_target() -> void:
 
 
 func _seeker() -> Dictionary:
-	return GROUND if current() == "agm65" else Manpads.type_of(current())
+	return GROUND[current()] if current() in GROUND else Manpads.type_of(current())
 
 
 ## What the seeker sees nearest to the nose; it keeps the one it has until that one leaves its view.
@@ -254,7 +256,7 @@ func _find() -> Variant:
 	var t := _seeker()
 	var reach: Vector2 = t["reach"]
 	var cone := float(t["cone"])
-	var ground := current() == "agm65"
+	var ground := current() in GROUND
 	var list: Callable = vehicles if ground else prey
 	if not list.is_valid():
 		return null

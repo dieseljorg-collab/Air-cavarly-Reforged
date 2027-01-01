@@ -92,13 +92,14 @@ def assemble(b):
     for o in b.nodes.pop("ladder"):
         bpy.data.objects.remove(o)
     surfaces(b)
-    apart = FRONT + ("windglass", "canopy", "canopyglass", "pit", "pilot")
+    apart = FRONT + ("windglass", "canopy", "canopyglass", "pit", "pilot", "seat")
     still = [k for k in b.nodes if b.nodes[k] and k not in apart and not k.startswith(("leg_", "wheel_", "bomb_", "noseg", "flap", "ail_", "ele_", "rud_"))]
     K.join(b, "A10_Body", still, root)
     K.join(b, "A10_Front", FRONT, root)
     K.join(b, "A10_Glass", ("windglass",), root)
     K.join(b, "A10_Pit", ("pit",), root)
     K.join(b, "A10_Pilot", ("pilot",), root)
+    K.join(b, "A10_Seats", ("seat",), root)
     b.mat = K.finish_paint(b.atlas, root, "A10_Paint")
     L.polish.right_way_out(root)
     L.polish.shade_corners(root, skip=("Glass", "Bomb", "Maverick", "Missile"))

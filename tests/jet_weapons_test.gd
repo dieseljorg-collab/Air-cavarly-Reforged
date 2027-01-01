@@ -66,7 +66,7 @@ func _run() -> void:
 	fm.turbulence = 0.0
 	var c := heli.controls
 	_check("%s carries %s" % [heli.def.display_name, w.carried.map(func(k: String) -> String: return "%s %d" % [w.title(k), w.left(k)])], heli.def.id == id and not w.carried.is_empty())
-	_check("one FIRE button and one WEAPON button", c.weapon_button_shown("jet_fire") and c.weapon_button_shown("weapon")
+	_check("one FIRE button, and WEAPON where there is something to switch to", c.weapon_button_shown("jet_fire") and c.weapon_button_shown("weapon") == (w.carried.size() > 1)
 		and not c.weapon_buttons.has("cannon") and not c.weapon_buttons.has("bomb"))
 	for k: String in w.carried:
 		_check("a node for every %s" % w.title(k), k in ["gun", "camera"] or (heli.missiles.rail_nodes() + heli.bombs.nodes() + w.missiles.map(func(m: Array) -> Node3D: return m[1])).all(func(n: Node3D) -> bool: return n != null))
@@ -82,7 +82,7 @@ func _run() -> void:
 	if full and full.sys: full.sys.quick_start(1.0)
 	for k: String in w.carried:
 		if k in ["gun", "bomb"]: continue
-		if k == "agm65": await _maverick()
+		if k in JetWeapons.GROUND: await _maverick(k)
 		elif k == "camera": await _cameras()
 		else: await _air(k)
 	_check("nothing broke (%s)" % fm.crash_reason, not fm.crashed)
@@ -138,14 +138,14 @@ func _cameras() -> void:
 	_check("away from there it does: %s" % heli.controls.message, home.size() == 1 and goal in home[0][1] and heli.controls.message.begins_with("PHOTOS: "))
 
 
-func _maverick() -> void:
+func _maverick(kind: String) -> void:
 	var hulks: Array = world.get_node("AirStrike")._drill.hulks
-	w.pick("agm65")
+	w.pick(kind)
 	var goal: VehicleBrain = hulks[0]
 	_fly(goal.pos + Vector3(1500, 700, 2000), goal.pos, 140.0)
 	var aim := func() -> Vector3: return goal.pos + Vector3(0, 1, 0)
 	var got := await _point(aim, 5.0, w.locked)
-	_check("MAVERICK locks: %s %s" % [w.target_name(), heli.missiles_safe], got)
+	_check("%s locks: %s %s" % [w.title(), w.target_name(), heli.missiles_safe], got)
 	if not got: return
 	goal = w.target
 	_press("jet_fire")

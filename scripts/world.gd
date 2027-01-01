@@ -507,6 +507,10 @@ func _ready() -> void:
 		evade.obstacle_index = obstacle_index
 		var rc := get_node_or_null("RadioCalls") as RadioCalls
 		evade.setup(heli, battle, controls, layer, cam, night, audio, rc.hud if rc else null)
+		var seats := Ejection.new()
+		seats.name = "Ejection"
+		add_child(seats)
+		seats.setup(heli, battle, controls, evade, layer, cam, audio)
 
 	# co-op: the other players' aircraft, and the battle shared between everyone
 	if coop:

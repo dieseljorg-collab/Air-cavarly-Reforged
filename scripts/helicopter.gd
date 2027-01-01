@@ -213,6 +213,8 @@ var _crew_was := 0
 signal aircraft_changed
 ## Back at the start after a crash or a RESET, cold.
 signal was_reset
+## The cockpit's ejection handle has been pulled (Ejection).
+signal eject_pulled
 ## The crew or the missile warner called a missile launch at this aircraft (the warning tone).
 signal missile_warned
 ## Where the last missile called was fired from, by the clock (12 = the nose).
@@ -241,6 +243,7 @@ func _build() -> void:
 	_full_mass = fm.mass
 	_load_model()
 	_fit_attachments()
+	CrewSeats.clear_plain(model, def)
 	for n in def.hide_nodes:
 		var h := model.find_child(n, true, false) as Node3D
 		if h:
@@ -330,6 +333,7 @@ func _build() -> void:
 	var flying := fm           # not `self`: a torn-off tail is still falling after the aircraft was swapped for another
 	fx.ground = func(p: Vector3) -> float: return float(flying.ground_height.call(p))
 	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
+	crew_seats = CrewSeats.fit(model, def)      # after all that looks through the model for clips and meshes
 	AircraftJoin.attach(model, def.model_path, _moving_parts(), _own_layer_parts())
 
 
@@ -365,6 +369,8 @@ func _seat_crew() -> void:
 
 ## Seats whose people have got out (bailed out, or the pilot on foot): nobody is drawn there.
 var crew_out := {}
+## A jet's ejection seats with its crew, null in the others.
+var crew_seats: CrewSeats
 ## Two-seat jets whose models show the pilot only: the navigator gets out as well.
 const BACK_SEATERS := ["tornado", "rf4", "su24"]
 
@@ -425,6 +431,9 @@ func _crew_nodes(seat: String) -> Array:
 		var g: DoorGunner = guns.guns[side]
 		if g.body and seat == gun_seat(side):
 			out.append(g.body)
+	if crew_seats:
+		var man := crew_seats.man(seat) if seat in ["pilot", "copilot"] else null
+		return [man] if man else []
 	if seat not in ["pilot", "copilot"] or def.cockpit_hide.is_empty():
 		return out
 	var mine: String = def.cockpit_hide[0]
@@ -1431,7 +1440,7 @@ func fired_kg() -> float:
 
 
 const WEAPON_KG := {"fab250": 250.0, "mk82": 241.0, "gp1000": 454.0, "fab500": 500.0, "aim9": 86.0, "aim7": 230.0, "r27": 253.0, "r60": 44.0,
-	"agm65": 210.0, "hellfire": 46.0, "hot": 24.0, "tow": 19.0, "ataka": 49.0, "shturm": 46.0, "s8": 11.3, "s5": 5.1}
+	"agm65": 210.0, "kh29": 680.0, "hellfire": 46.0, "hot": 24.0, "tow": 19.0, "ataka": 49.0, "shturm": 46.0, "s8": 11.3, "s5": 5.1}
 
 
 func _weapon_kg(full: bool) -> float:
@@ -2442,6 +2451,8 @@ func missile_launched(from: Vector3, radar_led := false) -> void:
 
 
 func _call_launch(text: String, radar_led := false) -> void:
+	if crew_out.has("pilot") and crew_seats:
+		return                       # nobody in there to hear it
 	_missile_alert = 4.0
 	if controls:
 		controls.show_message(text, 3.0)

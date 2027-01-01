@@ -33,6 +33,13 @@ def extra(k):
     for x in (6.9, 9.55):
         k.pylon(.62, x + .35, x + 1.75, -.42, -.70, .10, .1)
         k.hang("mk13", x, -.92, .62)
+    # a Sidewinder on a stub at the inner shoulder of each wing pylon
+    for sd in (1, -1):
+        s = sd * 2.09
+        for x in (9.10, 10.25):
+            A(k.shell("stub", [(x - .20, min(sd * 2.38, s), max(sd * 2.38, s), .36, .43), (x - .12, min(sd * 2.38, s), max(sd * 2.38, s), .335, .45), (x + .12, min(sd * 2.38, s), max(sd * 2.38, s), .335, .45), (x + .20, min(sd * 2.38, s), max(sd * 2.38, s), .36, .43)], m["pylon"], .015))
+        A(*k.rail(8.15, 10.85, .255, s, .038, .10))
+    k.hang("sidewinder", 7.95, .180, 2.09)
 
 
 SPEC = dict(

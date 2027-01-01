@@ -117,6 +117,15 @@ var hud_glass := ""
 ## How far down he looks at first, radians.
 var cockpit_look := -0.10
 var full_pit_hides: Array[String] = []
+## A jet with real ejection seats (CrewSeats, Ejection), {} = none; set it with _ejects().
+##   seat    EjectionSeat's kind: "ACES2", "H7", "MK10", "K36"
+##   tone    the crew's clothes: "west", "raf", "east" (Airman)
+##   tilt    how far the seat leans back, degrees
+##   others  where the other crewmen sit, from the pilot's place
+##   canopy  the model's glass that flies off first
+##   handles where the firing handles are in the full cockpit (the A-10's are controls of its own)
+##   plain   the model's simple figures and seats, which these take the place of
+var ejection := {}
 ## Where enemies aim (middle of the cabin).
 var aim_point := Vector3(0, 1.4, 0)
 ## Cabin floor height, the 8 troop seats, the middle of the cabin doors along Z, and where
@@ -381,7 +390,7 @@ func kind() -> String:
 const CALIBRES := {"762x51": "7.62 mm", "127x108": "12.7 mm", "20x102": "20 mm", "23x115": "23 mm", "25x137": "27 mm", "30x113": "30 mm", "30x165": "30 mm", "30x173": "30 mm"}
 const STORES := {"ffar": "70 mm", "hydra70": "70 mm", "s5": "57 mm", "s8": "80 mm", "sneb68": "68 mm",
 	"mk82": "Mk 82", "gp1000": "1,000 lb", "fab250": "FAB-250", "fab500": "FAB-500",
-	"hot": "HOT", "tow": "TOW", "hellfire": "Hellfire", "ataka": "Ataka", "shturm": "Shturm", "agm65": "Maverick",
+	"hot": "HOT", "tow": "TOW", "hellfire": "Hellfire", "ataka": "Ataka", "shturm": "Shturm", "agm65": "Maverick", "kh29": "Kh-29T",
 	"aim9": "AIM-9 Sidewinder", "aim7": "AIM-7 Sparrow", "r60": "R-60", "r27": "R-27"}
 
 
@@ -2031,6 +2040,16 @@ func _strike_jet(aircraft: String, title: String) -> void:
 	turbine_pitch_idle = 0.6
 
 
+## Real ejection seats and men for the player's jet. Call it once cockpit_eye and cockpit_hide are set.
+func _ejects(seat: String, tone: String, canopy: Array, tilt := 13.0, others: Array = []) -> void:
+	var stem := cockpit_hide[0].trim_suffix("_Pilot")
+	ejection = {"seat": seat, "tone": tone, "tilt": tilt, "others": others, "canopy": canopy, "plain": [stem + "_Pilot", stem + "_Seats"]}
+	# the seat's origin from the pilot's eye, and how he sits: the F-16's lies back, its stick is on the right console
+	ejection["seat_at"] = Vector3(0.0, -0.76, 0.05) if tilt < 20.0 else Vector3(0.0, -0.76, -0.03)
+	ejection["sits"] = "Seat" if tilt < 20.0 else "Seat_Side"
+	cockpit_hide.append("CrewSeats")
+
+
 ## F-16C Fighting Falcon, NATO's fighter-bomber, for the player and the computer. M61 Vulcan with 511
 ## rounds in the port shoulder, six Mk 82, four Sidewinders, jamming pod. Model: tools/jets/f16.py
 func _f16() -> void:
@@ -2064,6 +2083,8 @@ func _f16() -> void:
 	}
 	cockpit_eye = Vector3(0.0, 2.76, -4.3)
 	cockpit_hide = ["F16_Pilot"]
+	_ejects("ACES2", "west", ["F16_Canopy_Hinge"], 30.0)
+	ejection["handles"] = [Vector3(0.0, 2.09, -4.555)]
 	cockpit_fov = 56.0
 	cockpit_look = -0.14
 	doors = {"door_cockpit_l": "Canopy_Open"}
@@ -2118,6 +2139,7 @@ func _a10() -> void:
 	full_pit_hides = ["A10_Front", "A10_Glass", "A10_Canopy_Hinge", "A10_Pit", "A10_Gear_N_Hinge", "A10_NoseDoor_Hinge"]
 	cockpit_eye = Vector3(0.0, 3.3, -4.605)
 	cockpit_hide = ["A10_Pilot"]
+	_ejects("ACES2", "west", ["A10_Canopy_Hinge"])
 	aim_point = Vector3(0, 2.0, 0.0)
 	fixed_gun = {"fire_rate": 65.0, "rounds": 1174, "round": "30x173", "velocity": 1010.0, "spread": 0.0025, "muzzle": Vector3(-0.05, 1.735, -8.2)}
 	rocket_muzzles = []
@@ -2186,6 +2208,8 @@ func _f15() -> void:
 		{"wing_area": 56.5, "span": 13.05, "static_thrust": 211000.0, "mil_thrust": 130000.0, "cd0": 0.0235, "store_cd": 0.004, "oswald": 0.7, "max_g": 9.0})
 	cockpit_eye = Vector3(0, 3.45, -6.08)
 	cockpit_hide = ["F15_Pilot"]
+	_ejects("ACES2", "west", ["F15_Canopy_Hinge"])
+	ejection["handles"] = [Vector3(-0.205, 2.81, -6.335), Vector3(0.205, 2.81, -6.335)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "f15"
@@ -2210,6 +2234,8 @@ func _mig29() -> void:
 		{"wing_area": 38.0, "span": 11.36, "static_thrust": 162800.0, "mil_thrust": 98800.0, "cd0": 0.025, "store_cd": 0.004, "oswald": 0.74, "max_g": 9.0})
 	cockpit_eye = Vector3(0, 3.02, -4.58)
 	cockpit_hide = ["MiG29_Pilot"]
+	_ejects("K36", "east", ["MiG29_Canopy_Hinge"])
+	ejection["handles"] = [Vector3(0.0, 2.35, -4.85)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "mig29"
@@ -2223,7 +2249,8 @@ func _mig29() -> void:
 		air_missiles.append(["r60", "MiG29_Missile_%d" % k])
 
 
-## Tornado GR.1 of the RAF in Germany, in under the radar with four 1,000 lb bombs; one of its two 27 mm Mausers
+## Tornado GR.1 of the RAF in Germany, in under the radar with four 1,000 lb bombs and two Sidewinders
+## on the inner sides of the wing pylons; one of its two 27 mm Mausers
 ## fires (the 25 mm round is the nearest there is). Model: tools/jets/tornado.py
 func _tornado() -> void:
 	_strike_jet("tornado", "TORNADO GR.1")
@@ -2234,6 +2261,8 @@ func _tornado() -> void:
 		{"wing_area": 34.0, "span": 12.5, "static_thrust": 142000.0, "mil_thrust": 81000.0, "store_cd": 0.008, "swept_span": 8.6, "swept_wave_at": 0.96, "wave_at": 0.80, "max_g": 6.0, "max_g_clean": 7.5, "flap_cl_max": 1.0, "flap_cl0": 0.7, "reverse_thrust": 30000.0})
 	cockpit_eye = Vector3(0, 3.18, -4.95)
 	cockpit_hide = ["Tornado_Pilot"]
+	_ejects("MK10", "raf", ["Tornado_Canopy_Hinge"], 13.0, [Vector3(0.0, 0.02, 1.27)])
+	ejection["handles"] = [Vector3(0.0, 2.48, -5.215)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "tornado"
@@ -2242,9 +2271,11 @@ func _tornado() -> void:
 	fixed_gun = {"fire_rate": 28.0, "rounds": 180, "round": "25x137", "velocity": 1025.0, "spread": 0.003, "muzzle": Vector3(0.33, 1.38, -7.15)}
 	bomb_nodes = ["Tornado_Bomb_1", "Tornado_Bomb_2", "Tornado_Bomb_3", "Tornado_Bomb_4"]
 	bomb_kind = "gp1000"
+	air_missiles = [["aim9", "Tornado_Missile_5"], ["aim9", "Tornado_Missile_6"]]
 
 
-## Su-24M Fencer of the 24th Air Army: the Soviet bomber for the big bombs, six FAB-500. GSh-6-23 under the belly.
+## Su-24M Fencer of the 24th Air Army: the Soviet bomber for the big bombs: four FAB-500, two
+## television guided Kh-29T and two R-60M to defend itself. GSh-6-23 under the belly.
 ## Model: tools/jets/su24.py
 func _su24() -> void:
 	_strike_jet("su24", "SU-24M FENCER")
@@ -2255,14 +2286,20 @@ func _su24() -> void:
 		{"wing_area": 55.0, "span": 15.75, "static_thrust": 220000.0, "mil_thrust": 153000.0, "store_cd": 0.009, "swept_span": 10.4, "swept_wave_at": 0.96, "wave_at": 0.80, "pull_g": 3.0, "max_g": 5.5, "max_g_clean": 6.5, "flap_cl_max": 0.75, "flap_cl0": 0.6})
 	cockpit_eye = Vector3(-0.36, 3.42, -7.58)
 	cockpit_hide = ["Su24_Pilot"]
+	_ejects("K36", "east", ["Su24_CanopyL_Hinge", "Su24_CanopyR_Hinge"], 13.0, [Vector3(0.72, 0.0, 0.0)])
+	ejection["handles"] = [Vector3(-0.36, 2.75, -7.85)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "su24"
 	full_pit_hides = ["Su24_Pit"]
 	hud_glass = "Su24_HudGlass"
 	fixed_gun = {"fire_rate": 90.0, "rounds": 500, "round": "23x115", "velocity": 715.0, "spread": 0.004, "muzzle": Vector3(0.46, 1.5, -4.05)}
-	bomb_nodes = ["Su24_Bomb_1", "Su24_Bomb_2", "Su24_Bomb_3", "Su24_Bomb_4", "Su24_Bomb_5", "Su24_Bomb_6"]
+	bomb_nodes = ["Su24_Bomb_1", "Su24_Bomb_2", "Su24_Bomb_3", "Su24_Bomb_4"]
 	bomb_kind = "fab500"
+	missile_kind = "kh29"
+	missile_nodes = ["Su24_Missile_5", "Su24_Missile_6"]
+	missile_muzzles = [Vector3(2.32, 1.995, 0.05), Vector3(-2.32, 1.995, 0.05)]
+	air_missiles = [["r60", "Su24_Missile_7"], ["r60", "Su24_Missile_8"]]
 
 
 ## RF-4C Phantom of the 26th Tactical Reconnaissance Wing at Zweibruecken: cameras instead of weapons, and no head-up
@@ -2277,6 +2314,8 @@ func _rf4() -> void:
 		{"wing_area": 49.2, "span": 11.7, "static_thrust": 151000.0, "mil_thrust": 97000.0, "cd0": 0.024, "oswald": 0.62, "cl_max": 1.35, "flap_cl_max": 0.9, "flap_cl0": 0.6, "max_g": 7.3})
 	cockpit_eye = Vector3(0, 3.08, -5.55)
 	cockpit_hide = ["RF4_Pilot"]
+	_ejects("H7", "west", ["RF4_Canopy_Hinge", "RF4_Canopy2_Hinge"], 13.0, [Vector3(0.0, 0.09, 1.43)])
+	ejection["handles"] = [Vector3(0.0, 2.4, -5.79)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "rf4"
@@ -2296,6 +2335,8 @@ func _su17() -> void:
 		{"wing_area": 38.5, "span": 12.3, "static_thrust": 110000.0, "mil_thrust": 76500.0, "swept_span": 10.0, "swept_wave_at": 0.96, "wave_at": 0.82, "cl_max": 1.45, "flap_cl_max": 0.8, "flap_cl0": 0.55, "max_g": 7.0})
 	cockpit_eye = Vector3(0, 3.1, -5.18)
 	cockpit_hide = ["Su17_Pilot"]
+	_ejects("K36", "east", ["Su17_Canopy_Hinge"])
+	ejection["handles"] = [Vector3(0.0, 2.43, -5.45)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "su17"

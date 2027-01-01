@@ -134,6 +134,24 @@ func say(s: String) -> void:
 	says.append(s)
 
 
+## The ejection handle: the first pull is only a warning, the second within three seconds throws the crew out. With
+## the seat's own lever or pin on SAFE nothing happens.
+var _pulled := -1.0e9
+
+func pull_seat(armed: bool) -> void:
+	if not armed:
+		say("The seat is safe: arm it first")
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	sounds.append("clunk")
+	if now - _pulled < 3.0:
+		_pulled = -1.0e9
+		asks.append("eject")
+	else:
+		_pulled = now
+		say("Pull it again to eject")
+
+
 ## A finger went down on a button, or a switch reached a setting.
 func press(_id: String) -> void:
 	pass

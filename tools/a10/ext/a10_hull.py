@@ -825,18 +825,19 @@ def build_pit(b):
         P("console", (3.35, 2.42, s * .37), (1.15, .22, .24), "pdark", .006)
         for i in range(7):
             P("cplate", (2.92 + i * .15, 2.535, s * .37), (.13, .006, .21), "pgrey" if i % 3 == 0 else "pdark")
-    b.add("pit", tube("throttle", [(3.1, 2.54, -.36), (3.12, 2.64, -.35)], .022, m["black"], 8))
-    b.add("pit", tube("stick", [(3.14, 2.25, 0), (3.12, 2.60, 0), (3.15, 2.74, 0)], .018, m["black"], 8, [.018, .018, .028]))
+    b.add("pit", tube("throttle", [(3.1, 2.54, -.36), (3.12, 2.70, -.32), (3.14, 2.875, -.27)], .016, m["black"], 8))
+    b.add("pit", tube("stick", [(3.14, 2.25, 0), (3.09, 2.66, 0), (3.075, 2.82, 0), (3.095, 2.965, 0)], .018, m["black"], 8, [.018, .018, .021, .022]))
     b.add("pit", box("hudb", (2.62, 3.04, 0), (.20, .07, .15), m["black"], .01), box("hudg", (2.66, 3.17, 0), (.006, .19, .15), m["hudglass"], 0, 28))
     for s in (-1, 1):
         b.add("pit", box("huda", (2.66, 3.12, s * .078), (.03, .18, .006), m["black"], 0, 20))
-    # ACES II seat
-    P("pan", (3.55, 2.42, 0), (.48, .20, .44), "seat", .02); P("cushion", (3.50, 2.54, 0), (.40, .06, .38), "webbing", .02)
-    P("back", (3.86, 2.83, 0), (.10, .72, .42), "seat", .02, 13); P("bcush", (3.79, 2.80, 0), (.05, .55, .34), "webbing", .02, 13)
-    P("head", (3.93, 3.30, 0), (.12, .24, .26), "coam", .03, 13); P("rails", (4.02, 2.85, 0), (.08, .95, .30), "steel_d", .01, 13)
+    # ACES II seat: on its own, because the real one (tools/ejection) takes its place in the player's aircraft
+    Q = lambda n, c, sz, mt, bv=0.0, tl=0.0: b.add("seat", box(n, c, sz, m[mt], bv, tl))      # noqa: E731
+    Q("pan", (3.55, 2.42, 0), (.48, .20, .44), "seat", .02); Q("cushion", (3.50, 2.54, 0), (.40, .06, .38), "webbing", .02)
+    Q("back", (3.86, 2.83, 0), (.10, .72, .42), "seat", .02, 13); Q("bcush", (3.79, 2.80, 0), (.05, .55, .34), "webbing", .02, 13)
+    Q("head", (3.93, 3.30, 0), (.12, .24, .26), "coam", .03, 13); Q("rails", (4.02, 2.85, 0), (.08, .95, .30), "steel_d", .01, 13)
     for s in (-1, 1):
-        P("pillar", (3.90, 3.22, s * .17), (.07, .34, .05), "seat", .01, 13)
-        P("handle", (3.36, 2.60, s * .225), (.10, .10, .02), "yellow", .008)
+        Q("pillar", (3.90, 3.22, s * .17), (.07, .34, .05), "seat", .01, 13)
+        Q("handle", (3.36, 2.60, s * .225), (.10, .10, .02), "yellow", .008)
     pilot(b)
     # deck behind the seat
     P = lambda n, c, sz, mt, bv=0.0, tl=0.0: b.add("hull", box(n, c, sz, m[mt], bv, tl))      # noqa: E731

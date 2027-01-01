@@ -44,7 +44,16 @@ static func data_path(id: String) -> String:
 
 ## The control table alone (the systems need the switches' names and settings, not the model).
 static func table(id: String) -> Array:
-	return A10PitModel.for_touch(record(id)["items"]) if id == "a10" else record(id)["items"]
+	if id == "a10":
+		return A10PitModel.for_touch(record(id)["items"])
+	var all: Array = record(id)["items"]
+	var at: Array = AircraftDef.by_id(id).ejection.get("handles", [])
+	for k in at.size():                    # drawn with the seat, only the touch is new
+		var p: Vector3 = at[k]
+		all.append({"id": "eject" if k == 0 else "eject_%d" % (k + 1), "kind": "spot", "name": "EJECTION HANDLE: pull it twice to eject", "panel": "",
+			"p": [p.x, p.y, p.z], "n": [0.0, 0.866, 0.5], "up": [0.0, 0.5, -0.866], "rt": [1.0, 0.0, 0.0], "reach": 0.05,
+			"pos": ["IN", "PULLED"], "start": 0, "look": "eject"})
+	return all
 
 
 ## All the cockpit's builder wrote down.

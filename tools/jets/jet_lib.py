@@ -96,7 +96,7 @@ class Jet:
                 o.location = o.location + off
         m = b.m
         ex, ey = eye
-        A = lambda *o: b.add("pit", *o)          # noqa: E731
+        A = lambda *o: b.add("seat", *o)         # noqa: E731
         A(self.box("pan", (ex - .07, ey - .84, 0), (.48, .20, .44), m["seat"], .02), self.box("back", (ex + .26, ey - .43, 0), (.10, .74, .42), m["seat"], .02, 13),
           self.box("head", (ex + .33, ey + .04, 0), (.12, .24, .26), m["coam"], .03, 13), self.box("rails", (ex + .42, ey - .41, 0), (.08, .95, .30), m["steel_d"], .01, 13))
 
@@ -141,11 +141,11 @@ class Jet:
         S.clip(pv, "Gear_Up", [(1, 0.0), (45, a), (61, a)], index=2, interp='BEZIER')
         return pv
 
-    def store(self, b, name, parts, at):
+    def store(self, b, name, parts, at, parent=None):
         """A load of its own node, so that it can be dropped."""
         key = "store_" + name
         b.add(key, *parts)
-        e = S.empty("%s_%s" % (self.name, name), self.D(*at), b.root, .2)
+        e = S.empty("%s_%s" % (self.name, name), self.D(*at), parent or b.root, .2)
         self._joined(b, "%s_%s_Mesh" % (self.name, name), key, e)
         return e
 
@@ -253,7 +253,7 @@ def finish(jet, b, statics, extra=()):
     """Join what stands still into the body and what is seen through the glass into nodes of its own."""
     n = jet.name
     K.join(b, n + "_Body", statics, b.root)
-    for node, key in (("Glass", "glass"), ("Pit", "pit"), ("Pilot", "pilot")) + tuple(extra):
+    for node, key in (("Glass", "glass"), ("Pit", "pit"), ("Pilot", "pilot"), ("Seats", "seat")) + tuple(extra):
         K.join(b, "%s_%s" % (n, node), (key,), b.root)
     b.mat = K.finish_paint(b.atlas, b.root, n + "_Paint")
     polish.right_way_out(b.root)
