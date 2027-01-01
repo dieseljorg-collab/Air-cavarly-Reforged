@@ -44,6 +44,7 @@ var stats := {"met": 0, "beaten": 0}
 ## What the radio has said: {at, kind, t}. For the map as well.
 var told: Array[Dictionary] = []
 var _spent: Array = []               # [place, time]
+var _betrayed := {}                  # the place a captured pilot has told them about, like those of targets()
 var _look := 0.0
 var _think := 0.0
 var _time := 0.0
@@ -96,6 +97,42 @@ func targets() -> Array:
 	return habits.noticed(ok).filter(func(h: Dictionary) -> bool: return landings or h["kind"] == "route")
 
 
+## Where he lands or flies most: {kind, at, up}. Before he has flown anywhere, the nearest landing zone.
+func favourite() -> Dictionary:
+	var best := {}
+	var most := 0.0
+	for p in habits.places:
+		if float(p["n"]) > most:
+			most = float(p["n"])
+			best = {"kind": "landing", "at": p["at"], "up": 0.0}
+	if best.is_empty():
+		for l in habits.legs:
+			var same := PlayerHabits.route_points(l, ok)
+			if not same.is_empty():
+				best = {"kind": "route", "at": l["pts"][same[0]], "up": l["up"][same[0]], "others": same.slice(1).map(func(i: int) -> Vector2: return l["pts"][i])}
+	if best.is_empty():
+		var bd := INF
+		for z: Dictionary in MapLayout.LANDING_ZONES:
+			var d := (z["center"] as Vector2).distance_to(_player())
+			if d < bd and not habits.in_base(z["center"]):
+				bd = d
+				best = {"kind": "landing", "at": z["center"], "up": 0.0}
+	return best if not best.is_empty() else {"kind": "landing", "at": _player(), "up": 0.0}
+
+
+## A captured pilot has told them where he flies: a team of its own goes there. Returns the place.
+func betray() -> Vector2:
+	_betrayed = favourite()
+	_betrayed["known"] = true
+	_next = 0.0
+	hold_back = 0.0
+	return _betrayed["at"]
+
+
+func forget_betrayal() -> void:
+	_betrayed = {}
+
+
 func _review() -> void:
 	for i in range(teams.size() - 1, -1, -1):
 		_look_after(teams[i])
@@ -109,7 +146,14 @@ func _review() -> void:
 			said.emit(("THEY HAVE NOTICED WHERE YOU LAND %s. USE ANOTHER PLACE" if h["kind"] == "landing" \
 				else "THEY HAVE NOTICED THE WAY YOU FLY %s. TAKE ANOTHER ROUTE") % where(h["at"]), 6.0)
 			break                                # one thing at a time on the radio
-	if _time < maxf(hold_back, _next) or teams.size() >= limit:
+	if _time < maxf(hold_back, _next):
+		return
+	if not _betrayed.is_empty() and not teams.any(func(t: Dictionary) -> bool: return t["betrayed"]):
+		for at: Vector2 in [_betrayed["at"]] + (_betrayed.get("others", []) as Array).slice(0, TRIES):
+			if _free(at) and send(_betrayed.merged({"at": at, "known_at": _betrayed["at"], "betrayed": true}, true)):
+				_next = _time + BETWEEN
+				return
+	if teams.filter(func(t: Dictionary) -> bool: return not t["betrayed"]).size() >= limit:
 		return
 	for h: Dictionary in all:
 		if not h["known"] or not _free(h["at"]):
@@ -193,7 +237,7 @@ func send(h: Dictionary) -> bool:
 		(battle.nodes[men[0].id] as Node).queue_free()      # (dressed before he had the launcher)
 		battle.nodes[men[0].id] = Soldier.new(men[0])
 		battle.add_child(battle.nodes[men[0].id])
-	teams.append({"men": men, "at": spot, "place": place, "known_at": h.get("known_at", place), "kind": h["kind"], "high": high, "sprung": false, "beaten": false})
+	teams.append({"men": men, "at": spot, "place": place, "known_at": h.get("known_at", place), "kind": h["kind"], "high": high, "sprung": false, "beaten": false, "betrayed": h.get("betrayed", false)})
 	return true
 
 
@@ -261,6 +305,8 @@ func _look_after(t: Dictionary) -> void:
 	if place.distance_to(_player()) < OUT_OF_SIGHT:
 		return
 	if not t["sprung"]:
+		if t["betrayed"] and not _betrayed.is_empty():
+			return
 		if limit > 0 and habits.noticed(ok).any(func(h: Dictionary) -> bool: return h["kind"] == t["kind"] and (t["known_at"] as Vector2).distance_to(h["at"]) < APART):
 			return
 	if not t["beaten"]:
