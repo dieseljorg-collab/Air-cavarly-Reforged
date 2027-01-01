@@ -163,6 +163,7 @@ func _build_outpost(c: Vector2) -> void:
 
 func _build_lz(lz: Dictionary) -> void:
 	var b := MeshBatch.new()
+	b.snow = false                           # the panels stay orange
 	var c: Vector2 = lz["center"]
 	var orange := Color(1.0, 0.45, 0.1)
 	for k in [Vector2(-14, -14), Vector2(14, -14), Vector2(14, 14), Vector2(-14, 14)]:

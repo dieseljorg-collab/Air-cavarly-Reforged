@@ -7,13 +7,15 @@ extends SceneTree
 ##   then look for "SCRIPT ERROR" in the output.
 ##
 ## User args: seed=N, seconds=N (game time), mode=free | campaign | marine | defense | title | <mission id>,
-## aircraft=<id> (default: random), enemies=on | off (free flight), time=day | dusk | night, weather=<id>.
+## aircraft=<id> (default: random), enemies=on | off (free flight), practice=on (sends
+## and ends practice enemies all the time), time=day | dusk | night, weather=<id>.
 ## Run it with its own XDG_DATA_HOME: it presses the settings buttons too.
 
 var rng := RandomNumberGenerator.new()
 var seconds := 300.0
 var mode := "free"
 var aircraft := ""
+var practice := false
 var _trail: Array[String] = []
 
 
@@ -31,6 +33,7 @@ func _initialize() -> void:
 			"mode": mode = kv[1]
 			"aircraft": aircraft = kv[1]
 			"enemies": GameSettings.with_enemies = kv[1] == "on"
+			"practice": practice = kv[1] == "on"
 			"time": GameSettings.time_id = kv[1]
 			"weather": GameSettings.weather_id = kv[1]
 	rng.seed = s
@@ -59,6 +62,7 @@ func _main() -> void:
 	var t := 0.0
 	var next := 0.0
 	var lost := 0.0
+	var send := 3.0
 	while t < seconds:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
@@ -67,6 +71,13 @@ func _main() -> void:
 		if w == null:
 			continue
 		var heli := w.get_node_or_null("BlackHawk") as Helicopter
+		send -= 1.0 / Engine.physics_ticks_per_second
+		if practice and send <= 0.0 and w.has_node("Practice"):
+			send = rng.randf_range(8.0, 40.0)
+			var ids := PracticeDefs.SETS.map(func(d: Dictionary) -> String: return d["id"]).filter(func(_i: String) -> bool: return rng.randf() < 0.45)
+			GameSettings.practice_size = rng.randi() % PracticeDefs.SIZES.size()
+			_note("practice %s" % [ids])
+			(w.get_node("Practice") as PracticeDirector).start(ids)
 		if mode == "title" and not w is TitleScreen:
 			# a while in whatever it started, then back to the title for the next menu
 			lost += 1.0 / Engine.physics_ticks_per_second

@@ -6,6 +6,8 @@ extends RefCounted
 var verts := PackedVector3Array()
 var norms := PackedVector3Array()
 var cols := PackedColorArray()
+## Winter: what faces up is covered in snow. Turn it off for what is swept, painted or fresh.
+var snow := Winter.on
 
 
 func is_empty() -> bool:
@@ -14,6 +16,8 @@ func is_empty() -> bool:
 
 func tri(a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
 	var nrm := (b - a).cross(c - a).normalized()
+	if snow and nrm.y > 0.42:
+		col = Color(col.lerp(Winter.COLOUR, smoothstep(0.42, 0.62, nrm.y)), col.a)
 	# Godot front faces are clockwise seen from the front: emit a, c, b for counter-clockwise input
 	verts.append_array([a, c, b])
 	norms.append_array([nrm, nrm, nrm])

@@ -32,6 +32,7 @@ var build_ms := 0
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	_environment()
+	Winter.on = false                      # (the last flight may have been in the snow)
 	var terrain := Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.prepare()

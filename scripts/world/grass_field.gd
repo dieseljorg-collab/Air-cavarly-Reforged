@@ -122,6 +122,8 @@ func _compute(at: Vector3, store: Array) -> PackedFloat32Array:
 			var clump := 0.5 + 0.25 * sin(x * 0.71 + 1.7 * sin(z * 0.23)) + 0.25 * sin(z * 0.87 + 1.9 * sin(x * 0.31))
 			if rng.randf() > (0.25 + 0.75 * clump) * (1.0 - 0.8 * smoothstep(FULL, RADIUS, far)):
 				continue
+			if Winter.on and rng.randf() < 0.55:
+				continue                          # most of it lies under the snow
 			var p := Vector2(x, z)
 			if at_base and p.distance_to(MapLayout.FOB) < BASE_RADIUS:
 				continue
@@ -221,12 +223,19 @@ void vertex() {
 	// ploughed and stubble fields: short straw only
 	float dry = smoothstep(0.92, 1.12, c.r / max(c.g, 0.001)) * smoothstep(1.25, 1.5, c.r / max(c.b, 0.001));
 	VERTEX.y *= mix(1.0, 0.38, dry);
+#ifdef SNOW
+	VERTEX.y = VERTEX.y * 0.9 - 0.06;      // it stands in the snow
+#endif
 	vec2 wind = vec2(sin(TIME * 1.9 + root.x * 0.35 + root.z * 0.2), cos(TIME * 1.5 + root.z * 0.4));
 	VERTEX.xz += wind * up * 0.035;
 	// shrink away at the rim instead of popping
 	VERTEX *= 1.0 - smoothstep(25.0, 35.0, distance(root, CAMERA_POSITION_WORLD));
 	tint = c * 0.62 * mix(0.55, 1.5, up) * COLOR.rgb;
 	tint = mix(tint, vec3(0.40, 0.33, 0.17) * mix(0.5, 1.0, up), max(dry * 0.6, COLOR.a * 0.7));
+#ifdef SNOW
+	tint = mix(vec3(0.24, 0.20, 0.12), vec3(0.42, 0.40, 0.34), up) * COLOR.rgb;      // dead stalks with rime on them
+	tint = mix(SNOW_COLOUR, tint, smoothstep(0.0, 0.45, up));
+#endif
 }
 
 void fragment() {

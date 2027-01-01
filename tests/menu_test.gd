@@ -52,28 +52,36 @@ func _run() -> void:
 	for b in ui.buttons:
 		ids.append(b[0])
 	_check("main menu has every item", ids == ["defense", "campaign", "missions", "marine", "free", "coop", "training", "enemies", "aircraft", "weather", "time", "credits", "settings", "tilt", "jet"])
-	# enemies in free flight: on and off, kept, and understood from the settings of versions that had three maps
-	var kept := [GameSettings.file, GameSettings.enemies()]
+	# enemies in free flight: there from the start, whatever a version with three maps had saved, and what to practise against
+	var kept := [GameSettings.file, GameSettings.enemies(), GameSettings.practice]
 	GameSettings.file = "user://menu_test_enemies.cfg"
-	for old: Array in [["", true], ["zarghun", true], ["gulf", true], ["germany", false]]:
+	for old: String in ["", "zarghun", "gulf", "germany"]:
 		var cfg := ConfigFile.new()
 		cfg.set_value("game", "aircraft", "f16")
-		if old[0] != "":
-			cfg.set_value("game", "map", old[0])
+		if old != "":
+			cfg.set_value("game", "map", old)
 		cfg.save(GameSettings.file)
 		GameSettings.load_settings()
-		_check("settings from the time of the map '%s': %s" % [old[0], "enemies" if old[1] else "no enemies"],
-			GameSettings.enemies() == old[1] and GameSettings.aircraft() == "f16")
+		_check("settings from the time of the map '%s': enemies" % old, GameSettings.enemies() and GameSettings.aircraft() == "f16")
 	ui._on_pressed("enemies")
-	GameSettings.load_settings()
-	_check("the switch turns them on, and that is saved", GameSettings.enemies())
-	ui._on_pressed("enemies")
-	GameSettings.load_settings()
-	_check("and off again", not GameSettings.enemies())
+	await process_frame
+	var pp: PracticePanel = ui.find_children("*", "PracticePanel", true, false)[0] if not ui.find_children("*", "PracticePanel", true, false).is_empty() else null
+	_check("ENEMIES opens the list", pp != null)
+	if pp:
+		for want: bool in [false, true]:
+			pp._on_pressed("map")
+			GameSettings.load_settings()
+			_check("the switch turns them %s, and that is saved" % ("on" if want else "off"), GameSettings.enemies() == want)
+		pp._on_pressed("set:fighters")
+		GameSettings.load_settings()
+		_check("what he picks is saved", GameSettings.practice == ["fighters"])
+		pp.pressed.emit("close")
+		await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.file))
 	GameSettings.file = kept[0]
 	GameSettings.load_settings()
 	GameSettings.with_enemies = kept[1]
+	GameSettings.practice = kept[2]
 	for a in ui.buttons.size():
 		for b in a:
 			if (ui.buttons[a][2] as Rect2).intersects(ui.buttons[b][2]):

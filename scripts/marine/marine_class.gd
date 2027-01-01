@@ -13,30 +13,32 @@ extends RefCounted
 
 const ORDER := ["rifleman", "autorifleman", "grenadier", "assault", "marksman", "corpsman"]
 
-## role: SoldierBrain role; mags: spare magazines; gap: s between shots (held FIRE);
+## role: SoldierBrain role; mags: spare magazines; mag: rounds in one (else the role's);
+## gap: s between shots (held FIRE); burst: rounds per pull (the M16A2 has no full automatic: held
+## FIRE is one burst after the other);
 ## range/cone: aim reach and half-width either side of the view; speed: walking multiplier;
 ## special/count: the extra button and how many uses.
 const CLASSES := {
-	"rifleman": {"name": "RIFLEMAN", "weapon": "M4 CARBINE + FRAG GRENADES", "role": "rifleman",
-		"mags": 7, "gap": 0.12, "range": 220.0, "cone": 22.0, "speed": 1.0, "special": "frag", "count": 4,
+	"rifleman": {"name": "RIFLEMAN", "weapon": "M16A2 RIFLE + FRAG GRENADES", "role": "rifleman",
+		"mags": 7, "gap": 0.075, "burst": 3, "range": 220.0, "cone": 22.0, "speed": 1.0, "special": "frag", "count": 4,
 		"text": "All-round fighter. Grenades clear men out from behind walls."},
-	"autorifleman": {"name": "AUTOMATIC RIFLEMAN", "weapon": "M249 SAW, 100-ROUND BELTS", "role": "machine_gunner",
-		"mags": 4, "gap": 0.075, "range": 260.0, "cone": 26.0, "speed": 0.88, "special": "", "count": 0,
+	"autorifleman": {"name": "AUTOMATIC RIFLEMAN", "weapon": "M249 SAW, 200-ROUND BELTS", "role": "machine_gunner",
+		"mags": 2, "mag": 200, "gap": 0.075, "range": 260.0, "cone": 26.0, "speed": 0.88, "special": "", "count": 0,
 		"text": "Long bursts keep the enemy's heads down. Slower on foot."},
-	"grenadier": {"name": "GRENADIER", "weapon": "M4 + M203 40 MM LAUNCHER", "role": "rifleman",
-		"mags": 6, "gap": 0.12, "range": 220.0, "cone": 22.0, "speed": 0.97, "special": "launcher", "count": 10,
+	"grenadier": {"name": "GRENADIER", "weapon": "M16A2 + M203 40 MM LAUNCHER", "role": "rifleman",
+		"mags": 6, "gap": 0.075, "burst": 3, "range": 220.0, "cone": 22.0, "speed": 0.97, "special": "launcher", "count": 10,
 		"text": "Lobs 40 mm grenades onto fighters in cover, out to 220 m."},
-	"assault": {"name": "ASSAULTMAN", "weapon": "M4 + SMAW ROCKET LAUNCHER", "role": "rpg_marine",
-		"mags": 5, "gap": 0.12, "range": 220.0, "cone": 22.0, "speed": 0.9, "special": "rocket", "count": 4,
+	"assault": {"name": "ASSAULTMAN", "weapon": "M16A2 + SMAW ROCKET LAUNCHER", "role": "rpg_marine",
+		"mags": 5, "gap": 0.075, "burst": 3, "range": 220.0, "cone": 22.0, "speed": 0.9, "special": "rocket", "count": 4,
 		"text": "Rockets for trucks, armour, walls and machine-gun nests."},
-	"marksman": {"name": "DESIGNATED MARKSMAN", "weapon": "M110 SEMI-AUTO RIFLE + SCOPE", "role": "sniper",
-		"mags": 8, "gap": 0.45, "range": 520.0, "cone": 12.0, "speed": 1.0, "special": "", "count": 0,
+	"marksman": {"name": "DESIGNATED MARKSMAN", "weapon": "M21 SNIPER RIFLE + 3-9X SCOPE", "role": "sniper",
+		"mags": 2, "mag": 20, "gap": 0.45, "range": 520.0, "cone": 12.0, "speed": 1.0, "special": "", "count": 0,
 		"text": "Hits far and hard. AIM looks through the scope."},
-	"corpsman": {"name": "CORPSMAN", "weapon": "M4 CARBINE + TRAUMA KIT", "role": "medic",
-		"mags": 6, "gap": 0.12, "range": 220.0, "cone": 22.0, "speed": 1.05, "special": "heal", "count": 6,
+	"corpsman": {"name": "CORPSMAN", "weapon": "M16A2 RIFLE + TRAUMA KIT", "role": "medic",
+		"mags": 6, "gap": 0.075, "burst": 3, "range": 220.0, "cone": 22.0, "speed": 1.05, "special": "heal", "count": 6,
 		"text": "Patches up downed Marines (and yourself) so they fight on."},
 	# not on the MARINE screen: the player after bailing out (DownedMarine)
-	"aircrew": {"name": "AIRCREW", "weapon": "M4 CARBINE + SURVIVAL VEST", "role": "rifleman",
+	"aircrew": {"name": "AIRCREW", "weapon": "CAR-15 CARBINE + SURVIVAL VEST", "role": "rifleman",
 		"mags": 5, "gap": 0.14, "range": 200.0, "cone": 22.0, "speed": 1.0, "special": "frag", "count": 2, "aid": 2,
 		"text": "What a pilot has on him when he climbs out of the wreck."},
 }
