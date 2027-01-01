@@ -1,6 +1,6 @@
 # Ejection seats and the jets' crews
 
-`models/ejection_seats.glb`: ACES II (F-16C, F-15C, A-10A), K-36DM (MiG-29, Su-24M, Su-17M4R), Mk 10A (Tornado), Mk H7 (RF-4C).
+`models/ejection_seats.glb`: ACES II (F-16C, F-15C, A-10A), K-36DM (MiG-29, Su-24M, Su-17M4R), Mk 10A (Tornado), Mk H7 (RF-4C), GQ-7A (F-104G), KM-1M (MiG-21, MiG-23).
 `models/airman.glb`: one airman for all nations (colours: `TONES` in `scripts/people/airman.gd`).
 
 In the game: `CrewSeats` puts seats and men into the player's jet, `Ejection` runs the ejection, `EvadeDirector` takes over on the ground.

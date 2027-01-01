@@ -1,6 +1,6 @@
-"""The four ejection seats of the game's jets, shaped with Blender's tools (tools/coldwar/craft.py) after photographs:
+"""The ejection seats of the game's jets, shaped with Blender's tools (tools/coldwar/craft.py) after photographs:
   ACES2  F-16C, F-15C, A-10A     MK10  Tornado (Martin-Baker Mk 10A)     H7  RF-4C (Martin-Baker Mk H7)
-  K36    MiG-29, Su-24M, Su-17M4 (Zvezda K-36DM)
+  K36    MiG-29, Su-24M, Su-17M4 (Zvezda K-36DM)         GQ7  F-104G (Martin-Baker GQ-7A)     KM1  MiG-21, MiG-23 (KM-1M)
 A seat's origin is where its cushion meets its back; it looks along +Y, up +Z, metres. Parts of each:
   <seat>_Body, _Handle (comes up when it is pulled), _Straps (let go when man and seat part), K36_Booms (its two stabilisers, out).
 Empties: _Rocket where its motor burns. Build: python tools/ejection/build_seats.py"""
@@ -15,6 +15,7 @@ from craft import V, Part, ball, bridge, cube, extrude, rounded, span, tube     
 from mathutils import Matrix                                      # noqa: E402
 
 COLOURS = {
+    "Kit": (.50, .33, .030), "KmGrey": (.120, .145, .135), "Pad": (.215, .215, .200), "OliveQuilt": (.110, .108, .078), "OliveSeam": (.045, .044, .030), "OliveWeb": (.070, .085, .042), "Ochre": (.34, .20, .050),
     "Grey": (.060, .066, .070), "DarkGrey": (.030, .033, .036), "Black": (.012, .012, .013), "Steel": (.26, .27, .28), "Yellow": (.62, .42, .015), "Stripe": (.010, .010, .010),
     "Cushion": (.016, .017, .018), "Olive": (.080, .092, .048), "Green": (.055, .088, .040), "GreenSeam": (.030, .050, .022), "Webbing": (.16, .145, .078), "WhiteWeb": (.42, .40, .35), "Gold": (.24, .17, .045),
     "Red": (.42, .018, .014), "Orange": (.55, .13, .015), "Canister": (.030, .085, .048), "Label": (.55, .55, .50), "Canopy": (.50, .48, .42), "Blue": (.035, .055, .11), "Hot": (.05, .035, .025)}
@@ -393,8 +394,9 @@ def mk10():
 
 
 # --- Martin-Baker Mk H7 -----------------------------------------------------------------------------------------------------
-def h7():
-    b, h, s = Part("H7_Body"), Part("H7_Handle"), Part("H7_Straps")
+def h7(n="H7"):
+    b, h, s = Part(n + "_Body"), Part(n + "_Handle"), Part(n + "_Straps")
+    gq = n == "GQ7"                                       # Martin-Baker GQ-7A: a hard parachute box round the beam, no face curtain, a yellow kit
 
     def half(_):
         extrude([(-.185, -.30), (-.110, -.30), (-.115, .50), (-.135, .985), (-.200, .985)], 'x', .168, .194).bevel(.004, 1).to(b, "Black")
@@ -407,20 +409,27 @@ def h7():
             b.cyl(p, q, .0085, "DarkGrey", 7)
         rivets(b, (.236, -.07, -.27), (.236, .30, -.27), 13, (1, 0, 0), "Steel")
         rivets(b, (.236, -.07, .055), (.236, .30, .000), 12, (1, 0, 0), "Steel")
-        # the parachute's horseshoe: a green lobe beside each shoulder
-        pad(b, (.060, -.100, .300), (.196, .000, .700), "Green", .040, .012)
-        belt(b, [(.130, -.060, .712), (.130, .006, .690), (.130, .022, .52), (.130, .004, .315)], .030, "Webbing")
+        if gq:
+            # the hard box, a wing each side of the head's pad
+            extrude([(-.190, .640), (-.085, .640), (-.030, .700), (-.022, .930), (-.060, .985), (-.190, .985)], 'x', .104, .200).bevel(.016, 3).to(b, "Grey")
+            rivets(b, (.2005, -.160, .68), (.2005, -.160, .95), 7, (1, 0, 0), "Steel")
+            span((.120, -.030, .790), (.180, -.0215, .850)).bevel(.003, 1).to(b, "Label")
+            pad(b, (.072, -.100, .300), (.160, -.030, .600), "Olive", .024, .008)
+        else:
+            # the parachute's horseshoe: a green lobe beside each shoulder
+            pad(b, (.060, -.100, .300), (.196, .000, .700), "Green", .040, .012)
+            belt(b, [(.130, -.060, .712), (.130, .006, .690), (.130, .022, .52), (.130, .004, .315)], .030, "Webbing")
         # loops of the face curtain over the head
-        loop(h, [(.020, -.060, .978), (.018, .000, .990), (.030, .048, .982), (.066, .066, .974), (.102, .048, .982), (.114, .000, .990), (.112, -.060, .978)], .0095, ["Yellow", "Stripe"])
+        if not gq: loop(h, [(.020, -.060, .978), (.018, .000, .990), (.030, .048, .982), (.066, .066, .974), (.102, .048, .982), (.114, .000, .990), (.112, -.060, .978)], .0095, ["Yellow", "Stripe"])
         buckle(b, (.205, .03, .098), (.5, 0, 1))
         cube((.245, .15, -.13), (.024, .13, .085)).bevel(.006, 1).to(b, "DarkGrey")
     b.both(half)
     h.mx = kit.MIRROR
-    loop(h, [(.020, -.060, .978), (.018, .000, .990), (.030, .048, .982), (.066, .066, .974), (.102, .048, .982), (.114, .000, .990), (.112, -.060, .978)], .0095, ["Yellow", "Stripe"])
+    if not gq: loop(h, [(.020, -.060, .978), (.018, .000, .990), (.030, .048, .982), (.066, .066, .974), (.102, .048, .982), (.114, .000, .990), (.112, -.060, .978)], .0095, ["Yellow", "Stripe"])
     h.mx = Matrix.Identity(4)
     span((-.226, -.15, -.305), (.226, .290, -.285)).to(b, "Black")
     extrude([(.278, -.300), (.368, -.255), (.394, -.10), (.378, -.10), (.354, -.248), (.270, -.288)], 'x', -.226, .226).bevel(.003, 1).to(b, "Black")
-    span((-.205, -.06, -.20), (.205, .360, -.060)).bevel(.012, 2).to(b, "Green")          # the survival kit he sits on
+    span((-.205, -.06, -.20), (.205, .360, -.060)).bevel(.012, 2).to(b, "Kit" if gq else "Green")          # the survival kit he sits on
     pad(b, (-.195, -.045, -.080), (.195, .360, -.008), "Green", .024, .010)
     for x in (-.11, .11):
         belt(b, [(x, -.03, .004), (x, .18, .010), (x, .350, -.006), (x, .372, -.08)], .030, "Webbing")
@@ -430,7 +439,7 @@ def h7():
     # head: pad and the curtain's box on top
     pad(b, (-.110, -.105, .735), (.110, -.045, .900), "Cushion", .020, .008)
     span((-.168, -.190, .72), (.168, -.100, .93)).bevel(.010, 1).to(b, "DarkGrey")
-    extrude([(-.215, .930), (-.060, .930), (-.050, .955), (-.075, 1.000), (-.215, 1.010)], 'x', -.150, .150).bevel(.010, 2).to(b, "Black")
+    if not gq: extrude([(-.215, .930), (-.060, .930), (-.050, .955), (-.075, 1.000), (-.215, 1.010)], 'x', -.150, .150).bevel(.010, 2).to(b, "Black")
     # lower handle
     cube((0, .372, -.020), (.090, .036, .050)).bevel(.008, 1).to(b, "DarkGrey")
     loop(h, [(-.036, .374, -.010), (-.046, .382, .045), (-.034, .390, .088), (0, .393, .104), (.034, .390, .088), (.046, .382, .045), (.036, .374, -.010)], .0095, ["Yellow", "Stripe"])
@@ -450,7 +459,109 @@ def h7():
     span((-.15, -.10, -.345), (.15, .10, -.302)).bevel(.012, 2).to(b, "DarkGrey")
     rocket(b, (-.10, 0, .10), 0, -.335)
     straps(s, "Webbing", .600, -.03)
-    return dict(name="H7", parts=[b, h, s], rocket=(0, -.03, -.42))
+    return dict(name=n, parts=[b, h, s], rocket=(0, -.03, -.42))
+
+
+def gq7():
+    return h7("GQ7")
+
+
+# --- KM-1M -------------------------------------------------------------------------------------------------------------
+def diamonds(b, hw, z0, z1, y, out, w, t):
+    """A cushion on the seat's back stitched in diamonds w wide and t high: what of each lies within the edges."""
+    span((-hw, y, z0), (hw, y + out * .70, z1)).bevel(.010, 2).to(b, "OliveSeam")
+    def clip(p, k, lim, sign):
+        o = []
+        for a, c in zip(p, p[1:] + p[:1]):
+            da, dc = sign * (a[k] - lim), sign * (c[k] - lim)
+            if da <= 0:
+                o.append(a)
+            if da * dc < 0:
+                f = da / (da - dc)
+                o.append((a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f))
+        return o
+    g = .0010
+    for i in range(-8, 9):
+        for j in range(-1, 30):
+            cx, cz = i * w / 2, z0 + j * t / 2
+            if (i + j) % 2:
+                continue
+            p = [(cx - w / 2 + g, cz), (cx, cz - t / 2 + g), (cx + w / 2 - g, cz), (cx, cz + t / 2 - g)]
+            for k, lim, sign in ((0, hw - .012, 1), (0, -hw + .012, -1), (1, z1 - .012, 1), (1, z0 + .012, -1)):
+                p = clip(p, k, lim, sign) if len(p) > 2 else p
+            if len(p) < 3 or abs(sum(a[0] * c[1] - c[0] * a[1] for a, c in zip(p, p[1:] + p[:1]))) < .0006:
+                continue
+            extrude(p, 'y', y + out * .5, y + out).bevel(min(.008, out * .25), 1, 50, True).to(b, "OliveQuilt")
+
+
+def km1():
+    """MiG-21, MiG-23, after photographs: quilted back in diamonds, grey arm pads, paddles, the high head box with its two drogue tubes."""
+    b, h, s = Part("KM1_Body"), Part("KM1_Handle"), Part("KM1_Straps")
+
+    def half(_):
+        # side beam with the rollers that run in the rail
+        extrude([(-.200, -.30), (-.115, -.30), (-.120, .62), (-.150, .98), (-.205, .98)], 'x', .165, .192).bevel(.005, 1).to(b, "DarkGrey")
+        rivets(b, (.192, -.150, -.25), (.192, -.155, .60), 14, (1, 0, 0), "Steel")
+        for z in (-.18, .25, .70):
+            b.cyl((.120, -.222, z), (.172, -.222, z), .022, "Steel", 12)
+        # bucket: a side that steps down to the front
+        extrude([(-.12, -.30), (.29, -.30), (.37, -.22), (.375, -.05), (.33, .015), (.10, .050), (-.12, .060)], 'x', .214, .236).bevel(.006, 1).to(b, "KmGrey")
+        rivets(b, (.236, -.08, -.27), (.236, .29, -.27), 12, (1, 0, 0), "Steel")
+        rivets(b, (.236, -.08, .035), (.236, .30, -.005), 10, (1, 0, 0), "Steel")
+        # the padded grey roll beside back and thigh
+        b.pipe(spline([(.224, -.075, .565), (.232, -.050, .45), (.232, -.040, .25), (.230, -.015, .12), (.226, .060, .068), (.226, .200, .052), (.226, .325, .030)], 5), .019, "Pad", 9)
+        # paddle that folds forward and holds the arm
+        extrude([(-.120, .180), (-.045, .180), (-.030, .220), (-.035, .500), (-.060, .545), (-.120, .545)], 'x', .248, .262).bevel(.005, 2).to(b, "KmGrey")
+        b.cyl((.236, -.105, .20), (.268, -.105, .20), .016, "Steel", 12)
+        b.cyl((.236, -.105, .52), (.268, -.105, .52), .016, "Steel", 12)
+        # head box: a cheek each side, then the tube with a drogue in it lying behind
+        extrude([(-.215, .640), (-.075, .640), (-.010, .700), (.010, .780), (.000, .900), (-.060, .990), (-.215, 1.000)], 'x', .142, .176).bevel(.012, 3).to(b, "KmGrey")
+        rivets(b, (.1765, -.190, .68), (.1765, -.190, .96), 7, (1, 0, 0), "Steel")
+        rivets(b, (.1765, -.085, .68), (.1765, -.065, .93), 7, (1, 0, 0), "Steel")
+        # reel of the shoulder belt
+        b.cyl((.070, -.082, .595), (.128, -.082, .595), .026, "Black", 14)
+        # foot rest and the strap that draws the leg in
+        b.lathe([(0, 0), (.040, 0), (.046, .006), (.046, .052), (.040, .058), (0, .058)], (.110, .392, -.200), (1, 0, 0), "DarkGrey", 16)
+        belt(b, [(.140, .372, -.120), (.140, .430, -.145), (.140, .448, -.200), (.140, .426, -.250)], .036, "Webbing")
+    b.both(half)
+    span((-.226, -.14, -.305), (.226, .300, -.285)).to(b, "KmGrey")
+    extrude([(.285, -.300), (.368, -.222), (.374, -.060), (.356, -.060), (.350, -.212), (.276, -.286)], 'x', -.224, .224).bevel(.003, 1).to(b, "KmGrey")
+    span((-.205, -.06, -.20), (.205, .352, -.055)).bevel(.012, 2).to(b, "Olive")           # survival kit
+    pad(b, (-.198, -.045, -.078), (.198, .356, -.006), "OliveQuilt", .024, .010)
+    span((-.176, -.165, -.28), (.176, -.095, .64)).bevel(.008, 1).to(b, "KmGrey")
+    diamonds(b, .198, .010, .575, -.100, .055, .098, .128)
+    for x, z in ((.168, .09), (.168, .30), (.168, .50)):                 # press studs at the cushion's edge
+        for g in (-1, 1):
+            b.lathe([(.009, 0), (.009, .004), (.004, .005), (.004, .003), (0, .003)], (g * x, -.0455, z), (0, 1, 0), "Gold", 10)
+    # head: the broad leather pad between the cheeks, box behind, drogue tubes across its back
+    span((-.146, -.205, .645), (.146, -.090, .985)).bevel(.010, 2).to(b, "KmGrey")
+    pad(b, (-.138, -.105, .675), (.138, -.045, .945), "Cushion", .026, .012)
+    for z in (.755, .885):
+        b.pipe([(-.120, -.0345, z), (0, -.0335, z), (.120, -.0345, z)], .0022, "Black", 5)
+    for z in (.72, .88):
+        b.lathe([(0, 0), (.040, 0), (.046, .008), (.046, .292), (.040, .300), (0, .300)], (-.150, -.250, z), (1, 0, 0), "KmGrey", 18)
+        for x in (-.11, .095):
+            b.lathe([(.048, 0), (.050, .003), (.050, .013), (.048, .016)], (x, -.250, z), (1, 0, 0), "Steel", 18, cap=False)
+    # the two red grips between the knees, each a triangle
+    cube((0, .322, -.008), (.100, .050, .056)).bevel(.010, 2).to(b, "Black")
+    for g in (-1, 1):
+        loop(h, [(g * .014, .322, .010), (g * .014, .325, .070), (g * .018, .329, .128), (g * .040, .332, .142), (g * .072, .331, .118), (g * .062, .327, .064), (g * .030, .322, .010)], .0100, ["Red"])
+    # right front: the harness's emergency release; bottles, pipes
+    cube((.246, .285, -.07), (.022, .060, .060)).bevel(.006, 1).to(b, "DarkGrey")
+    b.pipe([(.256, .285, -.05), (.262, .305, .010), (.262, .330, .030)], .009, "Red", 8)
+    bottle(b, (-.262, -.02, -.19), (-.262, .20, -.19), .026, "DarkGrey")
+    bottle(b, (.262, -.06, -.20), (.262, .12, -.20), .022, "Steel", "Black")
+    hose(b, [(-.262, .20, -.18), (-.280, .24, -.08), (-.256, .12, .09), (-.240, -.10, .14), (-.215, -.16, .40)], .010)
+    hose(b, [(.262, .12, -.19), (.276, .16, -.10), (.256, .02, .09), (.240, -.11, .13), (.215, -.17, .42)], .009)
+    b.cyl((0, -.235, -.28), (0, -.235, .68), .042, "DarkGrey", 16)               # the gun in the rails
+    span((-.14, -.13, -.345), (.14, .07, -.302)).bevel(.012, 2).to(b, "DarkGrey")
+    rocket(b, (-.08, .08), -.03, -.335)
+    straps(s, "OliveWeb", .595, -.045)
+    # the crossed straps of the harness on the man's back lie on the cushion
+    extrude([(-.070, .215), (-.050, .190), (.050, .190), (.070, .215), (.070, .335), (.050, .360), (-.050, .360), (-.070, .335)], 'y', -.046, -.036).bevel(.004, 1).to(s, "Ochre")
+    for g in (-1, 1):
+        belt(s, [(g * .115, -.040, .520), (g * .062, -.034, .330), (g * -.062, -.034, .220), (g * -.130, -.038, .050)], .038, "OliveWeb")
+    return dict(name="KM1", parts=[b, h, s], rocket=(0, -.03, -.42))
 
 
 def knob(c, r):
@@ -459,4 +570,4 @@ def knob(c, r):
     return [v.co.copy() for v in me.vertices], [tuple(p.vertices) for p in me.polygons]
 
 
-ALL = [aces2, k36, mk10, h7]
+ALL = [aces2, k36, mk10, h7, gq7, km1]

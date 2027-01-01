@@ -3,7 +3,7 @@
  "aircraft": "F-104G",
  "plane": true,
  "fuel_kg": 3900.0,
- "fuel_burn_kg_s": 1.5,
+ "fuel_burn_kg_s": 1.25,
  "armour": "F-104G: a thin skin round one big engine and no armour; nothing is spare.",
  "boost_off": {
   "authority": 0.3,

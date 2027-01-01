@@ -118,7 +118,7 @@ var hud_glass := ""
 var cockpit_look := -0.10
 var full_pit_hides: Array[String] = []
 ## A jet with real ejection seats (CrewSeats, Ejection), {} = none; set it with _ejects().
-##   seat    EjectionSeat's kind: "ACES2", "H7", "MK10", "K36"
+##   seat    EjectionSeat's kind: "ACES2", "H7", "MK10", "K36", "GQ7", "KM1"
 ##   tone    the crew's clothes: "west", "raf", "east" (Airman)
 ##   tilt    how far the seat leans back, degrees
 ##   others  where the other crewmen sit, from the pilot's place
@@ -2366,6 +2366,7 @@ func _f104() -> void:
 		{"wing_area": 18.2, "span": 6.68, "static_thrust": 70300.0, "mil_thrust": 44500.0, "cd0": 0.03, "store_cd": 0.008, "oswald": 0.8, "wave_at": 0.92, "cl_max": 1.5, "flap_cl_max": 0.9, "flap_cl0": 0.6, "max_g": 7.3})
 	cockpit_eye = Vector3(0, 2.265, -5.5)
 	cockpit_hide = ["F104_Pilot"]
+	_ejects("GQ7", "west", ["F104_Canopy_Hinge"])
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	hud_glass = "F104_HudGlass"
@@ -2386,6 +2387,8 @@ func _mig21() -> void:
 		{"wing_area": 23.0, "span": 7.15, "static_thrust": 63700.0, "mil_thrust": 40300.0, "cd0": 0.027, "store_cd": 0.008, "oswald": 0.8, "wave_at": 0.92, "cl_max": 1.5, "flap_cl_max": 0.7, "flap_cl0": 0.5, "max_g": 8.0})
 	cockpit_eye = Vector3(0, 2.47, -3.1)
 	cockpit_hide = ["MiG21_Pilot"]
+	_ejects("KM1", "east", ["MiG21_Canopy_Hinge"])
+	ejection["seat_at"] -= Vector3(0, 0.02, 0)      # the canopy is low: room over his helmet
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	hud_glass = "MiG21_HudGlass"
@@ -2406,6 +2409,8 @@ func _mig23() -> void:
 		{"wing_area": 36.0, "span": 13.97, "static_thrust": 122500.0, "mil_thrust": 81400.0, "cd0": 0.027, "store_cd": 0.005, "swept_span": 7.78, "swept_wave_at": 0.98, "wave_at": 0.82, "cl_max": 1.5, "flap_cl_max": 0.8, "flap_cl0": 0.55, "max_g": 7.5})
 	cockpit_eye = Vector3(0, 2.665, -4.48)
 	cockpit_hide = ["MiG23_Pilot"]
+	_ejects("KM1", "east", ["MiG23_Canopy_Hinge"])
+	ejection["seat_at"] -= Vector3(0, 0.05, 0)      # the canopy is low: room over his helmet
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	hud_glass = "MiG23_HudGlass"

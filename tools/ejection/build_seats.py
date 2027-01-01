@@ -13,7 +13,7 @@ from mathutils import Vector
 A = sys.argv[1:]
 look = A[A.index("--look") + 1] if "--look" in A else None
 out = A[A.index("--export") + 1] if "--export" in A else None
-only = [a for a in A if a.upper() in ("ACES2", "K36", "MK10", "H7")]
+only = [a for a in A if a.upper() in ("ACES2", "K36", "MK10", "H7", "GQ7", "KM1")]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 made = []

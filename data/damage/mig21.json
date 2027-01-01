@@ -3,7 +3,7 @@
  "aircraft": "MIG-21SM",
  "plane": true,
  "fuel_kg": 2600.0,
- "fuel_burn_kg_s": 1.3,
+ "fuel_burn_kg_s": 0.85,
  "armour": "MiG-21SM: a plate behind the seat and thick glass ahead; the fuel sits all round the one engine.",
  "boost_off": {
   "authority": 0.3,

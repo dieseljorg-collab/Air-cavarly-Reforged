@@ -3,7 +3,7 @@
  "aircraft": "MIG-23M",
  "plane": true,
  "fuel_kg": 4600.0,
- "fuel_burn_kg_s": 1.7,
+ "fuel_burn_kg_s": 1.5,
  "armour": "MiG-23M: a strong frame round the wing hinges, a plate behind the seat, one big engine.",
  "boost_off": {
   "authority": 0.3,
