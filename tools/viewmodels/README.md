@@ -11,7 +11,13 @@ Needs `pip install bpy==5.3.1 pillow scipy`, and for the hands the MakeHuman dat
     python stage_hands.py WORK                     # hand and sleeve, bare and gloved: about 1 minute
     python stage_guns.py WORK m16                  # also car15, m249, m21: model, layout, bake, about 4 minutes each
     python stage_hold.py WORK m16                  # closes the hands round the gun (GRIPS and HOLDS in hands.py)
+    python check_hands.py WORK                     # skin, sleeves and weapon inside one another, belt outside its box: must say "faults: 0"
     python build.py WORK                           # the glb and the pictures for the game
+
+The hands are closed by a search over everything at once (palm, finger bends, thumb; `Hand.grip`) until skin and weapon touch and
+nothing goes in; on a pistol grip the soft palm may press in (`PRESS`) and `wrap` says where the fingertips come to lie. `elbow`,
+`touch` and `hang` are the last corrections by hand. After a change look at close-ups from both sides: fingertips, trigger, thumb,
+belt, cuffs. If a hand or a magazine moves, see `TO_MAG` in `scripts/marine/marine_viewmodel.gd` (the reload).
 
 Try shapes with a small bake first: `stage_guns.py WORK m16 256 2`.
 

@@ -18,7 +18,7 @@ for l in h.data.uv_layers[0].data:
 s = H.sleeve()
 s.name = "sleeve"
 s.data.transform(S.Matrix.Translation(S.Vector(hand.wrist)))
-S.pack([h, s])
+S.pack([h, s], 26 / 1024)                               # wide apart: what is baked round the edge of one piece must not reach the next
 print("hands", S.tris(h), S.tris(s), "%.0f s" % (time.time() - t))
 for look, skin, cloth in (("us", "skin", "woodland"), ("aircrew", "nomex", "flight")):
     S._made.clear()
