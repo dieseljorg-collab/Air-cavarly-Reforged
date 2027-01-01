@@ -171,13 +171,15 @@ def canopy(b):
     m = b.m
     PO = L.polish
     cx = L.K_dense([2.30, 2.34, 2.38, 2.45, 2.52, 2.63, 2.75, 3.0, 3.3, 3.6, 3.95, 4.3, BOW], .14)
-    ax = [BOW + .03, 4.85, 5.1, 5.45, 5.85]
+    ax = [BOW + .03, 4.78, 4.95, 5.12, 5.28, 5.42]                # the fixed glass behind the bow, and the fairing it runs out in
+    fx = [5.42, 5.56, 5.70, 5.85]
     qs = [i / 20 for i in range(21)]
     three = L.frame_mats(m, m["grey"])
     for sd in (0, 1):
         fix = K.mirrored if sd else (lambda o: o)
         b.add("canopy", fix(J.grid("bubble", [[can(x, q) for q in qs] for x in cx], m["glass"])))
-        b.add("body", fix(J.grid("aft", [[can(x, q) for q in qs] for x in ax], m["grey"])), fix(J.grid("aftin", [[can(x, q, -.012) for q in qs] for x in ax], m["coam"], True)))
+        b.add("body", fix(J.grid("aftglass", [[can(x, q) for q in qs] for x in ax], m["glass"])))
+        b.add("body", fix(J.grid("aft", [[can(x, q, .002) for q in qs] for x in fx], m["grey"])), fix(J.grid("aftin", [[can(x, q, -.010) for q in qs] for x in fx], m["coam"], True)))
 
     def bow(x, w, d, on, mats, lift):
         half = PO.smooth([D(*can(x, k / 40, lift)) for k in range(41)], 26)
@@ -189,8 +191,9 @@ def canopy(b):
         b.add(on, PO.strip("frame", pts, outs, w, d, mats))
         if on == "canopy":
             b.add(on, PO.screws("screw", pts, outs, .062, d * .70 + .0008, m["gunblack"]))
-    bow(BOW - .012, .062, .034, "canopy", three, .003)
-    bow(BOW + .045, .045, .034, "body", [m["coam"]] * 3, -.012)
+    bow(BOW - .016, .046, .026, "canopy", three, .002)
+    bow(BOW + .030, .034, .030, "body", [m["coam"]] * 3, -.008)
+    bow(5.42, .030, .012, "body", three, .002)
     # the sill: one rail from the port bow round the nose to the starboard one
     star = [D(*can(x, 1, .010)) for x in cx]
     x, y, w = can(cx[0], 1, .010)
@@ -203,10 +206,10 @@ def canopy(b):
         outs.append((Vector((-t.y, t.x, 0)).normalized() * -1 + Vector((0, 0, .45))).normalized())
     if outs[-1].x < 0:
         outs = [Vector((-o.x, -o.y, o.z)) for o in outs]
-    b.add("canopy", PO.strip("frame", pts, outs, .058, .044, three, .45))
+    b.add("canopy", PO.strip("frame", pts, outs, .034, .022, three, .45))
     for sg in (1, -1):
-        p = PO.smooth([D(a_, b_, c * sg) for a_, b_, c in (can(x, 1, .010) for x in ax)], 12)
-        b.add("body", PO.strip("frame", p, [Vector((sg, 0, .45)).normalized()] * 13, .058, .044, [m["grey"], m["grey"], m["frame"]], .45))
+        p = PO.smooth([D(a_, b_, c * sg) for a_, b_, c in (can(x, 1, .010) for x in ax + fx[1:])], 18)
+        b.add("body", PO.strip("frame", p, [Vector((sg, 0, .45)).normalized()] * 19, .034, .022, [m["grey"], m["grey"], m["frame"]], .45))
     # dull black under the glass, from the nose to the cockpit's edge
     prof = lambda x: BODY.side(x, 60)                         # noqa: E731
     rows = []
@@ -216,6 +219,17 @@ def canopy(b):
         rows.append([(x, float(np.interp(-abs(k) * w, [-p[1] for p in sd], [p[0] for p in sd])) + .005, k * w) for k in (i / 7 - 1 for i in range(15))])
     rows.append([(x, y - .04, z) for x, y, z in rows[-1]])
     b.add("body", J.grid("apron", rows, m["coam"]))
+    rows = []                                                 # and under the glass behind the seat
+    for x in [4.50 + .96 * i / 8 for i in range(9)]:
+        w, sd = _g[2](x) - .008, prof(x)[30:]
+        rows.append([(x, float(np.interp(-abs(k) * w, [-p[1] for p in sd], [p[0] for p in sd])) + .006, k * w) for k in (i / 7 - 1 for i in range(15))])
+    b.add("body", J.grid("aftdeck", rows, m["coam"]))
+    wall = [can(5.43, q, -.004) for q in qs]                  # the bulkhead where the glass ends
+    sd = prof(5.43)[30:]
+    foot = [(x, min(y, float(np.interp(-c, [-p[1] for p in sd], [p[0] for p in sd]))) - .01, c) for x, y, c in wall]
+    for sg in (1, -1):
+        for f in (False, True):
+            b.add("body", J.grid("aftwall", [[(x, y, c * sg) for x, y, c in r] for r in (wall, foot)], m["coam"], f))
     cut = lambda x: float(np.interp(x, [2.58, 2.9, 3.0, 3.8, 4.45], [.20, .355, .378, .378, .34]))        # noqa: E731
     top_at = lambda x, s_: float(np.interp(-s_, [-p[1] for p in prof(x)[30:]], [p[0] for p in prof(x)[30:]]))            # noqa: E731
     for sg in (1, -1):                                        # and the ledge between the glass and the cockpit's walls

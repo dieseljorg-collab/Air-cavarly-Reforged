@@ -107,7 +107,7 @@ QUILT_X, QUILT = 2.20, .60          # soundproofing tiles: rings of the cabin li
 
 
 def pod_xs():
-    return [0.0, .008, .02, .04, .07, .12, .18, .25, .33, .42, .52, .64, .76, .86, .93] + xs(1.0, 1.9, .1) + [2.1, 2.5, 3.0, 3.7, 4.5, 5.4, 5.8, 6.0, 6.2, 6.4, 6.7, 7.0, 7.3, 7.6, 7.85, 8.1, 8.25, 8.4, 9.25, 10.0, 11.1, 11.22, 11.35, 11.5, 11.9, 12.35, 13.2, 13.7, 13.85, 13.92, 13.965]
+    return [0.0, .008, .02, .04, .07, .12, .18, .25, .33, .42, .52, .64, .76, .86, .93] + xs(1.0, 1.9, .05) + [2.0, 2.1, 2.3, 2.5, 3.0, 3.7, 4.5, 5.4, 5.8, 6.0, 6.2, 6.4, 6.7, 7.0, 7.3, 7.6, 7.85, 8.1, 8.25, 8.4, 9.25, 10.0, 11.1, 11.22, 11.35, 11.5, 11.9, 12.35, 13.2, 13.7, 13.85, 13.92, 13.965]
 
 
 def side_cut(poly, sd, m, r=.05, s0=.6, s1=1.7):
@@ -150,11 +150,12 @@ def build_pod(b):
     for sd, nm in ((1, "R"), (-1, "L")):
         for node, poly, r, wins, wr in (("cdoor_", cdoor, .05, cwins, .07), ("pdoor_", PDOOR, .04, [PWIN], .07)):
             d = K.copy(outer, "UH60_Door_" + nm)
-            K.boolean(d, side_cut(shrink(poly, .006), sd, edge, r), 'INTERSECT')
+            # the cockpit door's front edge lies aslant on the nose, where its thickness shows wide: a dark seal
+            K.boolean(d, side_cut(shrink(poly, .006), sd, rub if node == "pdoor_" else edge, r), 'INTERSECT')
             for w in wins:
                 K.boolean(d, side_cut(w, sd, rub, wr))
             b.add(node + nm, d)
-            K.boolean(outer, side_cut(poly, sd, edge, r))
+            K.boolean(outer, side_cut(poly, sd, rub if node == "pdoor_" else edge, r))
             for w in wins:                            # its panes, from the solid's own surface
                 g = K.copy(solid, "UH60_DoorGlass_" + nm)
                 g.data.materials[0] = m["glass"]
@@ -225,6 +226,11 @@ def trim(b):
         for s0, s1 in ((.303, .303),):
             b.add("body", tube("wpost", [(fy(sd * s0, y) - .004, y, sd * s0) for y in (1.09, 1.25, 1.4, 1.55, 1.65)], .017, m["frame"], 6))
         b.add("body", tube("wbase", [(fy(sd * s, y) - .003, y, sd * s) for s, y in ((0, 1.092), (.34, 1.085), (.70, 1.03), (1.045, .915))], .014, m["frame"], 6))
+        p = K.round_poly(W_SIDE, .05)
+        dense = [(p0[0] + (p1[0] - p0[0]) * i / n, p0[1] + (p1[1] - p0[1]) * i / n) for p0, p1 in zip(p, p[1:] + p[:1]) for n in [max(1, round(math.dist(p0, p1) / .05))] for i in range(n)]
+        up = [q for q in dense if q[0] > .93 or q[1] > 1.55]          # round its outer post and along the top
+        k = max(range(len(up)), key=lambda i: math.dist(up[i], up[i - 1]))
+        b.add("body", tube("wtop", [(fy(sd * s, y) - .003, y, sd * s) for s, y in up[k:] + up[:k]], .011, m["frame"], 5))
         piv = (fy(sd * .60, 1.055) - .015, 1.055, sd * .60)
         tip = (fy(sd * .37, 1.36) - .04, 1.36, sd * .37)
         b.add("body", tube("wip", [piv, (piv[0] - .03, piv[1] + .03, piv[2]), tip], .008, m["black"], 5), K.lathe("wpv", [(.028, -.02), (.028, .03), (.016, .045), (0, .045)], D(*piv), F.dir(-.7, .7), m["black"], 10, caps=False))
