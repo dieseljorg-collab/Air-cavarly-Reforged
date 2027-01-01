@@ -21,8 +21,10 @@ const RAIL := 1.15                    # m the seat runs along its rails
 const KICK := 14.0                    # m/s at their end
 const ROCKET := 66.0                  # m/s2
 const BURN := 0.32                    # s
+const PART := 5.0                     # m/s
 const SEAT_TIME := 1.25               # s in the seat after the rails, then it lets him go
 const SLOW := 125.0                   # m/s: not before he is this slow
+const UNBEND := 0.3                   # s from sitting to falling
 const WAITS := 4.0                    # s at most
 const HURTS := 265.0                  # m/s of wind
 const KILLS := 400.0
@@ -65,6 +67,7 @@ var busy := false                       # from the handle until the pilot is on 
 var time := 0.0
 var men: Array[Jumper] = []
 var cam: Camera3D
+var _rush: AudioStreamPlayer
 var _held := 0.0
 var _loose: Array[Dictionary] = []      # canopy and empty seats: {node, vel, spin, drag, middle}
 var _glass: Array[Node3D] = []          # the jet's own canopy, hidden while its double flies
@@ -73,7 +76,8 @@ var _hidden_ui: Array[CanvasItem] = []
 var _tops := {}
 var _mode := 0
 var _view := false
-var _yaw := 0.65
+var _yaw := 1.0
+var _turned := false                    # the player has turned the picture himself
 var _pitch := -0.16
 var _dist := 11.0
 var _heading := 0.0
@@ -138,6 +142,7 @@ func start() -> void:
 	controls.weapon_buttons.erase("eject")
 	controls.weapon_trigger.clear()
 	controls.menu_open = false
+	controls.show_message("", 0.0)
 	var crew := heli.crew_seats
 	var n := crew.seats.size()
 	for k in n:
@@ -214,7 +219,7 @@ func _jettison() -> void:
 		real.visible = false
 		_glass.append(real)
 		var side := signf(real.position.x) if panes.size() > 1 and absf(real.position.x) > 0.1 else 0.35
-		_loose.append({"node": d, "vel": heli.fm.vel + b * Vector3(side * 3.0, 9.5 + 1.5 * k, 3.5 + 3.0 * k),
+		_loose.append({"node": d, "vel": heli.fm.vel + b * Vector3(side * 9.0, 9.0 + 1.5 * k, 11.0 + 2.0 * k),
 			"spin": b * Vector3(-4.2, 0.5, -side * 1.6), "drag": 24.0, "middle": _middle(d)})
 	_play("a10_eject", heli.fm.pos, 2.0, 1.15)
 
@@ -290,7 +295,13 @@ func _step_man(j: Jumper, dt: float) -> void:
 		"sits":
 			if not j.dead:
 				j.seat.pull(smoothstep(0.66, 0.92, time / PULL))
-			if time >= j.leaves:
+			if heli.fm.crashed:                     # it was faster than the seat
+				j.stage = "lost"
+				j.dead = true
+				j.why = "The jet hit the ground before the seat was out"
+				if j.who == "pilot":
+					_finish_dead(j)
+			elif time >= j.leaves:
 				_rail(j)
 		"rail":
 			j.run += lerpf(3.0, KICK, sqrt(clampf(j.run / RAIL, 0.0, 1.0))) * dt
@@ -320,14 +331,16 @@ func _rail(j: Jumper) -> void:
 	if not j.dead:
 		j.seat.pull(1.0)
 		j.man.play("Ride_" + j.seat.kind, 0.08)
-	j.seat.burn(true)
 	_play("a10_eject", j.at.origin, 4.0, 0.95 if j.who == "pilot" else 1.05)
 
 
 func _leave(j: Jumper) -> void:
 	j.stage = "seat"
 	j.t = 0.0
+	j.seat.burn(true)                   # the rocket lights at the end of the rails
 	j.vel = heli.fm.vel + j.at.basis.y.normalized() * KICK
+	if men.size() > 1:                              # two seats part, or their parachutes would meet
+		j.vel += j.at.basis.x.normalized() * (-PART if j.who == "pilot" else PART)
 	var wind := (j.vel - heli.fm.wind).length()
 	if wind > KILLS:
 		j.dead = true
@@ -367,7 +380,7 @@ func _ride(j: Jumper, dt: float) -> void:
 		_trail(j)
 	if j.at.origin.y < _ground(j.at.origin) + 0.55:
 		_struck(j, true)
-	elif j.t > SEAT_TIME and (air.length() < SLOW or j.t > WAITS):
+	elif j.t > SEAT_TIME and (air.length() < SLOW and j.vel.y < 2.0 or j.t > WAITS):      # at the top of his arc, or the canopy would open under him
 		_let_go(j)
 
 
@@ -392,27 +405,40 @@ func _trail(j: Jumper) -> void:
 
 static var _drogue: ArrayMesh
 
-## Along +Y: eight lines 3.4 m long and a ribbon cone 1.5 m wide.
+## Along +Y: eight lines 3.4 m long and a cone of cloth ribbons, one behind the other with air between them, 1.2 m wide.
 static func _drogue_mesh() -> ArrayMesh:
 	if _drogue:
 		return _drogue
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := [[0.72, 3.4], [0.74, 3.55], [0.66, 3.78], [0.46, 3.98], [0.14, 4.08]]
-	var n := 16
-	for r in rings.size() - 1:
+	var n := 20
+	var rings := []
+	for r in 9:                                       # a shallow dome, cut into ribbons
+		for edge: float in [0.0, 0.72]:
+			var w := (r + edge) / 9.0 * 1.42
+			rings.append([0.60 * cos(w), 3.4 + 0.52 * sin(w)])
+	for r in range(0, rings.size() - 1, 2):
 		for i in n:
 			var a := TAU * i / n
 			var b := TAU * (i + 1) / n
 			var p := [Vector3(cos(a) * rings[r][0], rings[r][1], sin(a) * rings[r][0]), Vector3(cos(b) * rings[r][0], rings[r][1], sin(b) * rings[r][0]),
 				Vector3(cos(b) * rings[r + 1][0], rings[r + 1][1], sin(b) * rings[r + 1][0]), Vector3(cos(a) * rings[r + 1][0], rings[r + 1][1], sin(a) * rings[r + 1][0])]
-			var shade := Color(0.86, 0.85, 0.80) if (i / 2 + r) % 2 == 0 else Color(0.70, 0.69, 0.64)
+			var shade := Color(0.62, 0.60, 0.50) * (0.92 if r % 4 == 0 else 1.0)
 			for c: int in [0, 2, 1, 0, 3, 2]:
 				st.set_color(shade)
 				st.add_vertex(p[c])
-	for i in 8:
-		var a := TAU * i / 8
-		var end := Vector3(cos(a) * 0.72, 3.4, sin(a) * 0.72)
+	for i in 10:                                      # the tapes that hold the ribbons together
+		var a := TAU * i / 10
+		var w := Vector3(-sin(a), 0.0, cos(a)) * 0.013
+		for r in rings.size() - 1:
+			var p := Vector3(cos(a) * (rings[r][0] + 0.004), rings[r][1], sin(a) * (rings[r][0] + 0.004))
+			var q := Vector3(cos(a) * (rings[r + 1][0] + 0.004), rings[r + 1][1], sin(a) * (rings[r + 1][0] + 0.004))
+			for v: Vector3 in [p - w, q - w, q + w, p - w, q + w, p + w]:
+				st.set_color(Color(0.50, 0.49, 0.41))
+				st.add_vertex(v)
+	for i in 10:
+		var a := TAU * i / 10
+		var end := Vector3(cos(a) * 0.60, 3.4, sin(a) * 0.60)
 		var w := Vector3(-sin(a), 0.0, cos(a)) * 0.006
 		for v: Vector3 in [Vector3.ZERO - w, end - w, end + w, Vector3.ZERO - w, end + w, Vector3.ZERO + w]:
 			st.set_color(Color(0.75, 0.73, 0.66))
@@ -441,13 +467,13 @@ func _let_go(j: Jumper) -> void:
 	j.fall = ParachuteFall.make("pilot", j.at * Vector3(0.0, 0.52, -0.06), j.vel + b * Vector3(0.0, 0.5, -1.0))
 	j.fall.heading = b.get_euler().y
 	j.fall.up = b.y
-	j.fall.open(0.22)
+	j.fall.open(0.32)
 	if j.who == "pilot":
 		j.fall.glide = 1.6
 		j.fall.turn_rate = TAU / 11.0
 	j.chute = Parachute.new("pilot")
 	add_child(j.chute)
-	j.man.play("HangDead" if j.dead else "Drop", 0.18)
+	j.man.play("HangDead" if j.dead else "Drop", UNBEND)
 
 
 func _hang(j: Jumper, dt: float) -> void:
@@ -456,13 +482,15 @@ func _hang(j: Jumper, dt: float) -> void:
 		var x := clampf(controls.cyclic_input().x * 1.3, -1.0, 1.0)
 		f.left = move_toward(f.left, maxf(-x, 0.0), dt * 2.5)
 		f.right = move_toward(f.right, maxf(x, 0.0), dt * 2.5)
+	var was := f.stage
 	f.step(dt, heli.fm.wind)
+	if f.stage == ParachuteFall.STREAM and was == ParachuteFall.FALL:
+		_play("chute_open", f.pos, 4.0)
 	var gy := _ground(f.pos)
 	j.vel = f.vel
 	if not j.dead:
 		if f.stage == ParachuteFall.FILL and j.man.clip == "Drop":
 			j.man.play("Snatch", 0.12)
-			_play("parachute_open", f.pos, 0.0)
 		elif f.stage == ParachuteFall.OPEN and j.man.clip == "Snatch" and j.man.done():
 			j.man.play("Hang", 0.3)
 			if j.who == "pilot" and busy:
@@ -473,7 +501,9 @@ func _hang(j: Jumper, dt: float) -> void:
 	var hang := f.hang_basis()
 	var k := 1.0 if f.stage >= ParachuteFall.FILL else 0.0
 	j.at.basis = j.at.basis.orthonormalized().slerp(hang.orthonormalized(), 1.0 - exp(-dt * lerpf(2.0, 9.0, k)))
-	j.at.origin = f.pos - j.at.basis * Vector3(0.0, Airman.SHOULDERS, 0.0)
+	# while the two clips mix his hips stay where they were: sitting they are counted from the seat, falling from his feet
+	var bent := clampf(1.0 - f.age / UNBEND, 0.0, 1.0) if f.stage == ParachuteFall.FALL else 0.0
+	j.at.origin = f.pos - j.at.basis * (Vector3(0.0, Airman.SHOULDERS, 0.0) - (Vector3(0.0, Airman.HIPS_UP, 0.0) - Airman.HIPS) * bent)
 	j.man.global_transform = j.at
 	j.chute.show_fall(f)
 	if f.pos.y <= gy + Airman.SHOULDERS - 0.06:
@@ -587,11 +617,20 @@ func _take_view() -> void:
 	cam.fov = 58.0
 	cam.cull_mask = heli_cam.cull_mask
 	add_child(cam)
-	_yaw = 0.65
+	_yaw = 1.0
 	_pitch = -0.10
 	_dist = 12.0
 	_film(0.0)
 	cam.current = true
+	_turned = false
+	if audio and audio.has_sound("wind_loop"):
+		_rush = AudioStreamPlayer.new()
+		_rush.stream = audio.looped("wind_loop")
+		_rush.volume_db = -60.0
+		cam.add_child(_rush)
+		_rush.play()
+	if battle._label:
+		battle._label.visible = false
 
 
 func _give_view() -> void:
@@ -611,11 +650,14 @@ func _give_view() -> void:
 			n.set_process_input(true)
 			n.set_process(true)
 	_hidden_ui.clear()
+	if battle._label:
+		battle._label.visible = true
 	heli_cam.mode = _mode as HeliCamera.Mode
 	heli_cam.set_process(true)
 	heli_cam.current = true
 	cam.queue_free()
 	cam = null
+	_rush = null
 
 
 ## Beside and behind him; a finger on the screen turns it round him.
@@ -623,8 +665,12 @@ func _film(dt: float) -> void:
 	var j := men[0]
 	var d := controls.take_look_delta()
 	_yaw -= d.x * 0.005
+	if d != Vector2.ZERO:
+		_turned = true
+	if not _turned:                                 # from his side, so the canopy does not open in front of the camera
+		_yaw = lerpf(_yaw, 0.6 if j.stage == "air" and j.fall.stage == ParachuteFall.OPEN and j.fall.age > 1.0 else 1.15, 1.0 - exp(-dt * 0.9))
 	_pitch = clampf(_pitch - d.y * 0.005, -1.3, 0.9)
-	var focus := j.seat.global_position + Vector3(0, 0.4, 0) if j.stage in ["sits", "rail", "seat"] else j.man.global_position + Vector3(0, 1.0, 0)
+	var focus := j.seat.global_position + Vector3(0, 0.4, 0) if j.stage in ["sits", "lost", "rail", "seat"] else j.man.global_transform * Vector3(0, 1.0, 0)
 	var far := 12.0
 	match j.stage:
 		"rail", "seat":
@@ -643,6 +689,9 @@ func _film(dt: float) -> void:
 	at.y = maxf(at.y, _ground(at) + EYE_ROOM)
 	cam.global_position = at
 	cam.look_at(focus, Vector3.UP)
+	if _rush:                                     # the air rushing past, until he hangs in the quiet
+		var wind := (j.vel - heli.fm.wind).length() if j.stage in ["seat", "air"] else 0.0
+		_rush.volume_db = lerpf(_rush.volume_db, linear_to_db(clampf(wind / 90.0, 0.0001, 1.0)) - 3.0, 1.0 - exp(-dt * 5.0))
 
 
 # --- a new jet -----------------------------------------------------------------------------------

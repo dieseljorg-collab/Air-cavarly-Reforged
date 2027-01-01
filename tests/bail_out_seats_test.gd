@@ -21,7 +21,7 @@ func _shown(h: Helicopter) -> Array:
 		var n := String(m.name)
 		if not m.is_visible_in_tree() or m.mesh == null:
 			continue
-		if RegEx.create_from_string("_Pilot(_[LR])?($|_Arm|_Leg)|_Gunner($|_Arm|_Leg)|^DoorGunner_[LR]$").search(n):
+		if RegEx.create_from_string("_Pilot(_[LR])?($|_Arm|_Leg)|_Gunner($|_Arm|_Leg)|^DoorGunner_[LR]$|^Airman$").search(n):
 			out.append(n)
 	return out
 

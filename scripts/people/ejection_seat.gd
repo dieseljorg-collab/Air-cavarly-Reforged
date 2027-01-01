@@ -42,13 +42,39 @@ func _init(p_kind := "ACES2") -> void:
 	add_child(_flame)
 	_flame.position = at.position
 	_flame.rotation.x = deg_to_rad(-14.0)            # it pushes up and a little forward
-	_flame.add_child(FlyingMissile.flame(0.10, 1.7, 0.02))
+	_flame.add_child(_fire(0.07, 0.085, 0.95, Color(1.0, 0.90, 0.62, 0.9), true))
+	_flame.add_child(_fire(0.10, 0.17, 2.0, Color(1.0, 0.56, 0.16, 0.8), false))
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.75, 0.45)
 	light.light_energy = 3.0
 	light.omni_range = 6.0
 	light.position.y = -0.5
 	_flame.add_child(light)
+
+
+## Fire out of the nozzles: `r` wide there, `belly` a third of the way down, and fading to nothing at its tip.
+static func _fire(r: float, belly: float, length: float, hue: Color, core: bool) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := [[r, 0.0, 1.0], [belly * 0.9, 0.10, 1.0], [belly, 0.24, 0.85], [belly * 0.82, 0.48, 0.5], [belly * 0.5, 0.75, 0.2], [0.01, 1.0, 0.0]]
+	for k in rings.size() - 1:
+		for i in 12:
+			for c: Array in [[k, i], [k + 1, i], [k + 1, i + 1], [k, i], [k + 1, i + 1], [k, i + 1]]:
+				var g: Array = rings[c[0]]
+				var a: float = TAU * float(c[1]) / 12.0
+				st.set_color(Color(hue, hue.a * float(g[2])))
+				st.add_vertex(Vector3(cos(a) * g[0], -length * float(g[1]), sin(a) * g[0]))
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if core else BaseMaterial3D.BLEND_MODE_MIX
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	st.set_material(m)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 static func _paint(m: Mesh) -> StandardMaterial3D:
@@ -79,8 +105,9 @@ func burn(on: bool) -> void:
 	_flame.visible = on
 	if on and _smoke == null:
 		_smoke = CPUParticles3D.new()
-		_smoke.amount = 60
-		_smoke.lifetime = 2.6
+		_smoke.amount = 150
+		_smoke.lifetime = 1.6
+		_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_smoke.local_coords = false
 		_smoke.direction = Vector3.DOWN
 		_smoke.spread = 9.0
@@ -96,7 +123,7 @@ func burn(on: bool) -> void:
 		grow.add_point(Vector2(1, 1.0))
 		_smoke.scale_amount_curve = grow
 		var g := Gradient.new()
-		g.set_color(0, Color(0.95, 0.93, 0.9, 0.55))
+		g.set_color(0, Color(0.95, 0.93, 0.9, 0.85))
 		g.set_color(1, Color(0.8, 0.8, 0.8, 0.0))
 		_smoke.color_ramp = g
 		_smoke.mesh = _puff()
@@ -126,6 +153,7 @@ static func _puff() -> QuadMesh:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true            # or puffs still waiting to rise show as a black ball
 		m.vertex_color_use_as_albedo = true
 		m.albedo_texture = t
 		_quad = QuadMesh.new()

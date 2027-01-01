@@ -2436,6 +2436,8 @@ func missile_launched(from: Vector3, radar_led := false) -> void:
 
 
 func _call_launch(text: String, radar_led := false) -> void:
+	if crew_out.has("pilot") and crew_seats:
+		return                       # nobody in there to hear it
 	_missile_alert = 4.0
 	if controls:
 		controls.show_message(text, 3.0)
