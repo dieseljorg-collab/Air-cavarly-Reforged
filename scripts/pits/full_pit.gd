@@ -417,6 +417,8 @@ func _act() -> void:
 				heli.set_flaps(int(ask.right(1)) * 0.5)
 			"canopy_open", "canopy_shut":
 				heli.set_canopy(ask == "canopy_open")
+			"eject":
+				heli.eject_pulled.emit()
 			"jettison":
 				heli.bombs.picked = sys.bombs_from
 				while heli.bombs.drop(true): pass

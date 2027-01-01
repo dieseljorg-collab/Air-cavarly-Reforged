@@ -121,6 +121,7 @@ var full_pit_hides: Array[String] = []
 ##   tilt    how far the seat leans back, degrees
 ##   others  where the other crewmen sit, from the pilot's place
 ##   canopy  the model's glass that flies off first
+##   handles where the firing handles are in the full cockpit (the A-10's are controls of its own)
 ##   plain   the model's simple figures and seats, which these take the place of
 var ejection := {}
 ## Where enemies aim (middle of the cabin).
@@ -2038,6 +2039,7 @@ func _f16() -> void:
 	cockpit_eye = Vector3(0.0, 2.76, -4.3)
 	cockpit_hide = ["F16_Pilot"]
 	_ejects("ACES2", "west", ["F16_Canopy_Hinge"], 30.0)
+	ejection["handles"] = [Vector3(0.0, 2.09, -4.555)]
 	cockpit_fov = 56.0
 	cockpit_look = -0.14
 	doors = {"door_cockpit_l": "Canopy_Open"}
@@ -2162,6 +2164,7 @@ func _f15() -> void:
 	cockpit_eye = Vector3(0, 3.45, -6.08)
 	cockpit_hide = ["F15_Pilot"]
 	_ejects("ACES2", "west", ["F15_Canopy_Hinge"])
+	ejection["handles"] = [Vector3(-0.205, 2.81, -6.335), Vector3(0.205, 2.81, -6.335)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "f15"
@@ -2187,6 +2190,7 @@ func _mig29() -> void:
 	cockpit_eye = Vector3(0, 3.02, -4.58)
 	cockpit_hide = ["MiG29_Pilot"]
 	_ejects("K36", "east", ["MiG29_Canopy_Hinge"])
+	ejection["handles"] = [Vector3(0.0, 2.35, -4.85)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "mig29"
@@ -2213,6 +2217,7 @@ func _tornado() -> void:
 	cockpit_eye = Vector3(0, 3.18, -4.95)
 	cockpit_hide = ["Tornado_Pilot"]
 	_ejects("MK10", "raf", ["Tornado_Canopy_Hinge"], 13.0, [Vector3(0.0, 0.02, 1.27)])
+	ejection["handles"] = [Vector3(0.0, 2.48, -5.215)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "tornado"
@@ -2237,6 +2242,7 @@ func _su24() -> void:
 	cockpit_eye = Vector3(-0.36, 3.42, -7.58)
 	cockpit_hide = ["Su24_Pilot"]
 	_ejects("K36", "east", ["Su24_CanopyL_Hinge", "Su24_CanopyR_Hinge"], 13.0, [Vector3(0.72, 0.0, 0.0)])
+	ejection["handles"] = [Vector3(-0.36, 2.75, -7.85)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "su24"
@@ -2264,6 +2270,7 @@ func _rf4() -> void:
 	cockpit_eye = Vector3(0, 3.08, -5.55)
 	cockpit_hide = ["RF4_Pilot"]
 	_ejects("H7", "west", ["RF4_Canopy_Hinge", "RF4_Canopy2_Hinge"], 13.0, [Vector3(0.0, 0.09, 1.43)])
+	ejection["handles"] = [Vector3(0.0, 2.4, -5.79)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "rf4"
@@ -2284,6 +2291,7 @@ func _su17() -> void:
 	cockpit_eye = Vector3(0, 3.1, -5.18)
 	cockpit_hide = ["Su17_Pilot"]
 	_ejects("K36", "east", ["Su17_Canopy_Hinge"])
+	ejection["handles"] = [Vector3(0.0, 2.43, -5.45)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
 	full_pit = "su17"

@@ -213,6 +213,8 @@ var _crew_was := 0
 signal aircraft_changed
 ## Back at the start after a crash or a RESET, cold.
 signal was_reset
+## The cockpit's ejection handle has been pulled (Ejection).
+signal eject_pulled
 ## The crew or the missile warner called a missile launch at this aircraft (the warning tone).
 signal missile_warned
 ## Where the last missile called was fired from, by the clock (12 = the nose).

@@ -22,18 +22,27 @@ static func fit(model: Node3D, def: AircraftDef) -> CrewSeats:
 		return null
 	var c := CrewSeats.new()
 	c.name = "CrewSeats"
+	c.fill(def)
+	model.add_child(c)
+	return c
+
+
+## A seat and a man in each place, also when the old ones have been shot out.
+func fill(def: AircraftDef) -> void:
+	for n in get_children():
+		n.free()
+	seats.clear()
+	men.clear()
 	for k in places(def).size():
 		var s := EjectionSeat.new(def.ejection["seat"])
 		s.transform = places(def)[k]
-		c.add_child(s)
-		c.seats.append(s)
+		add_child(s)
+		seats.append(s)
 		var man := Airman.new(def.ejection["tone"])
 		s.add_child(man)
 		man.play(String(def.ejection["sits"]) if k == 0 else "Seat_Nav", 0.0)
 		man.at(3.7 * k)                            # they do not look about in step
-		c.men.append(man)
-	model.add_child(c)
-	return c
+		men.append(man)
 
 
 ## Where each seat stands in the aircraft's frame, the pilot's first.

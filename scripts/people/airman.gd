@@ -66,6 +66,10 @@ func done() -> bool:
 	return not _anim.is_playing()
 
 
+func has(c: String) -> bool:
+	return _anim.has_animation(c)
+
+
 func length(c: String) -> float:
 	return _anim.get_animation(c).length
 
