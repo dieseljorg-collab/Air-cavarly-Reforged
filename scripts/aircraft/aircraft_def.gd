@@ -367,6 +367,48 @@ func role_text() -> String:
 	return "SCOUT"
 
 
+## What it is, for sorting the aircraft menu: "attack" or "transport" (helicopters) or "plane".
+func kind() -> String:
+	if plane:
+		return "plane"
+	return "attack" if seats.is_empty() or not missile_muzzles.is_empty() else "transport"
+
+
+## What people call the calibres and the things it carries. The Tornado's Mauser is 27 mm; it fires the 25 mm
+## round of Ballistics, the nearest there is.
+const CALIBRES := {"762x51": "7.62 mm", "127x108": "12.7 mm", "20x102": "20 mm", "23x115": "23 mm", "25x137": "27 mm", "30x113": "30 mm", "30x165": "30 mm", "30x173": "30 mm"}
+const STORES := {"ffar": "70 mm", "hydra70": "70 mm", "s5": "57 mm", "s8": "80 mm", "sneb68": "68 mm",
+	"mk82": "Mk 82", "gp1000": "1,000 lb", "fab250": "FAB-250", "fab500": "FAB-500",
+	"hot": "HOT", "tow": "TOW", "hellfire": "Hellfire", "ataka": "Ataka", "shturm": "Shturm", "agm65": "Maverick",
+	"aim9": "AIM-9 Sidewinder", "aim7": "AIM-7 Sparrow", "r60": "R-60", "r27": "R-27"}
+
+
+## Everything it can shoot, drop or photograph with, one entry each.
+func arms() -> PackedStringArray:
+	var out := PackedStringArray()
+	if door_gun != "none":
+		if gunner_seats() == 1:
+			out.append("%s turret gun" % CALIBRES.get(gun.get("round", ""), "").strip_edges())
+		else:
+			out.append("2 door miniguns" if door_gun == "m134" else "2 x %s door guns" % CALIBRES.get(gun.get("round", ""), ""))
+	if not fixed_gun.is_empty():
+		out.append("%s %s" % [CALIBRES.get(fixed_gun["round"], ""), "miniguns" if fixed_gun["round"] == "762x51" else "cannon"])
+	if not rocket_muzzles.is_empty():
+		out.append("%d x %s rockets" % [rockets_per_pod * rocket_muzzles.size(), STORES.get(rocket_kind, "")])
+	if not missile_muzzles.is_empty():
+		out.append("%d x %s missiles" % [missile_muzzles.size(), STORES.get(missile_kind, missile_kind.to_upper())])
+	var air := {}
+	for m: Array in air_missiles:
+		air[m[0]] = int(air.get(m[0], 0)) + 1
+	for k: String in air:
+		out.append("%d x %s" % [air[k], STORES.get(k, k.to_upper())])
+	if not bomb_nodes.is_empty():
+		out.append("%d x %s bombs" % [bomb_nodes.size(), STORES.get(bomb_kind, "")])
+	if cameras > 0:
+		out.append("cameras, %d pictures" % cameras)
+	return out
+
+
 ## Seats for other players in co-op: one per door gun; one man for a gunship's nose gun and sight,
 ## or for a sight alone. 0 where the pilot fires everything himself.
 func gunner_seats() -> int:

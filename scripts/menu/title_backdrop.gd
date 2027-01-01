@@ -17,6 +17,7 @@ var camera: Camera3D
 var heli: Node3D
 var _anim: HeliAnimator
 var _want := ""                 # the aircraft asked for
+var _shown := ""                # the one in the picture
 var _loading := ""              # its model, still loading
 var _scale := 1.0
 var _scale_shown := 1.0
@@ -112,13 +113,20 @@ func show_aircraft(id: String) -> void:
 		return
 	if heli.get_child_count() == 0 or ResourceLoader.has_cached(path):
 		_put(id)
-	else:
-		_loading = path
-		ResourceLoader.load_threaded_request(path)
 
 
+func is_showing(id: String) -> bool:
+	return _shown == id
+
+
+## One model loads at a time: whoever taps through the list quickly gets the last one he tapped, and those he
+## passed are not loaded at all.
 func _poll_load() -> void:
 	if _loading == "":
+		if _want != _shown:
+			var path := AircraftDef.by_id(_want).model_path
+			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+				_loading = path
 		return
 	match ResourceLoader.load_threaded_get_status(_loading):
 		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -131,6 +139,7 @@ func _poll_load() -> void:
 
 
 func _put(id: String) -> void:
+	_shown = id
 	for c in heli.get_children():
 		heli.remove_child(c)
 		c.queue_free()
