@@ -302,6 +302,33 @@ const VIEWS := {
 		"back": [Vector3(0.28, 3.18, -5.65), Vector3(0.0, 2.48, -4.8), 66.0],
 		"hood": [Vector3(0.33, 3.23, -5.1), Vector3(0.0, 2.83, -5.9), 60.0],
 	},
+	"f104": {
+		"pilot": [Vector3(0.000, 2.265, -5.500), Vector3(0.000, 2.020, -6.150), 86.0],
+		"front": [Vector3(0.000, 2.265, -5.500), Vector3(0.000, 2.160, -6.150), 80.0],
+		"panel": [Vector3(0.000, 2.160, -5.640), Vector3(0.000, 2.055, -6.110), 60.0],
+		"tl": [Vector3(-0.130, 2.130, -5.820), Vector3(-0.190, 2.070, -6.110), 50.0],
+		"tm": [Vector3(0.000, 2.130, -5.820), Vector3(0.000, 2.080, -6.110), 50.0],
+		"tr": [Vector3(0.130, 2.130, -5.820), Vector3(0.190, 2.070, -6.110), 50.0],
+		"ll": [Vector3(-0.130, 2.000, -5.820), Vector3(-0.160, 1.900, -6.110), 48.0],
+		"rad": [Vector3(0.000, 1.980, -5.800), Vector3(0.000, 1.870, -6.100), 50.0],
+		"lr": [Vector3(0.130, 2.000, -5.820), Vector3(0.160, 1.900, -6.110), 48.0],
+		"spw": [Vector3(0.050, 1.900, -5.840), Vector3(0.000, 1.760, -6.060), 44.0],
+		"sl": [Vector3(-0.160, 2.000, -5.680), Vector3(-0.320, 1.820, -6.000), 56.0],
+		"sr": [Vector3(0.160, 2.000, -5.680), Vector3(0.320, 1.820, -6.000), 56.0],
+		"cl1": [Vector3(-0.280, 1.960, -5.700), Vector3(-0.300, 1.650, -5.720), 56.0, Vector3(0, 0, -1)],
+		"cl2": [Vector3(-0.280, 1.960, -5.420), Vector3(-0.300, 1.650, -5.440), 56.0, Vector3(0, 0, -1)],
+		"cr1": [Vector3(0.280, 1.960, -5.700), Vector3(0.300, 1.650, -5.720), 56.0, Vector3(0, 0, -1)],
+		"cr2": [Vector3(0.280, 1.960, -5.400), Vector3(0.300, 1.650, -5.420), 56.0, Vector3(0, 0, -1)],
+		"look_l": [Vector3(0.000, 2.265, -5.500), Vector3(-0.320, 1.700, -5.780), 80.0],
+		"look_r": [Vector3(0.000, 2.265, -5.500), Vector3(0.320, 1.700, -5.780), 80.0],
+		"wl": [Vector3(0.100, 2.180, -5.520), Vector3(-0.340, 1.980, -5.850), 60.0],
+		"wr": [Vector3(-0.100, 2.180, -5.520), Vector3(0.340, 1.980, -5.850), 60.0],
+		"stick": [Vector3(0.160, 2.000, -5.640), Vector3(0.000, 1.650, -5.920), 50.0],
+		"grip": [Vector3(-0.100, 1.960, -5.500), Vector3(-0.280, 1.740, -5.720), 50.0],
+		"back": [Vector3(0.220, 2.300, -6.000), Vector3(0.000, 1.850, -5.350), 70.0],
+		"freq": [Vector3(-0.22, 2.17, -5.84), Vector3(-0.275, 2.135, -6.09), 34.0],
+		"hood": [Vector3(0.280, 2.500, -5.550), Vector3(0.000, 2.100, -6.200), 56.0],
+	},
 	"f16": {
 		"pilot": [Vector3(0.0, 2.76, -4.30), Vector3(0.0, 2.45, -4.92), 85.0],
 		"panel": [Vector3(0.0, 2.72, -4.32), Vector3(0.0, 2.24, -4.90), 56.0],
@@ -356,6 +383,16 @@ func _go() -> void:
 	pit.pose_controls({"batt": 1.0, "gen1": 2.0, "gen2": 2.0, "pcl1": 1.0, "pcl2": 2.0}, 0.0)
 	pit.pose_readings(val)
 	var lit := {}
+	if "moved" in args:                   # every control at its other end, every lamp lit: does anything run into something?
+		args.erase("moved")
+		var ends := {}
+		for it: Dictionary in pit.items:
+			if it.has("pos"): ends[it["id"]] = float(it["pos"].size() - 1) if float(it.get("start", 0)) < 0.5 else 0.0
+			elif it["kind"] in ["button", "throttle"]: ends[it["id"]] = 1.0
+			elif it["kind"] == "knob": ends[it["id"]] = 0.0 if float(it.get("start", 0)) > 0.5 else 1.0
+			if it["kind"] == "lamp" or it.has("lamp"): lit[it.get("lamp", it["id"])] = 1.0
+		for k: String in ends: pit.moved(k)
+		for i in 40: pit.pose_controls(ends, 0.2)
 	for k in ["C_APU_ON", "C_1_GEN", "C_BATT_LOW_CHARGE", "p_MC", "SAS1", "SAS2", "FPS", "TRIM", "BOOST", "C_PARKING_BRAKE_ON"]: lit[k] = 1.0
 	pit.pose_lamps(lit)
 	pit.light(Vector3.ZERO, Vector3(0.62, 1.0, 0.72))

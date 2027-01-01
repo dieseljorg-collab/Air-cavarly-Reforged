@@ -2369,9 +2369,13 @@ func _f104() -> void:
 	_ejects("GQ7", "west", ["F104_Canopy_Hinge"])
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
+	full_pit = "f104"
+	full_pit_hides = ["F104_Pit"]
+	ejection["handles"] = [Vector3(0.0, 1.69, -5.81)]      # the striped loop between the knees
 	hud_glass = "F104_HudGlass"
 	fixed_gun = {"fire_rate": 100.0, "rounds": 725, "round": "20x102", "velocity": 1030.0, "spread": 0.003, "muzzle": Vector3(-0.46, 1.23, -6.3)}
 	bomb_nodes = ["F104_Bomb_1", "F104_Bomb_2"]
+	bomb_stations = [5, 2]                 # as the armament panel in the cockpit counts them, from the left wing tip
 	bomb_kind = "gp1000"
 	air_missiles = [["aim9", "F104_Missile_3"], ["aim9", "F104_Missile_4"]]
 
