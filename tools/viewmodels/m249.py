@@ -237,6 +237,9 @@ def stock(g):
     g.add(box((0, Y(86), Z(306)), (0.0340, 0.0060, 0.110), 0.002), "rubber")
 
 
+BELT = 591                                                            # the backs of its rounds
+
+
 def link_(g, part, at, a):
     """One black M27 link round a case."""
     o = lathe([(0, 0.0052), (0, 0.0057), (0.0180, 0.0057), (0.0180, 0.0052), (0, 0.0052)], at, seg=12, ring=True)
@@ -245,25 +248,29 @@ def link_(g, part, at, a):
 
 def ammo(g):
     """The box under the gun and the belt that climbs from it into the left side of the feed tray."""
-    x0, x1, y0, y1 = 588, 708, 344, 490
+    x0, x1, y0, y1 = 580, 708, 344, 490
+    mouth = lambda: box((-0.0395, Y(627), Z(364)), (0.0165, Y(672) - Y(582 + 2), Z(326) - Z(402)), 0)       # the belt comes up through it
     b = plate([q(x0, y0, 3), q(x1 - 8, y0, 3), q(x1, y0 + 12, 4), q(x1, y1 - 4, 8), q(x1 - 8, y1, 6), q(x0 + 6, y1, 6), q(x0, y1 - 6, 6)], 0.0780, -0.0120, b=0.0050, seg=2)
+    cut(b, mouth())
     g.add(b, "od", "Mag", sharp=45)
     for s in (1, -1):
         for x in (600, 696):                            # moulded ribs
             g.add(box((-0.0120 + 0.0392 * s, Y(x), Z(417)), (0.0024, 0.0050, Z(354) - Z(482)), 0.0009), "od", "Mag")
         for y in (362, 474):
             g.add(box((-0.0120 + 0.0392 * s, Y(648), Z(y)), (0.0024, Y(694) - Y(602), 0.0050), 0.0009), "od", "Mag")
-    g.add(plate([q(x0 - 1, y0 + 8, 2), q(x0 - 1, y0 - 3, 2), q(x1 - 8, y0 - 3, 2), q(x1 - 4, y0 + 8, 2)], 0.0820, -0.0120, b=0.0020), "od", "Mag")
+    lid = plate([q(x0 - 1, y0 + 8, 2), q(x0 - 1, y0 - 3, 2), q(x1 - 8, y0 - 3, 2), q(x1 - 4, y0 + 8, 2)], 0.0840, -0.0120, b=0.0020)
+    cut(lid, mouth())
+    g.add(lid, "od", "Mag")
     g.add(box((0.0030, Y(630), Z(340)), (0.0300, 0.0600, 0.0060), 0.001), "od", "Mag")
-    g.add(box((-0.0400, Y(638), Z(341)), (0.0240, 0.0640, 0.0050), 0.0012), "plastic", "Mag")          # the mouth the belt comes out of
-    # the belt: out of the box, up along the left side, over into the tray
-    pts = [(-0.0395, Z(343)), (-0.0420, Z(330)), (-0.0440, Z(318)), (-0.0455, Z(306)), (-0.0458, Z(294)), (-0.0445, Z(282)), (-0.0415, Z(270)), (-0.0360, Z(260)), (-0.0275, Z(252.5)), (-0.0165, Z(249.5)), (-0.0055, Z(249.0))]
+    g.add(box((-0.0395, Y(627), Z(376)), (0.0160, Y(671) - Y(585), 0.0010)), "void", "Mag")            # the dark inside
+    # the belt: up out of the mouth of the box, along the left side, over into the tray; all of a round lies within the mouth
+    pts = [(-0.0395, Z(366)), (-0.0395, Z(354)), (-0.0398, Z(342)), (-0.0415, Z(330)), (-0.0438, Z(318)), (-0.0455, Z(306)), (-0.0458, Z(294)), (-0.0445, Z(282)), (-0.0415, Z(270)), (-0.0360, Z(260)), (-0.0275, Z(252.5)), (-0.0165, Z(249.5)), (-0.0055, Z(249.0))]
     for i, (x, z) in enumerate(pts):
-        m16.cartridge(g, "Belt", (x, Y(584), z), tip="orangetip" if i == 3 else "greentip")
-        link_(g, "Belt", (x, Y(584) + 0.0120, z), 0)
+        m16.cartridge(g, "Belt", (x, Y(BELT), z), tip="orangetip" if i == 5 else "greentip")
+        link_(g, "Belt", (x, Y(BELT) + 0.0120, z), 0)
         if i:
             px, pz = pts[i - 1]
-            c = box(((x + px) / 2, Y(584) + 0.0210, (z + pz) / 2), (0.0055, 0.0080, 0.0012), 0)
+            c = box(((x + px) / 2, Y(BELT) + 0.0210, (z + pz) / 2), (0.0055, 0.0080, 0.0012), 0)
             g.add(turn(c, math.degrees(math.atan2(-(z - pz), x - px)), "Y", ((x + px) / 2, 0, (z + pz) / 2)), "dark", "Belt")
 
 
