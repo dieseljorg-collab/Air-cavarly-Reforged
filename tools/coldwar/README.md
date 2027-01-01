@@ -1,13 +1,13 @@
 # The 1988 vehicles
 
 Own models for the Germany map, each a module here with its parts, sizes and markings:
-Soviet `t80bv`, `bmp2`, `btr70`, `brdm2`, `zu23`, `bm21`, `d30`, `ural`, `uralfuel`, `sa8`, `t64b`, `bmp1`, `akatsiya` (2S3 howitzer); NATO `m2` (Bradley), `m113`, `humvee`, `m35`, `m49` (fuel truck),
+Soviet `t80bv`, `bmp2`, `btr70`, `brdm2`, `zu23`, `bm21`, `d30`, `ural`, `uralfuel`, `sa8`, `t64b`, `bmp1`, `akatsiya` (2S3 howitzer), `t62`; NATO `m2` (Bradley), `m113`, `humvee`, `m35`, `m49` (fuel truck),
 `m102`, `m109`, `m198`, `m167` (towed Vulcan), `tow`, `stores` (ammunition pallet), `bladder` (500 gallon fuel drum),
-German `leo2` (Leopard 2), `marder`, `gepard`.
+German `leo2` (Leopard 2), `leo1` (Leopard 1A2), `marder`, `gepard`.
 `kit.py` has what they share (tracks, wheels, lamps ...), `us.py` what NATO's share (camouflage, .50, radios ...), `de.py` what the
 German ones share (crosses, plates, smoke dischargers, rails ...). The newest eight (from the Leopard 2 on) are shaped with `craft.py`: Blender's own
 tools and modifiers (extrude, knife, bevel, boolean, mirror, solidify, cloth folds ...) instead of calculated points.
-`mg.py` has every machine gun (NSVT, M2HB, MG3, PKT, KPVT, M240), `cast.py` the cast turrets (T-64B, T-80BV): a cage after photographs,
+`mg.py` has every machine gun (NSVT, DShKM, M2HB, MG3, PKT, KPVT, M240), `cast.py` the cast turrets (T-64B, T-80BV, T-62, Leopard 1): a cage after photographs,
 rounded with Subdivision, fittings seated on it by ray. Such a turret is widest at its FOOT on the deck; compare its outline with photographs
 before a bake. Welded cones (BMP-1, BPU-1) are straight and need a hard edge at the roof.
 
@@ -29,6 +29,8 @@ knowledge, without a drawing. Sizes come from the drawings and tables of the US 
 M167 and TOW have no drawing behind them: the Army's published sizes, the rest from general knowledge.
 
 The Gepard and the SA-8 have two radars: the search antenna keeps turning (`VehicleView.TWO_RADARS`).
+
+A rail or strip thinner than about 2 cm gets a dotted shadow in the game: make it thicker.
 
 In the game: figures in `scripts/ai/vehicle_brain.gd` (KINDS), artillery and missiles in
 `scripts/ai/ground_fire.gd`, running tracks in `scripts/ai/track.gdshader`, the show at the airfield in
