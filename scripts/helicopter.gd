@@ -39,7 +39,7 @@ signal impact(event: Dictionary)
 signal remote_round(local_from: Vector3, local_dir: Vector3, damage: float, round_id: String, speed: float)
 ## Co-op host: a homing missile was fired at this aircraft while it is another player's; their game
 ## gives the warning (and their AUTO flares).
-signal remote_missile(from: Vector3)
+signal remote_missile(from: Vector3, radar: bool)
 ## Co-op host: our squad logic opened or closed this (`remote`) aircraft's cabin doors; its pilot's
 ## game has to do it, since the doors come back in its state.
 signal cabin_doors_requested(open: bool)
@@ -2407,30 +2407,32 @@ func hear_missile(who: int, metres: float, at: Vector3) -> void:
 
 ## A homing missile was fired at this aircraft from `from` (EnemyMissiles). With a missile
 ## warner the call comes at once (and AUTO throws flares); without one the crew may spot the
-## smoke trail a moment later, or not at all.
-func missile_launched(from: Vector3) -> void:
+## smoke trail a moment later, or not at all. `radar_led`: a radar leads it, so chaff helps and flares don't.
+func missile_launched(from: Vector3, radar_led := false) -> void:
 	if remote_missile.has_connections():
-		remote_missile.emit(from)
+		remote_missile.emit(from, radar_led)
 		return
 	var d := from - global_position
 	var local := global_transform.basis.inverse() * d
 	var clock := int(round(fposmod(rad_to_deg(atan2(local.x, -local.z)), 360.0) / 30.0))
 	clock = 12 if clock == 0 else clock
 	missile_clock = clock
-	if def.missile_warner:
+	if radar_led and (def.missile_warner or radar.receiver):
+		_call_launch("MISSILE LAUNCH %d O'CLOCK - CHAFF, GET LOW!" % clock, true)
+	elif def.missile_warner:
 		flares.on_launch_warning()
 		_call_launch("MISSILE LAUNCH %d O'CLOCK%s" % [clock, " - FLARES AUTO" if flares.auto and flares.left > 0 else " - FLARES!"])
 	elif randf() < 0.65 and _launch_call.is_empty():
-		_launch_call = {"t": randf_range(0.8, 1.6), "text": "MISSILE! MISSILE! %d O'CLOCK - FLARES, BREAK!" % clock}
+		_launch_call = {"t": randf_range(0.8, 1.6), "text": "MISSILE! MISSILE! %d O'CLOCK - %s!" % [clock, "GET LOW, BREAK" if radar_led else "FLARES, BREAK"]}
 
 
-func _call_launch(text: String) -> void:
+func _call_launch(text: String, radar_led := false) -> void:
 	_missile_alert = 4.0
 	if controls:
 		controls.show_message(text, 3.0)
 		_red_msg_left = 2.5
 		missile_warned.emit()
-	if flares.left > 0 and (controls == null or autopilot.is_valid()):
+	if not radar_led and flares.left > 0 and (controls == null or autopilot.is_valid()):
 		# an AI crew (wingman, the Marines' transport) throws flares when it gets close
 		flares.on_launch_warning(true)
 

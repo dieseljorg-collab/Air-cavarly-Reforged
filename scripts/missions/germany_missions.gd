@@ -47,9 +47,9 @@ static func all() -> Array:
 		},
 		{
 			"id": "tank_hunt", "name": "Tank Hunt", "kind": "Germany 1988: reconnaissance",
-			"briefing": "A Soviet tank regiment is hiding in the hills around Kranlucken, 8 km north of Tann. Find its command post and two of its platoons. Ordinary shells only scratch a tank, so the guns have laser-guided Copperhead rounds: put the crosshair on a tank, press ARTY and hold the laser on it until the round hits, about half a minute. Stay behind the ridges between shots.",
+			"briefing": "A Soviet tank regiment is hiding in the hills around Kranlucken, 8 km north of Tann. Find its command post and two of its platoons. Ordinary shells only scratch a tank, so the guns have laser-guided Copperhead rounds: put the crosshair on a tank, press ARTY and hold the laser on it until the round hits, about half a minute. Stay behind the ridges between shots: a Shilka and an SA-8 missile launcher guard them.",
 			"squad": 0, "default_enemies": false, "par_time": 1080.0, "home": TANN, "aircraft": "sight", "stand_in": "bo105",
-			"recon": {"area": Vector2(25500, -19400), "radius": 1800.0, "groups": ["hq", "tanks", "bmps"], "guards": 2,
+			"recon": {"area": Vector2(25500, -19400), "radius": 1800.0, "groups": ["hq", "tanks", "bmps"], "guards": 2, "sams": 1,
 				"battery": Vector2(22600, -8200), "he": 3, "guided": 12},
 			"objectives": [
 				{"type": "spot", "text": "Find the regiment's units", "count": 3},

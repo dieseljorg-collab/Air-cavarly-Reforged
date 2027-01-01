@@ -51,6 +51,8 @@ const ROUNDS := {
 		"he": 2.5, "he_damage": 80.0},
 	# 125 mm 2A46 (T-72), HEAT-FS: 905 m/s
 	"125mm": {"velocity": 905.0, "k": 0.00025, "tracer": 3000.0, "colour": Color(0.45, 1.0, 0.35)},
+	# 120 mm of the Leopard 2, a long-rod shot
+	"120mm": {"velocity": 1500.0, "k": 0.00005, "tracer": 3500.0, "colour": Color(1.0, 0.45, 0.2)},
 	# 122 mm D-30 / BM-21, for the D-30's direct fire: HEAT-FS at 740 m/s
 	"122mm": {"velocity": 740.0, "k": 0.0003, "tracer": 3000.0, "colour": Color(0.45, 1.0, 0.35)},
 	# 30x165 3UBR6 / 3UOF8 (2A42 on the BMP-2): 970 m/s, ~690 m/s at 1000 m; HE bursts on impact
@@ -62,6 +64,12 @@ const ROUNDS := {
 	# 25x137 M792 HEI-T / M791 APDS-T (M242 on the Bradley): 1100 m/s, ~790 m/s at 1000 m
 	"25x137": {"velocity": 1100.0, "k": 0.00033, "tracer": 2200.0, "colour": Color(1.0, 0.38, 0.15),
 		"he": 2.6, "he_damage": 95.0},
+	# 20x139 (Rh 202 on the Marder): like the 20x102 with more behind it
+	"20x139": {"velocity": 1050.0, "k": 0.00036, "tracer": 2100.0, "colour": Color(1.0, 0.38, 0.15),
+		"he": 2.4, "he_damage": 85.0},
+	# 35x228 (KDA on the Gepard): a heavy shell that keeps its speed, bursts on impact
+	"35x228": {"velocity": 1175.0, "k": 0.00028, "tracer": 2600.0, "colour": Color(1.0, 0.45, 0.18),
+		"he": 3.4, "he_damage": 130.0, "life": 7.0},
 	# 105 mm M102 firing straight at something: HEAT-T at 494 m/s; the 155 mm never does
 	"105mm": {"velocity": 494.0, "k": 0.0002, "tracer": 3000.0, "colour": Color(1.0, 0.45, 0.2)},
 	"155mm": {"velocity": 565.0, "k": 0.0001, "tracer": 3000.0, "colour": Color(1.0, 0.45, 0.2)},
@@ -99,6 +107,9 @@ const TERMINAL := {
 	"30x113": {"cal": 30.0, "pen": 50.0, "kind": "api"},
 	"23x115": {"cal": 23.0, "pen": 18.0, "kind": "api"},
 	"125mm": {"cal": 125.0, "pen": 450.0, "kind": "heat", "blast": 6.0},
+	"120mm": {"cal": 120.0, "pen": 560.0, "kind": "ap"},
+	"20x139": {"cal": 20.0, "pen": 32.0, "kind": "api"},
+	"35x228": {"cal": 35.0, "pen": 65.0, "kind": "api"},
 	"122mm": {"cal": 122.0, "pen": 460.0, "kind": "heat", "blast": 9.0},
 	"25x137": {"cal": 25.0, "pen": 60.0, "kind": "api"},
 	"105mm": {"cal": 105.0, "pen": 130.0, "kind": "heat", "blast": 7.5},
@@ -118,7 +129,7 @@ const TERMINAL := {
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm", "30x173", "tow2"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm", "30x173", "tow2", "120mm", "20x139", "35x228"]
 
 
 static func round_data(id: String) -> Dictionary:

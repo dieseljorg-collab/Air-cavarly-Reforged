@@ -81,7 +81,7 @@ func launch(from: Vector3, vel: Vector3, kind: String, target: Helicopter, guide
 	logic.launch(from, vel, kind, target.get_instance_id(), guide)
 	launches += 1
 	battle.rocket.emit(from, side)
-	target.missile_launched(from)
+	target.missile_launched(from, bool(Manpads.type_of(kind).get("radar", false)))
 
 
 ## Its smoke still hangs in the air.

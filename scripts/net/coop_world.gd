@@ -308,8 +308,8 @@ func _wire(h: Helicopter, id: int, info: Dictionary) -> void:
 	battle.add_squad(int(info.get("slot", 1)), h, id)
 	h.remote_round.connect(func(lf: Vector3, ld: Vector3, dmg: float, rid: String, speed: float) -> void:
 		NetSession.session().send(int(h.get_meta("peer")), [NetProto.ROUND, lf, ld, dmg, Ballistics.index_of(rid), speed]))
-	h.remote_missile.connect(func(from: Vector3) -> void:
-		NetSession.session().send(int(h.get_meta("peer")), [NetProto.LAUNCH, from, from.distance_to(h.global_position)]))
+	h.remote_missile.connect(func(from: Vector3, radar_led: bool) -> void:
+		NetSession.session().send(int(h.get_meta("peer")), [NetProto.LAUNCH, from, from.distance_to(h.global_position), radar_led]))
 
 
 ## We ride with this pilot: their aircraft is our own `heli`, moved by their states.
@@ -532,6 +532,14 @@ func _send_missiles() -> void:
 	NetSession.session().send(0, [NetProto.MISSILES, ids, pts], not _missiles_out)
 
 
+## What our receiver calls the radar of vehicle `id`.
+func _radar_tag(id: int) -> String:
+	for v: VehicleBrain in battle.motor_pool.vehicles if battle and battle.motor_pool else []:
+		if v.id == id:
+			return v.radar_tag()
+	return "23"
+
+
 ## Host: to each player with a warning receiver, the radars it hears (AirDefense worked them out).
 func _send_radars() -> void:
 	for id: int in puppets:
@@ -683,7 +691,7 @@ func _on_message(from: int, m: Array) -> void:
 		NetProto.LAUNCH:
 			if not NetSession.session().is_host and m.size() >= 3 and m[1] is Vector3:
 				_set_threat(float(m[2]), m[1])           # first, or AUTO thinks it is over already
-				heli.missile_launched(m[1])
+				heli.missile_launched(m[1], m.size() > 3 and m[3] is bool and m[3])
 		NetProto.THREAT:
 			if not NetSession.session().is_host and m.size() >= 2:
 				_set_threat(float(m[1]) if float(m[1]) >= 0.0 else INF, m[2] if m.size() > 2 and m[2] is Vector3 else Vector3.INF)
@@ -691,7 +699,7 @@ func _on_message(from: int, m: Array) -> void:
 			if not NetSession.session().is_host and m.size() >= 4 and m[1] is PackedInt32Array and m[2] is PackedVector3Array and m[3] is PackedByteArray:
 				var list := []
 				for i in mini(m[1].size(), mini(m[2].size(), m[3].size())):
-					list.append({"id": m[1][i], "pos": m[2][i], "tag": "23", "level": clampi(m[3][i], 0, 2)})
+					list.append({"id": m[1][i], "pos": m[2][i], "tag": _radar_tag(m[1][i]), "level": clampi(m[3][i], 0, 2)})
 				heli.radar.hear("battle", list)
 				_radar_t = THREAT_TIMEOUT if not list.is_empty() else 0.0
 		NetProto.JAMMERS, NetProto.CHAFF:

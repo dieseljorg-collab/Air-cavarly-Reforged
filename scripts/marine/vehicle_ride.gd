@@ -738,7 +738,8 @@ func _sight_from() -> Vector3:
 	if view == null or view.gun == null or not view.is_inside_tree():
 		return v.pos + Vector3(0, float(v.stat("height")) + 0.3, 0)
 	if sighted():
-		return view.gun.global_position + v.stance * Vector3(0, 0.42, 0)
+		var turn := Basis(Vector3.UP, view.turret.rotation.y if view.turret else 0.0)
+		return view.gun.global_position + v.stance * turn * (RideSpots.SCOPES.get(v.kind, Vector3(0, 0.42, 0)) as Vector3)
 	if RideSpots.SIGHTS.has(v.kind):
 		return view.gun.global_transform * (RideSpots.SIGHTS[v.kind] as Vector3)
 	# behind an open gun, turning with it

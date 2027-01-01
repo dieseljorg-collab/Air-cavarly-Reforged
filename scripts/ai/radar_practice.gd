@@ -1,11 +1,11 @@
 class_name RadarPractice
 extends Node
-## MENU > CREW > RADAR PRACTICE on the Germany map, while nobody fights there: three Shilkas with their
-## radars on stand in the fields round the airfield. They search, track and lock on to your aircraft
+## MENU > CREW > RADAR PRACTICE on the Germany map, while nobody fights there: two Shilkas and an SA-8 with
+## their radars on stand in the fields round the airfield. They search, track and lock on to your aircraft
 ## by the same rules as in a battle (EnemyAntiAir) but fire blanks, so you can learn the warning
 ## tones and try flying low, chaff and the jammer. The button again ends it; so does shooting all three.
 
-const PLACES := [Vector2(1900, 900), Vector2(-1900, -1500), Vector2(-650, 2150)]
+const PLACES := [["zsu234", Vector2(1900, 900)], ["zsu234", Vector2(-1900, -1500)], ["sa8", Vector2(-650, 2150)]]
 const HEAR_EVERY := 0.2
 const BURST_GAP := 1.4               # s without a round: the next one is a new burst
 
@@ -41,13 +41,13 @@ func start() -> void:
 	bursts = 0
 	_last_round = -INF
 	if radars.is_empty():
-		for p: Vector2 in PLACES:
-			_place(p)
+		for p: Array in PLACES:
+			_place(p[0], p[1])
 	for v in radars:
 		battle.motor_pool.restore(v)
 		_man(v)
 		_view(v).visible = true
-	battle._say("RADAR PRACTICE: THREE SHILKAS ROUND THE AIRFIELD, THEY FIRE BLANKS" if heli.radar.receiver
+	battle._say("RADAR PRACTICE: TWO SHILKAS AND AN SA-8 ROUND THE AIRFIELD, THEY FIRE BLANKS" if heli.radar.receiver
 			else "RADAR PRACTICE: THIS AIRCRAFT HAS NO RADAR WARNING, LISTEN TO YOUR CREW", 5.0)
 	_label()
 
@@ -76,9 +76,9 @@ func _view(v: VehicleBrain) -> VehicleView:
 	return battle.motor_pool.views[v.id]
 
 
-func _place(p: Vector2) -> void:
+func _place(kind: String, p: Vector2) -> void:
 	var pool := battle.motor_pool
-	var v := VehicleBrain.new(pool.vehicles.size(), SoldierBrain.ENEMY, "zsu234", Vector3(p.x, CombatMath.ground_y(p.x, p.y), p.y), atan2(p.x, p.y))
+	var v := VehicleBrain.new(pool.vehicles.size(), SoldierBrain.ENEMY, kind, Vector3(p.x, CombatMath.ground_y(p.x, p.y), p.y), atan2(p.x, p.y))
 	v.drill = true
 	pool._add(v)
 	radars.append(v)
@@ -123,6 +123,10 @@ func _physics_process(dt: float) -> void:
 			b.air_aim = Vector3.INF
 	for shot: Dictionary in shots:
 		var b: SoldierBrain = shot["shooter"]
+		if shot.has("sam"):              # it only says that it would have
+			bursts += 1
+			battle._say("SA-8 MISSILE FROM %s: GET LOW, CHAFF" % RadarDefence.clock(fm.pos, fm.basis, b.pos), 2.5)
+			continue
 		b.firing = true
 		battle.shot.emit(shot["from"], "machine_gunner", b.team)
 		if _time - _last_round > BURST_GAP:

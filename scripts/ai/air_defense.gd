@@ -31,6 +31,7 @@ var _time := 0.0
 var _picture := RadarPicture.new()
 var _aimed_at := {}                  # gunner's id -> the aircraft his radar goes for
 var _hear_t := 0.0
+var _aboard := {}                    # SA-8's vehicle id -> {left, ready}: missiles on its launcher, when it has the next six
 const HEAR_EVERY := 0.2
 var _base_range := -1.0
 var _range_k := 1.0
@@ -125,7 +126,8 @@ func _physics_process(dt: float) -> void:
 				best = h
 		if s.vehicle and s.vehicle.has_radar() and not logic.tracking.has(s.id):
 			s.air_aim = Vector3.INF      # nothing on the radar: the dish goes back to searching
-		if bd > far2:
+		var sam: bool = s.vehicle != null and VehicleBrain.KINDS[s.vehicle.kind].has("sam")
+		if bd > (pow(logic.range_airborne * logic.reach_of(s) + FAR_MARGIN, 2.0) if sam else far2):
 			_far_until[s.id] = _time + FAR_LOOK * (0.75 + 0.5 * float(s.id % 8) / 7.0)
 			logic.forget(s.id)
 			continue
@@ -166,12 +168,15 @@ func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 	var shots := logic.update(dt, shooters, target.aim_point(), target.fm.vel, not target.fm.on_ground, battle.obstacles,
 		target.crew_point(), battle.hunters.settle(target.get_instance_id()) if side == SoldierBrain.ENEMY else 0.0, target.radar)
 	for b: SoldierBrain in logic.new_tracks:
-		_call_out(target, "radar", b.pos)
+		_call_out(target, "sam" if VehicleBrain.KINDS[b.vehicle.kind].has("sam") else "radar", b.pos)
 	for b: SoldierBrain in shooters:
 		if logic.tracking.has(b.id):       # the turret and the dish follow the aircraft, firing or not
 			_lay_on(b, target)
 	for shot: Dictionary in shots:
 		var b: SoldierBrain = shot["shooter"]
+		if shot.has("sam"):
+			_fire_sam(b, target)
+			continue
 		var from: Vector3 = shot["from"]
 		if shot.get("rocket", false):
 			battle.rocket.emit(from, b.team)
@@ -183,6 +188,34 @@ func _volley(dt: float, target: Helicopter, shooters: Array) -> void:
 		# face the aircraft while shooting, and show the muzzle flash
 		_lay_on(b, target)
 		b.firing = true
+
+
+## The SA-8 behind gunner `b` has its lock: a missile for `target`, if one is left and none is on its way there from
+## here. The radar leads it: once the track is broken it flies on blind.
+func _fire_sam(b: SoldierBrain, target: Helicopter) -> void:
+	var v := b.vehicle
+	var d: Dictionary = v.stat("sam")
+	var a: Dictionary = _aboard.get_or_add(v.id, {"left": int(d["count"]), "ready": 0.0})
+	if int(a["left"]) <= 0:
+		if _time < float(a["ready"]):
+			return
+		a["left"] = int(d["count"])
+	a["left"] = int(a["left"]) - 1
+	if int(a["left"]) == 0:
+		a["ready"] = _time + float(d["reload"])
+	var pool := battle.motor_pool
+	var view: Node3D = pool.views.get(v.id) if pool else null
+	var rail := view.find_child("Muzzle" if int(a["left"]) % 2 == 0 else "MuzzleL", true, false) as Node3D if view else null
+	var from := rail.global_position if rail and rail.is_inside_tree() else v.pos + Vector3(0, 3.2, 0)
+	var dir := ((target.global_position - from).normalized() + Vector3(0, 0.35, 0)).normalized()
+	var key := target.get_instance_id()
+	var radar := logic
+	var aimed := _aimed_at
+	missiles.launch(from + dir, dir * Manpads.EJECT_SPEED, String(d["kind"]), target, func() -> bool:
+		return radar.tracking.has(b.id) and int(aimed.get(b.id, 0)) == key and b.fighting() and not v.destroyed)
+	v.last_shot = Time.get_ticks_msec()
+	if pool and pool.ground_fire:
+		pool.ground_fire.backblast(from, -dir)
 
 
 func _lay_on(b: SoldierBrain, target: Helicopter) -> void:
@@ -210,7 +243,7 @@ func _call_out(h: Helicopter, kind: String, from: Vector3) -> void:
 	if side != SoldierBrain.ENEMY:
 		return
 	var k := "%d:%s" % [h.get_instance_id(), kind]
-	if _time - float(_called.get(k, -INF)) < (RADAR_CALL_GAP if kind == "radar" else CALL_GAP):
+	if _time - float(_called.get(k, -INF)) < (RADAR_CALL_GAP if kind in ["radar", "sam"] else CALL_GAP):
 		return
 	_called[k] = _time
 	var d := from - h.global_position
@@ -220,5 +253,6 @@ func _call_out(h: Helicopter, kind: String, from: Vector3) -> void:
 		"sniper": text = "SNIPER %s - keep moving!" % where
 		"rpg": text = "RPG launch %s - break, break!" % where
 		"radar": text = "RADAR GUN %s - get low or get behind cover!" % where
+		"sam": text = "SA-8 RADAR %s - get low, chaff ready!" % where
 		"rpg_moving": text = "RPG team moving on us from %s - don't hang about" % where
 	battle.warn_aircraft(h, text)

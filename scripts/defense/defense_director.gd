@@ -44,6 +44,7 @@ const WHY_AFTER := 9.0               # s into an attack the radio says what they
 const CHANGE_PLAN := 240.0           # s before an attack: later than this they no longer change its road
 const BARRAGE_TOLD := 110.0          # when a prisoner has told them where to aim
 const THEN_AFTER := 25.0             # s into an attack the radio says where the next one comes
+const BY_ROAD := {"bradley": "m2", "leopard": "leo2", "marder": "marder", "gepard": "gepard"}
 ## The depot at Sickels: what a helicopter finds to lift, and the C-130 to load.
 const DEPOT := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)], ["stores", Vector2(-155, -29)],
 	["stores", Vector2(-160, -26)], ["stores", Vector2(-157.5, -26)], ["stores", Vector2(-155, -26)],
@@ -100,7 +101,7 @@ var _arrivals: Array = []            # [seconds left, vehicle, post, pull in]
 var _depot := {}                     # vehicle id -> its place at the depot
 var _restock: Array = []             # [seconds left, kind, place]
 var _back: Array = []                # [seconds left, pallet] used up, going back to the depot
-var _road_jobs: Array = []           # Bradleys: {t, post, v, to}
+var _road_jobs: Array = []           # what comes by road: {t, post, v, to, what, kind}
 var _spare: Array[VehicleBrain] = []      # Soviet vehicles to use again
 var _spare_guns: Array[VehicleBrain] = []
 var _counted := {}                   # wrecks already in the stats
@@ -353,7 +354,7 @@ func why_not(what: String, p: DefensePost) -> String:
 		return "POSITION LOST"
 	if int(left[what]) <= 0:
 		return "NONE LEFT"
-	const KIND := {"squad": "man", "tow": "tow", "stinger": "stinger", "gun": "m102", "c130": "m102", "vulcan": "m167", "bradley": "m2"}
+	const KIND := {"squad": "man", "tow": "tow", "stinger": "stinger", "gun": "m102", "c130": "m102", "vulcan": "m167", "bradley": "m2", "leopard": "leo2", "marder": "marder", "gepard": "gepard"}
 	if KIND.has(what) and not p.has_room(KIND[what], _coming(KIND[what], p)):
 		return "FULL"
 	match what:
@@ -380,7 +381,7 @@ func _coming(kind: String, p: DefensePost) -> int:
 		if f.post == p:
 			n += int({"squad": 8, "tow": 1, "stinger": 1, "gun": 1, "vulcan": 1}.get(f.what, 0)) if kind == {"squad": "man", "gun": "m102", "vulcan": "m167"}.get(f.what, f.what) else 0
 	for j: Dictionary in _road_jobs:
-		n += int(kind == "m2" and j["post"] == p and j["v"] == null)
+		n += int(j["post"] == p and j["v"] == null and (j["kind"] == kind or (j["kind"] in DefensePost.ON_TRACKS and kind in DefensePost.ON_TRACKS)))
 	for a: Array in _arrivals:
 		n += int(a[2] == p and (a[1] as VehicleBrain).kind == kind)
 	if airlift and kind == "m102":
@@ -395,11 +396,11 @@ func order(what: String, p: DefensePost) -> bool:
 	left[what] = int(left[what]) - 1
 	stats["sent"] += 1
 	match what:
-		"bradley":
+		"bradley", "leopard", "marder", "gepard":
 			var t := (DefensePlan.length(p.road) - p.along) / ROAD_SPEED + 20.0
-			_road_jobs.append({"t": t, "post": p, "v": null, "to": Vector3.ZERO})
+			_road_jobs.append({"t": t, "post": p, "v": null, "to": Vector3.ZERO, "what": what, "kind": BY_ROAD[what]})
 			p.coming += 1
-			_news("M2 BRADLEY ON THE ROAD TO %s, %s" % [p.name, MenuCanvas.clock(t)], 3.0)
+			_news("%s ON THE ROAD TO %s, %s" % [DefensePlan.ORDERS[what]["name"], p.name, MenuCanvas.clock(t)], 3.0)
 		"c130":
 			airlift.send(4, {"name": p.name, "center": Vector2(p.center.x, p.center.z)})
 		"cobra", "a10", "f15", "tornado", "rf4":
@@ -495,7 +496,7 @@ func _delivered_by_air(what: String, p: DefensePost, at: Vector3) -> void:
 	_news("%s: %s HAS ARRIVED" % [p.name, DefensePlan.ORDERS[what]["name"]], 2.5)
 
 
-## Bradleys come from Fulda. Nobody watches them the whole way: they turn up on the road behind the position.
+## Tanks, Bradleys, Marders and Gepards come from Fulda. Nobody watches them the whole way: they turn up on the road behind the position.
 func _drive_jobs(dt: float) -> void:
 	for k in range(_road_jobs.size() - 1, -1, -1):
 		var j: Dictionary = _road_jobs[k]
@@ -504,15 +505,15 @@ func _drive_jobs(dt: float) -> void:
 		if j["v"] == null:
 			if p.lost:
 				p.coming -= 1
-				left["bradley"] += 1
+				left[j["what"]] += 1
 				_road_jobs.remove_at(k)
 			elif float(j["t"]) <= 0.0:
 				var s := minf(p.along + 700.0, DefensePlan.length(p.road))
 				var at := DefensePlan.at(p.road, s)
 				var next := DefensePlan.at(p.road, s - 10.0) - at
-				var v := pool.post("m2", Vector3(at.x, 0, at.y), atan2(-next.x, -next.y), false)
-				pool.man(v, ["rifleman", "machine_gunner"] + VehicleBrain.KINDS["m2"]["section"], p.name + " M2")
-				j["to"] = p.free_spot("m2")
+				var v := pool.post(j["kind"], Vector3(at.x, 0, at.y), atan2(-next.x, -next.y), false)
+				pool.man(v, ["rifleman", "machine_gunner"] + VehicleBrain.KINDS[v.kind].get("section", []), "%s %s" % [p.name, v.stat("name")])
+				j["to"] = p.free_spot(v.kind)
 				var pts: Array = []
 				for q in DefensePlan.stretch(p.road, s - 15.0, p.along + 40.0):
 					pts.append(Vector3(q.x, CombatMath.ground_y(q.x, q.y), q.y))
@@ -537,7 +538,7 @@ func _drive_jobs(dt: float) -> void:
 			car.home = car.pos
 			_road_jobs.remove_at(k)
 			if not car.destroyed:
-				_news("%s: M2 BRADLEY IN POSITION" % p.name, 2.5)
+				_news("%s: %s IN POSITION" % [p.name, car.stat("name")], 2.5)
 
 
 # --- what the player brings ---------------------------------------------------------------------------------------------
@@ -750,7 +751,7 @@ func attack_plan(n: int, road: String) -> Dictionary:
 	var p := _first_post(road)
 	var w: Dictionary = DefensePlan.WAVES[n]
 	if p != null and p.held():
-		w = DefensePlan.adapted(w, p.name, p.count("tow") + p.count("m2"), p.count("stinger") + p.count("m167"))
+		w = DefensePlan.adapted(w, p.name, p.count_of(DefensePlan.ARMOUR_KILLERS), p.count("stinger") + p.count_of(DefensePlan.SKY_GUNS))
 	return DefensePlan.informed(w, betrayal) if betrayed(n) else w
 
 
@@ -763,8 +764,8 @@ func betrayed(n: int) -> bool:
 func captive_facts() -> Dictionary:
 	var p := _first_post(next_road)
 	var at := p.name.capitalize() if p else "Fulda"
-	var tow := p.count("tow") + p.count("m2") if p else 0
-	var sky := p.count("stinger") + p.count("m167") if p else 0
+	var tow := p.count_of(DefensePlan.ARMOUR_KILLERS) if p else 0
+	var sky := p.count("stinger") + p.count_of(DefensePlan.SKY_GUNS) if p else 0
 	return {"photos": not photographed.is_empty(),
 		"marks": posts.map(func(x: DefensePost) -> Array: return [Vector2(x.center.x, x.center.z), x.name, x.lost]),
 		"truth": {"tank": "%s at %s, beside the road." % [_teams(tow), at] if tow > 0 else "There are none at %s yet." % at,
@@ -806,7 +807,7 @@ func betray(know: Dictionary) -> Array:
 				mark(_first_post(easy))
 			out.append("They change their plan: the attack now comes on the %s, your weakest." % DefensePlan.ROAD_NAMES[easy].to_lower())
 	if know.get("tank", false):
-		out.append("Their guns fire at your TOW launchers and Bradleys first.")
+		out.append("Their guns fire at your anti-tank weapons first.")
 	if know.get("air", false):
 		out.append("One more Hind comes, and their jets go for your air defence first.")
 	if know.get("fly", false):
@@ -976,7 +977,7 @@ func _aims(p: DefensePost) -> Array:
 	var out: Array = []
 	if betrayed(wave) and betrayal.get("tank", false):
 		for v in p.guns:
-			if v.kind in ["tow", "m2"]:
+			if v.kind in DefensePlan.ARMOUR_KILLERS:
 				out.append(v.pos)
 	return out if not out.is_empty() else [p.center]
 
@@ -992,7 +993,7 @@ func _soviet_targets() -> Array:
 			continue
 		for v in at.guns:
 			if DefensePost.crewed(v):
-				if v.kind == "m167" and betrayed(wave) and betrayal.get("air", false):
+				if v.kind in DefensePlan.SKY_GUNS and betrayed(wave) and betrayal.get("air", false):
 					out.push_front(v)
 				else:
 					out.append(v)

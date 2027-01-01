@@ -425,7 +425,7 @@ func _commander() -> void:
 		for p: DefensePost in dd._road_posts(road):
 			if p.lost:
 				continue
-			for what: String in ["tow", "squad", "stinger", "bradley", "gun", "c130", "vulcan"]:
+			for what: String in ["tow", "squad", "stinger", "leopard", "gepard", "bradley", "marder", "gun", "c130", "vulcan"]:
 				if p.coming < 3 and not (what in ["gun", "c130"] and p.count("m102") > 0) and not (what == "tow" and p.count("tow") >= 2) and not (what == "stinger" and p.count("stinger") > 0):
 					dd.order(what, p)
 	if dd.phase == "wave" and dd.time_left < 380.0:

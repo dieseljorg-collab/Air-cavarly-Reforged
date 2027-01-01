@@ -36,6 +36,9 @@ const TYPES := {
 		"life": 13.0, "decoy": 0.55, "ir_jam": 0.0, "damage": 620.0},
 	"r27": {"name": "R-27", "radar": true, "reach": Vector2(1800.0, 7500.0), "cone": 0.5, "lock_time": 3.0, "speed": 1000.0, "turn_rate": 1.4,
 		"life": 13.0, "decoy": 0.6, "ir_jam": 0.0, "damage": 620.0},
+	# off the SA-8's launcher: its radar leads it (AirDefense), chaff fools it
+	"osa": {"name": "SA-8", "radar": true, "lock_time": 2.5, "speed": 520.0, "turn_rate": 1.3,
+		"life": 9.0, "decoy": 0.55, "ir_jam": 0.0, "damage": 300.0},
 }
 const MIN_RANGE := 250.0
 const MIN_HEIGHT := 12.0          # m above the ground: lower than this the aircraft hides in the clutter

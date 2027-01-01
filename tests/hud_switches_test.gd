@@ -104,7 +104,7 @@ func _go() -> void:
 			heli.wings().start_flying(fm.pos + Vector3(900, 1200, 200), 40.0, 150.0)
 			heli.gear_target = 1.0
 		else:
-			fm.pos += Vector3(0, 60, 0)
+			fm.pos.y += 60.0 - fm.radar_alt_ft() / HeliFlightModel.FT      # not 60 m more with every swap: auto hover has a ceiling
 			fm.on_ground = false
 		fm.engine_on = true
 		fm.rpm = 1.0

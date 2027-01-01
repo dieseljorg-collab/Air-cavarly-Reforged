@@ -313,9 +313,10 @@ def lid(p, r, thick=.035, dome=.02, seg=28, under=True):
         p.lathe([(0, -.036), (r * .60, -.036), (r * .66, -.021)], (0, 0, 0), (0, 0, 1), CANVAS, seg, cap=False)
 
 
-def hatch(shut, open_, c, n, r, swing, steer="bar", thick=.035, dome=.02, grip=None, ring=.035, rise=0.0):
+def hatch(shut, open_, c, n, r, swing, steer="bar", thick=.035, dome=.02, grip=None, ring=.035, rise=0.0, reach=None):
     """The driver's hatch at c on a plate with normal n: its lid closed in `shut`; in `open_` the lid swung aside, the
-    rim, and the man's place under it. swing: (degrees the hinge lies round from the nose, clockwise from above; how far the lid turns; stand-off); rise: how far the rim stands over the roof."""
+    rim, and the man's place under it. swing: (degrees the hinge lies round from the nose, clockwise from above; how far the lid turns; stand-off); rise: how far the rim stands over the roof;
+    reach: the model's x the walls may not pass (the track runs behind it)."""
     m = frame(c, n)
     shut.mx = m
     lid(shut, r + .012, thick, dome, under=False)
@@ -335,7 +336,12 @@ def hatch(shut, open_, c, n, r, swing, steer="bar", thick=.035, dome=.02, grip=N
     open_.lathe([(r + ring, -.004), (r + ring, .012), (r + .012, .016), (r + .010, .024), (r - .004, .024)], (0, 0, 0), (0, 0, 1), PAINT, 28, cap=False)
     open_.lathe([(r + .018, .015), (r + .016, .027), (r - .002, .027), (r - .010, .018), (r - .010, .004), (r - .003, .002)], (0, 0, 0), (0, 0, 1), RUBBER, 28, cap=False)
     wide = r + .12
+    old = set(open_.bm.verts)
     open_.lathe([(r - .004, .020), (r - .004, -.03 - rise), (wide, -.05 - rise), (wide, -.95), (0, -.95)], (0, 0, 0), (0, 0, 1), INSIDE, 28, cap=False)
+    if reach is not None:
+        for v in open_.bm.verts:
+            if v not in old and abs(v.co.x) > abs(reach):
+                v.co.x = reach
     # seat back and cushion, gauges on a panel ahead of him, what he steers with
     open_.box((0, -wide + .09, -.42), (.38, .09, .46), CANVAS, .03)
     open_.box((0, -.10, -.72), (.42, .42, .10), CANVAS, .03)

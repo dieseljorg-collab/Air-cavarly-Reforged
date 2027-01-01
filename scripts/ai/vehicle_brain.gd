@@ -37,7 +37,8 @@ const KINDS := {
 	# era: mm of steel its reactive armour bricks are worth, front and sides, against shaped charges.
 	# section: men riding in the back who get out at the fight. gun_x: how far beside the gun its
 	# gunner sits (an open gun, he goes round with it). missile: anti-tank missiles and artillery:
-	# indirect fire, see GroundFire. sky: on NATO's side it also fires at aircraft. burns: what its load does when it goes up, [radius, damage].
+	# indirect fire, see GroundFire. sky: on NATO's side it also fires at aircraft.
+	# sam: its launcher fires missiles at aircraft (AirDefense): kind (Manpads.TYPES), how many, s to load again. burns: what its load does when it goes up, [radius, damage].
 	# A buttoned-up BRDM / BTR crew sees the ground only through periscopes (short gun_view),
 	# but the KPVT reaches far once they have a target, and they see a helicopter fine.
 	# M1151 HMMWV: 4.93 x 2.31 x 1.99 m, armour kit stops 7.62 mm ball, .50 goes through.
@@ -233,6 +234,38 @@ const KINDS := {
 		"gun_height": 0.0, "gun_z": 0.72, "gun_x": -0.34, "enclosed": false, "gun_round": "762x51",
 		"gun_view": 1800.0, "gun_falloff": 1500.0, "aa_fire": "", "static": true, "missile_only": true,
 		"missile": {"round": "tow2", "count": 6, "reach": Vector2(65.0, 3750.0), "speed": 190.0, "rest": Vector2(14.0, 20.0)}},
+	# Leopard 2A4 of the Bundeswehr, 1988: 120 mm smoothbore, thick turret front, quick for its weight.
+	# Hull 7.72 (9.67 with the gun) x 3.70 x 2.48 m, a crew of four.
+	"leo2": {"name": "LEOPARD 2", "seats": 4, "health": 1800.0, "blast": 0.07,
+		"armour": {"front": 560.0, "side": 65.0, "rear": 40.0, "top": 30.0},
+		"max_speed": 15.0, "accel": 2.6, "length": 7.72, "width": 3.7, "height": 2.48,
+		"gun_height": 0.55, "gun_z": 0.1, "enclosed": true, "gun_round": "120mm",
+		"gun_view": 550.0, "gun_falloff": 1100.0, "aa_fire": "mg3", "splinter_proof": true,
+		"cannon": {"rest": Vector2(6.5, 8.5), "blast": 5.5, "damage": 135.0}},
+	# Marder 1A3: 20 mm gun in a small turret that looks well up, a Milan launcher beside it, a section
+	# behind the ramp. Its extra plates stop 30 mm in front. 6.88 x 3.38 x 3.0 m.
+	"marder": {"name": "MARDER", "seats": 9, "health": 800.0, "blast": 0.33,
+		"armour": {"front": 60.0, "side": 30.0, "rear": 22.0, "top": 12.0},
+		"max_speed": 14.0, "accel": 2.3, "length": 6.88, "width": 3.38, "height": 2.55,
+		"gun_height": 0.95, "gun_z": 0.0, "enclosed": true, "gun_round": "20x139",
+		"gun_view": 420.0, "gun_falloff": 750.0, "aa_fire": "rh202", "sky": true,
+		"section": ["rifleman", "machine_gunner", "rifleman", "rpg", "medic", "rifleman"],
+		"missile": {"count": 5, "reach": Vector2(150.0, 2000.0), "speed": 190.0, "rest": Vector2(14.0, 21.0)}},
+	# Gepard: two 35 mm guns beside a turret with a search radar behind and a tracking radar in front, on
+	# the Leopard 1's hull. NATO's answer to the Shilka. 6.85 (7.68 with the guns) x 3.27 x 3.0 m.
+	"gepard": {"name": "GEPARD", "seats": 3, "health": 650.0, "blast": 0.4,
+		"armour": {"front": 60.0, "side": 30.0, "rear": 20.0, "top": 12.0},
+		"max_speed": 14.0, "accel": 2.2, "length": 6.85, "width": 3.27, "height": 2.9,
+		"gun_height": 1.1, "gun_z": 0.1, "enclosed": true, "gun_round": "35x228",
+		"gun_view": 220.0, "gun_falloff": 750.0, "aa_fire": "gepard", "sky": true, "stays": true},
+	# SA-8 (9K33 Osa): six missiles in boxes, search and tracking radar on one turret, on a swimming
+	# six-wheeled lorry of thin steel. No gun at all. 9.14 x 2.78 x 4.2 m.
+	"sa8": {"name": "SA-8", "seats": 4, "health": 380.0, "blast": 0.8,
+		"armour": {"front": 5.0, "side": 4.0, "rear": 4.0, "top": 4.0},
+		"max_speed": 14.0, "accel": 2.0, "length": 9.14, "width": 2.78, "height": 2.9,
+		"gun_height": 1.5, "gun_z": 0.7, "enclosed": true, "gun_round": "127x108", "missile_only": true,
+		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "osa", "stays": true, "burns": [9.0, 200.0],
+		"sam": {"kind": "osa", "count": 6, "reload": 60.0}},
 	# Stores for a helicopter to bring: a ton of ammunition on a pallet, a 500 gallon fuel drum
 	"stores": {"name": "AMMUNITION", "seats": 1, "health": 90.0, "blast": 1.0,
 		"armour": {"front": 1.0, "side": 1.0, "rear": 1.0, "top": 1.0},
@@ -424,6 +457,11 @@ func is_static() -> bool:
 ## Its gun is laid by radar (ZSU-23-4): EnemyAntiAir's "radar" rules, and a dish to turn.
 func has_radar() -> bool:
 	return bool(EnemyAntiAir.ROLE_FIRE.get(String(stat("aa_fire")), {}).get("radar", false))
+
+
+## What a warning receiver shows for its radar.
+func radar_tag() -> String:
+	return String(EnemyAntiAir.ROLE_FIRE.get(String(stat("aa_fire")), {}).get("tag", "23"))
 
 
 ## The gunner sits inside a turret (BRDM-2, BTR-70) rather than standing in a hatch.

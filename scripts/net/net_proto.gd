@@ -8,7 +8,7 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 14
+const VERSION := 15
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
@@ -32,7 +32,7 @@ const REPLENISH := "replenish"   # client -> host: [REPLENISH, base, radius] lan
 const PAX_HIT := "pax"           # client -> host: [PAX_HIT] a round came through your cabin
 # homing missiles and flares
 const FLARES := "flares"         # anyone: [FLARES, peer id] one flare salvo thrown
-const LAUNCH := "launch"         # host -> owner: [LAUNCH, from] a missile was fired at you
+const LAUNCH := "launch"         # host -> owner: [LAUNCH, from, metres, led by a radar] a missile was fired at you
 const THREAT := "threat"         # host -> owner: [THREAT, metres, where] the nearest one still homing on you (-1 = none)
 # radars, jammers and chaff
 const RADARS := "radars"         # host -> owner: [RADARS, [vehicle id, ...], [pos, ...], [level, ...]] the radars your receiver hears
@@ -70,7 +70,8 @@ const ACT_ROPE := 5              # sliding down it
 const ROLES := ["rifleman", "machine_gunner", "rpg", "sniper", "medic", "cannon", "grad"]     # "cannon": a tank gun, "grad": a rocket leaving a launcher, for E_SHOT only
 const KINDS := ["gun_truck", "technical", "matv", "brdm2", "btr70", "zu23", "humvee", "t72", "scud", "m1a1", "zsu234",
 	"t80bv", "bmp2", "bm21", "d30", "ural", "uralfuel",
-	"m2", "m113", "m35", "m49", "m102", "m198", "m167", "tow", "stores", "bladder"]   # only ever append (64 fit)
+	"m2", "m113", "m35", "m49", "m102", "m198", "m167", "tow", "stores", "bladder",
+	"leo2", "marder", "gepard", "sa8"]   # only ever append (64 fit)
 
 # aircraft flag bits
 const F_ENGINE := 1
