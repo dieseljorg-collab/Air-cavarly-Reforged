@@ -362,6 +362,86 @@ func _seat_crew() -> void:
 			crew_figures[item[0]] = f
 
 
+## Seats whose people have got out (bailed out, or the pilot on foot): nobody is drawn there.
+var crew_out := {}
+## Two-seat jets whose models show the pilot only: the navigator gets out as well.
+const BACK_SEATERS := ["tornado", "rf4", "su24"]
+
+
+## The seats with somebody in them: "pilot", "copilot" (a gunship's front seat, a jet's back seat),
+## "gunner_l", "gunner_r".
+func people() -> Array:
+	var out := ["pilot"]
+	for s: String in ["copilot", "gunner_l", "gunner_r"]:
+		if not _crew_nodes(s).is_empty() or s == "copilot" and (damage.zone(s) != null or def.id in BACK_SEATERS):
+			out.append(s)
+	return out.filter(func(s: String) -> bool: return not crew_out.has(s))
+
+
+## Where the man in `seat` sits, in the aircraft's frame.
+func seat_place(seat: String) -> Vector3:
+	var z := damage.zone(seat)
+	if z:
+		return z.center
+	var e := def.cockpit_eye
+	return e if seat == "pilot" else e + Vector3(0, 0, 1.3)
+
+
+## The people in `seats` are out of the aircraft: their seats are empty.
+func set_crew_out(seats: Array) -> void:
+	for s: String in seats:
+		crew_out[s] = true
+		for n: Node3D in _crew_nodes(s):
+			n.visible = false
+	if guns:
+		guns.set_station("")
+	_rejoin()
+
+
+## Everyone is back in his seat (a new aircraft, or the pilot climbed in again).
+func set_crew_back() -> void:
+	if crew_out.is_empty():
+		return
+	for s: String in crew_out:
+		for n: Node3D in _crew_nodes(s):
+			n.visible = true
+	crew_out.clear()
+	_rejoin()
+
+
+func _rejoin() -> void:
+	var join := AircraftJoin.of(model)
+	if join and join.joined():
+		join.undo(false)
+
+
+## What is drawn of the man in `seat`: body, arms and legs (the legs hang on the airframe, beside the body).
+func _crew_nodes(seat: String) -> Array:
+	var out := []
+	if model == null:
+		return out
+	for side: String in guns.guns:
+		var g: DoorGunner = guns.guns[side]
+		if g.body and seat == gun_seat(side):
+			out.append(g.body)
+	if seat not in ["pilot", "copilot"] or def.cockpit_hide.is_empty():
+		return out
+	var mine: String = def.cockpit_hide[0]
+	var stem := mine
+	if seat == "copilot":
+		if mine.ends_with("_R"):
+			stem = mine.trim_suffix("_R") + "_L"
+		elif mine.ends_with("_L"):
+			stem = mine.trim_suffix("_L") + "_R"
+		else:
+			return out
+	for n: Node3D in model.find_children(stem + "*", "Node3D", true, false):
+		var rest := String(n.name).trim_prefix(stem)
+		if rest == "" or rest.begins_with("_Arm") or rest.begins_with("_Leg"):
+			out.append(n)
+	return out
+
+
 ## Who is hurt now, from the damage model, or from the owner's game for a co-op or replay aircraft.
 func crew_bits() -> int:
 	return remote_crew if remote_crew >= 0 else (damage.crew_bits() if damage else 0)
@@ -474,6 +554,7 @@ func change_aircraft(new_def: AircraftDef) -> void:
 	fm.gear_up = false
 	model.free()
 	model = null
+	crew_out.clear()
 	_door_target.clear()
 	_blades.clear()
 	_blur_mats.clear()
@@ -1089,6 +1170,7 @@ func _reset() -> void:
 	_auto_phase = ""
 	_had_power = true
 	restore_blades()
+	set_crew_back()
 	if controls:
 		controls.crash_dialog = {}
 	fm.reset(spawn, spawn_heading)

@@ -237,6 +237,7 @@ func walk() -> String:
 	if _hud and not _hud.sources.has(hud_marks):
 		_hud.sources.append(hud_marks)
 	_take_view()
+	heli.set_crew_out(["pilot"])             # his own seat is empty while he walks
 	cam.rel_yaw = 0.0
 	var near := ride.at_hand()
 	_say("ON FOOT. WALK UP TO A VEHICLE TO GET IN%s" % (": THE %s IS RIGHT HERE" % near.display_name() if near else ", OR CALL ONE ON THE RADIO"), 4.0)
@@ -277,32 +278,11 @@ func release() -> void:
 	leave_gun()
 	heli.autopilot = Callable()
 	heli.guns.trigger = false
-	controls.on_foot = false
 	controls.crash_dialog = {}
-	for b in TouchControls.TOP_BUTTONS:
-		if _hidden_tops.get(b[0], false):
-			controls.hidden_buttons[b[0]] = true
-		else:
-			controls.hidden_buttons.erase(b[0])
 	controls.hidden_buttons.erase("replay")
 	controls.collective = clampf(heli.fm.collective, 0.0, 1.0)
-	if ui:
-		ui.queue_free()
-		ui = null
-	if cam:
-		cam.current = false
-		cam.queue_free()
-		cam = null
-	heli_cam.set_process(true)
-	heli_cam.current = true
-	for n in _hidden_ui:
-		if is_instance_valid(n):
-			n.visible = true
-			n.set_process_input(true)
-			n.set_process(true)
-	_hidden_ui.clear()
-	if battle._label:
-		battle._label.visible = true
+	_give_back_view()
+	heli.set_crew_back()
 	if _hud:
 		_hud.sources.erase(hud_marks)
 	if marine and aboard():
@@ -322,6 +302,34 @@ func release() -> void:
 	elif not heli.fm.on_ground:
 		heli._hover_on()
 	controls.show_message("YOU HAVE THE CONTROLS", 2.5)
+
+
+## The flying camera, buttons and HUD as they were before _take_view.
+func _give_back_view() -> void:
+	controls.on_foot = false
+	for b in TouchControls.TOP_BUTTONS:
+		if _hidden_tops.get(b[0], false):
+			controls.hidden_buttons[b[0]] = true
+		else:
+			controls.hidden_buttons.erase(b[0])
+	_hidden_tops.clear()
+	if ui:
+		ui.queue_free()
+		ui = null
+	if cam:
+		cam.current = false
+		cam.queue_free()
+		cam = null
+	heli_cam.set_process(true)
+	heli_cam.current = true
+	for n in _hidden_ui:
+		if is_instance_valid(n):
+			n.visible = true
+			n.set_process_input(true)
+			n.set_process(true)
+	_hidden_ui.clear()
+	if battle._label:
+		battle._label.visible = true
 
 
 ## The Marine: one of squad 0, in the seat by his door (or, on foot, nowhere yet).
@@ -442,6 +450,36 @@ func step(dt: float) -> void:
 		marine.view_yaw = cam.yaw
 		marine.view_pitch = cam.pitch if not aboard() else cam.rel_pitch
 	_check_marine()
+
+
+# --- what the bailed-out pilot (DownedMarine) has on his screen besides ---------------------------
+## Round buttons: [id, label, colour].
+func extra_buttons() -> Array:
+	return []
+
+
+## Buttons in the top row: [id, label, lit].
+func extra_top() -> Array:
+	return []
+
+
+func extra_press(_id: String) -> void:
+	pass
+
+
+## The first line of the status, top left.
+func title_line() -> String:
+	return "MARINE: %s%s" % [MarineClass.get_class_def(marine.class_id)["name"], "  (IN THE DOOR)" if aboard() else ""]
+
+
+## How hard he is to spot: [text, colour, 0..1], or [] where it doesn't matter.
+func hidden_line() -> Array:
+	return []
+
+
+## The camera stays on the aircraft it was told to follow.
+func watches_aircraft() -> bool:
+	return false
 
 
 func _door_always_open() -> bool:

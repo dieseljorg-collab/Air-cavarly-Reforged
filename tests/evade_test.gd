@@ -1,14 +1,15 @@
 extends SceneTree
 ## Downed pilot on foot: godot --headless --path . --script res://tests/evade_test.gd
 ## 1. A survivable crash: once the wreck lies still the crash panel offers BAIL OUT.
-## 2. BAIL OUT: the pilot is on the ground by the wreck, the flight controls hide, the camera is
-##    over his shoulder, and a search party is on its way.
+## 2. BAIL OUT: the pilot is on the ground by the wreck with a Marine's controls, the aircraft is
+##    empty, exactly as many people are outside as were in it, and a search party is on its way.
 ## 3. The move stick walks him the way the camera looks; HIDE makes him slow and hard to spot,
 ##    and an insurgent who would see him standing doesn't see him crouched in the open at
 ##    80 m; a shot gives him away.
 ## 4. The search party sweeps the ground round him.
-## 5. The rescue launches, asks for smoke, lands at the smoke, and he boards: RESCUED, the
-##    squad comes too, and the rescue flies home. OK puts everything back for flying.
+## 5. The rescue launches (big enough for everybody), asks for smoke, lands at the smoke, and waits
+##    until everyone is in: RESCUED, and it flies home. OK puts everything back for flying, the
+##    rescued soldiers in the new aircraft's cabin.
 ## 6. Shot dead on foot: KILLED IN ACTION. Down and reached by the enemy: CAPTURED.
 ## 7. A very hard crash can kill the pilot: no BAIL OUT then.
 
@@ -42,6 +43,8 @@ func _run(seconds: float, until: Callable = Callable()) -> float:
 		evade.step(DT)
 		if evade.cam:
 			evade.cam._process(DT)
+		if evade.rescue:
+			evade.rescue._process(DT)
 		t += DT
 		if until.is_valid() and until.call():
 			break
@@ -84,6 +87,9 @@ func _main() -> void:
 	print("  crash spot ", spot, " ", spot.distance_to(MapLayout.FOB), " m from the base")
 
 	# 1. a survivable crash
+	var riders := battle.aboard()
+	var was_people := heli.people()
+	_check("before: 4 crew and %d soldiers aboard" % riders, was_people.size() == 4 and riders == 8)
 	_crash(spot, 9.0)
 	_check("the aircraft crashed (%s, %.1f m/s)" % [heli.fm.crash_reason, heli.fm.worst_impact], heli.fm.crashed)
 	if not evade.pilot_alive:
@@ -98,6 +104,9 @@ func _main() -> void:
 
 	# 2. bail out
 	var n_before := battle.soldiers.size()
+	heli.damage.zone("gunner_r").hp = 0.0        # one killed in the crash, the others unhurt
+	heli.damage.zone("copilot").hp = heli.damage.zone("copilot").max_hp
+	heli.damage.zone("gunner_l").hp = heli.damage.zone("gunner_l").max_hp
 	controls.action.emit("crash_bail")
 	var p := evade.pilot
 	_check("bailed out: pilot on the ground", evade.active and p != null and p.alive() and p.on_ground())
@@ -108,14 +117,54 @@ func _main() -> void:
 	evade.cam._place(0.0)
 	var eye_h := evade.cam.global_position.y - p.pos.y
 	_check("eye at standing height (%.2f m)" % eye_h, eye_h > 1.45 and eye_h < 1.75)
+	_check("the aircraft is empty: no crew in the seats, no soldiers in the cabin", heli.people().is_empty() and battle.aboard() == 0)
+	var shown_crew := 0
+	for m: MeshInstance3D in heli.model.find_children("*", "MeshInstance3D", true, false):
+		var nm := String(m.name)
+		if (nm.begins_with("UH60_Pilot_") or nm in ["DoorGunner_L", "DoorGunner_R"]) and m.is_visible_in_tree():
+			shown_crew += 1
+	_check("...nothing of them is drawn (%d parts)" % shown_crew, shown_crew == 0)
+	var soldiers_dead := 0
+	for s in battle.soldiers:
+		if s.is_dead() and battle.group_of.get(s.id, "") == "squad" and s.pos.distance_to(heli.global_position) < 25.0:
+			soldiers_dead += 1
+	_check("everybody is outside: %d crew (1 dead), %d soldiers alive, %d dead beside the wreck" % [evade.crew.size(), evade.party.size() - 2, soldiers_dead],
+		evade.crew.size() == 3 and evade.party.size() - 2 + soldiers_dead == riders)
+	_check("the status counts them: %s" % evade.with_you_line(), evade.with_you_line().begins_with("WITH YOU: 2 CREW"))
+	_check("a bigger party brings a bigger search (%d)" % evade.hunters.size(), evade.hunters.size() >= 6)
+	_run(6.0)
+	var near_him := 0
+	for s in evade.party:
+		if s.on_ground() and s.pos.distance_to(heli.global_position) < 30.0 and not s.state == SoldierBrain.State.DISMOUNT:
+			near_him += 1
+	_check("all of them have climbed out (%d of %d)" % [near_him, evade.party.size()], near_him == evade.party.size())
+	# a Marine's features
+	var ids: Array = evade.ui._small_buttons().keys()
+	_check("AIM, RELOAD, grenades, crouch, run and smoke on the screen (%s)" % ", ".join(PackedStringArray(ids)),
+		["aim", "reload", "special", "crouch", "run", "smoke"].all(func(i: String) -> bool: return ids.has(i)))
+	evade.ui._press("aim")
+	_run(0.5)
+	_check("AIM looks through the carbine's sight", p.aiming and evade.cam.vm.ads > 0.5 and evade.cam.vm.mesh != null)
+	evade.ui._press("aim")
+	p.health = 40.0
+	var stood := p.pos
+	p.pos += (p.pos - heli.global_position).normalized() * 25.0      # away from the men who are down
+	evade.ui._press("aid")
+	_run(MarineClass.HEAL_TIME + 0.5)
+	_check("first aid on himself (%d health, %d kits left)" % [int(p.health), p.aid_kits], p.health > 80.0 and p.aid_kits == 1)
+	p.pos = stood
+	var items := evade.kit.radio_items().map(func(i: Array) -> String: return i[0])
+	_check("radio: hold, mark a target (%s)" % ", ".join(PackedStringArray(items)), items.has("stay_here") and items.has("mark"))
 	var body: Node3D = battle.nodes[p.id]
 	var hidden_ok := true
 	for g: GeometryInstance3D in body.find_children("*", "GeometryInstance3D", true, false):
 		if g.layers & evade.cam.cull_mask:
 			hidden_ok = false
 	_check("his own body is hidden from the first-person camera", hidden_ok)
+	evade.cam._process(DT)
 	_check("carbine held in view", evade.cam._gun != null and evade.cam._gun.visible)
 	evade.cam.toggle_view()
+	evade.cam._process(DT)
 	evade.cam._place(0.0)
 	var back_d := Vector2(evade.cam.global_position.x - p.pos.x, evade.cam.global_position.z - p.pos.z).length()
 	var shown := false
@@ -124,7 +173,7 @@ func _main() -> void:
 			shown = true
 	_check("VIEW: over the shoulder (%.1f m back), body drawn again" % back_d, not evade.cam.first_person and back_d > 1.5 and shown and not evade.cam._gun.visible)
 	evade.cam.toggle_view()
-	_check("a search party of %d is coming" % evade.hunters.size(), evade.hunters.size() >= 4 and battle.soldiers.size() > n_before)
+	_check("a search party of %d is coming" % evade.hunters.size(), battle.soldiers.size() > n_before)
 	_check("pilot is nobody's squad (PICK UP leaves him alone)", battle.squad_of.get(p.id) == -99)
 
 	# 3. walking, hiding, being seen
@@ -202,9 +251,20 @@ func _main() -> void:
 		if s.team == SoldierBrain.ENEMY and s.pos.distance_to(p.pos) < 1500.0:
 			s._die()
 	evade._second_t = INF
+	p.hiding = false
+	evade.kit.radio("follow_me")
+	for s in evade.party:                       # one man down: he has to be carried
+		if battle.group_of[s.id] == "squad" and s.state != SoldierBrain.State.WOUNDED and s.role != "medic":
+			s.wound(900.0)
+			break
+	for s in evade.party:                       # (nobody patches him up before the rescue is here)
+		if s.role == "medic":
+			s.set_role("rifleman")
 	evade.launch_t = evade.time + 0.5
 	_run(1.0)
 	_check("the rescue launched", evade.rescue != null and evade.rescue_state == "inbound")
+	_check("a %s with %d seats for %d" % [evade.rescue.def.display_name, evade.rescue.def.seats.size(), evade.out_there() + 1],
+		evade.rescue.def.seats.size() >= evade.out_there() + 1)
 	var launched := evade.rescue_pilot.pos
 	var smoke_asked := func() -> bool: return said.any(func(t: String) -> bool: return t.contains("POP SMOKE"))
 	var tt := _run(240.0, smoke_asked)
@@ -216,21 +276,27 @@ func _main() -> void:
 		Vector2(evade.rescue_pilot.pos.x - p.pos.x, evade.rescue_pilot.pos.z - p.pos.z).length()],
 		evade.rescue_state == "ground" and Vector2(evade.rescue_pilot.pos.x - evade.smoke_at.x, evade.rescue_pilot.pos.z - evade.smoke_at.z).length() < 30.0)
 	# walk to the door
+	var alive_out := evade.out_there()
 	var walk := func() -> bool:
-		var to := evade.rescue_pilot.pos - p.pos
+		var to := battle.door_point(p) - p.pos
 		evade.cam.yaw = atan2(-to.x, -to.z)
 		p.move = Vector2(0, 1)
 		return evade.result != ""
 	p.hiding = false
 	p.running = true
-	tt = _run(60.0, walk)
+	tt = _run(110.0, walk)
 	_check("ran to the door and boarded: RESCUED (%.0f s)" % tt, evade.result == "rescued" and controls.crash_dialog.get("title", "") == "RESCUED")
 	print("  ", controls.crash_dialog.get("text", ""))
-	_check("flight controls back for the panel, on-foot controls gone", not controls.on_foot and evade.ui == null)
+	_check("nobody left behind: %d crew and %d soldiers of %d in the rescue" % [evade.rescued_crew, evade.rescued_squad, alive_out],
+		evade.rescued_crew + evade.rescued_squad == alive_out and evade.rescued_crew == 2)
+	_check("flight controls back for the panel, on-foot controls gone", not controls.on_foot and (evade.ui == null or not evade.ui.visible))
 	_check("the rescue flies off home", evade.rescue_state == "outbound")
 	_run(5.0)
 	_check("...climbing away (%.0f m up)" % evade.rescue_pilot.agl(heli.fm.ground_height), evade.rescue_pilot.agl(heli.fm.ground_height) > 10.0)
+	var saved := evade.rescued_squad
 	controls.action.emit("crash_ok")
+	_check("the %d rescued soldiers ride in the new aircraft, the crew are in their seats" % saved,
+		battle.aboard() == saved and heli.people().size() == 4 and battle.local_squad().heli == heli)
 	_check("OK: a new aircraft at the base, the flying camera back", not heli.fm.crashed and evade.cam == null and (world.get_node("HeliCamera") if world.has_node("HeliCamera") else null) == null)
 	var hc: Camera3D = null
 	for c in world.get_children():

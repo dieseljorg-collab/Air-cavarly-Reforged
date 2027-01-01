@@ -93,10 +93,14 @@ func _views(dt: float, _m: MarineBrain) -> void:
 	if director and director.ride and director.ride.riding():
 		director.ride.view(self, dt)
 		return
+	if aircraft != null and director and director.watches_aircraft():
+		_place(dt)
+		return
 	if aircraft != null:
 		aircraft = null
 	_hide_neighbours(false)
 	_place(dt)
+	_hide_close()
 	fov = _zoom_fov
 
 
@@ -196,6 +200,22 @@ func _hide_neighbours(on: bool) -> void:
 		if not _hidden_mates.has(n):
 			_set_layers(n, DoorGunner.BODY_HIDDEN_LAYER)
 	_hidden_mates = want
+
+
+## On foot a man who stands where the camera is would fill the screen from the inside: not drawn.
+func _hide_close() -> void:
+	if director == null or director.battle == null:
+		return
+	var reach := 0.75 if first_person else 1.3
+	for s: SoldierBrain in director.battle.soldiers:
+		if s == brain or s.state == SoldierBrain.State.RIDING:
+			continue
+		if absf(s.pos.x - global_position.x) > reach or absf(s.pos.z - global_position.z) > reach or absf(s.pos.y + 0.9 - global_position.y) > 1.6:
+			continue
+		var n: Node3D = director.battle.nodes.get(s.id)
+		if n and not _hidden_mates.has(n):
+			_set_layers(n, DoorGunner.BODY_HIDDEN_LAYER)
+			_hidden_mates[n] = true
 
 
 func _set_layers(n: Node3D, layer: int) -> void:

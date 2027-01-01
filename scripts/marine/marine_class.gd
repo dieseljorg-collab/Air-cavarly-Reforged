@@ -35,6 +35,10 @@ const CLASSES := {
 	"corpsman": {"name": "CORPSMAN", "weapon": "M4 CARBINE + TRAUMA KIT", "role": "medic",
 		"mags": 6, "gap": 0.12, "range": 220.0, "cone": 22.0, "speed": 1.05, "special": "heal", "count": 6,
 		"text": "Patches up downed Marines (and yourself) so they fight on."},
+	# not on the MARINE screen: the player after bailing out (DownedMarine)
+	"aircrew": {"name": "AIRCREW", "weapon": "M4 CARBINE + SURVIVAL VEST", "role": "rifleman",
+		"mags": 5, "gap": 0.14, "range": 200.0, "cone": 22.0, "speed": 1.0, "special": "frag", "count": 2, "aid": 2,
+		"text": "What a pilot has on him when he climbs out of the wreck."},
 }
 
 ## The special weapons' numbers: blast radius (m), damage at the centre, reach (m), flight speed.
