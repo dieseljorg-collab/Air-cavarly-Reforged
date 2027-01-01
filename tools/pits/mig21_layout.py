@@ -282,7 +282,7 @@ jewel("SAU_ON", 84, 17, GRN, "САУ: the autopilot is ready", 4); toggle("af_lo
 board(RW, "sill_r", 4, 2, 200, 74, "Emergency gear, flood light", .002, light="", res=1.8, screwed=False)
 item("pull", "alt_gear", 48, 44, "АВАР ШАССИ: pull it, the gear comes down with compressed air when the pressure is gone", look="tag_handle", pos=["IN", "OUT"], start=0, travel=.045); TG(48, 22, "АВАР ШАССИ", 2.3)
 knob("lt_flood", 128, 40, "БЕЛЫЙ СВЕТ: flood light in the whole cockpit", 0, 11, "round", None, None); TG(168, 40, "БЕЛЫЙ СВЕТ\nЯРЧЕ", 2.0); rivets((8, 10), (8, 68), (94, 10), (94, 68), (192, 10), (192, 68))
-board(RW, "jett", 440, 2, 250, 74, "Canopy jettison", .002, light="", res=1.8, screwed=False); item("pull", "can_jett", 150, 52, "СБРОС ФОНАРЯ: blows the canopy off (kept from working here)", look="jettison_arm", pos=["IN", "OUT"], start=0, travel=.012); text(150, 68, "СБРОС ФОНАРЯ", 3.0, "plate"); rivets((8, 10), (8, 66), (242, 10), (242, 66))
+board(RW, "jett", 440, 2, 250, 74, "Canopy jettison", .002, light="", res=1.8, screwed=False); item("pull", "can_jett", 150, 52, "СБРОС ФОНАРЯ: blows the canopy off (kept from working here)", look="jettison_arm", pos=["IN", "OUT"], start=0, travel=.012); text(96, 18, "СБРОС ФОНАРЯ", 3.4, "plate"); text(96, 27, "ТЯНИ НАЗАД", 2.2); rivets((8, 10), (8, 66), (242, 10), (242, 66))
 board(RW, "t10", 6, 84, 72, 112, "Warning lamps (Т-10)", .008, BLK)
 RD, AM = (1, .13, .06), (1, .62, .10)
 lampset([("T_GENP", "ГЕНЕР\nПОСТ", RD, "ГЕНЕРАТОР =: no direct current"), ("T_GENX", "ГЕНЕР\nПЕРЕМ", RD, "ГЕНЕРАТОР ~: no alternating current"), ("T_FIRE", "ПОЖАР", RD, "FIRE in the engine"), ("T_HYB", "ДАВЛ\nБУСТ", RD, "СЛЕДИ ДАВЛ БУСТ: the boosters lose their hydraulic pressure"), ("T_HYO", "ДАВЛ\nОСН", RD, "СЛЕДИ ДАВЛ ОСН: the main hydraulic pressure is lost"), ("T_RES", "РАСХОДН\nБАК", RD, "РАСХОДНЫЙ БАК: the last tank runs empty"),
@@ -352,7 +352,7 @@ board(LL, "thrq", 420, 2, 262, 82, "Throttle", .003, res=2.2, screwed=False)
 item("throttle_mig", "thr1", 84, 46, "THROTTLE: tap it over the stop at СТОП, drag it from МАЛЫЙ ГАЗ to full and on to the afterburner", travel=.112)
 for _u, _s in ((44, "СТОП"), (88, "М.ГАЗ"), (158, "МАКСИМАЛ"), (212, "ФОРСАЖ")):
     TG(_u, 62, _s, 2.4)
-knob("friction", 244, 24, "ТУГО: how stiff the throttle moves", .4, 9, "round", None, None); TG(244, 40, "ТУГО", 1.9)
+knob("friction", 244, 56, "ТУГО: how stiff the throttle moves", .4, 9, "round", None, None); TG(244, 40, "ТУГО", 1.9)
 board(LL, "nosew", 686, 4, 118, 76, "Nose wheel, trim", .004); toggle("nws", 24, 42, "УПР КОЛЕСОМ: the nose wheel turns with your steering", ["ВКЛ", "ОТКЛ"], 0, "УПР КОЛЕСОМ", loop=True); toggle("rud_trim", 74, 42, "ТРИММЕР: pitch trim forward, back, or by itself", ["ПИКИР", "НЕЙТР", "КАБРИР"], 1, "ТРИММЕР", loop=True); capbut("t_g", 102, 42, "ППК: tests the anti-g suit, it squeezes your legs", 6.5, (176, 40, 34)); TG(101, 24, "ППК", 1.7)
 # right ledge
 board(RL, "airp", 6, 4, 150, 78, "Compressed air", .004); knob("lt_warn", 20, 30, "ЯРКОСТЬ ТАБЛО: brightness of the signal lamps", 1, 9, "round", None, None); TG(20, 50, "ЯРК ТАБЛО", 1.6)

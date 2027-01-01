@@ -12,7 +12,7 @@ static func paint(c: CanvasItem, middle: Vector2, aim: Vector2, m: Dictionary) -
 	var net := Color(G, 0.35 + 0.65 * float(m["net"]))
 	if float(m["net"]) > 0.03:
 		for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1)]:
-			c.draw_line(o + d * 10.0, o + d * (112.0 if d.y > 0.0 else 84.0), net, 3.0)
+			c.draw_line(o + d * 10.0, o + d * 84.0, net, 3.0)
 			for k in [28, 56, 84]: c.draw_line(o + d * k - d.orthogonal() * 7.0, o + d * k + d.orthogonal() * 7.0, net, 3.0)
 		c.draw_circle(o, 3.5, net)
 		for k in 8: c.draw_arc(o, 96.0, deg_to_rad(k * 45 + 8), deg_to_rad(k * 45 + 37), 8, net, 3.0)

@@ -204,7 +204,8 @@ def seat(g, pan, back, top, half=.190):
     b(x0 + .004, y0 - .035, 0, (.016, .05, half * 2 - .02), "SeatGrey", .006, 3)
     for s in (-1, 1):                                                  # its sides, high at the back
         slab([(x0 + .02, y0 - .13), (x0 + .03, y0 + .03), (x0 + .13, y0 + .075), (X(y0 + .20) - .03, y0 + .16), (X(y0 + .42) + .01, y0 + .42), (X(y0 + .42) + .05, y0 + .42), (X(y0) + .05, y0 - .13)], s * half, s * (half + .010), "SeatGrey")
-        b(x0 + .16, y0 + .082, s * (half + .004), (.17, .016, .024), "KM_Orange" if s > 0 else "Black", .006, -12)           # arm rest edges; the red one releases the belts
+        flat()
+        g.tube([D(x0 + .122, y0 + .080, s * (half + .005)), D((x0 + .13 + X(y0 + .20) - .03) / 2, y0 + .1265, s * (half + .005)), D(X(y0 + .20) - .036, y0 + .166, s * (half + .005))], .0105, "KM_Orange" if s > 0 else "Black", 10)        # arm rest edges; the red one releases the belts
     # quilted back, three soft rows, and the parachute's box behind the shoulders
     n = 3
     for k in range(n):
