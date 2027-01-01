@@ -322,6 +322,7 @@ func _sense_aim(a: Dictionary) -> void:
 	a["weapon"] = heli.weapons.current()
 	a["weapon_text"] = "%s %d" % [heli.weapons.title(), heli.weapons.left()]
 	a["locked"] = heli.weapons.locked()
+	a["target_km"] = heli.weapons.distance() / 1000.0
 	a["target_spot"] = heli.weapons.target_spot()
 	a["missile_nodes"] = heli.missiles.rail_nodes().map(func(n: Variant) -> bool: return n != null and (n as Node3D).visible)
 	for id_: String in heli.weapons.carried: a[id_ + "_left"] = heli.weapons.left(id_)
