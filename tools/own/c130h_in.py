@@ -70,7 +70,7 @@ def cockpit(b):
                 b.add("pit", K.lathe("kn", [(.013, 0), (.011, .018), (0, .018)], D(2.55 + .24 * k + q, DECK + .50, sd * (CORE.half(2.8, DECK + .3) - .12)), F.dir(0, 1), m["black"], 8, caps=False))
         b.add("pit", tube("sill", [w(x, 2.62, .010) for x in (2.1, 2.5, 2.9, 3.3)], .020, m["pdark"], 7))
         b.add("pit", tube("oxh", S.round_path([w(3.10, 2.45, -.01), w(3.12, 2.30, .10), w(3.0, 2.12, .14), w(2.94, 2.20, -.01)]), .014, m["black"], 8))
-        b.add("pit", tube("grab", S.round_path([w(2.06, 2.84, -.01), w(2.06, 2.86, .09), w(2.21, 3.13, .11), w(2.22, 3.15, -.01)]), .012, m["pdark"], 10))
+        b.add("pit", tube("grab", S.round_path([w(2.46, 3.137, -.01), w(2.47, 3.137, .06), w(2.71, 3.127, .06), w(2.72, 3.127, -.01)]), .012, m["pdark"], 10))
         b.add("pit", box("ics", w(3.40, 2.70, .05), (.16, .22, .08), m["pdark"], .008))
     main_panel(b)
     quadrant(b)

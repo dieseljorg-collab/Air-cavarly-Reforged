@@ -49,6 +49,8 @@ const VIEWS := {
 		"LEFT": [44, -56, 66, Vector3(0.04, 0.0, 0.0)], "RIGHT": [-44, -56, 66, Vector3(-0.04, 0.0, 0.0)]},
 	"su17": {"FRONT": [0, -14, 74, Vector3.ZERO], "HUD": [0, -5, 32, Vector3.ZERO], "PANEL": [0, -38, 56, Vector3(0, -0.06, -0.08)],
 		"LEFT": [52, -48, 66, Vector3(0.04, 0.0, 0.0)], "RIGHT": [-52, -48, 66, Vector3(-0.04, 0.0, 0.0)]},
+	"f104": {"FRONT": [0, -14, 74, Vector3.ZERO], "HUD": [0, -5, 32, Vector3.ZERO], "PANEL": [0, -32, 56, Vector3(0, -0.06, -0.10)],
+		"LEFT": [44, -56, 66, Vector3(0.04, 0.0, 0.0)], "RIGHT": [-44, -56, 66, Vector3(-0.04, 0.0, 0.0)]},
 	"mig21": {"FRONT": [0, -14, 74, Vector3.ZERO], "HUD": [0, -5, 32, Vector3.ZERO], "PANEL": [0, -38, 56, Vector3(0, -0.06, -0.08)],
 		"LEFT": [52, -48, 66, Vector3(0.04, 0.0, 0.0)], "RIGHT": [-52, -48, 66, Vector3(-0.04, 0.0, 0.0)]},
 	"mig23": {"FRONT": [0, -14, 74, Vector3.ZERO], "HUD": [0, -5, 32, Vector3.ZERO], "PANEL": [0, -38, 56, Vector3(0, -0.06, -0.08)],

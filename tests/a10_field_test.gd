@@ -190,6 +190,8 @@ func _numbers_inside() -> bool:
 	if full.shown:                      # moving scales with boxes outside them, two lists below
 		pts = [Vector2(39, 195), Vector2(39, 233), Vector2(481, 195), Vector2(481, 233), Vector2(66, 90), Vector2(166, 40 if id == "f15" else 34), Vector2(346, 40 if id == "f15" else 34), Vector2(48, GlassHud.LISTS + 94), Vector2(476, GlassHud.LISTS + 94)]
 	if id == "su24" and full.shown: pts = Su24Hud.CORNERS      # it has its own picture on a narrower glass
+	if id == "f104" and full.shown: pts = F104Hud.CORNERS      # a sight with a ring only
+	if OS.has_environment("VERBOSE"): print("  rim ", rim)
 	return pts.all(func(p: Vector2) -> bool: return Geometry2D.is_point_in_polygon(p, rim))
 
 

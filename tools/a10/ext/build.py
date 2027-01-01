@@ -3,7 +3,7 @@ import os
 import sys
 _H = os.path.dirname(os.path.abspath(__file__))
 _T = os.path.join(_H, "..", "..")
-sys.path[:0] = [_H, os.path.join(_T, "mil"), os.path.join(_T, "heli")]
+sys.path[:0] = [_H, os.path.join(_T, "mil"), os.path.join(_T, "heli"), os.path.join(_T, "jets")]
 import heli_lib
 heli_lib.BEVEL_SEGS = 1
 import a10_ext as mod

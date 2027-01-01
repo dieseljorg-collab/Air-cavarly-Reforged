@@ -83,6 +83,75 @@ def fin_half(x, y):
     return FIN_S + _prof((x - xl) / (xt - xl)) * th * FIN_K
 
 
+class Wind:
+    """The windscreen's skin for the jets' metal shells: a flat centre pane and two quarters that bend into the bow."""
+    A, B = Vector((1.70, 2.845, POST_S)), Vector((2.755, 3.631, POST_S))
+
+    def __init__(self, b):
+        self.b, self.q, self.D = b, {"panes": {"ends": 1}, "glass": [(1.70, 2.755)] * 2}, D
+        self.rows = {}
+
+    def row(self, x):
+        """One line across, from the middle to the sill: points by their way along it."""
+        k = round(x, 5)
+        if k not in self.rows:
+            t = min(max((x - self.A.x) / (self.B.x - self.A.x), 0), 1)
+            p, f = self.A.lerp(self.B, t), t * (len(SILL) - 1)
+            i = min(int(f), len(SILL) - 2)
+            q = Vector(SILL[i]).lerp(Vector(SILL[i + 1]), f - i)
+            q0 = next(v / 200 for v in range(200) if bow_at(v / 200)[0] * .465 >= POST_S)
+            fa = [bow_at(q0 + (1 - q0) * v / 30) for v in range(31)]
+            un = [((a - fa[0][0]) / (1 - fa[0][0]), (c - fa[0][1]) / (0 - fa[0][1])) for a, c in fa]
+            up = max((t - .90) / .10, 0) ** 2 * (3 - 2 * max((t - .90) / .10, 0))          # the flat pane's metal rises into the bow
+            mid = [(p.x, p.y + up * (float(_BOW_Y(POST_S * v / 8)) - 3.612 - .019), POST_S * v / 8) for v in range(8)]
+            pts = [Vector(v) for v in mid] + [Vector((p.x + (q.x - p.x) * v, p.y + (q.y - p.y) * v, p.z + (q.z - p.z) * u)) for u, v in un]
+            for _ in range(3):                       # the corner beside the flat pane is a small bend, not a knife edge
+                pts = [pts[0]] + [(pts[v - 1] + pts[v] * 2 + pts[v + 1]) / 4 if 5 <= v <= 11 else pts[v] for v in range(1, len(pts) - 1)] + [pts[-1]]
+            run = [0]
+            for v, w in zip(pts, pts[1:]):
+                run.append(run[-1] + (w - v).length)
+            self.rows[k] = [[r / run[-1] for r in run], pts, run[-1]]
+        return self.rows[k]
+
+    def wide(self, x):
+        return self.row(x)[2]
+
+    def can(self, x, t, lift=0.0):
+        r, pts, _ = self.row(x)
+        i = next((v for v in range(1, len(r)) if r[v] >= t), len(r) - 1)
+        p = pts[i - 1].lerp(pts[i], (t - r[i - 1]) / (r[i] - r[i - 1]))
+        return tuple(p)
+
+    def sill(self, x):
+        return self.can(x, 1)[1]
+
+
+def _BOW_Y(s):
+    return K.pchip([v[0] for v in _BOW], [v[1] for v in _BOW])(s)
+
+
+def windscreen(b, three):
+    """Painted metal with three rounded panes let in, screwed round each, as on the photos."""
+    import types
+
+    import spec_jet
+    m = dict(b.m, gunblack=b.m["black"])
+    put = lambda on, *parts: b.add("windglass" if on == "glass" else "wind", *parts)        # noqa: E731
+    w = Wind(types.SimpleNamespace(m=m, add=put))
+    for f in ("framed", "wrap", "fall"):
+        setattr(w, f, types.MethodType(getattr(spec_jet.Maker, f), w))
+    x0, x1 = 1.70, 2.755
+    mid = lambda x, s: (x, s / w.wide(x))                   # noqa: E731
+    low = lambda x, d: (x, 1 - d / w.wide(x))               # noqa: E731
+    panes = [(.040, [(1.79, 0), mid(1.79, .155), mid(2.52, .155), mid(2.66, .105), (2.66, 0)]),
+             (.040, [low(1.86, .040), mid(1.96, .232), mid(2.60, .232), mid(2.700, .262), low(2.700, .045), low(2.3, .042)])]
+    w.framed(x0, x1, panes, three, "body", .055)
+    go = [D(*w.can(x0 + .003, abs(v) / 10)) for v in range(-10, 11)]
+    go = [Vector((p[0] * (-1 if v < 0 else 1), p[1], p[2])) for p, v in zip(go, range(-10, 11))]
+    from polish import strip
+    b.add("wind", strip("A10_Base", go, [F.dir(-.5, .85)] * 21, .026, .016, three))
+
+
 def build_canopy(b):
     m = b.m
     # glass from the crown to the frame, painted frame from there to the sill
@@ -100,39 +169,11 @@ def build_canopy(b):
         b.add("canopy", fix(grid("A10_CanopyFrameIn", [[(x, y - .004, s * .955) for x, y, s in r] for r in fe], m["frame"], True)))
         ends = [[bub(i, ed(i) * k / 8) for k in range(9)] for i in (last - 1, last - .5, last)]
         b.add("canopy", fix(grid("A10_CanopyFrame", ends, m["skin"])))
-    # the bow: one flat frame on the glass' front edge, and the windscreen's own ahead of it
-    for node, dx, w, lift in (("canopy", .030, .055, .006), ("wind", -.032, .058, -.002)):
+    # the canopy's own bow, slim, on the glass' front edge; rubber between it and the windscreen
+    for node, dx, w, d, lift, mats in (("canopy", .016, .044, .030, .003, three), ("wind", -.007, .024, .020, .001, [m["rubber"]] * 3)):
         pts, outs = arch([D(x + dx, y, s) for x, y, s in (bub(0, k / 40, lift) for k in range(41))], 30)
-        b.add(node, strip("A10_Bow", pts, outs, w, .034, three))
-        if node == "canopy":
-            b.add(node, screws("A10_Screws", pts, outs, .062, .0246, m["black"]))
-    # windscreen
-    pa, pb = Vector((1.70, 2.845, POST_S)), Vector((2.73, 3.612, POST_S))
-    def post(t, s=POST_S):
-        p = pa.lerp(pb, t)
-        return p.x, p.y, s
-    b.add("windglass", grid("A10_Wind", [[post(t, s) for s in (-POST_S, POST_S)] for t in (0, 1)], m["glass"], False))
-    q0 = next(k / 200 for k in range(200) if bow_at(k / 200)[0] * .465 >= POST_S)
-    fa = [bow_at(q0 + (1 - q0) * k / 18) for k in range(19)]
-    un = [((a - fa[0][0]) / (1 - fa[0][0]), (b_ - fa[0][1]) / (0 - fa[0][1])) for a, b_ in fa]
-    cols = 9
-    side = []
-    for i in range(cols):
-        t = i / (cols - 1)
-        px, py, ps = post(t)
-        f = t * (len(SILL) - 1)
-        k = min(int(f), len(SILL) - 2)
-        q = Vector(SILL[k]).lerp(Vector(SILL[k + 1]), f - k)
-        side.append([(px + (q.x - px) * v, py + (q.y - py) * v, ps + (q.z - ps) * u) for u, v in un])
-    for sd in (0, 1):
-        fix = (lambda o: K.mirrored(o)) if sd else (lambda o: o)
-        b.add("windglass", fix(grid("A10_Quarter", side[1:], m["glass"])))
-        b.add("wind", fix(grid("A10_WindBase", side[:2], m["olive"])))
-        sg = -1 if sd else 1
-        go = lambda q, n=14: smooth([D(x, y, s * sg) for x, y, s in q], n)           # noqa: E731, B023
-        b.add("wind", strip("A10_Post", go([post(t) for t in (0, .5, 1)]), [Vector((.62 * sg, .35, .70)).normalized()] * 15, .044, .032, three))
-        b.add("wind", strip("A10_Sill", go([(x, y + .008, s) for x, y, s in SILL], 18), [Vector((sg, 0, .4)).normalized()] * 19, .046, .034, three))
-    b.add("wind", strip("A10_Base", [D(1.70, 2.843, -POST_S - .02), D(1.70, 2.843, 0), D(1.70, 2.843, POST_S + .02)], [F.dir(-.5, .85)] * 3, .046, .034, three))
+        b.add(node, strip("A10_Bow", pts, outs, w, d, mats))
+    windscreen(b, three)
     b.add("wind", box("rain", (1.66, 2.835, 0), (.05, .035, .26), m["steel_d"], .01))
 
 
