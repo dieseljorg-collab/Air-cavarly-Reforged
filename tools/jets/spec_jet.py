@@ -347,10 +347,10 @@ class Maker:
                 for dy, ds, r in ((.12, 0, .05), (.26, 0, .05), (.12, .15, .04), (.12, -.15, .04), (.26, .15, .04), (.26, -.15, .04)):
                     A(self.J.lathe("dial", [(r * 1.1, 0), (r * 1.05, .010), (.001, .010)], (xp + .077, top - dy, s + ds), m["dial"], 12))
             have = set(b.nodes.get("pilot", []))
-            havep = set(b.nodes.get("pit", []))
+            haves = set(b.nodes.get("seat", []))
             self.J.pilot(b, (x, y))
-            for o in list(b.nodes["pilot"]) + list(b.nodes["pit"]):
-                if o not in have and o not in havep:
+            for o in list(b.nodes["pilot"]) + list(b.nodes["seat"]):
+                if o not in have and o not in haves:
                     o.location = o.location + Vector((s, 0, 0))
 
     # --- engines ---------------------------------------------------------------------------------------------------------

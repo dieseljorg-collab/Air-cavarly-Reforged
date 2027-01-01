@@ -79,7 +79,7 @@ def assemble(b):
     J(b, "A10_Front", ("front", "frontdecal"), root)
     J(b, "A10_Windscreen", ("wind",), root)
     J(b, "A10_Glass", ("windglass",), root)
-    J(b, "A10_Pit", ("pit",), root)
+    J(b, "A10_Pit", ("pit", "seat"), root)
     J(b, "A10_Pilot", ("pilot",), root)
 
     def hinged(name, p, q, *keys):
