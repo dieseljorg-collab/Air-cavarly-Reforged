@@ -36,47 +36,23 @@ func _on() -> bool:
 		and heli.sight.active and controls.crash_dialog.is_empty()
 
 
-func _fire_center() -> Vector2:
-	return Vector2(size.x * 0.87, size.y * 0.34)
+func _middle(id: String) -> Vector2:
+	return HudLayout.place("gun", id, size).get_center()
 
-func _fire_radius() -> float:
-	return size.y * 0.09
+func _radius(id: String) -> float:
+	return HudLayout.place("gun", id, size).size.x * 0.5
 
-func _zoom_center() -> Vector2:
-	return _fire_center() + Vector2(-_fire_radius() * 2.3, _fire_radius() * 0.25)
+func _shown(id: String) -> bool:
+	return not HudLayout.hidden("gun", id)
 
-func _zoom_radius() -> float:
-	return size.y * 0.065
+func _hit(id: String, p: Vector2, near: float) -> bool:
+	return _shown(id) and p.distance_to(_middle(id)) < _radius(id) * near
 
 func _has_gun() -> bool:
 	return heli.sight_gun != null
 
-func _gun_center() -> Vector2:
-	return _zoom_center() + Vector2(-_zoom_radius() * 0.4, _zoom_radius() * 2.6)
-
-func _gun_radius() -> float:
-	return size.y * 0.075
-
 func _display() -> SightDisplay:
 	return heli.sight_display if heli else null
-
-## DISPLAY and NEXT sit low on the left, where the collective slider is when you fly, clear of
-## the screen when you zoom onto it
-func _disp_center() -> Vector2:
-	return Vector2(size.x * 0.065, size.y * 0.75)
-
-func _next_center() -> Vector2:
-	return _disp_center() + Vector2(0, _zoom_radius() * 2.25)
-
-## FLIR / TV picture, right of DISPLAY
-func _flir_center() -> Vector2:
-	return _disp_center() + Vector2(_zoom_radius() * 2.25, 0)
-
-func _arty_center() -> Vector2:
-	return _disp_center() - Vector2(0, _zoom_radius() * 2.7)
-
-func _arty_radius() -> float:
-	return size.y * 0.08
 
 func _has_next() -> bool:
 	return _display() != null and _display().radar
@@ -138,26 +114,26 @@ func _input(event: InputEvent) -> void:
 		if t.pressed:
 			if controls.menu_open:
 				return
-			if t.position.distance_to(_fire_center()) < _fire_radius() * 1.2:
+			if _hit("gun_fire", t.position, 1.2):
 				_fire_touch = t.index
 				_fire()
 				get_viewport().set_input_as_handled()
-			elif t.position.distance_to(_zoom_center()) < _zoom_radius() * 1.25:
+			elif _hit("zoom", t.position, 1.25):
 				_zoom()
 				get_viewport().set_input_as_handled()
-			elif fire_support and t.position.distance_to(_arty_center()) < _arty_radius() * 1.2:
+			elif fire_support and _hit("arty", t.position, 1.2):
 				_artillery()
 				get_viewport().set_input_as_handled()
-			elif _display() and t.position.distance_to(_disp_center()) < _zoom_radius() * 1.25:
+			elif _display() and _hit("display", t.position, 1.25):
 				_toggle_display()
 				get_viewport().set_input_as_handled()
-			elif _display() and t.position.distance_to(_flir_center()) < _zoom_radius() * 1.1:
+			elif _display() and _hit("flir", t.position, 1.1):
 				heli.sight.flir = not heli.sight.flir
 				get_viewport().set_input_as_handled()
-			elif _has_next() and t.position.distance_to(_next_center()) < _zoom_radius() * 1.25:
+			elif _has_next() and _hit("next", t.position, 1.25):
 				_next()
 				get_viewport().set_input_as_handled()
-			elif _has_gun() and t.position.distance_to(_gun_center()) < _gun_radius() * 1.2:
+			elif _has_gun() and _hit("sight_gun", t.position, 1.2):
 				_gun_touch = t.index
 				_gun_pressed()
 				get_viewport().set_input_as_handled()
@@ -275,57 +251,62 @@ func _draw_buttons(s: GunnerSight, m: HeliMissiles) -> void:
 	if controls.menu_open:
 		return
 	# FIRE and ZOOM
-	var fc := _fire_center()
-	var fr := _fire_radius()
+	var fc := _middle("gun_fire")
+	var fr := _radius("gun_fire")
 	draw_circle(fc, fr, Color(0.85, 0.15, 0.1, 0.75 if _fire_touch != -1 else 0.45))
 	draw_arc(fc, fr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
 	var fire_label := ("MISSILE" if _has_gun() else "FIRE") if m.left > 0 else "EMPTY"
 	_centered(fc + Vector2(0, 2), fire_label, 20, Color.WHITE)
 	_centered(fc + Vector2(0, 24), str(m.left), 16, Color(1, 0.85, 0.3) if m.left == 0 else Color.WHITE)
-	var zc := _zoom_center()
-	var zr := _zoom_radius()
-	draw_circle(zc, zr, Color(0.1, 0.1, 0.1, 0.5))
-	draw_arc(zc, zr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
-	_centered(zc + Vector2(0, 0), "ZOOM", 16, Color.WHITE)
-	_centered(zc + Vector2(0, 20), s.zoom_names[s.zoom], 16, Color.WHITE)
-	if _has_gun():
-		var gc := _gun_center()
-		var gr := _gun_radius()
+	var zc := _middle("zoom")
+	var zr := _radius("zoom")
+	if _shown("zoom"):
+		draw_circle(zc, zr, Color(0.1, 0.1, 0.1, 0.5))
+		draw_arc(zc, zr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+		_centered(zc + Vector2(0, 0), "ZOOM", 16, Color.WHITE)
+		_centered(zc + Vector2(0, 20), s.zoom_names[s.zoom], 16, Color.WHITE)
+	if _has_gun() and _shown("sight_gun"):
+		var gc := _middle("sight_gun")
+		var gr := _radius("sight_gun")
 		var ng := heli.sight_gun
 		var held := _gun_touch != -1 or heli.guns.sight_trigger
 		draw_circle(gc, gr, Color(0.8, 0.45, 0.1, 0.75 if held else 0.45))
 		draw_arc(gc, gr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
 		_centered(gc + Vector2(0, 2), "GUN" if ng.ammo > 0 else "EMPTY", 20, Color.WHITE)
 		_centered(gc + Vector2(0, 22), str(ng.ammo), 16, Color(1, 0.85, 0.3) if ng.ammo == 0 else Color.WHITE)
-	if fire_support:
-		var ac := _arty_center()
+	if fire_support and _shown("arty"):
+		var ac := _middle("arty")
 		var guided := fire_support.choice() == "guided"
 		var lines := fire_support.label()
-		draw_circle(ac, _arty_radius(), Color(0.85, 0.45, 0.05, 0.6) if guided else Color(0.35, 0.38, 0.12, 0.65))
-		draw_arc(ac, _arty_radius(), 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+		draw_circle(ac, _radius("arty"), Color(0.85, 0.45, 0.05, 0.6) if guided else Color(0.35, 0.38, 0.12, 0.65))
+		draw_arc(ac, _radius("arty"), 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
 		_centered(ac + Vector2(0, 0), lines[0], 19, Color.WHITE)
 		_centered(ac + Vector2(0, 21), lines[1], 15, Color(1, 0.9, 0.5))
 		var eta := fire_support.guided_eta()
 		if eta >= 0.0:
 			_centered(size * 0.5 + Vector2(0, size.y * 0.29), "HOLD THE LASER ON IT: %d s" % ceili(eta), 22, Color(1.0, 0.75, 0.35))
 	var sd := _display()
-	if sd:
-		var dc := _disp_center()
+	if sd and _shown("display"):
+		var dc := _middle("display")
+		zr = _radius("display")
 		draw_circle(dc, zr, Color(0.1, 0.3, 0.15, 0.7 if sd.zoomed else 0.45))
 		draw_arc(dc, zr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
 		_centered(dc + Vector2(0, 0), "DISPLAY", 14, Color.WHITE)
 		_centered(dc + Vector2(0, 20), "BACK" if sd.zoomed else "ZOOM IN", 13, Color.WHITE)
-		var fc2 := _flir_center()
+	if sd and _shown("flir"):
+		var fc2 := _middle("flir")
+		zr = _radius("flir")
 		draw_circle(fc2, zr, Color(0.15, 0.15, 0.15, 0.5))
 		draw_arc(fc2, zr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
 		_centered(fc2 + Vector2(0, 0), "FLIR" if s.flir else "TV", 16, Color.WHITE)
 		_centered(fc2 + Vector2(0, 20), "to TV" if s.flir else "to FLIR", 12, Color(1, 1, 1, 0.8))
-		if sd.radar:
-			var nc := _next_center()
-			draw_circle(nc, zr, Color(0.35, 0.22, 0.05, 0.5))
-			draw_arc(nc, zr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
-			_centered(nc + Vector2(0, 0), "NEXT", 16, Color.WHITE)
-			_centered(nc + Vector2(0, 20), "FCR %d" % sd.contacts.size(), 13, Color(1.0, 0.75, 0.35))
+	if sd and sd.radar and _shown("next"):
+		var nc := _middle("next")
+		zr = _radius("next")
+		draw_circle(nc, zr, Color(0.35, 0.22, 0.05, 0.5))
+		draw_arc(nc, zr, 0, TAU, 40, Color(1, 1, 1, 0.6), 2.0)
+		_centered(nc + Vector2(0, 0), "NEXT", 16, Color.WHITE)
+		_centered(nc + Vector2(0, 20), "FCR %d" % sd.contacts.size(), 13, Color(1.0, 0.75, 0.35))
 
 
 ## The gun readout's colour: green on target, amber while it swings or can't reach, red empty.

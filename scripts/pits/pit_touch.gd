@@ -56,6 +56,7 @@ const VIEWS := {
 var full: FullPit
 var picked := ""
 var card := false
+var look_open := false                    # LOOK shows the places to look at, and the start-up card
 var _fingers := {}
 var _picked_t := 0.0
 var _note := ""
@@ -83,6 +84,7 @@ func say(s: String) -> void:
 
 func on_shown(on: bool) -> void:
 	visible = on
+	look_open = false
 	if not on:
 		release_all()
 	elif not card and not full.heli.fm.engine_on and full.sys and not full.sys.dc and full.heli.fm.on_ground:
@@ -100,12 +102,18 @@ func _lay_out() -> void:
 	if not _free():
 		return
 	var h := 46.0
-	var x: float = size.x * 0.5 - 58.0 * (VIEWS[full.id].size() + 1) + 3.0                  # a row at the bottom, over the flight readings
-	var y := size.y - 82.0
-	for v: String in VIEWS[full.id]:
-		_buttons.append(["see_" + v, v, Rect2(x, y, 110, h), false])
-		x += 116.0
-	_buttons.append(["card", "START-UP", Rect2(x, y, 110, h), card])
+	var craft := full.controls.craft
+	if look_open:                                  # a row at the bottom, over the flight readings, while you choose
+		var x: float = size.x * 0.5 - 58.0 * (VIEWS[full.id].size() + 1) + 3.0
+		var y := size.y - 82.0
+		for v: String in VIEWS[full.id]:
+			_buttons.append(["see_" + v, v, Rect2(x, y, 110, h), false])
+			x += 116.0
+		_buttons.append(["card", "START-UP", Rect2(x, y, 110, h), card])
+	elif fire_control() != "":                      # where FIRE EXT is now: the head turns to the handle, then to the bottle
+		_buttons.append(["fire", "FIRE", HudLayout.place(craft, "look", size), true])
+	elif not HudLayout.hidden(craft, "look"):
+		_buttons.append(["look", "LOOK", HudLayout.place(craft, "look", size), false])
 	if card:
 		var c := card_rect()
 		if not full.steps.over():
@@ -113,6 +121,18 @@ func _lay_out() -> void:
 			_buttons.append(["do", "DO IT", Rect2(c.end.x - 202.0, c.position.y + 8.0, 82, 44), false])
 			_buttons.append(["auto", "ALL", Rect2(c.end.x - 114.0, c.position.y + 8.0, 60, 44), false])
 		_buttons.append(["card", "X", Rect2(c.end.x - 48.0, c.position.y + 8.0, 40, 44), false])
+
+
+## What to work next while an engine burns: its handle, then the bottle. "" = nothing burns, or the MENU has FIRE EXT.
+func fire_control() -> String:
+	var z := full.heli.damage.burning() if full.heli.damage and full.controls.in_pit.has("fire_ext") else null
+	if z == null or full.heli.damage.bottles_left <= 0:
+		return ""
+	for e in full.sys.share.size():
+		var handle := full.sys.fire_handle(e)
+		if full.heli.damage.zone(FullPit.ENGINES[e]) == z and full.sys.items.has(handle) and full.sys.at(handle) == 0:
+			return handle
+	return full.controls.in_pit["fire_ext"]
 
 
 func card_rect() -> Rect2:
@@ -124,12 +144,14 @@ func card_rect() -> Rect2:
 
 func _press_button(id: String) -> void:
 	Haptics.buzz(12, 0.3)
+	look_open = id == "look"
 	if id.begins_with("see_"):
 		var v: Array = VIEWS[full.id][id.substr(4)]
 		full.cam.look_to(deg_to_rad(v[0]), deg_to_rad(v[1]), v[2], v[3])
 		return
 	match id:
 		"card": card = not card
+		"fire": show_control(fire_control())
 		"show": show_control(full.steps.control())
 		"do": _do_step()
 		"auto":
@@ -184,6 +206,7 @@ func touch_down(finger: int, at: Vector2) -> bool:
 			_press_button(b[0])
 			_fingers[finger] = {"id": "", "t": 0.0, "moved": true, "held": false}
 			return true
+	look_open = false
 	if card and card_rect().has_point(at):
 		return true
 	if not full.controls._look_touches.is_empty():
@@ -431,7 +454,9 @@ func _draw() -> void:
 		return
 	for b: Array in _buttons:
 		var r: Rect2 = b[2]
-		MenuCanvas.box(self, r, Color(0.35, 0.28, 0.08, 0.8) if b[3] else Color(0.04, 0.05, 0.05, 0.55), Color(1, 1, 1, 0.25), 2, 10)
+		var back := Color(0.35, 0.28, 0.08, 0.8) if b[3] else Color(0.04, 0.05, 0.05, 0.55)
+		if b[0] == "fire": back = Color(0.85, 0.12, 0.05, 0.9 if fmod(_t, 0.7) < 0.4 else 0.45)
+		MenuCanvas.box(self, r, back, Color(1, 1, 1, 0.25), 2, 10)
 		var fs := _fit(b[1], 19, r.size.x - 12.0)
 		_words(Vector2(r.get_center().x - _wide(b[1], fs) * 0.5, r.get_center().y + fs * 0.36), b[1], fs, Color.WHITE)
 	if card:

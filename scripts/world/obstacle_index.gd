@@ -94,6 +94,8 @@ func remove_box(box: AABB) -> void:
 	for cz in range(int(floor(box.position.z / CELL)), int(floor(box.end.z / CELL)) + 1):
 		for cx in range(int(floor(box.position.x / CELL)), int(floor(box.end.x / CELL)) + 1):
 			var key := Vector2i(cx, cz)
+			if _lazy.has(key):
+				_unpack(key)
 			if not _cells.has(key):
 				continue
 			var cell: Array = _cells[key]

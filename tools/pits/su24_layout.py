@@ -478,7 +478,7 @@ dial("air_i", *at(1198, 616), 21, "COMPRESSED AIR for brakes and emergencies, kg
 dial("volt", *at(1198, 673), 21, "VOLTMETER, volts", ((0, -120), (30, 120)), {0: "0", 10: "10", 20: "20", 30: "30"}, 2, 10, ("V",))
 dial("brk2", *at(1243, 660), 27, "WHEEL BRAKES, pressure, kg/cm²", ((0, -140), (150, 140)), {0: "0", 50: "50", 100: "100", 150: "150"}, 10, 50, (), drive="brk_l")
 rotary("em_bus", *at(1246, 608), "АВАР ШИНА: what feeds the emergency bus, battery or left generator", ["АККУМ", "ГЕН ЛЕВ"], 0, degs=[-50, 50], r=8, look="pointer", size=1.8, rl=12); TG(*at(1243, 586), "АВАР ШИНА", 1.8)
-fits(at(1182, 700), at(1222, 700), at(1248, 556)); toggle("n_light", *at(1206, 484), "ПОДСВЕТ: red light on the navigator's part", ON, 0, hide=True, tip="white"); TG(*at(1206, 470), "ПОДСВЕТ", 1.7)
+fits(at(1182, 700), at(1222, 700), at(1248, 556)); toggle("n_light", *at(1250, 699), "ПОДСВЕТ: red light on the navigator's part", ON, 0, hide=True, tip="white"); TG(*at(1230, 704), "ПОДСВЕТ", 1.5)
 
 # --- CONSOLES beside the seats, u to starboard, v aft. Their exact order is partly a guess --------------------------------------
 LC, RC, CC = Face(D(5.565, .346, -.750), 0, 86), Face(D(5.565, .346, .570), 0, 86), Face(D(5.50, .362, -.105), 0, 80)

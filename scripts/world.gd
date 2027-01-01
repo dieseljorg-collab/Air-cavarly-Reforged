@@ -78,6 +78,10 @@ func _ready() -> void:
 	towns.name = "Towns"
 	add_child(towns)
 	towns.setup(terrain, obstacle_index)
+	var damage := TownDamage.new()          # before the houses come: shot to pieces, they fall
+	damage.name = "TownDamage"
+	add_child(damage)
+	damage.setup(terrain, towns, obstacle_index, settlements.destructibles)
 	streamer.towns = towns
 	streamer.setup(terrain, view, veg, start)
 	_helipad()

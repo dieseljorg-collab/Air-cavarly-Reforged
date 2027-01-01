@@ -38,12 +38,48 @@ func build() -> void:
 
 
 # --- helpers ---------------------------------------------------------------------------------
-## A flat rectangle at height y, `size` (across x, along z), turned by yaw about its middle.
-static func _slab(b: MeshBatch, at: Vector2, y: float, size: Vector2, yaw: float, col: Color) -> void:
-	var u := Vector2(cos(yaw), -sin(yaw)) * size.x * 0.5
-	var v := Vector2(sin(yaw), cos(yaw)) * size.y * 0.5
-	var p := [at - u + v, at + u + v, at + u - v, at - u - v].map(func(q: Vector2) -> Vector3: return Vector3(q.x, y, q.y))
-	b.quad(p[0], p[1], p[2], p[3], col)
+## Pavement drawn by GermanyAirfields' shader: plates, joints, cracks and stains.
+class Pavement:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+
+	## Four corners in order, `size` metres along the first and second edge. As a piece of a larger sheet: the
+	## piece's middle in it and the whole sheet's size, so the plates run on.
+	func sheet(c: Array, size: Vector2, kind: int, col: Color, mid := Vector2.ZERO, whole := Vector2.ZERO) -> void:
+		var base := verts.size()
+		for k in 4:
+			verts.append(c[k])
+			norms.append(Vector3.UP)
+			uvs.append(mid + size * [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)][k])
+			uv2s.append((whole if whole != Vector2.ZERO else size) * 0.5)
+			cols.append(Color(col, kind * 0.1))
+		idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+
+	## `pulled`: drawn a little towards the eye (not where other flat things lie on it).
+	func node(node_name: String, reach: float, pulled := true) -> MeshInstance3D:
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = verts
+		arr[Mesh.ARRAY_NORMAL] = norms
+		arr[Mesh.ARRAY_TEX_UV] = uvs
+		arr[Mesh.ARRAY_TEX_UV2] = uv2s
+		arr[Mesh.ARRAY_COLOR] = cols
+		arr[Mesh.ARRAY_INDEX] = idx
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mat := GermanyAirfields.pavement_material()
+		mat.set_shader_parameter("pull_all", 1.0 if pulled else 0.0)
+		m.surface_set_material(0, mat)
+		var mi := MeshInstance3D.new()
+		mi.name = node_name
+		mi.mesh = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = reach
+		return mi
 
 
 ## A house with a pitched roof, its ridge along x (or z with `turned`).
@@ -78,12 +114,10 @@ func _mesh(b: MeshBatch, node_name: String, reach := 6000.0) -> MeshInstance3D:
 # --- Sickels Army Airfield ---------------------------------------------------------------------
 func _airfield() -> void:
 	var b := MeshBatch.new()
-	# the ramp in 20 m concrete plates, a little uneven in colour
-	for i in 21:
-		for j in 7:
-			var shade := 0.94 + 0.10 * float(hash(Vector2i(i, j)) % 100) / 100.0
-			_slab(b, Vector2(-210.0 + i * 20.0, -58.0 + j * 20.0), 0.03, Vector2(19.7, 19.7), 0.0, CONCRETE * shade)
-	b.box(Vector3(-10, -0.1, 2), Vector3(420.5, 0.115, 140.5), CONCRETE.darkened(0.35))
+	# the ramp: concrete plates, drawn by the airfields' pavement shader
+	var ramp := Pavement.new()
+	ramp.sheet([Vector3(-220, 0.03, -68), Vector3(200, 0.03, -68), Vector3(200, 0.03, 72), Vector3(-220, 0.03, 72)], Vector2(420, 140), GermanyAirfields.Kind.APRON, GermanyAirfields.CONCRETE)
+	st.add_child(ramp.node("Ramp", 4500.0, false))
 	# helicopter parking: two rows of circles with a T, and the two pads beside the main one
 	for px: float in [-62.0, 62.0]:
 		_pad(b, Vector2(px, 30.0), 11.0)
@@ -153,26 +187,28 @@ func _strip() -> void:
 	var at := func(t: float, x: float, up: float) -> Vector3:
 		var p := a + d * t + side * x
 		return Vector3(p.x, GermanyLayout.strip_height(t) + up, p.y)
-	var sheet := func(t0: float, t1: float, x0: float, x1: float, up: float, col: Color) -> void:
-		b.quad(at.call(t0, x1, up), at.call(t1, x1, up), at.call(t1, x0, up), at.call(t0, x0, up), col)
 	# the median, concreted over
-	var t := 0.0
-	while t < len:
-		var t1 := minf(t + 25.0, len)
-		sheet.call(t, t1, -8.6, 8.6, 0.20, CONCRETE * (0.96 + 0.08 * float(hash(int(t)) % 10) / 10.0))
-		t = t1
+	var pave := Pavement.new()
+	var lay := func(t0: float, t1: float, x0: float, x1: float, up: float, kind: int, col: Color) -> void:
+		# in pieces of 24 m (whole plates), each on the ground at its corners
+		var n := maxi(1, int(round((t1 - t0) / 24.0)))
+		var whole := Vector2(t1 - t0, x1 - x0)
+		for k in n:
+			var u0 := lerpf(t0, t1, float(k) / n)
+			var u1 := lerpf(t0, t1, float(k + 1) / n)
+			var c: Array = []
+			for q: Vector2 in [Vector2(u0, x0), Vector2(u1, x0), Vector2(u1, x1), Vector2(u0, x1)]:
+				var p := a + d * q.x + side * q.y
+				c.append(Vector3(p.x, terrain.height(p.x, p.y) + up, p.y))
+			pave.sheet(c, Vector2(u1 - u0, x1 - x0), kind, col, Vector2((u0 + u1) * 0.5 - t0 - whole.x * 0.5, 0.0), whole)
+	lay.call(0.0, len, -8.6, 8.6, 0.02, GermanyAirfields.Kind.APRON, GermanyAirfields.CONCRETE)
 	# aircraft parking at both ends, both sides, with two taxiways each
 	for end: float in [0.0, 1.0]:
 		var m := lerpf(110.0, len - 110.0, end)
 		for x: float in [-1.0, 1.0]:
-			for i in 6:
-				for j in 2:
-					var t0 := m - 90.0 + i * 30.0
-					var x0 := 34.0 + j * 22.0
-					sheet.call(t0 + 0.2, t0 + 29.8, x * x0 if x > 0.0 else x * (x0 + 21.8), x * (x0 + 21.8) if x > 0.0 else x * x0, 0.02,
-						CONCRETE * (0.92 + 0.12 * float(hash(Vector3i(i, j, int(x))) % 10) / 10.0))
+			lay.call(m - 90.0, m + 90.0, minf(x * 34.0, x * 78.0), maxf(x * 34.0, x * 78.0), 0.02, GermanyAirfields.Kind.APRON, GermanyAirfields.CONCRETE)
 			for k: float in [-75.0, 75.0]:
-				sheet.call(m + k - 9.0, m + k + 9.0, 19.0 if x > 0.0 else -34.2, 34.2 if x > 0.0 else -19.0, 0.02, CONCRETE)
+				lay.call(m + k - 9.0, m + k + 9.0, minf(x * 19.0, x * 34.2), maxf(x * 19.0, x * 34.2), 0.02, GermanyAirfields.Kind.APRON, GermanyAirfields.CONCRETE)
 	# edge lights and threshold bars put out when the strip is made ready
 	for k in int(len / 50.0) + 1:
 		for x: float in [-21.5, 21.5]:
@@ -181,7 +217,8 @@ func _strip() -> void:
 		for k in 10:
 			var x := -13.5 + k * 3.0
 			var t0 := lerpf(6.0, len - 24.0, end)
-			sheet.call(t0, t0 + 18.0, x, x + 1.4, 0.42, WHITE)
+			lay.call(t0, t0 + 18.0, x, x + 1.4, 0.03, GermanyAirfields.Kind.PAINT, WHITE)
+	st.add_child(pave.node("StripPavement", 7000.0))
 	# the mobile gear: tents, containers, fuel bladders and a tower on a lorry's bed, at the south end
 	var m2 := len - 110.0
 	for k in 3:

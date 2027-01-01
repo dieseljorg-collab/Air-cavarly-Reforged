@@ -59,6 +59,9 @@ def spider(g, p, i, m):
 LOOKS.update(gearh=gearh, spider=spider)
 
 
+MATS["Gaiter"] = ("body", (112, 113, 115), .85, 0, 0)
+
+
 # --- what everything stands on ----------------------------------------------------------------------------------------------
 def pt(u, v, lift=0.0):
     k = L.on(u, v, lift)
@@ -157,8 +160,8 @@ def stick(g):
     x, s = 3.425, .318
     g.mx = move(*D(x, L.CY, s)) @ kit.np.diag([.001, .001, .001, 1])
     g.prism([(-68, -58), (-54, -70), (54, -70), (68, -58), (68, 58), (54, 70), (-54, 70), (-68, 58)], 0, 34, "Pit", bevel=3)
-    g.lathe([(40, 34), (40, 40), (35, 44), (35, 58), (38, 60), (38, 66), (31, 72), (24, 76)], "KnobGrey", (0, 0, 0), 28, cap=(False, True))
-    g.lathe([(27, 72), (23, 80), (25, 84), (20, 92), (21, 96), (17, 104)], "Rubber", (0, 0, 0), 20, cap=(False, True))
+    g.lathe([(40, 34), (40, 40), (35, 44), (35, 58), (38, 60), (38, 66), (31, 72), (24, 76)], "KnobGrey", (0, 0, 0), 48, cap=(False, True))
+    g.lathe([(30, 71), (30, 75), (25, 79), (27, 83), (22, 88), (24, 92), (19, 97), (20, 101), (16, 106)], "Gaiter", (0, 0, 0), 50, cap=(False, True), smooth=60)
     for a in range(8):
         q = a * math.tau / 8; g.lathe([(3, 66), (3, 68.5)], "DarkSteel", (34 * math.cos(q), 34 * math.sin(q), 0), 6)
     # the grip, leaning a little forward and inboard, its flat palm rest at the foot

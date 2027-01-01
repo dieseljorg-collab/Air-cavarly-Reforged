@@ -283,6 +283,8 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 			destructibles.register(r[0], place, r[1], r[2], r[3], r[4], r[5])
 		destructibles.obstacles_changed.connect(_on_obstacles_changed)
 		destructibles.fell.connect(_on_structure_fell)
+		if destructibles.towns:
+			destructibles.towns.house_fell.connect(_on_house_fell)
 	if _cover_batch:
 		var cover_mesh := MeshInstance3D.new()
 		cover_mesh.name = "Cover"
@@ -1287,6 +1289,18 @@ func _on_obstacles_changed(removed: Array, added: Array) -> void:
 	for p in CombatMath.cover_spots(low):
 		if CombatMath.push_out(p, obstacles, 0.45) == p:
 			_cover.append(p)
+
+
+## A town's house came down. Only the houses a fight goes on among are in our list (add_houses, GermanyBattle.houses).
+func _on_house_fell(standing: Array, rubble: Array) -> void:
+	var removed := []
+	var added := []
+	for i in standing.size():
+		if all_obstacles.has(standing[i]):
+			removed.append(standing[i])
+			added.append(rubble[i])
+	if not removed.is_empty():
+		_on_obstacles_changed(removed, added)
 
 
 ## A bay of wall or a whole building came down: whoever was in it or right beside it is hurt
@@ -3370,7 +3384,9 @@ func _update_label() -> void:
 	if _label == null:
 		return
 	var lines := PackedStringArray()
-	if not mine.is_empty() or not mirror:
+	if heli.def.plane and heli.def.seats.is_empty():
+		states.clear()                       # a jet has no squad to look after
+	elif not mine.is_empty() or not mirror:
 		lines.append("SQUAD  %d aboard   %d on the ground   %d wounded   %d dead" % [aboard_n, ground, hurt_ground + hurt_aboard, down])
 	if not states.is_empty():
 		var parts := PackedStringArray()

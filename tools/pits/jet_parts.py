@@ -192,6 +192,14 @@ def hud_frame(at, hw, r, feet, base=-.06, mat="Black"):
         g.tube([tuple(p) for p in curve([D(x, y, s * w) for x, y, w in feet] + [at(s * (hw + r * .6), base - .02, .004), at(s * (hw + r * .6), base + .10, .004)], 4)], .0115, mat, 12)
 
 
+def stuffed(at, sz, mat, tilt):
+    """A stuffed seat cushion: soft corners, full in the middle. sz: length, height, width."""
+    from soviet_parts import rounded
+    g.mx = move(*at) @ turn((1, 0, 0), tilt)
+    a, b, h = sz[2] / 2, sz[0] / 2, sz[1] / 2
+    g.loft([rounded(z, 0, 0, a - i, b - i, 44, .6) for z, i in ((-h, .004), (-h * .4, 0), (h * .3, .001), (h * .3 + .014, .008), (h * .3 + .023, .022), (h * .3 + .028, .045), (h * .3 + .031, .085))], mat, 60); flat()
+
+
 def seat(at=(0, 0), sides=False):
     """The ACES II: bucket, cushions, the ejection handle between the legs, belts and the head box. `at`: how much further
     aft and higher than in the F-16, whose eye is at (3.60, 1.14). `sides`: two ejection handles, one by each knee."""
@@ -200,7 +208,7 @@ def seat(at=(0, 0), sides=False):
     use_D, slab_ = globals()["D"], globals()["slab"]
     b = lambda x, y, s, sz, mt, r=.008, tilt=0: (setattr(g, "mx", move(*D(x, y, s)) @ turn((1, 0, 0), tilt)), g.box((0, 0, 0), (sz[2], sz[0], sz[1]), mt, r), flat())      # noqa: E731
     b(3.60, .30, 0, (.46, .10, .40), "PitDark", .01, 8)
-    b(3.60, .372, 0, (.42, .055, .36), "Cushion", .02, 8)
+    stuffed(D(3.60, .372, 0), (.42, .055, .36), "Cushion", 8)
     for s in (-1, 1):
         slab([(3.36, .31), (3.36, .42), (3.44, .455), (3.87, .49), (4.00, 1.06), (4.05, 1.06), (3.90, .28)], s * .196, s * .212, "PitDark")
     b(3.89, .70, 0, (.05, .62, .36), "Cushion", .02, -14); b(3.955, .70, 0, (.07, .78, .39), "PitDark", .01, -14)
@@ -212,15 +220,16 @@ def seat(at=(0, 0), sides=False):
     if sides:
         for k in (-1, 1):                                # a flat yellow loop with black bands, its grip leaning in
             q = lambda x, y, d=0.0, k=k: D(x, y, k * (.200 + d))                                       # noqa: E731
-            g.tube([q(3.42, .42), q(3.375, .435, .004), q(3.345, .475, .007), q(3.330, .515, .009), q(3.334, .533, .008), q(3.350, .541, .006), q(3.368, .535, .004), q(3.385, .505, .002), q(3.41, .47), q(3.45, .45)], .0068, "Orange", 10)
+            loop = [q(3.425, .42), q(3.378, .435, .004), q(3.345, .475, .007), q(3.330, .515, .009), q(3.334, .533, .008), q(3.350, .541, .006), q(3.368, .535, .004), q(3.385, .505, .002), q(3.408, .468), q(3.435, .435)]
+            g.tube([tuple(p) for p in curve(loop, 3)], .0068, "Orange", 10)
             g.tube([q(3.3412, .485, .0075), q(3.3345, .503, .0084)], .0078, "Black", 10); g.tube([q(3.3725, .528, .0035), q(3.3805, .513, .0025)], .0078, "Black", 10)
             g.box(q(3.44, .43), (.022, .06, .05), "PitDark", .004)
         return
     # the handle: a yellow loop with black bands
     loop = [D(3.375, .385, -.032), D(3.355, .435, -.040), D(3.345, .470, -.028), D(3.342, .480, 0), D(3.345, .470, .028), D(3.355, .435, .040), D(3.375, .385, .032)]
-    g.tube(loop, .0085, "Orange", 8); g.box(D(3.385, .375, 0), (.10, .03, .035), "PitDark", .004)
+    g.tube([tuple(p) for p in curve(loop, 4)], .0085, "Orange", 10); g.box(D(3.385, .375, 0), (.10, .03, .035), "PitDark", .004)
     for s in (-1, 1):
-        g.tube([D(3.353, .440, s * .0395), D(3.349, .455, s * .036)], .0090, "Black", 8)
+        g.tube([p * (s, 1, 1) for p in curve(loop, 4)[17:21]], .0092, "Black", 10)
 
 
 def fasteners(panels, but=()):

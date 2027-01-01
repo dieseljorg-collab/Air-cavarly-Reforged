@@ -34,7 +34,7 @@ static func all() -> Array:
 	var viper := GermanyBattle.lz("LZ VIPER")
 	var falcon: Vector2 = GermanyBattle.TRAINING_ZONES[1]["center"]
 	var engine := {"type": "engine", "text": "Start the engine",
-		"tip": "MENU > FLIGHT > ENGINE. Wait until the rotor is at 100 % before you pull up the collective."}
+		"tip": "MENU > FLIGHT > ENGINE. Wait until the rotor is at 100 % before you pull up the collective. In the cockpit view: LOOK > START-UP > ALL."}
 	return [
 		{
 			"id": "train_hover", "name": "Lesson 1: Hover", "kind": "Training",

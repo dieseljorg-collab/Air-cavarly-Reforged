@@ -413,8 +413,8 @@ func _match(full: bool) -> void:
 				_commander()
 			else:
 				dd.start_now()
-		print("MATCH %d %s: %s at %s, wave %d, held %d, vehicles %d, aircraft %d, sent %d, real %d s, %d soldiers, %d vehicles" % [n, "full" if full else "bare", dd.phase, MenuCanvas.clock(dd.time),
-			dd.wave + 1, dd.positions_held(), dd.stats["vehicles"], dd.stats["aircraft"], dd.stats["sent"], (Time.get_ticks_msec() - t0) / 1000, dd.battle.soldiers.size(), dd.pool.vehicles.size()])
+		print("MATCH %d %s: %s at %s, wave %d, held %d, vehicles %d, aircraft %d, sent %d, real %d s, %d soldiers, %d vehicles, %d houses down" % [n, "full" if full else "bare", dd.phase, MenuCanvas.clock(dd.time),
+			dd.wave + 1, dd.positions_held(), dd.stats["vehicles"], dd.stats["aircraft"], dd.stats["sent"], (Time.get_ticks_msec() - t0) / 1000, dd.battle.soldiers.size(), dd.pool.vehicles.size(), dd.battle.destructibles.towns.fallen_count])
 
 
 ## Somebody who only uses the map: the threatened road first.

@@ -146,7 +146,7 @@ func _process(dt: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if screen == "tilt" or screen == "coop" or screen == "aircraft" or screen == "campaign" or screen == "wingmen" or screen == "marine":
+	if screen == "tilt" or screen == "coop" or screen == "aircraft" or screen == "campaign" or screen == "wingmen" or screen == "marine" or screen == "layout":
 		return    # the tilt setup / co-op / helicopter panel has the screen
 	var d := event as InputEventScreenDrag
 	if d and _bar_drag != "" and screen == "settings":
@@ -335,11 +335,11 @@ func _panel_rect() -> Rect2:
 
 
 ## Settings rows: 0 title and BACK, 1-4 volumes, 5 vibration, 6 fuel use, 7 AI wingmen,
-## 8 graphics, 9 battery saver.
+## 8 graphics, 9 battery saver, 10 button layout.
 func _settings_row(i: int) -> Rect2:
 	var p := _panel_rect()
 	var pad := 28.0
-	var rh := (p.size.y - pad * 2.0) / 10.0
+	var rh := (p.size.y - pad * 2.0) / 11.0
 	return Rect2(p.position.x + pad, p.position.y + pad + rh * i, p.size.x - pad * 2.0, rh)
 
 
@@ -376,6 +376,9 @@ func _layout_settings() -> void:
 	var sr := _settings_row(9)
 	buttons.append(["battery", BatterySaver.NAMES[GameSettings.battery()],
 		Rect2(sr.position.x + sr.size.x * 0.36, sr.position.y + (sr.size.y - bh) * 0.5, 200.0, bh), GameSettings.battery() != "off"])
+	var lr := _settings_row(10)
+	buttons.append(["layout", "EDIT",
+		Rect2(lr.position.x + lr.size.x * 0.36, lr.position.y + (lr.size.y - bh) * 0.5, 200.0, bh), false])
 	_back_button()
 
 
@@ -480,6 +483,13 @@ func _on_pressed(id: String, asked := false) -> void:
 		"back":
 			_close_settings()
 			screen = "main"
+		"layout":
+			var e := LayoutEditor.new()
+			e.closed.connect(func() -> void:
+				e.queue_free()
+				screen = "settings")
+			add_child(e)
+			screen = "layout"
 		"haptics":
 			_haptics = not _haptics
 			GameSettings.set_haptics(_haptics)
@@ -528,7 +538,7 @@ func _paint() -> void:
 	if k < 1.0:
 		_gradient(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(shade, 0.0), Color(shade, 0.6 * (1.0 - k)), false)
 
-	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and screen != "campaign" and screen != "wingmen" and screen != "marine" and _logo:
+	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and screen != "campaign" and screen != "wingmen" and screen != "marine" and screen != "layout" and _logo:
 		draw_texture_rect(_logo, _logo_rect(), false)
 
 	match screen:
@@ -652,6 +662,9 @@ func _paint_settings() -> void:
 	if GameSettings.battery() == "auto":
 		hint += " (now ON)" if BatterySaver.phone_saver else " (now OFF)"
 	text(Vector2(sr.position.x + sr.size.x * 0.36 + 216.0, sr.get_center().y + 8.0), hint, 21, DIM)
+	var lr := _settings_row(10)
+	text(Vector2(lr.position.x, lr.get_center().y + 9.0), "BUTTON LAYOUT", 26)
+	text(Vector2(lr.position.x + lr.size.x * 0.36 + 216.0, lr.get_center().y + 8.0), "move, resize or hide the flight buttons", 21, DIM)
 
 
 func _paint_credits() -> void:

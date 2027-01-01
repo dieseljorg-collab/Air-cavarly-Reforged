@@ -346,7 +346,7 @@ SLIM.board("afcs", 12, 246, 126, 54, "Automatic flight control", .008, (26, 27, 
 frame_line((2, 2), (124, 2), (124, 27), (84, 27), (84, 52), (2, 52), (2, 2), w=.9)
 for _k, (_i, _s, _n) in enumerate((("damp", "ДЕМП", "DAMPER: steadies the aircraft. On for the whole flight"), ("uvod", "УВОД", "PULL UP: levels the wings and climbs away from the ground"), ("stab_h", "СТАБ\nВЫС", "ALTITUDE HOLD"), ("ap", "АП", "AUTOPILOT: holds the attitude"), ("traj", "ТРАЕК\nУПР", "APPROACH: follows the landing beam"), ("again", "ПОВТ\nЗАХОД", "MISSED APPROACH"))):
     _u, _v = 22 + 41 * (_k % 3), 15 + 24.5 * (_k // 3)
-    button("af_" + _i, _u, _v, _n, 34, 19, _s, None, "square", (44, 46, 47)); dot("AF_" + _i.upper(), _u + 13.5, _v - 6, 2.0, GRN, _s.replace("\n", " ") + " is on")
+    button("af_" + _i, _u, _v, _n, 34, 19, _s, None, "square", (44, 46, 47)); dot("AF_" + _i.upper(), _u + 13.5, _v - 6, 2.0, GRN, _s.replace("\n", " ") + " is on"); cur()["items"][-1]["z"] = 3.9          # in the key's corner, on top of it
 SLIM.board("volp", 12, 303, 134, 25, "Seeker tone, rudder trim", .005, light="CONSOLE", shape=[(8, 0), (126, 0), (134, 8), (134, 17), (126, 25), (8, 25), (0, 17), (0, 8)])
 knob("ir_vol", 26, 12.5, "ЗАХВАТ ГРОМЧЕ: loudness of the missile's growl", .7, 6, "black", None, None); TG(58, 12.5, "ЗАХВАТ\nГРОМЧЕ", 1.9)
 toggle("rud_trim", 106, 14, "ТРИММ РП: rudder trim to the left or right", ["LEFT", "MIDDLE", "RIGHT"], 1, spring=(0, 2), side=True, hide=True); TG(106, 4.5, "ТРИММ РП", 1.8); TG(90, 14, "ЛЕВ", 1.8); TG(122, 14, "ПРАВ", 1.8)
@@ -423,7 +423,8 @@ rotary("nav_chk", *_a(1216, 664), "НАВИГ: channel of the navigation beacon"
 CA, CB = 4.165, 4.84                                        # their fore and after ends
 TOP, OUTER, SLOPE, DEEP = .612, .432, 65, 226
 RC, LC = Face(D(CA, TOP, OUTER), -90, SLOPE), Face(D(CB, TOP, -OUTER), 90, SLOPE)
-RW, LW = Face(D(CA, .792, .4505), -90, 6), Face(D(CB, .792, -.4505), 90, 6)
+WT, WL = .398, -10                                         # the walls lean in over the consoles; upright, their upper switches (the battery) lay hidden under the sill
+RW, LW = Face(D(CA, .792, WT), -90, WL), Face(D(CB, .792, -WT), 90, WL)
 LONG = (CB - CA) * 1000
 
 
@@ -537,7 +538,7 @@ for _k, (_i, _s0, _s1, _c, _n, _st) in enumerate((("o2_mix", "СМЕСЬ", "100%
 LC.board("suit", L_(420, 110), 4, 110, 220, "Oxygen valve, suit", .004); item("rotvalve", "o2_valve", 55, 48, "ВЕНТИЛЬ О2: main valve of the oxygen, open it before the flight", r=24, pos=["ЗАКР", "ОТКР"], start=0, degs=[-50, 50]); TG(55, 84, "ВЕНТИЛЬ О2", 2.3); TG(16, 20, "ЗАКР", 2.0); TG(94, 20, "ОТКР", 2.0)
 knob("suit_v", 55, 128, "ВЕНТ КОСТЮМА: air for the flying suit", .3, 14, "bar", None, None); TG(55, 104, "ВЕНТ КОСТЮМА", 2.1); nut("t_g", 55, 178, "ППК: tests the anti-g suit, it squeezes your legs", 10); TG(55, 162, "КОНТР ППК", 2.1)
 # left wall: throttles, the pod above them, canopy
-THR = Face(D(5.02, .770, -.4505), 90, 6)
+THR = Face(D(5.02, .770, -WT - .022 * math.tan(math.radians(-WL))), 90, WL)
 THR.board("thrq", 0, 0, 760, 118, "Throttles", .004, res=1.0)
 item("throttles", "thr1", 420, 62, "LEFT THROTTLE (the outer half): tap it over the stop at СТОП, drag it from idle to full and on to the afterburner", travel=.140, e=1)
 item("throttles", "thr2", 420, 62, "RIGHT THROTTLE (the inner half): tap it over the stop at СТОП, drag it from idle to full and on to the afterburner", travel=.140, e=2)

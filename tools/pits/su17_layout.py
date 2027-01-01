@@ -268,7 +268,11 @@ knob("tv_brt", 145, 100, "ЯРК: brightness of the television screen", .8, 5.5,
 toggle("tv_pwr", 145, 34, "ИТ-23: the television screen on or off", ["ВКЛ", "ОТКЛ"], 1, hide=True); text(145, 21, "ВКЛ", 1.9)
 
 # --- LEFT OF THE PANEL -----------------------------------------------------------------------------------------------------
-LP = Face(MAIN.at(-290, -V(180)) - np.array((math.cos(math.radians(55)), math.sin(math.radians(55)), 0)) * .160, 55, 8)
+LP = Face(MAIN.at(-290, -V(180)), 68, 8)
+# its right edge lies along the main panel's left one from top to bottom; merely turned and leant it ran in behind it, and
+# took the undercarriage lever and its lamps along
+LP.u = MAIN.u; LP.r = LP.r - LP.u * (LP.r @ LP.u); LP.r /= np.linalg.norm(LP.r); LP.n = np.cross(LP.r, LP.u)
+LP.o = MAIN.at(-291, -V(180) + 14) - LP.r * .160
 LP.board("lp", 0, 0, 158, 378, "Left panel", .003, light="PANEL", shape=[(158, 28), (124, 24), (104, 31), (85, 58), (74, 98), (69, 157), (38, 157), (0, 222), (0, 378), (158, 378)])
 toggle("wings", 118, 62, "КРЫЛО: wings forward (30°) or swept back (63°). The aircraft's automatics move them, slow forward and fast back", ["30°", "ОТКЛ", "63°"], 1, hide=True, tip="wide"); TG(118, 33, "КРЫЛО", 2.4); TG(99, 48, "30°", 2.0); TG(138, 62, "ОТКЛ", 1.8); TG(96, 76, "63°", 2.0)
 toggle("sau_mode", 82, 122, "САУ: the whole autopilot, or without its roll or pitch part", ["ОТКЛ КРЕНА", "САУ", "ОТКЛ ТАНГАЖА"], 1, hide=True); TG(84, 104, "ОТКЛ\nКРЕНА", 1.7); TG(103, 122, "САУ", 2.0); TG(84, 141, "ОТКЛ\nТАНГАЖА", 1.6)

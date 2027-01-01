@@ -24,7 +24,7 @@ const RED := Color(0.62, 0.13, 0.10)
 const GLASS := Color(0.10, 0.15, 0.17)
 const BLACK := Color(0.03, 0.03, 0.03)
 
-enum Kind { RUNWAY, TAXIWAY, APRON, OVERRUN }
+enum Kind { RUNWAY, TAXIWAY, APRON, OVERRUN, PAINT }
 const FEET_1000 := 304.8
 
 ## Glide path lights: four lamps beside the runway, white seen from above their angle, red from below.
@@ -60,6 +60,12 @@ func build() -> void:
 	_strip_lamps()
 
 
+static func pavement_material() -> ShaderMaterial:
+	var mat := GermanyGround._mat(PAVEMENT_SHADER)
+	mat.set_shader_parameter("surface", load(GermanyGround.SURFACE))
+	return mat
+
+
 ## How strongly the lamps burn: 0 by day (only the glide path lights show), 1 at night.
 static func light_up(dark: float) -> void:
 	_lamp_mat().set_shader_parameter("night", clampf(dark, 0.0, 1.0))
@@ -93,7 +99,7 @@ func _end(number: String, back: String) -> void:
 	arr[Mesh.ARRAY_INDEX] = _pave["i"]
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mat := GermanyGround._mat(PAVEMENT_SHADER)
+	var mat := pavement_material()
 	mat.set_shader_parameter("numbers", Vector4(int(number[0]), int(number[1]), int(back[0]), int(back[1])))
 	m.surface_set_material(0, mat)
 	var mi := MeshInstance3D.new()
@@ -503,15 +509,20 @@ const PAVEMENT_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 
+uniform sampler2D surface : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float pull_all = 1.0;              // 0: the pavement is not drawn towards the eye
 uniform vec4 numbers;                      // the two digits at the -u end, the two at the other
 varying flat float kind;
 varying flat vec2 half_size;
+varying vec2 wpos;
 
 void vertex() {
+	wpos = VERTEX.xz;
 	kind = floor(COLOR.a * 10.0 + 0.5);
 	half_size = UV2;
 	// drawn a little towards the eye, so it never sinks into the ground; the runway over the rest
-	float pull = kind < 0.5 ? 0.9945 : (kind < 1.5 ? 0.9955 : 0.9965);
+	float pull = kind < 0.5 ? 0.9945 : (kind < 1.5 ? 0.9955 : (kind > 3.5 ? 0.9935 : 0.9965));
+	pull = mix(1.0, pull, pull_all);
 	vec4 eye = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 nearer = PROJECTION_MATRIX * vec4(eye.xyz * pull, 1.0);
 	POSITION = PROJECTION_MATRIX * eye;
@@ -558,12 +569,20 @@ void fragment() {
 	vec3 c = COLOR.rgb;
 	c *= 0.90 + 0.12 * noise(p / 19.0) + 0.10 * noise(p / 3.1) * (1.0 - smoothstep(0.5, 3.0, far));
 	bool slabs = kind > 1.5 && kind < 2.5 || COLOR.r > 0.42;
+	// close up: the stones in it, cracks here and there, dirt and grass in the joints
+	vec4 s1 = texture(surface, wpos / 2.3);
+	vec4 s2 = texture(surface, wpos / 23.0 + 0.17);
+	c *= slabs ? 0.84 + 0.32 * s1.r : 0.74 + 0.52 * s1.r;
+	c *= 0.90 + 0.20 * s2.a;
+	c *= 1.0 - s1.g * smoothstep(0.55, 0.68, s2.a) * (slabs ? 0.5 : 0.6);
 	if (slabs) {                           // concrete plates, each a little different, with tarred joints
 		vec2 plate = kind < 0.5 ? vec2(7.5) : vec2(6.0);
 		c *= 0.95 + 0.09 * hash(floor(p / plate)) * (1.0 - smoothstep(2.0, 8.0, far));
 		vec2 e = plate * 0.5 - abs(mod(p, plate) - plate * 0.5);
-		vec2 j = 1.0 - smoothstep(vec2(0.05), vec2(0.05) + w, e);
-		c *= 1.0 - 0.35 * max(j.x, j.y) * (1.0 - smoothstep(0.1, 1.2, far));
+		vec2 j = (1.0 - smoothstep(vec2(0.025), vec2(0.025) + w, e)) * min(vec2(1.0), 0.09 / w);
+		float joint = max(j.x, j.y) * (1.0 - smoothstep(0.1, 1.2, far));
+		c *= 1.0 - 0.42 * joint;
+		c = mix(c, vec3(0.25, 0.30, 0.13), joint * smoothstep(0.52, 0.62, s1.a * 0.6 + s2.a * 0.4) * 0.8);
 	} else {                               // asphalt in paved lanes with a few repairs
 		c *= 0.97 + 0.06 * step(0.5, fract(p.y / 9.0)) * (1.0 - smoothstep(1.0, 4.0, far));
 		vec2 cell = floor(p / vec2(34.0, 5.0));
@@ -607,17 +626,18 @@ void fragment() {
 		m = band(a, 0.0, 0.12, w.y);
 		m = max(m, band(a, half_size.y - 1.0, half_size.y - 0.8, w.y));
 	} else if (kind < 2.5) {               // oil where aircraft stand, a yellow lead-in line on the narrow stubs
-		c *= 1.0 - 0.22 * smoothstep(0.74, 0.95, noise(p / 3.3 + 7.0));
+		c *= 1.0 - 0.12 * smoothstep(0.74, 0.95, noise(p / 3.3 + 7.0));
 		if (half_size.x < 15.0) {
 			paint = vec3(0.74, 0.56, 0.10);
 			m = band(abs(p.x), 0.0, 0.12, w.x);
 		}
-	} else {                               // overrun: yellow chevrons, not for rolling on
+	} else if (kind < 3.5) {               // overrun: yellow chevrons, not for rolling on
 		paint = vec3(0.74, 0.56, 0.10);
 		float k = fract((p.x - a) / 20.0) * 20.0;
 		m = band(k, 0.0, 1.4, w.x + w.y);
 	}
-	c = mix(c, paint, clamp(m, 0.0, 1.0) * worn);
+	if (kind > 3.5) m = 1.0;               // nothing but paint
+	c = mix(c, paint, clamp(m, 0.0, 1.0) * worn * (1.0 - 0.5 * smoothstep(0.55, 0.8, s1.r * 0.6 + s1.a * 0.4) * (1.0 - smoothstep(0.02, 0.2, far))));
 	ALBEDO = pow(c, vec3(2.2)) * 1.25;
 	ROUGHNESS = 0.93;
 	SPECULAR = 0.2;
