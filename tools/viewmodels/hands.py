@@ -22,6 +22,14 @@ V = lambda *a: np.array(a, float)
 unit = lambda v: np.asarray(v, float) / np.linalg.norm(v)
 
 
+# a fit soldier, not MakeHuman's average young man
+SOLDIER = {"macrodetails/caucasian-male-young": 1.0, "macrodetails/universal-male-young-maxmuscle-averageweight": 1.0}
+STOCKY = np.array((1.06, 0.95, 1.14))                      # broader and thicker than his, and a little shorter
+
+
+PRESS = 0.008                                              # how far a palm gives way, in metres
+
+
 class Man(human.Human):
     def _curl(self, k):
         pass
@@ -35,7 +43,7 @@ class Hand:
     finger's knuckle in the middle."""
 
     def __init__(self):
-        h = Man(human.YOUNG)
+        h = Man(SOLDIER)
         J = lambda f, j: h.joint("r-finger-%d-%d" % (f, j))
         wrist = h.joint("r-hand")
         a = unit(J(3, 1) - wrist)
@@ -44,22 +52,22 @@ class Hand:
         n = np.cross(i, a)
         self.to = np.stack([i, a, n])                     # world -> hand
         o = J(3, 1)
-        pos = (h.v - o) @ self.to.T
+        pos = (h.v - o) @ self.to.T * STOCKY
         body = np.zeros(len(h.v), bool)
         body[h.index["body"]] = True
         faces, fuv = [], []
         for (_, f), t in zip(h.faces, h.fuv):
             if body[f[0]] and h.v[f].mean(0)[0] * h.joint("r-hand")[0] > 0:
                 c = pos[f].mean(0)
-                if c[1] > ((wrist - o) @ self.to.T)[1] - 0.030 and np.linalg.norm(c) < 0.25:
+                if c[1] > ((wrist - o) @ self.to.T * STOCKY)[1] - 0.030 and np.linalg.norm(c) < 0.25:
                     faces.append(f)
                     fuv.append(t)
         used = np.unique(np.concatenate(faces))
         back = {int(k): j for j, k in enumerate(used)}
         self.v = pos[used]
         self.faces = [[back[k] for k in f] for f in faces]
-        self.wrist = (wrist - o) @ self.to.T
-        self.joints = {f: [(J(f, j) - o) @ self.to.T for j in range(1, 5)] for f in range(1, 6)}
+        self.wrist = (wrist - o) @ self.to.T * STOCKY
+        self.joints = {f: [(J(f, j) - o) @ self.to.T * STOCKY for j in range(1, 5)] for f in range(1, 6)}
         n_ = len(used)
         W = {}
         for b, r in h.mh.items():
@@ -148,97 +156,188 @@ class Hand:
             v += w[:, None] * p
         return v
 
-    def grip(self, gun, at, along, palm, arm, thumb, fixed=None, spread=None, free=(0.012, 0.010), turn=14, tries=200, pull=None):
-        """Lays the palm on the gun and closes the fingers round it. gun: solids(); at: the middle knuckle; along, palm:
-        directions of hand and palm; arm: from the wrist to the elbow; thumb: three directions; fixed: {finger: bends}.
-        The place is then shifted by up to `free` (along the hand, across it) and `turn` degrees to where most of the
-        skin touches. pull: where the pad of the index finger rests on the trigger."""
-        fixed, spread = fixed or {}, spread or {}
-        rng = np.random.default_rng(3)
+    def grip(self, gun, at, along, palm, arm, thumb, pull=None, trigger=None, thumb_at=None, wrap=None, elbow=None, touch=None, ease=1.0, seed=1, rounds=260):
+        """Closes the hand round the gun: everything at once (where the palm lies, how each finger and the thumb bend) is
+        varied until skin and weapon touch and nothing goes in. gun: solids(); at: the middle knuckle to begin with; along,
+        palm: directions of hand and palm; arm: from the wrist to the elbow; thumb: three directions; pull: where the pad of
+        the index finger rests on the trigger; trigger: its blade, top and bottom, which must not stand in the finger; thumb_at: where about the thumb's tip should come to lie;
+        wrap: where on the other side of a pistol grip the pads of the three lower fingers come to lie;
+        elbow, touch: the last corrections by hand, another way for the arm and a few degrees more or less for a finger's bends; ease: how freely the place may move from where it began."""
+        rng = np.random.default_rng(seed)
+        z = self.v[:, 2]
         pads = {}
         for k, w in self.w.items():
-            idx = np.nonzero(w > (0.55 if k != "palm" else 0.85))[0]
-            z = self.v[idx, 2]
-            if k.startswith("finger1"):
-                i = idx
-            else:
-                i = idx[z > np.quantile(z, 0.50 if k != "palm" else 0.62)]
-            pads[k] = rng.permutation(i)[:16 if k != "palm" else 60]
+            i = np.nonzero(w > (0.55 if k != "palm" else 0.85))[0]
+            if k != "arm":
+                face = self.back[i]
+                i = i[face < np.quantile(face, 0.40)] if k != "palm" else i[z[i] > np.quantile(z[i], 0.62)]
+                pads[k] = rng.permutation(i)[:14 if k != "palm" else 50]
+        a, d = np.meshgrid(np.linspace(0, math.tau, 12, endpoint=False), np.linspace(0.01, 0.34, 9))      # about where the sleeve will be
+        rad = 0.046 + 0.030 * np.clip(d / 0.34, 0, 1) ** 0.45
+        cuff = np.stack([rad * np.cos(a), -d, rad * np.sin(a)], -1).reshape(-1, 3)
+
+        def some(n):
+            """n of the hand's points for what must not go in, then the pads for what has to touch."""
+            nonlocal V0, W, where
+            skin = np.concatenate([rng.permutation(np.arange(len(self.v)))[:n]] + list(pads.values()))
+            where, j = {}, len(skin) - sum(map(len, pads.values()))
+            for k, i in pads.items():
+                where[k] = np.arange(j, j + len(i))
+                j += len(i)
+            V0, W = self.v[skin], {k: w[skin][:, None] for k, w in self.w.items()}
+        V0 = W = where = None
+        some(500)
+
+        def flesh():
+            """How deep a point may be pressed in: a palm gives way on a grip, and nobody sees it there."""
+            if wrap is None:
+                return 0.0012
+            return 0.0012 + PRESS * (W["palm"] + sum(W["finger%d-1" % f] for f in (1, 3, 4, 5)))[:, 0] + 0.001 * sum(W["finger%d-2" % f] for f in (3, 4, 5))[:, 0]
+        soft = flesh()
 
         def gaps(p):
-            return np.minimum.reduce([(p @ h[:, :3].T + h[:, 3]).max(1) for h in gun] + [np.full(len(p), 0.02)])
-
-        def cost(g, press=0.0015):
-            return np.mean(np.maximum(g, 0)) + 14 * np.mean(np.maximum(-g - press, 0)) + 3.0 * max(-g.min() - press * 1.6, 0)
+            return np.minimum.reduce([(p @ h[:, :3].T + h[:, 3]).max(1) for h in gun])
 
         def frame(a, n):
             a = unit(a)
             n = unit(np.asarray(n, float) - a * (np.asarray(n, float) @ a))
             return np.stack([np.cross(a, n), a, n])        # hand -> gun (rows are the hand's axes)
         R0, at0 = frame(along, palm), np.asarray(at, float)
+        rest = [unit(self.joints[1][k + 1] - self.joints[1][k]) for k in range(3)]
+        want = [R0 @ unit(d) for d in thumb]
+        want[0] = unit(want[0] + rest[0])                  # the ball of the thumb moves least
 
-        def close(R, at, steps):
-            total, bends = 0.0, {}
-            for f in (3, 4, 5, 2):
-                grid = [fixed[f]] if f in fixed else [(x, y, y * z) for x in np.arange(0, 91, steps) for y in np.arange(8, 110, steps) for z in (0.45, 0.75)]
-                best = None
-                for b in grid:
-                    c = self.chain(f, b, spread.get(f, 0))
-                    p = np.concatenate([self.v[pads["finger%d-%d" % (f, k + 1)]] @ c[k][0].T + c[k][1] for k in range(3)])
-                    e = cost(gaps(p @ R + at)) + 0.000015 * abs(b[0] - b[1] * 0.6)
-                    near = {4: 3, 5: 4, 2: 3}.get(f)
-                    if near and (f != 2 or pull is None):   # fingers side by side bend alike
-                        e += 0.00014 * sum(max(abs(b[k] - bends[near][k]) - 10, 0) for k in range(3))
-                    if f == 2 and pull is not None:
-                        g = gaps(p @ R + at)
-                        e = 1.5 * np.linalg.norm(p[32:].mean(0) @ R + at - pull) + 14 * np.mean(np.maximum(-g - 0.001, 0)) + 1.5 * max(-g.min() - 0.002, 0)
-                    if best is None or e < best[0]:
-                        best = (e, b)
-                bends[f] = best[1]
-                total += best[0] * (0 if f in fixed else 1)
-            return total, bends
+        close = {2: -8, 3: -5, 4: -13, 5: -21} if wrap is not None else dict.fromkeys((2, 3, 4, 5), 0)      # a fist draws the splayed fingers together
 
-        def seat(R, at):
-            p = self.v[pads["palm"]] @ R
-            lo = -0.05
-            for s in np.arange(-0.05, 0.04, 0.002):
-                g = gaps(p + at + R[2] * s)
-                if g.min() < -0.0025:
-                    break
-                lo = s
-            at = at + R[2] * lo
-            return at, np.mean(np.maximum(gaps(p + at), 0))
-        best = None
-        for t in range(tries):
-            d = rng.uniform(-1, 1, 5) if t else np.zeros(5)
-            R = R0 @ (about(R0[2], d[0] * turn) @ about(R0[1], d[1] * turn * 1.6) @ about(R0[0], d[2] * turn)).T
-            p, e1 = seat(R, at0 + R0[1] * d[3] * free[0] + R0[0] * d[4] * free[1])
-            e2, _ = close(R, p, 18)
-            e = e1 * 2.0 + e2 + 0.0010 * float(d @ d)
-            if best is None or e < best[0]:
-                best = (e, R, p)
-        _, R, at = best
-        _, bends = close(R, at, 7)
-        # the thumb: about the given directions, where it lies on best
-        want = [R @ unit(d) for d in thumb]
-        tb = None
-        for t in range(260):
-            d = rng.normal(0, 0.30, (3, 3)) * np.array([[0.6], [1.0], [1.0]]) if t else np.zeros((3, 3))
-            dirs = [unit(w + x) for w, x in zip(want, d)]
-            if dirs[0] @ dirs[1] < 0.55 or dirs[1] @ dirs[2] < 0.5:
-                continue
-            c = self.chain(1, dirs)
-            p = np.concatenate([self.v[pads["finger1-%d" % (k + 1)]] @ c[k][0].T + c[k][1] for k in range(1, 3)])
+        def pose(x):
+            turn = about(V(0, 0, 1), x[3] * 14) @ about(V(0, 1, 0), x[4] * 14) @ about(V(1, 0, 0), x[5] * 14)
+            R = turn.T @ R0
+            at = at0 + x[:3] * 0.010
+            bends, spread = {}, {}
+            for n, f in enumerate((2, 3, 4, 5)):
+                q = x[6 + n * 4:10 + n * 4]
+                one, two = 42 + 22 * q[0], (52 if wrap is None else 76) + 24 * q[1]
+                if pull is None:                           # a forearm lies deeper in the hand than a grip
+                    one, two = 36 + 20 * q[0], 26 + 22 * q[1]
+                if f == 2 and pull is not None:
+                    one, two = 14 + 16 * q[0], 30 + 18 * q[1]
+                bends[f] = (one, two, two * np.clip(0.55 + 0.15 * q[2], 0.2, 0.9))
+                spread[f] = 4 * q[3] + close[f]
+            d = x[22:31].reshape(3, 3) * V(0.16, 0.22, 0.24)[:, None]
+            dirs = [unit(w + e) for w, e in zip(want, d)]
+            return R, at, bends, spread, dirs
+
+        def chains(bends, spread, dirs):
+            c = {f: self.chain(f, bends[f], spread[f]) for f in bends}
+            c[1] = self.chain(1, dirs)
+            return c
+
+        firm = 2.5
+
+        def cost(x, say=False):
+            R, at, bends, spread, dirs = pose(x)
+            c = chains(bends, spread, dirs)
+            p = np.zeros_like(V0)
+            bow = rot_between(V(0, -1, 0), R @ unit(arm))
+            for k, w in W.items():
+                if k == "arm":
+                    p += w * ((V0 - self.wrist) @ bow.T + self.wrist)
+                elif k.startswith("finger"):
+                    m, t = c[int(k[6])][int(k[8]) - 1]
+                    p += w * (V0 @ m.T + t)
+                else:
+                    p += w * V0
             g = gaps(p @ R + at)
-            e = np.mean(np.sort(np.maximum(g, 0))[:len(g) // 2]) + 30 * np.mean(np.maximum(-g - 0.001, 0)) + 0.004 * float((d * d).sum())
-            if tb is None or e < tb[0]:
-                tb = (e, dirs)
-        chains = {f: self.chain(f, bends[f], spread.get(f, 0)) for f in bends}
-        chains[1] = self.chain(1, tb[1])
-        cur, goal = V(0, -1, 0), R @ unit(arm)              # the wrist's own bend
-        v = self.skin(chains, rot_between(cur, goal)) @ R + at
+            deep = np.maximum(-g - soft, 0)
+            cloth = np.maximum(-gaps((cuff @ bow.T + self.wrist) @ R + at), 0)
+            e = {"in": 80 * deep.mean() + firm * deep.max() + 40 * cloth.mean()}
+            far = lambda k: np.mean(np.sort(np.clip(g[where[k]], 0, 0.06))[:len(where[k]) * 2 // 3])
+            e["palm"] = 1.0 * far("palm")
+            e["lie"] = sum(w * far("finger%d-%d" % (f, k)) for f in (3, 4, 5) + ((2,) if pull is None else ()) for k, w in ((1, 0.4), (2, 1.1), (3, 1.7)))
+            e["thumb"] = 0.5 * far("finger1-2") + 1.0 * far("finger1-3")
+            if pull is not None:
+                e["pull"] = 3.0 * max(np.linalg.norm((p[where["finger2-3"]] @ R + at).mean(0) - pull) - (0.004 if wrap is not None else 0), 0)
+            if wrap is not None:
+                e["wrap"] = sum(w * max(np.linalg.norm((p[where["finger%d-3" % f]] @ R + at).mean(0) - q) - 0.008, 0) for f, w, q in zip((3, 4, 5), (0.9, 0.9, 0.5), np.array(wrap)))
+            if trigger is not None:
+                blade = (np.linspace(trigger[0], trigger[1], 7) - at) @ R.T
+                j, near = self.joints[2], 0.0
+                for k in range(3):
+                    m, t = c[2][k]
+                    a, b = m @ j[k] + t, m @ j[k + 1] + t
+                    u = np.clip((blade - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+                    near = max(near, (0.0122 - np.linalg.norm(blade - a - u[:, None] * (b - a), axis=1)).max())
+                e["trigger"] = 6.0 * near
+            if thumb_at is not None:
+                e["thumb_at"] = 0.8 * max(np.linalg.norm((p[where["finger1-3"]] @ R + at).mean(0) - thumb_at) - 0.012, 0)
+            lim = 0.0
+            for f, (a, b, d) in bends.items():
+                lim += max(-8 - a, 0) + max(a - 88, 0) + max(4 - b, 0) + max(b - 108, 0) + max(abs(spread[f] - close[f]) - 9, 0)
+            for f in (4, 5):                               # neighbours bend alike
+                lim += sum(0.25 * max(abs(bends[f][k] - bends[f - 1][k]) - 14, 0) for k in range(2))
+            if pull is None:
+                lim += sum(0.5 * max(abs(bends[2][k] - bends[3][k]) - 8, 0) for k in range(2))
+            lim += 30 * max(0.82 - dirs[0] @ rest[0], 0) + 30 * max(0.62 - dirs[1] @ dirs[0], 0) + 30 * max(0.55 - dirs[2] @ dirs[1], 0)
+            back = R @ unit(arm)
+            lim += 60 * max(0.80 + back[1], 0)             # the wrist's own bend
+            e["limits"] = 0.0016 * lim
+            # the fingers beside one another, not in one another
+            mid = {}
+            for f in range(1, 6):
+                j = self.joints[f]
+                q = [c[f][k][0] @ j[k] + c[f][k][1] for k in range(3)] + [c[f][2][0] @ j[3] + c[f][2][1]]
+                mid[f] = np.array([q[1], (q[1] + q[2]) / 2, q[2], (q[2] + q[3]) / 2, q[3]])
+            clash = 0.0
+            for f, h in ((2, 3), (3, 4), (4, 5), (1, 2), (1, 3)):
+                d = np.linalg.norm(mid[f][:, None] - mid[h][None], axis=2).min()
+                clash += max((0.0165 if h < 5 else 0.0150) - d, 0)
+            e["clash"] = 2.5 * clash + (0.06 if wrap is None else 0.3) * sum(np.maximum(np.linalg.norm(mid[f][1:4] - mid[f + 1][1:4], axis=1) - (0.0205 if wrap is None else 0.0190), 0).mean() for f in ((3, 4) if pull is not None else (2, 3, 4)))
+            e["ease"] = 0.00035 / ease * float(x[:6] @ x[:6]) + 0.00006 * float(x[6:] @ x[6:]) + (0.0015 * float(x[3:6] @ x[3:6]) if wrap is not None else 0)
+            return e if say else sum(e.values())
+        # evolution with a learned covariance (CMA-ES), a few times over, the best of them
+        n, best = 31, None
+        for start in range(5):
+            if start == 4:                                 # the best one once more with every point of the skin, and stricter
+                some(len(self.v))
+                soft = flesh()
+                firm, best = 14.0, (1e9, best[1])
+            lam, mu = 24, 12
+            w = np.log(mu + 0.5) - np.log(np.arange(1, mu + 1))
+            w /= w.sum()
+            me = 1 / (w ** 2).sum()
+            cs, ds = (me + 2) / (n + me + 5), 1 + (me + 2) / (n + me + 5)
+            cc, c1 = (4 + me / n) / (n + 4 + 2 * me / n), 2 / ((n + 1.3) ** 2 + me)
+            cm = min(1 - c1, 2 * (me - 2 + 1 / me) / ((n + 2) ** 2 + me))
+            chi = math.sqrt(n) * (1 - 1 / (4 * n) + 1 / (21 * n * n))
+            m, s, C, ps, pc = rng.normal(0, 0.25, n) * (start > 0) if start < 4 else best[1], 0.5 if start < 4 else 0.12, np.eye(n), np.zeros(n), np.zeros(n)
+            for it in range(rounds):
+                if it % 4 == 0:
+                    D, B = np.linalg.eigh((C + C.T) / 2)
+                    D = np.sqrt(np.maximum(D, 1e-12))
+                y = (rng.normal(size=(lam, n)) * D) @ B.T
+                xs = m + s * y
+                f = np.array([cost(x) for x in xs])
+                o = np.argsort(f)[:mu]
+                if best is None or f[o[0]] < best[0]:
+                    best = (f[o[0]], xs[o[0]])
+                yw = w @ y[o]
+                m = m + s * yw
+                ps = (1 - cs) * ps + math.sqrt(cs * (2 - cs) * me) * (B @ ((B.T @ yw) / D))
+                hs = np.linalg.norm(ps) < (1.4 + 2 / (n + 1)) * chi * math.sqrt(1 - (1 - cs) ** (2 * (it + 1)))
+                pc = (1 - cc) * pc + hs * math.sqrt(cc * (2 - cc) * me) * yw
+                C = (1 - c1 - cm) * C + c1 * np.outer(pc, pc) + cm * (y[o].T * w) @ y[o]
+                s *= math.exp(cs / ds * (np.linalg.norm(ps) / chi - 1))
+        x = best[1]
+        R, at, bends, spread, dirs = pose(x)
+        arm = elbow or arm
+        for f, more in (touch or {}).items():
+            bends[f] = tuple(a + b for a, b in zip(bends[f], more))
+        v = self.skin(chains(bends, spread, dirs), rot_between(V(0, -1, 0), R @ unit(arm))) @ R + at      # with the wrist's own bend
         g = gaps(v)
-        print("   knuckle at", np.round(at, 3), "deepest %.4f" % -g.min(), "score %.4f" % best[0], {f: [int(x) for x in b] for f, b in bends.items()})
+        pressed = PRESS * (self.w["palm"] + sum(self.w["finger%d-1" % f] for f in (1, 3, 4, 5))) if wrap is not None else 0
+        i = int(np.argmin(g + pressed))
+        print("   deepest: %.1f mm at" % (-1000 * g[i]), np.round(v[i], 3), max(self.w, key=lambda k: self.w[k][i]))
+        print("   knuckle at", np.round(at, 3), "score %.4f" % best[0], {k: round(float(q), 4) for k, q in cost(x, True).items()}, {f: [int(q) for q in b] for f, b in bends.items()})
         return v, self.wrist @ R + at, unit(arm), R
 
     def mesh(self, v, name="hand"):
@@ -260,13 +359,13 @@ class Hand:
         return self.skin(c, np.eye(3))
 
 
-def sleeve(length=0.44, r0=0.036, r1=0.064, seg=26, rows=44):
+def sleeve(length=0.44, r0=0.041, r1=0.078, seg=26, rows=44):
     """A rolled-down sleeve along -y from the wrist (0, 0, 0): a tube too long for its arm, left to crumple in the cloth
     simulation between cuff and elbow, then the cuff with its tab."""
     vs, fs = [], []
     for k in range(rows):
         t = k / (rows - 1)
-        y = -0.030 - t * (length - 0.030) * 1.22
+        y = -0.030 - t * (length - 0.030) * 1.13
         r = r0 + (r1 - r0) * t ** 0.45
         for i in range(seg):
             a = math.tau * (i + 0.5 * (k % 2) * 0) / seg
@@ -280,11 +379,11 @@ def sleeve(length=0.44, r0=0.036, r1=0.064, seg=26, rows=44):
     me.from_pydata(vs, [], fs)
     o = link(me, "sleeve")
     g = o.vertex_groups.new(name="pin")
-    g.add(list(range(seg * 2)) + list(range(seg * (rows - 1), seg * rows)), 1.0, "REPLACE")
+    g.add(list(range(seg * 3)) + list(range(seg * (rows - 1), seg * rows)), 1.0, "REPLACE")
     o.shape_key_add(name="Basis")
     push = o.shape_key_add(name="push")                    # its ends are pushed together, and it has to fold
     for i, v in enumerate(push.data):
-        v.co.y = -0.030 + (v.co.y + 0.030) / 1.22
+        v.co.y = -0.030 + (v.co.y + 0.030) / 1.13
     push.value = 0.0
     push.keyframe_insert("value", frame=1)
     push.value = 1.0
@@ -296,7 +395,7 @@ def sleeve(length=0.44, r0=0.036, r1=0.064, seg=26, rows=44):
         t = k / 11
         for i in range(16):
             a = math.tau * i / 16
-            r = 0.0325 + 0.020 * t
+            r = 0.0370 + 0.030 * (1 - math.exp(-5.0 * t))   # a strong forearm swells soon after the wrist
             av.append((r * math.cos(a), -0.01 - t * length * 1.3, r * math.sin(a)))
     for k in range(11):
         for i in range(16):
@@ -422,23 +521,29 @@ def flip(o):
 # Where each hand holds each gun (the left ones on the mirrored gun): the middle knuckle, the way of the hand, the palm, the
 # arm, the thumb's three directions; fingers with set bends.
 GRIPS = {
-    "M16": {"solid": ((-0.03, 0.03, -0.10, 0.030, -0.13, -0.008), (-0.03, 0.03, -0.10, 0.10, -0.006, 0.06)), "at": (0.032, -0.012, -0.046), "along": (0.16, 0.90, -0.40), "palm": (-1, 0.15, 0.0), "arm": (0.34, -0.80, -0.50),
-            "thumb": ((-0.75, 0.45, 0.35), (-0.50, 0.85, -0.05), (-0.20, 0.95, -0.25)), "pull": (0.000, 0.050, -0.022), "spread": {2: -6}},
-    "M249": {"solid": ((-0.03, 0.03, -0.10, 0.030, -0.13, -0.008), (-0.03, 0.03, -0.10, 0.10, -0.006, 0.06)), "at": (0.034, -0.004, -0.046), "along": (0.16, 0.90, -0.40), "palm": (-1, 0.15, 0.0), "arm": (0.34, -0.80, -0.50),
-             "thumb": ((-0.75, 0.45, 0.35), (-0.50, 0.85, -0.05), (-0.20, 0.95, -0.25)), "pull": (0.000, 0.056, -0.027), "spread": {2: -6}},
-    "M21": {"solid": ((-0.03, 0.03, -0.09, 0.02, -0.10, 0.045),), "at": (0.036, 0.000, -0.026), "along": (0.14, 0.86, -0.50), "palm": (-1, 0.1, 0.05), "arm": (0.34, -0.82, -0.46),
-            "thumb": ((-0.72, 0.40, 0.58), (-0.90, 0.42, -0.10), (-0.60, 0.50, -0.60)), "pull": (0.000, 0.057, -0.027), "spread": {2: -4}},
+    "M16": {"solid": ((-0.005, 0.005, 0.036, 0.047, -0.029, -0.010), (-0.03, 0.03, -0.10, 0.030, -0.034, -0.008), (-0.03, 0.03, -0.10, 0.030, -0.043, -0.034), (-0.03, 0.03, -0.10, 0.030, -0.052, -0.043), (-0.03, 0.03, -0.10, 0.030, -0.066, -0.052), (-0.03, 0.03, -0.10, 0.030, -0.13, -0.066), (-0.03, 0.03, -0.035, 0.10, -0.006, 0.012), (-0.03, 0.03, 0.022, 0.09, -0.05, -0.030), (-0.03, 0.03, -0.085, -0.04, -0.03, 0.03), (-0.03, 0.03, -0.16, -0.08, -0.06, 0.03)),
+            "at": (0.038, 0.008, -0.056), "wrap": ((-0.018, -0.008, -0.052), (-0.018, -0.016, -0.070), (-0.018, -0.027, -0.088)), "ease": 1.0, "along": (0.36, 0.82, -0.44), "palm": (-0.9, 0.42, 0.0), "arm": (0.20, -0.84, -0.50),
+            "thumb": ((-0.75, 0.45, 0.35), (-0.50, 0.85, -0.05), (-0.20, 0.95, -0.25)), "pull": (0.000, 0.046, -0.021), "trigger": ((0, 0.043, -0.010), (0, 0.044, -0.029)), "thumb_at": (-0.024, 0.010, -0.030)},
+    "M249": {"solid": ((-0.005, 0.005, 0.036, 0.053, -0.034, -0.006), (-0.03, 0.03, -0.10, 0.030, -0.13, -0.008), (-0.03, 0.03, -0.035, 0.10, -0.006, 0.06), (-0.03, 0.03, 0.022, 0.09, -0.05, -0.036), (-0.03, 0.03, -0.16, -0.04, -0.06, 0.08)),
+             "at": (0.041, 0.022, -0.056), "wrap": ((-0.020, 0.004, -0.056), (-0.020, -0.003, -0.074), (-0.020, -0.010, -0.092)), "ease": 0.2, "along": (0.36, 0.82, -0.44), "palm": (-0.9, 0.42, 0.0), "arm": (0.20, -0.84, -0.50),
+             "thumb": ((-0.75, 0.45, 0.35), (-0.50, 0.85, -0.05), (-0.20, 0.95, -0.25)), "pull": (0.000, 0.0518, -0.024), "trigger": ((0, 0.046, -0.008), (0, 0.051, -0.033)), "thumb_at": (-0.025, 0.016, -0.030)},
+    "M21": {"solid": ((-0.005, 0.005, 0.036, 0.054, -0.036, -0.012), (-0.04, 0.04, -0.20, -0.10, -0.12, 0.045), (-0.04, 0.04, -0.10, -0.066, -0.12, 0.045), (-0.04, 0.04, -0.066, -0.045, -0.12, 0.045), (-0.04, 0.04, -0.045, -0.025, -0.12, 0.030), (-0.04, 0.04, -0.025, -0.005, -0.12, 0.045),
+                      (-0.04, 0.04, -0.005, 0.015, -0.12, 0.045), (-0.04, 0.04, 0.015, 0.12, -0.011, 0.045), (-0.04, 0.04, 0.012, 0.075, -0.06, -0.037), (-0.021, 0.021, -0.023, 0.05, 0.035, 0.067)),
+            "at": (0.036, -0.012, -0.020), "along": (0.26, 0.80, -0.54), "palm": (-0.95, 0.28, -0.05), "arm": (0.28, -0.84, -0.46), "ease": 1.5,
+            "thumb": ((-0.60, 0.40, 0.65), (-0.90, 0.40, 0.10), (-0.60, 0.60, -0.50)), "pull": (0.000, 0.049, -0.027), "trigger": ((0, 0.043, -0.012), (0, 0.052, -0.037)), "thumb_at": (-0.026, -0.024, 0.004)},
 }
+GRIPS["CAR15"] = dict(GRIPS["M16"])                       # the older grip, without the ridge between the fingers
+GRIPS["M16"].update(at=(0.040, 0.009, -0.051), seed=5, elbow=(0.24, -0.77, -0.60), touch={3: (-2, -3, 0)}, hang=(0.003, 0, -0.004))
 HOLDS = {
-    "M16": {"solid": ((-0.05, 0.05, 0.22, 0.42, -0.02, 0.1),), "at": (-0.014, 0.315, -0.02), "along": (-0.72, 0.66, 0.16), "palm": (0.12, 0, 1), "arm": (0.50, -0.66, -0.56),
+    "M16": {"solid": ((-0.05, 0.05, 0.22, 0.42, -0.02, 0.1),), "at": (-0.031, 0.315, -0.032), "along": (-0.90, 0.42, 0.10), "palm": (0.10, 0, 1), "arm": (0.50, -0.66, -0.56),
             "thumb": ((0.45, 0.62, 0.64), (-0.10, 0.72, 0.70), (-0.34, 0.66, 0.66))},
-    "M203": {"solid": ((-0.05, 0.05, 0.26, 0.45, -0.06, 0.1),), "at": (-0.014, 0.315, -0.07), "along": (-0.72, 0.66, 0.16), "palm": (0.12, 0, 1), "arm": (0.50, -0.66, -0.56),
+    "M203": {"solid": ((-0.05, 0.05, 0.26, 0.45, -0.06, 0.1),), "at": (-0.031, 0.315, -0.080), "along": (-0.90, 0.42, 0.10), "palm": (0.10, 0, 1), "arm": (0.50, -0.66, -0.56),
              "thumb": ((0.45, 0.62, 0.64), (-0.10, 0.72, 0.70), (-0.34, 0.66, 0.66))},
-    "CAR15": {"solid": ((-0.05, 0.05, 0.19, 0.33, -0.02, 0.1),), "at": (-0.014, 0.255, -0.02), "along": (-0.72, 0.66, 0.16), "palm": (0.12, 0, 1), "arm": (0.50, -0.66, -0.56),
+    "CAR15": {"solid": ((-0.05, 0.05, 0.10, 0.19, 0.0, 0.1), (-0.05, 0.05, 0.19, 0.33, -0.02, 0.1), (-0.05, 0.05, 0.325, 0.36, -0.06, 0.1)), "at": (-0.031, 0.252, -0.030), "along": (-0.90, 0.42, 0.10), "palm": (0.10, 0, 1), "arm": (0.50, -0.66, -0.56),
               "thumb": ((0.45, 0.62, 0.64), (-0.10, 0.72, 0.70), (-0.34, 0.66, 0.66))},
-    "M249": {"solid": ((-0.05, 0.05, 0.2, 0.36, -0.05, 0.1),), "at": (-0.014, 0.275, -0.04), "along": (-0.72, 0.66, 0.16), "palm": (0.12, 0, 1), "arm": (0.50, -0.66, -0.56),
+    "M249": {"solid": ((-0.05, 0.05, 0.2, 0.36, -0.05, 0.1), (-0.06, 0.06, 0.08, 0.205, -0.13, 0.0)), "at": (-0.031, 0.290, -0.055), "along": (-0.90, 0.42, 0.10), "palm": (0.10, 0, 1), "arm": (0.50, -0.66, -0.56),
              "thumb": ((0.45, 0.60, 0.66), (0.0, 0.70, 0.72), (-0.05, 0.62, 0.78))},
-    "M21": {"solid": ((-0.05, 0.05, 0.2, 0.42, -0.05, 0.1),), "at": (-0.014, 0.300, -0.03), "along": (-0.72, 0.66, 0.16), "palm": (0.12, 0, 1), "arm": (0.50, -0.66, -0.56),
+    "M21": {"solid": ((-0.05, 0.05, 0.2, 0.42, -0.05, 0.1),), "at": (-0.031, 0.300, -0.040), "along": (-0.90, 0.42, 0.10), "palm": (0.10, 0, 1), "arm": (0.50, -0.66, -0.56),
             "thumb": ((0.45, 0.62, 0.64), (-0.10, 0.72, 0.70), (-0.34, 0.66, 0.66))},
 }
 
@@ -446,7 +551,8 @@ HOLDS = {
 def hold(hand, master, gun_obs, key, left, name):
     """The posed hand with its sleeve, one object."""
     spec = dict((HOLDS if left else GRIPS)[key])
+    hang = V(*spec.pop("hang", (0, 0, 0)))                 # a loose cuff hangs a little lower than the wrist
     v, wrist, arm, R = hand.grip(solids(gun_obs, spec.pop('solid'), left), **spec)
     h = hand.mesh(v, name)
-    s = set_sleeve(master, wrist, arm, (0.3, 0, 1), name + "_sleeve")
+    s = set_sleeve(master, wrist + hang, arm, (0.3, 0, 1), name + "_sleeve")
     return (flip(h), flip(s)) if left else (h, s)

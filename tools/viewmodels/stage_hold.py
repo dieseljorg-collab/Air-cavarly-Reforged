@@ -31,7 +31,7 @@ class Packed:                                            # the same mesh with it
 
 hand.mesh = Packed()
 JOBS = {"m16": (("HandR", "M16", False, ("M203", "PeepFine")), ("HandL", "M16", True, ("M203", "PeepFine")), ("HandL203", "M203", True, ("Guard", "PeepFine"))),
-        "car15": (("HandR", "M16", False, ()), ("HandL", "CAR15", True, ())),
+        "car15": (("HandR", "CAR15", False, ()), ("HandL", "CAR15", True, ())),
         "m249": (("HandR", "M249", False, ()), ("HandL", "M249", True, ())),
         "m21": (("HandR", "M21", False, ()), ("HandL", "M21", True, ()))}[which]
 for name, key, left, without in JOBS:
