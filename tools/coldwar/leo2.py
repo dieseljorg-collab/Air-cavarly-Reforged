@@ -30,9 +30,9 @@ GD = (GB - GA).normalized()
 GN = V((0, -GD.z, GD.y)) if GD.y < 0 else V((0, GD.z, -GD.y))
 GN = GN if GN.z > 0 else -GN
 GR = rot('X', -math.degrees(math.atan2(GN.y, GN.z)))
-HATCH = GA + GD * 1.36 + V((.80, 0, 0))
+HATCH = GA + GD * 1.36 + V((.755, 0, 0))
 HIP = 1.68                                                            # half width of the hull over the tracks
-VIEWS = dict(eye=((.80, 2.24, 1.98), (.80, 3.3, 1.72), 80), eyed=((.80, 2.24, 1.98), (.80, 2.66, 1.38), 80), over=((2.4, 3.9, 3.0), (.6, 2.2, 1.6), 50), turret=((-3.0, 4.2, 4.0), (-.1, .6, 2.1), 46), turret_r=((3.4, 3.6, 3.8), (.2, .6, 2.1), 44),
+VIEWS = dict(eye=((.755, 2.24, 1.98), (.755, 3.3, 1.72), 80), eyed=((.755, 2.24, 1.98), (.755, 2.66, 1.38), 80), over=((2.4, 3.9, 3.0), (.6, 2.2, 1.6), 50), turret=((-3.0, 4.2, 4.0), (-.1, .6, 2.1), 46), turret_r=((3.4, 3.6, 3.8), (.2, .6, 2.1), 44),
              bustle=((3.0, -5.6, 3.7), (.1, -1.6, 2.0), 46), gear=((4.6, 1.2, 1.0), (1.4, .6, .8), 50), nose=((2.2, 6.4, 2.2), (.3, 3.4, 1.2), 40), stern=((-2.3, -6.6, 2.5), (0, -3.6, 1.2), 44), mant=((-1.9, 4.6, 2.7), (0, 2.0, 2.0), 40))
 
 
@@ -174,7 +174,7 @@ def nose(b):
 
 def roof(b):
     # driver: three periscopes round his hatch, the raised strip that keeps water off the turret ring
-    for x, t, d in ((.80, 1.00, 0), (.50, 1.10, -38), (1.10, 1.10, 38)):
+    for x, t, d in ((.755, 1.00, 0), (.455, 1.10, -38), (1.055, 1.10, 38)):
         b.mx = frame(glacis(x, t), GN) @ Matrix.Rotation(math.pi, 4, 'Z') if GD.y < 0 else frame(glacis(x, t), GN)
         b.mx = Matrix.Translation(glacis(x, t)) @ GR.to_4x4()
         periscope(b, (0, 0, -.004), .21, .11, .085, d)
@@ -540,7 +540,7 @@ def gun():
 
 def openings():
     shut, open_ = Part("Shut"), Part("Open")
-    hatch(shut, open_, HATCH, GN, .285, (100, 172, .03), "wheel", .045, .03, grip=.06, rise=.0)
+    hatch(shut, open_, HATCH, GN, .285, (100, 172, .03), "wheel", .045, .03, grip=.06, rise=.0, reach=1.036)
     return [(shut, None), (open_, None)]
 
 

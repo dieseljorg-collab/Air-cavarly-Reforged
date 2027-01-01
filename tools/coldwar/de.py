@@ -10,12 +10,12 @@ LOOK = dict(Paint=("paint", GREEN, .80, 0), Gun=("dusty", (.026, .028, .027), .5
 
 def cross(d):
     """The Iron Cross as it is painted on camouflage: only its light outline, open between the arms."""
-    c, o, i, w = 128, 118, 22, 15
+    c = 128
     for s in (-1, 1):
-        for a, b in ((0, 1), (1, 0)):
-            for t in (-1, 1):
-                p = [(t * (i + 4), s * 40), (t * (i + 26), s * o), (t * (i + 26 - w), s * o), (t * (i + 4 - w), s * 40)]
-                d.polygon([(c + (x if a == 0 else y), c + (y if a == 0 else x)) for x, y in p], fill=255)
+        for t in (-1, 1):                                                # four curved angles, one between each pair of arms
+            arm_ = [(24, 24), (27, 50), (33, 82), (46, 120), (64, 120), (50, 82), (43, 50), (40, 40)]
+            for swap in (0, 1):
+                d.polygon([(c + s * (y if swap else x), c + t * (x if swap else y)) for x, y in arm_], fill=255)
 
 
 def plate(d, text="Y-732 418"):
