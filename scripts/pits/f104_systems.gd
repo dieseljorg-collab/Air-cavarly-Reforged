@@ -155,7 +155,7 @@ func cold() -> void:
 
 
 const FLYING := {"ext_pwr": "OFF", "fuel_so": "ON", "tip_sel": "TIP", "boost": "ON", "oxy_sup": "ON", "ins": "NAV", "cmp_m": "SLAVED", "gen1": "ON", "gen2": "ON", "damp_p": "ON", "damp_r": "ON", "damp_y": "ON", "apc": "ON",
-	"uhf_mode": "BOTH", "tcn_m": "T/R", "iff_m": "NORM", "rad_mode": "AA", "antiskid": "ON", "pitot": "ON", "anti": "ON", "sgt_pwr": "ON", "sgt_mode": "NORM", "canopy": "CLOSED", "seat_arm": "ARMED", "arm": "ARMT&CAM", "bomb_arm": "NOSE&TAIL",
+	"uhf_mode": "BOTH", "tcn_m": "T/R", "iff_m": "NORM", "rad_mode": "AA", "antiskid": "ON", "pitot": "ON", "anti": "ON", "sgt_pwr": "ON", "sgt_mode": "NORM", "canopy": "CLOSED", "seat_arm": "ARMED", "arm": "ARMT&CAM", "bomb_arm": "NOSE&TAIL", "seq_sel": "PAIR", "bomb_rel": "AUTO",
 	"pbrake": "IN", "rat": "IN", "noz_em": "IN"}
 
 

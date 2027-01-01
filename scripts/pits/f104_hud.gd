@@ -7,6 +7,9 @@ const INK := GlassHud.GREEN               # only how bright it is: the glass mak
 const USUAL := 33.0                       # pixels: 25 mils
 const EDGE := 168.0                       # the ring stays on the glass
 const LOW := 405.0
+## The outermost places of the ring, for the test: it must lie on the glass whole.
+const CORNERS: Array[Vector2] = [Vector2(EDGE - USUAL, 110), Vector2(EDGE, 110 - USUAL), Vector2(512 - EDGE + USUAL, 110), Vector2(512 - EDGE, 110 - USUAL),
+	Vector2(EDGE - USUAL, LOW), Vector2(EDGE, LOW + USUAL), Vector2(512 - EDGE + USUAL, LOW), Vector2(512 - EDGE, LOW + USUAL)]
 
 
 static func paint(c: CanvasItem, hud: GlassHud, m: Dictionary) -> void:

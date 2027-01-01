@@ -70,6 +70,8 @@ func _go() -> void:
 		full.controls.action.emit("gear")
 		world.settle_map(fm.pos)
 		for i in 200: await process_frame
+	for a: String in args:                # put=rad_mode:GM sets one switch first
+		if a.begins_with("put="): full.sys.put(a.trim_prefix("put=").get_slice(":", 0), a.get_slice(":", 1))
 	for v: String in _views(full.id):
 		full.touch._press_button("see_" + v)
 		for i in 60: await process_frame
