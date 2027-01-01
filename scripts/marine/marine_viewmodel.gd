@@ -48,9 +48,9 @@ const RECOIL := {"VM_M16A2": [0.02, 0.04, 0.008], "VM_CAR15": [0.022, 0.045, 0.0
 ## How far the bolt (with the M21's operating rod) runs back (m).
 const BOLT := {"VM_M16A2": 0.055, "VM_CAR15": 0.055, "VM_M21": 0.075}
 ## The reload: from where the left hand holds the weapon to under its magazine.
-const TO_MAG := {"VM_M16A2": Vector3(0.0, -0.158, 0.18), "VM_CAR15": Vector3(0.0, -0.158, 0.14),
-	"VM_M249": Vector3(0.0, -0.116, 0.09), "VM_M21": Vector3(0.0, -0.116, 0.15)}
-const TO_MAG_M203 := Vector3(0.0, -0.112, 0.18)        # that hand starts lower, under the launcher
+const TO_MAG := {"VM_M16A2": Vector3(0.01, -0.154, 0.20), "VM_CAR15": Vector3(0.01, -0.150, 0.15),
+	"VM_M249": Vector3(0.0, -0.090, 0.10), "VM_M21": Vector3(-0.01, -0.126, 0.15)}
+const TO_MAG_M203 := Vector3(-0.01, -0.106, 0.16)        # that hand starts lower, under the launcher
 ## The eye comes as near to an iron sight as in life; the picture would be cut open by the camera's
 ## near plane there, so the whole weapon grows round the eye, which changes nothing in the view.
 const NEAR_SCALE := 2.6
@@ -325,7 +325,10 @@ func step(dt: float, aiming: bool, moving: bool, running: bool, crouched: bool, 
 			cover = smoothstep(0.08, 0.17, reload) * (1.0 - smoothstep(0.84, 0.90, reload))
 			belt = reload < 0.22 or reload > 0.70
 		var away := smoothstep(0.24, 0.40, reload) * (1.0 - smoothstep(0.48, 0.66, reload))
-		hand_off = under * smoothstep(0.08, 0.20, reload) * (1.0 - smoothstep(0.78, 0.95, reload)) + fetch * away
+		# down first and then back, or it would brush through the magazine; the same way home
+		var down := smoothstep(0.06, 0.15, reload) * (1.0 - smoothstep(0.85, 0.96, reload))
+		var back := smoothstep(0.10, 0.20, reload) * (1.0 - smoothstep(0.78, 0.91, reload))
+		hand_off = Vector3(under.x * back, under.y * down, under.z * back) + fetch * away
 		mag_off = fetch * away
 		mag_shown = reload < 0.40 or reload > 0.48
 		if not reload < 0.44:                           # the last push home
