@@ -75,6 +75,7 @@ uniform float tilt;
 uniform float half_fov;
 uniform vec3 eye;
 uniform float lit = 1.0;
+uniform vec3 ink = vec3(0.10, 1.0, 0.22);
 varying vec3 ray;
 void vertex() { ray = VERTEX - eye; }
 void fragment() {
@@ -83,7 +84,7 @@ void fragment() {
 	vec2 q = vec2(0.5 + x / (2.0 * half_fov), 0.5 - y / (2.0 * half_fov));
 	float g = 0.0;
 	if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) g = texture(pic, q).g * lit;
-	ALBEDO = mix(vec3(0.20, 0.32, 0.27), vec3(0.10, 1.0, 0.22), g);
+	ALBEDO = mix(vec3(0.20, 0.32, 0.27), ink, g);
 	ALPHA = mix(0.07, 0.95, g);
 }"""
 	_mat = ShaderMaterial.new()
@@ -145,6 +146,7 @@ func _paint() -> void:
 	var c := _sheet
 	c.draw_rect(Rect2(0, 0, PX, PX), Color.BLACK)
 	_modes = sys.call("hud_modes") if sys else {}
+	_mat.set_shader_parameter("ink", _modes.get("ink", Vector3(0.10, 1.0, 0.22)))
 	if not is_instance_valid(heli) or not heli.fm.engine_on and sys == null:
 		return
 	var fm := heli.fm
@@ -159,6 +161,9 @@ func _paint() -> void:
 	if bool(_modes.get("fitter", false)):
 		Su17Hud.paint(_sheet, _spot(0, 0), _spot(gun_spot.x, gun_spot.y) if gun_spot != Vector2.INF else Vector2.INF, gun_spot, heli, _modes)
 		if _modes["aims"]: _paint_aim(_spot(0, 0))
+		return
+	if bool(_modes.get("starfighter", false)):
+		F104Hud.paint(_sheet, self, _modes)
 		return
 	if bool(_modes.get("fencer", false)):
 		Su24Hud.paint(_sheet, _font, heli, _modes)

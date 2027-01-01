@@ -60,7 +60,7 @@ SPEC = dict(
     doors=[("M", 8.45, 9.60, .03, .47, "body"), ("N", 4.35, 5.55, .02, .22, "body")],
     moves=dict(flap=("W", 1.10, 2.33, .705), aileron=("W", 2.36, 3.14, .715), stab=.45, rudder=(1.02, 2.14, .885)),
     brakes=[("side", 12.60, 13.34, -.20, .41, 58)],
-    office=dict(w=.31, hud_w=.096, hud_top=1.192, dials=[("attitude", 0, .030, .052), ("heading", 0, -.095, .050), ("airspeed", -.108, .060, .042, "KNOTS"), ("altitude", .108, .060, .042, "ALT"), ("vsi", .108, -.040, .034, "VVI"), ("radalt", -.108, -.040, .034, "RAD ALT"), ("clock", -.105, -.130, .026),
+    office=dict(w=.31, hud_w=.072, hud_top=1.172, dials=[("attitude", 0, .030, .052), ("heading", 0, -.095, .050), ("airspeed", -.108, .060, .042, "KNOTS"), ("altitude", .108, .060, .042, "ALT"), ("vsi", .108, -.040, .034, "VVI"), ("radalt", -.108, -.040, .034, "RAD ALT"), ("clock", -.105, -.130, .026),
         ("rpm", .200, .090, .030, "RPM"), ("torque", .200, .015, .030, "EGT"), ("fuel", .200, -.060, .030, "FUEL"), ("torque", .200, -.130, .026, "FLOW")],
         maps=[(0, .150, .115, .115)], lamps=[(-.225, .165, .13, .08, "FIRE GUN AA AG BOMB LABS"), (.215, .180, .13, .06, "MASTER HYD GEN OIL"), (-.215, .060, .09, .09, "FLAPS IGV APC KICK")]),
     paint=[(OLIVE, .47), (GREY, 1)], seed=77, cell=2.5, belly=(BELLY, [(0, -.12), (3, -.20), (7, -.30), (12, -.28), (16.5, .05)]), pylon=(108, 116, 118), radome=(1.98, (84, 88, 85)), num=(24, 25, 25), num_edge=(196, 196, 190), ink=(30, 32, 32), fin_tip=(2.20, (66, 74, 76)),
