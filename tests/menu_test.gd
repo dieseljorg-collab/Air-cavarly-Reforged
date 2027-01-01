@@ -52,28 +52,36 @@ func _run() -> void:
 	for b in ui.buttons:
 		ids.append(b[0])
 	_check("main menu has every item", ids == ["defense", "campaign", "missions", "marine", "free", "coop", "training", "enemies", "aircraft", "weather", "time", "credits", "settings", "tilt", "jet"])
-	# enemies in free flight: on and off, kept, and understood from the settings of versions that had three maps
-	var kept := [GameSettings.file, GameSettings.enemies()]
+	# enemies in free flight: there from the start, whatever a version with three maps had saved, and what to practise against
+	var kept := [GameSettings.file, GameSettings.enemies(), GameSettings.practice]
 	GameSettings.file = "user://menu_test_enemies.cfg"
-	for old: Array in [["", true], ["zarghun", true], ["gulf", true], ["germany", false]]:
+	for old: String in ["", "zarghun", "gulf", "germany"]:
 		var cfg := ConfigFile.new()
 		cfg.set_value("game", "aircraft", "f16")
-		if old[0] != "":
-			cfg.set_value("game", "map", old[0])
+		if old != "":
+			cfg.set_value("game", "map", old)
 		cfg.save(GameSettings.file)
 		GameSettings.load_settings()
-		_check("settings from the time of the map '%s': %s" % [old[0], "enemies" if old[1] else "no enemies"],
-			GameSettings.enemies() == old[1] and GameSettings.aircraft() == "f16")
+		_check("settings from the time of the map '%s': enemies" % old, GameSettings.enemies() and GameSettings.aircraft() == "f16")
 	ui._on_pressed("enemies")
-	GameSettings.load_settings()
-	_check("the switch turns them on, and that is saved", GameSettings.enemies())
-	ui._on_pressed("enemies")
-	GameSettings.load_settings()
-	_check("and off again", not GameSettings.enemies())
+	await process_frame
+	var pp: PracticePanel = ui.find_children("*", "PracticePanel", true, false)[0] if not ui.find_children("*", "PracticePanel", true, false).is_empty() else null
+	_check("ENEMIES opens the list", pp != null)
+	if pp:
+		for want: bool in [false, true]:
+			pp._on_pressed("map")
+			GameSettings.load_settings()
+			_check("the switch turns them %s, and that is saved" % ("on" if want else "off"), GameSettings.enemies() == want)
+		pp._on_pressed("set:fighters")
+		GameSettings.load_settings()
+		_check("what he picks is saved", GameSettings.practice == ["fighters"])
+		pp.pressed.emit("close")
+		await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.file))
 	GameSettings.file = kept[0]
 	GameSettings.load_settings()
 	GameSettings.with_enemies = kept[1]
+	GameSettings.practice = kept[2]
 	for a in ui.buttons.size():
 		for b in a:
 			if (ui.buttons[a][2] as Rect2).intersects(ui.buttons[b][2]):
@@ -139,13 +147,13 @@ func _run() -> void:
 	await process_frame
 	var pk := ui.picker
 	_check("HELICOPTER opens the list", ui.screen == "aircraft" and pk.visible)
-	var rows := pk.rows()
+	var rows := pk.shown()
 	_check("it shows NATO's aircraft (%d)" % rows.size(), rows.size() > 0 and rows.all(func(r: Dictionary) -> bool: return Sides.of_aircraft(r["id"]) == Sides.NATO))
 	var tab := _button(pk, "side:russian").get_center()
 	_touch(pk, tab, true)
 	_touch(pk, tab, false)
 	await process_frame
-	_check("the RUSSIAN tab shows the others and the list stays open", pk.visible and ui.screen == "aircraft" and pk.rows().size() + rows.size() == AircraftDef.ORDER.size())
+	_check("the RUSSIAN tab shows the others and the list stays open", pk.visible and ui.screen == "aircraft" and pk.shown().size() + rows.size() == AircraftDef.ORDER.size())
 	tab = _button(pk, "side:nato").get_center()
 	_touch(pk, tab, true)
 	_touch(pk, tab, false)
@@ -153,8 +161,10 @@ func _run() -> void:
 	_check("the list scrolls when it is taller than the window (%.0f > %.0f)" % [pk.list_height, pk.list_rect.size.y],
 		pk.max_scroll() > 0.0)
 	_check("the list window is on screen", Rect2(Vector2.ZERO, pk.size).encloses(pk.list_rect))
-	var last_id := "pick:" + String(rows[-1]["id"])
+	var last_id := "show:" + String(rows[-1]["id"])
 	var last := _button(pk, last_id)
+	var take_r := _button(pk, "pick:uh60")
+	_check("the button that takes it is on screen, beside the grid", take_r.has_area() and Rect2(Vector2.ZERO, pk.size).encloses(take_r) and not take_r.intersects(pk.list_rect))
 	_check("the last aircraft starts below the window", last.position.y >= pk.list_rect.end.y)
 	# a tap on a row hidden under the window edge does nothing
 	var at := Vector2(pk.list_rect.get_center().x, pk.list_rect.end.y + 4.0)
@@ -178,7 +188,12 @@ func _run() -> void:
 	_check("the last aircraft is in the window now", pk.list_rect.encloses(last))
 	_touch(pk, last.get_center(), true)
 	_touch(pk, last.get_center(), false)
-	_check("tap picks %s" % rows[-1]["id"], GameSettings.aircraft() == rows[-1]["id"] and ui.screen == "main" and not pk.visible)
+	await process_frame
+	_check("a tap only shows it", pk.looking == rows[-1]["id"] and GameSettings.aircraft() == "uh60" and pk.visible and ui.screen == "aircraft")
+	var take := _button(pk, "pick:" + String(rows[-1]["id"])).get_center()
+	_touch(pk, take, true)
+	_touch(pk, take, false)
+	_check("TAKE THIS ONE picks %s" % rows[-1]["id"], GameSettings.aircraft() == rows[-1]["id"] and ui.screen == "main" and not pk.visible)
 	ui._on_pressed("aircraft")
 	await process_frame
 	_check("reopened, the chosen aircraft is in view", pk.list_rect.encloses(_button(pk, last_id)))

@@ -1,6 +1,6 @@
 extends SceneTree
-## Screenshots of the helicopter lists (writes /tmp/shots/picker_*.png): the main menu's
-## CHOOSE HELICOPTER at the top and dragged to the bottom, then the base hangar's list.
+## Screenshots of the aircraft menu (writes /tmp/shots/picker_*.png): the main menu's
+## CHOOSE AIRCRAFT with several aircraft looked at, then the base hangar's.
 ## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/picker_screenshots.gd
 
 func _initialize() -> void:
@@ -29,12 +29,14 @@ func _main() -> void:
 	await _shot("menu", 40)
 	ui._on_pressed("aircraft")
 	await _shot("menu_list_top")
-	ui.picker.scroll = ui.picker.max_scroll() * 0.5
-	await _shot("menu_list_mid")
 	_to_bottom(ui.picker)
-	await _shot("menu_list_bottom")
+	ui.picker.look_at_aircraft("ah6")
+	await _shot("menu_list_bottom", 60)
+	ui.picker._on_pressed("kind:plane")
+	await _shot("menu_planes", 60)
 	ui.picker._on_pressed("side:russian")
-	await _shot("menu_russian")
+	ui.picker._on_pressed("show:mi35")
+	await _shot("menu_russian", 60)
 	ui.go_back()
 	scene.queue_free()
 	await process_frame
@@ -50,6 +52,7 @@ func _main() -> void:
 	heli.damage.damage_zone(heli.damage.zone("fuel"), 99999.0)
 	fob.open_hangar()
 	await _shot("hangar_top")
-	_to_bottom(fob._panel)
-	await _shot("hangar_bottom")
+	fob.hangar.park("ah64", 143.0)
+	fob._panel._on_pressed("show:ah64")
+	await _shot("hangar_repair")
 	quit()

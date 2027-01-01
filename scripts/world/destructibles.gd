@@ -427,6 +427,7 @@ func _redraw(i: int) -> void:
 	if base == null or mi == null:
 		return
 	var ruins := MeshBatch.new()
+	ruins.snow = false                       # freshly broken
 	for sid: int in p["hurt"]:
 		var st := _st[sid]
 		if st.hidden and not st.folded and st.v1 > st.v0:

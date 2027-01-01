@@ -149,6 +149,10 @@ var perch := false
 var dug_in := false
 ## Hidden and waiting for an aircraft (EnemyLearning): holds his fire at it until the ambush is sprung.
 var lies_in_wait := false
+## Only a target to practise on: never fires (PracticeDirector).
+var holds_fire := false
+## Times how far he sees from the gun of a vehicle.
+var eyes := 1.0
 ## Far from the camera he thinks less often (Battlefield.STEP_AWAY).
 var sparing := false
 ## A soldier of an army, not an insurgent (REGULARS).
@@ -331,7 +335,7 @@ static var enemy_eyes := 1.0
 
 func view_range() -> float:
 	if is_vehicle_gunner():
-		return float(vehicle.stat("gun_view"))     # up high on a mounted gun
+		return float(vehicle.stat("gun_view")) * eyes     # up high on a mounted gun
 	return float(ROLES[role]["view"]) * float(team_trait("view")) * (enemy_eyes if team == ENEMY else 1.0)
 
 

@@ -19,6 +19,8 @@ func _ready() -> void:
 	GameSettings.ensure_loaded()
 	GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), get_node("Sun") as DirectionalLight3D, env)
 	BatterySaver.game_scene = self       # frame cap / sim rate while flying (SETTINGS > BATTERY SAVER)
+	var sky := Weather.choose()          # before the map: in winter the land is made with snow on it
+	Winter.begin(WeatherDef.winter(sky))
 	MapLayout.use(MapLayout.choose())    # do the Soviets hold the villages round the base in this game?
 	var coop := NetSession.session().active and NetSession.session().in_game
 	# DEFENSE: hold Fulda against the Soviet Army (single player)
@@ -89,7 +91,7 @@ func _ready() -> void:
 	weather = Weather.new()
 	weather.name = "Weather"
 	add_child(weather)
-	weather.setup(Weather.choose(), env, get_node("Sun") as DirectionalLight3D, terrain, ground_height)
+	weather.setup(sky, env, get_node("Sun") as DirectionalLight3D, terrain, ground_height)
 	# day, dusk or night (co-op: the host's; a mission may fix its own) over the weather's sky
 	night = NightWorld.new()
 	night.name = "Night"
@@ -484,6 +486,8 @@ func _ready() -> void:
 				radars.setup(heli, battle, controls)
 				strike.other = nato
 				nato.other = strike
+			if not defense:
+				_practice(heli, battle, controls, layer, audio)
 			if TankDirector.available() and not MapLayout.peaceful():
 				# FREE FLIGHT: MENU > CREW > DRIVE THE ABRAMS, parked at the base
 				var td := TankDirector.new()
@@ -571,6 +575,18 @@ func _defense(heli: Helicopter, battle: Battlefield, controls: TouchControls, la
 		controls.menu_open = false
 		get_tree().paused = true)
 	dd.open_map.call_deferred()
+
+
+## FREE FLIGHT: what the player picked to practise against (PracticePanel), now and from MENU > GAME > PRACTICE ENEMIES.
+func _practice(heli: Helicopter, battle: Battlefield, controls: TouchControls, layer: CanvasLayer, audio: GameAudio) -> void:
+	var practice := PracticeDirector.new()
+	practice.name = "Practice"
+	add_child(practice)
+	var rc := get_node_or_null("RadioCalls") as RadioCalls
+	practice.setup(heli, battle, controls, layer, audio, get_node_or_null("Marine") as MarineDirector, rc.hud if rc else null)
+	practice.settle = settle_map
+	if not GameSettings.practice.is_empty():
+		practice.start.call_deferred(GameSettings.practice)
 
 
 ## FREE FLIGHT: MENU > CREW > PLAY AS MARINE hands the aircraft to an AI crew and puts the
