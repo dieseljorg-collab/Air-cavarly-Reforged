@@ -18,8 +18,9 @@ extends RefCounted
 ##   enemy_range     scales how far the enemy can see and engage the aircraft
 ##   sun             sun strength (overcast and dust dim it)
 ##   sky / fog       colours
+##   snow            (winter) the land is under snow; how thickly it falls, 0 none .. 1 blizzard
 
-const ORDER := ["clear", "windy", "dust", "low_cloud", "random"]
+const ORDER := ["clear", "windy", "dust", "low_cloud", "winter", "snow", "blizzard", "random"]
 const DEFAULT := "clear"
 
 ## The valley's prevailing wind blows from the north-west, down the valley (degrees, the
@@ -55,6 +56,27 @@ const PRESETS := {
 		"sky_top": Color(0.48, 0.53, 0.60), "sky_horizon": Color(0.70, 0.72, 0.74),
 		"fog": Color(0.66, 0.69, 0.72),
 	},
+	"winter": {
+		"name": "WINTER", "wind": 3.0, "wind_spread": 60.0, "turbulence": 0.6, "dust": 0.85, "snow": 0.0,
+		"haze": 0.05, "visibility": 11000.0, "cloud_base": 0.0, "cloud_depth": 0.0, "cloud_cover": 0.0,
+		"enemy_range": 1.0, "sun": 1.05,
+		"sky_top": Color(0.30, 0.49, 0.78), "sky_horizon": Color(0.76, 0.81, 0.87),
+		"fog": Color(0.74, 0.80, 0.88),
+	},
+	"snow": {
+		"name": "SNOWFALL", "wind": 4.0, "wind_spread": 50.0, "turbulence": 0.9, "dust": 0.95, "snow": 0.55,
+		"haze": 0.7, "visibility": 2600.0, "cloud_base": 0.0, "cloud_depth": 0.0, "cloud_cover": 0.0,
+		"enemy_range": 0.85, "sun": 0.58,
+		"sky_top": Color(0.60, 0.64, 0.69), "sky_horizon": Color(0.74, 0.77, 0.80),
+		"fog": Color(0.73, 0.76, 0.80),
+	},
+	"blizzard": {
+		"name": "BLIZZARD", "wind": 13.0, "wind_spread": 25.0, "turbulence": 2.1, "dust": 1.0, "snow": 1.0,
+		"haze": 1.0, "visibility": 750.0, "cloud_base": 0.0, "cloud_depth": 0.0, "cloud_cover": 0.0,
+		"enemy_range": 0.6, "sun": 0.42,
+		"sky_top": Color(0.66, 0.69, 0.73), "sky_horizon": Color(0.74, 0.77, 0.80),
+		"fog": Color(0.74, 0.77, 0.81),
+	},
 }
 
 
@@ -62,6 +84,11 @@ static func display_name(id: String) -> String:
 	if id == "random":
 		return "RANDOM"
 	return str(PRESETS.get(id, PRESETS[DEFAULT])["name"])
+
+
+## Is the land under snow in this weather (from resolve())?
+static func winter(w: Dictionary) -> bool:
+	return w.has("snow")
 
 
 ## The next setting in the menu's cycle.

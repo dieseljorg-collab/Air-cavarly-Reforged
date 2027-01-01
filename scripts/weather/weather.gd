@@ -45,6 +45,7 @@ var _scroll := Vector2.ZERO
 var _rotor_dust: GPUParticles3D
 var _rotor_mat: ParticleProcessMaterial
 var _air_dust: GPUParticles3D
+var _snowfall: Snowfall
 var _overlay: ColorRect
 var _overlay_mat: ShaderMaterial
 var _socks: Array[Node3D] = []
@@ -88,7 +89,11 @@ func setup(weather: Dictionary, environment: Environment, sun_light: Directional
 	_sky_and_light()
 	if float(w["cloud_base"]) > 0.0:
 		_build_clouds()
-	if float(w["haze"]) > 0.25:
+	if float(w.get("snow", 0.0)) > 0.0:
+		_snowfall = Snowfall.new()
+		add_child(_snowfall)
+		_snowfall.setup(float(w["snow"]), wind)
+	elif float(w["haze"]) > 0.25:
 		_build_air_dust()
 	_build_rotor_dust()
 	_build_windsock(Vector3(17.0, 0.0, 9.0))
@@ -105,6 +110,8 @@ func setup(weather: Dictionary, environment: Environment, sun_light: Directional
 func attach(h: Helicopter, cam: Camera3D, layer: CanvasLayer) -> void:
 	heli = h
 	camera = cam
+	if _snowfall:
+		_snowfall.heli = h
 	if heli:
 		heli.fm.wind = wind
 		heli.fm.turbulence = float(w["turbulence"])
@@ -149,6 +156,8 @@ func cloud_density(x: float, z: float) -> float:
 func surface_dust(x: float, z: float) -> float:
 	if terrain and terrain.is_water(x, z):
 		return 0.0
+	if WeatherDef.winter(w):                    # powder, swept off the base's concrete
+		return 0.15 if MapLayout.FOB_WALL.has_point(Vector2(x, z)) else 0.8
 	return 0.1 if MapLayout.FOB_WALL.has_point(Vector2(x, z)) else 0.45      # damp autumn grass
 
 
@@ -159,6 +168,9 @@ func _process(dt: float) -> void:
 		m.set_shader_parameter("scroll", _scroll)
 	_update_rotor_dust(dt)
 	_update_air_dust()
+	if _snowfall and camera:
+		_snowfall.light_k = light_k
+		_snowfall.follow(camera.global_transform, dt)
 	_update_overlay(dt)
 	_update_windsock(dt)
 
@@ -182,6 +194,13 @@ func _sky_and_light() -> void:
 			mat.sun_curve = 0.6
 		elif w["id"] == "windy":
 			mat.sky_cover_modulate = Color(1, 1, 1, 0.7)
+		elif w["id"] == "winter":
+			mat.sky_cover_modulate = Color(0.95, 0.97, 1.0, 0.6)
+		elif WeatherDef.winter(w):                  # snow clouds from edge to edge
+			mat.sky_cover_modulate = Color(0.80, 0.82, 0.86, 0.35)
+			mat.ground_bottom_color = fog_col
+			mat.sun_curve = 0.6
+			mat.sun_angle_max = 2.0
 	env.fog_light_color = fog_col
 	env.fog_density = WeatherDef.fog_density(float(w["visibility"]))
 	env.fog_sky_affect = lerpf(0.15, 0.9, haze)
@@ -202,6 +221,11 @@ func _sky_and_light() -> void:
 			sun.light_color = Color(1.0, 0.82, 0.62)
 		elif w["id"] == "low_cloud":
 			sun.light_color = Color(0.9, 0.93, 1.0)
+		elif w["id"] == "winter":
+			sun.rotation_degrees.x = -24.0          # a low sun and long shadows
+			sun.light_color = Color(1.0, 0.94, 0.84)
+		elif WeatherDef.winter(w):
+			sun.light_color = Color(1.0, 0.98, 0.95)
 
 
 # --- low cloud --------------------------------------------------------------------------------
@@ -314,6 +338,8 @@ func _build_rotor_dust() -> void:
 	_rotor_dust.process_material = _rotor_mat
 	# lighter than the ground it comes off: fine dust lit by the sun stands out against the dirt
 	var tint := Color(0.88, 0.79, 0.65).lerp(DUST_COLOR, 1.0 - float(w["sun"]) / 1.15)
+	if WeatherDef.winter(w):
+		tint = Winter.POWDER
 	_rotor_dust.draw_pass_1 = _puff_quad(18.0, tint)
 	_rotor_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_rotor_dust)
@@ -364,7 +390,7 @@ func _update_overlay(dt: float) -> void:
 		return
 	var cp := camera.global_position
 	var want := 0.0
-	var tint := DUST_COLOR
+	var tint := Winter.POWDER if WeatherDef.winter(w) else DUST_COLOR
 	# inside the rotor's dust cloud: how close the camera is to its middle and how low it is
 	if heli and brownout > 0.0:
 		var hp := heli.global_position

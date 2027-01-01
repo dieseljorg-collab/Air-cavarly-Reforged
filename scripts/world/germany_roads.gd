@@ -493,7 +493,36 @@ void fragment() {
 		c *= (0.55 + 0.9 * s.b) * (1.0 - 0.30 * aa * (0.5 + 0.5 * sin(x * 22.0 + l.a * 3.0)));
 		a = smoothstep(-0.4, 0.1, e + (l.a - 0.5) * 0.6);
 	}
-	ALBEDO = pow(max(c, vec3(0.0)), vec3(2.2)) * 1.3;
+	c = pow(max(c, vec3(0.0)), vec3(2.2)) * 1.3;
+#ifdef SNOW
+	float white;                             // how much of it the snow hides
+	float patchy = (l.a - 0.5) * 0.9 + (s.b - 0.5) * 0.5;
+	if (cls < 7.5 || cls == 9.0) {
+		// the big roads are cleared and salted: wet and dark, a bank of slush along the sides and some between the lanes.
+		// Lanes, streets and yards are packed white but for the wheel tracks
+		float salted = cls < 3.5 ? 1.0 : (cls < 4.5 ? 0.75 : (cls == 6.0 ? 0.35 : (cls == 7.0 ? 0.0 : 0.2)));
+		float lane = cls < 0.5 ? min(abs(x + 3.0), abs(x - 0.9)) : abs(ax - half_w * 0.5);
+		float track = 1.0 - smoothstep(0.35, 0.65, abs(lane - 0.78) + patchy * 0.4);
+		float side = 1.0 - smoothstep(0.1, mix(1.1, 0.7, salted), e + patchy * 0.8);
+		white = mix(0.92 - 0.62 * track, 0.10 + 0.30 * (1.0 - track) * smoothstep(-0.15, 0.35, patchy), salted);
+		white = max(white, side * 0.95);
+		c *= mix(0.85, 0.62, salted);
+		rough = mix(rough, 0.45, salted * (1.0 - side));
+		if (cls == 6.0) white = mix(white, 0.72 + patchy * 0.4, 1.0 - smoothstep(-0.05, 0.0, e));       // the footway
+	} else if (cls == 8.0) {                 // field track: two trodden ruts in the snow
+		float rut2 = abs(abs(x + (l.a - 0.5) * 0.27) - 0.78);
+		c = mix(c, vec3(dot(c, vec3(0.33))), 0.6) * 0.8;
+		white = 0.93 - 0.48 * (1.0 - smoothstep(0.16, 0.38, rut2 + patchy * 0.2));
+	} else if (cls == 10.0) {                // railway: the rails are bare, sleepers show here and there
+		white = (0.80 + patchy * 0.5) * (1.0 - line_at(ax, 0.755, 0.09, px));
+	} else if (cls == 32.0) {
+		white = 0.70 + patchy * 0.6;
+	} else {
+		white = 0.93;
+	}
+	c = mix(c, SNOW_COLOUR * (0.84 + 0.30 * l.a) * (cls == 8.0 ? 0.95 : 1.0), clamp(white, 0.0, 1.0));
+#endif
+	ALBEDO = c;
 	ALPHA = a;
 	ROUGHNESS = rough;
 	SPECULAR = rough < 0.3 ? 0.5 : 0.15;

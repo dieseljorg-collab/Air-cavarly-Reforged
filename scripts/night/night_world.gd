@@ -111,7 +111,7 @@ func setup(tod: Dictionary, environment: Environment, sun_light: DirectionalLigh
 			mat.ground_bottom_color = TimeOfDay.darken(mat.ground_bottom_color, k, tint)
 			mat.sun_angle_max = lerpf(25.0, 4.0, dark)      # the moon is a small disc
 			mat.sun_curve = lerpf(0.1, 0.02, dark)
-			var clear_sky: bool = weather_id == "clear" or weather_id == "windy"
+			var clear_sky: bool = weather_id in ["clear", "windy", "winter"]
 			if float(t["stars"]) > 0.3 and clear_sky:
 				mat.sky_cover = _star_texture()
 				mat.sky_cover_modulate = Color(1, 1, 1, float(t["stars"]))
