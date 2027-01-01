@@ -407,7 +407,7 @@ func _match(full: bool) -> void:
 				for c in dd.columns:
 					say += " COL %s %s %d veh %d men" % [c.road, c.state, c.living().size(), c.infantry()]
 				print("     .. ", MenuCanvas.clock(dd.time), say, " away ", dd.lift.away.values().map(func(x: float) -> int: return int(x)))
-			if "told" in OS.get_cmdline_user_args() and dd.betrayal.is_empty() and dd.phase == "prepare" and dd.time_left < 250.0 and dd.betrayed_wave <= dd.wave:
+			if "told" in OS.get_cmdline_user_args() and dd.betrayal.is_empty() and dd.phase in ["prepare", "lull"] and dd.time_left < 250.0 and dd.betrayed_wave <= dd.wave:
 				print("   a prisoner talks: ", dd.betray({"positions": true, "tank": true, "air": true, "fly": true}))
 			if full:
 				_commander()
