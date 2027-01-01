@@ -39,6 +39,9 @@ const JETS := {
 	"mig29": {"whine": "rd33", "deep": 1.05, "loud": 2.0, "burner": true, "gun": "gun_gsh301_loop"},
 	"su24": {"whine": "al21", "deep": 0.95, "loud": 3.0, "burner": true, "gun": "gun_gsh623_loop"},
 	"su17": {"whine": "al21", "deep": 0.95, "loud": 1.0, "burner": true, "gun": "gun_30mm_loop"},
+	"f104": {"whine": "j79", "deep": 1.05, "loud": 2.0, "whine_db": 3.0, "burner": true, "gun": "gun_m61_loop"},
+	"mig21": {"whine": "r95", "deep": 1.1, "loud": 1.0, "burner": true, "gun": "gun_gsh302_loop"},
+	"mig23": {"whine": "al21", "deep": 0.98, "loud": 2.0, "burner": true, "gun": "gun_gsh302_loop"},
 }
 
 ## Ground vehicles: the engine, the rpm its loop was made at, rpm at idle and flat out, gears, and what it rolls on.

@@ -6,7 +6,7 @@ extends SceneTree
 
 const CREW := {"uh60": 4, "uh1b": 4, "uh1y": 4, "ch47": 4, "ch53": 2, "c130": 2, "a10": 1, "f16": 1, "f15": 1, "tornado": 2,
 	"rf4": 2, "ah64": 2, "ah1z": 2, "bo105": 2, "mi8": 4, "mi17": 4, "gazelle": 2, "gazelle_dg": 4, "mi35": 2, "mig29": 1,
-	"su24": 2, "su17": 1, "ah6": 2, "mh6": 2}
+	"su24": 2, "su17": 1, "f104": 1, "mig21": 1, "mig23": 1, "ah6": 2, "mh6": 2}
 
 var fails := 0
 

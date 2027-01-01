@@ -1,5 +1,5 @@
 extends SceneTree
-## The player's A-10 (or with the id of another jet: field, and attack for those with bombs) on the Germany map: godot --headless --fixed-fps 60 --path . --script res://tests/a10_field_test.gd -- [f16|f15|mig29|tornado|su24|rf4|su17] [touch] [field] [attack] [defense]
+## The player's A-10 (or with the id of another jet: field, and attack for those with bombs) on the Germany map: godot --headless --fixed-fps 60 --path . --script res://tests/a10_field_test.gd -- [f16|f15|mig29|tornado|su24|rf4|su17|f104|mig21|mig23] [touch] [field] [attack] [defense]
 ## touch: fingers on the switches of its cockpit, cold on the runway.
 ## field: it takes off from Sickels, lands there again and stops; the same on the highway strip.
 ## attack: flown by hand in the running game: a gun run and a bomb run on wrecks, aimed by the marks on the glass.
@@ -8,7 +8,8 @@ extends SceneTree
 const DT := 1.0 / 60.0
 const KT := HeliFlightModel.KT
 ## The other jets: bombs, shells, approach speed m/s.
-const JETS := {"f16": [6, 511, 70.0], "f15": [0, 940, 72.0], "mig29": [0, 150, 72.0], "tornado": [4, 180, 76.0], "su24": [6, 500, 82.0], "rf4": [0, 0, 76.0], "su17": [0, 160, 76.0]}
+const JETS := {"f16": [6, 511, 70.0], "f15": [0, 940, 72.0], "mig29": [0, 150, 72.0], "tornado": [4, 180, 76.0], "su24": [6, 500, 82.0], "rf4": [0, 0, 76.0], "su17": [0, 160, 76.0],
+	"f104": [2, 725, 88.0], "mig21": [2, 200, 84.0], "mig23": [0, 200, 76.0]}
 var fails := 0
 var id := "a10"
 var bombs := 8

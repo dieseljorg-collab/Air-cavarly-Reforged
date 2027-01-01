@@ -1,4 +1,4 @@
-"""Hit zones of the six jets of spec_jet.py, from sizes read off their models (`report`): data/damage/<id>.json.
+"""Hit zones of the jets of spec_jet.py, from sizes read off their models (`report`): data/damage/<id>.json.
     python3 tools/jets/damage_zones.py
 Model frame: -Z nose, +Y up, +X right, origin on the ground."""
 import copy, json
@@ -39,6 +39,21 @@ JETS = {
         fuselage=[(0, 1.95, -.8), (1.3, 1.4, 13.0), 1200], wing=[(3.8, 1.7, 2.0), (4.4, .3, 2.6), 460], boom=[(0, 2.0, 7.0), (1.2, 1.2, 2.0), 400],
         fin=[(0, 4.0, 6.6), (.25, 2.4, 2.4), 240], pilot=(0, 2.7, -5.0), engine=[(0, 1.95, 4.6), (1.2, 1.2, 4.6), 260], hyd=(.4, 1.6, 1.6),
         fuel=[(0, 2.2, -1.0), (1.1, .8, 4.4)], tanks=[(0, 1.7, 1.8), (5.6, .2, 1.6)]),
+    'f104': dict(name='F-104G', kg=3900, burn=1.5, systems='Two systems; it needs one of them.', authority=.3,
+        armour='F-104G: a thin skin round one big engine and no armour; nothing is spare.',
+        fuselage=[(0, 1.55, -2.0), (1.4, 1.2, 13.0), 950], wing=[(2.2, 1.35, 1.1), (2.4, .22, 2.2), 380], boom=[(0, 1.75, 4.8), (1.5, 1.2, 2.4), 340],
+        fin=[(0, 3.0, 5.4), (.22, 2.2, 2.6), 210], pilot=(0, 1.95, -5.3), engine=[(0, 1.7, 3.6), (1.1, 1.1, 4.4), 230], hyd=(.35, 1.4, .6),
+        fuel=[(0, 1.9, -1.0), (1.1, .7, 3.6)], tanks=[(0, 1.1, .7), (7.1, .5, 4.5)]),
+    'mig21': dict(name='MIG-21SM', kg=2600, burn=1.3, systems='Two systems; it needs one of them.', authority=.3,
+        armour='MiG-21SM: a plate behind the seat and thick glass ahead; the fuel sits all round the one engine.',
+        fuselage=[(0, 1.65, -1.2), (1.2, 1.2, 10.5), 820], wing=[(2.0, 1.55, 1.4), (2.6, .2, 2.8), 340], boom=[(0, 1.67, 4.4), (1.2, 1.1, 2.2), 300],
+        fin=[(0, 3.2, 5.4), (.22, 1.9, 2.8), 190], pilot=(0, 2.1, -2.9), engine=[(0, 1.65, 3.4), (1.0, 1.0, 4.0), 210], hyd=(.3, 1.4, .6),
+        fuel=[(0, 2.0, -.2), (.9, .7, 3.2)], tanks=[(0, 1.58, 1.0), (4.0, .2, 1.8)]),
+    'mig23': dict(name='MIG-23M', kg=4600, burn=1.7, systems='Two systems; it needs one of them.', authority=.3,
+        armour='MiG-23M: a strong frame round the wing hinges, a plate behind the seat, one big engine.',
+        fuselage=[(0, 2.1, -1.5), (1.6, 1.4, 13.0), 1150], wing=[(3.6, 2.4, 1.8), (4.2, .26, 2.2), 430], boom=[(0, 2.2, 5.4), (1.5, 1.3, 2.6), 380],
+        fin=[(0, 3.9, 5.3), (.24, 2.2, 3.2), 230], pilot=(0, 2.35, -4.3), engine=[(0, 2.15, 4.0), (1.2, 1.2, 5.0), 240], hyd=(.4, 1.8, 1.0),
+        fuel=[(0, 2.2, .4), (1.3, .8, 3.6)], tanks=[(0, 2.5, .6), (3.6, .25, 2.2)]),
 }
 
 

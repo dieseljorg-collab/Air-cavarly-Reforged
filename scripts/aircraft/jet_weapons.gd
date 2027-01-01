@@ -12,7 +12,7 @@ extends RefCounted
 signal photos_home(at: Vector3, seen: Array)
 signal photo_taken
 
-const NAMES := {"gun": "GUN", "bomb": "BOMBS", "agm65": "MAVERICK", "aim9": "AIM-9", "aim7": "AIM-7", "r60": "R-60", "r27": "R-27", "camera": "CAMERA"}
+const NAMES := {"gun": "GUN", "bomb": "BOMBS", "agm65": "MAVERICK", "aim9": "AIM-9", "aim7": "AIM-7", "r60": "R-60", "r27": "R-27", "r23": "R-23", "camera": "CAMERA"}
 ## A picture shows what stands within `half` metres of the place under the aircraft; it has to fly between these heights
 ## and not lean over more than `bank` degrees. The pictures count once they are `away` metres from there, or on the ground.
 const PHOTO := {"half": 420.0, "low": 60.0, "high": 1200.0, "bank": 35.0, "gap": 0.7, "away": 4200.0}

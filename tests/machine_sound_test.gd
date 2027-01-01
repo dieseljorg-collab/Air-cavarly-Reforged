@@ -15,7 +15,7 @@ func _init() -> void:
 	audio.set_process(false)
 	var missing := []
 	for id in ["uh60", "uh1b", "uh1y", "ch47", "ch53", "c130", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle", "gazelle_dg", "mi35", "ah6", "mh6", "mi2", "mi6",
-			"mi24v", "su25", "ah1f", "f16", "a10", "f15", "tornado", "rf4", "mig29", "su24", "su17"]:
+			"mi24v", "su25", "ah1f", "f16", "a10", "f15", "tornado", "rf4", "mig29", "su24", "su17", "f104", "mig21", "mig23"]:
 		var h := _stand_in(id)
 		root.add_child(h)
 		var a := AircraftSound.new()

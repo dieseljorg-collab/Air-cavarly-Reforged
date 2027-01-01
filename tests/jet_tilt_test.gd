@@ -1,12 +1,13 @@
 extends SceneTree
 ## The aeroplanes are flown by tilting the phone, as the helicopters are: a pretended gravity sensor goes through the
-## touch controls into the running game. godot --headless --fixed-fps 60 --path . --script res://tests/jet_tilt_test.gd -- a10|f16|c130|f15|mig29|tornado|su24|rf4|su17
+## touch controls into the running game. godot --headless --fixed-fps 60 --path . --script res://tests/jet_tilt_test.gd -- a10|f16|c130|f15|mig29|tornado|su24|rf4|su17|f104|mig21|mig23
 
 const DT := 1.0 / 60.0
 const HOLD := 40.0                     # degrees the phone leans back in the hand
 ## speed m/s, the bank and the climb it has to reach (degrees), the power it taxies with
 const EXPECT := {"a10": [135.0, 20.0, 5.0, 0.35], "f16": [190.0, 20.0, 5.0, 0.12], "c130": [110.0, 10.0, 3.0, 0.35],
-	"f15": [190.0, 20.0, 5.0, 0.12], "mig29": [190.0, 20.0, 5.0, 0.12], "tornado": [190.0, 18.0, 5.0, 0.22], "su24": [190.0, 15.0, 4.0, 0.2], "rf4": [190.0, 18.0, 5.0, 0.16], "su17": [190.0, 18.0, 5.0, 0.16]}
+	"f15": [190.0, 20.0, 5.0, 0.12], "mig29": [190.0, 20.0, 5.0, 0.12], "tornado": [190.0, 18.0, 5.0, 0.22], "su24": [190.0, 15.0, 4.0, 0.2], "rf4": [190.0, 18.0, 5.0, 0.16], "su17": [190.0, 18.0, 5.0, 0.16],
+	"f104": [190.0, 18.0, 5.0, 0.22], "mig21": [190.0, 20.0, 5.0, 0.22], "mig23": [190.0, 18.0, 5.0, 0.14]}
 var fails := 0
 var world: Node3D
 var heli: Helicopter
