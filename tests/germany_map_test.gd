@@ -173,6 +173,7 @@ func _data() -> void:
 					n += 1
 					far += 1 if absf(gap) > 1.5 else 0
 	_check("roads lie on the ground", n > 1000 and far < n * 0.03, "%d of %d more than 1.5 m off, %d bridge samples" % [far, n, decks])
+	_drawn_roads(t)
 	# the coarse far grid agrees with the ground
 	var gap := 0.0
 	for k in 200:
@@ -244,3 +245,27 @@ func _game() -> void:
 	world.queue_free()
 	for i in 5:
 		await process_frame
+
+
+## The roads as drawn follow the drawn ground to a few centimetres, but for bridges and the ramps beside them.
+func _drawn_roads(t: Terrain) -> void:
+	var ground := GermanyGround.new(t)
+	var n := 0
+	var off := 0
+	var under := 0
+	for s: Vector2i in [Vector2i(8, 33), Vector2i(20, 20), Vector2i(35, 10), Vector2i(13, 35)]:
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				t.ensure_section(s.x + dx, s.y + dz)
+		var store := t.snapshot()
+		var ruler := GermanyRoads.new(t, store, s, 0)
+		var road: Array = ground.section_arrays(store, s, 0)["road"]
+		var v: PackedVector3Array = road[Mesh.ARRAY_VERTEX]
+		var ix: PackedInt32Array = road[Mesh.ARRAY_INDEX]
+		for i in range(0, ix.size(), 3):
+			var c := (v[ix[i]] + v[ix[i + 1]] + v[ix[i + 2]]) / 3.0
+			var gap := c.y - ruler.drawn_height(c.x, c.z)
+			n += 1
+			off += 1 if gap > 0.06 else 0
+			under += 1 if gap < -0.01 else 0
+	_check("drawn roads lie flat on the drawn ground", n > 2000 and off < n * 0.03 and under < n * 0.001, "%d of %d pieces over it, %d under" % [off, n, under])
