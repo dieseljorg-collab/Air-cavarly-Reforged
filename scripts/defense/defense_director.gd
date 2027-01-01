@@ -40,6 +40,8 @@ const BLIND_SPREAD := 25.0
 const BARRAGE_HEAVY := 140.0         # against a position full of missiles
 const HOME_AREA := 2500.0            # m round the base: nobody waits there
 const WHY_AFTER := 9.0               # s into an attack the radio says what they made of a weak position
+const CHANGE_PLAN := 240.0           # s before an attack: later than this they no longer change its road
+const BARRAGE_TOLD := 110.0          # when a prisoner has told them where to aim
 const THEN_AFTER := 25.0             # s into an attack the radio says where the next one comes
 ## The depot at Sickels: what a helicopter finds to lift, and the C-130 to load.
 const DEPOT := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)], ["stores", Vector2(-155, -29)],
@@ -106,6 +108,9 @@ var _overtime := 0.0
 var _end_t := -1.0
 var _warned := {}
 var _attack := {}                    # the attack that runs, as they planned it (attack_plan)
+## What a captured pilot has given away (Interrogation.knowledge), and for which attack they use it.
+var betrayal := {}
+var betrayed_wave := -1
 var _rng := RandomNumberGenerator.new()
 
 
@@ -260,13 +265,7 @@ func _choose_roads(n: int) -> Array:
 	var roads: Array = DefensePlan.roads.keys()
 	var hard := {}
 	for r: String in roads:
-		var sum := _rng.randf() * 1.5
-		var weight := 1.0
-		for p: DefensePost in _road_posts(r):
-			if not p.lost:
-				sum += p.strength() * weight
-				weight = 0.4
-		hard[r] = sum
+		hard[r] = road_strength(r) + _rng.randf() * 1.5
 	roads.sort_custom(func(a: String, b: String) -> bool: return hard[a] < hard[b])
 	return [roads[0], roads[1] if DefensePlan.WAVES[n].has("side") else ""]
 
@@ -703,9 +702,89 @@ func _may_wait(at: Vector2) -> bool:
 ## Attack `n` as they send it down `road`, after a look at what stands at its first position.
 func attack_plan(n: int, road: String) -> Dictionary:
 	var p := _first_post(road)
-	if p == null or not p.held():
-		return DefensePlan.WAVES[n]
-	return DefensePlan.adapted(DefensePlan.WAVES[n], p.name, p.count("tow") + p.count("m2"), p.count("stinger") + p.count("m167"))
+	var w: Dictionary = DefensePlan.WAVES[n]
+	if p != null and p.held():
+		w = DefensePlan.adapted(w, p.name, p.count("tow") + p.count("m2"), p.count("stinger") + p.count("m167"))
+	return DefensePlan.informed(w, betrayal) if betrayed(n) else w
+
+
+# --- what a prisoner gives away ---------------------------------------------------------------------------------------------
+func betrayed(n: int) -> bool:
+	return n == betrayed_wave and not betrayal.is_empty()
+
+
+## For Captivity: the map they have found on him, and what he can answer.
+func captive_facts() -> Dictionary:
+	var p := _first_post(next_road)
+	var at := p.name.capitalize() if p else "Fulda"
+	var tow := p.count("tow") + p.count("m2") if p else 0
+	var sky := p.count("stinger") + p.count("m167") if p else 0
+	return {"photos": not photographed.is_empty(),
+		"marks": posts.map(func(x: DefensePost) -> Array: return [Vector2(x.center.x, x.center.z), x.name, x.lost]),
+		"truth": {"tank": "%s at %s, beside the road." % [_teams(tow), at] if tow > 0 else "There are none at %s yet." % at,
+			"air": "%s at %s, behind the line." % [_teams(sky), at] if sky > 0 else "Nothing at %s. Only rifles." % at,
+			"fly": "We come in %s, always the same way." % EnemyLearning.where(learning.favourite()["at"]).to_lower().capitalize().replace("Near", "near")},
+		"lies": {"tank": "They were all sent south this morning." if tow > 0 else "A dozen of them, in every wood.",
+			"air": "None. We have only machine guns." if sky > 0 else "Stingers behind every hedge.",
+			"fly": "Far in the south, along the Rhon hills."},
+		"results_title": "IN THE FIGHT NOW" if phase == "wave" and wave >= DefensePlan.WAVES.size() - 1 else "IN THE NEXT ATTACK",
+		"results": betray}
+
+
+static func _teams(n: int) -> String:
+	return "One team" if n == 1 else "%s teams" % (["", "", "Two", "Three", "Four", "Five", "Six"][n] if n < 7 else str(n))
+
+
+## They know: for the next attack, or for the last one that is running. Returns what comes of it, line by line.
+func betray(know: Dictionary) -> Array:
+	if phase in ["won", "lost"]:
+		return []
+	betrayal = know.duplicate()
+	betrayed_wave = mini(wave + 1, DefensePlan.WAVES.size() - 1)
+	var out := ["Their artillery aims exactly at your positions, and opens fire at once."]
+	if phase == "wave" and betrayed_wave == wave:
+		_attack = DefensePlan.informed(_attack, betrayal)
+		_place_battery()
+		_barrage = minf(_barrage, 20.0)
+	else:
+		# they look for the road where least stands in the way
+		var easy := _weakest_road()
+		var now := then_road if phase == "wave" else next_road
+		if easy != now and (phase == "wave" or time_left > CHANGE_PLAN) and road_strength(easy) < road_strength(now) * 0.7:
+			if phase == "wave":
+				then_side = then_road if then_side != "" else ""
+				then_road = easy
+			else:
+				side_road = next_road if side_road != "" else ""
+				next_road = easy
+				mark(_first_post(easy))
+			out.append("They change their plan: the attack now comes on the %s, your weakest." % DefensePlan.ROAD_NAMES[easy].to_lower())
+	if know.get("tank", false):
+		out.append("Their guns fire at your TOW launchers and Bradleys first.")
+	if know.get("air", false):
+		out.append("One more Hind comes, and their jets go for your air defence first.")
+	if know.get("fly", false):
+		var place := learning.betray()
+		out.append("An ambush waits %s, where you land or fly most." % EnemyLearning.where(place).to_lower().capitalize().replace("Near", "near"))
+	_news("THEY HAVE YOUR MAP: EXPECT EXACT ARTILLERY", 6.0)
+	return out
+
+
+## What stands on a road, the first position counting most.
+func road_strength(road: String) -> float:
+	var sum := 0.0
+	var weight := 1.0
+	for p: DefensePost in _road_posts(road):
+		if not p.lost:
+			sum += p.strength() * weight
+			weight = 0.4
+	return sum
+
+
+func _weakest_road() -> String:
+	var roads: Array = DefensePlan.roads.keys()
+	roads.sort_custom(func(a: String, b: String) -> bool: return road_strength(a) < road_strength(b))
+	return roads[0]
 
 
 ## The next wave's vehicles and aircraft are made one at a time while it is quiet, so that nothing stutters when it comes.
@@ -760,6 +839,8 @@ func start_wave() -> void:
 	if w["guns"]:
 		_place_battery()
 		_barrage = 8.0
+	if betrayed(wave):
+		_news("THEIR GUNS KNOW WHERE YOUR POSITIONS ARE", 4.0)
 	_news("%s ON THE %s: %s" % [w["name"], DefensePlan.ROAD_NAMES[next_road], w["say"]], 7.0)
 	then_road = ""
 	then_side = ""
@@ -810,15 +891,29 @@ func _shell(dt: float) -> void:
 	_barrage -= dt
 	if _barrage > 0.0 or battery_left() == 0:
 		return
-	_barrage = BARRAGE_HEAVY if _attack.get("heavy", false) else BARRAGE_EVERY
+	var told := betrayed(wave)
+	_barrage = BARRAGE_TOLD if told else BARRAGE_HEAVY if _attack.get("heavy", false) else BARRAGE_EVERY
 	var c: SovietColumn = columns[0]
-	var exact: bool = photographed.has(c.post)
+	var exact: bool = photographed.has(c.post) or told
 	if c.post == null or not (c.state == "march" or (exact and c.state == "fight")):
 		return                               # not into their own men, unless they know just where to aim
 	var r := PHOTO_SPREAD if exact else BLIND_SPREAD
+	var aims := _aims(c.post)
+	var k := 0
 	for v in battery:
 		if not v.destroyed and VehicleBrain.KINDS[v.kind].has("artillery"):
-			pool.ground_fire.fire_mission(v, c.post.center + Vector3(_rng.randf_range(-r, r), 0, _rng.randf_range(-r, r)))
+			pool.ground_fire.fire_mission(v, (aims[k % aims.size()] as Vector3) + Vector3(_rng.randf_range(-r, r), 0, _rng.randf_range(-r, r)))
+			k += 1
+
+
+## Where their guns aim at `p`: its middle, or what a prisoner has told them about.
+func _aims(p: DefensePost) -> Array:
+	var out: Array = []
+	if betrayed(wave) and betrayal.get("tank", false):
+		for v in p.guns:
+			if v.kind in ["tow", "m2"]:
+				out.append(v.pos)
+	return out if not out.is_empty() else [p.center]
 
 
 func _soviet_targets() -> Array:
@@ -828,7 +923,10 @@ func _soviet_targets() -> Array:
 			continue
 		for v in c.post.guns:
 			if DefensePost.crewed(v):
-				out.append(v)
+				if v.kind == "m167" and betrayed(wave) and betrayal.get("air", false):
+					out.push_front(v)
+				else:
+					out.append(v)
 		if out.is_empty():
 			for s in c.post.men:
 				if s.alive():
@@ -877,7 +975,7 @@ func _wave_step(dt: float) -> void:
 		if c.reached_fulda:
 			_finish(false)
 			return
-	if DefensePlan.WAVES[wave]["guns"]:
+	if _attack.get("guns", false):
 		_shell(dt)
 	var fighting := columns.any(func(c: SovietColumn) -> bool: return c.in_contact() and not c.beaten())
 	if time_left <= 0.0 and fighting and _overtime > 0.0:
@@ -896,6 +994,9 @@ func _end_wave() -> void:
 	for c in columns:
 		c.turn_back()
 	_count_losses()
+	if betrayed(wave):                       # what he told them is old now
+		betrayal = {}
+		learning.forget_betrayal()
 	_news("%s BEATEN" % DefensePlan.WAVES[wave]["name"] if beaten else "THE %s IS OVER" % DefensePlan.WAVES[wave]["name"], 5.0)
 	if wave >= DefensePlan.WAVES.size() - 1:
 		_finish(true)

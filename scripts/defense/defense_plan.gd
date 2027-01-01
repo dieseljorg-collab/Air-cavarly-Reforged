@@ -76,6 +76,20 @@ static func adapted(w: Dictionary, name: String, anti_tank: int, anti_air: int) 
 	return out
 
 
+## Attack `w` when a captured pilot has talked (`know`, Interrogation.knowledge): their guns fire in every attack, and
+## with what he said about the air defence another Hind comes.
+static func informed(w: Dictionary, know: Dictionary) -> Dictionary:
+	var out := w.duplicate(true)
+	out["guns"] = true
+	if know.get("air", false):
+		for a: Array in out["air"]:
+			if a[0] == "mi24v":
+				a[1] = int(a[1]) + 1
+				out["say"] = String(out["say"]).replace("TWO HINDS", "THREE HINDS")
+				break
+	return out
+
+
 static func load_ground() -> void:
 	if not positions.is_empty():
 		return

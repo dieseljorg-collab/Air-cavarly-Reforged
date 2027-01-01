@@ -50,6 +50,7 @@ The crew's voices (`crew_voice_0..4.ogg`) are made by `tools/audio/make_crew_voi
 
 The cockpit's warning voice (`cockpit_voice.ogg`) is made by `tools/audio/make_cockpit_voice.py` with the
 same Piper voice, and so are the radio calls (`radio_*.ogg`, `tools/audio/make_radio.py`): the same CC BY 4.0 credit applies.
+The Soviet officer who questions a captured pilot (`interrogator.ogg`, `tools/audio/make_interrogator.py`) is that voice too, with the same credit.
 
 ## Recordings (tools/audio/recordings/)
 

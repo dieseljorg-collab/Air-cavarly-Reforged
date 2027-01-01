@@ -122,6 +122,10 @@ func _paint() -> void:
 		if plan.has("why"):
 			how = "They look for weak spots: " + String(plan["why"])
 			how_col = AMBER
+	if not director.betrayal.is_empty():
+		how = "A prisoner talked: their guns know your positions" + String(", your TOWs" if director.betrayal.get("tank", false) else "") \
+			+ String(", your air defence" if director.betrayal.get("air", false) else "") + String(", your routes" if director.betrayal.get("fly", false) else "")
+		how_col = RED
 	text(Vector2(l.position.x, y), how, fit_size(how, 20, l.size.x), how_col)
 	var p := director.marked
 	if p == null:
