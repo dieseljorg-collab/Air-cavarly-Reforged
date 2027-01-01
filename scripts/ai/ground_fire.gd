@@ -114,7 +114,7 @@ func _find_target(v: VehicleBrain) -> void:
 	if v.drill or missions.has(v.id) or _time < float(_ready_at.get(v.id, 0.0)) or not _crewed(v):
 		return
 	var g := v.gunner()
-	if g and g.target != null:
+	if g and (g.target != null or g.holds_fire):
 		return                       # firing straight at someone close by
 	var known: Array = bf.contacts(v.team).values()
 	var best := Vector3.INF

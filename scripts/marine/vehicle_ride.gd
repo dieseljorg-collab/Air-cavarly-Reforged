@@ -664,13 +664,18 @@ func _rearm(dt: float) -> void:
 			_rearm_t += dt
 			if _rearm_t > REARM_TIME:
 				_rearm_t = 0.0
-				ammo.erase(v.id)
-				v.health = float(v.stat("health"))
-				if VehicleBrain.KINDS[v.kind].has("missile"):
-					battle.motor_pool.ground_fire._missiles_left.erase(v.id)
+				refill()
 				director._say("%s REPAIRED AND REARMED" % v.display_name(), 2.5)
 			return
 	_rearm_t = 0.0
+
+
+## Mended, with all the ammunition it carries.
+func refill() -> void:
+	ammo.erase(v.id)
+	v.health = float(v.stat("health"))
+	if VehicleBrain.KINDS[v.kind].has("missile"):
+		battle.motor_pool.ground_fire._missiles_left.erase(v.id)
 
 
 # --- the gun -------------------------------------------------------------------------------------------------

@@ -987,6 +987,8 @@ func release_cover(b: SoldierBrain) -> void:
 ## a moment after the shot, and the hit chance falls with how hard the drop and the target's
 ## movement are to allow for at that range.
 func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
+	if shooter.holds_fire:
+		return
 	var eye := shooter.pos + Vector3(0, CombatMath.EYE_STANDING if not shooter.crouched else CombatMath.EYE_CROUCHED, 0)
 	var dist := shooter.pos.distance_to(target.pos)
 	var expo := CombatMath.exposure(eye, target.pos, target.crouched, obstacles)
@@ -3369,6 +3371,8 @@ func _update_label() -> void:
 				fit_n += 1
 		elif s.state == SoldierBrain.State.WOUNDED:
 			hurt_ground += 1
+		elif s.state == SoldierBrain.State.IN_VEHICLE and s.vehicle == null:
+			pass                             # the pilot, back in his cockpit after a walk (MarineDirector.release)
 		else:
 			ground += 1
 			states[s.state_name()] = states.get(s.state_name(), 0) + 1

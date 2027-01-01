@@ -109,7 +109,7 @@ func _hunt(fm: PlaneFlightModel, dt: float) -> void:
 	pilot.chase(at + h.fm.vel * clampf(d / closing, 0.0, 6.0) * 0.6, _speed_for(h, d), FLOOR_AIR)
 	if off < RADAR_SEES and d < LEASH and radar_sees(h):
 		level = RadarDefence.Level.TRACK
-	var kind := _missile_for(h, d, off)
+	var kind := "" if strike.hold_fire else _missile_for(h, d, off)
 	if kind == "":
 		_lock = maxf(0.0, _lock - dt)
 	else:
@@ -197,7 +197,7 @@ func guides(key: int) -> bool:
 
 ## Close behind it: the shells go where it will be.
 func _gun(fm: PlaneFlightModel, h: Helicopter, d: float) -> void:
-	if d > GUN_FROM or heli.cannon.ammo <= 0:
+	if d > GUN_FROM or heli.cannon.ammo <= 0 or strike.hold_fire:
 		return
 	var from := heli.cannon.muzzle_transform().origin
 	var speed := float(heli.def.fixed_gun["velocity"])
