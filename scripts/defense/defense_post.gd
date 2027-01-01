@@ -4,6 +4,13 @@ extends RefCounted
 ## ammunition is left and whether it still holds. The slots lie in the frame of the position: `toward` points up the
 ## road to the enemy, `across` to the right of that. No scene nodes; Battlefield and MotorPool do the drawing.
 
+## The houses that stop men, vehicles, rounds and looks in a fight for it: all this near the middle, and those in the
+## field before it where the attackers spread out, `FIELD` m deep and as wide to each side.
+const HOUSES := 70.0
+const FIELD := Vector2(140.0, 420.0)
+## More houses than this there: the attackers stay on the road, and only the houses along it count.
+const STREET := 45
+const ALONG_ROAD := 26.0             # m from the road
 const REACH := 200.0                 # m from the middle: set down in here, it belongs to the position
 const MEN := 16
 const HOLES := 8                     # sandbag walls, two men behind each
@@ -35,14 +42,20 @@ var lost := false
 var men: Array[SoldierBrain] = []
 var stingers: Array[SoldierBrain] = []       # the gunners
 var guns: Array[VehicleBrain] = []           # everything on wheels, tracks or a tripod
+var escorts: Array[SoldierBrain] = []        # the sections of its Bradleys and M113s, on foot beside them
 var coming := 0                      # deliveries under way
+## Who belongs here but is not drawn or stepped yet, because nobody is near enough to see him (wake()): his role, or
+## [role, the vehicle he stands beside, which man of it he is].
+var waiting: Array = []
+var _built_up := false
+var street := false                  # the enemy comes up the street, not over open fields (known after build_up)
+var town := false                    # a TownPost: a few riflemen, nothing is brought here
 var rearm := Callable()              # (gunner) -> void: a full set of Stingers for him
 
 
-func _init(b: Battlefield, i: int) -> void:
+func _init(b: Battlefield, i: int, p: Dictionary = DefensePlan.positions[i]) -> void:
 	battle = b
 	index = i
-	var p: Dictionary = DefensePlan.positions[i]
 	name = p["name"]
 	road = p["road"]
 	along = p["along"]
@@ -79,6 +92,10 @@ static func hole(i: int) -> Vector2:
 	return Vector2((side + 0.5) * HOLE_GAP + (0.9 if i % 2 == 0 else -0.9), FRONT - absf(side) * 1.6)
 
 
+func hole_at(k: int) -> Vector3:
+	return spot(hole(k))
+
+
 ## The sandbag walls of position `p` (before the battle is set up): [foot, size] each.
 static func earthworks(p: Dictionary) -> Array:
 	var c: Vector2 = p["center"]
@@ -96,12 +113,19 @@ static func earthworks(p: Dictionary) -> Array:
 # --- what is here ----------------------------------------------------------------------------------------------
 func update() -> void:
 	men.assign(men.filter(func(s: SoldierBrain) -> bool: return not s.is_dead()))
+	escorts.assign(escorts.filter(func(s: SoldierBrain) -> bool: return not s.is_dead()))
 	stingers.assign(stingers.filter(func(s: SoldierBrain) -> bool: return not s.is_dead()))
 	guns.assign(guns.filter(func(v: VehicleBrain) -> bool: return not v.destroyed and not v.slung))
 
 
 func fit_men() -> int:
-	return men.filter(func(s: SoldierBrain) -> bool: return s.alive()).size()
+	var up := func(s: SoldierBrain) -> bool: return s.alive()
+	return waiting.size() + men.filter(up).size() + escorts.filter(up).size()
+
+
+## Riflemen with a place of their own in the line, those not awake yet too.
+func in_line() -> int:
+	return men.size() + waiting.filter(func(w: Variant) -> bool: return w is String).size()
 
 
 static func crewed(v: VehicleBrain) -> bool:
@@ -172,7 +196,7 @@ func has_room(kind: String, on_the_way := 0) -> bool:
 	if lost:
 		return false
 	match kind:
-		"man": return men.size() + on_the_way < MEN
+		"man": return in_line() + on_the_way < MEN
 		"m2", "m113": return count("m2") + count("m113") + on_the_way < (SLOTS["vehicle"] as Array).size()
 		"stores": return true
 	return SLOTS.has(kind) and count(kind) + on_the_way < (SLOTS[kind] as Array).size()
@@ -196,7 +220,7 @@ func take_man(s: SoldierBrain) -> void:
 	while used.has(k):
 		k += 1
 	s.set_meta("hole", k)
-	s.guard_post = spot(hole(k % MEN))
+	s.guard_post = hole_at(k % MEN)
 	s.guard_facing = yaw() + (k % 5 - 2) * 0.12
 	battle.release_cover(s)
 	s._set_state(SoldierBrain.State.GUARD)
@@ -206,12 +230,77 @@ func take_man(s: SoldierBrain) -> void:
 ## `n` fresh riflemen climb out at `from` and run to their holes. Their roles make a squad with what is there.
 func add_men(n: int, from: Vector3) -> void:
 	for i in n:
-		if men.size() >= MEN:
+		if in_line() >= MEN:
 			return
 		var at := from + across * ((i % 4 - 1.5) * 1.6) + toward * (3.0 + i / 4 * 1.8)
-		var s := battle.enlist(SoldierBrain.FRIENDLY, Battlefield.SQUAD_ROLES[men.size() % Battlefield.SQUAD_ROLES.size()], _on_ground(at), "%s %d" % [name, men.size() + 1])
+		var s := battle.enlist(SoldierBrain.FRIENDLY, Battlefield.SQUAD_ROLES[in_line() % Battlefield.SQUAD_ROLES.size()], _on_ground(at), "%s %d" % [name, in_line() + 1])
 		s.facing = yaw()
 		take_man(s)
+
+
+# --- those who were here from the start ----------------------------------------------------------------------------
+## `n` men belong here from the first minute. They are made when somebody comes near.
+func garrison(n: int) -> void:
+	for i in n:
+		waiting.append(Battlefield.SQUAD_ROLES[i % Battlefield.SQUAD_ROLES.size()])
+
+
+## One of those waiting takes his place, already in it. (One a step: making a soldier takes a moment.)
+func wake() -> void:
+	if waiting.is_empty() or lost:
+		return
+	var w: Variant = waiting.pop_front()
+	if w is String:
+		var s := battle.enlist(SoldierBrain.FRIENDLY, w, center, "%s %d" % [name, men.size() + 1])
+		take_man(s)
+		_settle(s)
+	elif not (w[1] as VehicleBrain).destroyed:
+		var s := battle.enlist(SoldierBrain.FRIENDLY, w[0], center, "%s %s %d" % [name, w[1].stat("name"), int(w[2]) + 3])
+		take_escort(s, w[1], w[2])
+		_settle(s)
+
+
+static func _settle(s: SoldierBrain) -> void:
+	s.pos = s.guard_post
+	s._has_goal = false
+	s.facing = s.guard_facing
+
+
+## `s` fights on foot beside `v`, as man `k` of its section, and goes along with it while it still drives.
+func take_escort(s: SoldierBrain, v: VehicleBrain, k: int) -> void:
+	escorts.append(s)
+	battle.squad_of[s.id] = -1
+	battle.group_of[s.id] = "Defence"
+	s.set_meta("spare", true)
+	s.set_meta("beside", [v, k])
+	s.holds_post = true
+	s.garrison = true
+	s.dug_in = true
+	battle.release_cover(s)
+	s._set_state(SoldierBrain.State.GUARD)
+	s.guard_post = _on_ground(FootEscort.place(v, k, toward))
+	s.guard_facing = yaw()
+
+
+## The riflemen in the back of `v` get out.
+func section_out(v: VehicleBrain) -> void:
+	var k := 0
+	for seat in range(2, v.seats.size()):
+		var s: SoldierBrain = v.seats[seat]
+		if s == null or s.state != SoldierBrain.State.IN_VEHICLE:
+			continue
+		v.seats[seat] = null
+		s.leave_vehicle(battle.motor_pool._ground_at(v.door_point(seat)))
+		take_escort(s, v, k)
+		k += 1
+
+
+## Beside a vehicle that still drives they keep up with it (FootEscort).
+func walk_along() -> void:
+	for s in escorts:
+		var b: Array = s.get_meta("beside")
+		if not (b[0] as VehicleBrain).destroyed:
+			FootEscort.follow(s, b[0], b[1], toward)
 
 
 ## A Stinger team in its place, or where a helicopter put it down.
@@ -287,6 +376,34 @@ func resupply() -> bool:
 	return used or not stingers.is_empty() or not men.is_empty()
 
 
+## The houses a fight for `at` is about, with the enemy coming from `f`.
+static func field(ground: Terrain, at: Vector2, f: Vector2) -> Array[AABB]:
+	return GermanyTowns.boxes(ground, at + f * FIELD.y * 0.5, FIELD.y).filter(func(b: AABB) -> bool:
+		var to := Vector2(b.get_center().x, b.get_center().z) - at
+		return to.length() < HOUSES or (to.dot(f) > 0.0 and to.dot(f) < FIELD.y and absf(to.cross(f)) < FIELD.x))
+
+
+## Once there is a fight coming.
+func build_up() -> void:
+	if _built_up:
+		return
+	_built_up = true
+	var at := Vector2(center.x, center.z)
+	var houses := field(CombatMath.ground, at, Vector2(toward.x, toward.z))
+	street = houses.size() > STREET
+	if street:
+		var way := DefensePlan.stretch(road, along - FIELD.y, along + 20.0)
+		var before := at + Vector2(toward.x, toward.z) * (0.0 if town else 80.0)
+		houses = houses.filter(func(b: AABB) -> bool:
+			var c := Vector2(b.get_center().x, b.get_center().z)
+			var near := INF
+			for i in way.size() - 1:
+				near = minf(near, Geometry2D.get_closest_point_to_segment(c, way[i], way[i + 1]).distance_to(c))
+			var reach := minf(b.size.x, b.size.z) * 0.5
+			return near > reach + 2.5 and (near < ALONG_ROAD or c.distance_to(before) < (HOUSES * 0.6 if town else 110.0)))
+	battle.add_houses(houses)
+
+
 ## Overrun: the guns are blown up and whoever is left gives up the place.
 func fall() -> void:
 	lost = true
@@ -297,4 +414,6 @@ func fall() -> void:
 			battle.motor_pool._destroyed(v)
 	guns.clear()
 	men.clear()
+	escorts.clear()
+	waiting.clear()
 	stingers.clear()

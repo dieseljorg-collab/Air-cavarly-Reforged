@@ -5,7 +5,9 @@ extends SceneTree
 ##    brings (gun, ammunition, squad, team) gets to the position.
 ## 3. An attack on a manned position, and one on an empty road.
 ## 4. The jets: F-15s against their aircraft, Tornados at their guns, photo jets of both sides and what the pictures do.
-## `-- orders`, `-- hand`, `-- attack` or `-- jets` runs one part only.
+## 5. The towns: each held by a few men who are only made when somebody comes near; a column has to fight for one,
+##    its infantry on foot beside the armour; so does the section of a Bradley.
+## `-- orders`, `-- hand`, `-- attack`, `-- towns` or `-- jets` runs one part only.
 ## `-- match` plays whole battles without the player instead and prints how they go (`-- match full`: with orders).
 
 const SPEED := 20.0
@@ -44,7 +46,7 @@ func _main() -> void:
 		quit()
 		return
 	await _load()
-	var all := not ("orders" in args or "hand" in args or "attack" in args or "jets" in args)
+	var all := not ("orders" in args or "hand" in args or "attack" in args or "jets" in args or "towns" in args)
 	_plan()
 	if all or "orders" in args:
 		await _orders()
@@ -52,6 +54,10 @@ func _main() -> void:
 		await _by_hand()
 	if all or "attack" in args:
 		await _attack()
+	if all or "towns" in args:
+		if all:
+			await _load()
+		await _towns()
 	if "jets" in args:                 # not with the others: a battle of its own
 		await _jets()
 	DefenseDirector.on = false
@@ -126,7 +132,7 @@ func _plan() -> void:
 
 func _orders() -> void:
 	var held := dd.posts.filter(func(p: DefensePost) -> bool: return p.held())
-	_check("three of them have a garrison", held.size() == 3, held[0].summary() if held.size() else "")
+	_check("all of them have a garrison", held.size() == 8, held[0].summary() if held.size() else "")
 	_check("the depot is full", dd._depot.size() == DefenseDirector.DEPOT.size())
 	_check("nobody attacks yet", dd.phase == "prepare" and dd.columns.is_empty() and w.get_node_or_null("AirStrike") == null)
 	var p: DefensePost = dd.posts[1]
@@ -134,14 +140,16 @@ func _orders() -> void:
 	_check("all three helicopters fly", dd.lift.flights.size() == 3 and dd.why_not("ammo", p) == "ALL FLYING", str(dd.lift.flights.size()))
 	_check("a Bradley sets off", dd.order("bradley", p) and dd.why_not("cobra", p) != "")
 	_check("the C-130 too", dd.order("c130", dd.posts[2]))
-	await _until(func() -> bool: return p.men.size() >= 8 and p.count("m102") > 0 and p.count("tow") > 0, 420.0)
-	_check("the squad, the gun and the TOW are there", p.men.size() == 8 and p.count("m102") == 1 and p.count("tow") == 1, p.summary())
+	await _until(func() -> bool: return p.in_line() >= DefenseDirector.FIRST_MEN + 8 and p.count("m102") > 0 and p.count("tow") > 0, 420.0)
+	_check("the squad, the gun and the TOW are there", p.in_line() == DefenseDirector.FIRST_MEN + 8 and p.count("m102") == 1 and p.count("tow") == 1, p.summary())
 	await _until(func() -> bool: return dd.lift.ready_count() == 3, 420.0)
 	_check("and the helicopters are ready again", dd.lift.ready_count() == 3, "%d" % dd.lift.ready_count())
 	await _until(func() -> bool: return dd._road_jobs.is_empty(), 900.0)
 	var m2 := p.guns.filter(func(v: VehicleBrain) -> bool: return v.kind == "m2")
 	_check("the Bradley is there", m2.size() == 1 and _flat(m2[0].pos, p.center) < 160.0, "" if m2.is_empty() else "%.0f m" % _flat(m2[0].pos, p.center))
 	var in_holes := p.men.filter(func(s: SoldierBrain) -> bool: return _flat(s.pos, s.guard_post) < 6.0).size()
+	_check("its section is on foot beside it", p.escorts.size() == 6 and p.escorts.all(func(s: SoldierBrain) -> bool: return _flat(s.pos, m2[0].pos) < 16.0),
+		str(p.escorts.map(func(s: SoldierBrain) -> int: return int(_flat(s.pos, m2[0].pos)))))
 	_check("the men are in their holes", in_holes >= 7, "%d of %d" % [in_holes, p.men.size()])
 	var q: DefensePost = dd.posts[2]
 	await _until(func() -> bool: return q.count("m102") > 0, 200.0)
@@ -195,11 +203,11 @@ func _by_hand() -> void:
 	dd.battle.request_drop()
 	await _until(func() -> bool: return dd.battle.aboard() == 0, 60.0)
 	await _wait(4.0)
-	_check("nobody digs in while the helicopter stands there", p.men.is_empty())
+	_check("nobody digs in while the helicopter stands there", p.in_line() == DefenseDirector.FIRST_MEN)
 	_put(Vector3.ZERO)
 	heli.fm.pos.y += 80.0
-	await _until(func() -> bool: return p.men.size() >= 8, 20.0)
-	_check("a squad left there digs in", p.men.size() >= 8, "%d men" % p.men.size())
+	await _until(func() -> bool: return p.in_line() >= DefenseDirector.FIRST_MEN + 8, 20.0)
+	_check("a squad left there digs in", p.in_line() >= DefenseDirector.FIRST_MEN + 8, "%d men" % p.in_line())
 	_put(Vector3.ZERO)
 	await _wait(8.0)
 	_check("and a new one can be asked for", dd.battle.request_troops(8) > 0 or dd.battle.free_seats() < 11, "%d free seats" % dd.battle.free_seats())
@@ -224,7 +232,7 @@ func _attack() -> void:
 	_check("those left have gone home", dd.columns.all(func(c: SovietColumn) -> bool: return c.state == "gone" or c.living().is_empty()),
 		str(dd.columns.map(func(c: SovietColumn) -> String: return c.state)))
 	# nobody on the road: straight into Fulda
-	for p in dd.posts:
+	for p: DefensePost in dd.posts + dd.towns:
 		p.fall()
 	dd.start_now()
 	await _until(func() -> bool: return dd.phase in ["won", "lost"], 700.0)
@@ -233,6 +241,74 @@ func _attack() -> void:
 	var end := dd.layer.get_children().filter(func(c: Node) -> bool: return c is DefenseEnd)
 	_check("and the result is shown", end.size() == 1 and paused)
 	paused = false
+
+
+func _towns() -> void:
+	_check("every town on the roads is held", dd.towns.size() >= 15 and dd.towns.all(func(t: TownPost) -> bool: return t.held() and t.fit_men() >= 6), "%d towns" % dd.towns.size())
+	_check("Fulda on all three", dd.towns.filter(func(t: TownPost) -> bool: return t.name == "FULDA").size() == 3)
+	_check("nobody is made while nobody is near", dd.towns.all(func(t: TownPost) -> bool: return t.men.is_empty()), "%d soldiers" % dd.battle.soldiers.size())
+	var bad := ""
+	for t in dd.towns:
+		var houses := GermanyTowns.boxes(CombatMath.ground, Vector2(t.center.x, t.center.z), 130.0)
+		for k in t.home_men:
+			var at := t.hole_at(k)
+			if houses.any(func(b: AABB) -> bool: return b.grow(0.3).has_point(Vector3(at.x, b.get_center().y, at.z))):
+				bad += " " + t.name
+	_check("no man stands in a house", bad == "", bad)
+	var nust: TownPost = dd.towns.filter(func(t: TownPost) -> bool: return t.name == "NUST")[0]
+	_put(nust.center + Vector3(0, 300, 0))
+	await _until(func() -> bool: return nust.men.size() == TownPost.GARRISON, 5.0)
+	_check("they are there when the player comes", nust.men.size() == TownPost.GARRISON and nust.waiting.is_empty(), nust.summary())
+	await _wait(1.0)
+	_check("behind their sandbags", nust.men.all(func(s: SoldierBrain) -> bool: return _flat(s.pos, s.guard_post) < 1.0))
+	_put(Vector3.ZERO)
+	await _wait(3.0)
+	_check("and only a number again when he has gone", nust.men.is_empty() and nust.fit_men() == TownPost.GARRISON)
+	# an attack down the north road, past Rasdorf: the first thing in its way is Nuest
+	for p in dd.posts:
+		if p.name == "RASDORF":
+			p.fall()
+	dd.wave = 0                        # tanks and BMPs
+	dd.next_road = "north"
+	dd.start_now()
+	await _until(func() -> bool: return dd.phase == "wave", 10.0)
+	var c: SovietColumn = dd.columns[0]
+	dd.soviet.set_physics_process(false)  # (only the ground battle here)
+	_check("the towns behind them are lost, but cost them time", dd.towns.any(func(t: TownPost) -> bool: return t.lost) and c.held_up > 0.0, "%.0f s" % c.held_up)
+	_check("Nuest is what they go for", c.post == nust and not nust.lost, c.post.name)
+	await _until(func() -> bool: return c.state == "fight", 200.0)
+	_check("and it has to be fought for", c.post == nust and c.state == "fight" and nust.men.size() == TownPost.GARRISON, "%s, %d men" % [c.state, nust.men.size()])
+	var steps := c.plan_steps
+	var most := 0
+	var with_tanks := 0
+	var walked := 0.0
+	var t0 := dd.time
+	var began := Vector3.INF
+	var in_house := {}
+	while c.state == "fight" and dd.time - t0 < 400.0:
+		await physics_frame
+		for v: VehicleBrain in c.living():
+			for b in dd.battle.obstacles:
+				if b.size.y > 2.0 and b.has_point(Vector3(v.pos.x, b.get_center().y, v.pos.z)):
+					in_house[v.display_name()] = true
+		if c._out and c._line >= SovietColumn.LINE:
+			var foot := c.men.filter(func(s: SoldierBrain) -> bool: return SovietColumn._on_foot(s))
+			var close := foot.filter(func(s: SoldierBrain) -> bool: return c.living().any(func(v: VehicleBrain) -> bool: return _flat(v.pos, s.pos) < 14.0))
+			most = maxi(most, close.size())
+			with_tanks = maxi(with_tanks, foot.filter(func(s: SoldierBrain) -> bool: return c.living().any(func(v: VehicleBrain) -> bool: return v.kind == "t80bv" and _flat(v.pos, s.pos) < 12.0)).size())
+			if not c.living().is_empty():
+				if began == Vector3.INF:
+					began = c.living()[0].pos
+				walked = _flat(began, c.living()[0].pos)
+	_check("their infantry goes on foot beside the armour", most >= 10, "%d men" % most)
+	_check("beside the tanks too", with_tanks >= 3, "%d men" % with_tanks)
+	_check("no vehicle drives through a house", in_house.is_empty(), str(in_house.keys()))
+	_check("for a good stretch", walked > 50.0, "%.0f m" % walked)
+	print("  fight of %.0f s, %s, %d vehicles and %d on foot left" % [dd.time - t0, "town lost" if nust.lost else "town held", c.living().size(), c.infantry()])
+	_check("six riflemen do not stop tanks", nust.lost)
+	_check("a town does not count as one of their positions", c.plan_steps == steps)
+	await _until(func() -> bool: return c.state == "march" or c.living().is_empty(), 60.0)
+	_check("then they go on to Huenfeld", c.post.name == "HUNFELD", "%s to %s" % [c.state, c.post.name])
 
 
 func _jets() -> void:
@@ -264,6 +340,13 @@ func _jets() -> void:
 	await _until(func() -> bool:
 		look.call()
 		return dd.seen_until > 0.0 or not dd.photo.running(), 200.0)
+	for again in 2:                    # their radar gun hits about every third one: the next has to make it
+		if dd.seen_until == 0.0 and dd.why_not("rf4", target) == "":
+			dd.order("rf4", target)
+			before = dd.columns[0].living().size()
+			await _until(func() -> bool:
+				look.call()
+				return dd.seen_until > 0.0 or not dd.photo.running(), 200.0)
 	_check("the Phantom gets away with its photos", dd.seen_until > dd.time and dd._corps.size() == int(DefenseDirector.CORPS["shells"]))
 	await _until(func() -> bool:
 		look.call()

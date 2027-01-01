@@ -1,8 +1,9 @@
 class_name SovietColumn
 extends RefCounted
 ## One Soviet column of the Defense mode. It drives down its road in march order, faster while nobody is near,
-## spreads out in front of a position that is held, fights for it with its sections on foot, and once it has fallen
-## forms up again and drives on, as far as its wave may go (DefensePlan.WAVES "steps") or into Fulda. When its time is
+## spreads out in front of a position or a town that is held, lets its sections out and goes on at walking pace with
+## them beside the armour (FootEscort), and once the place has fallen forms up again and drives on, as far as its wave
+## may go (DefensePlan.WAVES "steps", towns do not count) or into Fulda. When its time is
 ## up what is left of it turns back.
 ##
 ## While it marches the column moves its vehicles along the road itself (VehicleBrain.marching); in the fight they
@@ -13,9 +14,14 @@ const SPEED := 12.0                  # m/s on the road
 const HURRY := 3.0                   # times that while the player is FAR away
 const FAR := 4000.0
 const SPREAD_AT := 470.0             # m of road before the position they leave it
-const LINE := 250.0                  # m from the middle of the position they halt and shoot
+const OUT_LINE := 350.0              # m from the middle of the position the sections get out
+const OUT_WAIT := 24.0               # s at most until the last one is out
+const LINE := 250.0                  # m from it they halt and shoot
+const STORM := 150.0                 # m: from here the men on foot go ahead into it
+const STREET_GAP := 17.0             # m between two vehicles that fight their way up a street
+const ESCORT := 4                    # men beside one vehicle before the next one gets some
 const LINE_GAP := 42.0
-const PRESS_EVERY := 35.0            # s: with nothing decided they go PRESS_STEP closer
+const PRESS_EVERY := 30.0            # s: with nothing decided they go PRESS_STEP closer
 const PRESS_STEP := 55.0
 const CLOSEST := 70.0
 const OUT_AT := 60.0                 # m from its place in the line a section gets out
@@ -44,6 +50,11 @@ var _press_t := 0.0
 var _clear_t := 0.0
 var _places := {}                    # vehicle id -> its place in the line
 var _dismounted := {}                # vehicle id -> true
+var _out := false                    # the sections are on foot and the line goes on
+var _beside := {}                    # soldier id -> [the vehicle he walks beside, which man of it he is]
+var _beside_t := 0.0
+var _on_road := {}                   # vehicle id -> m down the road, for a fight up a street
+var held_up := 0.0                   # s it still waits at its start: border towns fought before it came through
 
 signal said(text: String)
 signal taken(post: DefensePost)
@@ -150,6 +161,9 @@ func _march(dt: float, eyes: Vector3) -> void:
 	var list := living()
 	if list.is_empty():
 		return
+	if held_up > 0.0:
+		held_up -= dt
+		return
 	var speed := SPEED
 	var goal := post.along if post else DefensePlan.length(road)
 	if goal - head > 1300.0 and _flat(eyes, _at(head)) > FAR:
@@ -159,8 +173,7 @@ func _march(dt: float, eyes: Vector3) -> void:
 	if post == null:
 		if head > DefensePlan.length(road) - FULDA:
 			reached_fulda = true
-			_go("hold")
-			_halt(list)
+			_hold(list)
 		return
 	if post.lost:
 		post = _next_post()
@@ -204,18 +217,26 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 # --- the fight ------------------------------------------------------------------------------------------------------
 func _spread(list: Array) -> void:
 	_go("fight")
-	_line = LINE
-	_press_t = PRESS_EVERY
+	_line = OUT_LINE
+	_out = false
 	_clear_t = 0.0
 	_places.clear()
 	_dismounted.clear()
+	_beside.clear()
+	post.build_up()
 	said.emit("SOVIET COLUMN ATTACKS %s" % post.name)
+	for i in list.size():
+		_on_road[list[i].id] = head - i * GAP
 	_halt(list)
-	_send_to_line(list)
+	_send_to_line(list, 9.0)
 
 
 ## Tanks in the middle, a radar gun behind.
-func _send_to_line(list: Array) -> void:
+func _send_to_line(list: Array, speed: float) -> void:
+	# a position lies beside the road: the last stretch goes over its own fields
+	if post.street and (post.town or _line >= LINE):
+		_send_up_street(list, speed)
+		return
 	var order := list.duplicate()
 	order.sort_custom(func(a: VehicleBrain, b: VehicleBrain) -> bool:
 		return VehicleBrain.KINDS[a.kind].has("cannon") and not VehicleBrain.KINDS[b.kind].has("cannon"))
@@ -224,10 +245,33 @@ func _send_to_line(list: Array) -> void:
 		var side := (i + 1) / 2 * (1 if i % 2 == 1 else -1)
 		var back := 170.0 if v.has_radar() else (15.0 if VehicleBrain.KINDS[v.kind].has("section") else 0.0)
 		var to := post.center + post.toward * (_line + back) + post.across * side * LINE_GAP
+		to = CombatMath.push_out(pool._ground_at(to), battle.all_obstacles, 4.0)     # not in a house
 		to.y = CombatMath.ground_y(to.x, to.z)
 		_places[v.id] = to
-		v.speed_cap = 9.0
+		v.speed_cap = speed
 		v.drive_to(to)
+
+
+## Between houses they stay on the road, one behind the other, left and right of its middle in turn.
+func _send_up_street(list: Array, speed: float) -> void:
+	var s := post.along - _line
+	for v: VehicleBrain in list:
+		if v.has_radar():
+			s -= 60.0
+		var from: float = _on_road.get(v.id, s)
+		var to := maxf(from, s)
+		var pts: Array = []
+		for q in DefensePlan.stretch(road, from, to):
+			pts.append(Vector3(q.x, CombatMath.ground_y(q.x, q.y), q.y))
+		var yaw := _yaw_at(to)
+		var last := _at(to) + Vector3(cos(yaw), 0, -sin(yaw)) * (2.4 if v.id % 2 == 0 else -2.4)
+		last.y = CombatMath.ground_y(last.x, last.z)
+		pts[-1] = last
+		_on_road[v.id] = to
+		_places[v.id] = last
+		v.speed_cap = speed
+		v.drive_route(pts.slice(1))
+		s = to - STREET_GAP
 
 
 func _fight(dt: float) -> void:
@@ -235,24 +279,98 @@ func _fight(dt: float) -> void:
 	if post.lost:
 		_go("form")
 		return
-	for v: VehicleBrain in list:
-		if not _dismounted.has(v.id) and _places.has(v.id) and (_flat(v.pos, _places[v.id]) < OUT_AT or v.arrived() or state_t > 50.0):
-			_dismounted[v.id] = true
-			_section_out(v)
-	_press_t -= dt
-	if _press_t <= 0.0:
-		_press_t = PRESS_EVERY
-		_line = maxf(_line - PRESS_STEP, CLOSEST)
-		_send_to_line(list)
-		for s in men:
-			if _on_foot(s) and s.state == SoldierBrain.State.GUARD and not s.walking() and _flat(s.pos, post.center) > 40.0:
-				s.move_to(_near_middle(s))
+	if not _out:
+		var all_out := true
+		for v: VehicleBrain in list:
+			if not _dismounted.has(v.id) and _places.has(v.id):
+				if _flat(v.pos, _places[v.id]) < OUT_AT or v.arrived() or state_t > OUT_WAIT:
+					_dismounted[v.id] = true
+					_section_out(v)
+				else:
+					all_out = false
+		if all_out:
+			_out = true
+			_line = LINE
+			_press_t = PRESS_EVERY + (OUT_LINE - LINE) / FootEscort.WALKING
+			_send_to_line(list, FootEscort.WALKING)
+	else:
+		_press_t -= dt
+		if _press_t <= 0.0:
+			_press_t = PRESS_EVERY
+			_line = maxf(_line - PRESS_STEP, CLOSEST)
+			_send_to_line(list, FootEscort.WALKING)
+			if _line < STORM or list.is_empty():
+				_storm()
+	_beside_t -= dt
+	if _beside_t <= 0.0:
+		_beside_t = 0.5
+		_walk_beside(list)
 	if post.empty():
 		_clear_t += dt
 		if _clear_t > TAKEN and (not list.is_empty() or infantry() > 0):
 			_take(false)
 	else:
 		_clear_t = 0.0
+
+
+## Whoever has nobody to shoot at runs into the position.
+func _storm() -> void:
+	for s in men:
+		_beside.erase(s.id)
+		if _on_foot(s) and s.state == SoldierBrain.State.GUARD and not s.walking() and _flat(s.pos, post.center) > 40.0:
+			s.move_to(_near_middle(s))
+
+
+## The men on foot keep up with the armour, a few beside each vehicle, tanks too.
+func _walk_beside(list: Array) -> void:
+	if list.is_empty() or (_out and _line < STORM):
+		return
+	var has := {}                      # vehicle id -> the places taken beside it
+	var free: Array[SoldierBrain] = []
+	for s in men:
+		if not _on_foot(s) or s.fled:
+			continue
+		var b: Array = _beside.get(s.id, [])
+		if b.is_empty() or b[0] not in list:
+			free.append(s)
+			continue
+		if not has.has(b[0].id):
+			has[b[0].id] = {}
+		has[b[0].id][b[1]] = true
+	for s in free:
+		var best: VehicleBrain = null
+		var least := INF
+		for v: VehicleBrain in list:
+			if v.has_radar():
+				continue                 # stays behind
+			var n: int = has.get(v.id, {}).size()
+			var cost := _flat(v.pos, s.pos) + (400.0 if n >= ESCORT else 0.0) + n * 12.0
+			if not VehicleBrain.KINDS[v.kind].has("section") and n < ESCORT - 1:
+				cost -= 200.0            # a tank brings nobody of its own
+			if cost < least:
+				least = cost
+				best = v
+		if best == null:
+			return
+		var k := 0
+		if not has.has(best.id):
+			has[best.id] = {}
+		while has[best.id].has(k):
+			k += 1
+		has[best.id][k] = true
+		_beside[s.id] = [best, k]
+	for s in men:
+		if _beside.has(s.id) and _on_foot(s) and not s.fled:
+			FootEscort.follow(s, _beside[s.id][0], _beside[s.id][1], post.toward)
+	# and the armour does not leave them behind
+	if not _out:
+		return
+	for v: VehicleBrain in list:
+		var late := 0
+		for s in men:
+			if _beside.has(s.id) and _beside[s.id][0] == v and _on_foot(s) and s.state == SoldierBrain.State.GUARD and s.target == null and _flat(s.pos, v.pos) > 13.0:
+				late += 1
+		v.speed_cap = FootEscort.WALKING if late < 2 else FootEscort.WALKING * 0.35
 
 
 func _near_middle(s: SoldierBrain) -> Vector3:
@@ -272,7 +390,6 @@ func _section_out(v: VehicleBrain) -> void:
 		v.seats[seat] = null
 		s.leave_vehicle(pool._ground_at(v.door_point(seat)))
 		s.guard_facing = atan2(post.toward.x, post.toward.z)
-		s.move_to(_near_middle(s))
 
 
 func _take(quiet: bool) -> void:
@@ -280,7 +397,8 @@ func _take(quiet: bool) -> void:
 	it.fall()
 	said.emit("%s HAS FALLEN" % it.name if not quiet else "%s TAKEN WITHOUT A FIGHT" % it.name)
 	taken.emit(it)
-	plan_steps -= 1
+	if not it.town:
+		plan_steps -= 1
 	if quiet:
 		_move_on()
 	else:
@@ -289,8 +407,7 @@ func _take(quiet: bool) -> void:
 
 func _move_on() -> void:
 	if plan_steps <= 0:
-		_go("hold")
-		_halt(living())
+		_hold(living())
 		return
 	post = _next_post()
 	_go("march")
@@ -300,6 +417,27 @@ func _move_on() -> void:
 		v.marching = true
 	if post == null:
 		said.emit("%s: THE WAY TO FULDA IS OPEN" % name)
+
+
+## As far as it goes: the vehicles stand, their sections get out and keep watch round them.
+func _hold(list: Array) -> void:
+	_go("hold")
+	_halt(list)
+	for v: VehicleBrain in list:
+		if not VehicleBrain.KINDS[v.kind].has("section"):
+			continue
+		for seat in range(2, v.seats.size()):
+			var s: SoldierBrain = v.seats[seat]
+			if s == null or s.state != SoldierBrain.State.IN_VEHICLE:
+				continue
+			v.seats[seat] = null
+			s.leave_vehicle(pool._ground_at(v.door_point(seat)))
+			var a := v.heading + (seat - 2) * TAU / (v.seats.size() - 2) + 0.4
+			var out := Vector3(-sin(a), 0, -cos(a))
+			var to := v.pos + out * (9.0 + seat % 3 * 3.0)
+			to.y = CombatMath.ground_y(to.x, to.z)
+			s.move_to(to, false)
+			s.guard_facing = a
 
 
 # --- on again ----------------------------------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the Defense mode: xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path .
-## --resolution 1600x720 --script res://tools/defense_screenshots.gd -- <folder> [title|map|post|ambush|attack|end ...]
+## --resolution 1600x720 --script res://tools/defense_screenshots.gd -- <folder> [title|map|post|ambush|attack|town|escort|bradley|end ...]
 
 var out := "/tmp/defense"
 var want: Array = []
@@ -44,6 +44,7 @@ func _main() -> void:
 		await process_frame
 	dd = w.get_node("Defense")
 	heli = w.get_node("BlackHawk")
+	dd._wake_t = INF                   # the men are made for the camera (_look), not for the player at the base
 	if _wants("map"):
 		await _shot("map_start")
 	_close()
@@ -109,6 +110,57 @@ func _main() -> void:
 		await _run_paused()
 		await _shot("map_attack")
 		_close()
+	if _wants("town"):
+		for id in ["NUST", "RUCKERS", "MARGRETENHAUN", "DIRLOS"]:
+			var t := _town(id)
+			var at: Vector3 = t.hole_at(0)
+			await _look(at - t.toward * 9.0 + t.across * 5.0 + Vector3(0, 3.2, 0), at + t.toward * 8.0 + Vector3(0, 0.5, 0))
+			await _shot("town_%s" % id.to_lower())
+	if _wants("bradley"):
+		var q: DefensePost = dd.posts[1]
+		dd.order("bradley", q)
+		dd._road_jobs[0]["t"] = 0.1
+		await _look(q.spot(Vector2(-60, -60)) + Vector3(0, 8, 0), q.center)
+		while not dd._road_jobs.is_empty() and not dd._road_jobs[0].has("out"):
+			await process_frame
+		await _run(9.0)
+		var car: VehicleBrain = dd._road_jobs[0]["v"] if not dd._road_jobs.is_empty() else q.guns[-1]
+		await _look(car.pos + car.forward() * 13.0 + car.right() * 9.0 + Vector3(0, 3.5, 0), car.pos + Vector3(0, 1, 0))
+		await _shot("bradley")
+	if _wants("escort"):
+		var t := _town("NUST")
+		dd.posts[0].fall()
+		dd.wave = 0
+		dd.next_road = "north"
+		dd.start_now()
+		dd.time_left = 0.1
+		await _run(1.0)
+		var c := dd.columns[0]
+		c.held_up = 0.0
+		c.head = t.along - 500.0
+		await _look(t.center + t.toward * 280.0 + t.across * 40.0 + Vector3(0, 10, 0), t.center + t.toward * 340.0)
+		while not c._out and c.state in ["march", "fight"]:
+			await process_frame
+		await _run(26.0)
+		var v: VehicleBrain = c.living()[0]
+		await _look(v.pos + t.across * 13.0 - t.toward * 14.0 + Vector3(0, 4, 0), v.pos + Vector3(0, 1, 0))
+		await _shot("escort_tank")
+		await _look(v.pos - t.toward * 45.0 + t.across * 20.0 + Vector3(0, 13, 0), v.pos + t.toward * 20.0)
+		await _shot("escort_line")
+		_look_back()
+		heli.fm.reset(t.center - t.toward * 260.0, rad_to_deg(atan2(t.toward.x, -t.toward.z)))
+		heli.fm.pos.y = t.center.y + 70.0
+		heli.fm.on_ground = false
+		heli.fm.engine_on = true
+		heli.fm.rpm = 1.0
+		heli.fm.collective = 0.6
+		w.settle_map(heli.fm.pos)
+		await _run(1.0)
+		await _shot("escort_hud")
+		dd.open_map()
+		await _run_paused()
+		await _shot("map_towns")
+		_close()
 	if _wants("end"):
 		dd._finish(true)
 		await _run(5.0)
@@ -164,6 +216,10 @@ func _ambush() -> void:
 	await _shot("ambush")
 
 
+func _town(id: String) -> TownPost:
+	return dd.towns.filter(func(t: TownPost) -> bool: return t.name == id)[0]
+
+
 func _wants(what: String) -> bool:
 	return want.is_empty() or what in want
 
@@ -185,6 +241,9 @@ func _look(from: Vector3, at: Vector3) -> void:
 	cam.global_position = from
 	cam.look_at(at)
 	w.settle_map(from)
+	for p: DefensePost in dd.posts + dd.towns:       # nobody flies here: the men are made for the camera
+		while p.center.distance_to(from) < 900.0 and not p.waiting.is_empty() and not p.lost:
+			p.wake()
 	for i in 4:
 		await process_frame
 

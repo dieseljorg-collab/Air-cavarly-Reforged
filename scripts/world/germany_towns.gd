@@ -119,6 +119,35 @@ func section_buffers(s: Vector2i) -> Dictionary:
 		"box": AABB(Vector3(ox - 40.0, lo, oz - 40.0), Vector3(w + 80.0, maxf(hi - lo, 1.0), w + 80.0))}
 
 
+## The houses within `radius` of `at` as boxes, sheds left out, for a battle on foot (TownPost). One turned to the
+## axes of the map becomes several, like the ones aircraft can hit.
+static func boxes(t: Terrain, at: Vector2, radius: float) -> Array[AABB]:
+	var out: Array[AABB] = []
+	var w := t.cell * GermanyData.CELLS
+	var lo := Vector2i(((at - t.origin - Vector2.ONE * radius) / w).floor())
+	var hi := Vector2i(((at - t.origin + Vector2.ONE * radius) / w).floor())
+	for sz in range(maxi(lo.y, 0), mini(hi.y, t.germany.sections - 1) + 1):
+		for sx in range(maxi(lo.x, 0), mini(hi.x, t.germany.sections - 1) + 1):
+			var src: PackedFloat32Array = t.germany.section(sx, sz)["houses"]
+			var corner := t.origin + Vector2(sx, sz) * w
+			for i in range(0, src.size(), 7):
+				var p := corner + Vector2(src[i], src[i + 1])
+				if int(src[i + 6]) == GermanyData.House.SHED or p.distance_to(at) > radius:
+					continue
+				var l := src[i + 2]
+				var b := src[i + 3]
+				var c := cos(src[i + 4])
+				var sn := sin(src[i + 4])
+				var n := clampi(int(ceil(l / maxf(b, 4.0) * 1.4)), 1, 8) if absf(sin(src[i + 4] * 2.0)) > 0.25 else 1
+				var piece := l / n
+				var half := Vector2(absf(c) * piece + absf(sn) * b, absf(sn) * piece + absf(c) * b) * 0.5 * (0.88 if n > 1 else 1.0)
+				for k in n:
+					var a := (k + 0.5) * piece - l * 0.5
+					var q := p + Vector2(a * c, -a * sn)
+					out.append(AABB(Vector3(q.x - half.x, t.height(q.x, q.y) - 2.0, q.y - half.y), Vector3(half.x * 2.0, src[i + 5] + 3.0, half.y * 2.0)))
+	return out
+
+
 static func _ground(h: PackedFloat32Array, x: float, z: float) -> float:
 	var gx := clampf(x / 12.0, 0.0, 63.999)
 	var gz := clampf(z / 12.0, 0.0, 63.999)

@@ -19,7 +19,7 @@ const WAVES := [
 	{"name": "TANK ATTACK", "seconds": 480.0, "steps": 2, "say": "TANKS, INFANTRY AND JETS",
 		"column": ["t80bv", "bmp2", "t80bv", "bmp2", "bmp2", "zsu234"], "air": [["su25", 2, 11000.0, 20.0], ["su17", 1, 11000.0, 75.0], ["mig29", 2, 9000.0, 130.0], ["mi24v", 2, 6000.0, 170.0]], "guns": true},
 	{"name": "MAIN ATTACK", "seconds": 600.0, "steps": 3, "say": "EVERYTHING THEY HAVE, ON TWO ROADS",
-		"column": ["t80bv", "t80bv", "bmp2", "t80bv", "bmp2", "bmp2", "zsu234"], "side": ["brdm2", "btr70", "btr70", "bmp2"],
+		"column": ["t80bv", "t80bv", "bmp2", "t80bv", "bmp2", "t80bv", "bmp2", "zsu234"], "side": ["brdm2", "btr70", "btr70", "bmp2"],
 		"air": [["su24", 2, 11000.0, 15.0], ["mig29", 2, 9000.0, 45.0], ["mi24v", 2, 6000.0, 120.0], ["su17", 1, 11000.0, 200.0], ["mi24v", 2, 6000.0, 330.0],
 			["mig29", 2, 9000.0, 380.0], ["su25", 2, 11000.0, 420.0]], "guns": true},
 ]
@@ -48,6 +48,7 @@ const ORDERS := {
 }
 
 static var positions: Array = []     # {name, road, center: Vector2, along: m down its road}, from the border inwards
+static var towns: Array = []         # the same and "walls": the towns on the roads between them, with a few men each (TownPost)
 static var roads := {}               # id -> PackedVector2Array from the border to Fulda
 static var _marks := {}              # id -> metres down the road of each of its points
 
@@ -91,6 +92,9 @@ static func load_ground() -> void:
 		_marks[id] = marks
 	for p: Dictionary in d["positions"]:
 		positions.append({"name": p["name"], "road": p["road"], "center": Vector2(p["x"], p["z"]), "along": float(p["along"])})
+	for p: Dictionary in d["towns"]:
+		towns.append({"name": p["name"], "road": p["road"], "center": Vector2(p["x"], p["z"]), "along": float(p["along"]),
+			"walls": (p["walls"] as Array).map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))})
 
 
 # --- along a road ------------------------------------------------------------------------------------------
