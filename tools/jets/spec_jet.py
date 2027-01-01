@@ -8,9 +8,9 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
   glass         [(x from, x to)], the windscreen first; crew: eyes (x, y, s)
   wings         {name: [(s, leading x, trailing x, y, thickness)]}; stab the same; fin [(y, leading x, trailing x, s, thickness)]
   nozzles       [(x, y, s, radius, radius at the end, length)], the port one is mirrored
-  moves         what moves (moving.py): flap, aileron (wing, s from, s to, part of the chord where the hinge is); stab: the
+  moves         what moves (moving.py): flap, aileron (wing, s from, s to, part of the chord where the hinge is, or (that at s from, that at s to)); stab: the
                 part of its root chord where the tailplane turns; roll: the tailplanes help to roll; rudder (y from, y to,
-                part of the chord); sweep (wing, pivot x, s, degrees forward to landing, degrees back to full sweep)
+                part of the chord, or (lower, upper)); sweep (wing, pivot x, s, degrees forward to landing, degrees back to full sweep)
   brakes        [(where, x from the hinge, x to, s or y from, to, degrees)], where: over, under, side, wing
   opens         the canopy: what lies behind the windscreen turns about a hinge (x, y, degrees), clip Canopy_Open;
                 a list of hinges: every canopy has its own, and the metal between them stays
@@ -467,8 +467,9 @@ class Maker:
             xt, r = q["cone"]
             y0 = (q["body"][0][1] + q["body"][0][3]) / 2
             c = (x0, y0, 0)
-            b.add("body", self.J.lathe("lip", [(w, 0), (w - .008, -.012), (w - .022, -.004), (w - .035, .10), (w - .05, .8)], c, m[q.get("lip", "steel_d")], 28), self.J.lathe("inend", [(w - .04, .78), (.02, .78)], c, m["black"], 24))
-            b.nodes["body"][-1].data.flip_normals()
+            b.add("body", self.J.lathe("lip", [(w, 0), (w - .008, -.012), (w - .022, -.004), (w - .035, .10), (w - .05, .8)], c, m[q.get("lip", "steel_d")], 40), self.J.lathe("inend", [(w - .04, .78), (.02, .78)], c, m["black"], 24))
+            for o in b.nodes["body"][-2:]:                # both are seen from ahead, from inside
+                o.data.flip_normals()
             b.add("body", self.J.lathe("cone", [(r * .96, .75), (r, .35), (r * .98, .12), (r * .5, (xt - x0) * .5), (.012, xt - x0), (0, xt - x0)][::-1], c, m["radome"], 28))
 
     # --- wings and tail -------------------------------------------------------------------------------------------------------
@@ -490,7 +491,8 @@ class Maker:
             for wing, secs in q["wings"].items():
                 w = self.J.wing(n + "_Wing" + wing, secs, m["skin"], 14)
                 at = lambda s, f, e=secs: self.sect(e, s)[0] + (self.sect(e, s)[1] - self.sect(e, s)[0]) * f          # noqa: E731
-                cuts = [(key, (e[1], at(e[1], e[3])), (e[2], at(e[2], e[3]))) for key, e in ((c, mv.get(c)) for c in ("flap", "aileron")) if e and e[0] == wing]
+                ends = lambda f: f if isinstance(f, tuple) else (f, f)                # noqa: E731
+                cuts = [(key, (e[1], at(e[1], ends(e[3])[0])), (e[2], at(e[2], ends(e[3])[1]))) for key, e in ((c, mv.get(c)) for c in ("flap", "aileron")) if e and e[0] == wing]
                 cuts.sort(key=lambda c: c[1][0])
                 swings = bool(sweep and sweep[0] == wing)
                 node = "wing_" + nm if swings else "body"
@@ -509,7 +511,8 @@ class Maker:
             self.tails.append((nm, line, tail, mv.get("roll", 0) * sg))
         twin = fi[0][3] > .3
         y0, y1, f = mv["rudder"]
-        hx = lambda y: self.sect(fi, y)[0] + (self.sect(fi, y)[1] - self.sect(fi, y)[0]) * f          # noqa: E731
+        ends = f if isinstance(f, tuple) else (f, f)
+        hx = lambda y: self.sect(fi, y)[0] + (self.sect(fi, y)[1] - self.sect(fi, y)[0]) * (ends[0] + (ends[1] - ends[0]) * (y - y0) / (y1 - y0))          # noqa: E731
         for sd in ((1, -1) if twin else (1,)):
             side = sd if twin else 0
             o = self.J.fin(n + "_FinWhole", [(y, a, c, s * side, t) for y, a, c, s, t in fi], m["skin"], 12)
@@ -614,7 +617,8 @@ class Maker:
 
     # --- wheels ---------------------------------------------------------------------------------------------------------------
     def gear(self):
-        """nose/main: x, s, radius, width, twin (half distance of two wheels or 0), pivot (x, y, s), folded wheel (x, y, s)."""
+        """nose/main: x, s, radius, width, twin (half distance of two wheels or 0), pivot (x, y, s), folded wheel (x, y, s),
+        stow (the wheel turns on its leg meanwhile, to stand upright in the fuselage), leg (its radius), elbow (x, y, s)."""
         q, b, m = self.q, self.b, self.b.m
         g = q["ground"]
         for part, sides in (("nose", (("N", 0),)), ("main", (("R", 1), ("L", -1)))):
@@ -628,23 +632,47 @@ class Maker:
                 tw = e.get("twin", 0)
                 off = 0 if tw else e["w"] * .75 * (-k if sd else 1)          # one wheel sits beside its leg
                 foot = (w[0], w[1], w[2] + off)
+                stow = e.get("stow")                     # the wheel turns on its leg and stands upright in the fuselage
                 for d in ((-tw, tw) if tw else (0,)):
-                    A(K.wheel("wh", self.D(w[0], w[1], w[2] + d), e["r"], e["w"], m))
-                r = .075 if sd else .055
+                    b.add("wheel_" + nm if stow else "gear_" + nm, K.wheel("wh", self.D(w[0], w[1], w[2] + d), e["r"], e["w"], m))
+                r = e.get("leg", .075 if sd else .055)
                 mid = tuple(foot[i] + (p[i] - foot[i]) * .42 for i in range(3))
+                if "elbow" in e:                         # a beam out of the fuselage, a lever down from its end
+                    top = p
+                    p = (e["elbow"][0], e["elbow"][1], e["elbow"][2] * k)
+                    mid = tuple(foot[i] + (p[i] - foot[i]) * .5 for i in range(3))
+                    A(self.tube("beam", [top, p], r * 1.5, m["gear"], 14), self.tube("knee", [(p[0], p[1], p[2] - .09), (p[0], p[1], p[2] + .09)], r * 1.9, m["gear"], 16), self.tube("shock", [tuple(top[i] + (p[i] - top[i]) * .3 + (.10 if i == 1 else 0) for i in range(3)), tuple(mid[i] + (p[i] - mid[i]) * .1 for i in range(3))], r * .7, m["chrome"], 10))
                 A(self.tube("leg", [p, mid], r, m["gear"], 12), self.tube("piston", [mid, foot], r * .66, m["chrome"], 10), self.tube("collar", [tuple(mid[i] + (p[i] - mid[i]) * t for i in range(3)) for t in (-.02, .06)], r * 1.25, m["gear"], 12))
                 ends = (w[2] - tw - .03, w[2] + tw + .03) if tw else sorted((foot[2], w[2] - math.copysign(e["w"] * .34, off)))
                 A(self.tube("axle", [(foot[0], foot[1], s) for s in ends], .032, m["steel"], 8))
                 f = 1 if e["up"][0] > e["x"] else -1               # the brace is on the side it folds towards
-                A(self.tube("drag", [tuple(mid[i] + (p[i] - mid[i]) * .15 for i in range(3)), (p[0] + f * .55, p[1] + .02, p[2])], .03, m["gear"], 7))
+                if not stow:
+                    A(self.tube("drag", [tuple(mid[i] + (p[i] - mid[i]) * .15 for i in range(3)), (p[0] + f * .55, p[1] + .02, p[2])], .03, m["gear"], 7))
                 for t in (.18, -.35):                                     # torque links
-                    A(self.tube("link", [tuple(mid[i] + (foot[i] - mid[i]) * (t if t > 0 else .62) for i in range(3)), (mid[0] - f * .14, (mid[1] * 1.3 + foot[1] * .7) / 2, mid[2])], .018, m["gear"], 6))
+                    A(self.tube("link", [tuple(mid[i] + (foot[i] - mid[i]) * (t if t > 0 else .62) for i in range(3)), (mid[0] - f * (.07 if stow else .14), (mid[1] * 1.3 + foot[1] * .7) / 2, mid[2])], .018, m["gear"], 6))
                 if not sd:
                     A(self.J.lathe("lamp", [(.07, 0), (.075, .05), (.03, .09), (0, .09)], (mid[0] - .10, mid[1] + .08, 0), m["lamp"], 12))
-                self.J.folding(b, nm, p, w, up, "gear_" + nm)
+                if "elbow" in e:
+                    p = top
+                leg = self.J.folding(b, nm, p, w, up, "gear_" + nm)
+                if stow:
+                    far, deg = self.upright(p, w, up, foot)
+                    M.hinged(self.J, b, "%s_Wheel_%s" % (self.n, nm), "wheel_" + nm, foot, far, "Gear_Up", [(1, 0), (45, deg), (61, deg)], leg)
         for i, (nm, x0, x1, s0, s1, where) in enumerate(q.get("doors", [])):
             for sd in (1, -1):
                 self.door("%s%d%s" % (nm, i, "R" if sd > 0 else "L"), x0, x1, s0, s1, where, sd)
+
+    def upright(self, p, w, up, at):
+        """A wheel that stands upright when its leg has folded: a second point of the line through `at` it turns about,
+        degrees."""
+        p_, v0, v1 = self.D(*p), self.D(*w) - self.D(*p), self.D(*up) - self.D(*p)
+        back = Matrix.Rotation(-v0.angle(v1), 3, v0.cross(v1).normalized())
+        ax = Vector((1, 0, 0))
+        to = back @ ax
+        if to.z * (1 if w[2] > 0 else -1) > 0:              # the shorter way round
+            to = -to
+        ln = ax.cross(to).normalized()
+        return self.F.inv(self.D(*at) + ln), math.degrees(ax.angle(to))
 
     def door(self, nm, x0, x1, s0, s1, where, sd):
         """A belly door that hinges at s1 (the other edge is s0) and lies on the skin of `where`: body, trunk or a wing."""
@@ -706,6 +734,9 @@ class Maker:
         if kind == "r27":                            # R-27R, 4.08 m: butterfly wings half way
             return [R([(0, 0), (.04, .14), (.085, .45), (.11, .80)], "white"), R([(.11, .80), (.115, .84), (.115, 3.9), (.10, 4.02), (0, 3.98)], "white_g"), R([(.117, 1.35), (.117, 1.40)], "black"), R([(.117, 2.2), (.117, 2.24)], "steel_d")] \
                 + fn(1.08, 1.28, .10, .24, .010, 4, turn, m["steel_d"], (1.18, 1.28)) + fn(1.92, 2.42, .10, .48, .014, 4, turn, m["white"], (1.80, 2.52)) + fn(3.42, 3.92, .10, .38, .012, 4, turn, m["white_g"], (3.70, 3.92))
+        if kind == "r23":                            # R-23R, 4.46 m: big wings aft of the middle
+            return [R([(0, 0), (.035, .12), (.075, .42), (.10, .80)], "white"), R([(.10, .80), (.102, .84), (.102, 4.36), (.085, 4.46), (0, 4.42)], "white_g"), R([(.104, 1.62), (.104, 1.66)], "black"), R([(.104, 3.2), (.104, 3.23)], "steel_d")] \
+                + fn(.92, 1.14, .09, .20, .010, 4, turn, m["steel_d"], (1.06, 1.14)) + fn(2.10, 3.02, .09, .52, .012, 4, turn, m["white"], (2.84, 3.02)) + fn(3.92, 4.36, .09, .33, .010, 4, turn, m["white_g"], (4.20, 4.38))
         if kind == "r60":                            # 2.09 m
             return [R([(0, 0), (.025, .006), (.042, .04)], "seeker", 10), R([(.042, .04), (.052, .16), (.060, .30), (.060, 2.05), (.045, 2.08), (0, 2.02)], "white", 12), R([(.061, .62), (.061, .65)], "black", 12)] \
                 + fn(.17, .27, .04, .10, .006, 4, turn, m["steel_d"], (.23, .27)) + fn(.36, .56, .05, .17, .006, 4, turn, m["white"], (.50, .56)) + fn(1.55, 2.02, .05, .20, .006, 4, turn, m["white"], (1.86, 2.02))
@@ -717,8 +748,8 @@ class Maker:
                 + fn(1.80, 2.44, .08, .247, .010, 4, turn, m["bomb"], (2.10, 2.44))
         raise KeyError(kind)
 
-    LENGTH = {"sparrow": 3.66, "sidewinder": 2.87, "r27": 4.08, "r60": 2.09, "mk13": 2.18, "fab500": 2.46}
-    HALF = {"sparrow": .10, "sidewinder": .064, "r27": .115, "r60": .06, "mk13": .21, "fab500": .20}
+    LENGTH = {"sparrow": 3.66, "sidewinder": 2.87, "r27": 4.08, "r23": 4.46, "r60": 2.09, "mk13": 2.18, "fab500": 2.46}
+    HALF = {"sparrow": .10, "sidewinder": .064, "r27": .115, "r23": .102, "r60": .06, "mk13": .21, "fab500": .20}
 
     def hang(self, kind, x, y, s, turn=math.pi / 4):
         """Both sides' missile or bomb, each a node of its own so that it can leave."""
