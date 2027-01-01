@@ -1,11 +1,11 @@
 # The 1988 vehicles
 
 Own models for the Germany map, each a module here with its parts, sizes and markings:
-Soviet `t80bv`, `bmp2`, `btr70`, `brdm2`, `zu23`, `bm21`, `d30`, `ural`, `uralfuel`, `sa8`; NATO `m2` (Bradley), `m113`, `humvee`, `m35`, `m49` (fuel truck),
-`m102`, `m198`, `m167` (towed Vulcan), `tow`, `stores` (ammunition pallet), `bladder` (500 gallon fuel drum),
+Soviet `t80bv`, `bmp2`, `btr70`, `brdm2`, `zu23`, `bm21`, `d30`, `ural`, `uralfuel`, `sa8`, `t64b`, `bmp1`, `akatsiya` (2S3 howitzer); NATO `m2` (Bradley), `m113`, `humvee`, `m35`, `m49` (fuel truck),
+`m102`, `m109`, `m198`, `m167` (towed Vulcan), `tow`, `stores` (ammunition pallet), `bladder` (500 gallon fuel drum),
 German `leo2` (Leopard 2), `marder`, `gepard`.
 `kit.py` has what they share (tracks, wheels, lamps ...), `us.py` what NATO's share (camouflage, .50, radios ...), `de.py` what the
-German ones share (crosses, plates, smoke dischargers, rails ...). The newest four are shaped with `craft.py`: Blender's own
+German ones share (crosses, plates, smoke dischargers, rails ...). The newest eight (from the Leopard 2 on) are shaped with `craft.py`: Blender's own
 tools and modifiers (extrude, knife, bevel, boolean, mirror, solidify, cloth folds ...) instead of calculated points.
 
     pip install bpy pillow numpy
@@ -20,7 +20,7 @@ flap). `VehicleView.open_up` swaps them, `RideSpots` has the eyes. `OPEN=1` befo
 `tools/vehicles/polish_shots.gd` takes close pictures of any vehicle in the game's light, from the seats too.
 
 A new model's two pictures need `compress/mode=2` and `mipmaps/generate=true` in their `.import` files,
-then a second import. The Leopard 2, Marder, Gepard and SA-8 are built from their published main sizes and general
+then a second import. The Leopard 2, Marder, Gepard, SA-8, M109, 2S3, T-64B and BMP-1 (the BMP-2's hull with its own turret) are built from their published main sizes and general
 knowledge, without a drawing. Sizes come from the drawings and tables of the US Army's Worldwide Equipment Guide
 (2001, public release) and photographs on Wikimedia Commons, which were only looked at. The M102, M198,
 M167 and TOW have no drawing behind them: the Army's published sizes, the rest from general knowledge.
