@@ -1,6 +1,6 @@
 # The soldiers (1988 US Army and Soviet Army)
 
-`models/soldiers.glb`: eleven men on one rig (19 bones, 29 clips), each one skinned mesh of 5,100 to 6,500 triangles with a light version (`_Far`, 1,100) from 30 m on, and one
+`models/soldiers.glb`: eleven men on one rig (19 bones, 30 clips), each one skinned mesh of 5,100 to 6,500 triangles with a light version (`_Far`, 1,100) from 30 m on, and one
 texture sheet per side in `textures/soldiers/` (colour 2048, normals; material in `scripts/ai/soldier_look.gd`). Which role gets
 which man: `FRIENDLY_LOOKS` / `ENEMY_LOOKS` in `scripts/ai/soldier.gd`; which gun: `scripts/ai/weapon_models.gd`.
 
