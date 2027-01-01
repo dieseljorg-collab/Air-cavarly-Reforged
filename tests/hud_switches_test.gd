@@ -3,7 +3,7 @@ extends SceneTree
 ## (PitSwitches): each has to do what the button did. Names of aircraft after --, otherwise all.
 ## godot --headless --path . --script res://tests/hud_switches_test.gd -- f16 uh60
 
-const ALL := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "mi8", "bo105", "ch53", "c130", "a10", "f16", "f15", "mig29", "tornado", "su24", "rf4", "su17", "f104", "mig21"]
+const ALL := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "mi8", "bo105", "ch53", "c130", "a10", "f16", "f15", "mig29", "tornado", "su24", "rf4", "su17", "f104", "mig21", "mig23"]
 var fails := 0
 var full: FullPit
 var heli: Helicopter
@@ -152,7 +152,7 @@ func _go() -> void:
 				if next == table["fire_ext"]:
 					await work("fire_ext", next)
 					break
-				full.touch._work(full.sys.items[next], -0.2 if full.sys.items[next]["kind"] == "throttle" else 1.0)
+				full.touch._work(full.sys.items[next], -0.2 if full.sys.items[next]["kind"] == "throttle" else 1.0 - full.sys.at(next))
 				await wait(30)
 			ok(heli.damage.bottles_left < bottles, "fire_ext: the handle, then %s empties a bottle" % table["fire_ext"])
 		if table.has("eject"):

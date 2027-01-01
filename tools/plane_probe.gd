@@ -8,7 +8,7 @@ const KT := HeliFlightModel.KT
 func _init() -> void:
 	var ids := OS.get_cmdline_user_args()
 	if ids.is_empty():
-		ids = PackedStringArray(["f16", "f15", "mig29", "tornado", "su24", "rf4", "su17", "mig21", "a10", "c130"])
+		ids = PackedStringArray(["f16", "f15", "mig29", "tornado", "su24", "rf4", "su17", "mig21", "mig23", "a10", "c130"])
 	print("sea level: id  weight    stall kt  | top kt (Mach) MIL / full | best climb ft/min @kt | best held turn: g, deg/s @kt | hardest turn: deg/s @kt | same clean: top, held turn")
 	for id in ids:
 		var line := "%-8s %5.1f t " % [id, float(AircraftDef.by_id(id).flight["mass"]) / 1000.0]

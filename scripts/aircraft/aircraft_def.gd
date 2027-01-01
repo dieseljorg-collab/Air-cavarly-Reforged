@@ -2419,8 +2419,11 @@ func _mig23() -> void:
 	cockpit_hide = ["MiG23_Pilot"]
 	_ejects("KM1", "east", ["MiG23_Canopy_Hinge"])
 	ejection["seat_at"] -= Vector3(0, 0.05, 0)      # the canopy is low: room over his helmet
+	ejection["handles"] = [Vector3(0.0, 1.985, -4.75)]
 	doors = {"door_cockpit_l": "Canopy_Open"}
 	door_labels = {"door_cockpit_l": "CANOPY"}
+	full_pit = "mig23"
+	full_pit_hides = ["MiG23_Pit"]
 	hud_glass = "MiG23_HudGlass"
 	fixed_gun = {"fire_rate": 56.0, "rounds": 200, "round": "23x115", "velocity": 715.0, "spread": 0.004, "muzzle": Vector3(0.0, 1.315, -3.45)}
 	air_missiles = [["r23", "MiG23_Missile_1"], ["r23", "MiG23_Missile_2"], ["r60", "MiG23_Missile_3"], ["r60", "MiG23_Missile_4"]]
