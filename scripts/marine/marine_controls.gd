@@ -24,7 +24,7 @@ extends Control
 ## A hit marker when your rounds hit, ENEMY DOWN when one falls.
 ##
 ## Desktop keys: WASD walk, Shift run, C crouch, Q aim, F fire, G special, R radio,
-## V view, E door gun, X reload, Z sight.
+## V view, E door gun, X reload, Z sight, B smoke, N first aid (bailed out).
 
 var director: MarineDirector
 var radio_open := false
@@ -115,6 +115,12 @@ func _small_buttons() -> Dictionary:
 		var vm := _vm()
 		if m.aiming and vm and vm.sights().size() > 1:
 			out["sight"] = out["aim"] + Vector2(0, -s * 2.3)
+	# the bailed-out pilot's SMOKE over the RUN / CROUCH column, AID over the grenades
+	if ride == null:
+		var k := 0
+		for e: Array in director.extra_buttons():
+			out[e[0]] = f + (Vector2(-r - s - size.x * 0.02, -r * 0.75 - s * 2.3) if k == 0 else Vector2(0, -r - s * 3.3 - size.y * 0.05))
+			k += 1
 	return out
 
 
@@ -129,6 +135,7 @@ func _button_h() -> float:
 ## Top-right row (right to left, clear of the pause button): [id, label, lit].
 func _top_items() -> Array:
 	var out := [["radio", "RADIO", radio_open]]
+	out.append_array(director.extra_top())
 	var fp := director.cam == null or director.cam.first_person
 	var ride := _ride()
 	if ride:
@@ -238,6 +245,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_press("reload")
 		KEY_Z:
 			_press("sight")
+		KEY_B, KEY_N:
+			var id := "smoke" if k.physical_keycode == KEY_B else "aid"
+			if director.extra_buttons().any(func(e: Array) -> bool: return e[0] == id):
+				_press(id)
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			if radio_open:
 				var items := director.radio_items()
@@ -273,6 +284,8 @@ func _press(id: String) -> void:
 				director._say(msg, 2.0)
 		"radio":
 			radio_open = not radio_open
+		"smoke", "aid", "give_up":
+			director.extra_press(id)
 		"reload":
 			if not m.reload():
 				director._say("NO SPARE MAGAZINES" if m.spare <= 0 else "", 1.2)
@@ -443,6 +456,7 @@ func _draw() -> void:
 		_centered(fc + Vector2(0, 24), ammo, 14, Color(1, 1, 1, 0.85))
 	# round toggles
 	var smalls := _small_buttons()
+	var extras := director.extra_buttons()
 	for id: String in smalls:
 		var c: Vector2 = smalls[id]
 		var on: bool = (id == "run" and _running) or (id == "crouch" and _crouch) or (id == "aim" and m.aiming) \
@@ -459,6 +473,10 @@ func _draw() -> void:
 				txt = "%.0f S" % m.heal_left
 			if m.special_left <= 0 and m.special not in ["zoom"]:
 				bg.a = 0.3
+		for e: Array in extras:
+			if e[0] == id:
+				txt = e[1]
+				bg = e[2]
 		if id == "missile":
 			var wait := ride.missile_wait()
 			txt = "%d S" % ceili(wait) if wait > 0.0 and ride.missiles() > 0 else "MISSILE"
@@ -476,8 +494,7 @@ func _draw() -> void:
 	# status, top left (under the radio messages' line)
 	var x := 18.0
 	var y := 34.0
-	var cdef := MarineClass.get_class_def(m.class_id)
-	_text(Vector2(x, y), "MARINE: %s%s" % [cdef["name"], "  (IN THE DOOR)" if aboard else ""], 21, Color(1, 0.85, 0.3))
+	_text(Vector2(x, y), director.title_line(), 21, Color(1, 0.85, 0.3))
 	y += 26.0
 	if ride:
 		for l: String in ride.status_lines():
@@ -490,6 +507,14 @@ func _draw() -> void:
 		y += 22.0
 	_text(Vector2(x, y), director.squad_line(), 16, Color(0.85, 0.9, 0.85))
 	y += 22.0
+	var hid := director.hidden_line()
+	if not hid.is_empty() and ride == null:
+		# how hard he is to spot, with a bar for how well hidden he is
+		_text(Vector2(x, y), hid[0], 16, hid[1])
+		var bar := Rect2(x + 130.0, y - 12.0, 110.0, 11.0)
+		draw_rect(bar, Color(0, 0, 0, 0.45))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(hid[2]), bar.size.y)), hid[1])
+		y += 22.0
 	var hp := m.health / m.max_health()
 	var htxt := "HEALTH %d%%" % int(round(maxf(hp, 0.0) * 100.0))
 	if m.state == SoldierBrain.State.WOUNDED:

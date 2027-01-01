@@ -4,20 +4,23 @@ extends Node3D
 ##
 ## When the aircraft crashes, how hard it hit decides whether the pilot lived (and whether he is
 ## hurt), with the same odds as the troops in the back (Battlefield.crash_severity). Once the
-## wreck lies still, the crash panel offers BAIL OUT next to OK, RESTART. Bailing out puts the
-## pilot (PilotBrain) on the ground by the cockpit door with a carbine, and the camera over his
-## shoulder (EvadeCamera, EvadeControls):
+## wreck lies still, the crash panel offers BAIL OUT next to OK, RESTART. Bailing out empties the
+## aircraft: exactly the people who were in it are outside afterwards. The pilot (DownedMarine: a
+## Marine's controls and kit) is by the cockpit, the co-pilot and the door gunners climb out with
+## carbines, the troops in the cabin with their own weapons, and whoever the crash killed is laid
+## beside the wreck. They stay round the pilot and fight (squad 0) until they are picked up:
 ##   - an enemy search party comes for the wreck from the nearest enemy position, then fans out
-##     looking for him; a second, smaller one follows later. Shooting, running and standing in
-##     the open give him away; crouched still in the bushes, or at night, they walk past.
-##   - a rescue helicopter (JOLLY 1-1, a UH-60 flown by WingmanPilot) launches from the base after
-##     a minute and a half or so. Close in, it asks for smoke: SMOKE marks the pickup spot. It won't land
-##     with the enemy right by the pickup point: it holds off for a while ("LZ HOT"), then comes
-##     in anyway. Reach the open door and you're aboard; it flies you home.
-## The view is first person (EvadeCamera); VIEW switches to over the shoulder.
-##   - the squad that got out of the wreck follows him, and boards the rescue too if close.
+##     looking for him; a second, smaller one follows later. The more of you got out, the more
+##     come. Shooting, running and standing in the open give him away; crouched still in the
+##     bushes, or at night, they walk past.
+##   - a rescue helicopter (JOLLY 1-1, a UH-60, or a Chinook when there are more people than a
+##     UH-60 seats, flown by WingmanPilot) launches from the base after a minute and a half or so.
+##     Close in, it asks for smoke: SMOKE marks the pickup spot. It won't land with the enemy right
+##     by the pickup point: it holds off for a while ("LZ HOT"), then comes in anyway. On the ground
+##     everyone runs for it and carries the wounded in; it lifts when all are aboard.
 ## The end: RESCUED, CAPTURED (down and the enemy reach him) or KILLED IN ACTION, on the crash
-## panel; OK starts a new aircraft at the base. Not in co-op or training.
+## panel; OK starts a new aircraft at the base, the rescued soldiers back in its cabin. Not in
+## co-op or training.
 
 signal ended(result: String)
 
@@ -31,12 +34,19 @@ const HOT_RADIUS := 110.0                   # an enemy fighter this close to the
 const HOT_WAIT := 45.0                      # s it holds off before coming in anyway
 const BOARD_RADIUS := 9.0
 const CARRY_RADIUS := 70.0                  # a pilot down this close: the crew fetch him
-const SQUAD_RADIUS := 140.0                 # squad survivors this close board too
+const LEAVE_AFTER := 90.0                   # s it waits for the rest once the pilot is aboard
+const FAR_OFF := 180.0                      # the pilot this far from the landed rescue: it comes to him
+const HOME_RADIUS := 220.0                  # back at the base on his own (in a vehicle, say)
+const MEDICS := 4                           # aboard the rescue, for the men who are down
+const MAX_SEARCH := 11
 const SEARCH_GAP := 3.5
 const SECOND_WAVE := Vector2(75.0, 110.0)
 const INBOUND_SPEED := 0.75                 # of top speed: low and careful into enemy ground
 const RESCUE_CALLSIGN := "JOLLY 1-1"
 const SMOKES := 2
+const SEAT_NAMES := {"copilot": "Co-pilot", "gunner_l": "Left gunner", "gunner_r": "Right gunner"}
+const CREW_SKILL := 0.7                     # airmen, not infantry
+const CARRIED_BELOW := 0.35                 # share of his health: worse than this he can't walk out
 
 var heli: Helicopter
 var battle: Battlefield
@@ -50,9 +60,17 @@ var ground: Callable
 
 var active := false
 var result := ""                            # "", "rescued", "captured", "kia"
-var pilot: PilotBrain
-var cam: EvadeCamera
-var ui: EvadeControls
+var kit: DownedMarine
+var pilot: MarineBrain
+var cam: MarineCamera
+var ui: MarineControls
+## The aircraft's crew outside with him: [{seat, name, brain, lost}].
+var crew: Array[Dictionary] = []
+## Everybody who got out alive besides the pilot, crew and soldiers.
+var party: Array[SoldierBrain] = []
+## The rescue's medics who are out fetching the wounded.
+var medics: Array[SoldierBrain] = []
+var _medics_sent := 0
 var hunters: Array[SoldierBrain] = []
 var smokes_left := SMOKES
 var smoke_at := Vector3.INF
@@ -65,6 +83,7 @@ var lz := Vector3.INF
 var launch_t := 0.0
 var time := 0.0
 var rescued_squad := 0
+var rescued_crew := 0
 
 # the crash
 var _rolled := false
@@ -76,9 +95,10 @@ var _search_t := 0.0
 var _second_t := INF
 var _said := {}
 var _orbit_a := 0.0
-var _hidden_ui: Array[CanvasItem] = []
 var _rng := RandomNumberGenerator.new()
 var _carry_t := 0.0
+var _aboard_t := -1.0                      # s since the pilot got into the rescue
+var _call_t := 0.0
 var _contact_t := 0.0                       # when the enemy last knew where he was
 
 
@@ -104,8 +124,6 @@ func _on_action(id: String) -> void:
 			bail_out()
 		"crash_ok", "reset":
 			finish_and_clean()
-		"evade_smoke":
-			pop_smoke()
 
 
 func _physics_process(dt: float) -> void:
@@ -122,7 +140,9 @@ func step(dt: float) -> void:
 		if rescue and is_instance_valid(rescue):
 			_fly_rescue(dt)       # after the end: still flying home
 		return
-	_update_pilot(dt)
+	kit.step(dt)
+	_update_pilot()
+	_update_party()
 	_update_search(dt)
 	_fly_rescue(dt)
 	_check_end()
@@ -173,12 +193,13 @@ func bail_out() -> void:
 	smokes_left = SMOKES
 	smoke_at = Vector3.INF
 	rescued_squad = 0
+	rescued_crew = 0
 	_contact_t = 0.0
+	_carry_t = 0.0
+	_aboard_t = -1.0
+	_medics_sent = 0
 	controls.crash_dialog = {}
 	controls.menu_open = false
-	controls.on_foot = true
-	if battle._label:
-		battle._label.visible = false        # the squad/enemy summary would sit under ours
 	var x := heli.global_transform
 	var side := x.basis.x
 	side.y = 0.0
@@ -186,42 +207,74 @@ func bail_out() -> void:
 	var fwd := -x.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
-	# the pilot's door (right seat), a few steps clear of the wreck
-	var at := battle._dry_spot(Vector3(x.origin.x, 0.0, x.origin.z) + side * 3.6 + fwd * 1.5)
-	pilot = PilotBrain.new(battle.soldiers.size(), at)
-	pilot.facing = atan2(-side.x, -side.z)
-	pilot.view_yaw = pilot.facing
+	# the pilot's door, a few steps clear of the wreck
+	var s0 := 1.0 if heli.def.cockpit_eye.x >= 0.0 else -1.0
+	var at := battle._dry_spot(Vector3(x.origin.x, 0.0, x.origin.z) + side * s0 * (heli.def.cabin_half_width + 2.4) + fwd * 1.5)
+	var way := side * s0
+	kit = DownedMarine.new()
+	kit.name = "DownedMarine"
+	add_child(kit)
+	kit.take_over(self, at, atan2(-way.x, -way.z))
+	pilot = kit.marine
+	cam = kit.cam
+	ui = kit.ui
 	if pilot_hurt:
 		pilot.health = pilot.max_health() * 0.45
-	battle.squad_of[pilot.id] = -99         # nobody's squad: PICK UP and orders leave him alone
-	battle.group_of[pilot.id] = "Pilot"
-	battle._add(pilot)
-	_spawn_search(x.origin, 4 + _rng.randi_range(0, 2), "Search")
+	_empty_aircraft()
+	_spawn_search(x.origin, mini(4 + _rng.randi_range(0, 2) + party.size() / 2, MAX_SEARCH), "Search")
 	_second_t = _rng.randf_range(SECOND_WAVE.x, SECOND_WAVE.y)
 	launch_t = _rng.randf_range(LAUNCH_AFTER.x, LAUNCH_AFTER.y)
-	rescue_state = "wait"
-	# the view: through his eyes (VIEW: over his shoulder); the flight HUD goes
-	cam = EvadeCamera.new()
-	cam.name = "EvadeCamera"
-	cam.controls = controls
-	cam.ground = ground
-	cam.obstacle_index = obstacle_index
-	add_child(cam)
-	cam.follow(pilot, battle.nodes.get(pilot.id))
-	heli_cam.set_process(false)
-	cam.current = true
-	ui = EvadeControls.new()
-	ui.name = "EvadeControls"
-	ui.director = self
-	layer.add_child(ui)
-	_hidden_ui.clear()
-	for n in layer.get_children():
-		if n is DamageHud or n is GunControls or n is AtgmSight:
-			if (n as CanvasItem).visible:
-				_hidden_ui.append(n)
-				(n as CanvasItem).visible = false
+	_set_rescue("wait")
 	var hurt := " YOU ARE HURT." if pilot_hurt else ""
-	_say("BAILED OUT.%s EVADE THE ENEMY: STAY LOW, KEEP TO COVER. %s IS COMING" % [hurt, RESCUE_CALLSIGN], 6.0)
+	_say("BAILED OUT.%s %s. %s IS COMING" % [hurt, with_you_line(), RESCUE_CALLSIGN], 6.0)
+
+
+## Nobody stays in the wreck: the crew climb out (or are carried out), then the soldiers, if they
+## are not out already. Everyone alive is in `party`.
+func _empty_aircraft() -> void:
+	crew.clear()
+	party.clear()
+	var mine := get_parent().get_node_or_null("MyCrew") as CrewDirector
+	var x := heli.global_transform
+	var k := 0
+	for seat: String in heli.people():
+		if seat == "pilot":
+			continue
+		var place := heli.seat_place(seat)
+		var exit := battle.wreck_side(heli, place)
+		var b := SoldierBrain.new(battle.soldiers.size(), SoldierBrain.FRIENDLY, exit)
+		var who := mine.member(seat) if mine else null
+		b.callsign = who.title() if who else String(SEAT_NAMES[seat])
+		b.set_role("rifleman")
+		b.skill *= CREW_SKILL
+		b.slot = battle.squad_size + k
+		battle.squad_of[b.id] = battle.local_squad().id
+		battle.group_of[b.id] = "aircrew"
+		battle._add(b)
+		var z := heli.damage.zone(seat)
+		var fit := z.hp / z.max_hp if z else 1.0
+		var dead := fit <= 0.0
+		if dead:
+			b._die()                              # he is carried out and laid beside the wreck
+		elif fit <= CARRIED_BELOW:
+			b.wound(PilotBrain.DOWN_BLEED)        # pulled clear by the others
+		else:
+			b.health = b.max_health() * maxf(fit, 0.45)
+			b.pos = x * place
+			var path: Array[Vector3] = [exit]
+			b.start_dismount(path, 0.2 + 0.5 * k)
+		crew.append({"seat": seat, "name": b.callsign, "brain": b, "lost": dead})
+		k += 1
+	heli.set_crew_out(heli.people())
+	battle.leave_wreck()
+	var sq := battle.local_squad()
+	for s in battle.soldiers:
+		if s != pilot and battle._in_squad(s, sq) and not s.is_dead() and not s.garrison and s.state != SoldierBrain.State.IN_VEHICLE \
+				and s.pos.distance_to(heli.global_position) < battle.PICKUP_RANGE:
+			party.append(s)
+	sq.rally = battle._dry_spot(pilot.pos)
+	sq.order = "regroup"
+	sq.has_objective = false
 
 
 ## A search party from the nearest enemy position (or the side away from the base).
@@ -254,26 +307,53 @@ func _spawn_search(near: Vector3, n: int, tag: String) -> void:
 
 
 # --- the pilot -----------------------------------------------------------------------------------
-func _update_pilot(_dt: float) -> void:
-	if pilot.state == SoldierBrain.State.IN_VEHICLE:
-		return
-	pilot.view_yaw = cam.yaw if cam else pilot.facing
-	pilot.view_pitch = cam.pitch if cam else 0.0
-	pilot.dark = night != null and night.is_dark()
-	pilot.in_vegetation = _in_cover(pilot.pos)
-	# tree trunks and walls stop him (the battle's own boxes are only the ones near the fight)
-	pilot.blocks.clear()
-	if obstacle_index:
-		for e: Array in obstacle_index.near(pilot.pos, 6.0):
-			if e[1] != "foliage":
-				pilot.blocks.append(e[0])
-	# the squad from the wreck stays with him
-	var sq := battle.local_squad()
-	if sq and Vector2(sq.rally.x - pilot.pos.x, sq.rally.z - pilot.pos.z).length() > 18.0 and int(time * 2.0) % 6 == 0:
-		sq.rally = CombatMath.push_out(pilot.pos, battle.obstacles, 1.0)
-		sq.rally.y = battle.ground_y(sq.rally)
-		sq.order = "regroup"
-		sq.has_objective = false
+func _update_pilot() -> void:
+	if pilot.state != SoldierBrain.State.IN_VEHICLE:
+		pilot.in_vegetation = _in_cover(pilot.pos)
+
+
+## A crewman killed out here is lost to the player's own crew for good.
+func _update_party() -> void:
+	for c: Dictionary in crew:
+		if not c["lost"] and (c["brain"] as SoldierBrain).is_dead():
+			c["lost"] = true
+			var mine := get_parent().get_node_or_null("MyCrew") as CrewDirector
+			if mine:
+				mine.killed_on_foot(c["seat"])
+			_say("%s IS DEAD" % String(c["name"]).to_upper(), 3.0)
+
+
+## How many others are alive outside (or already in the rescue).
+func out_there() -> int:
+	return party.filter(func(s: SoldierBrain) -> bool: return not s.is_dead()).size()
+
+
+## "WITH YOU: 3 CREW, 8 SOLDIERS (2 DOWN)".
+func with_you_line() -> String:
+	var c := 0
+	var n := 0
+	var down := 0
+	for s in party:
+		if s.is_dead():
+			continue
+		if _is_crew(s):
+			c += 1
+		else:
+			n += 1
+		if s.state == SoldierBrain.State.WOUNDED or s.wounded:
+			down += 1
+	if c + n == 0:
+		return "YOU ARE ALONE"
+	var parts := PackedStringArray()
+	if c > 0:
+		parts.append("%d CREW" % c)
+	if n > 0:
+		parts.append("%d SOLDIER%s" % [n, "" if n == 1 else "S"])
+	return "WITH YOU: %s%s" % [", ".join(parts), " (%d DOWN)" % down if down > 0 else ""]
+
+
+func _is_crew(s: SoldierBrain) -> bool:
+	return battle.group_of.get(s.id, "") == "aircrew"
 
 
 ## Something to hide in within a few metres: a tree crown or trunk, or a wall/building.
@@ -292,7 +372,7 @@ func _in_cover(p: Vector3) -> bool:
 func pop_smoke() -> void:
 	if not active or pilot == null or not pilot.alive() or smokes_left <= 0:
 		return
-	if pilot.state == SoldierBrain.State.IN_VEHICLE:
+	if pilot.state == SoldierBrain.State.RIDING:
 		return
 	smokes_left -= 1
 	smoke_at = pilot.pos + Basis(Vector3.UP, pilot.facing) * Vector3(0, 0, -9.0)   # thrown ahead
@@ -346,8 +426,12 @@ func _update_search(dt: float) -> void:
 # --- the rescue -----------------------------------------------------------------------------------
 func _launch() -> void:
 	var def := AircraftDef.by_id("uh60")
-	if not def.available():
-		def = AircraftDef.by_id(AircraftDef.DEFAULT)
+	var need := out_there() + 1
+	for id: String in ["uh60", "ch47"]:
+		if AircraftDef.by_id(id).available():
+			def = AircraftDef.by_id(id)
+			if def.seats.size() >= need:
+				break
 	var home := Vector3(MapLayout.FOB.x - 45.0, 0.0, MapLayout.FOB.y + 35.0)
 	home.y = float(ground.call(home)) + 25.0
 	rescue = Helicopter.new()
@@ -380,7 +464,8 @@ func _launch() -> void:
 		audio.add_remote_aircraft(rescue)
 	_apply_rescue()
 	var d := Vector2(to.x, to.z).length()
-	_say("%s: AIRBORNE FROM THE BASE, %.1f KM OUT. STAY HIDDEN" % [RESCUE_CALLSIGN, d / 1000.0], 5.0)
+	_say("%s: AIRBORNE FROM THE BASE, %.1f KM OUT, ROOM FOR ALL %d OF YOU" % [RESCUE_CALLSIGN, d / 1000.0, need]
+		if need > 1 else "%s: AIRBORNE FROM THE BASE, %.1f KM OUT. STAY HIDDEN" % [RESCUE_CALLSIGN, d / 1000.0], 5.0)
 
 
 func _set_rescue(s: String) -> void:
@@ -432,11 +517,16 @@ func _fly_rescue(dt: float) -> void:
 					_set_rescue("land")
 		"land":
 			if p.land(dt, lz, ground, 35.0):
+				_apply_rescue()
 				rescue.set_cabin_doors(true)
-				_say("%s: ON THE GROUND. GET TO THE DOOR!" % RESCUE_CALLSIGN, 4.0)
+				battle.local_squad().heli = rescue       # it is their aircraft now
+				_call_t = 0.0
 				_set_rescue("ground")
+				_call_party()
+				_say("%s: ON THE GROUND. GET TO THE DOOR!" % RESCUE_CALLSIGN, 4.0)
 		"ground":
 			p.park(dt, ground, true)
+			_apply_rescue()
 			_board_check(dt)
 		"outbound":
 			var home := Vector3(MapLayout.FOB.x - 45.0, 0.0, MapLayout.FOB.y + 35.0)
@@ -476,20 +566,21 @@ func _pick_lz() -> void:
 		at = smoke_at
 	# not on top of him: the downwash and the skids; he runs the last bit
 	var off := Vector3(at.x - pilot.pos.x, 0.0, at.z - pilot.pos.z)
-	if off.length() < 25.0:
+	var clear := 36.0 if rescue and rescue.def.ramp_exit != Vector3.ZERO else 25.0      # a Chinook is twice as long
+	if off.length() < clear:
 		off = off.normalized() if off.length() > 0.5 else Vector3(sin(pilot.facing), 0.0, cos(pilot.facing)) * -1.0
-		at = pilot.pos + off * 25.0
+		at = pilot.pos + off * clear
 	var wreck := heli.global_position
 	if Vector2(at.x - wreck.x, at.z - wreck.z).length() < 18.0:
 		var away := Vector3(at.x - wreck.x, 0, at.z - wreck.z)
 		away = away.normalized() if away.length() > 0.5 else Vector3.RIGHT
 		at = Vector3(wreck.x, 0, wreck.z) + away * 20.0
 	at = battle._dry_spot(at)
-	at = CombatMath.push_out(at, battle.all_obstacles, 9.0)
+	at = CombatMath.push_out(at, battle.all_obstacles, 9.0 if clear < 30.0 else 14.0)
 	at.y = battle.ground_y(at)
 	if lz == Vector3.INF or lz.distance_to(at) > 25.0:
 		lz = at
-		Vegetation.clear_spot(battle, lz, 22.0)
+		Vegetation.clear_spot(battle, lz, 22.0 if clear < 30.0 else 30.0)
 
 
 func _lz_hot() -> bool:
@@ -499,41 +590,165 @@ func _lz_hot() -> bool:
 	return false
 
 
-## On the ground: in through the door (and the squad with him); a pilot down close by is
-## fetched by the crew.
+## Everyone outside who can runs for the landed rescue, carrying the wounded.
+func _call_party() -> void:
+	var who: Array = []
+	for s in party:
+		if s.state == SoldierBrain.State.IN_VEHICLE and s.vehicle and s.vehicle.pos.distance_to(rescue_pilot.pos) < battle.PICKUP_RANGE:
+			s.leave_vehicle(battle.motor_pool._ground_at(s.vehicle.pos + Vector3(2.5, 0, 0)))
+		if not s.is_dead() and s.on_ground() and s.state != SoldierBrain.State.BOARD and s.state != SoldierBrain.State.DISMOUNT:
+			s.holds_post = false
+			who.append(s)
+	if pilot.state == SoldierBrain.State.WOUNDED and not pilot.carried_by:
+		who.append(pilot)
+	if not who.is_empty():
+		battle.call_aboard(who)
+
+
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## The pilot is at the door (or the tail ramp) of the rescue.
+func _at_door() -> bool:
+	return _flat(pilot.pos, rescue_pilot.pos) < BOARD_RADIUS or _flat(pilot.pos, battle.door_point(pilot)) < 5.0
+
+
+## In the back of the rescue, in a free seat.
+func _take_aboard(s: SoldierBrain) -> void:
+	var sq := battle.local_squad()
+	if s.carried_by:
+		s.carried_by.carrying = null
+	s.set_riding()
+	battle.squad_of[s.id] = sq.id
+	battle._take_seat(s, sq)
+
+
+## On the ground: who is in, who is still coming, and up it goes when nobody is missing.
 func _board_check(dt: float) -> void:
-	if pilot == null or pilot.state == SoldierBrain.State.DEAD:
+	if pilot == null or pilot.is_dead():
 		return
-	var d := Vector2(pilot.pos.x - rescue_pilot.pos.x, pilot.pos.z - rescue_pilot.pos.z).length()
-	var aboard := d < BOARD_RADIUS and pilot.alive()
-	if pilot.state == SoldierBrain.State.WOUNDED and d < CARRY_RADIUS:
-		_carry_t += dt
-		_say_once("carry", "%s: CREW GOING OUT FOR YOU" % RESCUE_CALLSIGN, 3.0)
-		aboard = _carry_t > 4.0 + d / 3.0
-	if not aboard:
+	_call_t += dt
+	if _call_t > 3.0:
+		_call_t = 0.0
+		_call_party()               # patched up meanwhile, or their carrier was hit
+	_send_medics(dt)
+	if _aboard_t < 0.0:
+		if pilot.state != SoldierBrain.State.RIDING:
+			if pilot.alive() and pilot.state != SoldierBrain.State.WOUNDED and _at_door() and kit.ride.leave():
+				_take_aboard(pilot)
+			elif _flat(pilot.pos, rescue_pilot.pos) > FAR_OFF and _still_coming() == 0:
+				# he went somewhere else (drove off, say): it lifts and lands by him
+				_call_off()
+				lz = Vector3.INF
+				_pick_lz()
+				_say("%s: COMING TO YOU" % RESCUE_CALLSIGN, 3.0)
+				_set_rescue("land")
+				return
+		if pilot.state != SoldierBrain.State.RIDING:
+			return
+		_aboard_t = 0.0
+		pilot.concealment = 0.0
+		if ui:
+			ui.visible = false
+			ui.set_process_input(false)
+		cam.follow_aircraft(rescue)
+		if _still_coming() > 0:
+			_say("YOU'RE IN. WAITING FOR %d MORE" % _still_coming(), 3.0)
+	_aboard_t += dt
+	if int(_aboard_t / 10.0) != int((_aboard_t - dt) / 10.0) and _still_coming() > 0:
+		_say("%s: WAITING FOR %d MORE" % [RESCUE_CALLSIGN, _still_coming()], 3.0)
+	if _still_coming() > 0 and _aboard_t < LEAVE_AFTER:
 		return
-	pilot.state = SoldierBrain.State.IN_VEHICLE
-	pilot.vehicle_seat = -1
-	pilot.moving = false
-	pilot.concealment = 0.0
-	if battle.nodes.has(pilot.id):
-		(battle.nodes[pilot.id] as Node3D).visible = false
-	for s: SoldierBrain in battle.soldiers:
-		if s == pilot or s.team != SoldierBrain.FRIENDLY or s.is_dead() or not s.on_ground():
-			continue
-		if battle.squad_of.get(s.id, 0) != 0 or s.garrison:
-			continue
-		if s.pos.distance_to(rescue_pilot.pos) < SQUAD_RADIUS:
-			battle.retire(s, battle.barracks + Vector3(-6.0 + 1.6 * rescued_squad, 0, 8.0))
-			rescued_squad += 1
+	if battle.local_squad().climbing > 0.0 and _aboard_t < LEAVE_AFTER + 5.0:
+		return                      # the last man is still on his way through the door
+	_call_off()
+	for m in medics:
+		battle.dismiss(m)
+	medics.clear()
+	for s in party:
+		if s.state == SoldierBrain.State.RIDING:
+			if _is_crew(s):
+				rescued_crew += 1
+			else:
+				rescued_squad += 1
 	rescue.set_cabin_doors(false)
 	_set_rescue("outbound")
 	_end("rescued")
 
 
+## Men down with nobody to carry them: the rescue's own medics run out for them, one each. Should
+## they be hit too, the man nearest the door is dragged in by the crew.
+func _send_medics(dt: float) -> void:
+	for m: SoldierBrain in medics.duplicate():
+		if m.state == SoldierBrain.State.RIDING:
+			battle.dismiss(m)                     # back at his place in the rescue
+		if m.is_dead():
+			medics.erase(m)
+	var lone: Array = (party + [pilot]).filter(func(s: SoldierBrain) -> bool:
+		return s.state == SoldierBrain.State.WOUNDED and not s.carried_by and not _is_claimed(s) and _flat(s.pos, rescue_pilot.pos) < CARRY_RADIUS)
+	if lone.is_empty() or rescue.cabin_doors_open() < 0.85:
+		_carry_t = 0.0
+		return
+	lone.sort_custom(func(a: SoldierBrain, b: SoldierBrain) -> bool:
+		return a == pilot or b != pilot and _flat(a.pos, rescue_pilot.pos) < _flat(b.pos, rescue_pilot.pos))
+	if lone[0] == pilot:
+		_say_once("carry", "%s: CREW GOING OUT FOR YOU" % RESCUE_CALLSIGN, 3.0)
+	while _medics_sent < MEDICS and not lone.is_empty():
+		var sq := battle.local_squad()
+		var m := SoldierBrain.new(battle.soldiers.size(), SoldierBrain.FRIENDLY, rescue_pilot.pos)
+		m.callsign = "%s medic %d" % [RESCUE_CALLSIGN, _medics_sent + 1]
+		m.set_role("medic")
+		m.slot = _medics_sent
+		battle.squad_of[m.id] = sq.id
+		battle.group_of[m.id] = "rescue"
+		battle._add(m)
+		m.pos = battle.door_point(m)
+		m.state = SoldierBrain.State.REGROUP
+		m.start_board()
+		m.carry(lone.pop_front())
+		sq.boarding = true
+		medics.append(m)
+		_medics_sent += 1
+	if lone.is_empty() or not medics.is_empty():
+		_carry_t = 0.0                            # whoever is left gets the next free pair of hands
+		return
+	_carry_t += dt
+	if _carry_t > 4.0 + _flat(lone[0].pos, rescue_pilot.pos) / 3.0:
+		_carry_t = 0.0
+		_take_aboard(lone[0])
+
+
+func _is_claimed(w: SoldierBrain) -> bool:
+	return battle.soldiers.any(func(s: SoldierBrain) -> bool: return s.carrying == w)
+
+
+## Alive, near enough, and not in yet.
+func _still_coming() -> int:
+	var n := 0
+	for s in party:
+		if not s.is_dead() and s.state != SoldierBrain.State.RIDING and _flat(s.pos, rescue_pilot.pos) < battle.PICKUP_RANGE:
+			if s.state != SoldierBrain.State.WOUNDED or s.carried_by or _is_claimed(s) or _flat(s.pos, rescue_pilot.pos) < CARRY_RADIUS:
+				n += 1
+	return n
+
+
+## Whoever has not made it to the door stays and fights on.
+func _call_off() -> void:
+	battle.local_squad().boarding = false
+	for s in party:
+		if s.state == SoldierBrain.State.BOARD:
+			s.abort_board()
+
+
 # --- the end -------------------------------------------------------------------------------------
 func _check_end() -> void:
-	if pilot == null or result != "":
+	if pilot == null or result != "" or pilot.state == SoldierBrain.State.RIDING:
+		return
+	if pilot.alive() and pilot.state != SoldierBrain.State.WOUNDED and time > 5.0 \
+			and _flat(pilot.pos, Vector3(MapLayout.FOB.x, 0.0, MapLayout.FOB.y)) < HOME_RADIUS \
+			and _flat(heli.global_position, Vector3(MapLayout.FOB.x, 0.0, MapLayout.FOB.y)) > HOME_RADIUS * 2.0:
+		_end("home")
 		return
 	if pilot.is_dead():
 		_end("kia")
@@ -550,23 +765,36 @@ func _end(r: String) -> void:
 	result = r
 	active = false
 	controls.on_foot = false
-	if battle._label:
-		battle._label.visible = true
-	if ui:
-		ui.queue_free()
-		ui = null
+	kit.ride.leave(true)
+	kit._on_screen(false)
+	ui = null
 	battle._count("pilot " + r)
-	var squad := " and %d of the squad" % rescued_squad if rescued_squad > 0 else ""
+	var clock := "%d:%02d" % [int(time) / 60, int(time) % 60]
 	match r:
 		"rescued":
-			controls.crash_dialog = {"title": "RESCUED", "text": "%s picked you up%s after %d:%02d on the ground" % [RESCUE_CALLSIGN, squad, int(time) / 60, int(time) % 60], "continue": false, "evade": true}
-			if cam:
-				cam.follow_aircraft(rescue)
+			var left := out_there() - rescued_crew - rescued_squad
+			controls.crash_dialog = {"title": "RESCUED", "text": "%s picked up %s after %s on the ground%s" % [
+				RESCUE_CALLSIGN, _who(rescued_crew, rescued_squad), clock, ". %d still out there" % left if left > 0 else ""],
+				"continue": false, "evade": true}
+		"home":
+			controls.crash_dialog = {"title": "BACK AT THE BASE", "text": "You made it home on your own after %s" % clock, "continue": false, "evade": true}
 		"captured":
 			controls.crash_dialog = {"title": "CAPTURED", "text": "The enemy reached you before the rescue did", "continue": false, "evade": true}
 		_:
-			controls.crash_dialog = {"title": "KILLED IN ACTION", "text": "You were killed evading the enemy after %d:%02d on the ground" % [int(time) / 60, int(time) % 60], "continue": false, "evade": true}
+			controls.crash_dialog = {"title": "KILLED IN ACTION", "text": "You were killed evading the enemy after %s on the ground" % clock, "continue": false, "evade": true}
 	ended.emit(r)
+
+
+## "you, 3 crew and 8 soldiers".
+static func _who(c: int, n: int) -> String:
+	var parts := ["you"]
+	if c > 0:
+		parts.append("%d crew" % c)
+	if n > 0:
+		parts.append("%d soldier%s" % [n, "" if n == 1 else "s"])
+	if parts.size() == 1:
+		return "you"
+	return ", ".join(PackedStringArray(parts.slice(0, -1))) + " and " + String(parts[-1])
 
 
 ## OK, RESTART (or RESET): back to flying, the camera and the HUD as they were.
@@ -575,30 +803,39 @@ func finish_and_clean() -> void:
 		_rolled = false
 		return
 	active = false
-	controls.on_foot = false
-	if battle._label:
-		battle._label.visible = true
-	if ui:
-		ui.queue_free()
-		ui = null
-	if cam:
-		cam.queue_free()
-		cam = null
-	if heli_cam:
-		heli_cam.set_process(true)
-		heli_cam.current = true
-	for n in _hidden_ui:
-		if is_instance_valid(n):
-			n.visible = true
-	_hidden_ui.clear()
+	# the soldiers the rescue brought home ride in the new aircraft; the crew are in their seats again
+	var sq := battle.local_squad()
+	if sq.heli != heli:
+		sq.heli = heli
+		sq.boarding = false
+		sq.climbing = 0.0
+		sq.close_doors = false
+	var home := party.filter(func(s: SoldierBrain) -> bool: return s.state == SoldierBrain.State.RIDING and not _is_crew(s))
+	for c: Dictionary in crew:
+		battle.dismiss(c["brain"])
+	for m in medics:
+		battle.dismiss(m)
+	medics.clear()
+	if kit:
+		kit.stand_down()
 	if pilot:
-		if pilot.state != SoldierBrain.State.DEAD:
-			# home (or gone): off the map with the others at the barracks
-			pilot.state = SoldierBrain.State.IN_VEHICLE
-			pilot.concealment = 0.0
-		if battle.nodes.has(pilot.id):
-			(battle.nodes[pilot.id] as Node3D).visible = false
-		pilot = null
+		battle.dismiss(pilot)
+	for s: SoldierBrain in home:
+		battle._seat_of.erase(s.id)
+	for s: SoldierBrain in home:
+		s.heal()
+		if battle.aboard() > heli.def.seats.size():
+			battle.retire(s, battle.barracks + Vector3(-6.0, 0, 8.0))      # (a smaller aircraft now)
+		else:
+			battle._take_seat(s)
+	if kit:
+		kit.queue_free()
+	kit = null
+	cam = null
+	ui = null
+	pilot = null
+	crew.clear()
+	party.clear()
 	if rescue and is_instance_valid(rescue):
 		rescue.queue_free()
 	rescue = null
@@ -618,8 +855,9 @@ func hud_marks() -> Array:
 	var out := []
 	if rescue and is_instance_valid(rescue):
 		out.append({"at": rescue_pilot.pos, "label": RESCUE_CALLSIGN, "colour": Color(0.55, 1.0, 0.6)})
-		if lz != Vector3.INF and rescue_state in ["land", "ground", "orbit"]:
+		if lz != Vector3.INF and rescue_state in ["land", "orbit"]:
 			out.append({"at": lz, "label": "PICKUP", "colour": SmokeMarker.VIOLET})
+	out.append_array(kit.hud_marks())
 	return out
 
 

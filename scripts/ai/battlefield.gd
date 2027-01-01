@@ -2308,6 +2308,7 @@ func _crash_aboard(sq: Squad, dt: float) -> void:
 		sq.crash_rolled = true
 		sq.crash_out = false
 		sq.crash_still = 0.0
+		_wreck_spots.clear()
 		var hit := crash_severity(fm.worst_impact if not h.remote else 12.0, fm.ditched, fm.main_rotor_struck)
 		var died := 0
 		var hurt := 0
@@ -2317,6 +2318,8 @@ func _crash_aboard(sq: Squad, dt: float) -> void:
 			var roll := _rng.randf()
 			if roll < hit.x:
 				s.on_shot_at(h.global_position, true, 999.0)
+				s.set_meta("crash_dead", true)       # laid beside the wreck with the others (leave_wreck)
+				s.pos = Vector3(0, -500, 0)
 				died += 1
 			elif roll < hit.x + hit.y or s.wounded:
 				s.set_meta("crash_hurt", true)
@@ -2330,29 +2333,33 @@ func _crash_aboard(sq: Squad, dt: float) -> void:
 		sq.crash_still += dt
 	else:
 		sq.crash_still = 0.0
-	if sq.crash_still < 1.5:
+	if sq.crash_still >= 1.5:
+		leave_wreck(sq)
+
+
+## Everyone in the cabin of the crashed aircraft gets out now: the fit climb out, the wounded are pulled
+## clear, and the men the crash killed are laid beside the wreck. Nobody is left inside.
+func leave_wreck(sq: Squad = null) -> void:
+	if sq == null:
+		sq = local_squad()
+	if not sq.crash_rolled or sq.crash_out:
 		return
 	sq.crash_out = true
-	var x := h.global_transform
-	var side_dir := x.basis.x
-	side_dir.y = 0.0
-	side_dir = side_dir.normalized() if side_dir.length() > 0.1 else Vector3.RIGHT
-	var centre := Vector3(x.origin.x, 0.0, x.origin.z)
+	var x := sq.heli.global_transform
 	var d := sq.def()
 	var k := 0
 	var out_n := 0
 	for s in soldiers:
-		if s.state != SoldierBrain.State.RIDING or not _in_squad(s, sq):
+		if not _in_squad(s, sq) or s.state != SoldierBrain.State.RIDING and not s.has_meta("crash_dead"):
 			continue
 		var seats: Array[Vector3] = d.seats
 		var seat := Vector3(0, 1.0, 0) if seats.is_empty() else seats[_seat_of.get(s.id, 0) % seats.size()]
-		var side := -1.0 if seat.x < 0.0 else 1.0
-		var along := x.basis.z
-		along.y = 0.0
-		along = along.normalized() if along.length() > 0.1 else Vector3.BACK
-		var exit := _dry_spot(centre + side_dir * side * (d.cabin_half_width + 2.5 + 0.8 * (k % 3)) + along * (seat.z * 0.6))
-		var start := x * seat
-		s.pos = start
+		if s.has_meta("crash_dead"):
+			s.remove_meta("crash_dead")
+			s.pos = wreck_side(sq.heli, seat)
+			continue
+		var exit := wreck_side(sq.heli, seat)
+		s.pos = x * seat
 		if s.has_meta("crash_hurt"):
 			s.remove_meta("crash_hurt")
 			s.pos = exit                     # pulled clear by the others
@@ -2366,6 +2373,33 @@ func _crash_aboard(sq: Squad, dt: float) -> void:
 		_set_rally(sq)
 		sq.crash_note = "Squad is out of the wreck: %d fit, %d wounded" % [out_n, k - out_n]
 		_show_crash_note(sq)
+
+
+## A dry place beside the wreck of `h`, about level with `seat` (the aircraft's frame), that nobody else
+## from this wreck got: room for a man lying down.
+var _wreck_spots: Array[Vector3] = []
+const SPOT_GAP := 1.9
+
+func wreck_side(h: Helicopter, seat: Vector3) -> Vector3:
+	var x := h.global_transform
+	var side_dir := x.basis.x
+	side_dir.y = 0.0
+	side_dir = side_dir.normalized() if side_dir.length() > 0.1 else Vector3.RIGHT
+	var along := x.basis.z
+	along.y = 0.0
+	along = along.normalized() if along.length() > 0.1 else Vector3.BACK
+	var side := -1.0 if seat.x < 0.0 else 1.0
+	var centre := Vector3(x.origin.x, 0.0, x.origin.z)
+	var p := Vector3.INF
+	for i in 20:
+		# level with him first, then a little ahead and behind, then a row further out
+		var row := i / 5
+		var step: float = [0.0, 1.0, -1.0, 2.0, -2.0][i % 5] * 2.0
+		p = _dry_spot(centre + side_dir * side * (h.def.cabin_half_width + 2.5 + 2.0 * row) + along * (seat.z * 0.6 + step))
+		if not _wreck_spots.any(func(o: Vector3) -> bool: return Vector2(o.x - p.x, o.z - p.z).length() < SPOT_GAP):
+			break
+	_wreck_spots.append(p)
+	return p
 
 
 ## Tell the pilot about the squad on the crash panel (plain messages are hidden under it).

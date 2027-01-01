@@ -1,8 +1,9 @@
 extends SceneTree
 ## Downed pilot on foot, in the real scene: the crash panel with BAIL OUT, the over-the-shoulder
 ## view with the on-foot controls, hiding while the search party walks past, the rescue coming
-## in on violet smoke, and RESCUED. Writes /tmp/shots/evade_<what>.png.
-##   xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/evade_screenshots.gd
+## in on violet smoke, and RESCUED. Writes /tmp/shots/evade_<what>.png. After `--`: an aircraft's id
+## (uh60), and `short` to stop after the pictures of the empty aircraft and the sights.
+##   xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --fixed-fps 60 --script res://tools/evade_screenshots.gd
 var world: Node3D
 var heli: Helicopter
 var controls: TouchControls
@@ -12,7 +13,8 @@ var battle: Battlefield
 
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
-	GameSettings.aircraft_id = "uh60"
+	var args := OS.get_cmdline_user_args()
+	GameSettings.aircraft_id = args[0] if args.size() > 0 else "uh60"
 	GameSettings.wingmen = 0
 	MissionDirector.selected = ""
 	CampaignDirector.on = false
@@ -27,13 +29,16 @@ func _wait(frames: int) -> void:
 		await process_frame
 
 
+## Waits without drawing (run with --fixed-fps 60): quicker where there is no graphics card. _shot draws again.
 func _phys(seconds: float) -> void:
+	RenderingServer.render_loop_enabled = false
 	for i in int(seconds * 60.0):
 		await physics_frame
 
 
 func _shot(name: String) -> void:
-	await _wait(4)
+	RenderingServer.render_loop_enabled = true
+	await _wait(5)
 	var img := root.get_viewport().get_texture().get_image()
 	img.save_png("/tmp/shots/evade_%s.png" % name)
 	print("saved /tmp/shots/evade_%s.png" % name)
@@ -69,6 +74,24 @@ func _main() -> void:
 
 	controls.action.emit("crash_bail")
 	var p := evade.pilot
+	await _phys(6.0)
+	# from outside: the empty seats, and who is standing round it
+	var out := Camera3D.new()
+	out.fov = 50.0
+	world.add_child(out)
+	var hx := heli.global_transform
+	var eye: Vector3 = hx * heli.def.cockpit_eye
+	out.global_position = eye + (hx.basis * Vector3(signf(heli.def.cockpit_eye.x + 0.01) * 3.6, 1.0, -3.4))
+	out.look_at(eye - Vector3(0, 0.3, 0))
+	out.current = true
+	await _shot("2_empty_cockpit")
+	out.global_position = heli.global_position + hx.basis * Vector3(13.0, 5.5, -9.0)
+	out.global_position.y = maxf(out.global_position.y, battle.ground_y(out.global_position) + 3.0)
+	out.look_at(heli.global_position + Vector3(0, 0.8, 0))
+	await _shot("2_everyone_out")
+	out.queue_free()
+	evade.cam.current = true
+	print(evade.with_you_line(), " crew ", evade.crew.size())
 	# first person: walk a few steps off and look back at the wreck
 	evade.cam.yaw = p.facing
 	evade.ui._stick = Vector2(0, 1)
@@ -83,13 +106,23 @@ func _main() -> void:
 	await _phys(1.0)
 	await _shot("2b_over_shoulder")
 	evade.cam.toggle_view()
+	evade.ui._press("aim")
+	await _phys(1.0)
+	await _shot("2c_aim")
+	evade.ui._press("aim")
+	evade.ui.radio_open = true
+	await _shot("2d_radio")
+	evade.ui.radio_open = false
+	if "short" in OS.get_cmdline_user_args():
+		quit()
+		return
 
 	# walk away from the wreck a little, then hide while the search party comes past
 	evade.cam.yaw = p.facing
 	evade.ui._stick = Vector2(0, 1)
 	await _phys(4.0)
 	evade.ui._stick = Vector2.ZERO
-	evade.ui._hiding = true
+	evade.ui._crouch = true
 	for i in evade.hunters.size():
 		var h: SoldierBrain = evade.hunters[i]
 		h.pos = p.pos + Vector3(-60.0 + 12.0 * i, 0, -110.0 + 4.0 * i)
@@ -122,11 +155,17 @@ func _main() -> void:
 		await _phys(0.5)
 		t += 0.5
 	if evade.ui:
-		evade.ui._hiding = false
+		evade.ui._crouch = false
 		evade.ui._running = true
+	var seen_in := false
 	while evade.result == "" and t < 320.0:
-		to = evade.rescue_pilot.pos - p.pos
-		evade.cam.yaw = atan2(-to.x, -to.z)
+		to = battle.door_point(p) - p.pos
+		if p.state != SoldierBrain.State.RIDING:
+			evade.cam.yaw = atan2(-to.x, -to.z)
+		elif not seen_in:
+			seen_in = true
+			await _phys(3.0)
+			await _shot("5_boarding")
 		if evade.ui:
 			evade.ui._stick = Vector2(0, 1)
 		await _phys(0.2)
