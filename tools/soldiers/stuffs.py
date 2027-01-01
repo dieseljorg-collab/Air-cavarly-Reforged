@@ -20,6 +20,9 @@ STUFF = {
     "sole": ("15140f", 0, 0.5, 0), "steel": ("4b4e37", 0, 0.3, 0.5), "black": ("1a1a1a", 0, 0, 0.3), "brass": ("a98a42", 0, 0.1, 0.3),
     "white": ("d9d5c8", 0.3, 0.3, 0), "red": ("a51c17", 0, 0.1, 0), "green_tube": ("48502f", 0, 0.3, 0.4), "subdued": ("2f2e22", 0, 0, 0),
     "strap": ("5d573e", 0.0, 0.3, 0), "stripes": ("d6d6cf", 0, 0, 0), "hair": ("2c2119", 0, 0, 0), "wood": ("7a4a24", 0, 0.1, 0.2), "button": ("3b3a26", 0, 0, 0),
+    # the paratroopers' (jump.py)
+    "para_pack": ("5f6753", 0.5, 0.15, 0), "para_seam": ("4b5241", 0.0, 0.1, 0), "harness": ("6b6a4e", 0.0, 0.15, 0), "static": ("d09a24", 0.0, 0.0, 0),
+    "alloy": ("8d8f8a", 0, 0.1, 0.3), "ripcord": ("b3261c", 0, 0, 0),
 }
 CAMO = {"green": "59613f", "brown": "5e4532", "black": "23231f", "tan": "a79a72"}
 _made = {}
