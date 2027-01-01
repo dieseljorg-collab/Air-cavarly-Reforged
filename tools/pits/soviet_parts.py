@@ -75,6 +75,23 @@ def dot(g, p, i, m):
     g.add([(x, y, .25 if under else .7) for x, y in pts], [(0, k + 1, (k + 1) % n + 1) for k in range(n)], "Lit", 0, [(q[0] + (q[2] - q[0]) * (.5 + x / r / 2), q[1] + (q[3] - q[1]) * (.5 - y / r / 2)) for x, y in pts], col=tuple(int(255 * c) for c in i["glow"]))
 
 
+def dome_quad(g, r, z0, z1, glow):
+    """A low coloured dome that lights up as a whole: a fan that takes one bright spot of the picture."""
+    n = 16; u = UV["white"]; c = ((u[0] + u[2]) / 2, (u[1] + u[3]) / 2)
+    ring = lambda k, z: [(r * k * math.cos(q * math.tau / n), r * k * math.sin(q * math.tau / n), z) for q in range(n)]       # noqa: E731
+    v = ring(1, z0) + ring(.66, z0 + (z1 - z0) * .7) + [(0, 0, z1)]
+    f = [(q, (q + 1) % n, n + (q + 1) % n, n + q) for q in range(n)] + [(n + q, n + (q + 1) % n, 2 * n) for q in range(n)]
+    g.add(v, f, "Lit", 60, [c] * len(v), col=tuple(int(255 * x) for x in glow))
+
+
+def domelamp(g, p, i, m):
+    """A big signal lamp under a coloured glass dome."""
+    r = i["r"]
+    g.lathe([(r + 1.6, 0), (r + 1.6, 2.6), (r + .6, 3.4), (r - .2, 3.4), (r - .2, 1)], "DarkSteel", seg=18, cap=(False, False))
+    g.item = record(dict(i, kind="lamp"), p, m, (0, 0, 0), max(5, r))
+    dome_quad(g, r, 2.6, 5.4, i["glow"])
+
+
 def bird(g, p, i, m):
     """The horizon's little aeroplane: it banks in front of the pitch band; the scale of its bank stays still."""
     r = i["r"]; R = r * 1.7; top = R - math.sqrt(R * R - r * r) - 5.6
@@ -311,5 +328,5 @@ def on_face(f):
     return m
 
 
-KINDS.update(dot=dot, bird=bird, mark=mark, ringbut=ringbut, redcap=redcap, nkey=nkey, bigbut=bigbut, crossknob=crossknob, rotvalve=rotvalve, throttles=throttles, slider=slider)
+KINDS.update(domelamp=domelamp, dot=dot, bird=bird, mark=mark, ringbut=ringbut, redcap=redcap, nkey=nkey, bigbut=bigbut, crossknob=crossknob, rotvalve=rotvalve, throttles=throttles, slider=slider)
 LOOKS.update(gear29=gear29, frame=frame, airlev=airlev, redloop=redloop, cover=cover, canlev=canlev, pinflag=pinflag, redtab=redtab)
