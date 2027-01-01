@@ -178,7 +178,7 @@ func _go() -> void:
 	s.air["radars"] = [{"level": RadarDefence.Level.LOCK, "tag": "23", "pos": s.air["pos"] + Vector3(2000, 0, -1200)}]; run(s, 0.5); ok(s.lit["SPO_FR"] > 0.0 and s.lit["SPO_FL"] == 0.0 and s.lit["SPO_RR"] == 0.0, "the warner: a gun follows us from the front right")
 	s.put("spo_on", "ОТКЛ"); run(s, 0.1); ok(not s.rwr_on and s.lit["SPO_FR"] == 0.0, "switched off: silent")
 	s.air["agl"] = 200.0; run(s, 0.1); ok(s.lit["RA_LOW"] > 0.0 and absf(s.val["ralt"] - 61.0) < 0.2 and s.val["ra_bug"] == 100.0, "lower than the bug: the lamp")
-	s.air["fuel_kg"] = 300.0; run(s, 3.0); ok(s.lit["F_450"] > 0.0 and s.lit["T_RES"] == 0.0 and absf(s.val["fuel_l"] - 0.385) < 0.02, "385 litres left: ОСТАТОК")
+	s.air["fuel_kg"] = 300.0; run(s, 3.0); ok(s.lit["F_450"] > 0.0 and s.lit["F_TANK"] > 0.0 and s.lit["W_TANK"] > 0.0 and s.lit["T_RES"] == 0.0 and absf(s.val["fuel_l"] - 0.385) < 0.02, "385 litres left: ОСТАТОК")
 	s.air["fpm"] = -4000.0; s.air["gear_up"] = true; s.air["gear"] = 0.0; s.t = 0.0; run(s, 0.1); ok(s.lit["CUE_L"] > 0.0 and s.lit["BREAK_L"] > 0.0, "diving at the ground: ВЫВОД blinks")
 	s.put("gyro1", "OFF"); s.put("gyro2", "OFF"); run(s, 0.2); ok(s.val["att_flag"] == 1.0 and s.val["hsi_flag"] == 1.0, "gyros off: flags")
 

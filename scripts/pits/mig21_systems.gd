@@ -454,6 +454,7 @@ func _lamps() -> void:
 	var up := gear < 0.02
 	var all := ess and held("lamp_test")
 	var tab := ess and on("az_lamp")                                       # the board of signal lamps
+	var sus := ess and on("az_sus")
 	var blink := fmod(t, 0.5) < 0.25
 	var ias := float(air["ias"]) * 1.852
 	var fpm := float(air["fpm"])
@@ -476,8 +477,8 @@ func _lamps() -> void:
 	_lamp("T_IGN", tab and crank == 0 and not cooling or all)
 	_lamp("T_AB", tab and e.lit and is_at("ab_off", "ВКЛ") and sw["thr1"] > PitTurbofan.MIL and e.rpm > e.top - 5.0 or all)
 	_lamp("T_NOZ", tab and e.lit and (e.nozzle > 50.0 or is_at("noz_em", "ВКЛ")) or all)
-	_lamp("F_TANK", all)
-	_lamp("W_TANK", all)
+	_lamp("F_TANK", tab and litres < full * 0.8 or all)                       # the one under the belly goes first
+	_lamp("W_TANK", sus and litres < full * 0.8 or all)
 	_lamp("F_3", tab and litres < full * 0.6 or all)
 	_lamp("F_1", tab and litres < full * 0.35 or all)
 	_lamp("T_G", ess and float(air["g"]) > 7.0 or all)
@@ -521,7 +522,6 @@ func _lamps() -> void:
 	var b2: bool = hangs.get("MiG21_Bomb_2", int(air["bombs_left"]) > 1)
 	var m1: bool = hangs.get("MiG21_Missile_3", int(air["r60_left"]) > 1)
 	var m2: bool = hangs.get("MiG21_Missile_4", int(air["r60_left"]) > 0)
-	var sus := ess and on("az_sus")
 	_lamp("W_B1", sus and on("pw_12") and b1 or all)
 	_lamp("W_B2", sus and on("pw_12") and b2 or all)
 	_lamp("W_M1", sus and on("pw_34") and m1 or all)
