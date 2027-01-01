@@ -94,7 +94,7 @@ func request_troops() -> int:
 	if not can_request_troops():
 		_say("LAND AT THE BASE TO PICK UP TROOPS", 2.0)
 		return 0
-	var n := battle.request_troops(team_size)
+	var n := battle.request_troops(maxi(team_size, Airlift.STICK) if heli.def.para_doors else team_size)      # a stick for the Hercules
 	if n >= 0:
 		_say(troops_message(n, battle.free_seats(), heli.def.seats.size()), 3.0)
 	return n

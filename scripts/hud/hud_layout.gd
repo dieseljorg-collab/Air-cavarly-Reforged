@@ -15,7 +15,7 @@ const ITEMS := {
 		["pause", "PAUSE", "box"], ["view", "CAMERA", "box"], ["gunner", "GUNNER", "box"], ["sight", "SIGHT", "box"], ["menu", "MENU", "box"]],
 	"jet": [["power", "POWER", "lever"], ["pedals", "RUDDER", "bar"], ["damage", "DAMAGE", "box"], ["tilt", "TILT", "box"],
 		["fire", "FIRE", "round"], ["weapon", "WEAPON", "round"], ["flare", "FLARE", "round"], ["chaff", "CHAFF", "round"], ["jam", "JAM", "round"],
-		["cargo_drop", "DROP CARGO", "round"], ["eject", "EJECT (HOLD)", "round"], ["look", "LOOK (COCKPIT)", "box"],
+		["cargo_drop", "DROP CARGO / MEN", "round"], ["eject", "EJECT (HOLD)", "round"], ["look", "LOOK (COCKPIT)", "box"],
 		["pause", "PAUSE", "box"], ["view", "CAMERA", "box"], ["menu", "MENU", "box"]],
 	"gun": [["aim", "AIM", "round"], ["gun_fire", "FIRE", "round"], ["zoom", "ZOOM", "round"], ["sight_gun", "GUN", "round"],
 		["display", "DISPLAY", "round"], ["flir", "FLIR", "round"], ["next", "NEXT TARGET", "round"], ["arty", "ARTILLERY", "round"]],

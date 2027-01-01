@@ -2377,6 +2377,21 @@ func set_cabin_doors(open: bool) -> void:
 			_door_target[a] = 1.0 if open else 0.0
 
 
+## These doors (animation names), whatever the squad itself uses.
+func set_doors(names: Array[String], open: bool) -> void:
+	for a in names:
+		if _door_target.has(a):
+			_door_target[a] = 1.0 if open else 0.0
+
+
+## How far the least open of these doors is, 0..1.
+func doors_open(names: Array[String]) -> float:
+	var v := 1.0
+	for a in names:
+		v = minf(v, anim.get_value(a) if anim.channels.has(a) else 0.0)
+	return v
+
+
 ## The doors the squad uses: the cabin doors, or the ramp of a rear-loader.
 func _troop_doors() -> Array[String]:
 	return def.troop_doors if not def.troop_doors.is_empty() else def.cabin_doors

@@ -10,7 +10,7 @@
 #
 # Variants: F_Rifleman F_Rifleman2 F_Medic F_Gunner F_Sniper (US Army, Germany 1988)
 #           E_Rifleman E_Rifleman2 E_Medic E_Gunner E_Sniper E_Rocket (Soviet motor rifles)
-# Clips (30 fps): Idle Aim Walk Run Crouch CrouchWalk Sit Death Wounded Carried Treat Rope
+# Clips (30 fps): Idle Aim Walk Run Crouch CrouchWalk Sit Death Wounded Carried Treat Rope, and the paratroopers' Jump...
 #
 # Blender frame: Z up, the soldier faces -Y, his left is +X. The glTF export turns that into Godot's
 # +Y up with the soldier facing +Z; soldier.gd turns the model round to face -Z.
@@ -111,7 +111,8 @@ bpy.ops.object.mode_set(mode='OBJECT')
 PARTS = os.environ.get("SOLDIERS_PARTS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "parts"))
 MESHES = []
 SIDES = (("US", ("F_Rifleman", "F_Rifleman2", "F_Medic", "F_Gunner", "F_Sniper")),
-         ("SU", ("E_Rifleman", "E_Rifleman2", "E_Medic", "E_Gunner", "E_Sniper", "E_Rocket")))
+         ("SU", ("E_Rifleman", "E_Rifleman2", "E_Medic", "E_Gunner", "E_Sniper", "E_Rocket")),
+         ("JUMP", ("Jump_Full", "Jump_Open")))         # a paratrooper's harness and packs, worn over his uniform
 AIR = bool(os.environ.get("SOLDIERS_AIR"))             # the jets' airman instead: models/airman.glb
 if AIR:
     SIDES = (("AIR", ("Airman", "AirVisor")),)
@@ -127,7 +128,7 @@ for side, looks in SIDES:
             m.node_tree.nodes.clear()
         MESHES.append(ob)
 # for far away: a fifth of the triangles, on the same sheet (Godot's own light versions stop at half, at the seams)
-for ob in MESHES[:1] if AIR else list(MESHES):
+for ob in MESHES[:1] if AIR else [m for m in MESHES if not m.name.startswith("Jump")]:
     far = ob.copy()
     far.data = ob.data.copy()
     far.name = far.data.name = ob.name + "_Far"
@@ -177,6 +178,7 @@ def gun(pos, rx=0.0, ry=0.0, rz=0.0):
     place("weapon", pos, rx, ry, rz)
 
 def reset():
+    GRASP.clear()
     for pb in PB:
         pb.location = (0, 0, 0)
         pb.rotation_quaternion = (1, 0, 0, 0)
@@ -219,12 +221,19 @@ HAND_TURN = {k: _frame(*HOLD[k]) @ _frame(*HAND_REST[k]).transposed() for k in "
 HAND_ROPE = {k: _frame(Vector((0.25 * x, -1, 0.15)), Vector((-x, 0, 0))) @ _frame(*HAND_REST[k]).transposed() for k, x in (("L", 1), ("R", -1))}
 ROPE_HANDS = {"Rope", "RopeGrab"}
 
+GRASP = {}                          # a clip's own hands: {"L": (wrist to knuckles, palm)} in the rig's frame
+
+def grasp(k, along, palm):
+    GRASP[k] = _frame(Vector(along), Vector(palm)) @ _frame(*HAND_REST[k]).transposed()
+
 def close_hands(clip, row):
     """Turns the hands to hold what they are at: the gun, or the rope."""
     for k in "LR":
         on_gun = IK["arm_" + k].influence > 0.5 and IK["arm_" + k].subtarget == "grip_" + k
         if on_gun:
             turn = row["weapon"].to_3x3() @ REST["weapon"].to_3x3().inverted() @ HAND_TURN[k]
+        elif k in GRASP:
+            turn = GRASP[k]
         elif clip in ROPE_HANDS and IK["arm_" + k].influence > 0.5:
             turn = HAND_ROPE[k]
         else:
@@ -591,6 +600,263 @@ def c_rope_grab(t):
     hands_to(lo_l.lerp(Vector((0.025, ROPE_Y + 0.02 - 0.18 * (1 - k), 1.64)), a), lo_r.lerp(Vector((-0.025, ROPE_Y + 0.02 - 0.18 * (1 - k), 1.44)), a))
     gun_on_back()
 
+# --- paratroopers ------------------------------------------------------------------------------------------------
+# The reserve lies on his belly (jump.py), the main pack on his back, so he sits well forward and his hands rest on the
+# ends of the reserve whenever nothing else is asked of them.
+
+def spine_point(off):
+    return PB["spine"].matrix @ (REST["spine"].inverted() @ Vector(off))
+
+def chest_way(v):
+    return (PB["chest"].matrix.to_3x3() @ REST["chest"].to_3x3().inverted()) @ Vector(v)
+
+RES_L, RES_R = Vector((0.245, -0.135, 1.165)), Vector((-0.245, -0.135, 1.165))          # wrists, hands on the ends of the reserve
+
+def on_reserve(k):
+    x = 1 if k == "L" else -1
+    grasp(k, chest_way((-0.22 * x, -0.93, -0.18)), chest_way((-x, 0.12, 0.1)))
+    return spine_point(RES_L if x > 0 else RES_R)
+
+LINE_HAND = Vector((-0.345, -0.15, 1.56))                          # right wrist, holding the static line up at his shoulder
+
+def on_line(k=1.0):
+    """The right hand between the reserve and the static line."""
+    a = spine_point(RES_R)
+    b = chest_point(LINE_HAND)
+    grasp("R", chest_way((0.22, -0.93, -0.18)).lerp(chest_way((0.15, -0.90, 0.45)), k), chest_way((1, 0.12, 0.1)).lerp(chest_way((1, 0.1, 0)), k))
+    return a.lerp(b, k) + Vector((-0.06, -0.10, 0)) * math.sin(math.pi * k)
+
+def riser(k, pull=0.0):
+    """A hand on the risers over his shoulder; pull: how far he pulls them down."""
+    x = 1 if k == "L" else -1
+    grasp(k, chest_way((-0.10 * x, -0.45, 0.85)), chest_way((-x, -0.25, 0)))
+    return chest_point(Vector((0.235 * x, -0.045 - 0.05 * pull, 1.80 - 0.20 * pull)))
+
+J_SIT_L, J_SIT_R = Vector((0.17, -0.50, 0.10)), Vector((-0.17, -0.47, 0.10))
+
+def c_jump_sit(t):
+    """Riding with the parachute on: perched on the front of the seat, hands on the reserve."""
+    ph = t * TAU
+    sway = math.sin(ph)
+    hips(dz=-0.47, dy=-0.14, ry=1.0 * sway, rx=-3)
+    rot("spine", 3 + 0.8 * math.sin(2 * ph), 1.5 * sway, 0)
+    rot("chest", 5 + 0.8 * math.sin(2 * ph + 0.6), 1.2 * math.sin(ph + 0.4), 1.5 * sway)
+    look = keys(t, (0, -5), (0.15, -5), (0.25, -38), (0.42, -35), (0.52, 6), (0.72, 20), (0.86, -5), (1, -5))
+    rot("neck", 6, 0, look * 0.35)
+    rot("head", keys(t, (0, 14), (0.25, 2), (0.45, 4), (0.6, 16), (1, 14)), -2 * sway, look * 0.65)
+    bpy.context.view_layer.update()
+    foot("L", J_SIT_L, 0, 8)
+    foot("R", J_SIT_R, 0, -8)
+    hands_to(on_reserve("L"), on_reserve("R"))
+    gun_on_back()
+
+def jump_stand(ph, sway, hand=1.0):
+    hips(dz=-0.045 + 0.006 * math.sin(2 * ph), dy=0.0, rx=5, ry=1.2 * sway, rz=0)
+    rot("spine", 5, 1.0 * sway, 0)
+    rot("chest", 3 + 0.8 * math.sin(ph), 0, 0)
+    rot("neck", 4)
+    rot("head", 2, 0, 0)
+    bpy.context.view_layer.update()
+
+def c_jump_stand(t):
+    """Hooked up and waiting: right hand on the static line, left on the reserve, feet apart against the aircraft's rolling."""
+    ph = t * TAU
+    sway = math.sin(ph)
+    jump_stand(ph, sway)
+    look = keys(t, (0, 0), (0.3, 0), (0.42, -22), (0.62, -20), (0.75, 0), (1, 0))
+    rot("neck", 4, 0, look * 0.4)
+    rot("head", 2, 0, look * 0.6)
+    bpy.context.view_layer.update()
+    foot("L", ANK_L + Vector((0.05, -0.12, 0)), 0, 8)
+    foot("R", ANK_R + Vector((-0.05, 0.10, 0)), 0, -10)
+    hands_to(on_reserve("L"), on_line())
+    gun_on_back()
+
+def c_jump_up(t):
+    """Up from the seat, weight of the packs and all, and the hand to the static line."""
+    k = smooth(t / 0.72)
+    lean = math.sin(math.pi * min(1.0, k))
+    hips(dz=mix(-0.47, -0.045, k ** 1.15), dy=mix(-0.14, -0.28, smooth(k * 2)) if k < 0.5 else mix(-0.28, -0.20, smooth(k * 2 - 1)), rx=mix(-3, 5, k) + 20 * lean)
+    rot("spine", mix(3, 5, k) + 14 * lean)
+    rot("chest", mix(5, 3, k))
+    rot("neck", mix(6, 4, k))
+    rot("head", mix(14, 2, k) - 16 * lean)
+    bpy.context.view_layer.update()
+    step = smooth((t - 0.55) / 0.35)
+    foot("L", J_SIT_L.lerp(ANK_L + Vector((0.05, -0.32, 0)), step) + Vector((0, 0, 0.05 * math.sin(math.pi * step))), 0, 8)
+    foot("R", J_SIT_R.lerp(ANK_R + Vector((-0.05, -0.10, 0)), smooth((t - 0.35) / 0.35)) + Vector((0, 0, 0.05 * math.sin(math.pi * smooth((t - 0.35) / 0.35)))), 0, -9)
+    hands_to(on_reserve("L"), on_line(smooth((t - 0.5) / 0.45)))
+    gun_on_back()
+
+def c_jump_shuffle(t):
+    """To the door: short steps, never crossing the feet, one hand on the line."""
+    ph = t * TAU
+    sway = math.sin(ph)
+    jump_stand(ph, sway)
+    hips(dz=-0.06 + 0.012 * math.cos(2 * ph), dy=0.0, rx=8, ry=2.0 * sway, rz=3 * sway)
+    bpy.context.view_layer.update()
+    walk_legs(ph, 0.46, 0.07, base_l=ANK_L + Vector((0.04, -0.03, 0)), base_r=ANK_R + Vector((-0.04, -0.03, 0)))
+    hands_to(on_reserve("L"), on_line())
+    gun_on_back()
+
+def c_jump_door(t):
+    """Stand in the door: one boot on the sill, knees bent, palms on the skin of the aircraft either side."""
+    ph = t * TAU
+    w = math.sin(ph)
+    hips(dz=-0.15 + 0.006 * w, dy=0.03, rx=14)
+    rot("spine", 10 + 0.8 * w)
+    rot("chest", 2)
+    rot("neck", -6)
+    rot("head", -14)
+    bpy.context.view_layer.update()
+    foot("L", ANK_L + Vector((0.02, -0.24, 0)), 0, 3)
+    foot("R", ANK_R + Vector((-0.03, 0.20, 0.02)), -14, -6)
+    for k, x in (("L", 1), ("R", -1)):
+        grasp(k, (0.25 * x, -0.25, 0.93), (0.1 * x, -0.95, -0.25))
+    hands_to(Vector((0.42, -0.26, 1.18)), Vector((-0.42, -0.26, 1.18)))
+    gun_on_back()
+
+def tight(w=0.0):
+    """Chin on the chest, feet and knees together, hands on the reserve, bent a little at the waist."""
+    hips(dz=0.0, rx=-4)
+    rot("spine", 14 + w)
+    rot("chest", 10)
+    rot("neck", 16)
+    rot("head", 20)
+    legs_fk()
+    for s, x in (("L", 1), ("R", -1)):
+        rot("thigh_" + s, -24 + 2 * w, 0, 0)
+        PB["thigh_" + s].rotation_quaternion = PB["thigh_" + s].rotation_quaternion @ Quaternion((1, 0, 0, 0))
+        rot("shin_" + s, 9 - w)
+        rot("foot_" + s, 20)
+    bpy.context.view_layer.update()
+    hands_to(on_reserve("L"), on_reserve("R"))
+    gun_on_back()
+
+def c_jump_fall(t):
+    tight(1.5 * math.sin(t * TAU))
+
+def c_jump_exit(t):
+    """Up six inches and out thirty-six: a drive off the sill, the knees come together, the hands go to the reserve."""
+    k = smooth(t / 0.75)
+    drive = keys(t, (0, 0), (0.28, 1), (0.6, 0.3), (1, 0))
+    hips(dz=mix(-0.13, 0.0, k) + 0.05 * drive, dy=0.0, rx=mix(12, -4, k))
+    rot("spine", mix(8, 14, k))
+    rot("chest", mix(3, 10, k))
+    rot("neck", mix(0, 16, k))
+    rot("head", mix(-4, 20, k))
+    legs_fk()
+    rot("thigh_L", mix(keys(t, (0, -30), (0.25, -62), (1, -24)), -24, k))
+    rot("shin_L", keys(t, (0, 34), (0.25, 58), (0.75, 12), (1, 9)))
+    rot("thigh_R", keys(t, (0, -6), (0.25, 24), (0.8, -20), (1, -24)))
+    rot("shin_R", keys(t, (0, 30), (0.25, 10), (0.5, 34), (1, 9)))
+    for s in "LR":
+        rot("foot_" + s, 20 * k)
+    bpy.context.view_layer.update()
+    hands_to(on_reserve("L"), on_line(1 - smooth(t / 0.45)))
+    gun_on_back()
+
+def hang_legs(thigh, shin, toe, swing=0.0, apart=0.0):
+    legs_fk()
+    for s, x in (("L", 1), ("R", -1)):
+        rot("thigh_" + s, thigh + swing * x, apart * x, 0)
+        rot("shin_" + s, shin)
+        rot("foot_" + s, toe)
+
+def c_jump_hang(t):
+    """Under the canopy: seated back a little in the harness, hands on the risers, looking about."""
+    ph = t * TAU
+    w = math.sin(ph)
+    hips(rx=-6 + 1.0 * w, rz=1.5 * w)
+    rot("spine", 4)
+    rot("chest", 2)
+    look = keys(t, (0, 0), (0.15, 0), (0.28, 30), (0.45, 26), (0.58, -18), (0.78, -26), (0.9, 0), (1, 0))
+    rot("neck", 10, 0, look * 0.35)
+    rot("head", keys(t, (0, 16), (0.28, 8), (0.45, 12), (0.6, 22), (1, 16)), 0, look * 0.65)
+    hang_legs(-20, 24, 26, 2.5 * w, -3)
+    bpy.context.view_layer.update()
+    hands_to(riser("L", 0.1 + 0.08 * w), riser("R", 0.1 - 0.08 * w))
+    gun_on_back()
+
+def ready(w=0.0):
+    hips(rx=2)
+    rot("spine", 8)
+    rot("chest", 6)
+    rot("neck", 10)
+    rot("head", 10)
+    hang_legs(-22, 30, 20, 0, 4)
+    bpy.context.view_layer.update()
+    hands_to(riser("L", 0.75 + w), riser("R", 0.75 + w))
+    gun_on_back()
+
+def c_jump_ready(t):
+    """Prepare to land: feet and knees together, knees a little bent, chin in, pulling down on the risers, eyes ahead."""
+    ready(0.04 * math.sin(t * TAU))
+
+def body(pos, roll, tilt, pitch=0.0):
+    """Hips at pos; roll turns him round his own long axis (+ to his left) before he is tilted over sideways (- to his right)."""
+    q = Euler((0, math.radians(tilt), 0)).to_quaternion() @ Euler((0, 0, math.radians(roll))).to_quaternion() @ Euler((math.radians(pitch), 0, 0)).to_quaternion()
+    m = (q.to_matrix() @ REST["hips"].to_3x3()).to_4x4()
+    m.translation = Vector(pos)
+    PB["hips"].matrix = m
+    bpy.context.view_layer.update()
+
+def c_jump_roll(t):
+    """The parachute landing fall: balls of the feet, calf, thigh, buttock, the side of the back, then the legs go over."""
+    roll = keys(t, (0, 0), (0.16, 18), (0.40, 22), (0.68, 95), (1, 178))
+    tilt = keys(t, (0, 0), (0.12, -8), (0.40, -84), (1, -88))
+    pitch = keys(t, (0, 2), (0.2, 14), (0.45, 6), (1, 4))
+    body((0, 0, 0.9), roll, tilt, pitch)
+    curl = keys(t, (0, 0), (0.2, 0.5), (0.5, 1), (0.75, 1), (1, 0.6))
+    rot("spine", 8 + 14 * curl)
+    rot("chest", 6 + 12 * curl)
+    rot("neck", 10 + 12 * curl)
+    rot("head", 10 + 14 * curl)
+    th = keys(t, (0, -22), (0.14, -62), (0.40, -52), (0.68, -100), (0.9, -62), (1, -50))
+    sh = keys(t, (0, 30), (0.14, 84), (0.40, 72), (0.68, 50), (0.9, 62), (1, 72))
+    hang_legs(th, sh, keys(t, (0, 20), (0.1, -18), (0.4, 15), (1, 20)), 0, 3)
+    bpy.context.view_layer.update()
+    # first his feet stay where they hit, then his side does
+    ank = (PB["foot_L"].matrix.translation + PB["foot_R"].matrix.translation) / 2
+    hip = PB["hips"].matrix.translation.copy()
+    stand = Vector((0, 0.01, keys(t, (0, 0.14), (0.1, 0.10), (1, 0.10)))) - ank + hip
+    down = Vector((-0.44, keys(t, (0, 0.05), (0.40, 0.05), (1, 0.62)), keys(t, (0, 0.2), (0.40, 0.20), (0.68, 0.27), (1, 0.19))))
+    k = smooth((t - 0.22) / 0.18)
+    body(stand.lerp(down, k), roll, tilt, pitch)
+    hands_to(riser("L", keys(t, (0, 0.75), (0.4, 1.3), (1, 1.5))), riser("R", keys(t, (0, 0.75), (0.4, 1.3), (1, 1.5))))
+    gun_on_back()
+
+def c_jump_get_up(t):
+    """From his left side to one knee, the releases at the chest, out of the harness. In the frame of a man who has turned
+    about: soldier.gd turns him by half a circle when this begins."""
+    up = smooth(t / 0.34)
+    body(Vector((0.44, -0.62, 0.19)).lerp(Vector((0.0, 0.05, 0.55)), up), -2 * (1 - up) - 10 * up, 88 * (1 - up) ** 1.3, mix(4, 2, up))
+    work = keys(t, (0, 0), (0.36, 0), (0.48, 1), (0.86, 1), (1, 0))
+    busy = math.sin(t * 46) * work
+    rot("spine", mix(16, 14, up) + 4 * work)
+    rot("chest", mix(13, 6, up) + 4 * work)
+    rot("neck", mix(17, 8, up))
+    rot("head", mix(18, 0, up) + 22 * work)
+    bpy.context.view_layer.update()
+    la, lb = Vector((0.40 - 0.72, -0.98, 0.13)), Vector((0.12, -0.32, 0.10))
+    ra, rb = Vector((0.40 - 0.72, -0.94, 0.27)), Vector((-0.13, 0.42, 0.09))
+    place("ik_foot_L", la.lerp(lb, smooth(t / 0.30)) + Vector((0, 0, 0.05 * math.sin(math.pi * up))), 20 * (1 - up), 88 * (1 - up), 12 * up)
+    place("ik_foot_R", ra.lerp(rb, up) + Vector((0, 0, 0.04 * math.sin(math.pi * up))), mix(20, -60, up), 88 * (1 - up), -20 * up)
+    push = math.sin(math.pi * min(1, t / 0.34))
+    for k, x in (("L", 1), ("R", -1)):
+        grasp(k, chest_way((-0.75 * x, -0.45, 0.25)), chest_way((-0.2 * x, 1, 0)))
+    rel_l = chest_point(Vector((0.20, -0.24 - 0.012 * busy, 1.36 + 0.02 * busy)))
+    rel_r = chest_point(Vector((-0.20, -0.24 + 0.012 * busy, 1.36 - 0.02 * busy)))
+    lie_l, lie_r = riser("L", 1.5), riser("R", 1.5)
+    if work > 0.5:
+        for k, x in (("L", 1), ("R", -1)):
+            grasp(k, chest_way((-0.75 * x, -0.45, 0.25)), chest_way((-0.2 * x, 1, 0)))
+    a = smooth((t - 0.10) / 0.3)
+    l, r_ = lie_l.lerp(rel_l, a), lie_r.lerp(rel_r, a)
+    l.z = max(l.z, 0.10)
+    hands_to(l + Vector((0.10, -0.10, 0)) * push * 0.6, r_)
+    gun_on_back()
+
 CLIPS = [
     ("Idle", 60, True, c_idle), ("Aim", 40, True, c_aim), ("Walk", 30, True, c_walk), ("Run", 20, True, c_run),
     ("Crouch", 40, True, c_crouch), ("CrouchWalk", 30, True, c_crouch_walk), ("Sit", 210, True, c_sit),
@@ -599,6 +865,9 @@ CLIPS = [
     ("SitLean", 240, True, c_sit_lean), ("StandUp", 16, False, c_stand_up), ("SitDown", 17, False, c_sit_down),
     ("JumpOut", 16, False, c_jump_out), ("Land", 11, False, c_land), ("JumpIn", 14, False, c_jump_in),
     ("RopeGrab", 14, False, c_rope_grab),
+    ("JumpSit", 210, True, c_jump_sit), ("JumpUp", 42, False, c_jump_up), ("JumpStand", 90, True, c_jump_stand), ("JumpShuffle", 24, True, c_jump_shuffle),
+    ("JumpDoor", 40, True, c_jump_door), ("JumpExit", 16, False, c_jump_exit), ("JumpFall", 30, True, c_jump_fall), ("JumpHang", 180, True, c_jump_hang),
+    ("JumpReady", 40, True, c_jump_ready), ("JumpRoll", 38, False, c_jump_roll), ("JumpGetUp", 84, False, c_jump_get_up),
 ]
 
 if AIR:                                                 # his own clips come on top

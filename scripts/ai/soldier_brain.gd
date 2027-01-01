@@ -20,8 +20,8 @@ extends RefCounted
 ## sniper (sees and hits far, slow single shots) and medic (patches up wounded buddies in the
 ## field so they can fight again: TREAT state).
 
-enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED, TREAT, MOUNT, IN_VEHICLE, SURRENDER, FLEE }
-const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded", "treating", "mounting up", "in vehicle", "surrendered", "fleeing"]
+enum State { RIDING, DISMOUNT, REGROUP, ADVANCE, TAKE_COVER, ENGAGE, BOARD, GUARD, DEAD, WOUNDED, TREAT, MOUNT, IN_VEHICLE, SURRENDER, FLEE, JUMP }
+const STATE_NAMES := ["riding", "dismount", "regroup", "advance", "take cover", "engage", "board", "guard", "dead", "wounded", "treating", "mounting up", "in vehicle", "surrendered", "fleeing", "parachuting"]
 
 ## Weapon and behaviour per role. mag: rounds per magazine; burst: rounds per burst (min, max);
 ## gap: seconds between rounds in a burst; rest: seconds between bursts; reload: seconds;
@@ -189,6 +189,8 @@ var hop_time := 0.5
 ## Seconds left bending his knees after a jump or the bottom of the rope.
 var land_left := 0.0
 var exit_jump := false
+## His parachute jump (ParaDrop), from his seat in the aircraft until he is out of the harness.
+var jump: ParaJump
 ## PICK UP was pressed while he was still on his way out: he turns round once he is on the ground.
 var called_back := false
 var low_seat := false           # no room to stand up in this cabin: he slides off the seat
@@ -355,7 +357,7 @@ func state_name() -> String:
 
 
 func on_ground() -> bool:
-	return state != State.RIDING and state != State.DISMOUNT and state != State.IN_VEHICLE
+	return state != State.RIDING and state != State.DISMOUNT and state != State.IN_VEHICLE and state != State.JUMP
 
 
 ## Manning a vehicle's gun: exposed in the hatch, so enemies can shoot at us.
@@ -379,8 +381,9 @@ func update(dt: float, world) -> void:
 			pos = carried_by.pos
 			facing = carried_by.facing
 		return
-	if state == State.DEAD or state == State.RIDING:
+	if state == State.DEAD or state == State.RIDING or state == State.JUMP:
 		moving = false
+		firing = false
 		return
 	if state == State.SURRENDER:
 		moving = false

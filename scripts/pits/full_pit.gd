@@ -351,6 +351,10 @@ func _cargo() -> CargoOps:
 	return heli.get_parent().get_node_or_null("CargoOps") as CargoOps
 
 
+func _para() -> ParaDrop:
+	return heli.get_parent().get_node_or_null("ParaDrop") as ParaDrop if heli.def.para_doors else null
+
+
 func _act() -> void:
 	var fm := heli.fm
 	if not fm.crashed:
@@ -424,7 +428,12 @@ func _act() -> void:
 				while heli.bombs.drop(true): pass
 			"drop", "drop_stop":
 				var cargo := _cargo()
-				if cargo: cargo.jump_light(ask == "drop")
+				var para := _para()
+				# the same light for the men in the doors and for what stands in the hold
+				if para and (para.phase != "" or (not para.men.is_empty() and (cargo == null or cargo.hold.is_empty()))):
+					para.jump_light(ask == "drop")
+				elif cargo:
+					cargo.jump_light(ask == "drop")
 	sys.asks.clear()
 	for w in sys.says: touch.say(w)
 	sys.says.clear()
