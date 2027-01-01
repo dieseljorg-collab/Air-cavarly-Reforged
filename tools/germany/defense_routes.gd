@@ -24,6 +24,14 @@ const POSITIONS := [
 	["DIPPERZ", "south", Vector2(13100, 900)],
 	["KUNZELL", "south", Vector2(8300, 700)],
 ]
+## Towns with a garrison: every place this near one of the roads, but for those that belong to a position or to a town
+## already taken (the bigger one first). Fulda is one more on each road, before the point where the battle is lost.
+const TOWN_OFF := 260.0
+const TOWN_GAP := 1500.0
+const POSITION_GAP := 900.0
+const FULDA_AT := 740.0               # m before the end of the road
+const WALLS := 3
+const LOOK_BACK := 900.0              # m up the road from the middle of a town its first houses are looked for
 const LOOK := 1500.0
 const SEEN := [300.0, 450.0, 600.0, 800.0, 1000.0, 1300.0, 1600.0]
 
@@ -32,7 +40,7 @@ var ground: Terrain
 var points := PackedVector2Array()
 var links: Array = []                # per point: {other: cost}
 var joined := PackedByteArray()       # per point: 1 on the network
-var _at := {}
+var _known := {}
 
 
 func _initialize() -> void:
@@ -62,10 +70,130 @@ func _initialize() -> void:
 		var best := _place(p[2], way)
 		out["positions"].append({"name": p[0], "road": p[1], "x": best[0].x, "z": best[0].y, "along": snappedf(best[1], 1.0)})
 		print("%-11s %s  %.0f m from the road, %.1f km along, %d of %d seen, score %.1f" % [p[0], best[0], best[2], best[1] / 1000.0, best[3], SEEN.size(), best[4]])
+	out["towns"] = _towns(out)
 	var f := FileAccess.open(OUT, FileAccess.WRITE)
 	f.store_string(JSON.stringify(out))
 	f.close()
 	quit()
+
+
+# --- towns ----------------------------------------------------------------------------------------------------
+func _towns(plan: Dictionary) -> Array:
+	var places: Array = JSON.parse_string(FileAccess.get_file_as_string(GermanyLayout.PLACES))["places"]
+	places.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["pop"]) > float(b["pop"]))
+	var out := []
+	for id: String in ROADS:
+		var way := PackedVector2Array(plan["roads"][id].map(func(q: Array) -> Vector2: return Vector2(q[0], q[1])))
+		var last := _length(way) - FULDA_AT
+		last = _edge(way, last - 800.0, last)
+		var on: Array = [["FULDA", last]]
+		var taken: Array = plan["positions"].filter(func(p: Dictionary) -> bool: return p["road"] == id).map(func(p: Dictionary) -> Array: return [p["along"], POSITION_GAP])
+		taken.append([last, TOWN_GAP])
+		for p: Dictionary in places:
+			var at := Vector2(p["x"], p["z"])
+			var s := _along(way, at)
+			if p["kind"] not in ["town", "village", "hamlet", "suburb"] or _at(way, s).distance_to(at) > TOWN_OFF or s > last:
+				continue
+			var first := _edge(way, maxf(s - LOOK_BACK, 120.0), s + 150.0)
+			if first < 0.0 or taken.any(func(t: Array) -> bool: return absf(float(t[0]) - first) < float(t[1])):
+				continue
+			taken.append([first, TOWN_GAP])
+			var title := _plain(p["name"])
+			on.append([title + " TOWN" if plan["positions"].any(func(q: Dictionary) -> bool: return q["name"] == title) else title, first])
+		on.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
+		for t: Array in on:
+			var c := _at(way, t[1])
+			var walls := _walls(way, t[1], 4 if t[0] == "FULDA" else WALLS)
+			print("%-18s %-7s %5.1f km, %d houses, %d walls" % [t[0], id, t[1] / 1000.0, GermanyTowns.boxes(ground, c, 70.0).size(), walls.size()], "  ", _in_the_way(way, t[1]), " in the way")
+			if walls.size() < 2:
+				push_error("no room for the sandbags of " + String(t[0]))
+				continue
+			out.append({"name": t[0], "road": id, "x": snappedf(c.x, 0.1), "z": snappedf(c.y, 0.1), "along": snappedf(t[1], 1.0),
+				"walls": walls.map(func(w: Vector2) -> Array: return [snappedf(w.x, 0.1), snappedf(w.y, 0.1)])})
+	return out
+
+
+## Where between `from` and `to` the houses begin: some round the place, as few as can be in the fields before it,
+## where the Soviets leave the road. -1: no houses there.
+func _edge(way: PackedVector2Array, from: float, to: float) -> float:
+	var best := -1.0
+	var least := INF
+	var q := from
+	while q <= to:
+		var near := GermanyTowns.boxes(ground, _at(way, q), 60.0).size()
+		if near >= 4:
+			var cost := _in_the_way(way, q) - minf(near, 10.0) * 0.5
+			if cost < least:
+				least = cost
+				best = q
+		q += 20.0
+	return best
+
+
+func _in_the_way(way: PackedVector2Array, s: float) -> int:
+	var c := _at(way, s)
+	var f := (_at(way, s - 520.0) - c).normalized()
+	return DefensePost.field(ground, c, f).size()
+
+
+static func _plain(name: String) -> String:
+	return name.to_upper().replace("Ä", "A").replace("Ö", "O").replace("Ü", "U").replace("ß", "SS").replace("-", " ")
+
+
+## Sandbags beside the road, clear of houses, road and wood, with a view of the way the enemy comes.
+func _walls(way: PackedVector2Array, s: float, n: int) -> Array:
+	var c := _at(way, s)
+	var f := (_at(way, s - 520.0) - c).normalized()
+	var r := Vector2(-f.y, f.x)
+	var houses := GermanyTowns.boxes(ground, c, 130.0)
+	var road: Array = []
+	for g: Vector2 in _road_points(c, 130.0):
+		road.append(g)
+	var spots := []
+	for a in range(-56, 57, 4):
+		for b in range(-24, 41, 4):
+			var p := c + r * a + f * b
+			if houses.any(func(h: AABB) -> bool: return h.grow(3.0).has_point(Vector3(p.x, h.get_center().y, p.y))) \
+					or road.any(func(g: Vector2) -> bool: return g.distance_to(p) < 6.5) \
+					or data.cover_at(p.x, p.y) in [GermanyData.Cover.CONIFER, GermanyData.Cover.BROAD, GermanyData.Cover.WATER]:
+				continue
+			var eye := Vector3(p.x, ground.height(p.x, p.y) + 1.5, p.y)
+			var seen := 0
+			for far: float in [60.0, 100.0, 140.0, 180.0, 240.0, 300.0]:
+				var q := _at(way, s - far)
+				var to := Vector3(q.x, ground.height(q.x, q.y) + 1.4, q.y)
+				seen += int(_clear(eye, to) and not houses.any(func(h: AABB) -> bool: return CombatMath.segment_hits_box(eye, to, h)))
+			spots.append([seen * 9.0 - Vector2(a, b).length() * 0.5 - _rough(p, 4.0) * 6.0, p])
+	spots.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var out := []
+	for e: Array in spots:
+		if out.size() < n and out.all(func(w: Vector2) -> bool: return w.distance_to(e[1]) > 10.0):
+			out.append(e[1])
+	return out
+
+
+## Points along every road within `reach` of `c`, 3 m apart.
+func _road_points(c: Vector2, reach: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var w := data.size / data.sections
+	var g := Vector2i(((c - data.origin) / w).floor())
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			if g.x + dx < 0 or g.y + dz < 0 or g.x + dx >= data.sections or g.y + dz >= data.sections:
+				continue
+			var corner := data.origin + Vector2(g + Vector2i(dx, dz)) * w
+			for r: Dictionary in data.section(g.x + dx, g.y + dz)["roads"]:
+				if r["cls"] == 0 or r["cls"] > 9:
+					continue
+				var pts: PackedVector3Array = r["pts"]
+				for i in pts.size() - 1:
+					var a := corner + Vector2(pts[i].x, pts[i].z)
+					var b := corner + Vector2(pts[i + 1].x, pts[i + 1].z)
+					if minf(a.distance_to(c), b.distance_to(c)) > reach + 60.0:
+						continue
+					for k in int(a.distance_to(b) / 3.0) + 1:
+						out.append(a.move_toward(b, k * 3.0))
+	return out
 
 
 func _read_roads() -> void:
@@ -114,12 +242,12 @@ func _point(p: Vector2) -> int:
 	var key := Vector2i((p / SNAP).round())
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
-			var hit: int = _at.get(key + Vector2i(dx, dz), -1)
+			var hit: int = _known.get(key + Vector2i(dx, dz), -1)
 			if hit >= 0 and points[hit].distance_to(p) < SNAP:
 				return hit
 	points.append(p)
 	links.append({})
-	_at[key] = points.size() - 1
+	_known[key] = points.size() - 1
 	return points.size() - 1
 
 

@@ -14,13 +14,13 @@ from sdf import noise
 A, B = 0.18, 0.42
 PIECES = {
     "Officer_Head": (lambda: P.head("officer"), 0.0016, 26000),
-    "Officer_Body": (lambda: P.body("officer"), 0.0034, 26000),
+    "Officer_Body": (lambda: P.body("officer"), 0.0030, 64000),
     "Officer_Up": (lambda: P.upper_arm(P.KHAKI, 21), 0.003, 3600),
     "Officer_Lo": (lambda: P.fore_arm(P.KHAKI, 31), 0.003, 3600),
     "Officer_HandL": (lambda: P.hand((0.22, 0.25, 0.28, 0.32)), 0.0015, 6000),
     "Officer_HandR": (lambda: P.hand((0.10, 0.62, 0.72, 0.80)), 0.0015, 6000),
     "Guard_Head": (lambda: P.head("guard"), 0.002, 15000),
-    "Guard_Body": (lambda: P.body("guard"), 0.004, 16000),
+    "Guard_Body": (lambda: P.body("guard"), 0.0036, 30000),
     "Guard_Up": (lambda: P.upper_arm(P.COTTON, 41), 0.0035, 2400),
     "Guard_Lo": (lambda: P.fore_arm(P.COTTON, 51), 0.0035, 2400),
     "Guard_Hand": (lambda: P.hand((0.85, 0.9, 0.92, 0.95), P.SKIN2), 0.0018, 4000),

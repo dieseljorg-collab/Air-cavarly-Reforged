@@ -72,6 +72,8 @@ func _main() -> void:
 	evade.pilot_alive = true
 	heli.controls.action.emit("crash_bail")
 	await physics_frame
+	evade.pilot.pos += Vector3(-22, 0, 9)         # some way from the wreck
+	evade.pilot.pos.y = evade.battle.ground_y(evade.pilot.pos)
 	evade.pilot.wound(900.0)
 	var h: SoldierBrain = evade.hunters[0]
 	h.pos = evade.pilot.pos + Vector3(2.0, 0, 2.0)

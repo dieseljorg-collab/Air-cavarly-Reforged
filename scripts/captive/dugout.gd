@@ -172,7 +172,7 @@ func _own_hands(people: Node) -> void:
 		_root.add_child(lo)
 		var hand := Node3D.new()
 		hand.add_child(CaptiveFigure.piece(people, "You_Hand", s > 0.0))          # (the left hand of somebody who looks the other way)
-		hand.transform = Transform3D(CaptiveFigure._along(Vector3(-s * 0.30, 0.02, -1.0), Vector3(-s * 0.25, -1.0, 0.0)), wrist)
+		hand.transform = Transform3D(CaptiveFigure._along(Vector3(-s * 0.40, 0.03, -1.0), Vector3(-s * 0.25, -1.0, 0.0)), wrist)
 		_root.add_child(hand)
 		_shadow("you%d" % int(s), Vector2(0.17, 0.30)).position = Vector3(wrist.x, TABLE + 0.0125, 1.065)
 

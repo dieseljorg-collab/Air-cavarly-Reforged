@@ -127,8 +127,8 @@ func _taken() -> void:
 	var p := evade.pilot.pos
 	var to := Vector3(captor.pos.x - p.x, 0, captor.pos.z - p.z) if captor else Vector3.FORWARD
 	to = to.normalized() if to.length() > 0.2 else Vector3.FORWARD
-	if captor:                               # he stops a step and a half away, his rifle on you
-		captor.pos = _ground(p + to * 1.9)
+	if captor:                               # he stops three steps away, his rifle on you
+		captor.pos = _ground(p + to * 2.7)
 		captor.facing = atan2(to.x, to.z)
 		captor.moving = false
 		captor.crouched = false
@@ -137,7 +137,9 @@ func _taken() -> void:
 	var body := evade.battle.nodes.get(evade.pilot.id) as Node3D
 	if body:
 		body.visible = false
-	_cam.look_at_from_position(_ground(p) + Vector3(0, 0.42, 0), _ground(p) + to * 1.9 + Vector3(0, 1.35, 0))
+	for gun in evade.find_children("ViewModel", "MarineViewModel", true, false):
+		(gun as Node3D).visible = false          # he has dropped his own rifle
+	_cam.look_at_from_position(_ground(p) + Vector3(0, 0.60, 0), _ground(p) + to * 1.9 + Vector3(0, 1.10, 0))
 	_cam.current = true
 	_say("halt", "")
 
@@ -151,7 +153,7 @@ func _step_taken(dt: float) -> void:
 	if captor:
 		var him := evade.battle.nodes[captor.id] as Soldier
 		him.sync(dt, Transform3D.IDENTITY, false)
-		him.rotate_object_local(Vector3.RIGHT, -0.24)          # bent over you, the muzzle down at you
+		him.rotate_object_local(Vector3.RIGHT, -0.30)          # bent over you, the muzzle down at you
 	_cam.rotation.z = 0.10 + sin(time * 1.1) * 0.03
 	_cam.position.y += sin(time * 2.0) * 0.0006
 	_dark = smoothstep(TAKEN - 1.1, TAKEN, time)

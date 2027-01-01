@@ -27,6 +27,7 @@ const TEAMS := {"": "NOBODY", "tow": "TOW TEAM", "stinger": "STINGER TEAM", "amm
 const TEAM_KG := 480.0
 const TEAM_OUT := 4.0                # s on the ground until they are out
 const BASE_RANGE := 260.0
+const WALK_IN := 90.0                # m before its place a Bradley's section gets out and walks beside it
 const ROAD_SPEED := 22.0             # m/s, a Bradley on its way from the west
 const BARRAGE_EVERY := 170.0
 ## Aircraft that fight, by order: the AirStrike that flies them, how many and how far out they come.
@@ -48,8 +49,15 @@ const DEPOT := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)]
 	["stores", Vector2(-160, -26)], ["stores", Vector2(-157.5, -26)], ["stores", Vector2(-155, -26)],
 	["m102", Vector2(-204, 12)], ["m102", Vector2(-204, 26)], ["m167", Vector2(-206, -16)], ["m167", Vector2(-206, -4)],
 	["m198", Vector2(-206, 46)]]
-## Small garrisons that stand on the border side from the first minute.
+## Every position and every town on the three roads (TownPost) has a few men from the first minute; the positions nearest
+## the border an M113 with its section too. They are made when somebody comes near.
 const FIRST_MEN := 4
+const FIRST_SECTION := 4
+const WAKE := 1400.0                 # m from the player
+const WAKE_COLUMN := 1500.0          # m down the road from a column
+const SLEEP := 2000.0                # a town with nobody this near
+const HELD_UP := 15.0                # s a town the column starts behind has cost it
+const HELD_UP_MOST := 45.0
 
 var heli: Helicopter
 var battle: Battlefield
@@ -71,6 +79,7 @@ var deep: AirStrike                  # Tornados
 var photo: AirStrike                 # the RF-4C
 
 var posts: Array[DefensePost] = []
+var towns: Array[TownPost] = []      # the towns on the roads, held by a few men; not positions to supply
 var columns: Array[SovietColumn] = []
 var battery: Array[VehicleBrain] = []
 var phase := "prepare"               # prepare, wave, lull, won, lost
@@ -98,6 +107,7 @@ var _counted := {}                   # wrecks already in the stats
 var _team_t := 0.0
 var _squad_t := 0.0
 var _slow := 0.0
+var _wake_t := 0.0
 var _ready_t := 3.0
 var _models := {}                    # aircraft id -> its loaded model, kept for the next ones
 var _barrage := 0.0
@@ -128,6 +138,8 @@ static func prepare_map() -> void:
 static func configure_battle(b: Battlefield) -> void:
 	for p in DefensePlan.positions:
 		b.earthworks.append_array(DefensePost.earthworks(p))
+	for t in DefensePlan.towns:
+		b.earthworks.append_array(TownPost.earthworks(t))
 
 
 # --- setting up -------------------------------------------------------------------------------------------------------
@@ -173,14 +185,14 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, ui: CanvasLayer, a: 
 		var p := DefensePost.new(battle, i)
 		p.rearm = stingers.missiles.logic.rearm
 		posts.append(p)
+		p.garrison(FIRST_MEN)
+	for i in DefensePlan.towns.size():
+		towns.append(TownPost.new(battle, i))
 	for road: String in DefensePlan.roads:
 		var first: DefensePost = _road_posts(road)[0]
-		first.add_men(FIRST_MEN, first.spot(Vector2.ZERO))
-		for s in first.men:                    # they are in their holes already
-			s.pos = s.guard_post
-			s._has_goal = false
-			s.facing = s.guard_facing
-		first.add_gun("m113")
+		var carrier := first.add_gun("m113")
+		for k in FIRST_SECTION:
+			first.waiting.append([VehicleBrain.KINDS["m113"]["section"][k], carrier, k])
 	for d: Array in DEPOT:
 		_stock(d[0], d[1])
 	if controls:
@@ -250,6 +262,32 @@ func _stock(kind: String, place: Vector2) -> void:
 
 func _road_posts(road: String) -> Array:
 	return DefensePlan.on_road(road).map(func(i: int) -> DefensePost: return posts[i])
+
+
+## Every place somebody holds on `road`, positions and towns, from the border inwards.
+func _road_places(road: String) -> Array:
+	var out := _road_posts(road) + towns.filter(func(t: TownPost) -> bool: return t.road == road)
+	out.sort_custom(func(a: DefensePost, b: DefensePost) -> bool: return a.along < b.along)
+	return out
+
+
+## Makes the men of a place somebody comes near, one a step, and lets those of a quiet town go again.
+func _wake_places() -> void:
+	var eye := heli.fm.pos
+	for p: DefensePost in posts + towns:
+		if p.lost or (p.waiting.is_empty() and not p.town):
+			continue
+		var d := Vector2(p.center.x - eye.x, p.center.z - eye.z).length()
+		var near := d < WAKE
+		var column := false
+		for c in columns:
+			if c.road == p.road and c.state in ["march", "fight", "form"] and absf(p.along - c.head) < WAKE_COLUMN:
+				column = true
+		if (near or column) and not p.waiting.is_empty():
+			p.wake()
+			return
+		if p.town and d > SLEEP and not column:
+			(p as TownPost).sleep()
 
 
 ## The one an attack on `road` meets first, or null: the way to Fulda is open.
@@ -443,7 +481,7 @@ func _clear_of_ours(v: VehicleBrain) -> bool:
 	var r := float(CORPS["clear_of_ours"])
 	if heli.fm.pos.distance_to(v.pos) < r:
 		return false
-	return posts.all(func(p: DefensePost) -> bool: return p.lost or p.empty() or Vector2(p.center.x - v.pos.x, p.center.z - v.pos.z).length() > r)
+	return (posts + towns).all(func(p: DefensePost) -> bool: return p.lost or p.empty() or Vector2(p.center.x - v.pos.x, p.center.z - v.pos.z).length() > r)
 
 
 func _delivered_by_air(what: String, p: DefensePost, at: Vector3) -> void:
@@ -473,7 +511,7 @@ func _drive_jobs(dt: float) -> void:
 				var at := DefensePlan.at(p.road, s)
 				var next := DefensePlan.at(p.road, s - 10.0) - at
 				var v := pool.post("m2", Vector3(at.x, 0, at.y), atan2(-next.x, -next.y), false)
-				pool.man(v, ["rifleman", "machine_gunner"], p.name + " M2")
+				pool.man(v, ["rifleman", "machine_gunner"] + VehicleBrain.KINDS["m2"]["section"], p.name + " M2")
 				j["to"] = p.free_spot("m2")
 				var pts: Array = []
 				for q in DefensePlan.stretch(p.road, s - 15.0, p.along + 40.0):
@@ -481,13 +519,21 @@ func _drive_jobs(dt: float) -> void:
 				pts.append(j["to"])
 				v.drive_route(pts)
 				j["v"] = v
-				j["t"] = 150.0
+				j["t"] = 190.0
 				p.guns.append(v)
 				p.coming -= 1
 			continue
 		var car: VehicleBrain = j["v"]
+		# the last stretch its section walks beside it
+		if not car.destroyed and not j.has("out") and Vector2(car.pos.x - j["to"].x, car.pos.z - j["to"].z).length() < WALK_IN:
+			j["out"] = true
+			car.speed_cap = FootEscort.WALKING
+			p.section_out(car)
 		if car.destroyed or car.arrived() or float(j["t"]) <= 0.0:
 			car.stop()
+			car.speed_cap = INF
+			if not j.has("out") and not car.destroyed:
+				p.section_out(car)
 			car.home = car.pos
 			_road_jobs.remove_at(k)
 			if not car.destroyed:
@@ -696,7 +742,7 @@ func _fetch(from: Array[VehicleBrain], kind: String, side: int) -> VehicleBrain:
 
 ## No ambush within reach of a position that is manned: its men would find them. (Landing zones have their own rule.)
 func _may_wait(at: Vector2) -> bool:
-	return not posts.any(func(p: DefensePost) -> bool: return p.held() and at.distance_to(Vector2(p.center.x, p.center.z)) < 700.0)
+	return not (posts + towns).any(func(p: DefensePost) -> bool: return p.held() and at.distance_to(Vector2(p.center.x, p.center.z)) < 700.0)
 
 
 ## Attack `n` as they send it down `road`, after a look at what stands at its first position.
@@ -854,7 +900,8 @@ func start_wave() -> void:
 func _send_column(road: String, kinds: Array, steps: int) -> void:
 	var p := _first_post(road)
 	var from := (p.along if p else DefensePlan.length(road) - 3000.0) - 2200.0
-	var c := SovietColumn.new(battle, road, _road_posts(road), steps, from)
+	var c := SovietColumn.new(battle, road, _road_places(road), steps, from)
+	_overrun(c, from)
 	c.form(kinds, _spare_vehicle)
 	c.said.connect(func(text: String) -> void: _news(text, 5.0))
 	c.taken.connect(func(it: DefensePost) -> void:
@@ -863,6 +910,20 @@ func _send_column(road: String, kinds: Array, steps: int) -> void:
 			if next:
 				mark(next))
 	columns.append(c)
+
+
+## The towns the column starts behind have fallen by then, but each cost it time.
+func _overrun(c: SovietColumn, from: float) -> void:
+	var names := PackedStringArray()
+	for t in towns:
+		if t.road == c.road and not t.lost and t.along < from + 300.0:
+			t.fall()
+			names.append(t.name)
+	if names.is_empty():
+		return
+	c.held_up = minf(names.size() * HELD_UP, HELD_UP_MOST)
+	_news("%s HELD THEM UP AND %s LOST" % [names[0] if names.size() == 1 else "%d TOWNS ON THE %s" % [names.size(), DefensePlan.ROAD_NAMES[c.road]],
+		"IS" if names.size() == 1 else "ARE"], 5.0)
 
 
 func _fulda() -> Vector3:
@@ -894,11 +955,15 @@ func _shell(dt: float) -> void:
 	var told := betrayed(wave)
 	_barrage = BARRAGE_TOLD if told else BARRAGE_HEAVY if _attack.get("heavy", false) else BARRAGE_EVERY
 	var c: SovietColumn = columns[0]
-	var exact: bool = photographed.has(c.post) or told
-	if c.post == null or not (c.state == "march" or (exact and c.state == "fight")):
+	var at := c.post
+	if told and at and at.town:              # they know where the real defences are: not the houses, the position behind
+		var next := _first_post(c.road)
+		at = next if next and next.held() else at
+	var exact: bool = photographed.has(at) or told
+	if at == null or not (c.state == "march" or (exact and c.state == "fight")):
 		return                               # not into their own men, unless they know just where to aim
 	var r := PHOTO_SPREAD if exact else BLIND_SPREAD
-	var aims := _aims(c.post)
+	var aims := _aims(at)
 	var k := 0
 	for v in battery:
 		if not v.destroyed and VehicleBrain.KINDS[v.kind].has("artillery"):
@@ -919,19 +984,20 @@ func _aims(p: DefensePost) -> Array:
 func _soviet_targets() -> Array:
 	var out: Array = []
 	for c in columns:
-		if c.post == null or c.post.lost:
+		var at := c.post
+		if at and at.town:                   # bombs are for the position behind it: a few men in houses are the column's work
+			var next := _first_post(c.road)
+			at = next if next and next.held() else at
+		if at == null or at.lost:
 			continue
-		for v in c.post.guns:
+		for v in at.guns:
 			if DefensePost.crewed(v):
 				if v.kind == "m167" and betrayed(wave) and betrayal.get("air", false):
 					out.push_front(v)
 				else:
 					out.append(v)
-		if out.is_empty():
-			for s in c.post.men:
-				if s.alive():
-					out.append(c.post.center + c.post.toward * DefensePost.FRONT)
-					break
+		if out.is_empty() and at.fit_men() > 0:
+			out.append(at.center + (Vector3.ZERO if at.town else at.toward * DefensePost.FRONT))
 	return out
 
 
@@ -1036,6 +1102,10 @@ func threat() -> String:
 	return "%d OF %d POSITIONS HELD" % [positions_held(), posts.size()]
 
 
+func towns_held() -> int:
+	return towns.filter(func(t: TownPost) -> bool: return not t.lost).size()
+
+
 func positions_held() -> int:
 	return posts.filter(func(p: DefensePost) -> bool: return not p.lost).size()
 
@@ -1083,11 +1153,18 @@ func _physics_process(dt: float) -> void:
 	_make_ready(dt)
 	_squad_stays(dt)
 	_team_out(dt)
+	_wake_t -= dt
+	if _wake_t <= 0.0:
+		_wake_t = 0.1
+		_wake_places()
 	_slow -= dt
 	if _slow <= 0.0:
 		_slow = 0.5
-		for p in posts:
+		for p: DefensePost in posts + towns:
 			p.update()
+		for j: Dictionary in _road_jobs:
+			if j.has("out"):
+				(j["post"] as DefensePost).walk_along()
 		_count_losses()
 		var seen: Array = [heli] + battle.other_aircraft + nato_air()
 		if enemy_guns:

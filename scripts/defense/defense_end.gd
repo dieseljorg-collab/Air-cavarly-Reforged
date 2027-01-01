@@ -49,7 +49,7 @@ func _paint() -> void:
 	text(Vector2(rx, ry), "THE BATTLE", 18, DIM)
 	var st := director.stats
 	for r: Array in [["Time", clock(director.time)], ["Attacks met", "%d of %d" % [director.wave + 1, DefensePlan.WAVES.size()]],
-			["Positions held", "%d of %d" % [director.positions_held(), director.posts.size()]],
+			["Positions held", "%d of %d" % [director.positions_held(), director.posts.size()]], ["Towns held", "%d of %d" % [director.towns_held(), director.towns.size()]],
 			["Soviet vehicles destroyed", str(st["vehicles"])], ["Soviet aircraft shot down", str(st["aircraft"])],
 			["Ambushes met, beaten", "%d, %d" % [director.learning.stats["met"], director.learning.stats["beaten"]]],
 			["Sent from the map", str(st["sent"])], ["Brought by you", str(st["brought"])]]:
