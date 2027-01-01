@@ -66,7 +66,7 @@ func _run() -> void:
 	fm.turbulence = 0.0
 	var c := heli.controls
 	_check("%s carries %s" % [heli.def.display_name, w.carried.map(func(k: String) -> String: return "%s %d" % [w.title(k), w.left(k)])], heli.def.id == id and not w.carried.is_empty())
-	_check("one FIRE button and one WEAPON button", c.weapon_button_shown("jet_fire") and c.weapon_button_shown("weapon")
+	_check("one FIRE button, and WEAPON where there is something to switch to", c.weapon_button_shown("jet_fire") and c.weapon_button_shown("weapon") == (w.carried.size() > 1)
 		and not c.weapon_buttons.has("cannon") and not c.weapon_buttons.has("bomb"))
 	for k: String in w.carried:
 		_check("a node for every %s" % w.title(k), k in ["gun", "camera"] or (heli.missiles.rail_nodes() + heli.bombs.nodes() + w.missiles.map(func(m: Array) -> Node3D: return m[1])).all(func(n: Node3D) -> bool: return n != null))
