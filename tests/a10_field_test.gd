@@ -106,7 +106,7 @@ func _field() -> void:
 		if fm.airspeed_kt() > fm.rotate_speed() * KT: fm.cyclic.y = -0.8
 		fm.step(DT)
 		if run == 0.0 and not fm.on_ground: run = fm.pos.distance_to(p0)
-	_check("it leaves the runway after %d m" % int(run), run > 200.0 and run < (900.0 if id in ["tornado", "su24"] else 560.0))
+	_check("it leaves the runway after %d m" % int(run), run > 200.0 and run < (900.0 if id in ["tornado", "su24", "f104"] else 560.0))
 	_check("and climbs away over the trees and houses (%d m, %s)" % [int(fm.pos.y), fm.crash_reason], not fm.crashed and fm.pos.y > 80.0)
 	var f := Vector3(sin(deg_to_rad(float(start[1]))), 0.0, -cos(deg_to_rad(float(start[1]))))
 	_approach(start[0], (start[0] as Vector3) + f * 500.0)

@@ -3,7 +3,7 @@ drawings of the F-104C/D at drawingdatabase.com (108.6 px/m; the G has the D's b
 table's keys are explained in spec_jet.py; x = 0 is the foot of the nose boom."""
 import spec_jet as Q
 
-GREY, OLIVE, BELLY = (84, 92, 92), (78, 74, 50), (138, 146, 148)
+GREY, OLIVE, BELLY = (66, 74, 76), (66, 62, 40), (112, 120, 122)
 
 
 def extra(k):
@@ -61,7 +61,7 @@ SPEC = dict(
     office=dict(w=.31, hud_w=.085, hud_top=1.15, dials=[("attitude", 0, .030, .052), ("heading", 0, -.095, .050), ("airspeed", -.108, .060, .042, "KNOTS"), ("altitude", .108, .060, .042, "ALT"), ("vsi", .108, -.040, .034, "VVI"), ("radalt", -.108, -.040, .034, "RAD ALT"), ("clock", -.105, -.130, .026),
         ("rpm", .200, .090, .030, "RPM"), ("torque", .200, .015, .030, "EGT"), ("fuel", .200, -.060, .030, "FUEL"), ("torque", .200, -.130, .026, "FLOW")],
         maps=[(0, .150, .115, .115)], lamps=[(-.225, .165, .13, .08, "FIRE GUN AA AG BOMB LABS"), (.215, .180, .13, .06, "MASTER HYD GEN OIL"), (-.215, .060, .09, .09, "FLAPS IGV APC KICK")]),
-    paint=[(OLIVE, .47), (GREY, 1)], seed=77, cell=2.5, belly=(BELLY, [(0, -.12), (3, -.20), (7, -.30), (12, -.28), (16.5, .05)]), pylon=(132, 140, 142), radome=(1.98, (112, 116, 112)), num=(24, 25, 25), num_edge=(196, 196, 190), ink=(30, 32, 32), fin_tip=(2.20, (84, 92, 92)),
+    paint=[(OLIVE, .47), (GREY, 1)], seed=77, cell=2.5, belly=(BELLY, [(0, -.12), (3, -.20), (7, -.30), (12, -.28), (16.5, .05)]), pylon=(108, 116, 118), radome=(1.98, (84, 88, 85)), num=(24, 25, 25), num_edge=(196, 196, 190), ink=(30, 32, 32), fin_tip=(2.20, (66, 74, 76)),
     glare=(2.0, 2.5, .28, (40, 42, 40)),
     seams=[1.98, 2.37, 3.16, 4.16, 5.6, 6.2, 6.78, 8.45, 9.6, 11.5, 12.5, 13.4, 14.0, 15.2], hatches=[(4.85, .18, .13, .24), (5.0, -.28, 1.1, .36), (5.95, .25, .16, .24), (6.2, .22, .14, .18), (3.45, -.26, .8, .14), (14.5, .3, .9, .5), (13.7, .55, .3, .12)],
     trunk_hatches=[(8.1, .12, .42, .44), (9.55, .36, .33, .28), (10.0, .34, .33, .28), (10.4, .30, .3, .24)],
