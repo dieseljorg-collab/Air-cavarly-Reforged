@@ -2,6 +2,7 @@
 6.45 m long, 3.20 m wide, 2.97 m over the sight; six 610 mm wheels in two groups of three, track
 533 mm wide, 82 shoes; 25 mm M242 and a two-tube TOW launcher folded against the turret's left.
 """
+import mg
 import us
 from kit import *
 from us import CAMO, LOOK, SIGN
@@ -323,8 +324,8 @@ def gun():
         y = 2.31 + k * .045
         r = .036 + .0085 * (k / 4)
         g.lathe([(r + .0015, y), (r + .0025, y + .016)], (x, 0, z), (0, 1, 0), DARK, 14, cap=False)
-    g.cyl((x + .24, .30, z + .02), (x + .24, .56, z + .02), .022, GUN, 8)               # M240C beside it
-    g.lathe([(.034, .54), (.034, .60), (.02, .60), (0, .57)], (x + .24, 0, z + .02), (0, 1, 0), DARK, 8, cap=False)
+    with mg.at(g, (x + .24, -.10, z + .02)):                                          # M240C beside it
+        mg.m240_barrel(g)
     g.box((x + .20, .30, z + .02), (.16, .10, .12), PAINT, .012)
     return g
 

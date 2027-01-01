@@ -135,15 +135,16 @@ func _habits() -> void:
 func _weak_spots() -> void:
 	var tanks: Dictionary = DefensePlan.WAVES[1]
 	var none := DefensePlan.adapted(tanks, "X", 0, 0)
-	_check("no TOW: one more tank", none["column"].count("t80bv") == tanks["column"].count("t80bv") + 1 and none["column"].size() == tanks["column"].size(), none["why"])
+	var count := func(w: Dictionary, kinds: Array) -> int: return w["column"].filter(func(k: String) -> bool: return k in kinds).size()
+	_check("no TOW: one more tank", count.call(none, DefensePlan.TANKS) == count.call(tanks, DefensePlan.TANKS) + 1 and none["column"].size() == tanks["column"].size(), none["why"])
 	var hinds := func(p: Dictionary) -> int: return p["air"].reduce(func(n: int, a: Array) -> int: return n + (int(a[1]) if a[0] == "mi24v" else 0), 0)
 	_check("one answer an attack", hinds.call(none) == hinds.call(tanks))
 	var bare := DefensePlan.adapted(tanks, "X", 1, 0)
 	_check("no Stingers: one more Hind", hinds.call(bare) == hinds.call(tanks) + 1 and bare["column"] == tanks["column"], bare["why"])
 	var many := DefensePlan.adapted(tanks, "X", 3, 1)
-	_check("many TOWs: more infantry and artillery", many["column"].count("bmp2") == tanks["column"].count("bmp2") + 1 and many["heavy"] and hinds.call(many) == hinds.call(tanks), many["why"])
+	_check("many TOWs: more infantry and artillery", count.call(many, DefensePlan.CARRIERS) == count.call(tanks, DefensePlan.CARRIERS) + 1 and many["heavy"] and hinds.call(many) == hinds.call(tanks), many["why"])
 	_check("a sound position gets the usual attack", DefensePlan.adapted(tanks, "X", 2, 1) == tanks)
-	_check("scouts without a BMP", DefensePlan.adapted(DefensePlan.WAVES[0], "X", 0, 1)["column"].count("bmp2") == 1)
+	_check("scouts without a BMP", DefensePlan.adapted(DefensePlan.WAVES[0], "X", 0, 1)["column"].count("bmp1") == 1)
 
 
 # --- in the game ------------------------------------------------------------------------------------------------

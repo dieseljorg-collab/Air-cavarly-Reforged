@@ -25,7 +25,7 @@ func _main() -> void:
 	for n in [drill, battle, pool, pool.ground_fire]:
 		n.set_process(false)
 		n.set_physics_process(false)
-	_check("eighteen vehicles in line, six hulks, no crews", drill.line.size() == 18 and drill.hulks.size() == 6
+	_check("22 vehicles in line, six hulks, no crews", drill.line.size() == 22 and drill.hulks.size() == 6
 		and pool.vehicles.all(func(v: VehicleBrain) -> bool: return v.drill and v.occupants().is_empty()))
 	var stinger := battle.soldiers.filter(func(s: SoldierBrain) -> bool: return s.manpads == "stinger")
 	_check("a Stinger team watches the sky", stinger.size() == 1 and stinger[0].team == SoldierBrain.FRIENDLY and stinger[0].buddy != null)
@@ -67,7 +67,7 @@ func _main() -> void:
 			_check("%s is home (%.1f m, %.0f deg off)" % [l[0], v.pos.distance_to(v.home), rad_to_deg(off)], v.pos.distance_to(v.home) < 4.5 and off < 0.5)
 		_check("the hulks are hit %s" % [drill.hulks.map(func(v: VehicleBrain) -> bool: return v.destroyed)], drill.hulks.all(func(v: VehicleBrain) -> bool: return v.destroyed))
 		var there := blasts.filter(func(p: Vector3) -> bool: return Vector2(p.x, p.z).distance_to(VehicleDrill.IMPACT) < 160.0)
-		_check("55 rounds on the fields (%d), nothing near the base" % there.size(), there.size() == 55
+		_check("63 rounds on the fields (%d), nothing near the base" % there.size(), there.size() == 63
 			and blasts.all(func(p: Vector3) -> bool: return Vector2(p.x, p.z).length() > 800.0))
 	print("vehicle_drill_test: %s" % ("ALL PASS" if fails == 0 else "%d FAILED" % fails))
 	quit(1 if fails > 0 else 0)

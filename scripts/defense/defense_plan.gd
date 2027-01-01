@@ -10,8 +10,12 @@ const MANY_MISSILES := 3            # of ARMOUR_KILLERS at one position
 ## What stops a tank there, and what stops an aircraft (with the Stinger teams).
 const ARMOUR_KILLERS := ["tow", "m2", "leo2", "marder"]
 const SKY_GUNS := ["m167", "gepard"]
+## Theirs: tanks, and what carries infantry and missiles.
+const TANKS := ["t80bv", "t64b"]
+const CARRIERS := ["bmp2", "bmp1"]
 const LULL := 360.0                  # s between two waves
 const OVERTIME := 180.0              # s a fight for a position may go on after its wave's time is up
+const GATES := 600.0                 # s the same for a column with no position of ours left before Fulda
 
 ## The three attacks. steps: how many positions down its road a column may take (Fulda counts as one). column: the
 ## vehicles, in the order they drive; `side`: a second column on another road. air: [kind, number, m out, s after
@@ -20,14 +24,14 @@ const WAVES := [
 	{"name": "RECONNAISSANCE", "seconds": 300.0, "steps": 1, "say": "SCOUTS WITH TWO HINDS",
 		"column": ["brdm2", "brdm2", "btr70", "btr70"], "air": [["mi24v", 2, 6000.0, 40.0], ["su17", 1, 11000.0, 110.0]], "guns": false},
 	{"name": "TANK ATTACK", "seconds": 480.0, "steps": 2, "say": "TANKS, INFANTRY AND JETS",
-		"column": ["t80bv", "bmp2", "t80bv", "bmp2", "bmp2", "zsu234"], "air": [["su25", 2, 11000.0, 20.0], ["su17", 1, 11000.0, 75.0], ["mig29", 2, 9000.0, 130.0], ["mi24v", 2, 6000.0, 170.0]], "guns": true},
+		"column": ["t64b", "bmp1", "t64b", "bmp2", "bmp1", "zsu234"], "air": [["su25", 2, 11000.0, 20.0], ["su17", 1, 11000.0, 75.0], ["mig29", 2, 9000.0, 130.0], ["mi24v", 2, 6000.0, 170.0]], "guns": true},
 	{"name": "MAIN ATTACK", "seconds": 600.0, "steps": 3, "say": "EVERYTHING THEY HAVE, ON TWO ROADS",
-		"column": ["t80bv", "t80bv", "bmp2", "t80bv", "bmp2", "t80bv", "bmp2", "zsu234", "sa8"], "side": ["brdm2", "btr70", "btr70", "bmp2"],
+		"column": ["t80bv", "t80bv", "bmp2", "t64b", "bmp2", "t80bv", "bmp1", "zsu234", "sa8"], "side": ["brdm2", "btr70", "btr70", "bmp1"],
 		"air": [["su24", 2, 11000.0, 15.0], ["mig29", 2, 9000.0, 45.0], ["mi24v", 2, 6000.0, 120.0], ["su17", 1, 11000.0, 200.0], ["mi24v", 2, 6000.0, 330.0],
 			["mig29", 2, 9000.0, 380.0], ["su25", 2, 11000.0, 420.0]], "guns": true},
 ]
 ## The artillery on the far side of the border: kind and place.
-const BATTERY := [["bm21", Vector2(20650, -14620)], ["d30", Vector2(20720, -14700)], ["d30", Vector2(20780, -14650)], ["zsu234", Vector2(20600, -14740)]]
+const BATTERY := [["bm21", Vector2(20650, -14620)], ["akatsiya", Vector2(20720, -14700)], ["d30", Vector2(20780, -14650)], ["zsu234", Vector2(20600, -14740)]]
 const ROAD_NAMES := {"north": "NORTH ROAD", "centre": "CENTRE ROAD", "south": "SOUTH ROAD"}
 
 ## What is there to give out: how many of each the whole battle long. The aircraft that bring it are the other limit.
@@ -45,6 +49,7 @@ const ORDERS := {
 	"leopard": {"name": "LEOPARD 2", "count": 2, "by": ["road"]},
 	"marder": {"name": "MARDER", "count": 2, "by": ["road"]},
 	"gepard": {"name": "GEPARD", "count": 2, "by": ["road"]},
+	"m109": {"name": "M109 HOWITZER", "count": 2, "by": ["road"]},
 	"c130": {"name": "C-130: GUN + AMMO", "count": 4, "by": ["c130"]},
 	"cobra": {"name": "2 COBRAS", "count": 3, "by": ["air"]},
 	"a10": {"name": "2 A-10", "count": 2, "by": ["air"]},
@@ -67,8 +72,8 @@ static func adapted(w: Dictionary, name: String, anti_tank: int, anti_air: int) 
 	var out := w.duplicate(true)
 	var column: Array = out["column"]
 	if anti_tank == 0:
-		var light := column.find("bmp2")
-		column[light if light >= 0 else column.find("btr70")] = "t80bv" if light >= 0 else "bmp2"
+		var light := column.find_custom(func(k: String) -> bool: return k in CARRIERS)
+		column[light if light >= 0 else column.find("btr70")] = "t80bv" if light >= 0 else "bmp1"
 		out["why"] = "NO TOW AT %s, HEAVIER ARMOUR COMES" % name
 	elif anti_air == 0:
 		for a: Array in out["air"]:
@@ -76,8 +81,8 @@ static func adapted(w: Dictionary, name: String, anti_tank: int, anti_air: int) 
 				a[1] = int(a[1]) + 1
 				break
 		out["why"] = "NO STINGERS AT %s, ONE MORE HIND COMES" % name
-	elif anti_tank >= MANY_MISSILES and column.count("t80bv") > 1:
-		column[column.rfind("t80bv")] = "bmp2"
+	elif anti_tank >= MANY_MISSILES and column.filter(func(k: String) -> bool: return k in TANKS).size() > 1:
+		column[column.rfind_custom(func(k: String) -> bool: return k in TANKS)] = "bmp2"
 		out["heavy"] = true
 		out["why"] = "MANY TOW AT %s, MORE INFANTRY AND SHELLS COME" % name
 	return out

@@ -4,6 +4,9 @@ Guide drawing (public domain) and photographs of preserved tanks (looked at, not
 wheels, 80 shoes 580 mm wide; Kontakt-1 blocks on the glacis, turret and skirts.
 """
 from kit import *
+from cast import Casting, boot
+from craft import span
+import mg
 
 NAME, SIZE = "t80bv", 2048
 RING = V((0, .20, 1.44))
@@ -43,7 +46,7 @@ def block(b, c, n, u, w=.135, h=.255, t=.075):
     lo = [c + a * x * (w / 2 - .004) + u * y * (h / 2 - .004) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     hi = [c + n * t + a * x * (w / 2 - .016) + u * y * (h / 2 - .016) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     mid = [p + n * (t - .014) for p in lo]
-    b.add(lo + mid + hi, [(i, (i + 1) % 4, (i + 1) % 4 + 4, i + 4) for i in range(4)] + [(i + 4, (i + 1) % 4 + 4, (i + 1) % 4 + 8, i + 8) for i in range(4)] + [(8, 9, 10, 11)], PAINT)
+    b.add(lo + mid + hi, [(i, (i + 1) % 4, (i + 1) % 4 + 4, i + 4) for i in range(4)] + [(i + 4, (i + 1) % 4 + 4, (i + 1) % 4 + 8, i + 8) for i in range(4)] + [(8, 9, 10, 11), (3, 2, 1, 0)], PAINT)
 
 
 def body():
@@ -209,24 +212,25 @@ def tail(b):
     b.both(rear)
 
 
+# The casting after museum photographs: widest at its foot on the deck, cheeks leaning in, a long flat roof that falls to the gun.
+PLAN = ((0, 1.13), (22, 1.27), (45, 1.37), (68, 1.35), (90, 1.27), (112, 1.19), (135, 1.14), (158, 1.12), (180, 1.12))
+RISE = ((1.400, .985, .985), (1.425, 1.0, 1.0), (1.58, .985, .98), (1.74, .950, .945), (1.875, .890, .900), (1.985, .785, .835), (2.070, .610, .710), (2.122, .380, .490), (2.138, .150, .210))
+CAST = Casting(RING, PLAN, RISE, .05, 1.72, None, 1.41)
+skin, top = CAST.skin, CAST.top
+
+
 def turret():
     t = Part("Turret", RING)
-    c = V((0, RING.y, 0))
-
-    def plan(a):
-        """Radius at angle a (0 = ahead, clockwise degrees)."""
-        pts = ((0, 1.18), (22, 1.32), (45, 1.36), (70, 1.29), (95, 1.21), (130, 1.17), (180, 1.13))
-        a = abs(a)
-        for (a0, r0), (a1, r1) in zip(pts, pts[1:]):
-            if a <= a1:
-                f = (a - a0) / (a1 - a0)
-                f = f * f * (3 - 2 * f)
-                return r0 + (r1 - r0) * f
-    N = 40
-    rings = []
-    for z, k in ((1.45, .86), (1.50, .945), (1.60, .995), (1.72, 1.0), (1.86, .955), (1.98, .865), (2.08, .745), (2.145, .60), (2.17, .42)):
-        rings.append([c + V((math.sin(math.radians(a)) * plan(a if a <= 180 else 360 - a) * k, math.cos(math.radians(a)) * plan(a if a <= 180 else 360 - a) * k, z)) for a in [360 * i / N for i in range(N)]])
-    t.loft(rings, PAINT, True)
+    shell = CAST.shell()
+    shell.cut(span((-.215, 2, 1.56), (.215, RING.y + .60, 2.02)).bevel(.06, 3), mat=DARK)
+    shell.to(t, PAINT)
+    for s in (-1, 1):
+        t.pipe([skin(s * a, 1.50, .001)[0] for a in range(24, 171, 9)], .006, PAINT, 5)          # seam of the cast halves
+        for a, z in ((86, 1.93), (150, 1.90)):                                                   # lifting hooks
+            p, n = skin(s * a, z)
+            u = V((-math.cos(math.radians(s * a)), math.sin(math.radians(s * a)), 0))
+            t.pipe(round_path([p - u * .07 - n * .01, p - u * .06 + n * .085, p + u * .06 + n * .085, p + u * .07 - n * .01], .04, 3), .018, PAINT, 6)
+    boot(t, CAST.ray, TRUNNION.z, 1.53, .205, .228)
     mantlet(t)
     era(t)
     roof(t)
@@ -235,24 +239,23 @@ def turret():
 
 
 def mantlet(t):
-    # the gun's opening with its canvas collar
-    t.lathe([(.30, 1.10), (.335, 1.30), (.325, 1.46), (.27, 1.60), (.235, 1.72), (.20, 1.74)], (0, 0, TRUNNION.z - .01), (0, 1, 0), CANVAS, 18, cap=False)
-    for r, y in ((.335, 1.47), (.275, 1.59)):
-        t.lathe([(r - .05, y - .025), (r + .012, y - .012), (r + .012, y + .012), (r - .05, y + .025)], (0, 0, TRUNNION.z - .01), (0, 1, 0), CANVAS, 18, cap=False)
     # Luna searchlight on its arm, right of the gun, and the coaxial gun's port
     l = V((.56, 1.72, 1.79))
-    t.lathe([(.06, -.20), (.17, -.12), (.205, -.02), (.205, .05), (.185, .055)], l, (0, 1, 0), PAINT, 20, cap=False)
-    t.lathe([(.187, .05), (.12, .064), (0, .068)], l, (0, 1, 0), LAMP, 20, cap=False)
-    t.pipe([l + V((-.16, -.10, 0)), l + V((-.30, -.14, .03)), l + V((-.34, -.30, .02))], .022, PAINT, 6)
-    t.pipe([l + V((.0, -.12, -.16)), l + V((0, -.38, -.10))], .025, PAINT, 6)
-    t.cyl((.27, 1.44, 1.90), (.27, 1.60, 1.90), .035, DARK, 8)
+    t.lathe([(.06, -.20), (.17, -.12), (.205, -.02), (.205, .05), (.188, .058), (.180, .045)], l, (0, 1, 0), PAINT, 20, cap=False)
+    t.lathe([(.186, .048), (.12, .060), (0, .064)], l, (0, 1, 0), LAMP, 20, cap=False)
+    t.pipe([l + V((-.16, -.10, 0)), l + V((-.30, -.14, .03)), skin(21, 1.84)[0]], .022, PAINT, 6)
+    t.pipe([l + V((.0, -.12, -.16)), skin(28, 1.68)[0]], .025, PAINT, 6)
+    p = skin(14, 1.90)[0]
+    t.cyl(p - V((0, .05, 0)), p + V((0, .13, 0)), .035, DARK, 10)
 
 
 def era(t):
     """The wedge of Kontakt-1 round the front: an upper and a lower box in every place."""
-    def run(s, a0, a1, n, r=1.62):
+    def run(s, a0, a1, n):
         for k in range(n):
             a = math.radians(a0 + (a1 - a0) * k / (n - 1))
+            r = skin(s * math.degrees(a), 1.74)[0]
+            r = V((r.x, r.y - RING.y)).length + .225
             d = V((s * math.sin(a), math.cos(a), 0))
             side = V((math.cos(a), -s * math.sin(a), 0))
             p = V((0, RING.y, 0)) + d * r
@@ -276,29 +279,29 @@ def era(t):
                 if s > 0 and i == 1 and k > 1:
                     continue
                 d = V((s * math.sin(a), math.cos(a), 0))
-                nrm = (d * (.42 - i * .15) + V((0, 0, 1))).normalized()
-                u = (V((0, 0, 1)) * .001 + d - nrm * d.dot(nrm)).normalized()
-                block(t, V((0, RING.y, 2.055 + i * .085)) + d * r, nrm, u, .155, .262, .065)
+                p, nrm = top(d.x * r, RING.y + d.y * r)
+                u = (d - nrm * d.dot(nrm)).normalized()
+                block(t, p + nrm * .004, nrm, u, .155, .262, .065)
 
 
 def roof(t):
     # gunner's sight 1G42 in its armoured box, left of the gun
-    t.span((-.60, .98, 2.02), (-.34, .56, 2.29), PAINT, .014)
+    t.span((-.60, .98, 1.86), (-.34, .56, 2.29), PAINT, .014)
     t.box((-.47, .985, 2.21), (.18, .012, .11), GLASS)
     t.span((-.61, 1.04, 2.283), (-.33, .55, 2.30), PAINT)
     # night sight in front of the gunner's hatch
-    t.lathe([(.085, 0), (.085, .13), (.07, .15), (0, .15)], (-.72, .40, 2.09), (0, 0, 1), PAINT, 12)
+    t.lathe([(.085, -.16), (.085, .13), (.07, .15), (0, .15)], (-.72, .40, 2.09), (0, 0, 1), PAINT, 12)
     t.box((-.72, .485, 2.18), (.10, .01, .06), GLASS)
     # gunner's hatch, left: lid with its vent
     c = V((-.56, -.10, 2.135))
-    t.lathe([(.33, -.06), (.33, .03), (.295, .05), (.295, .075), (.24, .095), (0, .10)], c, (0, 0, 1), PAINT, 22)
+    t.lathe([(.33, -.20), (.33, .03), (.295, .05), (.295, .075), (.24, .095), (0, .10)], c, (0, 0, 1), PAINT, 22)
     t.lathe([(.075, 0), (.075, .04), (.05, .05), (0, .05)], c + V((.06, -.04, .098)), (0, 0, 1), PAINT, 10)
     handle(t, c + V((-.20, .09, .08)), c + V((-.02, .15, .09)), (0, 0, .04))
     periscope(t, c + V((-.02, .36, -.02)), .20, .10, .10)
     periscope(t, c + V((-.33, .22, -.05)), .16, .09, .10, -50)
     # commander's cupola, right: ring, TKN-3 sight, OU-3 lamp and the NSVT on its mount
     c = V((.52, -.02, 2.135))
-    t.lathe([(.40, -.08), (.40, .05), (.36, .085), (.34, .11), (.28, .13), (0, .15)], c, (0, 0, 1), PAINT, 26)
+    t.lathe([(.40, -.24), (.40, .05), (.36, .085), (.34, .11), (.28, .13), (0, .15)], c, (0, 0, 1), PAINT, 26)
     for a in (-75, -38, 38, 75):
         r = rot('Z', -a)
         periscope(t, c + r @ V((0, .345, .045)), .15, .08, .085, a)
@@ -306,41 +309,26 @@ def roof(t):
     t.box(c + V((0, .438, .11)), (.16, .010, .07), GLASS)
     head_lamp(t, c + V((.21, .44, .17)), .085, .12, False)
     t.cyl(c + V((.21, .36, .05)), c + V((.21, .36, .15)), .02, PAINT, 6)
-    nsvt(t, c + V((0, -.24, .14)))
+    mg.nsvt(t, c + V((0, -.02, .142)))
     # antenna, vent, wind sensor mast
-    t.lathe([(.05, 0), (.05, .06), (.03, .09), (.02, .20), (.008, .24)], (-.42, -.68, 2.10), (0, 0, 1), DARK, 8)
+    t.lathe([(.05, -.12), (.05, .06), (.03, .09), (.02, .20), (.008, .24)], (-.42, -.68, 2.10), (0, 0, 1), DARK, 8)
     t.cyl((-.42, -.68, 2.32), (-.42, -.72, 3.9), .006, DARK, 4)
-    t.lathe([(.12, -.04), (.12, .05), (.09, .075), (0, .08)], (.02, -.52, 2.13), (0, 0, 1), PAINT, 14)
-    t.cyl((.05, -.80, 2.05), (.05, -.80, 2.52), .012, PAINT, 6)
+    t.lathe([(.12, -.14), (.12, .05), (.09, .075), (0, .08)], (.02, -.52, 2.13), (0, 0, 1), PAINT, 14)
+    t.cyl((.05, -.80, 1.85), (.05, -.80, 2.52), .012, PAINT, 6)
     t.cyl((.05, -.80, 2.52), (.05, -.80, 2.58), .03, DARK, 8)
-    for x, y in ((-1.02, .45), (1.05, .35), (0, -.92)):
-        handle(t, (x - .06, y, 1.94), (x + .06, y, 1.94), (0, 0, .16), .014)
-
-
-def nsvt(t, c):
-    """The 12.7 mm NSVT over the commander's hatch, pointing ahead."""
-    t.box(c + V((0, 0, .05)), (.16, .14, .16), PAINT, .015)
-    t.box(c + V((0, .02, .19)), (.10, .34, .10), PAINT, .012)
-    g = c + V((0, .05, .285))
-    t.box(g, (.085, .62, .11), GUN, .012)
-    t.box(g + V((0, -.36, -.01)), (.05, .12, .07), GUN, .01)
-    t.lathe([(.030, .30), (.026, .36), (.021, .40), (.019, 1.02), (.036, 1.06), (.030, 1.22), (.012, 1.22), (.010, 1.10), (0, 1.10)], g, (0, 1, 0), GUN, 10, cap=False)
-    t.cyl(g + V((0, .30, -.045)), g + V((0, .66, -.045)), .014, GUN, 6)
-    t.box(g + V((.20, .06, -.05)), (.17, .36, .24), PAINT, .012)          # ammunition box
-    t.box(g + V((.10, .10, .03)), (.06, .12, .035), GUN, .006)
-    t.pipe([g + V((-.05, -.30, -.02)), g + V((-.11, -.42, -.02)), g + V((-.11, -.52, .01))], .013, GUN, 5)
-    t.box(g + V((0, -.10, .085)), (.025, .18, .05), GUN, .006)
 
 
 def rear_gear(t):
     # smoke launchers: four tubes each side behind the blocks
     for s in (-1, 1):
         for k in range(4):
-            a = math.radians(82 + k * 7)
-            p = V((s * math.sin(a) * 1.36, RING.y + math.cos(a) * 1.36, 1.86 + (k % 2) * .11))
-            d = V((s * (.62 + k * .05), .60 - k * .05, .55)).normalized()
-            t.lathe([(0, -.13), (.046, -.13), (.046, .15), (.038, .15), (.036, .06), (0, .06)], p, d, PAINT, 10, cap=False)
-            t.box(p - d * .10 + V((-s * .06, 0, -.02)), (.12, .05, .04), PAINT)
+            a = s * (80 + (k // 2) * 9)
+            p, n = skin(a, 1.66 + (k % 2) * .13)
+            d = V((s * .66, .50, .56)).normalized()
+            q = p + n * .10
+            t.lathe([(0, -.13), (.034, -.13), (.046, -.115), (.046, .15), (.050, .152), (.050, .166), (.040, .166), (.036, .06), (0, .06)], q, d, PAINT, 12, cap=False)
+            t.cyl(p - n * .02, q, .026, PAINT, 8)
+            t.cyl(p - n * .02 - V((0, 0, .05)), q - d * .09, .016, PAINT, 6)
     # stowage boxes on the back, the wading tube strapped across them
     for x0, x1, y0, y1 in ((-1.12, -.40, -.72, -1.18), (.36, 1.10, -.72, -1.18)):
         t.span((x0, y0, 1.60), (x1, y1, 1.99), PAINT, .025)

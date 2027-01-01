@@ -31,7 +31,7 @@ MUD = (.105, .085, .055)
 def setup(kind):
     m = importlib.import_module(kind)
     paint.SIZE = {G: m.SIZE}
-    paint.LOOK.update(Rubber=("dusty", (.028, .028, .027), .92, 0), Steel=("dusty", (.095, .085, .072), .6, .5), Wood=("dusty", (.16, .105, .055), .9, 0),
+    paint.LOOK.update(Rubber=("dusty", (.028, .028, .027), .92, 0), Steel=("dusty", (.095, .085, .072), .6, .5), Wood=("dusty", (.16, .105, .055), .9, 0), Brass=("clean", (.30, .19, .07), .35, .8),
                       Dark=("clean", (.012, .012, .012), .8, 0), Glass=("clean", (.012, .022, .030), .08, 0))
     paint.LOOK.update(m.LOOK)
     paint.LOOK["Inside"] = ("inside", *m.LOOK["Paint"][1:])
@@ -132,7 +132,7 @@ def views(m):
     return v
 
 
-TINT = dict(Rubber=(.03, .03, .03), Steel=(.12, .10, .08), Glass=(.03, .06, .09), Dark=(.01, .01, .01), Gun=(.04, .04, .045), Wood=(.2, .12, .06), Canvas=(.13, .13, .08), Lamp=(.3, .3, .28), Inside=(.42, .47, .30))
+TINT = dict(Rubber=(.03, .03, .03), Steel=(.12, .10, .08), Glass=(.03, .06, .09), Dark=(.01, .01, .01), Gun=(.04, .04, .045), Wood=(.2, .12, .06), Brass=(.45, .30, .10), Canvas=(.13, .13, .08), Lamp=(.3, .3, .28), Inside=(.42, .47, .30))
 
 
 def shoot(m, out, names=None, grey=False, size=(880, 544), samples=10):

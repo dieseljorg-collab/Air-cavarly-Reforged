@@ -266,6 +266,43 @@ const KINDS := {
 		"gun_height": 1.5, "gun_z": 0.7, "enclosed": true, "gun_round": "127x108", "missile_only": true,
 		"gun_view": 0.0, "gun_falloff": 1.0, "aa_fire": "osa", "stays": true, "burns": [9.0, 200.0],
 		"sam": {"kind": "osa", "count": 6, "reload": 60.0}},
+	# T-64B, the tank of most Soviet regiments in Germany in 1988: the T-80's gun in a smaller hull, here
+	# without bricks on it, so a rocket in its side goes through. Hull 6.54 (9.23 with the gun) x 3.42 x 2.17 m.
+	"t64b": {"name": "T-64B", "seats": 3, "health": 1500.0, "blast": 0.1,
+		"armour": {"front": 460.0, "side": 75.0, "rear": 40.0, "top": 28.0},
+		"max_speed": 12.5, "accel": 2.0, "length": 6.54, "width": 3.42, "height": 2.17,
+		"gun_height": 0.4, "gun_z": 0.0, "enclosed": true, "gun_round": "125mm",
+		"gun_view": 480.0, "gun_falloff": 950.0, "aa_fire": "dshk", "splinter_proof": true,
+		"cannon": {"rest": Vector2(7.5, 9.5), "blast": 6.0, "damage": 140.0}},
+	# BMP-1P: the BMP-2's hull under a small one-man turret with a short 73 mm gun that is no use against
+	# aircraft (only the machine gun beside it), a Fagot launcher on the roof. 6.74 x 3.15 x 1.92 m.
+	"bmp1": {"name": "BMP-1", "seats": 10, "health": 650.0, "blast": 0.45,
+		"armour": {"front": 28.0, "side": 16.0, "rear": 16.0, "top": 7.0},
+		"max_speed": 13.0, "accel": 2.3, "length": 6.73, "width": 3.15, "height": 2.04,
+		"gun_height": 0.7, "gun_z": -0.1, "enclosed": true, "gun_round": "73mm",
+		"gun_view": 320.0, "gun_falloff": 550.0, "aa_fire": "pkt",
+		"cannon": {"rest": Vector2(7.5, 10.0), "blast": 4.0, "damage": 95.0},
+		"section": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper", "rifleman"],
+		"missile": {"count": 4, "reach": Vector2(100.0, 2000.0), "speed": 186.0, "rest": Vector2(16.0, 23.0)}},
+	# M109A2: the M198's shell from a turret on tracks, behind aluminium that stops splinters and rifle
+	# fire. It drives to its place, turns all the way round and can fire straight. 6.2 (9.1 with the gun) x 3.15 x 2.9 m.
+	"m109": {"name": "M109 HOWITZER", "seats": 6, "health": 560.0, "blast": 0.6,
+		"armour": {"front": 20.0, "side": 15.0, "rear": 15.0, "top": 12.0},
+		"max_speed": 12.0, "accel": 1.8, "length": 6.2, "width": 3.15, "height": 2.9,
+		"gun_height": 0.5, "gun_z": 0.6, "enclosed": true, "gun_round": "155mm",
+		"gun_view": 350.0, "gun_falloff": 600.0, "aa_fire": "m2hb", "stays": true,
+		"cannon": {"rest": Vector2(12.0, 16.0), "blast": 12.0, "damage": 240.0},
+		"artillery": {"rounds": 4, "gap": 12.0, "rest": 45.0, "reach": Vector2(800.0, 18000.0), "speeds": [140.0, 220.0, 320.0, 430.0],
+			"spread": 0.004, "blast": 12.0, "damage": 260.0}},
+	# 2S3 Akatsiya: 152 mm, the Soviet answer to the M109, behind every division's tanks. 6.97 (8.4) x 3.25 x 3.05 m.
+	"akatsiya": {"name": "2S3 HOWITZER", "seats": 4, "health": 560.0, "blast": 0.7,
+		"armour": {"front": 30.0, "side": 15.0, "rear": 15.0, "top": 12.0},
+		"max_speed": 12.0, "accel": 1.8, "length": 6.97, "width": 3.25, "height": 2.8,
+		"gun_height": 0.5, "gun_z": 1.1, "enclosed": true, "gun_round": "152mm",
+		"gun_view": 350.0, "gun_falloff": 600.0, "aa_fire": "pkt", "stays": true,
+		"cannon": {"rest": Vector2(13.0, 17.0), "blast": 11.0, "damage": 230.0},
+		"artillery": {"rounds": 4, "gap": 14.0, "rest": 55.0, "reach": Vector2(800.0, 17000.0), "speeds": [140.0, 220.0, 320.0, 425.0],
+			"spread": 0.005, "blast": 11.0, "damage": 240.0}},
 	# Stores for a helicopter to bring: a ton of ammunition on a pallet, a 500 gallon fuel drum
 	"stores": {"name": "AMMUNITION", "seats": 1, "health": 90.0, "blast": 1.0,
 		"armour": {"front": 1.0, "side": 1.0, "rear": 1.0, "top": 1.0},

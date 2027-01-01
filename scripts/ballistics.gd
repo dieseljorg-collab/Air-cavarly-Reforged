@@ -70,9 +70,13 @@ const ROUNDS := {
 	# 35x228 (KDA on the Gepard): a heavy shell that keeps its speed, bursts on impact
 	"35x228": {"velocity": 1175.0, "k": 0.00028, "tracer": 2600.0, "colour": Color(1.0, 0.45, 0.18),
 		"he": 3.4, "he_damage": 130.0, "life": 7.0},
-	# 105 mm M102 firing straight at something: HEAT-T at 494 m/s; the 155 mm never does
+	# 105 mm M102 firing straight at something: HEAT-T at 494 m/s; the 155 mm of the M109 (the towed one never does)
 	"105mm": {"velocity": 494.0, "k": 0.0002, "tracer": 3000.0, "colour": Color(1.0, 0.45, 0.2)},
 	"155mm": {"velocity": 565.0, "k": 0.0001, "tracer": 3000.0, "colour": Color(1.0, 0.45, 0.2)},
+	# 152 mm of the 2S3, straight at something close
+	"152mm": {"velocity": 600.0, "k": 0.0001, "tracer": 3000.0, "colour": Color(0.45, 1.0, 0.35)},
+	# 73 mm of the BMP-1: a slow, light shell with a short reach
+	"73mm": {"velocity": 560.0, "k": 0.0004, "tracer": 1800.0, "colour": Color(0.45, 1.0, 0.35)},
 	# 23x152B OFZT / BZT (ZU-23-2 anti-aircraft gun): ~970 m/s, a heavy 190 g shell that keeps
 	# its speed well (~690 m/s at 1000 m); the HE shells burst on impact, every few a tracer
 	"23x152": {"velocity": 970.0, "k": 0.00034, "tracer": 2000.0, "colour": Color(0.45, 1.0, 0.35),
@@ -114,6 +118,8 @@ const TERMINAL := {
 	"25x137": {"cal": 25.0, "pen": 60.0, "kind": "api"},
 	"105mm": {"cal": 105.0, "pen": 130.0, "kind": "heat", "blast": 7.5},
 	"155mm": {"cal": 155.0, "pen": 60.0, "kind": "heat", "blast": 12.0},
+	"152mm": {"cal": 152.0, "pen": 60.0, "kind": "heat", "blast": 11.0},
+	"73mm": {"cal": 73.0, "pen": 300.0, "kind": "heat", "blast": 4.0},
 	"30x165": {"cal": 30.0, "pen": 55.0, "kind": "api"},
 	"30x173": {"cal": 30.0, "pen": 69.0, "kind": "api"},
 	"23x152": {"cal": 23.0, "pen": 25.0, "kind": "api"},
@@ -129,7 +135,7 @@ const TERMINAL := {
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm", "30x173", "tow2", "120mm", "20x139", "35x228"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm", "30x173", "tow2", "120mm", "20x139", "35x228", "152mm", "73mm"]
 
 
 static func round_data(id: String) -> Dictionary:

@@ -2,6 +2,7 @@
 1.83 m to the roof, 2.5 m over the .50 calibre machine gun; five 610 mm wheels, track 381 mm wide.
 The gun stands on the commander's cupola, which turns: it is the "turret" here.
 """
+import mg
 import us
 from kit import *
 from us import CAMO, LOOK, SIGN
@@ -215,7 +216,7 @@ def gun():
         g.span((x, c.y - .12, c.z - .06), (x + .013, c.y + .14, c.z + .04), PAINT)
     g.span((-.075, c.y - .12, c.z - .07), (.075, c.y + .14, c.z - .055), PAINT)
     g.cyl((0, c.y - .02, c.z - .10), (0, c.y - .02, c.z - .06), .03, STEEL, 8)
-    us.m2hb(g, c)
+    mg.m2hb(g, c)
     return g
 
 

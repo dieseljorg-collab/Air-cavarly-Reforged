@@ -5,6 +5,7 @@ sizes: 6.88 m long, 3.38 m wide, 3.02 m to the top of the sight, 0.45 m under th
 """
 import craft
 import de
+import mg
 from craft import Part, cube, span, tube, ball, extrude, bridge, rounded
 from kit import *
 from de import CAMO, LOOK, SIGN
@@ -335,11 +336,8 @@ def gun():
     g.box(m + V((.16, -.12, .0)), (.16, .14, .10), PAINT, .012)
     cube(m + V((-.23, -.22, .02)), (.25, .46, .30)).taper(lambda q: q.z < m.z, (.80, .9, 1), m + V((-.20, -.2, 0))).bevel(.02).to(g, PAINT)
     g.box(m + V((-.23, -.22, .175)), (.27, .48, .018), PAINT, 0)
-    g.lathe([(0, .10), (.034, .10), (.034, .52), (.024, .53), (.020, .57), (.031, .61), (.034, .66), (.021, .66), (.017, .60), (0, .60)], m, (0, 1, 0), GUN, 10, cap=False)
-    for k in range(4):
-        for a in (.6, math.pi - .6):
-            d = V((math.cos(a), 0, math.sin(a)))
-            g.box(m + V((0, .24 + k * .075, 0)) + d * .0335, (.006, .040, .018), DARK, 0, rot('Y', -math.degrees(a)))
+    with mg.at(g, m):
+        mg.mg3_barrel(g)
     craft.cloth(g, m + V((0, -.18, -.16)), (.17, .30, .22), .05, .10, 3, CANVAS, .35)
     return g
 

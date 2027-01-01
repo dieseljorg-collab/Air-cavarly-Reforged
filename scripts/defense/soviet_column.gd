@@ -129,6 +129,14 @@ func in_contact() -> bool:
 	return state == "fight"
 
 
+## Our last position on its road has fallen and it may go on: only the town's own men are left before Fulda, and
+## the clock does not save the town from it.
+func at_the_gates() -> bool:
+	if plan_steps <= 0 or beaten() or state not in ["march", "fight", "form"]:
+		return false
+	return not _posts.any(func(p: DefensePost) -> bool: return not p.town and not p.lost and p.along > head - 300.0)
+
+
 ## Where it is, for the map: the first vehicle that still drives.
 func position() -> Vector3:
 	var l := living()

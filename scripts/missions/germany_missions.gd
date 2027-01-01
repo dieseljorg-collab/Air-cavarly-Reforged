@@ -36,7 +36,7 @@ static func all() -> Array:
 			"id": "eyes_border", "name": "Eyes on the Border", "kind": "Germany 1988: reconnaissance",
 			"briefing": "Soviet artillery is getting ready across the border east of Geisa. Our microphones know roughly where, not exactly. Sneak in below the hilltops, look with the gunner's SIGHT from a ridge 1.5 to 3 km away and hold the crosshair on a vehicle until it is identified. Then press ARTY and keep the sight on the target while our 155 mm guns fire. Stay low: Shilkas guard them, and if they see you they move.",
 			"squad": 0, "default_enemies": false, "par_time": 900.0, "home": RASDORF, "aircraft": "sight", "stand_in": "bo105",
-			"recon": {"area": Vector2(23400, -21500), "radius": 1900.0, "groups": ["grad", "guns", "depot"], "guards": 2,
+			"recon": {"area": Vector2(23400, -21500), "radius": 1900.0, "groups": ["grad", "sp_guns", "depot"], "guards": 2,
 				"battery": Vector2(16600, -18200), "he": 6, "guided": 3},
 			"objectives": [
 				{"type": "spot", "text": "Find the Soviet batteries", "count": 3},
