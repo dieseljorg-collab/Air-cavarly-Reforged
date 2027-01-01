@@ -23,3 +23,6 @@ scripts/world/germany_layout.gd must agree.
 
 Close-up detail: `python3 tools/germany/surfaces.py` makes textures/germany/surface.png (asphalt, cracks, gravel) and turf.png
 (grass, soil, straw); import afterwards. `road_gaps.gd` measures how far the drawn roads lie from the drawn ground.
+
+Winter: `python3 tools/germany/bare_tree.py` makes textures/germany/bare_tree.png, the bare broadleaf tree. Pictures of the map in
+another weather: `WEATHER=winter` (or snow, blizzard) before the command in tools/germany_screenshots.gd.
