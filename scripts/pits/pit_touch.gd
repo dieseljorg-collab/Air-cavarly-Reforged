@@ -49,6 +49,8 @@ const VIEWS := {
 		"LEFT": [44, -56, 66, Vector3(0.04, 0.0, 0.0)], "RIGHT": [-44, -56, 66, Vector3(-0.04, 0.0, 0.0)]},
 	"su17": {"FRONT": [0, -14, 74, Vector3.ZERO], "HUD": [0, -5, 32, Vector3.ZERO], "PANEL": [0, -38, 56, Vector3(0, -0.06, -0.08)],
 		"LEFT": [52, -48, 66, Vector3(0.04, 0.0, 0.0)], "RIGHT": [-52, -48, 66, Vector3(-0.04, 0.0, 0.0)]},
+	"mig21": {"FRONT": [0, -14, 74, Vector3.ZERO], "HUD": [0, -5, 32, Vector3.ZERO], "PANEL": [0, -38, 56, Vector3(0, -0.06, -0.08)],
+		"LEFT": [52, -48, 66, Vector3(0.04, 0.0, 0.0)], "RIGHT": [-52, -48, 66, Vector3(-0.04, 0.0, 0.0)]},
 	"a10": {"FRONT": [0, -7, 78, Vector3.ZERO], "HUD": [0, -4, 32, Vector3.ZERO], "PANEL": [0, -35, 58, Vector3.ZERO],
 		"LEFT": [48, -50, 62, Vector3.ZERO], "RIGHT": [-48, -50, 62, Vector3.ZERO]},
 }
@@ -132,7 +134,8 @@ func fire_control() -> String:
 		var handle := full.sys.fire_handle(e)
 		if full.heli.damage.zone(FullPit.ENGINES[e]) == z and full.sys.items.has(handle) and full.sys.at(handle) == 0:
 			return handle
-	return full.controls.in_pit["fire_ext"]
+	var first := full.sys.fire_first()
+	return first if first != "" else String(full.controls.in_pit["fire_ext"])
 
 
 func card_rect() -> Rect2:

@@ -20,7 +20,7 @@ import soviet_parts as R
 from geo import move, turn
 from jet_parts import curve, rounded, soft, flat, slab
 from kit import KINDS, LOOKS, MATS, SHELL, UV, picture, record
-from soviet_parts import band, disc, on_face, seat
+from soviet_parts import band, disc, dome_quad, domelamp, on_face, seat
 from su17_layout import D
 
 np = kit.np
@@ -54,23 +54,6 @@ def lampbut(g, p, i, m):
     g.item = record(dict(i, kind="button"), p, m, (0, 0, 0), r + 4, press=.003)
     g.lathe([(r, 1), (r, 6.4), (r * .8, 7.2)], "KnobBlack", seg=16, cap=(False, False))
     dome_quad(g, r * .86, 6.9, 8.6, i["glow"])
-
-
-def dome_quad(g, r, z0, z1, glow):
-    """A low coloured dome that lights up as a whole: a fan that takes one bright spot of the picture."""
-    n = 16; u = UV["white"]; c = ((u[0] + u[2]) / 2, (u[1] + u[3]) / 2)
-    ring = lambda k, z: [(r * k * math.cos(q * math.tau / n), r * k * math.sin(q * math.tau / n), z) for q in range(n)]       # noqa: E731
-    v = ring(1, z0) + ring(.66, z0 + (z1 - z0) * .7) + [(0, 0, z1)]
-    f = [(q, (q + 1) % n, n + (q + 1) % n, n + q) for q in range(n)] + [(n + q, n + (q + 1) % n, 2 * n) for q in range(n)]
-    g.add(v, f, "Lit", 60, [c] * len(v), col=tuple(int(255 * x) for x in glow))
-
-
-def domelamp(g, p, i, m):
-    """A big signal lamp under a coloured glass dome."""
-    r = i["r"]
-    g.lathe([(r + 1.6, 0), (r + 1.6, 2.6), (r + .6, 3.4), (r - .2, 3.4), (r - .2, 1)], "DarkSteel", seg=18, cap=(False, False))
-    g.item = record(dict(i, kind="lamp"), p, m, (0, 0, 0), max(5, r))
-    dome_quad(g, r, 2.6, 5.4, i["glow"])
 
 
 def azs(g, p, i, m):

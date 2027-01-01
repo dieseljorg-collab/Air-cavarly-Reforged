@@ -25,6 +25,7 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
   well          how far aft the cockpit is cut out of the hull, when that is farther than the glass goes
   room          the cockpit below the sills is wider than between them: (x from, x to, half width, y of its ceiling), or a list of such rooms
   frame_in      the canopy frame's colour towards the pilot (linear), else dull black
+  walls_in      the same for the cockpit's walls where they are cut out of the hull
   office        the plain cockpit, see office.py"""
 import math
 import os
@@ -156,10 +157,14 @@ class Maker:
         lo = min(self.sill(x) for x in xs) - q.get("deep", .62)
         side = lambda sg: [(x, sg * hw(x) * (.6 if x == x0 else 1)) for x in xs]                 # noqa: E731
         self.opening = (xs, [p[1] for p in side(1)])
-        o = K.boolean(o, K.prism_top("cut", self.F, side(1) + side(-1)[::-1], lo, 4, m["pit"]))
+        inside = self.inside = m["pit"]
+        if "walls_in" in q:                               # the cockpit's own paint on the cut, linear colour
+            inside = self.inside = m["pit"].copy(); inside.name = self.n + "_WallsIn"
+            inside.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*q["walls_in"], 1)
+        o = K.boolean(o, K.prism_top("cut", self.F, side(1) + side(-1)[::-1], lo, 4, inside))
         if "room" in q:
             for a, c, w, top in q["room"] if isinstance(q["room"], list) else [q["room"]]:
-                o = K.boolean(o, K.prism_top("cutlow", self.F, [(a, -w), (a, w), (c, w), (c, -w)], lo, top, m["pit"]))
+                o = K.boolean(o, K.prism_top("cutlow", self.F, [(a, -w), (a, w), (c, w), (c, -w)], lo, top, inside))
         for nz in q["nozzles"]:                       # room for the jet pipes in the solid tail
             for sd in ((1, -1) if nz[2] else (1,)):
                 if nz[0] - 1 < self.body.x1:
@@ -481,7 +486,7 @@ class Maker:
             for x in xs:
                 k0, k1 = float(np.interp(x, *self.opening)) - .008, self.hump.sec(x)[3] - .004
                 rows.append([(x, self.top_at(x, k0) - .035, sg * k0)] + [(x, self.top_at(x, k) + .006, sg * k) for k in (k0, (k0 + k1) / 2, k1)])      # its inner edge folds down
-            b.add("body", self.J.grid("ledge", rows, m["coam"], sg < 0))
+            b.add("body", self.J.grid("ledge", rows, self.inside if "walls_in" in q else m["coam"], sg < 0))
         xs, ks = [a + .012 + (x1 - a - .012) * i / 6 for i in range(7)], [i / 12 * 2 - 1 for i in range(13)]
         rows = [[(x, self.top_at(x, k * (self.hump.sec(x)[3] - .012)) + .005, k * (self.hump.sec(x)[3] - .012)) for k in ks] for x in xs]
         rows.append([(x, y - .04 * max(1 - abs(k / .8) ** 3, 0) if split else y - .04, z) for (x, y, z), k in zip(rows[-1], ks)])
