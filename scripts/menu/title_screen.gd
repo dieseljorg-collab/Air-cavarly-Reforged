@@ -90,9 +90,10 @@ func _ready() -> void:
 	picker = AircraftPicker.new()
 	picker.visible = false
 	picker.airframes = true
+	picker.live = backdrop != null
 	picker.pressed.connect(func(id: String) -> void:
-		if id.begins_with("side:"):
-			return                                   # the picker shows the other list
+		if id != "close" and not id.begins_with("pick:"):
+			return                                   # he is still looking round
 		if id.begins_with("pick:"):
 			GameSettings.set_aircraft(id.substr(5))
 		picker.visible = false
@@ -141,7 +142,9 @@ func _process(dt: float) -> void:
 	_anim = move_toward(_anim, 0.0 if screen == "title" else 1.0, dt * 2.5)
 	if backdrop:
 		backdrop.focus = 0.0 if screen == "title" else 1.0
-		backdrop.show_aircraft(GameSettings.aircraft())
+		# while he chooses, the one he is looking at
+		backdrop.show_aircraft(picker.looking if screen == "aircraft" else GameSettings.aircraft())
+		picker.loading = not backdrop.is_showing(picker.looking)
 	super(dt)
 
 

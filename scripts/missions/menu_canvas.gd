@@ -256,55 +256,59 @@ func fit_size(s: String, fs: int, width: float) -> int:
 
 ## Small line icons for the menus, drawn in a box `s` wide around `c`.
 func icon(what: String, c: Vector2, s: float, col: Color) -> void:
+	icon_on(self, what, c, s, col)
+
+
+static func icon_on(ci: CanvasItem, what: String, c: Vector2, s: float, col: Color) -> void:
 	var u := s / 24.0
 	var w := maxf(2.0, 2.2 * u)
 	var line := func(pts: Array) -> void:
 		var out := PackedVector2Array()
 		for p: Vector2 in pts:
 			out.append(c + p * u)
-		draw_polyline(out, col, w, true)
+		ci.draw_polyline(out, col, w, true)
 	match what:
 		"campaign":      # a flag on its pole
 			line.call([Vector2(-7, 11), Vector2(-7, -11)])
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -10) * u, c + Vector2(9, -7) * u, c + Vector2(4, -3) * u, c + Vector2(9, 1) * u, c + Vector2(-7, 2) * u]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -10) * u, c + Vector2(9, -7) * u, c + Vector2(4, -3) * u, c + Vector2(9, 1) * u, c + Vector2(-7, 2) * u]), col)
 		"defense":       # a shield
-			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12) * u, c + Vector2(10, -8) * u, c + Vector2(9, 3) * u, c + Vector2(0, 12) * u, c + Vector2(-9, 3) * u, c + Vector2(-10, -8) * u]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12) * u, c + Vector2(10, -8) * u, c + Vector2(9, 3) * u, c + Vector2(0, 12) * u, c + Vector2(-9, 3) * u, c + Vector2(-10, -8) * u]), col)
 		"missions":      # a target
-			draw_arc(c, 8.0 * u, 0, TAU, 32, col, w, true)
-			draw_circle(c, 2.6 * u, col)
+			ci.draw_arc(c, 8.0 * u, 0, TAU, 32, col, w, true)
+			ci.draw_circle(c, 2.6 * u, col)
 			for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 				line.call([d * 5.5, d * 12.0])
 		"marine":        # rank chevrons
 			for k in 3:
 				line.call([Vector2(-9, 1 + k * 6 - 6), Vector2(0, -6 + k * 6 - 4), Vector2(9, 1 + k * 6 - 6)])
 		"free", "aircraft":   # a helicopter from above
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-3, -5) * u, c + Vector2(0, -9) * u, c + Vector2(3, -5) * u, c + Vector2(3, 3) * u, c + Vector2(1, 6) * u, c + Vector2(-1, 6) * u, c + Vector2(-3, 3) * u]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-3, -5) * u, c + Vector2(0, -9) * u, c + Vector2(3, -5) * u, c + Vector2(3, 3) * u, c + Vector2(1, 6) * u, c + Vector2(-1, 6) * u, c + Vector2(-3, 3) * u]), col)
 			line.call([Vector2(0, 5), Vector2(0, 12)])
 			line.call([Vector2(-4, 11), Vector2(4, 11)])
 			line.call([Vector2(-10, -10), Vector2(10, 8)])
 			line.call([Vector2(10, -10), Vector2(-10, 8)])
 		"jet":           # a straight-winged jet from above
-			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12) * u, c + Vector2(2, -4) * u, c + Vector2(12, -2) * u, c + Vector2(12, 2) * u, c + Vector2(2, 2) * u, c + Vector2(2, 8) * u, c + Vector2(6, 9) * u, c + Vector2(6, 12) * u, c + Vector2(-6, 12) * u, c + Vector2(-6, 9) * u, c + Vector2(-2, 8) * u, c + Vector2(-2, 2) * u, c + Vector2(-12, 2) * u, c + Vector2(-12, -2) * u, c + Vector2(-2, -4) * u]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12) * u, c + Vector2(2, -4) * u, c + Vector2(12, -2) * u, c + Vector2(12, 2) * u, c + Vector2(2, 2) * u, c + Vector2(2, 8) * u, c + Vector2(6, 9) * u, c + Vector2(6, 12) * u, c + Vector2(-6, 12) * u, c + Vector2(-6, 9) * u, c + Vector2(-2, 8) * u, c + Vector2(-2, 2) * u, c + Vector2(-12, 2) * u, c + Vector2(-12, -2) * u, c + Vector2(-2, -4) * u]), col)
 		"coop":          # two pilots
 			for k: float in [-5.5, 5.5]:
-				draw_circle(c + Vector2(k, -5) * u, 3.6 * u, col)
-				draw_arc(c + Vector2(k, 8) * u, 5.4 * u, PI, TAU, 16, col, w * 1.6, true)
+				ci.draw_circle(c + Vector2(k, -5) * u, 3.6 * u, col)
+				ci.draw_arc(c + Vector2(k, 8) * u, 5.4 * u, PI, TAU, 16, col, w * 1.6, true)
 		"training":      # a mortarboard
-			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * u, c + Vector2(12, -2) * u, c + Vector2(0, 4) * u, c + Vector2(-12, -2) * u]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * u, c + Vector2(12, -2) * u, c + Vector2(0, 4) * u, c + Vector2(-12, -2) * u]), col)
 			line.call([Vector2(-6, 2), Vector2(-6, 7), Vector2(0, 9.5), Vector2(6, 7), Vector2(6, 2)])
 			line.call([Vector2(11, -2), Vector2(11, 6)])
 		"settings":      # a gear
-			draw_arc(c, 6.0 * u, 0, TAU, 28, col, w * 1.3, true)
+			ci.draw_arc(c, 6.0 * u, 0, TAU, 28, col, w * 1.3, true)
 			for k in 8:
 				var d := Vector2.from_angle(TAU * k / 8.0)
 				line.call([d * 7.0, d * 11.0])
 		"tilt":          # a phone, tipped
 			var b := Transform2D(deg_to_rad(-18.0), Vector2.ZERO)
 			line.call([b * Vector2(-10, -5), b * Vector2(10, -5), b * Vector2(10, 5), b * Vector2(-10, 5), b * Vector2(-10, -5)])
-			draw_arc(c, 12.0 * u, deg_to_rad(20.0), deg_to_rad(75.0), 10, col, w, true)
+			ci.draw_arc(c, 12.0 * u, deg_to_rad(20.0), deg_to_rad(75.0), 10, col, w, true)
 		"credits":
-			draw_arc(c, 10.0 * u, 0, TAU, 32, col, w, true)
-			draw_circle(c + Vector2(0, -4.5) * u, 1.7 * u, col)
+			ci.draw_arc(c, 10.0 * u, 0, TAU, 32, col, w, true)
+			ci.draw_circle(c + Vector2(0, -4.5) * u, 1.7 * u, col)
 			line.call([Vector2(0, -0.5), Vector2(0, 6)])
 
 
