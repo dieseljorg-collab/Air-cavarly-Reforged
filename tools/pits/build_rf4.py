@@ -229,6 +229,12 @@ def main_panel(g):
     # the pedestal, the panel's lip above it, the wells for the legs
     a, b = L.ped(-4, -.004), L.ped(152, -.004)
     slab([a, b, (b[0] + .006, .30), (4.18, .30), (4.18, .74)], -.081, .081, "PitLight")
+    g.box(D(4.632, .455, 0), (.126, .007, .196), "PitLight", .0025); g.box(D(4.6275, .455, 0), (.131, .006, .201), "Black", .001)      # the door to what is inside it, its fasteners and vents
+    for s in (-1, 1):
+        for y in (.367, .455, .543):
+            g.lathe([(.0028, -.0022), (.0042, -.0014), (.0042, .001)], "DarkSteel", D(4.6354, y, s * .054), 10, axis="y", cap=(True, True))
+    for k in range(5):
+        g.box(D(4.6355, .400 + .014 * k, 0), (.066, .0012, .0045), "Void", .0004); g.box(D(4.6366, .4040 + .014 * k, 0), (.068, .0036, .0030), "PitLight", .0008)
     for s in (-1, 1):
         slab([(4.55, .735), (4.612, .660), (4.632, .30), (4.16, .30), (4.16, .735)], s * .212, s * .219, "PitDark")
     g.box(D(4.17, .52, 0), (.44, .012, .50), "PitDark")
@@ -295,6 +301,7 @@ def walls(g):
             g.loft([[wall(x + dx, y, o) for dx, o in ((-.012, -.002), (-.009, .006), (.009, .006), (.012, -.002))] for y in (.744, .80, .870)], "PitLight", 20, (False, False), False, flip=s < 0)
             for y in (.76, .81, .858):
                 g.lathe([(.0032, -.001), (.0032, .0012), (.002, .002)] if s < 0 else [(.002, -.002), (.0032, -.0012), (.0032, .001)], "DarkSteel", wall(x, y, .0062), 6, axis="x", cap=(True, True))
+        g.box(wall(lo - .034, .785, .004), (.026, .046, .038), "PitDark", .004)          # the box the cables come out of
         for y, r, mt in ((.778, .0050, "Black"), (.792, .0038, "Hose")):
             g.tube([wall(lo - .06, y, -.010), wall(lo - .03, y, .006)] + [wall(x, y, .0095) for x in np.linspace(lo, 5.72, 7)], r, mt, 7)
         ys = [4.62 + 1.08 * k / 9 for k in range(10)]        # the canopy's seal along the sill, and its hooks
@@ -321,7 +328,8 @@ def consoles(g):
         for k in range(10):
             g.lathe([(.0036, 0), (.0036, .0014), (.0024, .0022)] if s < 0 else [(.0024, -.0022), (.0036, -.0014), (.0036, 0)], "DarkSteel", D(4.68 + k * .11, cy - .024, a), 8, axis="x", cap=(True, True))
         # under the sub-panel: a skirt down to the console and the floor
-        slab([L._top, L._bot, (4.626, f), (4.50, f), (4.50, .77)], s * .213, s * .219, "PitLight")
+        low = lambda p: (p[0] - .0022, p[1] - .0020)     # noqa: E731, just under the sub-panel's face: in one plane with it, it flickers
+        slab([low(L._top), low(L._bot), (4.626, f), (4.50, f), (4.50, .77)], s * .213, s * .219, "PitLight")
         slab([(4.6195, .668), (4.627, .660), (4.627, .600), (4.6195, .600)], a, b, "PitLight")
     g.box(D(4.95, f - .006, 0), (1.10, 1.70, .012), "Floor")
     for s in (-1, 1):                                    # rudder pedals: a broad ribbed plate each
