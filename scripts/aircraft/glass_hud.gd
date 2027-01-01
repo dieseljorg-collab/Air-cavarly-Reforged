@@ -432,6 +432,7 @@ func _paint_aim(fp: Vector2) -> void:
 	if at != Vector2.INF:
 		# the seeker's target: a box, held at the glass's edge while it is outside, a diamond in it once locked
 		var p := _spot(at.x, at.y).clamp(Vector2(EDGE + 24, 130), Vector2(PX - EDGE - 24, 390))
+		if _modes.get("flogger", false): p = p.clamp(Vector2(EDGE + 38, 130), Vector2(PX - EDGE - 38, 272))     # the sight's block hides the glass's foot
 		c.draw_rect(Rect2(p - Vector2(22, 22), Vector2(44, 44)), GREEN, false, LINE)
 		if w.locked():
 			c.draw_polyline(PackedVector2Array([p + Vector2(-22, 0), p + Vector2(0, -22), p + Vector2(22, 0), p + Vector2(0, 22), p + Vector2(-22, 0)]), GREEN, LINE)

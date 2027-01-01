@@ -152,7 +152,7 @@ func _go() -> void:
 				if next == table["fire_ext"]:
 					await work("fire_ext", next)
 					break
-				full.touch._work(full.sys.items[next], -0.2 if full.sys.items[next]["kind"] == "throttle" else 1.0)
+				full.touch._work(full.sys.items[next], -0.2 if full.sys.items[next]["kind"] == "throttle" else 1.0 - full.sys.at(next))
 				await wait(30)
 			ok(heli.damage.bottles_left < bottles, "fire_ext: the handle, then %s empties a bottle" % table["fire_ext"])
 		if table.has("eject"):

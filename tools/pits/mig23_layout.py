@@ -71,12 +71,12 @@ nut("rdr_drop", 14, 92, "СБР: lets the target go", 6, (120, 50, 42)); text(25
 board(SHELF, "s_right", 104, 0, 186, 142, "Wings, intakes, weapons", .004, light="INST", shape=[(0, 0), (26, 2), (186, 78), (186, 142), (0, 142)])
 dial("cone_i", 36, 58, 18, "КЛИН: how far the ramps in the intakes are out, per cent x10. They move above 1.2 times the speed of sound", ((0, 210), (100, 510)), {0: "0", 20: "2", 40: "4", 60: "6", 80: "8", 100: "10"}, 5, 20, ("x10%",))
 TG(72, 38, "СРО", 1.7); jewel("SRZO_2", 72, 48, GRN, "СРО: a friend's question was answered", 4); cap("ident", 72, 64, "СРО ОПОЗН: asks the target whether it is a friend. Hold it", 5.5)
-SWEEP = ((16, 48), (30, 84), (45, 120), (60, 152), (72, 182))
+SWEEP = ((16, 62), (30, 92), (45, 122), (60, 152), (72, 182))
 board(SHELF, "wing_g", 114, 80, 72, 60, "Sweep of the wings and the limits that go with it", .009, (24, 25, 26), "INST", shape=[(10, 0), (62, 0), (72, 10), (72, 50), (62, 60), (10, 60), (0, 50), (0, 10)])
-text(21, 9, "2.35", 3.0); text(50, 9, "1400", 3.0); text(21, 16, "М", 2.6); text(50, 16, "V", 2.6)
+text(21, 9, "2.35", 3.0); text(52, 8, "1400", 3.0); text(21, 16, "М", 2.6); text(64, 15, "V", 2.6)
 dial("wing_i", 34, 34, 25, "СТРЕЛОВИДНОСТЬ: how far the wings are swept, 16 to 72 degrees (broad needle). The small ones: fastest Mach number and speed allowed", SWEEP, {16: "16", 30: "30", 45: "45", 60: "60", 72: "72"}, 0, 0, (), length=.80)
 cur()["dials"][-1]["bare"] = True; cur()["items"][-1]["up"] = 1.4
-extra("lim_m", 16, 32, "М: the fastest Mach number for this sweep, 0.8 to 2.35", 12, ((.8, 160), (2.35, 30)), look="small", length=.9, up=.8, bare=True); extra("lim_v", 50, 24, "V: the fastest speed for this sweep, 900 to 1400 km/h", 11, ((900, 200), (1400, 330)), look="small", length=.9, up=.8, bare=True)
+extra("lim_m", 16, 32, "М: the fastest Mach number for this sweep, 0.8 to 2.35", 12, ((.8, 160), (2.35, 30)), look="small", length=.9, up=.8, bare=True); extra("lim_v", 52, 21, "V: the fastest speed for this sweep, 900 to 1400 km/h", 9.5, ((900, 200), (1400, 330)), look="small", length=.9, up=.8, bare=True)
 board(SHELF, "wpn", 188, 32, 98, 106, "Weapons", .010, BLK, "PANEL", shape=[(0, 10), (8, 8), (98, 50), (98, 106), (0, 106)])
 rotary("chan", 32, 42, "РЕЖИМ: which eye leads the sight. Т: the heat seeker (ТП-23), nobody notices it. Р: the radar", ["Т", "Р·Т", "Р", "ТV"], 2, degs=[-60, -20, 20, 60], r=9, look="pointer", size=2.0, rl=14)
 toggle("close", 64, 58, "БСВ-СЦ / БСМВ: far targets, or close combat straight ahead", ["БСВ-СЦ", "БСМВ"], 0, tip="white"); text(64, 46, "БСВ-СЦ", 1.7); text(64, 70, "БСМВ", 1.7)
@@ -143,7 +143,7 @@ toggle("rud_trim", 26, 17, "ТРИММ ЭФФ: pitch trim forward, back, or by i
 jewel("T4_TRIM", 88, 17, GRN, "ТРИММЕР: the trim stands in the middle", 3.6)
 # the middle: the white stripe that the stick is held to when she spins
 board(MAIN, "m_mid", -85, 2, 196, 240, "Middle of the panel", .004, light="INST", screwed=False)
-fill(85, 66, 13, 128, (214, 214, 206))
+fill(85, 66, 13, 128, (158, 158, 150))
 fill(19, 54, 30, 50, BLK); cap("ksi_sync", 19, 43, "СОГЛАС М КУРСА: brings the compass in line with the magnetic one. Hold it", 6.5); text(19, 56, "СОГЛАСОВ\nМ КУРСА", 1.5); jewel("ARR", 19, 70, RED_, "АРРЕТИР: the gyros of attitude and course still run up", 4)
 window("dme", 54, 50, (2, 1, 0), "way_km", 6.0, 8.4); TG(54, 39, "ДАЛЬН  КМ", 1.6)
 jewel("MARKER", 66, 72, GRN, "МАРКЕР: you pass over a beacon", 4); TG(50, 72, "МАРКЕР", 1.4)
@@ -155,7 +155,7 @@ RALT = ((0, -126), (20, -96), (40, -62), (60, -24), (100, 14), (200, 52), (300, 
 dial("ralt", 44, 200, 30, "RADAR ALTIMETER (РВ-4), metres above the ground", RALT, {k: str(k) for k in (0, 20, 40, 60, 100, 200, 300, 400, 600)}, 0, 0, ("МЕТРЫ", "ВЫСОТА"))
 extra("ra_bugn", 44, 200, "The height it warns you at", 30, RALT, look="tick", length=1, drive="ra_bug", up=-2.4); jewel("RA_LOW", 10, 224, RED_, "ОПАСН ВЫСОТА: you are below the height set on the radar altimeter", 4.2); TG(21, 234, "ОПАСН ВЫС", 1.4)
 toggle("crs_auto", 164, 49, "АВТОМ / РУЧН: the course arrow turns to the beacon by itself, or stands where ЗК puts it", ["АВТОМ", "РУЧН"], 0, side=True, tip="white"); cur()["fills"].append((164, 54, 48, 28, BLK)); text(149, 59, "АВТОМ", 1.5); text(179, 59, "РУЧН", 1.5); text(164, 65, "КУРС ЗАДАН", 1.6)
-fill(114, 62, 46, 50, (206, 205, 196)); _q = (40, 34, 26)
+fill(114, 62, 46, 50, (160, 158, 148)); _q = (40, 34, 26)
 for _k, _a in enumerate(("ОТРЫВ   300 КМ/Ч", "ПОСАДКА 260 КМ/Ч", "ЗАКР  16°  ДО 600", "45°  ДО 1200", "72°  СВЫШЕ М 1")):
     cur()["text"].append((93, 43 + 9.5 * _k, _a, 2.2, _q, 0, "lm"))
 # the lamps of what hangs where

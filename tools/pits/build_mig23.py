@@ -37,6 +37,7 @@ MATS["PitBlue"] = MATS["Teal"]; MATS["PitDark"] = MATS["TealDark"]        # the 
 MATS["Lip"] = ("body", (24, 92, 88), .7, 0, SHELL)
 MATS["Well"] = ("body", (18, 48, 47), .8, 0, SHELL)
 MATS["Sight"] = ("body", (34, 35, 36), .55, 0, SHELL)
+MATS["Cream23"] = ("body", (150, 148, 138), .8, 0, SHELL)
 MATS["Worn"] = ("body", (88, 85, 80), .95, 0, SHELL)
 MATS["Wrap"] = ("body", (40, 41, 42), .75, 0, 0)                     # the throttle's ribbed black cylinder
 
@@ -80,7 +81,7 @@ def brake_arm(g, p, i, m):
     """The nose wheel's brake: a white handle that stands out of the panel and swings across it."""
     g.lathe([(7, 0), (7, 12), (5, 14)], "Gun", seg=16)
     g.item = record(i, p, m, (0, 0, 14), 20, deg=[-a for a in i["swing"]], ax="z", grab=[-26, 0, 20])
-    g.loft([[(x, y - w, z), (x, y + w, z), (x, y + w, z + 4), (x, y - w, z + 4)] for x, y, w, z in ((5, 0, 4, 14), (-8, 0, 4.5, 16), (-22, 0, 7, 18), (-38, 0, 7.5, 18), (-44, 0, 4, 18))], "White", 40)
+    g.loft([[(x, y - w, z), (x, y + w, z), (x, y + w, z + 4), (x, y - w, z + 4)] for x, y, w, z in ((5, 0, 4, 14), (-8, 0, 4.5, 16), (-22, 0, 7, 18), (-38, 0, 7.5, 18), (-44, 0, 4, 18))], "Cream23", 40)
 
 
 def gear_23(g, p, i, m):
@@ -88,11 +89,11 @@ def gear_23(g, p, i, m):
     for s in (-1, 1):
         g.prism([(s * 10 - 2, -32), (s * 10 + 2, -32), (s * 10 + 2, 32), (s * 10 - 2, 32)], 0, 18, "Gun", bevel=.8)
     g.box((0, 0, .5), (16, 62, 1), "Void")
-    g.item = record(i, p, m, (0, 0, -10), 26, deg=[-a for a in i["swing"]], ax="x", grab=[0, 0, 58])
-    g.box((0, 0, 14), (6, 13, 52), "Steel", 1.5)
+    g.item = record(i, p, m, (0, 0, -10), 26, deg=[-a for a in i["swing"]], ax="x", grab=[0, 0, 46])
+    g.box((0, 0, 8), (6, 13, 40), "Steel", 1.5)
     sec = lambda z, a, b: [(a * math.cos(q * math.tau / 16), b * math.sin(q * math.tau / 16), z) for q in range(16)]         # noqa: E731
-    g.loft([sec(36, 5, 7), sec(40, 8, 10), sec(54, 8.5, 11), sec(74, 9.5, 12), sec(84, 9, 11), sec(89, 6, 7)], "TealCap", 60)
-    g.box((0, -12.2, 62), (5, 1.2, 26), "White", .4)
+    g.loft([sec(24, 5, 7), sec(28, 8, 10), sec(40, 8.5, 11), sec(56, 9.5, 12), sec(65, 9, 11), sec(70, 6, 7)], "TealCap", 60)
+    g.box((0, -12.0, 47), (5, 1.2, 20), "White", .4)
 
 
 KINDS.update(sweep_mig=sweep_mig)
@@ -145,7 +146,7 @@ def sight(g):
     # the pad on its two hinges
     for s in (-1, 1):
         g.box((100 + s * 42, -63, 18), (14, 9, 14), "Sight", 2)
-    g.box((100, -100, 11), (134, 74, 26), "Sight", 6)
+    g.box((100, -100, 11), (134, 74, 26), "Sight", 1.5)
     secs = []
     for z, e, r in ((24, 0, 7), (30, 1.5, 8), (34, 5, 9), (36, 11, 10)):
         w, h = 54 - e, 31 - e

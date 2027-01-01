@@ -7,7 +7,7 @@ class_name MiG23Hud
 
 const G := GlassHud.GREEN
 const LINE := 4.0
-const FRAME := Rect2(118, 120, 276, 250)
+const FRAME := Rect2(-125, -62, 250, 186)    # round the middle, above the block's edge
 const WIDE := [20.0, 28.0, 42.0]      # the gun mark's half width for the target's size on the БАЗА knob
 const PITCH := 5.0                    # px for a degree
 
@@ -15,7 +15,7 @@ const PITCH := 5.0                    # px for a degree
 static func paint(c: CanvasItem, middle: Vector2, aim: Vector2, m: Dictionary) -> void:
 	var o := middle + Vector2(0, (float(m["drop"]) - 0.5) * 120.0)
 	var net := Color(G, 0.35 + 0.65 * float(m["net"]))
-	if m["level"]: _horizon(c, float(m["pitch"]), float(m["bank"]))
+	if m["level"]: _horizon(c, middle, float(m["pitch"]), float(m["bank"]))
 	if float(m["net"]) > 0.03:                                   # the fixed cross
 		for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1)]:
 			c.draw_line(o + d * 9.0, o + d * 34.0, net, 3.0)
@@ -23,33 +23,33 @@ static func paint(c: CanvasItem, middle: Vector2, aim: Vector2, m: Dictionary) -
 	if m["gun"]:
 		if m["aims"]: _gun(c, aim if aim != Vector2.INF and absf(aim.x - 256.0) < 170.0 and aim.y > 90.0 and aim.y < 440.0 else o, m)
 	elif m["locked"]: _ring(c, o, m)
-	elif m["radar"]: _radar(c, m)
+	elif m["radar"]: _radar(c, Rect2(middle + FRAME.position, FRAME.size), m)
 
 
 ## The horizon goes the way the real one does; short ticks at its ends point to the ground.
-static func _horizon(c: CanvasItem, pitch: float, bank: float) -> void:
-	var at := Vector2(256, 256 + clampf(pitch * PITCH, -120.0, 120.0))
+static func _horizon(c: CanvasItem, middle: Vector2, pitch: float, bank: float) -> void:
+	var at := middle + Vector2(0, clampf(pitch * PITCH, -80.0, 130.0))
 	var turn := Transform2D(deg_to_rad(-bank), at)
 	for s: float in [-1.0, 1.0]:
 		c.draw_line(turn * Vector2(s * 62, 0), turn * Vector2(s * 124, 0), Color(G, 0.8), 3.0)
 		c.draw_line(turn * Vector2(s * 124, 0), turn * Vector2(s * 124, 10), Color(G, 0.8), 3.0)
 
 
-static func _radar(c: CanvasItem, m: Dictionary) -> void:
-	var low := FRAME.end.y
-	c.draw_line(Vector2(FRAME.position.x, FRAME.position.y), Vector2(FRAME.position.x, low), G, 3.0)
-	c.draw_line(Vector2(FRAME.position.x, low), Vector2(FRAME.end.x, low), G, 3.0)
+static func _radar(c: CanvasItem, frame: Rect2, m: Dictionary) -> void:
+	var low := frame.end.y
+	c.draw_line(Vector2(frame.position.x, frame.position.y), Vector2(frame.position.x, low), G, 3.0)
+	c.draw_line(Vector2(frame.position.x, low), Vector2(frame.end.x, low), G, 3.0)
 	for k in 7:                                                  # 10 km, or 5, from tick to tick
-		var y := low - FRAME.size.y * k / 6.0
-		c.draw_line(Vector2(FRAME.position.x, y), Vector2(FRAME.position.x + (16.0 if k % 3 == 0 else 9.0), y), G, 3.0)
+		var y := low - frame.size.y * k / 6.0
+		c.draw_line(Vector2(frame.position.x, y), Vector2(frame.position.x + (16.0 if k % 3 == 0 else 9.0), y), G, 3.0)
 	for k in 7:
-		var x := FRAME.position.x + FRAME.size.x * k / 6.0
+		var x := frame.position.x + frame.size.x * k / 6.0
 		c.draw_line(Vector2(x, low), Vector2(x, low - (16.0 if k == 3 else 9.0)), G, 3.0)
 	# the beam's place runs along the foot
-	var at := Vector2(FRAME.get_center().x + float(m["beam"]) * FRAME.size.x * 0.5, low + 10.0)
+	var at := Vector2(frame.get_center().x + float(m["beam"]) * frame.size.x * 0.5, low + 10.0)
 	c.draw_line(at, at + Vector2(0, 10), G, LINE)
 	for b: Array in m["blips"]:                                  # [across -1..1, far 0..1, higher, fresh 0..1]
-		var p := Vector2(FRAME.get_center().x + float(b[0]) * FRAME.size.x * 0.5, low - FRAME.size.y * float(b[1]))
+		var p := Vector2(frame.get_center().x + float(b[0]) * frame.size.x * 0.5, low - frame.size.y * float(b[1]))
 		var col := Color(G, 0.35 + 0.65 * float(b[3]))
 		c.draw_line(p - Vector2(13, 0), p + Vector2(13, 0), col, 6.0)
 		if absf(float(b[2])) > 500.0: c.draw_circle(p + Vector2(0, -11.0 * signf(float(b[2]))), 3.5, col)
