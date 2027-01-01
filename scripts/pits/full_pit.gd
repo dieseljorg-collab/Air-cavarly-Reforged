@@ -17,7 +17,7 @@ const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://s
 	"mig29": "res://scripts/pits/mig29_systems.gd", "tornado": "res://scripts/pits/tornado_systems.gd",
 	"su24": "res://scripts/pits/su24_systems.gd",
 	"rf4": "res://scripts/pits/rf4_systems.gd",
-	"su17": "res://scripts/pits/su17_systems.gd", "mig21": "res://scripts/pits/mig21_systems.gd"}
+	"su17": "res://scripts/pits/su17_systems.gd", "mig21": "res://scripts/pits/mig21_systems.gd", "mig23": "res://scripts/pits/mig23_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
 	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd",
 	"c130": "res://scripts/pits/c130_screens.gd", "f16": "res://scripts/pits/f16_screens.gd",
@@ -323,6 +323,7 @@ func _sense_aim(a: Dictionary) -> void:
 	a["weapon_text"] = "%s %d" % [heli.weapons.title(), heli.weapons.left()]
 	a["locked"] = heli.weapons.locked()
 	a["target_km"] = heli.weapons.distance() / 1000.0
+	if id == "mig23": a["aloft"] = heli.weapons.echoes()          # its sight draws the radar's picture
 	a["target_spot"] = heli.weapons.target_spot()
 	a["missile_nodes"] = heli.missiles.rail_nodes().map(func(n: Variant) -> bool: return n != null and (n as Node3D).visible)
 	for id_: String in heli.weapons.carried: a[id_ + "_left"] = heli.weapons.left(id_)

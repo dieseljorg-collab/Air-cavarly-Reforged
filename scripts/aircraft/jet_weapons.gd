@@ -291,6 +291,15 @@ static func place(one: Variant) -> Vector3:
 	return (one as VehicleBrain).pos + Vector3(0, 1.2, 0) if one is VehicleBrain else (one as Helicopter).aim_point()
 
 
+## The places of all aircraft the jet's own radar could see, for its picture.
+func echoes() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	if prey.is_valid():
+		for one: Variant in prey.call():
+			if _still_there(one) and FighterJet.radar_sees(one): out.append(place(one))
+	return out
+
+
 func distance() -> float:
 	return place(target).distance_to(heli.fm.pos) if _still_there(target) else 0.0
 

@@ -10,7 +10,6 @@ const AWAKE := 12.0                       # seconds until the gyros stand
 const LITRE := 0.78                       # kg
 const AWAY := 38.0                        # % rpm where the starter lets go
 const GENERATES := 35.0
-const CONE_FROM := 1.5                    # Mach
 const MACHINE := ["inv1", "inv2", "bat", "gen_dc", "gen_ac", "pump1", "pump3", "pumpr", "gyro1", "gyro2", "pw_fire", "pw_radio", "pw_rec", "pw_ark", "pw_rv", "pw_rsbn", "pw_kpp", "pw_ksi",
 	"pw_sau", "pw_saut", "pw_trim", "pw_nas", "pw_cone", "pw_sod", "pvd_main", "pvd_side", "bat_heat"]
 const ARMS := ["pw_ss", "pw_12", "pw_34", "pw_launch", "pw_gun", "pw_asp", "pw_fkp", "pw_srzo"]
@@ -20,6 +19,9 @@ const SETTINGS := {"apu_pw": "OFF", "start_sel": "ЗАПУСК", "o2_valve": "О
 const MODES := ["pm_cont", "pm_imp", "pm_pas", "pm_met", "pm_iff", "pm_low"]
 const BUGS := [0.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0]
 
+var cone_from := 1.5                      # Mach where the intake's cone begins to move out
+var low_l := 450.0                        # litres: the lamp "so much is left", and the last tank's
+var last_l := 300.0
 var modes := {}                           # the radar's keys that are lit
 var fields := 1                           # the radio compass's channel
 var _arm_was := ""
@@ -464,7 +466,7 @@ func _lamps() -> void:
 	var home := to_place(air["base"])
 	# the red ones call the master warning
 	var c := {"T_FIRE": bool((air["fire"] as Array)[0]) and on("pw_fire"), "T_GENP": not on("gen_dc") or e.rpm < GENERATES, "T_GENX": not ac, "T_HYB": not hyd[1], "T_HYO": not hyd[0],
-		"T_RES": litres < 300.0, "F_450": litres < 450.0, "T_CAN": not canopy_locked(), "T_OIL": e.oil < 8.0}
+		"T_RES": litres < last_l, "F_450": litres < low_l, "T_CAN": not canopy_locked(), "T_OIL": e.oil < 8.0}
 	warn = c
 	var for_master := {}
 	for k: String in c:
@@ -541,9 +543,13 @@ func _lamps() -> void:
 	for k: String in ["CUE_L", "CUE_R"]: _lamp(k, (close and blink or not close and hears) or all)
 	_lamp("O2_BR", is_at("o2_valve", "ОТКР") and fmod(t, 4.0) < 1.7 or all)
 	_threats(all)
-	var dim := lerpf(0.35, 1.0, knob("lt_warn")) * (0.5 if is_at("lt_day", "НОЧЬ") else 1.0)
 	for k: String in lit:
-		if lit[k] > 0.0: lit[k] = dim * lit[k]
+		if lit[k] > 0.0: lit[k] = dim() * lit[k]
+
+
+## How bright the signal lamps are.
+func dim() -> float:
+	return lerpf(0.35, 1.0, knob("lt_warn")) * (0.5 if is_at("lt_day", "НОЧЬ") else 1.0)
 
 
 ## СПО-10: four lamps, one for each quarter. They blink while a radar only searches, and stay lit once it follows us.
@@ -608,7 +614,7 @@ func _readings(dt: float) -> void:
 	v["cab_p"] = clampf((km - float(v["_hold"])) * 0.05, 0.0, 0.4)
 	# the intake's cone, and the long and short arm of the tailplane's drive
 	var out := 0.0
-	if conv and on("pw_cone") and on("az_cone"): out = clampf((mach() - CONE_FROM) * 200.0, 0.0, 100.0) if is_at("cone", "АВТ") else 100.0 * knob("cone_k")
+	if conv and on("pw_cone") and on("az_cone"): out = clampf((mach() - cone_from) * 200.0, 0.0, 100.0) if is_at("cone", "АВТ") else 100.0 * knob("cone_k")
 	follow("cone_i", out, dt, 0.8)
 	if ess and is_at("aru_m", "АВТ"): follow("aru", clampf(float(air["ias"]) * 1.852, 400.0, 1100.0), dt, 1.2)
 	elif ess: v["aru"] = clampf(float(v.get("aru", 400.0)) + (1 - at("aru_h")) * dt * -120.0, 400.0, 1100.0)

@@ -3,7 +3,7 @@ extends SceneTree
 ## (PitSwitches): each has to do what the button did. Names of aircraft after --, otherwise all.
 ## godot --headless --path . --script res://tests/hud_switches_test.gd -- f16 uh60
 
-const ALL := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "mi8", "bo105", "ch53", "c130", "a10", "f16", "f15", "mig29", "tornado", "su24", "rf4", "su17", "mig21"]
+const ALL := ["uh60", "uh1b", "uh1y", "ch47", "ah64", "mi8", "bo105", "ch53", "c130", "a10", "f16", "f15", "mig29", "tornado", "su24", "rf4", "su17", "mig21", "mig23"]
 var fails := 0
 var full: FullPit
 var heli: Helicopter

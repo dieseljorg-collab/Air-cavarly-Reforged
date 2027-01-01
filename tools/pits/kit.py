@@ -407,7 +407,7 @@ def needle(g, p, i, m, ink):
     up = i.get("up") or up
     if i["id"] in ("hsi_brg",):
         up = 3.2
-    if look == "small":
+    if look == "small" and not i.get("bare"):
         up = -2.7
     g.item = record(i, p, m, (0, 0, 0), max(4, r * .8), **kw)
     if look == "bar_h":

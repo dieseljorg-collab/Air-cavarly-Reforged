@@ -146,6 +146,8 @@ def draw_panel(p):
         d.rounded_rectangle(px(u - w / 2, v - h / 2, u + w / 2, v + h / 2), h / 2 * K, fill=(196, 200, 188), outline=(90, 92, 90), width=max(1, int(.4 * K)))
         for k in (-1, 1):
             d.line(px(u + k * h * .56, v - h / 2, u + k * h * .56, v + h / 2), fill=(20, 20, 20), width=int(.7 * K))
+    for pts, w in p.get("over", ()):                         # lines over a dial's face
+        d.line([px(*q) for q in pts], fill=p.get("ink") or INK, width=int(w * K), joint="curve")
     for t in p["text"]:
         put(*t)
     return im.resize((W // SS, H // SS), Image.LANCZOS)

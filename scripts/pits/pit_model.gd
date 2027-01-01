@@ -249,7 +249,7 @@ func pose_readings(val: Dictionary) -> void:
 				else:
 					if it.has("wrap"):
 						x = fposmod(x, float(it["wrap"]))
-					elif String(it["drive"]) == "alt":
+					elif String(it.get("drive", "")) == "alt":
 						x = fposmod(x, 1000.0)
 					_put(k + 1, it["p"], 0.0, Quaternion(it["n"], -deg_to_rad(on_scale(it["cal"], x))), Vector3.ZERO)
 			"drum":
