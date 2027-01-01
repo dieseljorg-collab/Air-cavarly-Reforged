@@ -8,15 +8,14 @@ extends RefCounted
 ## The *_arrays functions run on MapStreamer's worker thread and only read their arguments.
 
 const PICTURE := "res://textures/germany/ground.webp"
+## Close-up detail, repeating (tools/germany/surfaces.py): stones, cracks, gravel; and grass, soil, stubble.
+const SURFACE := "res://textures/germany/surface.png"
+const TURF := "res://textures/germany/turf.png"
 ## Far ground: blocks of 4 x 4 sections, 96 m apart, on past the edge of the map.
 const BLOCK := 4
 const BLOCK_SIZE := 3072.0
 const CANOPY := 15.0                 # far woods are drawn this much above the ground
 const SKIRT := 14.0
-
-const ROAD_COLOURS := {0: Color(0.40, 0.40, 0.40), 1: Color(0.30, 0.30, 0.31), 2: Color(0.31, 0.31, 0.31), 3: Color(0.33, 0.33, 0.33),
-	4: Color(0.35, 0.35, 0.34), 5: Color(0.40, 0.39, 0.37), 6: Color(0.37, 0.37, 0.36), 7: Color(0.44, 0.43, 0.40),
-	8: Color(0.52, 0.48, 0.38), 9: Color(0.36, 0.36, 0.36), 10: Color(0.38, 0.34, 0.30), 32: Color(0.58, 0.57, 0.53), 33: Color(0.52, 0.44, 0.33)}
 
 var terrain: Terrain
 var data: GermanyData
@@ -30,7 +29,8 @@ var solid_mat: StandardMaterial3D
 func _init(t: Terrain) -> void:
 	terrain = t
 	data = t.germany
-	ground_mat = _mat(GROUND_SHADER)
+	# LOW leaves out the close-up detail: two picture look-ups less for every pixel of ground
+	ground_mat = _mat(GROUND_SHADER if GraphicsQuality.current == "low" else GROUND_SHADER.replace("//FINE", "#define FINE"))
 	ground_mat.set_shader_parameter("picture", load(PICTURE))
 	ground_mat.set_shader_parameter("map_origin", data.origin)
 	ground_mat.set_shader_parameter("map_size", data.size)
@@ -44,7 +44,11 @@ func _init(t: Terrain) -> void:
 	nz.fractal_octaves = 4
 	tex.noise = nz
 	ground_mat.set_shader_parameter("grain", tex)
-	road_mat = _mat(ROAD_SHADER)
+	var turf: Texture2D = load(TURF)
+	ground_mat.set_shader_parameter("turf", turf)
+	road_mat = _mat(GermanyRoads.SHADER)
+	road_mat.set_shader_parameter("surface", load(SURFACE))
+	road_mat.render_priority = -20           # under everything else that is see-through
 	river_mat = _mat(RIVER_SHADER)
 	fence_mat = _mat(FENCE_SHADER)
 	solid_mat = MeshBatch.vertex_color_material(0.95, true)
@@ -179,12 +183,13 @@ class Strip:
 
 
 func _lines(out: Dictionary, store: Array, s: Vector2i, lod: int) -> void:
-	var road := Strip.new()
+	var road := GermanyRoads.new(terrain, store, s, lod)
 	var river := Strip.new()
 	var fence := Strip.new()
 	var solid := MeshBatch.new()
 	var w := terrain.cell * GermanyData.CELLS
 	var o := Vector3(terrain.origin.x + s.x * w, 0, terrain.origin.y + s.y * w)
+	var paved: Array = []
 	for r: Dictionary in data.section(s.x, s.y)["roads"]:
 		var cls: int = r["cls"]
 		if lod == 1 and (cls == GermanyData.Line.TRACK or cls == GermanyData.Line.SERVICE):
@@ -194,13 +199,21 @@ func _lines(out: Dictionary, store: Array, s: Vector2i, lod: int) -> void:
 		elif cls == GermanyData.Line.FENCE or cls == GermanyData.Line.SIGNAL:
 			_fence(fence, r, o, 3.2 if cls == GermanyData.Line.FENCE else 2.2)
 		else:
-			_strip(road, store, r, o, 0.1 + 0.02 * (9 - mini(cls, 9)))
+			paved.append(r)
 			if (r["bridge"] as PackedByteArray).has(1):
 				_bridge(solid, store, r, o)
 			if cls == GermanyData.Line.AUTOBAHN and lod == 0:
 				_guard_rail(solid, r, o)
+	paved.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return GermanyRoads.ORDER.get(a["cls"], 0) < GermanyRoads.ORDER.get(b["cls"], 0))
+	for r: Dictionary in paved:
+		road.add(r, o, solid)
 	if not road.idx.is_empty():
 		out["road"] = road.arrays()
+	if lod == 0:
+		var signs := _town_signs(solid, paved, road, o)
+		if not signs.is_empty():
+			out["signs"] = signs
 	if not river.idx.is_empty():
 		out["river"] = river.arrays()
 	if not fence.idx.is_empty():
@@ -214,6 +227,51 @@ func _lines(out: Dictionary, store: Array, s: Vector2i, lod: int) -> void:
 		out["solid"] = arr
 
 
+## The yellow signs at a town's edge on the bigger roads into it: [[where, yaw, name], ...]; their boards go into `solid`.
+func _town_signs(solid: MeshBatch, roads: Array, ground: GermanyRoads, o: Vector3) -> Array:
+	var out := []
+	for r: Dictionary in roads:
+		var cls: int = r["cls"]
+		if cls < GermanyData.Line.TRUNK or cls > GermanyData.Line.LANE:
+			continue
+		var pts: PackedVector3Array = r["pts"]
+		var was := -1.0
+		for i in range(r["from"], int(r["to"]) + 1):
+			var c := pts[i] + o
+			var built := GermanyRoads.built_up(data, c)
+			if was >= 0.0 and (was < 0.3) != (built < 0.3) and r["bridge"][i] == 0:
+				var into := (pts[i] - pts[i - 1]) * (1.0 if built > was else -1.0)      # the way into the town
+				into.y = 0.0
+				into = into.normalized()
+				var deep := GermanyRoads.built_up(data, c + into * 90.0)
+				var town := _town_at(Vector2(c.x + into.x * 150.0, c.z + into.z * 150.0))
+				if deep > 0.45 and GermanyRoads.built_up(data, c - into * 90.0) < 0.2 and town != "" and not out.any(func(q: Array) -> bool: return q[0].distance_to(c) < 120.0):
+					var at := c + Vector3(-into.z, 0, into.x) * (float(r["width"]) * 0.5 + 1.7)      # on the right as you come
+					at.y = ground.drawn_height(at.x, at.z)
+					var yaw := atan2(-into.x, -into.z)
+					for x: float in [-0.55, 0.55]:
+						solid.box_rotated(at + Vector3(cos(yaw) * x, -0.1, -sin(yaw) * x), Vector3(0.07, 2.2, 0.07), yaw, Color(0.55, 0.56, 0.56))
+					solid.box_rotated(at + Vector3(0, 1.5, 0), Vector3(1.6, 1.05, 0.05), yaw, Color(0.09, 0.09, 0.08))
+					solid.box_rotated(at + Vector3(0, 1.53, 0), Vector3(1.54, 0.99, 0.07), yaw, Color(0.86, 0.68, 0.07))
+					out.append([at + Vector3(0, 2.03, 0) - into * 0.045, yaw, town])
+			was = built
+	return out
+
+
+## The town whose houses stand at p ("" if none is near).
+static func _town_at(p: Vector2) -> String:
+	var best := 1.6
+	var out := ""
+	for v: Dictionary in GermanyLayout.villages:
+		var d: float = p.distance_to(v["center"]) / (float(v["radius"]) + 250.0)
+		if d < 0.35 and float(v["radius"]) > 500.0:
+			return ""                          # well inside a big town
+		if d < best:
+			best = d
+			out = v["name"]
+	return out
+
+
 static func _side(pts: PackedVector3Array, i: int) -> Vector3:
 	var d := pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
 	d.y = 0.0
@@ -221,44 +279,19 @@ static func _side(pts: PackedVector3Array, i: int) -> Vector3:
 	return Vector3(-d.z, 0, d.x)
 
 
-## A flat strip along a line. UV: metres across from the middle, metres along; the colour's alpha
-## carries the class for the shader (class / 100).
-func _strip(st: Strip, store: Array, r: Dictionary, o: Vector3, up: float) -> void:
+## A river: a flat strip along a line, its UV the place on the map.
+func _strip(st: Strip, _store: Array, r: Dictionary, o: Vector3, up: float) -> void:
 	var pts: PackedVector3Array = r["pts"]
-	var bridge: PackedByteArray = r["bridge"]
 	var half: float = float(r["width"]) * 0.5
-	var cls: int = r["cls"]
-	var col: Color = ROAD_COLOURS.get(cls, Color(0.4, 0.4, 0.4))
-	col.a = cls / 100.0
-	var drape := cls == GermanyData.Line.TRACK or cls >= GermanyData.Line.PATROL
-	var along := 0.0
 	var base := st.verts.size()
 	var from: int = r["from"]
-	var to: int = r["to"]
-	for i in range(from, to + 1):
-		var c := pts[i]
+	for i in range(from, int(r["to"]) + 1):
 		var side := _side(pts, i) * half
-		var a := c - side + o
-		var b := c + side + o
-		if drape and bridge[i] == 0:
-			a.y = terrain.height_in(store, a.x, a.z)
-			b.y = terrain.height_in(store, b.x, b.z)
-		a.y += up
-		b.y += up
-		if i > from:
-			along += pts[i - 1].distance_to(c)
-		st.verts.append(a)
-		st.verts.append(b)
-		st.norms.append(Vector3.UP)
-		st.norms.append(Vector3.UP)
-		if cls == GermanyData.Line.RIVER:
-			st.uvs.append(Vector2(a.x, a.z))
-			st.uvs.append(Vector2(b.x, b.z))
-		else:
-			st.uvs.append(Vector2(-half, along))
-			st.uvs.append(Vector2(half, along))
-		st.cols.append(col)
-		st.cols.append(col)
+		for p: Vector3 in [pts[i] - side + o, pts[i] + side + o]:
+			st.verts.append(p + Vector3(0, up, 0))
+			st.norms.append(Vector3.UP)
+			st.uvs.append(Vector2(p.x, p.z))
+			st.cols.append(Color(0.4, 0.4, 0.4, 0.2))
 		if i > from:
 			var k := base + (i - from) * 2
 			st.idx.append_array([k - 2, k, k - 1, k - 1, k, k + 1])
@@ -301,6 +334,8 @@ func _bridge(b: MeshBatch, store: Array, r: Dictionary, o: Vector3) -> void:
 		var sq := _side(pts, i + 1) * half
 		var dn := Vector3(0, -deck, 0)
 		b.quad(p - sp + dn, q - sq + dn, q + sq + dn, p + sp + dn, grey.darkened(0.35))
+		var top := Vector3(0, -0.06, 0)          # under the road, which is see-through at its edges
+		b.quad(p + sp + top, q + sq + top, q - sq + top, p - sp + top, grey)
 		for sgn: float in [-1.0, 1.0]:
 			var a0 := p + sp * sgn
 			var a1 := q + sq * sgn
@@ -327,9 +362,11 @@ func _guard_rail(b: MeshBatch, r: Dictionary, o: Vector3) -> void:
 
 const GROUND_SHADER := """
 shader_type spatial;
+//FINE
 render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D turf : filter_linear_mipmap, repeat_enable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_origin;
 uniform float map_size;
@@ -348,12 +385,30 @@ void fragment() {
 	vec3 c = texture(picture, uv).rgb;
 	float dist = length(VERTEX);
 	float near = 1.0 - smoothstep(150.0, 900.0, dist);
-	// ploughed and stubble fields (redder than grass) show their rows
-	float dry = smoothstep(0.92, 1.12, c.r / max(c.g, 0.001)) * smoothstep(1.25, 1.5, c.r / max(c.b, 0.001));
-	float rows = 0.5 + 0.5 * sin((wpos.x * 0.83 + wpos.y * 0.55) * 2.6);
-	c *= 1.0 - dry * near * (1.0 - smoothstep(60.0, 260.0, dist)) * 0.14 * rows;
-	c *= mix(1.0, 0.72 + 0.56 * g1, 0.35 + 0.45 * near) * (0.86 + 0.28 * g2);
 	float water = smoothstep(1.02, 1.16, c.b / max(c.g, 0.001)) * smoothstep(1.3, 1.7, c.b / max(c.r, 0.001));
+	// the picture has the towns' red roofs for the far view: close by, where the houses stand, yards instead
+	c = mix(c, vec3(0.140, 0.162, 0.075), smoothstep(1.7, 2.3, c.r / max(c.g, 0.001)) * near);
+	c = mix(c, min(c, vec3(1.0, 1.0, 0.72 * max(c.r, c.g))), near * (1.0 - water));
+	// ploughed and stubble fields (redder than grass) show their rows; grass, soil and straw show close up
+	// (the detail's mean is 0.5: it fades out by itself with distance)
+	float dry = smoothstep(0.92, 1.12, c.r / max(c.g, 0.001)) * smoothstep(1.25, 1.5, c.r / max(c.b, 0.001));
+	float field = dot(wpos, vec2(0.83, 0.55));
+	float rows = 0.5 + 0.5 * sin(field * 2.6);
+	c *= 1.0 - dry * near * (1.0 - smoothstep(60.0, 260.0, dist)) * 0.14 * rows;
+#ifdef FINE
+	vec4 d1 = texture(turf, wpos / 2.7);
+	vec4 d2 = texture(turf, mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * wpos / 19.0);
+	float straw = smoothstep(0.45, 0.60, g2);
+	float grass = mix(d1.r, d2.r, 0.35) * 2.0;
+	float soil = mix(mix(d1.g, d1.b, straw), d2.g, 0.3) * 2.0;
+	c *= mix(grass, soil, dry);
+	// lusher and yellower patches in the grass, bare earth showing through here and there
+	float patchy = (d2.a - 0.5) * near;
+	c *= mix(vec3(1.0), vec3(1.0 + 0.34 * patchy, 1.0 + 0.08 * patchy, 1.0 + 0.05 * patchy), 1.0 - dry);
+	float bare = smoothstep(0.56, 0.80, d2.a * 0.7 + d1.g * 0.3) * near * (1.0 - dry) * 0.35;
+	c = mix(c, vec3(0.42, 0.35, 0.24) * (0.4 + 1.2 * d1.g), bare);
+#endif
+	c *= mix(1.0, 0.72 + 0.56 * g1, 0.35 + 0.25 * near) * (0.86 + 0.28 * g2);
 	ALBEDO = c * 0.62;                   // the sun and sky here are strong: the picture's own colours would wash out
 	ROUGHNESS = mix(1.0, 0.12, water);
 	SPECULAR = mix(0.12, 0.6, water);
@@ -366,60 +421,6 @@ const BIAS := """
 	vec4 nearer = PROJECTION_MATRIX * vec4(eye.xyz * 0.996, 1.0);
 	POSITION = PROJECTION_MATRIX * eye;
 	POSITION.z = nearer.z / nearer.w * POSITION.w;
-"""
-
-const ROAD_SHADER := """
-shader_type spatial;
-render_mode cull_disabled, specular_schlick_ggx;
-
-void vertex() {
-""" + BIAS + """
-}
-
-float line_at(float x, float at, float half_width) {
-	float aa = max(fwidth(x), 0.02);
-	return (1.0 - smoothstep(half_width, half_width + aa, abs(x - at))) * min(1.0, half_width * 2.0 / aa);
-}
-
-void fragment() {
-	float cls = floor(COLOR.a * 100.0 + 0.5);
-	float x = UV.x;
-	vec3 c = COLOR.rgb;
-	vec3 white = vec3(0.80);
-	float edge = abs(x);
-	if (cls < 0.5) {                       // Autobahn carriageway: two lanes and a hard shoulder
-		float m = max(line_at(x, -5.0, 0.12), line_at(x, 2.9, 0.12));
-		float dash = step(fract(UV.y / 18.0), 0.334);
-		m = max(m, line_at(x, -1.1, 0.10) * dash);
-		c *= 0.93 + 0.07 * step(0.5, fract(UV.y / 12.0));
-		c = mix(c, white, m);
-	} else if (cls < 4.5 || cls == 9.0) {  // main roads
-		float half_w = cls < 1.5 ? 4.5 : (cls < 2.5 ? 3.75 : (cls < 3.5 ? 3.4 : (cls < 4.5 ? 3.0 : 2.75)));
-		float dash = step(fract(UV.y / 12.0), 0.34);
-		float m = line_at(edge, half_w - 0.35, 0.07);
-		if (cls != 9.0) m = max(m, line_at(x, 0.0, 0.07) * dash);
-		c = mix(c, white, m);
-	} else if (cls == 8.0) {               // a field track: two wheel ruts with grass between
-		float grass = 1.0 - smoothstep(0.25, 0.55, edge);
-		grass = max(grass, smoothstep(1.05, 1.4, edge));
-		c = mix(c, vec3(0.34, 0.41, 0.19), grass * 0.8);
-	} else if (cls == 10.0) {              // railway: gravel, sleepers and two rails
-		float sleepers = step(fract(UV.y / 0.65), 0.4) * (1.0 - step(1.3, edge));
-		float aa = clamp(1.0 - fwidth(UV.y) * 2.0, 0.0, 1.0);
-		c = mix(c, vec3(0.22, 0.18, 0.15), sleepers * aa * 0.8);
-		c = mix(c, vec3(0.45, 0.44, 0.44), line_at(edge, 0.72, 0.06));
-	} else if (cls == 32.0) {              // patrol road: two rows of concrete slabs
-		float grass = 1.0 - smoothstep(0.35, 0.45, edge);
-		c *= 0.9 + 0.1 * step(0.06, fract(UV.y / 3.0));
-		c = mix(c, vec3(0.36, 0.41, 0.21), grass);
-	} else if (cls == 33.0) {              // raked strip
-		float aa = clamp(1.0 - fwidth(x) * 3.0, 0.0, 1.0);
-		c *= 1.0 - 0.18 * aa * (0.5 + 0.5 * sin(x * 16.0));
-	}
-	ALBEDO = pow(c, vec3(2.2)) * 1.3;
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.15;
-}
 """
 
 const FENCE_SHADER := """

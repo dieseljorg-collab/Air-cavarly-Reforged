@@ -34,6 +34,8 @@ func install(key: Vector3i, data: Dictionary) -> void:
 			m.surface_set_material(m.get_surface_count() - 1, part[1])
 	# the far levels never get close enough to cast a shadow worth drawing
 	meshes[key] = _place(m, "Chunk_%d_%d_%d" % [key.x, key.y, key.z], key.z == 0)
+	for sign: Array in data.get("signs", []):
+		meshes[key].add_child(_town_name(sign[0], sign[1], sign[2]))
 
 
 func _place(m: ArrayMesh, node_name: String, shadow: bool) -> MeshInstance3D:
@@ -44,6 +46,22 @@ func _place(m: ArrayMesh, node_name: String, shadow: bool) -> MeshInstance3D:
 	mi.visible = false
 	add_child(mi)
 	return mi
+
+
+## The name on a town's yellow sign.
+func _town_name(at: Vector3, yaw: float, town: String) -> Label3D:
+	var l := Label3D.new()
+	l.text = town
+	l.font_size = 64
+	l.outline_size = 0
+	l.pixel_size = minf(0.0042, 1.4 / maxf(1.0, town.length() * 36.0))      # as wide as the board at most
+	l.modulate = Color(0.04, 0.04, 0.04)
+	l.shaded = true
+	l.double_sided = false
+	l.visibility_range_end = 130.0
+	l.position = at
+	l.rotation.y = yaw
+	return l
 
 
 ## The far ground: a 3 km block.
