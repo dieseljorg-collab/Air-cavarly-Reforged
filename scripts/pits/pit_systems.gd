@@ -226,6 +226,11 @@ func fire_handle(e: int) -> String:
 	return "fire_t%d" % (e + 1)
 
 
+## Where no handle shuts an engine's fuel: what has to be moved before the bottle, "" = nothing.
+func fire_first() -> String:
+	return ""
+
+
 func brakes_set() -> bool:
 	return at("pbrake") == 1
 

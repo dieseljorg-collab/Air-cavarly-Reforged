@@ -17,7 +17,7 @@ const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://s
 	"mig29": "res://scripts/pits/mig29_systems.gd", "tornado": "res://scripts/pits/tornado_systems.gd",
 	"su24": "res://scripts/pits/su24_systems.gd",
 	"rf4": "res://scripts/pits/rf4_systems.gd",
-	"su17": "res://scripts/pits/su17_systems.gd",
+	"su17": "res://scripts/pits/su17_systems.gd", "mig21": "res://scripts/pits/mig21_systems.gd",
 	"f104": "res://scripts/pits/f104_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
 	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd",
@@ -26,7 +26,7 @@ const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://s
 	"mig29": "res://scripts/pits/mig29_screens.gd", "tornado": "res://scripts/pits/tornado_screens.gd",
 	"su24": "res://scripts/pits/su24_screens.gd",
 	"rf4": "res://scripts/pits/rf4_screens.gd",
-	"su17": "res://scripts/pits/su17_screens.gd",
+	"su17": "res://scripts/pits/su17_screens.gd", "mig21": "res://scripts/pits/mig21_screens.gd",
 	"f104": "res://scripts/pits/f104_screens.gd"}
 const ENGINES := ["engine_1", "engine_2", "engine_3", "engine_4"]
 const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
@@ -324,6 +324,7 @@ func _sense_aim(a: Dictionary) -> void:
 	a["weapon"] = heli.weapons.current()
 	a["weapon_text"] = "%s %d" % [heli.weapons.title(), heli.weapons.left()]
 	a["locked"] = heli.weapons.locked()
+	a["target_km"] = heli.weapons.distance() / 1000.0
 	a["target_spot"] = heli.weapons.target_spot()
 	a["missile_nodes"] = heli.missiles.rail_nodes().map(func(n: Variant) -> bool: return n != null and (n as Node3D).visible)
 	for id_: String in heli.weapons.carried: a[id_ + "_left"] = heli.weapons.left(id_)

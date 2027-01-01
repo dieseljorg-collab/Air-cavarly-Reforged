@@ -32,6 +32,8 @@ const TABLE := {
 	"su17": {"eject": "eject", "lights": "nav_l", "landing_light": "ldg_lts", "gear": "gear", "flaps": "fl_to", "air_brake": "spd_brk",
 		"fire_ext": "fire_ext", "flares_auto": "cm_prog", "door_cockpit_l": "canopy"},
 	"f104": {"eject": "eject", "lights": "anti", "landing_light": "ldg_lts", "gear": "gear", "flaps": "flaps", "air_brake": "spd_brk", "door_cockpit_l": "canopy"},
+	"mig21": {"eject": "eject", "lights": "nav_l", "landing_light": "ldg_lts", "gear": "gear", "flaps": "fl_to", "air_brake": "spd_brk",
+		"fire_ext": "fire_ext", "door_cockpit_l": "canopy"},
 }
 
 
