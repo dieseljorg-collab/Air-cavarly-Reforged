@@ -125,7 +125,7 @@ def nose(b):
     b.pipe(jaw, .030, PAINT, 6)
     b.pipe([jaw[0], jaw[0] + GD * .10 + GN * .02, jaw[0] + GD * .12 + V((.07, 0, .03))], .014, STEEL, 5)
     for s in (-1, 1):                                                       # its return springs by the bow
-        b.lathe([(.020, 0), (.030, .01), (.030, .28), (.020, .29)], glacis(s * .44, .10, .055), (s, 0, 0), STEEL, 8)
+        b.lathe([(.020, 0), (.030, .01), (.030, .28), (.020, .29)], glacis(s * .44, .10, .027), (s, 0, 0), STEEL, 8)
     # engine and transmission covers on the right: bolted plates, the two louvred grilles, the exhaust
     craft.lid(b, glacis(.50, .74), GN, GD, .98, .92, .04, .020)
     craft.lid(b, glacis(-.10, .74), GN, GD, .16, .92, .02, .012)

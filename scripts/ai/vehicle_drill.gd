@@ -10,11 +10,11 @@ extends Node
 const WEST := PI * 0.5
 const SOUTH := PI
 ## Kind and place. The launcher and the howitzer stand apart, with nothing behind them.
-const LINE := [["t80bv", Vector2(112, -20)], ["bmp2", Vector2(112, -10)], ["ural", Vector2(112, 0)], ["uralfuel", Vector2(112, 10)],
-	["sa8", Vector2(112, 20)], ["t64b", Vector2(112, -30)], ["bmp1", Vector2(112, -40)], ["akatsiya", Vector2(150, 82)], ["bm21", Vector2(150, 34)], ["d30", Vector2(150, 58)],
+const LINE := [["t80bv", Vector2(112, -14)], ["bmp2", Vector2(112, -4)], ["ural", Vector2(112, 6)], ["uralfuel", Vector2(112, 15)],
+	["sa8", Vector2(112, 24)], ["t64b", Vector2(112, -24)], ["bmp1", Vector2(112, -33)], ["akatsiya", Vector2(190, 32)], ["bm21", Vector2(150, 34)], ["d30", Vector2(150, 58)],
 	["m2", Vector2(-140, -20)], ["m113", Vector2(-140, -10)], ["m35", Vector2(-140, 0)], ["m49", Vector2(-140, 10)],
 	["leo2", Vector2(-140, 20)], ["marder", Vector2(-140, 30)], ["gepard", Vector2(-140, 40)],
-	["m102", Vector2(-204, 12), SOUTH], ["m198", Vector2(-206, 34), SOUTH], ["m109", Vector2(-206, 88), SOUTH], ["m167", Vector2(-206, -16)], ["tow", Vector2(-206, 64)]]
+	["m102", Vector2(-204, 12), SOUTH], ["m198", Vector2(-206, 34), SOUTH], ["m109", Vector2(-238, 40), SOUTH], ["m167", Vector2(-206, -16)], ["tow", Vector2(-206, 64)]]
 ## Ammunition pallets, fuel drums and two Humvees beside them, for the helicopters to carry (SlingOps)
 const STORES := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)], ["stores", Vector2(-155, -29)],
 	["stores", Vector2(-160, -26)], ["stores", Vector2(-157.5, -26)], ["stores", Vector2(-155, -26)],
@@ -95,7 +95,7 @@ func start() -> void:
 		var home := Vector2(v.home.x, v.home.z)
 		var out := [Vector2(90, home.y), Vector2(86, 62), Vector2(-160, 62), Vector2(-190, 82), Vector2(-188, 122), Vector2(-165, 130)]
 		var back := [Vector2(150, 106), Vector2(180, 92), Vector2(174, 55), Vector2(162, home.y), home]
-		var plan := [["wait", NATO_FIRST + i * 5.0 + (4.0 if i > 4 else 0.0)]]      # the last two let the Marder cross
+		var plan := [["wait", NATO_FIRST + i * 5.0 + (6.5 if i > 4 else 0.0)]]      # the last two let the Marder cross
 		if stop != Vector2.INF:
 			var prey := hulks[(i - 3) % 2]
 			plan.append_array([["drive", out + [stop]], ["lay", prey], ["wait", 6.0], ["fire", prey], ["wait", 9.0], ["shell" if kind == "bmp1" else "fire", hulks[2]], ["wait", 8.0], ["lay", null], ["drive", back]])

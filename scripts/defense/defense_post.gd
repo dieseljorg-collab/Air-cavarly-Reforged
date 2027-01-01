@@ -361,10 +361,15 @@ func man_gun(v: VehicleBrain) -> void:
 	v.home = v.pos
 	v.home_heading = v.heading
 	battle.motor_pool.man(v, ["rifleman", "machine_gunner"], "%s %s" % [name, v.stat("name")])
-	if SHELLS.has(v.kind) and not battle.motor_pool.ground_fire.shells.has(v.id):
-		battle.motor_pool.ground_fire.shells[v.id] = SHELLS[v.kind]
+	first_load(v)
 	if v not in guns:
 		guns.append(v)
+
+
+## The shells a gun comes with.
+func first_load(v: VehicleBrain) -> void:
+	if SHELLS.has(v.kind) and not battle.motor_pool.ground_fire.shells.has(v.id):
+		battle.motor_pool.ground_fire.shells[v.id] = SHELLS[v.kind]
 
 
 ## An ammunition load: missiles, shells and Stingers for what stands here. False if nothing here needs any.

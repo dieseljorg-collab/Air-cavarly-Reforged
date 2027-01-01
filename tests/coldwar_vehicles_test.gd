@@ -262,6 +262,17 @@ func _nato_guns() -> void:
 	for p: Vector3 in landed:
 		worst = maxf(worst, p.distance_to(t72.pos))
 	_check("ten shells come down round it (worst %.0f m)" % worst, landed.size() == 10 and worst < 100.0)
+	# the M109: the same shell, its turret turns and the hull stays
+	landed.clear()
+	light.drill = true                   # these two are out of it
+	heavy.drill = true
+	pool.ground_fire.missions.clear()
+	var sp := pool.post("m109", c + Vector3(-60, 0, 60), 0.0)
+	var to := t72.pos + Vector3(0, 0, 200)
+	_check("an M109 takes a fire mission", pool.ground_fire.fire_mission(sp, to))
+	_step(75.0)
+	_check("four shells from its turret, the hull has not moved (%d)" % landed.size(), landed.size() == 4 and absf(sp.heading) < 0.01
+		and landed.all(func(p: Vector3) -> bool: return p.distance_to(to) < 100.0))
 	# the TOW: missiles for armour, nothing for a truck
 	var tow := pool.post("tow", c + Vector3(-60, 0, 0), 0.0)
 	var truck := _enemy_in("ural", tow.pos + Vector3(0, 0, -900))

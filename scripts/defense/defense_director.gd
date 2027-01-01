@@ -522,6 +522,7 @@ func _drive_jobs(dt: float) -> void:
 				j["v"] = v
 				j["t"] = 190.0
 				p.guns.append(v)
+				p.first_load(v)
 				p.coming -= 1
 			continue
 		var car: VehicleBrain = j["v"]

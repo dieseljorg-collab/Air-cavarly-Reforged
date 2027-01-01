@@ -141,6 +141,7 @@ func _orders() -> void:
 	_check("all three helicopters fly", dd.lift.flights.size() == 3 and dd.why_not("ammo", p) == "ALL FLYING", str(dd.lift.flights.size()))
 	_check("a Bradley sets off", dd.order("bradley", p) and dd.why_not("cobra", p) != "")
 	_check("the C-130 too", dd.order("c130", dd.posts[2]))
+	_check("and an M109 by road", dd.order("m109", p) and dd._road_jobs.size() == 2)
 	await _until(func() -> bool: return p.in_line() >= DefenseDirector.FIRST_MEN + 8 and p.count("m102") > 0 and p.count("tow") > 0, 420.0)
 	_check("the squad, the gun and the TOW are there", p.in_line() == DefenseDirector.FIRST_MEN + 8 and p.count("m102") == 1 and p.count("tow") == 1, p.summary())
 	await _until(func() -> bool: return dd.lift.ready_count() == 3, 420.0)
@@ -148,6 +149,7 @@ func _orders() -> void:
 	await _until(func() -> bool: return dd._road_jobs.is_empty(), 900.0)
 	var m2 := p.guns.filter(func(v: VehicleBrain) -> bool: return v.kind == "m2")
 	_check("the Bradley is there", m2.size() == 1 and _flat(m2[0].pos, p.center) < 160.0, "" if m2.is_empty() else "%.0f m" % _flat(m2[0].pos, p.center))
+	_check("the M109 is there with its shells", p.count("m109") == 1 and int(dd.pool.ground_fire.shells.get(p.guns.filter(func(v: VehicleBrain) -> bool: return v.kind == "m109")[0].id, 0)) == DefensePost.SHELLS["m109"], p.summary())
 	var in_holes := p.men.filter(func(s: SoldierBrain) -> bool: return _flat(s.pos, s.guard_post) < 6.0).size()
 	_check("its section is on foot beside it", p.escorts.size() == 6 and p.escorts.all(func(s: SoldierBrain) -> bool: return _flat(s.pos, m2[0].pos) < 16.0),
 		str(p.escorts.map(func(s: SoldierBrain) -> int: return int(_flat(s.pos, m2[0].pos)))))
@@ -425,7 +427,7 @@ func _commander() -> void:
 		for p: DefensePost in dd._road_posts(road):
 			if p.lost:
 				continue
-			for what: String in ["tow", "squad", "stinger", "leopard", "gepard", "bradley", "marder", "gun", "c130", "vulcan"]:
+			for what: String in ["tow", "squad", "stinger", "leopard", "gepard", "bradley", "marder", "m109", "gun", "c130", "vulcan"]:
 				if p.coming < 3 and not (what in ["gun", "c130"] and p.count("m102") > 0) and not (what == "tow" and p.count("tow") >= 2) and not (what == "stinger" and p.count("stinger") > 0):
 					dd.order(what, p)
 	if dd.phase == "wave" and dd.time_left < 380.0:

@@ -151,10 +151,10 @@ def nose(b):
         head_lamp(b, c_, .082, .12, False, DARK if s > 0 else PAINT)
         b.cyl(g, c_ - V((0, .04, .06)), .020, PAINT, 6)
         for dx in (-.125, .125):
-            b.pipe(round_path([c_ + V((dx, -.12, -.12)), c_ + V((dx, .09, -.14)), c_ + V((dx, .09, .11)), c_ + V((dx, -.12, .12))], .04, 2), .010, PAINT, 5)
+            b.pipe(round_path([glacis(1.10 + dx, .10, -.005), c_ + V((dx, .09, .11)), c_ + V((dx, -.13, .12)), glacis(1.10 + dx, .37, -.005)], .04, 2), .010, PAINT, 5)
         for dz in (-.05, .09):
             b.cyl(c_ + V((-.125, .088, dz)), c_ + V((.125, .088, dz)), .009, PAINT, 5)
-        handle(b, glacis(.95, .95), glacis(.95, 1.07), GN * .05, .012)
+        handle(b, glacis(1.16, .66), glacis(1.16, .78), GN * .05, .012)
     b.both(half)
     # glacis: water deflector, the travel lock folded down, transmission cover with its bolts
     b.pipe(round_path([glacis(-1.24, .52, .02), glacis(0, .44, .02), glacis(1.24, .52, .02)], .2, 4), .022, PAINT, 5)
