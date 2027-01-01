@@ -141,11 +141,19 @@ func _main() -> void:
 	_check("the crew are out of the cabin", off and battle.aboard() == 8)
 	_check("the next crash is scheduled (%d s)" % int(csar.next_t), csar.next_t >= CsarDirector.NEXT.x)
 
-	# 3. left alone, the hunters get there
+	# 3. left alone, the hunters get there, or close enough that the crew have to fight them off (the crew
+	# win that in about one case of three; what must not happen is hunters stuck on the way)
 	var site2 := csar.start_event(Vector2(-1500, 2200))
 	heli.fm.reset(Vector3.ZERO)
-	var t2 := _run(400.0, func() -> bool: return _nearest_hunter(site2) < 60.0)
-	_check("left alone, the hunters reach the crash site (%.0f s)" % t2, _nearest_hunter(site2) < 60.0)
+	var closest := [INF]
+	var t2 := _run(400.0, func() -> bool:
+		for h in site2.hunters:
+			if not h.is_dead():
+				closest[0] = minf(closest[0], Vector2(h.pos.x - site2.at.x, h.pos.z - site2.at.z).length())
+		return closest[0] < 60.0)
+	var held := site2.hunters.all(func(h: SoldierBrain) -> bool: return h.is_dead())
+	_check("left alone, the hunters reach the crash site, or die in the crew's fire near it (%.0f s, %.0f m, crew held: %s)" % [t2, closest[0], held],
+		closest[0] < 60.0 or (held and closest[0] < 180.0))
 	world.queue_free()
 	await process_frame
 
