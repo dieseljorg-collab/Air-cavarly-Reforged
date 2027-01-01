@@ -46,6 +46,8 @@ class Flight extends RefCounted:
 	var state_t := 0.0
 	var power := 0.35
 	var told := false
+	var entry := ENTRY
+	var hook_at := 3600.0             # m before the zone the paratroopers stand up
 
 
 var heli: Helicopter                  # the player's
@@ -53,7 +55,8 @@ var battle: Battlefield
 var controls: TouchControls
 var drill: VehicleDrill
 var audio: GameAudio
-var cargo: CargoOps                   # the player's: it knows the drop zone
+var cargo: CargoOps                   # the player's: it knows the drop zone (null: nobody calls from the menu)
+var obstacles: Callable
 var flights: Array[Flight] = []
 var away: Array[float] = []           # seconds until each absent aircraft is ready again
 var chosen := -1
@@ -64,13 +67,14 @@ var _count := 0
 var _label_t := 0.0
 
 
-func setup(h: Helicopter, b: Battlefield, c: TouchControls, d: VehicleDrill, a: GameAudio, p_cargo: CargoOps) -> void:
+func setup(h: Helicopter, b: Battlefield, c: TouchControls, d: VehicleDrill, a: GameAudio, p_cargo: CargoOps, p_obstacles := Callable()) -> void:
 	heli = h
 	battle = b
 	controls = c
 	drill = d
 	audio = a
 	cargo = p_cargo
+	obstacles = p_cargo.obstacles if p_cargo else p_obstacles
 	if controls:
 		controls.hidden_buttons.erase("airlift")
 		controls.action.connect(func(id: String) -> void:
@@ -127,14 +131,17 @@ func _label() -> void:
 	controls.labels["airlift"] = text
 
 
-## An aircraft with manifest `m` for `zone` ({name, center}).
-func send(m: int, zone: Dictionary) -> Flight:
+## An aircraft with manifest `m` for `zone` ({name, center}). `how`, for paratroopers: entry and hook_at (m before the
+## zone), dir (the way it flies over it), men (these jump), count (so many new ones), quiet.
+func send(m: int, zone: Dictionary, how := {}) -> Flight:
 	var f := Flight.new()
+	f.entry = how.get("entry", ENTRY)
+	f.hook_at = how.get("hook_at", f.hook_at)
 	f.manifest = m
 	f.zone = zone.duplicate()
 	var c: Vector2 = zone["center"]
 	var heavy := is_heavy(m)
-	var dir := Vector2(1, 0)
+	var dir: Vector2 = how.get("dir", Vector2(1, 0))
 	if m == TROOPS:
 		f.mode = "para"
 	elif zone["name"] == STRIP_NAME and not GermanyLayout.strip.is_empty():
@@ -152,7 +159,7 @@ func send(m: int, zone: Dictionary) -> Flight:
 		f.zone["center"] = a + dir * 500.0
 	f.to = Vector3(c.x, 0, c.y)
 	f.to.y = _ground(f.to)
-	var e := c - dir * ENTRY
+	var e := c - dir * f.entry
 	f.from = Vector3(e.x, 0, e.y)
 	var h := Helicopter.new()
 	h.remote = true
@@ -179,32 +186,38 @@ func send(m: int, zone: Dictionary) -> Flight:
 	f.ops = CargoOps.new()
 	f.ops.name = h.name + "_Cargo"
 	get_parent().add_child(f.ops)
-	f.ops.setup(h, battle, null, drill, audio, cargo.obstacles)
+	f.ops.setup(h, battle, null, drill, audio, obstacles)
 	f.ops.zone = f.zone
 	if f.mode != "para":
 		f.ops.load_stock(m, _supplies(m))
 	f.ops.delivered.connect(func(v: VehicleBrain, _at: Vector3, _intact: bool) -> void:
 		v.home = v.pos                        # it belongs here now
 		v.home_heading = v.heading)
-	f.ops.delivered.connect(cargo.delivered.emit)
+	if cargo:
+		f.ops.delivered.connect(cargo.delivered.emit)
 	if f.mode == "para":
-		_embark(f)
+		_embark(f, how.get("men", []), how.get("count", STICK))
 	flights.append(f)
-	_say("HERCULES INBOUND TO %s, %d SECONDS" % [String(f.zone["name"]).to_upper(), int(ENTRY / (CRUISE_KT / KT))], 3.5)
+	if not how.get("quiet", false):
+		_say("HERCULES INBOUND TO %s, %d SECONDS" % [String(f.zone["name"]).to_upper(), int(f.entry / (CRUISE_KT / KT))], 3.5)
 	_label()
 	return f
 
 
 ## The paratroopers in its seats: a squad of their own, which any helicopter can pick up once they are down.
-func _embark(f: Flight) -> void:
+func _embark(f: Flight, men: Array, fresh: int) -> void:
 	var id := FIRST_SQUAD
 	while battle.squads.has(id):
 		id += 1
-	var sq := battle.add_squad(id, f.heli, 0, STICK)
+	var sq := battle.add_squad(id, f.heli, 0, fresh)
+	for s: SoldierBrain in men:
+		battle.squad_of[s.id] = id
+		battle._seat_of.erase(s.id)
+		battle._take_seat(s, sq)
 	f.para = ParaDrop.new()
 	f.para.name = f.heli.name + "_Para"
 	get_parent().add_child(f.para)
-	f.para.setup(f.heli, battle, null, audio, sq, null, cargo.obstacles)
+	f.para.setup(f.heli, battle, null, audio, sq, null, obstacles)
 	f.para.zone = f.zone
 	f.para.all_down.connect(func() -> void:
 		_say("%d PARATROOPERS DOWN%s%s" % [f.para.count, SlingOps.place_name(Vector3(f.zone["center"].x, 0, f.zone["center"].y)),
@@ -396,8 +409,8 @@ func _in(f: Flight, fm: PlaneFlightModel, hdg: float, left: float, off: float) -
 			_go(f, "final")
 		return
 	_level(f, fm, _clear_of_hills(fm, high), DROP_KT if near else CRUISE_KT)
-	if near and f.para:
-		if f.para.phase == "" and not f.para.men.is_empty():
+	if f.para:
+		if left < f.hook_at and f.para.phase == "" and not f.para.men.is_empty():
 			f.para.hook_up()
 	elif near:
 		f.heli.set_ramp(true)

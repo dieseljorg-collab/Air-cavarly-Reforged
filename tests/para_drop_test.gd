@@ -1,8 +1,10 @@
 extends SceneTree
-## Paratroopers on the Germany map: godot --headless --path . --script res://tests/para_drop_test.gd -- drop|limits|call
+## Paratroopers on the Germany map: godot --headless --path . --script res://tests/para_drop_test.gd -- drop|limits|call|player|marine
 ##   drop    the player's C-130: hook up, green light, static lines, canopies, landing, the squad together again
 ##   limits  too low, too fast, red light halfway, landing with everybody hooked up
 ##   call    an AI Hercules brings a stick of 16
+##   player  PLAY AS PARATROOPER: the player jumps, steers, lands and has his stick
+##   marine  MARINE, INSERT: PARACHUTE: his own squad jumps with him, the helicopter comes after
 
 const DT := 1.0 / 30.0
 const KT := HeliFlightModel.KT
@@ -20,8 +22,11 @@ func _initialize() -> void:
 	GameSettings.ensure_loaded()
 	GameSettings.with_enemies = false          # neither is saved
 	var part := (OS.get_cmdline_user_args() + PackedStringArray(["drop"]))[0]
-	GameSettings.aircraft_id = "uh60" if part == "call" else "c130"
+	GameSettings.aircraft_id = "c130" if part in ["drop", "limits"] else "uh60"
 	MissionDirector.selected = ""
+	if part == "marine":
+		MarineDirector.on = true
+		MarineDirector.insert_mode = "para"
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	_run.call_deferred(part)
@@ -40,7 +45,7 @@ func _run(part: String) -> void:
 	heli = world.get_node("BlackHawk")
 	battle = world.get_node("Battlefield") if world.has_node("Battlefield") else heli.get_parent().find_children("*", "Battlefield", false, false)[0]
 	controls = heli.controls
-	para = world.get_node("ParaDrop")
+	para = world.get_node_or_null("ParaDrop")
 	match part:
 		"drop":
 			_drop()
@@ -48,6 +53,8 @@ func _run(part: String) -> void:
 			_limits()
 		"call":
 			_call_one()
+		"player", "marine":
+			_player(part == "marine")
 	print("FAILURES: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -260,3 +267,110 @@ func _call_one() -> void:
 	heli.fm.pos = Vector3(mid.x, world.ground_height(Vector3(mid.x, 0, mid.y)) + 1.0, mid.y)
 	heli.global_position = heli.fm.pos
 	_check("PICK UP reaches them: %s" % [battle.in_pickup_range()], battle.in_pickup_range()[0] > 10)
+
+
+## Everything that moves while he is the paratrooper.
+func _ride_on(md: MarineDirector, seconds: float, until: Callable) -> float:
+	var air := world.get_node("Airlift") as Airlift
+	var t := 0.0
+	while t < seconds and not until.call():
+		heli._physics_process(DT)
+		battle._physics_process(DT)
+		air.step(DT)
+		if is_instance_valid(md.para.drop):
+			md.para.drop.step(DT)
+			md.para.flight.heli._animate(DT)
+		md.step(DT)
+		if md.cam:
+			md.cam._process(DT)
+		if md.battle._label and not said.has(md.battle._label.text):
+			said.append(md.battle._label.text)
+		t += DT
+	return t
+
+
+func _player(marines: bool) -> void:
+	var md := world.get_node("Marine") as MarineDirector
+	if not marines:
+		_check("PLAY AS PARATROOPER is in the menu", not controls.hidden_buttons.has("jump"))
+		for i in 60:
+			heli._physics_process(DT)
+		controls.action.emit("jump")
+	_check("he is on his way in the C-130", md.active and md.jumping())
+	if not md.jumping():
+		return
+	var pp := md.para
+	var m := md.marine
+	_check("not aboard his own aircraft", not md.aboard())
+	_ride_on(md, 0.5, func() -> bool: return false)
+	_check("with a stick (%d)" % pp.drop.men.size(), pp.drop.men.size() >= 6)
+	print("  drop zone %s, %.0f m from the aircraft" % [pp.zone, pp.zone.distance_to(heli.global_position)])
+	var z := pp.zone
+	var bumps := 0.0
+	for k: Vector3 in [Vector3(60, 0, 0), Vector3(-60, 0, 0), Vector3(0, 0, 60), Vector3(0, 0, -60)]:
+		bumps = maxf(bumps, absf(battle.ground_y(z + k) - battle.ground_y(z)))
+	_check("the drop zone is fairly level (%.1f m)" % bumps, bumps < 12.0)
+	var t := _ride_on(md, 90.0, func() -> bool: return pp.drop.phase == "hook" and m.jump.stage >= ParaJump.UP)
+	print("  sat for %.0f s" % t)
+	_check("he sits first, then stands up and hooks up", t > 5.0 and m.jump.stage in [ParaJump.UP, ParaJump.STAND])
+	t += _ride_on(md, 40.0, func() -> bool: return pp.drop.phase == "ready")
+	if m.jump == null or pp.drop.phase != "ready":
+		_check("ready to jump", false)
+		return
+	_check("first man in the right door", m.jump.stage == ParaJump.DOOR and m.jump.side > 0.0)
+	pp._touches[0] = "jump"
+	_ride_on(md, 1.0, func() -> bool: return pp.drop.phase == "go")
+	_check("JUMP does nothing at the red light", m.jump.stage == ParaJump.DOOR)
+	pp._touches.clear()
+	t += _ride_on(md, 60.0, func() -> bool: return pp.drop.phase == "go")
+	_check("green light (%.0f s)" % t, pp.drop.phase == "go")
+	_ride_on(md, 1.0, func() -> bool: return false)
+	_check("he waits for JUMP", m.jump.stage == ParaJump.DOOR)
+	pp._touches[0] = "jump"
+	_ride_on(md, 3.0, func() -> bool: return m.jump.in_air())
+	pp._touches.clear()
+	_check("out of the door", m.jump.in_air())
+	_ride_on(md, 6.0, func() -> bool: return m.jump.fall.stage == ParachuteFall.OPEN)
+	_check("his canopy is the steerable one and open", m.jump.fall.glide > 3.0 and m.jump.fall.hanging())
+	# LEFT turns him left; then steer for the smoke
+	var h0 := m.jump.fall.heading
+	pp._touches[0] = "left"
+	_ride_on(md, 2.0, func() -> bool: return false)
+	pp._touches.clear()
+	_check("LEFT turns him left", wrapf(m.jump.fall.heading - h0, -PI, PI) > 0.3)
+	var air := 0.0
+	while m.jump and m.jump.in_air() and air < 90.0:
+		var f := m.jump.fall
+		var to := pp.zone - (f.pos + heli.fm.wind * (pp.height() / f.sink))
+		var want := atan2(-to.x, -to.z)
+		var e := wrapf(want - f.heading, -PI, PI)
+		pp._touches.clear()
+		if absf(e) > 0.15:
+			pp._touches[0] = "left" if e > 0.0 else "right"
+		air += _ride_on(md, 0.1, func() -> bool: return false)
+	pp._touches.clear()
+	_check("down after %.0f s, %.0f m from the smoke" % [air, pp.miss], air > 15.0 and pp.miss < 120.0)
+	_ride_on(md, 10.0, func() -> bool: return not md.jumping())
+	_check("out of his harness, on foot (%s)" % m.state_text() if m.has_method("state_text") else "out of his harness", not md.jumping() and m.on_ground() and m.jump == null)
+	_check("unhurt or nearly (%d)" % int(m.health), m.health > 40.0)
+	_check("stands on the ground", absf(m.pos.y - float(md.ground.call(m.pos))) < 0.3)
+	_ride_on(md, 30.0, func() -> bool: return md.squad_follow)
+	_check("the stick is his squad now", md._on_ground_count() >= 5)
+	var far := 0.0
+	_ride_on(md, 60.0, func() -> bool: return false)
+	for s: SoldierBrain in battle.soldiers:
+		if s != m and s.team == SoldierBrain.FRIENDLY and s.on_ground() and s.alive() and battle.squad_of.get(s.id, -1) == 0 and not s.wounded:
+			far = maxf(far, s.pos.distance_to(m.pos))
+	print("  farthest man after a minute: %.0f m; health %d" % [far, int(m.health)])
+	m.move = Vector2(0, 1)
+	var was := m.pos
+	_ride_on(md, 2.0, func() -> bool: return false)
+	_check("he walks", m.alive() and m.pos.distance_to(was) > 1.0 or not m.alive())
+	if marines:
+		print("  helicopter: ", md.state)
+		_check("the helicopter comes after them", md.state in ["overwatch", "gun_run", "rtb", "repair", "down", "wreck"])
+	else:
+		md.radio("pilot")
+		_check("back in the pilot's seat", not md.active and not controls.on_foot)
+	for l in said:
+		print("  ", l)

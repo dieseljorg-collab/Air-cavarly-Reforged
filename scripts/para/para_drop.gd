@@ -14,6 +14,7 @@ const LOW := 150.0                   # m over the ground: lowest for a static li
 const SLOW := 90.0                   # kt
 const FAST := 150.0
 const BANK := 20.0
+const KNOTS := 1.94384
 const GAP := 1.0                     # s between two men out of the same door
 const FRONT := 3.70                  # m aft: the first in line, and how close they stand behind each other
 const CLOSE := 0.58
@@ -151,6 +152,7 @@ func add(s: SoldierBrain) -> ParaJump:
 	j.side = signf(p.x)
 	j.at = j.seat
 	j.yaw = j.seat_yaw
+	j.steerable = s is MarineBrain                # the player
 	s.jump = j
 	men.append(j)
 	_sort()
@@ -430,6 +432,9 @@ func _finish(j: ParaJump) -> void:
 	b.pos = j.touch
 	b.facing = j.fall.heading
 	b._has_goal = false
+	if b.is_dead():
+		landed.emit(b)
+		return
 	if j.hurt:
 		injured += 1
 		b.wound()
@@ -495,6 +500,8 @@ func to_go(p: Vector3) -> Vector2:
 	var miss := c - Vector2(p.x, p.z)
 	var longest := maxi(_line(-1.0).size(), _line(1.0).size())
 	var stick := maxf(longest - 0.5, 0.0) * GAP * 0.5               # the middle man belongs on the smoke
+	if men.any(func(j: ParaJump) -> bool: return j.steerable):
+		stick *= 0.4                                                # the player goes first and steers
 	return Vector2(miss.dot(go) / speed - stick, miss.dot(Vector2(-go.y, go.x)))
 
 
@@ -572,15 +579,15 @@ func _draw_lines(ahead: float) -> void:
 		if j.hooked:
 			# from his hand up to the cable
 			var hand := j.at + Basis(Vector3.UP, j.yaw) * Vector3(0.345, 1.60, -0.16)
-			var top := Vector3(j.side * 0.92, 2.70, clampf(hand.z + 0.05, -7.0, 4.5))
-			if j.stage == ParaJump.EXIT:
-				hand = j.at + Vector3(-j.side * 0.25, 1.45, 0)
+			var top := Vector3(j.side * 0.92, CABLE, clampf(hand.z + 0.05, -7.0, 4.5))
+			if j.stage >= ParaJump.DOOR and not j.moving:
+				hand = j.at + Vector3(-j.side * 0.30, 1.45, 0)          # to the pack on his back
 			_strip_of(im, [top, (top + hand) * 0.5 + Vector3(0, -0.04, 0), hand])
 	for l in _trail:
 		var side: float = l["side"]
 		var j: ParaJump = l["man"]
-		var top := Vector3(side * 0.92, 2.70, 4.45)
-		var edge := Vector3(side * 1.99, 2.30, 4.92)
+		var top := Vector3(side * 0.92, CABLE, 4.45)
+		var edge := Vector3(side * 2.0, 2.72, 4.90)
 		if j.stage == ParaJump.AIR and j.fall.stage == ParachuteFall.FALL:
 			var b := j.frame(x, ahead)
 			_strip_of(im, [top, edge, back * (b * Vector3(0, 1.30, 0.28))])
@@ -612,18 +619,15 @@ func _strip_of(im: ImmediateMesh, pts: Array) -> void:
 func _show_lights() -> void:
 	var lit := "" if phase == "" else ("green" if phase == "go" else "red")
 	if lit != "" and _lights.is_empty():
-		for c: Array in [["red", Color(1.0, 0.08, 0.05), 2.38], ["green", Color(0.1, 1.0, 0.25), 2.26]]:
+		for c: Array in [["red", Color(1.0, 0.08, 0.05), 3.08], ["green", Color(0.1, 1.0, 0.25), 2.96]]:
 			var m := StandardMaterial3D.new()
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.albedo_color = c[1]
 			m.emission_enabled = true
 			m.emission = c[1]
 			m.emission_energy_multiplier = 3.0
-			var s := SphereMesh.new()
-			s.radius = 0.034
-			s.height = 0.068
-			s.radial_segments = 10
-			s.rings = 5
+			var s := BoxMesh.new()
+			s.size = Vector3(0.03, 0.10, 0.11)
 			s.material = m
 			_lights[c[0]] = []
 			for side: float in [-1.0, 1.0]:
@@ -639,4 +643,5 @@ func _show_lights() -> void:
 				i.visible = id == lit
 
 
-const LAMP_X := 1.80
+const LAMP_X := 1.865
+const CABLE := 3.40                  # m: the static line cables under the roof

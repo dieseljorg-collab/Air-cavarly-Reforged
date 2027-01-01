@@ -240,7 +240,7 @@ func _on_marine_menu(id: String) -> void:
 		"transport":
 			MarineDirector.transport_id = MarineMenu.next_transport(MarineDirector.transport_id)
 		"insert":
-			MarineDirector.insert_mode = "land" if MarineDirector.insert_mode == "rope" else "rope"
+			MarineDirector.insert_mode = {"land": "rope", "rope": "para", "para": "land"}[MarineDirector.insert_mode]
 		"close":
 			marine_menu.visible = false
 			screen = "main"

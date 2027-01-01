@@ -662,18 +662,20 @@ func _hang_packs(j: ParaJump) -> void:
 	line.visible = false
 	ruck.visible = true
 	if j.ruck <= 0.0:
+		_ruck_at = Vector3.INF
 		ruck.transform = still * Transform3D(Basis(Vector3.RIGHT, -RUCK_SIT.x * sit), Vector3(0, RUCK_SIT.y, RUCK_SIT.z) * sit)
 		return
 	# below him on its line, or already on the ground
 	var top := _skel.global_transform * (_skel.get_bone_global_pose(b).origin)
 	var low := top + global_basis * Vector3(0, -0.35, 0) + Vector3.DOWN * ParaJump.LINE * smoothstep(0.0, 1.0, j.ruck)
+	low += global_basis.x * 0.5 * j.ruck                         # beside him, not under his boots
 	var floor_y := j.touch_height() if j.stage == ParaJump.AIR else j.touch.y
-	var down := low.y < floor_y + 0.62
-	if down:
+	ruck.top_level = true                                       # the rig would drag it along
+	line.top_level = true
+	if _ruck_at != Vector3.INF:
+		low = _ruck_at                                           # it stays where it came down
+	elif low.y < floor_y + 0.62:
 		low.y = floor_y + 0.62
-	if gone:
-		low = _ruck_at if _ruck_at != Vector3.INF else low
-	else:
 		_ruck_at = low
 	ruck.global_transform = Transform3D(Basis(Vector3.UP, j.fall.heading + PI if not gone else _ruck_yaw), low)
 	if not gone:
@@ -689,8 +691,8 @@ func _hang_packs(j: ParaJump) -> void:
 
 var _ruck_at := Vector3.INF
 var _ruck_yaw := 0.0
-const RUCK_SIT := Vector3(0.9, 0.30, 0.30)       # while he sits: tipped back (rad), up and forward (m)
-const CASE_SIT := Vector3(0.9, 0.12, 0.20)
+const RUCK_SIT := Vector3(0.45, 0.10, 0.34)       # while he sits: tipped back (rad), up and forward (m)
+const CASE_SIT := Vector3(0.15, 0.10, 0.10)
 
 
 ## Sit where he is and hold it: a passenger nobody calls sync() for.

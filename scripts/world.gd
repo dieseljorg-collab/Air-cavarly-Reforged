@@ -601,11 +601,13 @@ func _free_flight_marine(heli: Helicopter, battle: Battlefield, controls: TouchC
 			controls.hidden_buttons.erase("marine")
 	show.call()
 	controls.hidden_buttons.erase("walk")
+	if with_crew:
+		controls.hidden_buttons.erase("jump")
 	heli.aircraft_changed.connect(show)
 	controls.action.connect(func(id: String) -> void:
-		if id not in ["marine", "walk"] or md.active:
+		if id not in ["marine", "walk", "jump"] or md.active:
 			return
-		var why := md.resume() if id == "marine" else md.walk()
+		var why := md.resume() if id == "marine" else (md.walk() if id == "walk" else md.jump_from_walk())
 		if why != "":
 			controls.show_message(why, 2.5))
 
