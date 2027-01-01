@@ -138,7 +138,7 @@ static func base(page: String, id: String, z: Vector2, gone := {}) -> Rect2:
 			var k := clampf(z.y * 0.012, 6.0, 11.0)
 			return Rect2(Vector2(maxf(z.x * 0.16, 200.0), z.y * 0.48) + Vector2(-9.5, -6.5) * k, Vector2(19.0, 19.5) * k)
 		"eject":
-			return _ring(Vector2(lever.get_center().x, z.y * 0.145), z.y * 0.058)
+			return _ring(Vector2(lever.get_center().x, z.y * 0.122), z.y * 0.056)
 		"look":
 			return Rect2(z.x * 0.5 - 65.0, z.y - 82.0, 130.0, 46.0)
 	var b := button_size(z)

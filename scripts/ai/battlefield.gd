@@ -3573,6 +3573,8 @@ func _nearest_site_with_enemies(from: Vector3) -> int:
 
 ## A warning for the pilot of `h` (theirs only, in co-op).
 func warn_aircraft(h: Helicopter, text: String) -> void:
+	if h.crew_seats and h.crew_out.has("pilot"):
+		return                       # the crew has ejected: nobody in there to hear it
 	for sq: Squad in squads.values():
 		if sq.heli == h:
 			_say(text, 4.0, sq)
