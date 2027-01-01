@@ -165,6 +165,10 @@ the probe needs `--fixed-fps 60` for honest CPU numbers headless.
 
 ## Tests
 
+The aircraft menu's pictures (`assets/ui/aircraft/`) are made from the game's models. After adding or
+changing an aircraft run `tools/aircraft_pictures.gd -- <id>` (the command is at its top);
+`tests/sides_test.gd` says when one is missing.
+
 ```
 godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
