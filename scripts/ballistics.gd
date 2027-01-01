@@ -53,6 +53,9 @@ const ROUNDS := {
 	"125mm": {"velocity": 905.0, "k": 0.00025, "tracer": 3000.0, "colour": Color(0.45, 1.0, 0.35)},
 	# 120 mm of the Leopard 2, a long-rod shot
 	"120mm": {"velocity": 1500.0, "k": 0.00005, "tracer": 3500.0, "colour": Color(1.0, 0.45, 0.2)},
+	# 105 mm L7 of the Leopard 1 and 115 mm U-5TS of the T-62: solid shot of the 1970s, 1478 and 1615 m/s
+	"105x617": {"velocity": 1478.0, "k": 0.00007, "tracer": 3500.0, "colour": Color(1.0, 0.45, 0.2)},
+	"115mm": {"velocity": 1615.0, "k": 0.00009, "tracer": 3500.0, "colour": Color(0.45, 1.0, 0.35)},
 	# 122 mm D-30 / BM-21, for the D-30's direct fire: HEAT-FS at 740 m/s
 	"122mm": {"velocity": 740.0, "k": 0.0003, "tracer": 3000.0, "colour": Color(0.45, 1.0, 0.35)},
 	# 30x165 3UBR6 / 3UOF8 (2A42 on the BMP-2): 970 m/s, ~690 m/s at 1000 m; HE bursts on impact
@@ -112,6 +115,8 @@ const TERMINAL := {
 	"23x115": {"cal": 23.0, "pen": 18.0, "kind": "api"},
 	"125mm": {"cal": 125.0, "pen": 450.0, "kind": "heat", "blast": 6.0},
 	"120mm": {"cal": 120.0, "pen": 560.0, "kind": "ap"},
+	"105x617": {"cal": 105.0, "pen": 320.0, "kind": "ap"},
+	"115mm": {"cal": 115.0, "pen": 330.0, "kind": "ap"},
 	"20x139": {"cal": 20.0, "pen": 32.0, "kind": "api"},
 	"35x228": {"cal": 35.0, "pen": 65.0, "kind": "api"},
 	"122mm": {"cal": 122.0, "pen": 460.0, "kind": "heat", "blast": 9.0},
@@ -135,7 +140,7 @@ const TERMINAL := {
 }
 
 ## Index of each round for the network (stable order: only ever append).
-const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm", "30x173", "tow2", "120mm", "20x139", "35x228", "152mm", "73mm"]
+const ORDER := ["762x51", "556x45", "762x39", "762x54r", "127x108", "127x99", "pg7v", "at4", "145x114", "20x102", "30x113", "atgm", "23x115", "23x152", "manpads", "125mm", "122mm", "30x165", "25x137", "105mm", "155mm", "30x173", "tow2", "120mm", "20x139", "35x228", "152mm", "73mm", "105x617", "115mm"]
 
 
 static func round_data(id: String) -> Dictionary:

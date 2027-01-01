@@ -21,7 +21,7 @@ const SETS := [
 	{"id": "bombers", "name": "BOMBERS", "text": "Jets bomb the range by the base: stop them", "how": "bombers",
 		"kinds": [["su25", [1, 2, 3], 0.0], ["su24", [0, 1, 2], 2500.0]], "out": 10000.0},
 	{"id": "armour", "name": "TANKS AND ARMOUR", "text": "In the fields, with machine guns on the roof", "how": "ground", "mark": "ARMOUR",
-		"kinds": ["t80bv", "bmp2", "t64b", "btr70", "bmp1", "t80bv", "brdm2"], "number": [2, 4, 7]},
+		"kinds": ["t80bv", "bmp2", "t64b", "btr70", "bmp1", "t62", "t80bv", "brdm2"], "number": [2, 4, 7]},
 	{"id": "convoy", "name": "TRUCK CONVOY", "text": "Moving targets on a road", "how": "convoy", "mark": "CONVOY",
 		"kinds": ["btr70", "ural", "uralfuel", "ural", "bm21", "ural", "brdm2"], "number": [3, 5, 7]},
 	{"id": "flak", "name": "AIR DEFENCE", "text": "Shilka, SA-8, ZU-23 and missile teams", "how": "ground", "mark": "AIR DEFENCE", "far": true,
@@ -30,11 +30,11 @@ const SETS := [
 		"men": ["rifleman", "machine_gunner", "rifleman", "rpg", "rifleman", "sniper", "rifleman", "machine_gunner", "rifleman", "rpg", "rifleman",
 			"rifleman", "rifleman", "machine_gunner", "rpg", "rifleman"], "number": [6, 10, 16]},
 	{"id": "duel", "name": "VEHICLE BATTLE", "text": "You get a tank, they attack", "how": "duel", "mark": "ENEMY",
-		"kinds": ["bmp1", "t64b", "bmp2", "btr70", "t80bv", "bmp2"], "number": [2, 4, 6]},
+		"kinds": ["bmp1", "t64b", "bmp2", "btr70", "t62", "t80bv", "bmp2"], "number": [2, 4, 6]},
 ]
 
 ## The vehicles of his own he can have in the VEHICLE BATTLE.
-const RIDES := ["leo2", "m2", "marder", "gepard", "t80bv", "t64b", "bmp2"]
+const RIDES := ["leo2", "leo1", "m2", "marder", "gepard", "t80bv", "t64b", "t62", "bmp2"]
 
 ## Level open fields round the base, found by tools/practice/find_places.gd: none within 1100 m of a position the Soviets
 ## hold. FAR ones are so far out that what stands there does not reach the base.

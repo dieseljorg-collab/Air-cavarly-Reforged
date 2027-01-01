@@ -274,6 +274,22 @@ const KINDS := {
 		"gun_height": 0.4, "gun_z": 0.0, "enclosed": true, "gun_round": "125mm",
 		"gun_view": 480.0, "gun_falloff": 950.0, "aa_fire": "dshk", "splinter_proof": true,
 		"cannon": {"rest": Vector2(7.5, 9.5), "blast": 6.0, "damage": 140.0}},
+	# Leopard 1A2 of the Bundeswehr, 1979: 105 mm L7, thin armour, trusts its speed (65 km/h).
+	# Hull 7.09 (9.54 with the gun) x 3.37 x 2.61 m, a crew of four.
+	"leo1": {"name": "LEOPARD 1", "seats": 4, "health": 1150.0, "blast": 0.13,
+		"armour": {"front": 140.0, "side": 38.0, "rear": 25.0, "top": 20.0},
+		"max_speed": 14.5, "accel": 2.5, "length": 7.09, "width": 3.37, "height": 2.4,
+		"gun_height": 0.5, "gun_z": 0.1, "enclosed": true, "gun_round": "105x617",
+		"gun_view": 520.0, "gun_falloff": 1000.0, "aa_fire": "mg3", "splinter_proof": true,
+		"cannon": {"rest": Vector2(6.0, 8.0), "blast": 5.0, "damage": 120.0}},
+	# T-62 obr. 1972: the first tank with a smoothbore, 115 mm, a round cast turret and the loader's DShKM.
+	# Older and slower (50 km/h) than the T-64. Hull 6.63 (9.34 with the gun) x 3.30 x 2.40 m.
+	"t62": {"name": "T-62", "seats": 4, "health": 1250.0, "blast": 0.13,
+		"armour": {"front": 230.0, "side": 78.0, "rear": 42.0, "top": 25.0},
+		"max_speed": 12.0, "accel": 1.7, "length": 6.63, "width": 3.3, "height": 2.25,
+		"gun_height": 0.4, "gun_z": 0.0, "enclosed": true, "gun_round": "115mm",
+		"gun_view": 450.0, "gun_falloff": 900.0, "aa_fire": "dshk", "splinter_proof": true,
+		"cannon": {"rest": Vector2(8.5, 11.0), "blast": 5.5, "damage": 128.0}},
 	# BMP-1P: the BMP-2's hull under a small one-man turret with a short 73 mm gun that is no use against
 	# aircraft (only the machine gun beside it), a Fagot launcher on the roof. 6.74 x 3.15 x 1.92 m.
 	"bmp1": {"name": "BMP-1", "seats": 10, "health": 650.0, "blast": 0.45,

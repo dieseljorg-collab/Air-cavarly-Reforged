@@ -4,9 +4,13 @@ extends Node3D
 ## the back, it looks along -Z and stands upright; the jet tilts it (AircraftDef.ejection).
 ##
 ##   ACES2  F-16C, F-15C, A-10A      H7  RF-4C      MK10  Tornado      K36  MiG-29, Su-24M, Su-17M4
+##   GQ7  F-104G                   KM1  MiG-21, MiG-23
 
 const MODEL := "res://models/ejection_seats.glb"
-const PULL := {"ACES2": 0.050, "K36": 0.060, "MK10": 0.060, "H7": 0.060}        # m the handle comes up, as in the clips
+const PULL := {"ACES2": 0.050, "K36": 0.060, "MK10": 0.060, "H7": 0.060, "GQ7": 0.060, "KM1": 0.060}        # m the handle comes up, as in the clips
+
+## The man moves as on the seat whose handle is in the same place.
+const CLIPS := {"GQ7": "H7", "KM1": "K36"}
 
 static var _mat: StandardMaterial3D
 
@@ -83,6 +87,10 @@ static func _paint(m: Mesh) -> StandardMaterial3D:
 		_mat.vertex_color_use_as_albedo = true
 		_mat.roughness = 0.62
 	return _mat
+
+
+func clip(what: String) -> String:
+	return what + String(CLIPS.get(kind, kind))
 
 
 ## 0 down .. 1 pulled.

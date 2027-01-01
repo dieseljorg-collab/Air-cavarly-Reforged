@@ -211,7 +211,7 @@ func _defended() -> void:
 func _model(h: Helicopter) -> void:
 	var clips := (["Gear_Up"] if h.def.retractable_gear else []) + ([] if h.def.plane else ["Rotor_Spin", "TailRotor_Spin"])
 	_check("%s: clips %s" % [h.def.id, clips], clips.all(func(c: String) -> bool: return h.anim.has(c)))
-	for n in h.def.bomb_nodes + h.def.missile_nodes + h.def.main_blades + h.def.cockpit_hide:
+	for n in h.def.bomb_nodes + h.def.missile_nodes + h.def.main_blades + (h.def.cockpit_hide if h.def.ejection.is_empty() else []):      # CrewSeats takes the plain figures out
 		if h.model.find_child(n, true, false) == null:
 			_check("%s has %s" % [h.def.id, n], false)
 	if h.def.retractable_gear:

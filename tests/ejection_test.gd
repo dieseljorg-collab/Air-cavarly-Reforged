@@ -145,7 +145,7 @@ func _main() -> void:
 		await process_frame
 		_whole("low")
 
-	if only in ["", "cockpit"]:
+	if only in ["", "cockpit"] and heli.def.full_pit != "":      # a jet with the plain cockpit has only the button
 		var sys: PitSystems
 		var pit: FullPit = world.get_node("FullPit")
 		pit._process(DT)

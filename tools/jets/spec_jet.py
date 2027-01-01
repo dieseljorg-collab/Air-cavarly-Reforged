@@ -8,12 +8,17 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
   glass         [(x from, x to)], the windscreen first; crew: eyes (x, y, s)
   wings         {name: [(s, leading x, trailing x, y, thickness)]}; stab the same; fin [(y, leading x, trailing x, s, thickness)]
   nozzles       [(x, y, s, radius, radius at the end, length)], the port one is mirrored
-  moves         what moves (moving.py): flap, aileron (wing, s from, s to, part of the chord where the hinge is); stab: the
+  moves         what moves (moving.py): flap, aileron (wing, s from, s to, part of the chord where the hinge is, or (that at s from, that at s to)); stab: the
                 part of its root chord where the tailplane turns; roll: the tailplanes help to roll; rudder (y from, y to,
-                part of the chord); sweep (wing, pivot x, s, degrees forward to landing, degrees back to full sweep)
+                part of the chord, or (lower, upper)); sweep (wing, pivot x, s, degrees forward to landing, degrees back to full sweep)
   brakes        [(where, x from the hinge, x to, s or y from, to, degrees)], where: over, under, side, wing
   opens         the canopy: what lies behind the windscreen turns about a hinge (x, y, degrees), clip Canopy_Open;
                 a list of hinges: every canopy has its own, and the metal between them stays
+                dict(a=(x, y, s), b=(x, y, s), deg=...): one that turns sideways about the line from a to b
+  lids          which panes (numbers in glass) open, when it is not all behind the windscreen
+  panes         {number in glass: [(corner radius, [(x, t) ...]) ...]}: that part is a metal shell with these openings cut in it
+                (framed()); round: from where the flat front bends into the arch behind it; rivets: steps of the screws
+  scope         x of the periscope's foot on the canopy of a MiG
   split         two seats side by side: (half width of the windscreen's post, of the beam over the seats); the canopy is two
                 halves either side of a fixed beam, nodes _CanopyL and _CanopyR, both moved by the clip Canopy_Open
   swivel        (x, y, s, parts(maker, s)): the pylon under the outer wing that turns against the sweep; swivel_load (kind, nose x, y)
@@ -169,7 +174,22 @@ class Maker:
         sp = K.skin(self.n + "_Spine", self.F, self.hump, [at] + [x for x in self.stations(q["hump"], .32) if x > at + .02], 18, m["skin"])
         b.add("body", sp)
         a = q["glass"][0][0]                          # the fairing that lifts the skin to the windscreen's foot
-        b.add("body", K.skin(self.n + "_SpineFore", self.F, self.hump, [self.hump.x0 + (a + .012 - self.hump.x0) * i / 4 for i in range(5)], 18, m["skin"]))
+        if 0 in q.get("panes", {}):                     # bent up to the flat pane's foot
+            x0, rows = self.hump.x0, []
+            for i in range(9):
+                k = i / 8
+                row = []
+                for j in range(-20, 21):
+                    _, y, w = self.can(a, abs(j) / 20)
+                    w1 = math.copysign(w, j) * (.55 + .45 * k ** .7)
+                    row.append((x0 + (a + .004 - x0) * k, self.top_at(x0 + (a - x0) * k, w1) + .001 + (y + .003 - self.top_at(a, w)) * k ** 1.7, w1))
+                rows.append(row)
+            o = self.J.grid(self.n + "_SpineFore", rows, m["skin"])
+            if o.data.polygons[0].normal.z < 0:
+                o.data.flip_normals()
+            b.add("body", o)
+        else:
+            b.add("body", K.skin(self.n + "_SpineFore", self.F, self.hump, [self.hump.x0 + (a + .012 - self.hump.x0) * i / 4 for i in range(5)], 18, m["skin"]))
 
     def can(self, x, t, lift=0.0):
         """A point of the glass: t 0 at the crown to 1 at the sill; `flat`: half width of a flat front pane."""
@@ -178,6 +198,12 @@ class Maker:
         a = t * math.pi / 2
         fl = self.q.get("flat")
         x1 = self.q["glass"][0][1]
+        if fl and "panes" in self.q and self.q["panes"].get("round", x1) < x <= x1 + 1e-6:        # the metal behind the flat pane bends into the canopy's arch
+            k = (x - self.q["panes"]["round"]) / (x1 - self.q["panes"]["round"])
+            k = k * k * (3 - 2 * k)
+            s1 = fl * t / .3 if t <= .3 else fl + (w - fl) * ((t - .3) / .7) ** .72
+            y1 = yt if t <= .3 else ys + (yt - ys) * (1 - ((t - .3) / .7) ** 1.45)
+            return x, y1 + (ys + (yt - ys) * max(math.cos(a), 0) ** .88 - y1) * k + lift * math.cos(a), s1 + (w * math.sin(a) ** .93 - s1) * k + lift * math.sin(a)
         if fl and x <= x1 + 1e-6:
             fl = min(fl, w * .75)
             if t <= .3:
@@ -225,9 +251,136 @@ class Maker:
             outs.append(Vector((0, -t.z, t.y)) if t.y > 0 else Vector((0, t.z, -t.y)))
         return L.polish.strip("frame", pts, outs, 2 * half, .045, mats, .22, 18)
 
+    def wrap(self, a, c):
+        """Lays the skin of the canopy between a and c flat, in metres: there(x, t) and back(X, Y, height over the skin);
+        t runs from -1 on the port sill over the crown to 1."""
+        at = lambda x, u: Vector(self.D(*(lambda p: (p[0], p[1], p[2] * (1 if u >= 0 else -1)))(self.can(x, min(abs(u), 1)))))        # noqa: E731
+        xs = [a + (c - a) * k / 40 for k in range(41)]
+        run = [0]
+        for p, q in zip(xs, xs[1:]):
+            run.append(run[-1] + (at(q, 0) - at(p, 0)).length)
+        half = [sum((at(x, (k + 1) / 24) - at(x, k / 24)).length for k in range(24)) for x in xs]
+
+        def there(x, t):
+            return float(np.interp(x, xs, run)), t * float(np.interp(x, xs, half))
+
+        def back(X, Y, h=0.0):
+            x = float(np.interp(X, run, xs))
+            u = max(min(Y / float(np.interp(x, xs, half)), 1), -1)
+            p = at(x, u)
+            e, f = .004, .012
+            d1 = at(min(x + e, c), u) - at(max(x - e, a), u)
+            u0, u1 = max(u - f, -1), min(u + f, 1)
+            n = d1.cross(at(x, u1) - at(x, u0)).normalized()
+            if n.dot(p - Vector(self.D(x, self.sill(x) - .25, 0))) < 0:
+                n = -n
+            return p + n * h
+        return there, back
+
+    def framed(self, a, c, panes, mats, on, rivets=.05):
+        """One metal shell from a to c with glazed openings cut in it, the way such a windscreen is built: `panes` are
+        (corner radius, [(x, t) ...]), one that touches t 0 lies over the middle, any other is there on both sides."""
+        from mathutils.geometry import delaunay_2d_cdt
+        from shapely import affinity
+        from shapely.geometry import Point, Polygon
+        from shapely.ops import unary_union
+        b, m = self.b, self.b.m
+        there, back = self.wrap(a, c)
+        xs = [a + (c - a) * k / 24 for k in range(25)]
+        whole = Polygon([there(x, 1) for x in xs] + [there(c, t / 12) for t in range(11, -12, -1)] + [there(x, -1) for x in reversed(xs)] + [there(a, t / 12) for t in range(-11, 12)])
+        cut = []
+        for r, pts in panes:
+            fine = []
+            for p, q in zip(pts, pts[1:] + pts[:1]):
+                fine += [there(p[0] + (q[0] - p[0]) * k / 6, p[1] + (q[1] - p[1]) * k / 6) for k in range(6)]
+            g = Polygon(fine).buffer(0)
+            if min(t for _, t in pts) <= 0:
+                g = unary_union([g, affinity.scale(g, 1, -1, origin=(0, 0))]).buffer(.0005)
+                g = g.buffer(-r).buffer(r)
+                cut.append(g)
+            else:
+                g = g.buffer(-r).buffer(r)
+                cut += [g, affinity.scale(g, 1, -1, origin=(0, 0))]
+
+        def tile(g, step, edge):
+            rings = []
+            for ring in [g.exterior] + list(g.interiors):
+                k = max(8, round(ring.length / edge))
+                rings.append([ring.interpolate(i / k, normalized=True).coords[0] for i in range(k)])
+            v, e = [], []
+            for ring in rings:
+                o = len(v)
+                v += ring
+                e += [(o + i, o + (i + 1) % len(ring)) for i in range(len(ring))]
+            x0, y0, x1, y1 = g.bounds
+            core = g.buffer(-step * .55)
+            for i in range(int((x1 - x0) / step) + 1):
+                for j in range(int((y1 - y0) / step) + 1):
+                    p = (x0 + (i + .5) * step, y0 + (j + .5 * (i % 2)) * step)
+                    if core.contains(Point(p)):
+                        v.append(p)
+            out = delaunay_2d_cdt([Vector(p) for p in v], e, [], 0, 1e-5)
+            vs, fs = [tuple(p) for p in out[0]], [tuple(f) for f in out[2]]
+            area = lambda f: (vs[f[1]][0] - vs[f[0]][0]) * (vs[f[2]][1] - vs[f[0]][1]) - (vs[f[1]][1] - vs[f[0]][1]) * (vs[f[2]][0] - vs[f[0]][0])        # noqa: E731
+            fs = [f for f in fs if abs(area(f)) > 1e-8 and g.contains(Point(sum(vs[i][0] for i in f) / 3, sum(vs[i][1] for i in f) / 3))]
+            return vs, fs, rings
+
+        def sheet(name, vs, fs, h, mat, outward):
+            p = [back(X, Y, h) for X, Y in vs]
+            o = S.mesh_object(name, p, fs, mat, True)
+            f = o.data.polygons[len(fs) // 2]
+            X, Y = (sum(vs[i][k] for i in fs[len(fs) // 2]) / 3 for k in (0, 1))
+            if (f.normal.dot(back(X, Y, .05) - back(X, Y, 0)) > 0) != outward:
+                o.data.flip_normals()
+            return o
+        metal = whole
+        for g in cut:
+            metal = metal.difference(g)
+        for g in getattr(metal, "geoms", [metal]):        # a window as long as the shell leaves a sill on each side
+            if g.area > 1e-4:
+                vs, fs, _ = tile(g, .042, .020)
+                b.add(on, sheet("shell", vs, fs, .004, mats[0], True), sheet("shellin", vs, fs, -.014, mats[2], False))
+        for g in cut:
+            k = max(20, round(g.exterior.length / .020))
+            ring = [g.exterior.interpolate(i / k, normalized=True).coords[0] for i in range(k)]
+            v = [back(X, Y, h) for h in (.004, -.014) for X, Y in ring]
+            f = [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)]
+            lip = S.mesh_object("lip", v, f, mats[1], True)
+            mid = sum((Vector(p) for p in v[:k]), Vector()) / k
+            if lip.data.polygons[0].normal.dot(mid - lip.data.polygons[0].center) < 0:        # the rim looks into the opening
+                lip.data.flip_normals()
+            b.add(on, lip)
+            gs, gf, _ = tile(g.buffer(.004), .07, .035)
+            b.add("glass" if on == "body" else on, sheet("pane", gs, gf, -.005, m["glass"], True))
+            if rivets:                                    # the screws that hold the glass
+                line = g.buffer(.016).exterior
+                k = round(line.length / rivets)
+                v, f = [], []
+                for i in range(k):
+                    X, Y = line.interpolate(i / k, normalized=True).coords[0]
+                    if not whole.buffer(-.006).contains(Point(X, Y)):
+                        continue
+                    q = len(v)
+                    v += [back(X + .0045 * math.cos(j * math.pi / 3), Y + .0045 * math.sin(j * math.pi / 3), .0052) for j in range(6)]
+                    f.append(tuple(range(q, q + 6)))
+                o = S.mesh_object("screw", v, f, m["gunblack"], False)
+                if o.data.polygons[0].normal.dot(back(*line.interpolate(0).coords[0], .05) - back(*line.interpolate(0).coords[0], 0)) < 0:
+                    o.data.flip_normals()
+                b.add(on, o)
+
+    def periscope(self, x):
+        """The TS-27 mirror in its housing on the crown of a MiG's canopy, its foot at x."""
+        b, m = self.b, self.b.m
+        y = lambda d: self.can(x + d, 0)[1]                # noqa: E731
+        b.add("canopy", self.shell("scopebase", [(x + d, -w, w, y(d) - .012, y(d) + h) for d, w, h in ((0, .02, .004), (.05, .055, .015), (.17, .075, .018), (.29, .055, .015), (.35, .02, .004))], m["pod_c"], .02),
+              self.shell("scope", [(x + d, -w, w, y(d), y(d) + h) for d, w, h in ((.06, .012, .020), (.13, .030, .050), (.24, .055, .092), (.27, .055, .092))], m["pod_c"], .012),
+              self.box("scopeglass", (x + .273, y(.27) + .054, 0), (.004, .055, .085), m["lens"], .002))
+
     def lid(self, i):
         """The moving part that pane i belongs to, None for one that stays."""
         o = self.q.get("opens")
+        if i not in self.q.get("lids", (i,)):
+            return None
         return None if i == 0 or not o else "canopy%d" % i if i > 1 and isinstance(o, list) else "canopy"
 
     def canopy(self):
@@ -260,8 +413,16 @@ class Maker:
                     b.add(nm, PO.strip("frame", p2, o2, w, db, three), PO.screws("screw", p2, o2, .062, db * .70 + .0008, m["gunblack"]))
                 return
             b.add(on, PO.strip("frame", pts, outs, w, db, three), PO.screws("screw", pts, outs, .062, db * .70 + .0008, m["gunblack"]))
+        shells = q.get("panes", {})
         for i, (a, c) in enumerate(gl):
             on = self.lid(i) or "body"
+            if i in shells:
+                nx = gl[i + 1][0] if i + 1 < len(gl) else c + .006
+                self.framed(a, nx - .006, shells[i], three, on, shells.get("rivets", .05))
+                for x in ((nx - .012,) if i == 0 else (a + .006, nx - .012)):          # the rubber at its ends, a rib under it
+                    pts, outs = self.bow(x, .02, .02)
+                    b.add(on, PO.strip("seal", pts, outs, .016, .014, [m["rubber"]] * 3, .55, 8), PO.strip("rib", pts, outs, .045, .030, [m["frame"]] * 3, 0, 10))
+                continue
             for x in ((c,) if i == 0 else (a, c)):
                 bow(x + (0 if i == 0 and gl[1][0] - c > wb * .8 else -wb * .30 if x == c else wb * .30), on)
         for sd in (0, 1):
@@ -272,6 +433,15 @@ class Maker:
             def rail(pts, outs, w, d, on):
                 b.add(on, PO.strip("frame", D_(side(pts)), [Vector((o.x * sg, o.y, o.z)) for o in outs], w, d, three))        # noqa: B023
             for i, (a, c) in enumerate(gl):
+                if i in shells:
+                    if i:                                 # the joint between the canopy's metal and the sill
+                        xs = [a + (c - a) * k / 14 for k in range(15)]
+                        rail([can(x, 1, .003) for x in xs], [Vector((1, 0, .25)).normalized()] * 15, .010, .008, "body")
+                    if i + 1 < len(gl):
+                        continue
+                    xs = [c + (end - c) * k / 3 for k in range(4)]
+                    b.add("body", fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
+                    continue
                 flat = i == 0 and q.get("flat")
                 tt = ts if flat else tc
                 n = max(3, int((c - a) / .13))
@@ -299,7 +469,7 @@ class Maker:
         ends = [(p[0], p[1] - h, p[2]) for p, h in ((can(a + .05, 1), .004), (can(a + .12, 1), .02), (can(a + .20, 1), .05))] if split else []       # it bends round into the rails at the sides
         arch = half + ends
         base = PO.smooth(D_([(x, y, -s) for x, y, s in reversed(arch[1:])] + arch), 40)
-        b.add("body", PO.strip("frame", base, [self.F.dir(-.5, .85)] * 41, 2.0 * r, 1.4 * r, three))
+        b.add("body", PO.strip("frame", base, [self.F.dir(-.5, .85)] * 41, (1.1 if 0 in shells else 2.0) * r, (.7 if 0 in shells else 1.4) * r, three))
         foot = [(x + .004, y, s) for x, y, s in [(x, y, -s) for x, y, s in reversed(half[1:])] + half]            # nothing shows through under it
         down = [[(x, y - d, s) for x, y, s in foot] for d in (0, .07)]
         b.add("body", self.J.grid("foot", down, fm), self.J.grid("foot", down, m["coam"], True))
@@ -316,6 +486,8 @@ class Maker:
         rows = [[(x, self.top_at(x, k * (self.hump.sec(x)[3] - .012)) + .005, k * (self.hump.sec(x)[3] - .012)) for k in ks] for x in xs]
         rows.append([(x, y - .04 * max(1 - abs(k / .8) ** 3, 0) if split else y - .04, z) for (x, y, z), k in zip(rows[-1], ks)])
         b.add("body", self.J.grid("apron", rows, m["coam"]))
+        if "scope" in q:
+            self.periscope(q["scope"])
         for x, t, w, h in q.get("mirrors", []):          # (x, place on the arch, wide, high), hung inside the bow
             for sg in ((1, -1) if t > .02 else (1,)):
                 px, py, ps = can(x, t)
@@ -464,8 +636,9 @@ class Maker:
             xt, r = q["cone"]
             y0 = (q["body"][0][1] + q["body"][0][3]) / 2
             c = (x0, y0, 0)
-            b.add("body", self.J.lathe("lip", [(w, 0), (w - .008, -.012), (w - .022, -.004), (w - .035, .10), (w - .05, .8)], c, m[q.get("lip", "steel_d")], 28), self.J.lathe("inend", [(w - .04, .78), (.02, .78)], c, m["black"], 24))
-            b.nodes["body"][-1].data.flip_normals()
+            b.add("body", self.J.lathe("lip", [(w, 0), (w - .008, -.012), (w - .022, -.004), (w - .035, .10), (w - .05, .8)], c, m[q.get("lip", "steel_d")], 40), self.J.lathe("inend", [(w - .04, .78), (.02, .78)], c, m["black"], 24))
+            for o in b.nodes["body"][-2:]:                # both are seen from ahead, from inside
+                o.data.flip_normals()
             b.add("body", self.J.lathe("cone", [(r * .96, .75), (r, .35), (r * .98, .12), (r * .5, (xt - x0) * .5), (.012, xt - x0), (0, xt - x0)][::-1], c, m["radome"], 28))
 
     # --- wings and tail -------------------------------------------------------------------------------------------------------
@@ -487,7 +660,8 @@ class Maker:
             for wing, secs in q["wings"].items():
                 w = self.J.wing(n + "_Wing" + wing, secs, m["skin"], 14)
                 at = lambda s, f, e=secs: self.sect(e, s)[0] + (self.sect(e, s)[1] - self.sect(e, s)[0]) * f          # noqa: E731
-                cuts = [(key, (e[1], at(e[1], e[3])), (e[2], at(e[2], e[3]))) for key, e in ((c, mv.get(c)) for c in ("flap", "aileron")) if e and e[0] == wing]
+                ends = lambda f: f if isinstance(f, tuple) else (f, f)                # noqa: E731
+                cuts = [(key, (e[1], at(e[1], ends(e[3])[0])), (e[2], at(e[2], ends(e[3])[1]))) for key, e in ((c, mv.get(c)) for c in ("flap", "aileron")) if e and e[0] == wing]
                 cuts.sort(key=lambda c: c[1][0])
                 swings = bool(sweep and sweep[0] == wing)
                 node = "wing_" + nm if swings else "body"
@@ -506,7 +680,8 @@ class Maker:
             self.tails.append((nm, line, tail, mv.get("roll", 0) * sg))
         twin = fi[0][3] > .3
         y0, y1, f = mv["rudder"]
-        hx = lambda y: self.sect(fi, y)[0] + (self.sect(fi, y)[1] - self.sect(fi, y)[0]) * f          # noqa: E731
+        ends = f if isinstance(f, tuple) else (f, f)
+        hx = lambda y: self.sect(fi, y)[0] + (self.sect(fi, y)[1] - self.sect(fi, y)[0]) * (ends[0] + (ends[1] - ends[0]) * (y - y0) / (y1 - y0))          # noqa: E731
         for sd in ((1, -1) if twin else (1,)):
             side = sd if twin else 0
             o = self.J.fin(n + "_FinWhole", [(y, a, c, s * side, t) for y, a, c, s, t in fi], m["skin"], 12)
@@ -522,7 +697,10 @@ class Maker:
             hinged(n + "_Rudder" + tag, "rudder" + tag, (x0, y0, s0), (x1, y1, s1), "Rudder", [(1, -25), (31, 0), (61, 25)], b.root)
             S.delete([o])
         self.brakes()
-        if "opens" in q:
+        if isinstance(q.get("opens"), dict):
+            o = q["opens"]
+            hinged(n + "_Canopy", "canopy", o["a"], o["b"], "Canopy_Open", [(1, 0), (61, o["deg"])], b.root)
+        elif "opens" in q:
             if split := "split" in q:
                 x, y, deg = q["opens"]
                 for tag in ("L", "R"):
@@ -621,7 +799,8 @@ class Maker:
 
     # --- wheels ---------------------------------------------------------------------------------------------------------------
     def gear(self):
-        """nose/main: x, s, radius, width, twin (half distance of two wheels or 0), pivot (x, y, s), folded wheel (x, y, s)."""
+        """nose/main: x, s, radius, width, twin (half distance of two wheels or 0), pivot (x, y, s), folded wheel (x, y, s),
+        stow (the wheel turns on its leg meanwhile, to stand upright in the fuselage), leg (its radius), elbow (x, y, s)."""
         q, b, m = self.q, self.b, self.b.m
         g = q["ground"]
         for part, sides in (("nose", (("N", 0),)), ("main", (("R", 1), ("L", -1)))):
@@ -635,23 +814,47 @@ class Maker:
                 tw = e.get("twin", 0)
                 off = 0 if tw else e["w"] * .75 * (-k if sd else 1)          # one wheel sits beside its leg
                 foot = (w[0], w[1], w[2] + off)
+                stow = e.get("stow")                     # the wheel turns on its leg and stands upright in the fuselage
                 for d in ((-tw, tw) if tw else (0,)):
-                    A(K.wheel("wh", self.D(w[0], w[1], w[2] + d), e["r"], e["w"], m))
-                r = .075 if sd else .055
+                    b.add("wheel_" + nm if stow else "gear_" + nm, K.wheel("wh", self.D(w[0], w[1], w[2] + d), e["r"], e["w"], m))
+                r = e.get("leg", .075 if sd else .055)
                 mid = tuple(foot[i] + (p[i] - foot[i]) * .42 for i in range(3))
+                if "elbow" in e:                         # a beam out of the fuselage, a lever down from its end
+                    top = p
+                    p = (e["elbow"][0], e["elbow"][1], e["elbow"][2] * k)
+                    mid = tuple(foot[i] + (p[i] - foot[i]) * .5 for i in range(3))
+                    A(self.tube("beam", [top, p], r * 1.5, m["gear"], 14), self.tube("knee", [(p[0], p[1], p[2] - .09), (p[0], p[1], p[2] + .09)], r * 1.9, m["gear"], 16), self.tube("shock", [tuple(top[i] + (p[i] - top[i]) * .3 + (.10 if i == 1 else 0) for i in range(3)), tuple(mid[i] + (p[i] - mid[i]) * .1 for i in range(3))], r * .7, m["chrome"], 10))
                 A(self.tube("leg", [p, mid], r, m["gear"], 12), self.tube("piston", [mid, foot], r * .66, m["chrome"], 10), self.tube("collar", [tuple(mid[i] + (p[i] - mid[i]) * t for i in range(3)) for t in (-.02, .06)], r * 1.25, m["gear"], 12))
                 ends = (w[2] - tw - .03, w[2] + tw + .03) if tw else sorted((foot[2], w[2] - math.copysign(e["w"] * .34, off)))
                 A(self.tube("axle", [(foot[0], foot[1], s) for s in ends], .032, m["steel"], 8))
                 f = 1 if e["up"][0] > e["x"] else -1               # the brace is on the side it folds towards
-                A(self.tube("drag", [tuple(mid[i] + (p[i] - mid[i]) * .15 for i in range(3)), (p[0] + f * .55, p[1] + .02, p[2])], .03, m["gear"], 7))
+                if not stow:
+                    A(self.tube("drag", [tuple(mid[i] + (p[i] - mid[i]) * .15 for i in range(3)), (p[0] + f * .55, p[1] + .02, p[2])], .03, m["gear"], 7))
                 for t in (.18, -.35):                                     # torque links
-                    A(self.tube("link", [tuple(mid[i] + (foot[i] - mid[i]) * (t if t > 0 else .62) for i in range(3)), (mid[0] - f * .14, (mid[1] * 1.3 + foot[1] * .7) / 2, mid[2])], .018, m["gear"], 6))
+                    A(self.tube("link", [tuple(mid[i] + (foot[i] - mid[i]) * (t if t > 0 else .62) for i in range(3)), (mid[0] - f * (.07 if stow else .14), (mid[1] * 1.3 + foot[1] * .7) / 2, mid[2])], .018, m["gear"], 6))
                 if not sd:
                     A(self.J.lathe("lamp", [(.07, 0), (.075, .05), (.03, .09), (0, .09)], (mid[0] - .10, mid[1] + .08, 0), m["lamp"], 12))
-                self.J.folding(b, nm, p, w, up, "gear_" + nm)
+                if "elbow" in e:
+                    p = top
+                leg = self.J.folding(b, nm, p, w, up, "gear_" + nm)
+                if stow:
+                    far, deg = self.upright(p, w, up, foot)
+                    M.hinged(self.J, b, "%s_Wheel_%s" % (self.n, nm), "wheel_" + nm, foot, far, "Gear_Up", [(1, 0), (45, deg), (61, deg)], leg)
         for i, (nm, x0, x1, s0, s1, where) in enumerate(q.get("doors", [])):
             for sd in (1, -1):
                 self.door("%s%d%s" % (nm, i, "R" if sd > 0 else "L"), x0, x1, s0, s1, where, sd)
+
+    def upright(self, p, w, up, at):
+        """A wheel that stands upright when its leg has folded: a second point of the line through `at` it turns about,
+        degrees."""
+        p_, v0, v1 = self.D(*p), self.D(*w) - self.D(*p), self.D(*up) - self.D(*p)
+        back = Matrix.Rotation(-v0.angle(v1), 3, v0.cross(v1).normalized())
+        ax = Vector((1, 0, 0))
+        to = back @ ax
+        if to.z * (1 if w[2] > 0 else -1) > 0:              # the shorter way round
+            to = -to
+        ln = ax.cross(to).normalized()
+        return self.F.inv(self.D(*at) + ln), math.degrees(ax.angle(to))
 
     def door(self, nm, x0, x1, s0, s1, where, sd):
         """A belly door that hinges at s1 (the other edge is s0) and lies on the skin of `where`: body, trunk or a wing."""
@@ -713,6 +916,9 @@ class Maker:
         if kind == "r27":                            # R-27R, 4.08 m: butterfly wings half way
             return [R([(0, 0), (.04, .14), (.085, .45), (.11, .80)], "white"), R([(.11, .80), (.115, .84), (.115, 3.9), (.10, 4.02), (0, 3.98)], "white_g"), R([(.117, 1.35), (.117, 1.40)], "black"), R([(.117, 2.2), (.117, 2.24)], "steel_d")] \
                 + fn(1.08, 1.28, .10, .24, .010, 4, turn, m["steel_d"], (1.18, 1.28)) + fn(1.92, 2.42, .10, .48, .014, 4, turn, m["white"], (1.80, 2.52)) + fn(3.42, 3.92, .10, .38, .012, 4, turn, m["white_g"], (3.70, 3.92))
+        if kind == "r23":                            # R-23R, 4.46 m: big wings aft of the middle
+            return [R([(0, 0), (.035, .12), (.075, .42), (.10, .80)], "white"), R([(.10, .80), (.102, .84), (.102, 4.36), (.085, 4.46), (0, 4.42)], "white_g"), R([(.104, 1.62), (.104, 1.66)], "black"), R([(.104, 3.2), (.104, 3.23)], "steel_d")] \
+                + fn(.92, 1.14, .09, .20, .010, 4, turn, m["steel_d"], (1.06, 1.14)) + fn(2.10, 3.02, .09, .52, .012, 4, turn, m["white"], (2.84, 3.02)) + fn(3.92, 4.36, .09, .33, .010, 4, turn, m["white_g"], (4.20, 4.38))
         if kind == "r60":                            # 2.09 m
             return [R([(0, 0), (.025, .006), (.042, .04)], "seeker", 10), R([(.042, .04), (.052, .16), (.060, .30), (.060, 2.05), (.045, 2.08), (0, 2.02)], "white", 12), R([(.061, .62), (.061, .65)], "black", 12)] \
                 + fn(.17, .27, .04, .10, .006, 4, turn, m["steel_d"], (.23, .27)) + fn(.36, .56, .05, .17, .006, 4, turn, m["white"], (.50, .56)) + fn(1.55, 2.02, .05, .20, .006, 4, turn, m["white"], (1.86, 2.02))
@@ -762,8 +968,8 @@ class Maker:
         return [self.shell("rail", [(x0, s - w * .5, s + w * .5, y + h * .45, y + h * .9), (x0 + .14, s - w, s + w, y, y + h), (x1 - .10, s - w, s + w, y, y + h), (x1, s - w * .7, s + w * .7, y + h * .25, y + h)], m["pylon"], .012),
                 self.box("slot", ((x0 + x1) / 2, y - .001, s), (x1 - x0 - .34, .010, w * .7), m["black"])]
 
-    LENGTH = {"sparrow": 3.66, "sidewinder": 2.87, "r27": 4.08, "r60": 2.09, "mk13": 2.18, "fab500": 2.46, "kh29": 3.80}
-    HALF = {"sparrow": .10, "sidewinder": .064, "r27": .115, "r60": .06, "mk13": .21, "fab500": .20, "kh29": .20}
+    LENGTH = {"sparrow": 3.66, "sidewinder": 2.87, "r27": 4.08, "r23": 4.46, "r60": 2.09, "mk13": 2.18, "fab500": 2.46, "kh29": 3.80}
+    HALF = {"sparrow": .10, "sidewinder": .064, "r27": .115, "r23": .102, "r60": .06, "mk13": .21, "fab500": .20, "kh29": .20}
 
     def hang(self, kind, x, y, s, turn=math.pi / 4):
         """Both sides' missile or bomb, each a node of its own so that it can leave."""
@@ -931,6 +1137,8 @@ class Maker:
         for x in np.arange(gx + 1.2, self.hump.x1 - .5, 1.3):
             yb, yc, yt = self.hump.sec(x)[:3]
             L.rect(c, x, yc + (yt - yc) * .6, .4, min(.12, (yt - yc) * .4), .02, k=140, rivets=.05)
+        if g := q.get("glare"):                       # the dull patch runs up to the windscreen
+            c.rgb = L.mix(c.rgb, np.minimum((g[2] + .04 - c.S) * 60, (g[1] + .1 - c.X) * 60), g[3])
         c.finish(45, .10)
         # --- wings: the sheet's v runs forward from the trailing edges
         for nm in ("wingt", "wingb"):
@@ -985,7 +1193,7 @@ class Maker:
         c.finish(46, .10)
 
     def markings(self):
-        """marks: (what, where, (x, y), metres wide, sides). what: star, us, raf or a text; where: body, trunk, fin, top."""
+        """marks: (what, where, (x, y), metres wide, sides). what: star, us, raf, cross, flag or a text; where: body, trunk, fin, top."""
         q = self.q
         outs = {"body": self.body.half, "fin": self.fin_out}
         tabs = {"body": K.girth_table(self.body)}
@@ -1007,7 +1215,7 @@ class Maker:
                 return sheet[min(max(int(py), 0), self.a.SIZE - 1), min(max(int(px), 0), self.a.SIZE - 1)]
             return lambda X, Sd, Y: np.array([[one(x, s, y) for x, s, y in zip(*r)] for r in zip(X, np.broadcast_to(Sd, X.shape), Y)], np.float32)
         for what, where, at, wide, seen in q["marks"]:
-            size, draw = {"star": lambda: L.red_star(88), "us": lambda: us_star(q["ink"]), "raf": lambda: roundel(84)}.get(what, lambda: L.text(what, 46, q["num"] + (255,), q.get("num_edge") and q["num_edge"] + (255,)))()
+            size, draw = {"star": lambda: L.red_star(88), "cross": lambda: iron_cross(96), "flag": lambda: flag(), "us": lambda: us_star(q["ink"]), "raf": lambda: roundel(84)}.get(what, lambda: L.text(what, 46, q["num"] + (255,), q.get("num_edge") and q["num_edge"] + (255,)))()
             if where in ("top", "under"):
                 sg = 1 if where == "top" else -1
                 swing = q["moves"].get("sweep")
@@ -1075,6 +1283,9 @@ class Maker:
              "top": ((-4, 2, 18 * k), (0, -.2, 1), 38), "under": ((-6 * k, 9 * k, .1), (0, .5, 1.6), 34), "up": ((-6 * k, 10 * k, -4.0), (0, .3, 1.6), 38, 61)}
         c = D(gx + .6, self.hump.sec(gx + .6)[2] - .25)
         v["canopy"] = ((c.x - 2.6, c.y + 3.0, c.z + 1.0), tuple(c), 45)
+        v["can2"] = ((-2.9, c.y + 1.7, c.z + .55), (0, c.y + .1, c.z - .05), 32)
+        v["can3"] = ((-.9, c.y + 3.0, c.z + .75), (0, c.y + .25, c.z - .05), 32)
+        v["can4"] = ((4.0, c.y, c.z + .25), (0, c.y, c.z - .1), 32)
         e = D(eng + 1.0, .2, self.trunk.cs(eng) if self.trunk else 0)
         v["intake"] = ((e.x + 2.6, e.y + 5.0, e.z + .7), tuple(e), 45)
         e = D(nz[0], nz[1] + .3, 0)
@@ -1108,6 +1319,29 @@ def roundel(px):
         d.ellipse((1, 1, w - 2, h - 2), fill=(34, 42, 76, 255))
         d.ellipse((w * .27, h * .27, w * .73, h * .73), fill=(118, 32, 28, 255))
     return (px, px), draw
+
+
+def iron_cross(px):
+    """The Bundeswehr's black cross with its white edges."""
+    def draw(d, w, h):
+        k, c = w / 2, w / 2 - 1
+
+        def arms(a, b, col):                       # narrow in the middle, wide at the ends
+            for sw in (0, 1):
+                for sg in (1, -1):
+                    pts = [(-a, 0), (-a - (b - a) * .25, c * .55), (-b, c), (b, c), (a + (b - a) * .25, c * .55), (a, 0)]
+                    d.polygon([(k + (y * sg if sw else x), k + (x if sw else y * sg)) for x, y in pts], fill=col)
+        arms(c * .30, c * .56, (196, 196, 190, 255))
+        arms(c * .18, c * .44, (18, 19, 19, 255))
+    return (px, px), draw
+
+
+def flag():
+    """Black, red and gold on the fin."""
+    def draw(d, w, h):
+        for i, c in enumerate(((20, 20, 20), (150, 30, 26), (206, 160, 40))):
+            d.rectangle((0, h * i // 3, w, h * (i + 1) // 3), fill=c + (255,))
+    return (66, 40), draw
 
 
 def module(q, sheets=None):

@@ -158,7 +158,7 @@ func start() -> void:
 		j.hurt = z != null and z.hp < z.max_hp * 0.55
 		men.append(j)
 		if not j.dead:
-			j.man.play("Pull_" + j.seat.kind, 0.1, 0.667 / PULL)
+			j.man.play(j.seat.clip("Pull_"), 0.1, 0.667 / PULL)
 		heli.crew_out[j.who] = true
 	heli.hover.disengage()
 	_heading = heli.fm.basis.get_euler().y
@@ -330,7 +330,7 @@ func _rail(j: Jumper) -> void:
 	j.man.visible = true
 	if not j.dead:
 		j.seat.pull(1.0)
-		j.man.play("Ride_" + j.seat.kind, 0.08)
+		j.man.play(j.seat.clip("Ride_"), 0.08)
 	_play("a10_eject", j.at.origin, 4.0, 0.95 if j.who == "pilot" else 1.05)
 
 
