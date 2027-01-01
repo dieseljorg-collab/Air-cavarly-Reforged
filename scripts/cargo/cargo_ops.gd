@@ -414,7 +414,7 @@ func _button() -> void:
 		controls.weapon_trigger.erase("cargo_drop")
 		return
 	var text := "STOP" if dropping else ("DROP" if heli.ramp_open() >= heli.def.ramp_level - 0.02 else "RAMP")
-	controls.weapon_buttons["cargo_drop"] = {"label": text, "count": hold.size(), "offset": Vector2(-2.3, 0.0), "hue": Color(1.0, 0.72, 0.2)}
+	controls.weapon_buttons["cargo_drop"] = {"label": text, "count": hold.size(), "hue": Color(1.0, 0.72, 0.2)}
 
 
 # --- the drop -------------------------------------------------------------------------------------------

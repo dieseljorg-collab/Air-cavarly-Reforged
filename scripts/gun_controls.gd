@@ -25,10 +25,10 @@ func _ready() -> void:
 
 
 func _fire_center() -> Vector2:
-	return Vector2(size.x * 0.87, size.y * 0.34)
+	return HudLayout.place("gun", "gun_fire", size).get_center()
 
 func _fire_radius() -> float:
-	return size.y * 0.09
+	return HudLayout.place("gun", "gun_fire", size).size.x * 0.5
 
 
 const AIM_STICK_RATE := 1.4         # rad/s at full AIM stick

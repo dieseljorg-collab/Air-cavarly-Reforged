@@ -31,21 +31,25 @@ func _process(dt: float) -> void:
 
 
 func _pause_rect() -> Rect2:
-	# left of the CAMERA / GUNNER / MENU row (see TouchControls._buttons)
-	var h := clampf(size.y * 0.075, 40.0, 60.0)
-	var w := clampf(size.x * 0.085, 104.0, 150.0)
-	var n := TouchControls.TOP_BUTTONS.size()
-	if director != null and director.controls != null:
-		for b in TouchControls.TOP_BUTTONS:
-			if director.controls.hidden_buttons.has(b[0]):
-				n -= 1
-	var x := size.x - 8.0 - n * (w + 8.0) - h
-	return Rect2(x, 12.0, h, h)
+	# left of the CAMERA / GUNNER / MENU row
+	var c := director.controls if director != null else null
+	if c and c.on_foot:
+		return HudLayout.base("heli", "pause", size, c.hidden_buttons)
+	return HudLayout.place(c.craft if c else "heli", "pause", size, c.hidden_buttons if c else {})
+
+
+## The lower edge of the top row, wherever the player put his PAUSE.
+func _top_row() -> float:
+	return 12.0 + HudLayout.button_size(size).y
+
+
+func _pause_shown() -> bool:
+	return director == null or director.controls == null or director.controls.on_foot or not HudLayout.hidden(director.controls.craft, "pause")
 
 
 func _input(event: InputEvent) -> void:
 	var t := event as InputEventScreenTouch
-	if t and t.pressed and _pause_rect().has_point(t.position) and not get_tree().paused:
+	if t and t.pressed and _pause_shown() and _pause_rect().has_point(t.position) and not get_tree().paused:
 		get_viewport().set_input_as_handled()
 		pause_pressed.emit()
 
@@ -62,10 +66,11 @@ func _draw() -> void:
 		_pause_box.border_color = Color(1, 1, 1, 0.45)
 		_pause_box.set_border_width_all(2)
 		_pause_box.set_corner_radius_all(8)
-	draw_style_box(_pause_box, pr)
-	var bw := pr.size.x * 0.14
-	draw_rect(Rect2(pr.position + Vector2(pr.size.x * 0.3, pr.size.y * 0.25), Vector2(bw, pr.size.y * 0.5)), Color(1, 1, 1, 0.85))
-	draw_rect(Rect2(pr.position + Vector2(pr.size.x * 0.7 - bw, pr.size.y * 0.25), Vector2(bw, pr.size.y * 0.5)), Color(1, 1, 1, 0.85))
+	if _pause_shown():
+		draw_style_box(_pause_box, pr)
+		var bw := pr.size.x * 0.14
+		draw_rect(Rect2(pr.position + Vector2(pr.size.x * 0.3, pr.size.y * 0.25), Vector2(bw, pr.size.y * 0.5)), Color(1, 1, 1, 0.85))
+		draw_rect(Rect2(pr.position + Vector2(pr.size.x * 0.7 - bw, pr.size.y * 0.25), Vector2(bw, pr.size.y * 0.5)), Color(1, 1, 1, 0.85))
 
 	if director == null or director.logic == null:
 		return
@@ -73,11 +78,11 @@ func _draw() -> void:
 		return
 	var logic := director.logic
 	if director.controls and director.controls.sight_mode:
-		_draw_short(logic, pr.end.y + 8.0)
+		_draw_short(logic, _top_row() + 8.0)
 		return
 	var w := 430.0
 	var x := size.x - w - 12.0
-	var y := pr.end.y + 62.0     # under the door-gun ammo counters
+	var y := _top_row() + 62.0     # under the door-gun ammo counters
 	var lines := 1
 	var tip_lines := PackedStringArray()
 	var shown := _shown(logic)
