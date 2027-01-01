@@ -14,8 +14,10 @@ extends Node3D
 ##   a rubble mound with broken wall stubs and beams (low cover, a roof the aircraft can land
 ##   on at mound height).
 ## - Crates and market stalls are smashed flat.
-## - Everything else (the airfields' buildings, towers, tents; the towns' houses are not here at all) never falls, but rockets still burst
+## - Everything else (the airfields' buildings, towers, tents) never falls, but rockets still burst
 ##   on it: `segment_hit` is what HeliRockets flies into.
+## - The towns' houses are not registered here (there are too many): `towns` looks after them and is
+##   asked along with the rest.
 ##
 ## A change is drawn by rebuilding that place's mesh (under half a millisecond for the
 ## biggest place) at most once a frame. The rest of the game hears about it through signals:
@@ -97,6 +99,7 @@ class Structure:
 		return b
 
 
+var towns: TownDamage                # the houses of the towns (null in tests of the Battlefield alone)
 var settlements: Settlements        # roofs (may be null in tests of the Battlefield alone)
 ## The obstacle list our structures' boxes live in (Settlements.obstacles); kept in step.
 var obstacle_list: Array[AABB] = []
@@ -227,6 +230,10 @@ func segment_hit(a: Vector3, b: Vector3) -> Vector3:
 				if d < best:
 					best = d
 					out = hit
+	if towns:
+		var house := towns.segment_hit(a, b)
+		if house != Vector3.INF and a.distance_squared_to(house) < best:
+			out = house
 	return out
 
 
@@ -236,6 +243,8 @@ func blast(at: Vector3, radius: float, damage: float, scale := 1.0) -> void:
 	var reach := radius * REACH
 	if reach <= 0.05 or damage <= 0.0:
 		return
+	if towns:
+		towns.blast(at, radius, damage, scale)
 	var changed: Array[Structure] = []
 	for sid: int in _ids_in(Vector2(at.x - reach, at.z - reach), Vector2(at.x + reach, at.z + reach)):
 		var st := _st[sid]
@@ -266,15 +275,17 @@ func round_hit(box: AABB, a: Vector3, b: Vector3, round_id: String) -> void:
 	var cal := float(Ballistics.TERMINAL.get(round_id, {}).get("cal", 0.0))
 	if cal < 12.0 or cal > 40.0:
 		return
+	var hit = box.intersects_segment(a, b)
+	var at: Vector3 = hit if hit != null else b
+	var dmg := (cal - 10.0) * 2.6        # 12.7 mm: 7, 14.5 mm: 12, 20 mm: 26 (plus its HE burst)
 	var sid := _owner_of(box)
 	if sid < 0:
+		if towns:
+			towns.round_hit(at, dmg)
 		return
 	var st := _st[sid]
 	if is_inf(st.max_hp) or st.fallen():
 		return
-	var hit = box.intersects_segment(a, b)
-	var at: Vector3 = hit if hit != null else b
-	var dmg := (cal - 10.0) * 2.6        # 12.7 mm: 7, 14.5 mm: 12, 20 mm: 26 (plus its HE burst)
 	var i := 0
 	if st.is_wall():
 		var t := (at[st.axis] - st.box.position[st.axis]) / maxf(st.box.size[st.axis], 0.01)
@@ -595,16 +606,22 @@ func _draw_splinters(b: MeshBatch, st: Structure, rng: RandomNumberGenerator) ->
 
 
 # --- dust -------------------------------------------------------------------------------------
-func _spawn_dust(f: AABB, big: bool) -> void:
+## `up`: half the height of the cloud when it starts (a house still sinking in it: TownDamage).
+func _spawn_dust(f: AABB, big: bool, up := 0.5) -> void:
 	if _dust.size() >= MAX_DUST or not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	# looked at once, here: a visibility range measures to the middle of the cloud's box, and until every puff is
+	# out that box reaches back to the middle of the map, so far from there the dust would never be drawn
+	var cam := get_viewport().get_camera_3d()
+	if cam and cam.global_position.distance_to(f.get_center()) > 2500.0:
 		return
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 0.85
-	p.amount = 32 if big else 16
-	p.lifetime = 7.0 if big else 4.5
+	p.amount = (32 if big else 16) if up < 1.0 else 24
+	p.lifetime = (7.0 if big else 4.5) if up < 1.0 else 5.5
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(f.size.x * 0.5, 0.5, f.size.z * 0.5)
+	p.emission_box_extents = Vector3(f.size.x * 0.5, up, f.size.z * 0.5)
 	p.direction = Vector3.UP
 	p.spread = 70.0
 	p.initial_velocity_min = 1.0
@@ -630,13 +647,14 @@ func _spawn_dust(f: AABB, big: bool) -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true          # or every puff is drawn at the quad's own 2 m
 	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
 	m.albedo_texture = DamageFx._soft_dot()
 	q.material = m
 	p.mesh = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.visibility_range_end = 2500.0
 	add_child(p)
-	p.global_position = Vector3(f.get_center().x, f.position.y + 0.8, f.get_center().z)
+	p.global_position = Vector3(f.get_center().x, f.position.y + 0.3 + up, f.get_center().z)
 	p.emitting = true
 	_dust.append([p, p.lifetime + 0.5])

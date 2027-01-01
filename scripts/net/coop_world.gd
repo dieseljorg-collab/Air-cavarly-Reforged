@@ -51,6 +51,7 @@ var _fire_tracer := PackedByteArray()
 var _rockets_out := false
 var _events: Array = []              # host: unreliable events for the clients
 var _events_rel: Array = []          # host: reliable ones
+var _houses := {}                    # host: the same for the towns' houses
 var _buildings := {}                 # host: structure ids hit since the last events went out
 var _sent_sig := {}                  # host: soldier id -> what we last sent
 var _blast_origin := 0               # host: whose rocket made the blast being applied
@@ -127,6 +128,9 @@ func setup(w: Node3D, h: Helicopter, b: Battlefield, local_bullets: Bullets, ad:
 			# walls and buildings hit: their hit points go out with the next events
 			battle.destructibles.state_changed.connect(func(sid: int) -> void:
 				_buildings[sid] = true)
+			if battle.destructibles.towns:
+				battle.destructibles.towns.house_hit.connect(func(id: int) -> void:
+					_houses[id] = true)
 		# each pilot hears about their own squad only
 		battle.squad_said.connect(func(peer: int, text: String, seconds: float) -> void:
 			NetSession.session().send(peer, [NetProto.SAY, text, seconds]))
@@ -614,6 +618,10 @@ func _flush_events() -> void:
 		for sid: int in _buildings:
 			_events_rel.append([NetProto.E_BUILDING, sid, battle.destructibles.structure(sid).hp])
 		_buildings.clear()
+	if not _houses.is_empty():
+		for id: int in _houses:
+			_events_rel.append([NetProto.E_HOUSE, id, battle.destructibles.towns.hp(id)])
+		_houses.clear()
 	if not _events.is_empty():
 		NetSession.session().send(0, [NetProto.EVENTS, _events], false)
 		_events = []
@@ -782,6 +790,9 @@ func _apply_events(list: Array) -> void:
 			NetProto.E_BUILDING:
 				if battle.destructibles and e.size() > 2 and e[2] is PackedFloat32Array:
 					battle.destructibles.apply_hp(int(e[1]), e[2])
+			NetProto.E_HOUSE:
+				if battle.destructibles and battle.destructibles.towns and e.size() > 2:
+					battle.destructibles.towns.apply_hp(int(e[1]), float(e[2]))
 
 
 ## Client: the host's enemy tracer rounds fly here too, only to be seen (the host does the damage).
