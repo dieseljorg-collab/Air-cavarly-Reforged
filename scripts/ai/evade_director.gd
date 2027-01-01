@@ -46,6 +46,7 @@ const RESCUE_CALLSIGN := "JOLLY 1-1"
 const SMOKES := 2
 const SEAT_NAMES := {"copilot": "Co-pilot", "gunner_l": "Left gunner", "gunner_r": "Right gunner"}
 const CREW_SKILL := 0.7                     # airmen, not infantry
+const SURRENDER_REACH := 60.0                # m: down with the enemy this near, GIVE UP is a surrender
 const CARRIED_BELOW := 0.35                 # share of his health: worse than this he can't walk out
 
 var heli: Helicopter
@@ -70,6 +71,8 @@ var crew: Array[Dictionary] = []
 var party: Array[SoldierBrain] = []
 ## The rescue's medics who are out fetching the wounded.
 var medics: Array[SoldierBrain] = []
+## While they have him: the march to their command post and the questions.
+var captivity: Captivity
 var _medics_sent := 0
 var hunters: Array[SoldierBrain] = []
 var smokes_left := SMOKES
@@ -754,11 +757,73 @@ func _check_end() -> void:
 		_end("kia")
 		return
 	if pilot.state == SoldierBrain.State.WOUNDED:
+		if not _said.has("down"):
+			Captivity.make_ready()
 		_say_once("down", "YOU'RE HIT AND DOWN. CRAWL TO COVER, %s IS ON THE WAY" % RESCUE_CALLSIGN, 5.0)
-		for e: SoldierBrain in battle.enemies_of(SoldierBrain.FRIENDLY):
-			if e.fighting() and e.pos.distance_to(pilot.pos) < 4.0:
-				_end("captured")
-				return
+		var e := _nearest_enemy(4.0)
+		if e:
+			_taken(e)
+
+
+func _nearest_enemy(reach: float) -> SoldierBrain:
+	var best: SoldierBrain = null
+	for e: SoldierBrain in battle.enemies_of(SoldierBrain.FRIENDLY):
+		if e.fighting() and e.state != SoldierBrain.State.IN_VEHICLE and e.pos.distance_to(pilot.pos) < reach:
+			reach = e.pos.distance_to(pilot.pos)
+			best = e
+	return best
+
+
+## Down with the enemy close by, giving up means they take him.
+func give_up() -> void:
+	var e := _nearest_enemy(SURRENDER_REACH) if active and pilot and pilot.state == SoldierBrain.State.WOUNDED and Captivity.possible() else null
+	if e:
+		_taken(e)
+	else:
+		controls.action.emit("crash_ok")
+
+
+## They have him. On the Germany map he is taken to their command post and questioned (Captivity); what he gives away
+## helps them in the next attack.
+func _taken(by: SoldierBrain) -> void:
+	_end("captured")
+	if not Captivity.possible():
+		return
+	controls.crash_dialog = {}
+	captivity = Captivity.new()
+	captivity.name = "Captivity"
+	captivity.evade = self
+	captivity.captor = by
+	captivity.facts = _captive_facts()
+	captivity.done.connect(func(_know: Dictionary) -> void:
+		captivity = null
+		controls.action.emit("crash_ok"))
+	var over := CanvasLayer.new()
+	over.name = "CaptivityLayer"
+	over.layer = 50
+	add_child(over)
+	captivity.tree_exited.connect(over.queue_free)
+	over.add_child(captivity)
+
+
+func _captive_facts() -> Dictionary:
+	var mine := get_parent().get_node_or_null("MyCrew") as CrewDirector
+	var dd := get_parent().get_node_or_null("Defense") as DefenseDirector
+	var out: Dictionary
+	if dd:
+		out = dd.captive_facts()
+	else:                                    # a mission on the same map: only his ways and landing places matter
+		var learning := get_tree().root.find_child("EnemyLearning", true, false) as EnemyLearning
+		out = {"truth": {"tank": "A few TOW teams near Hunfeld.", "air": "Stingers at the airfield.", "fly": "Always along the same valley."},
+			"lies": {"tank": "A dozen of them, in every wood.", "air": "None. We have only machine guns.", "fly": "Far in the south, along the Rhon hills."},
+			"results": func(know: Dictionary) -> Array:
+				if know.get("fly", false) and learning:
+					learning.betray()
+					return ["An ambush waits where you land or fly most."]
+				return ["Nothing that helps them today."]}
+	if mine and mine.member("pilot"):
+		out["name"] = "%s %s. That is all." % [mine.member("pilot").rank(), mine.member("pilot").last]
+	return out
 
 
 func _end(r: String) -> void:

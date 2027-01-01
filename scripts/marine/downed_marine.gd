@@ -105,7 +105,7 @@ func extra_press(id: String) -> void:
 		"aid":
 			_say(marine.first_aid(battle), 2.5)
 		"give_up":
-			controls.action.emit("crash_ok")
+			evade.give_up()
 
 
 func title_line() -> String:

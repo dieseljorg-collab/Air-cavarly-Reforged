@@ -2738,6 +2738,8 @@ func spawn_hunters(target: Vector3, roles: Array, from: Vector3, tag := "Hunter"
 			continue
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, p)
 		b.callsign = "%s %d" % [tag, i + 1]
+		if MapLayout.current == "germany":       # the Soviet Army's, in its uniform
+			b.make_regular()
 		b.set_role(roles[i])
 		b.slot = i
 		group_of[b.id] = "enemy"

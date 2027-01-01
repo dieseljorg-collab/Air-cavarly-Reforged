@@ -8,7 +8,8 @@ extends SceneTree
 ## 5. The towns: each held by a few men who are only made when somebody comes near; a column has to fight for one,
 ##    its infantry on foot beside the armour; so does the section of a Bradley.
 ## `-- orders`, `-- hand`, `-- attack`, `-- towns` or `-- jets` runs one part only.
-## `-- match` plays whole battles without the player instead and prints how they go (`-- match full`: with orders).
+## `-- match` plays whole battles without the player instead and prints how they go (`-- match full`: with orders;
+## `told`: before every attack a captured pilot gives everything away).
 
 const SPEED := 20.0
 
@@ -406,6 +407,8 @@ func _match(full: bool) -> void:
 				for c in dd.columns:
 					say += " COL %s %s %d veh %d men" % [c.road, c.state, c.living().size(), c.infantry()]
 				print("     .. ", MenuCanvas.clock(dd.time), say, " away ", dd.lift.away.values().map(func(x: float) -> int: return int(x)))
+			if "told" in OS.get_cmdline_user_args() and dd.betrayal.is_empty() and dd.phase in ["prepare", "lull"] and dd.time_left < 250.0 and dd.betrayed_wave <= dd.wave:
+				print("   a prisoner talks: ", dd.betray({"positions": true, "tank": true, "air": true, "fly": true}))
 			if full:
 				_commander()
 			else:
