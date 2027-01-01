@@ -7,7 +7,7 @@ extends SceneTree
 ##   then look for "SCRIPT ERROR" in the output.
 ##
 ## User args: seed=N, seconds=N (game time), mode=free | campaign | marine | defense | title | <mission id>,
-## aircraft=<id> (default: random), map=afghan | gulf | germany, time=day | dusk | night, weather=<id>.
+## aircraft=<id> (default: random), enemies=on | off (free flight), time=day | dusk | night, weather=<id>.
 ## Run it with its own XDG_DATA_HOME: it presses the settings buttons too.
 
 var rng := RandomNumberGenerator.new()
@@ -30,7 +30,7 @@ func _initialize() -> void:
 			"seconds": seconds = float(kv[1])
 			"mode": mode = kv[1]
 			"aircraft": aircraft = kv[1]
-			"map": GameSettings.map_id = kv[1]
+			"enemies": GameSettings.with_enemies = kv[1] == "on"
 			"time": GameSettings.time_id = kv[1]
 			"weather": GameSettings.weather_id = kv[1]
 	rng.seed = s

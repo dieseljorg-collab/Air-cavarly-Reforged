@@ -11,7 +11,7 @@ var craft := "a10"
 
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"      # neither is saved
+	GameSettings.with_enemies = false      # neither is saved
 	only = OS.get_cmdline_user_args()
 	for a: String in only.duplicate():
 		if a in AircraftDef.ORDER:

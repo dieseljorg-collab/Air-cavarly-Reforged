@@ -13,7 +13,7 @@ const LOGO_PATH := "res://assets/ui/logo.png"
 const MODES := [
 	["defense", "DEFENSE", "Fulda Gap 1988: hold the line against the Soviet Army"],
 	["campaign", "CAMPAIGN", "Take the map back, town by town"],
-	["missions", "MISSIONS", "Air assaults, rescues and raids"],
+	["missions", "MISSIONS", "Reconnaissance and night raids"],
 	["marine", "MARINE", "Ride in the back and fight on foot"],
 	["free", "FREE FLIGHT", "The whole map, no orders"],
 	["coop", "CO-OP", "Fly with friends, Wi-Fi or online"],
@@ -22,8 +22,6 @@ const MODES := [
 ## Along the top right.
 const TOOLS := [["jet", "A-10 COCKPIT"], ["tilt", "TILT SETUP"], ["settings", "SETTINGS"], ["credits", "CREDITS"]]
 
-const NOT_HERE := "Not on this map yet: pick FREE FLIGHT"
-
 const CREDITS := [
 	["AERIAL ASSAULT", "An original helicopter game for Android."],
 	["ENGINE", "Made with the Godot Engine (godotengine.org), MIT licence. Godot Engine contributors and Juan Linietsky, Ariel Manzur."],
@@ -31,8 +29,6 @@ const CREDITS := [
 	["SOUND", "Every sound is synthesised for this game; see audio/LICENSE.md."],
 	["AH-64 MODEL", "Based on \"Boeing AH-64D Apache Combat Helicopter\" by Muhamad Mirza Arrafi (sketchfab.com/nazidefenseforceofficial), CC BY 4.0. Scaled and split into moving parts for the game."],
 	["GAZELLE MODEL", "Based on \"SA.342M Gazelle\" by Jeyhun1985 (sketchfab.com/Jeyhun1985), CC BY 4.0. Rotors, doors and cockpit reworked for the game."],
-	["OIL PUMP MODEL", "Based on \"Oil Pump Jack\" by Machine Meza (sketchfab.com/maurib98), CC BY 4.0. Split into moving parts and textures reduced for the game."],
-	["OIL TANK MODELS", "Based on \"Large Industrial Storage Tanks\" by Duane's Mind (sketchfab.com/duanesmind), CC BY 4.0. Regrouped and textures reduced for the game."],
 	["LITTLE BIRD MODEL", "Based on \"MH-6 Little Bird [Low Poly]\" by Muhamad Mirza Arrafi (sketchfab.com/MirzaArrafiERV_45), CC BY 4.0. Rebuilt for the game: rotors split and animated, the model's own cockpit with new pilots, AH-6 weapons and MH-6 benches added."],
 	["T-72 MODEL", "Based on \"T-72M1\" by ballbusta (sketchfab.com/ballbusta), CC BY 4.0. Reduced for phones, painted, turret, gun and wheels split off."],
 	["SCUD MODEL", "Based on \"Textured Scud Launcher\" by Stellarstro (sketchfab.com/stellarstro), CC BY 4.0. Reduced for phones, repainted, wheels and missile cradle split off."],
@@ -99,9 +95,6 @@ func _ready() -> void:
 			return                                   # the picker shows the other list
 		if id.begins_with("pick:"):
 			GameSettings.set_aircraft(id.substr(5))
-			if AircraftDef.by_id(id.substr(5)).plane and not MapLayout.has_runway(GameSettings.map()):
-				GameSettings.set_map("germany")          # the only map it can take off from
-				_read_campaign()
 		picker.visible = false
 		screen = "main"
 		if id.begins_with("pick:") and AirframeLog.current().summary(id.substr(5)) != "":
@@ -133,17 +126,13 @@ func _ready() -> void:
 		coop.open.call_deferred()
 
 
-## How the chosen map's saved campaign stands, for its card.
+## How the saved campaign stands, for its card.
 func _read_campaign() -> void:
-	MapLayout.use(GameSettings.map())
-	_campaign_line = "Take %s back, town by town" % MapLayout.INFO[MapLayout.current]["land"]
-	if MapLayout.peaceful():
-		_campaign_line = NOT_HERE
-		return
-	var saved := CampaignState.load_or_null(MapLayout.SITES)
+	_campaign_line = "Take the towns round Fulda back, one by one"
+	var saved := CampaignState.load_or_null(GermanyBattle.SITES)
 	if saved and saved.clock > 0.0:
-		_campaign_line = ("Won: %s is yours" % MapLayout.title()) if saved.won \
-			else "%s: %d of %d positions held" % [MapLayout.title(), saved.held(), saved.total()]
+		_campaign_line = "Won: the towns round Fulda are free" if saved.won \
+			else "Round Fulda: %d of %d positions held" % [saved.held(), saved.total()]
 
 
 func _process(dt: float) -> void:
@@ -230,7 +219,7 @@ func _start_campaign(fresh: bool, asked := false) -> void:
 			return
 	if fresh:
 		CampaignState.erase_save()
-		CampaignDirector.state = CampaignState.fresh(MapLayout.SITES)
+		CampaignDirector.state = CampaignState.fresh(GermanyBattle.SITES)
 		CampaignDirector.state.save()
 	MissionDirector.selected = ""
 	MarineDirector.on = false
@@ -327,7 +316,7 @@ func _layout_main() -> void:
 	var y := c.end.y - h
 	var side := (w - gap * 2.0) * 0.26
 	# the map sits in its own row over them
-	buttons.append(["map", "", Rect2(x, y - h - gap, w, h), false, true])
+	buttons.append(["enemies", "", Rect2(x, y - h - gap, w, h), false, true])
 	buttons.append(["aircraft", "", Rect2(x, y, w - (side + gap) * 2.0, h), false, true])
 	buttons.append(["weather", "", Rect2(x + w - side * 2.0 - gap, y, side, h), false, true])
 	buttons.append(["time", "", Rect2(x + w - side, y, side, h), false, true])
@@ -482,11 +471,8 @@ func _on_pressed(id: String, asked := false) -> void:
 			coop.open()
 		"aircraft":
 			_pick_aircraft()
-		"map":
-			GameSettings.set_map(MapLayout.next(GameSettings.map()))
-			if AircraftDef.by_id(GameSettings.aircraft()).plane and not MapLayout.has_runway(GameSettings.map()):
-				GameSettings.set_aircraft(AircraftDef.DEFAULT)
-			_read_campaign()
+		"enemies":
+			GameSettings.set_enemies(not GameSettings.enemies())
 		"weather":
 			GameSettings.set_weather(WeatherDef.next(GameSettings.weather()))
 		"time":
@@ -573,7 +559,7 @@ func _paint_main(k: float) -> void:
 				text(Vector2(r.position.x + 56.0, r.get_center().y + fs * 0.35), t[1], fs)
 		match id:
 			"aircraft": _paint_cell(r, _aircraft_line(), AircraftDef.display_name_of(GameSettings.aircraft()), held, true)
-			"map": _paint_cell(r, "MAP", "%s: %s" % [MapLayout.INFO[GameSettings.map()]["name"], str(MapLayout.INFO[GameSettings.map()]["title"]).to_upper()], held, false)
+			"enemies": _paint_cell(r, "FREE FLIGHT", "WITH ENEMIES" if GameSettings.enemies() else "NO ENEMIES", held, false)
 			"weather": _paint_cell(r, "WEATHER", WeatherDef.display_name(GameSettings.weather()), held, false)
 			"time": _paint_cell(r, "TIME", TimeOfDay.display_name(GameSettings.time_of_day()), held, false)
 
@@ -595,8 +581,6 @@ func _paint_card(m: Array, r: Rect2, primary: bool, held: bool, k: float) -> voi
 	var line: String = m[2]
 	if m[0] == "campaign" and _campaign_line != "":
 		line = _campaign_line
-	elif m[0] == "marine" and MapLayout.peaceful():
-		line = NOT_HERE
 	var loading: bool = _loading and m[0] == ("defense" if DefenseDirector.on else "marine" if MarineDirector.on else ("campaign" if CampaignDirector.on else "free"))
 	var fs := int(clampf(r.size.y * 0.24, 32.0, 46.0))
 	text(Vector2(r.position.x + 24.0, r.end.y - 50.0), "LOADING..." if loading else m[1], fs, ink)

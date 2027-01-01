@@ -158,6 +158,28 @@ static func score_cover(spot: Vector3, from: Vector3, threat: Vector3, obstacles
 	return score
 
 
+## The free spot nearest to `p` to put something down: out of the house it is in, and when that is pushed up
+## against others (a row of houses), out of them all. For placing things, not for every step.
+static func clear_spot(p: Vector3, obstacles: Array[AABB], radius: float) -> Vector3:
+	var near: Array[AABB] = []
+	var area := AABB(p - Vector3(50, 500, 50), Vector3(100, 1000, 100)).grow(radius)
+	for box in obstacles:
+		if area.intersects(box):
+			near.append(box)
+	var at := p
+	for k in 3:
+		var next := push_out(at, near, radius)
+		if next == at:
+			return at
+		at = next
+	for r in range(2, 41, 2):
+		for k in 12:
+			var q := p + Vector3(cos(k * TAU / 12.0), 0, sin(k * TAU / 12.0)) * r
+			if push_out(q, near, radius) == q:
+				return q
+	return at
+
+
 ## Push `p` out of any obstacle (inflated by `radius`) along the shortest axis.
 static func push_out(p: Vector3, obstacles: Array[AABB], radius: float) -> Vector3:
 	for box in obstacles:

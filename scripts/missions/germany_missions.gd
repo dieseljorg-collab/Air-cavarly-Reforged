@@ -33,7 +33,7 @@ const LYNX := Vector2(30219, -17195)
 static func all() -> Array:
 	return [
 		{
-			"id": "eyes_border", "name": "Eyes on the Border", "kind": "Germany 1988: reconnaissance", "map": "germany",
+			"id": "eyes_border", "name": "Eyes on the Border", "kind": "Germany 1988: reconnaissance",
 			"briefing": "Soviet artillery is getting ready across the border east of Geisa. Our microphones know roughly where, not exactly. Sneak in below the hilltops, look with the gunner's SIGHT from a ridge 1.5 to 3 km away and hold the crosshair on a vehicle until it is identified. Then press ARTY and keep the sight on the target while our 155 mm guns fire. Stay low: Shilkas guard them, and if they see you they move.",
 			"squad": 0, "default_enemies": false, "par_time": 900.0, "home": RASDORF, "aircraft": "sight", "stand_in": "bo105",
 			"recon": {"area": Vector2(23400, -21500), "radius": 1900.0, "groups": ["grad", "guns", "depot"], "guards": 2,
@@ -46,7 +46,7 @@ static func all() -> Array:
 			],
 		},
 		{
-			"id": "tank_hunt", "name": "Tank Hunt", "kind": "Germany 1988: reconnaissance", "map": "germany",
+			"id": "tank_hunt", "name": "Tank Hunt", "kind": "Germany 1988: reconnaissance",
 			"briefing": "A Soviet tank regiment is hiding in the hills around Kranlucken, 8 km north of Tann. Find its command post and two of its platoons. Ordinary shells only scratch a tank, so the guns have laser-guided Copperhead rounds: put the crosshair on a tank, press ARTY and hold the laser on it until the round hits, about half a minute. Stay behind the ridges between shots.",
 			"squad": 0, "default_enemies": false, "par_time": 1080.0, "home": TANN, "aircraft": "sight", "stand_in": "bo105",
 			"recon": {"area": Vector2(25500, -19400), "radius": 1800.0, "groups": ["hq", "tanks", "bmps"], "guards": 2,
@@ -59,7 +59,7 @@ static func all() -> Array:
 			],
 		},
 		{
-			"id": "scud_hunters", "name": "Scud Hunters", "kind": "Germany 1988: night raid", "map": "germany", "time": "night",
+			"id": "scud_hunters", "name": "Scud Hunters", "kind": "Germany 1988: night raid", "time": "night",
 			"briefing": "Two Scud launchers stand in a field near Otzbach, 7 km behind the border. Fly a special forces team there in the dark with your night vision goggles, below the hilltops and without lights, and put it down at LZ OWL. It walks the last 750 m, sets charges and goes on to LZ FOX. Stay out of earshot, then land there and press PICK UP. Everybody has to be aboard before dawn.",
 			"squad": 8, "default_enemies": false, "par_time": 960.0, "home": RASDORF, "aircraft": "lift", "stand_in": "uh60",
 			"zones": [{"name": "LZ OWL", "center": OWL}, {"name": "LZ FOX", "center": FOX}],
@@ -73,7 +73,7 @@ static func all() -> Array:
 			],
 		},
 		{
-			"id": "stolen_maps", "name": "Stolen Maps", "kind": "Germany 1988: night raid", "map": "germany", "time": "night",
+			"id": "stolen_maps", "name": "Stolen Maps", "kind": "Germany 1988: night raid", "time": "night",
 			"briefing": "A Soviet division runs its attack from a hilltop north-east of Tann, 330 m up. A special forces team is to photograph the maps in the command post and get out again. Take it to LZ BADGER at the foot of the hill in the dark and without lights. It climbs up, does its work and comes down the other side to LZ LYNX. They will be after it, so be there in time. It must be over before dawn.",
 			"squad": 8, "default_enemies": false, "par_time": 900.0, "home": TANN, "aircraft": "lift", "stand_in": "uh60",
 			"zones": [{"name": "LZ BADGER", "center": BADGER}, {"name": "LZ LYNX", "center": LYNX}],

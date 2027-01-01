@@ -144,7 +144,7 @@ What else keeps a big battle cheap, on every setting:
   second; enemy Mi-8s parked far out of sight are neither simulated nor animated.
 - **Battle bookkeeping**: the flag check counts the enemies at every position in one pass.
 
-Measured in the cloud on the free-flight battle south of Qalat (Black Hawk hovering, 2 wingmen,
+Measured in the cloud on the free-flight battle south of Haimbach (Black Hawk hovering, 2 wingmen,
 3 enemy Mi-8s, 49 soldiers): draw calls 1,346 before, 1,140 on HIGH, 702 on MEDIUM, 581 on LOW;
 main-thread CPU per 60 Hz frame about 25 % lower. The biggest single cost left is the player's
 own aircraft close up (about 240 draw calls for the Black Hawk): joining its non-moving parts
@@ -237,7 +237,7 @@ vehicles show where they are now. Code: scripts/replay/.
 
 MAIN MENU > CO-OP: one phone hosts, up to three more join on the same Wi-Fi or phone hotspot
 (the host's game shows up by itself, or type the address the host's lobby shows). Everyone picks
-a helicopter in the lobby; the host taps START and all of them load the valley, each on their own
+a helicopter in the lobby; the host taps START and all of them load the map, each on their own
 pad at the FOB. Someone joining a game already in flight goes straight in.
 
 - Host-authoritative: the host's game runs the soldiers, vehicles and enemy fire, and sends a
@@ -250,7 +250,7 @@ pad at the FOB. Someone joining a game already in flight goes straight in.
   host's copies do the damage. Enemies shoot at whichever aircraft is nearest; the host traces
   rounds at another player's aircraft and sends them to that player's own damage model.
 - In co-op the pause menu does not pause (the others keep flying): RESUME or LEAVE GAME. The
-  host leaving ends the game for everyone. Co-op uses the free-flight valley; only the host has
+  host leaving ends the game for everyone. Co-op uses the free-flight map with its enemies; only the host has
   a squad for now.
 - Code: `scripts/net/` (`net_session.gd` is the "Net" autoload and the only file that knows the
   transport, ENet on UDP port 24680, LAN discovery on 24681; `net_proto.gd` packs the messages;
@@ -261,7 +261,7 @@ pad at the FOB. Someone joining a game already in flight goes straight in.
 
 ## Title screen and main menu
 
-The game opens on `scenes/title.tscn`: the logo over the Black Hawk hovering above the valley at
+The game opens on `scenes/title.tscn`: the logo over the Black Hawk hovering beside a village at
 dusk (`scripts/menu/title_backdrop.gd`), then TAP TO START for the main menu
 (`scripts/menu/title_screen.gd`): MISSIONS (the mission list, which now has a BACK button),
 FREE FLIGHT, TILT SETUP (the same panel as in flight), SETTINGS (master, engine & rotor,
@@ -276,51 +276,23 @@ Screenshots: `tools/title_screenshots.gd`.
 
 ## The map
 
-A 6 km square valley (`scripts/world/`), built in code when the game starts (about 2 s on a PC):
+Fulda and its surroundings in 1988, at real scale (`scripts/world/germany_layout.gd`, data in `data/germany/`, made by
+`tools/germany/`): towns and villages, woods, rivers, the Autobahn, airfields and the inner German border, with the
+forward base (FOB) at the origin. It is the only map.
 
-- **Ground**: gentle open country round the base, hills further out, a ring of rocky mountains with
-  snow on the peaks at the edge. A river winds west to east 500-900 m south of the base, with sandy
-  banks. Colours come from height, slope, the river and the built-up areas.
-- **The base (FOB)** round the helipad: HESCO walls with gates, corner towers, a hangar, tents,
-  containers, fuel bladders, two more pads. The pad is still the aid station.
-- **Villages** Qalat (east), Kotal (far north) and Darra (south, over the river): walled mud-brick
-  compounds with flat-roofed houses, market stalls, wrecks and low walls, with farmland round them.
-  Every wall and house blocks sight and fire for the infantry and stops door-gun rounds, and the
-  helicopter can land on the flat roofs.
-- **Enemy positions**: the old one 150 m north of the pad, fighters in each village (with sandbag
-  nests facing the base) and a sandbagged outpost on Hill 412 (north-east). The HUD shows the nearest
-  one with enemies left. Fly over them and they shoot at you.
-- **Landing zones** LZ FALCON, HAWK, RAVEN and EAGLE, a few hundred metres short of each position:
-  orange panels, green smoke and a name tag you can see from far off.
-- **Roads** between them, with bridges over the river; **forests** of pines and broadleaf trees,
-  bushes and rocks (none on roads, fields, the base, villages, LZs or the field north of the pad).
-- **Sky**: clouds, a lower sun with shadows, and haze that thickens with distance.
-
-Built for phones: the ground is 64 chunks with three levels of detail; trees, bushes and rocks are
-MultiMeshes in patches that switch to 8-triangle stand-ins (or disappear) with distance; each village,
-the base and the cover are one mesh each. Where things are is in `scripts/world/map_layout.gd`.
-
-- `scripts/world/terrain.gd`: the height grid (12 m) with lookup, normals and line-of-sight over hills.
-  Plain data: the flight model, the AI (`CombatMath.ground`), bullets and camera all ask it.
-- `scripts/world/terrain_view.gd`: terrain chunks, river, roads and bridges.
-- `scripts/world/vegetation.gd`, `scripts/world/settlements.gd`, `scripts/world/mesh_batch.gd`.
-- `tools/screenshots.gd`: screenshots of set spots with draw-call counts (see the file for the command).
-
-### The Gulf War map
-
-MAP on the main menu switches free flight, MARINE, the campaign and co-op (the host's choice) to
-Kuwait, February 1991, squeezed into the same 12 x 12 km. The missions Desert Sabre, Highway 80 and
-Burning Sky are flown there; the others stay in the valley. Each map keeps its own campaign save.
-
-- `scripts/world/gulf_layout.gd`: every place, road, berm, well, pump and landing zone, and the shape of
-  the coast, the Mutla Ridge, the wadi and the dunes. `MapLayout.use(id)` switches the tables that the
-  rest of the game reads; `Terrain.desert` picks the ground and its colours.
-- `scripts/world/gulf_scenery.gd`: Kuwait City and its towers, Al Jahra, Al Ahmadi and its tank farm, the
-  farms, the air base, the forts and the berm with its fire trench, the convoy on Highway 80, pylons,
-  the pipeline and the Burgan field. `oil_fires.gd`: flames and smoke, moved in the shader.
-- `scripts/world/pump_jack.gd`: oil pumps driven by their real linkage. The pump and tank models are built
-  by `tools/oilfield/build_oilfield.py` from two Sketchfab downloads (CC BY 4.0, `models/licenses/`).
-- Test: `tests/gulf_map_test.gd`. Screenshots: `tools/map_screenshots.gd -- gulf [views]`.
+- `MapLayout.fighting` says whether the enemy of the open game is there. The campaign, MARINE mode and co-op always have
+  him, missions, training and DEFENSE bring their own, and free flight follows FREE FLIGHT: WITH ENEMIES / NO ENEMIES on
+  the main menu (`MapLayout.choose()`, `GameSettings.enemies()`).
+- `scripts/world/germany_battle.gd`: the villages and hill outposts that Soviet troops hold round the FOB, the landing
+  zones short of them, their heliport, the training ground and the places crews come down.
+  `tools/germany/battle_places.gd` checks that these are open, level ground.
+- Every house blocks sight and fire for the infantry and stops door-gun rounds; the enemy's own huts, bunkers and
+  sandbags can be knocked down (`scripts/world/settlements.gd`, `destructibles.gd`).
+- `scripts/world/terrain.gd`: the height grid with lookup, normals and line of sight over hills. Plain data: the flight
+  model, the AI (`CombatMath.ground`), bullets and camera all ask it. `map_streamer.gd` loads ground, woods and towns
+  round the aircraft.
+- Trucks and armour follow the real roads where that is quicker (`scripts/ai/road_router.gd`).
+- Tests: `tests/germany_map_test.gd`, `tests/terrain_test.gd`. `tools/screenshots.gd`: set spots with draw-call counts.
 
 ### Reconnaissance and night raids (Germany, 1988)
 
@@ -341,7 +313,7 @@ the border.
 ## Infantry (the squad in the cabin)
 
 Eight soldiers ride in the cabin. Land, press DROP, and they get out of both doors, regroup beside the
-aircraft and move on the enemy position 150 m north of the pad (six defenders behind sandbags, huts and
+aircraft and move on the nearest enemy position (six defenders behind sandbags, huts and
 crates). The HUD top left shows how many are aboard, on the ground and down, what they are doing, and
 how far the enemy is.
 
@@ -356,7 +328,7 @@ nearest enemy position is more than 300 m away (and less than 2.5 km), the squad
 250 m, mounts up (a driver, a gunner on the roof gun, passengers) and drives to a point about 220 m short
 of it. They get out when they arrive or as soon as they make contact; the gunners stay on the guns and give
 covering fire, and the trucks wait there for the next move. So: drop the squad at the FOB, and they drive
-themselves to Qalat. Enemy villages have a technical (a pickup with a machine gun in the bed) crewed by two
+themselves to the nearest village. Enemy villages have a technical (a pickup with a machine gun in the bed) crewed by two
 of the garrison. When the squad attacks another enemy position within 1.3 km, it drives over as a
 reaction force. The truck gunners reach out about 280 m; a technical's gun only about 150 m, a little
 further than a machine gunner on foot, so it can't pick the squad off from beyond their sight. Vehicles take hits from the door guns and rifles (the trucks are armoured, the technicals
@@ -394,10 +366,10 @@ next drop; land on the pad to have them treated, and they can fight again.
 
 The squad has two machine gunners, an RPG gunner, a marksman, a medic and three riflemen. In open
 ground with no cover in reach they now rush forward in bounds instead of lying still.
-- `tests/terrain_test.gd`: the map (flat pads, river, roads, hills blocking sight, roofs), a drop at LZ FALCON and a fight through Qalat on uneven ground, and the medic.
+- `tests/terrain_test.gd`: the map (flat pads, river, roads, hills blocking sight, roofs), a drop at LZ FALCON and a fight through Haimbach on uneven ground, and the medic.
 - `tests/squad_test.gd`: headless drop, firefight and pick-up. `tests/pickup_test.gd`: pickup away from the pad with wounded. `tests/fastrope_test.gd`: rope drop from a hover. `tests/vehicle_test.gd`: mount up, drive, dismount, reaction force, vehicle damage.
 
-Balance knobs: `ENEMY_COUNT`, `ENEMY_ROLES`, `SQUAD_ROLES` and `enemy_position` in battlefield.gd, `SITES` in map_layout.gd, `ROLES` in soldier_brain.gd, `hit_chance` in combat_math.gd, and
+Balance knobs: `ENEMY_COUNT`, `ENEMY_ROLES`, `SQUAD_ROLES` and `enemy_position` in battlefield.gd, `SITES` in germany_battle.gd, `ROLES` in soldier_brain.gd, `hit_chance` in combat_math.gd, and
 `skill` in soldier_brain.gd.
 
 ## Damage: where you get hit matters
@@ -439,11 +411,11 @@ flashes red on each hit. Critical and burning zones trail smoke. RESET repairs a
 
 ### Snipers and RPG teams: keep moving
 
-Every insurgent position also has a **sniper** and an **RPG team** (gunner + loader) whose job is to bring
+Every enemy position also has a **sniper** and an **RPG team** (gunner + loader) whose job is to bring
 helicopters down. They are not its defenders (taking the flag doesn't need them dead); when the position
 falls they slip out to the high ground 300-450 m away and keep watching the sky.
 
-- The sniper sits on the highest flat roof of a village (on the edge facing the base) or on a ridge 120-380 m
+- The sniper sits at the edge of a village or on a ridge 120-380 m
   from an outpost, and stays there. He aims at **the pilot's seat**, from up to ~800 m, with an SVD.
 - The RPG team waits at the village edge or on a ridge. When a helicopter hovers or lands within 900 m they
   **run to get 150-230 m from it** and fire. With the loader alive the next rocket comes about 40 % sooner.

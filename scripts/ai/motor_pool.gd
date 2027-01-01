@@ -12,7 +12,7 @@ extends Node3D
 ## follow the roads where that is quicker, then go cross-country for the last stretch.
 ##
 ## Enemy: technicals (pickups with a DShK in the bed) sit at the villages with a gunner and a
-## driver from the garrison. Some positions also keep light armour (ARMOUR_AT): a BRDM-2 scout car
+## driver from the garrison. Some positions also keep light armour (a site's "armour"): a BRDM-2 scout car
 ## or a BTR-70 with its own crew, the BTR with a section of riflemen in the back; a site's "armour"
 ## key can also name any other kind: a T-72, T-80BV, BMP-2, Ural truck, or one that never drives off
 ## (a Shilka, a Scud or Grad launcher, a D-30 howitzer). When the squad
@@ -38,7 +38,6 @@ const DIRECT_HIT := 2.5             # blast damage multiplier for a burst on the
 const CONVOY_GAP := 20.0           # metres between trucks on the move
 const FRIENDLY_TRUCKS := [["matv", Vector3(30, 0, 14)], ["gun_truck", Vector3(30, 0, 24)], ["gun_truck", Vector3(30, 0, 34)]]
 ## Light armour kept at enemy positions, by name (a site's own "armour" key wins).
-const ARMOUR_AT := {"Kotal": "btr70", "Hill 412": "brdm2"}
 
 var bf: Battlefield
 ## Co-op client: vehicles come from the host (mirror_vehicle); nothing drives here.
@@ -78,10 +77,10 @@ func setup(p_bf: Battlefield) -> void:
 		var st: Dictionary = bf.sites[i - 1]
 		if bf.captured.has(i):
 			continue      # campaign: a coalition position
-		if st.get("kind", "") == "village" or st.get("technical", false):
+		if st.get("technical", st.get("kind", "") == "village"):
 			_spawn_technical(i)
 		# "armour": one kind, or a list of them
-		var armour: Variant = "" if st.get("no_armour", false) else st.get("armour", ARMOUR_AT.get(st.get("name", ""), ""))
+		var armour: Variant = "" if st.get("no_armour", false) else st.get("armour", "")
 		var kinds: Array = armour if armour is Array else ([armour] if armour != "" else [])
 		if not bf.air_defence:
 			kinds = kinds.filter(func(kind: String) -> bool: return kind != "zsu234")
@@ -105,8 +104,7 @@ func _spawn_technical(index: int) -> void:
 	var c: Vector3 = bf._site_pos[index]
 	var to_base := Vector3(-c.x, 0, -c.z).normalized()
 	var at := c + to_base * 18.0 + Vector3(to_base.z, 0, -to_base.x) * 6.0
-	at = CombatMath.push_out(at, bf.all_obstacles, 2.5)
-	at = CombatMath.push_out(at, bf.all_obstacles, 2.5)
+	at = CombatMath.clear_spot(at, bf.all_obstacles, 2.5)
 	at.y = bf.ground_y(at)
 	var v := VehicleBrain.new(vehicles.size(), SoldierBrain.ENEMY, "technical", at, atan2(-to_base.x, -to_base.z))
 	var crew := bf.soldiers.filter(func(s): return s.team == SoldierBrain.ENEMY and bf._site_of.get(s.id, -1) == index and s.role != "sniper" and s.role != "rpg")
@@ -132,8 +130,7 @@ func _spawn_armour(index: int, kind: String, k := 0) -> void:
 	var off := (to_base * 26.0 - Vector3(to_base.z, 0, -to_base.x) * 8.0).rotated(Vector3.UP, k * 1.25)
 	var room := maxf(4.0, float(VehicleBrain.KINDS[kind]["length"]) * 0.5)
 	var at := c + off
-	at = CombatMath.push_out(at, bf.all_obstacles, room)
-	at = CombatMath.push_out(at, bf.all_obstacles, room)
+	at = CombatMath.clear_spot(at, bf.all_obstacles, room)
 	var facing := atan2(-to_base.x, -to_base.z)
 	if not _parks_clear(kind, at, facing):       # a town street too narrow for it: look further out
 		for try in 60:
@@ -153,6 +150,8 @@ func _spawn_armour(index: int, kind: String, k := 0) -> void:
 	var site_name: String = bf._site_names[index] if index < bf._site_names.size() else "Armour"
 	for i in roles.size():
 		var b := SoldierBrain.new(bf.soldiers.size(), SoldierBrain.ENEMY, at)
+		if bf.regulars:
+			b.make_regular()
 		b.callsign = "%s %s %d" % [site_name, v.display_name(), i + 1]
 		b.set_role(roles[i])
 		b.slot = 20 + k * 10 + i
@@ -200,8 +199,7 @@ func _spawn_zu23(index: int, k: int) -> void:
 	var r := 55.0 if st.get("kind", "") == "village" else 22.0
 	var a := atan2(to_base.z, to_base.x) + PI * 0.5 + k * 2.3
 	var at := c + Vector3(cos(a), 0, sin(a)) * r
-	at = CombatMath.push_out(at, bf.all_obstacles, 3.0)
-	at = CombatMath.push_out(at, bf.all_obstacles, 3.0)
+	at = CombatMath.clear_spot(at, bf.all_obstacles, 3.0)
 	at.y = bf.ground_y(at)
 	if bf._too_close_to_base(at):
 		return
@@ -211,6 +209,8 @@ func _spawn_zu23(index: int, k: int) -> void:
 	var roles := ["rifleman", "machine_gunner"]           # loader, gunner
 	for seat in roles.size():
 		var b := SoldierBrain.new(bf.soldiers.size(), SoldierBrain.ENEMY, at)
+		if bf.regulars:
+			b.make_regular()
 		b.callsign = "%s ZU-23 %d" % [site_name, seat + 1]
 		b.set_role(roles[seat])
 		b.slot = 30 + k * 2 + seat

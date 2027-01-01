@@ -47,7 +47,7 @@ var _look_id := -1
 
 
 static func possible() -> bool:
-	return MapLayout.current == "germany" and ResourceLoader.exists(CaptiveFigure.PEOPLE) and ResourceLoader.exists(Dugout.ROOM)
+	return ResourceLoader.exists(CaptiveFigure.PEOPLE) and ResourceLoader.exists(Dugout.ROOM)
 
 
 ## Called when he goes down: the phone loads the models while he still lies there.

@@ -526,7 +526,7 @@ func _update_on_foot(_dt: float) -> void:
 			_follow_t = 2.0
 			var sq := battle.local_squad()
 			if Vector2(sq.rally.x - marine.pos.x, sq.rally.z - marine.pos.z).length() > 10.0:
-				sq.rally = CombatMath.push_out(marine.pos, battle.obstacles, 1.0)
+				sq.rally = CombatMath.clear_spot(marine.pos, battle.obstacles, 1.0)
 				sq.rally.y = battle.ground_y(sq.rally)
 				sq.order = "regroup"
 				sq.has_objective = false
@@ -1040,7 +1040,7 @@ func best_spot(near: Vector3, reach: float) -> Vector3:
 			if score < best_score:
 				best_score = score
 				best = p
-	best = CombatMath.push_out(best, battle.all_obstacles, 12.0)
+	best = CombatMath.clear_spot(best, battle.all_obstacles, 12.0)
 	best = battle._dry_spot(best)
 	best.y = float(ground.call(best))
 	return best
@@ -1238,7 +1238,7 @@ func _stay_here() -> void:
 	squad_follow = false
 	squad_holding = true
 	var sq := battle.local_squad()
-	sq.rally = CombatMath.push_out(marine.pos, battle.obstacles, 1.0)
+	sq.rally = CombatMath.clear_spot(marine.pos, battle.obstacles, 1.0)
 	sq.rally.y = battle.ground_y(sq.rally)
 	sq.order = "regroup"
 	sq.has_objective = false

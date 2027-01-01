@@ -1,5 +1,5 @@
 extends SceneTree
-## Screenshots of a hot LZ dust-off (writes /tmp/shots/hot_lz_*.png), mission Danger Close:
+## Screenshots of a hot LZ dust-off (writes /tmp/shots/hot_lz_*.png), the test mission "Hot LZ":
 ## coming in with the HOT LZ and ENEMY marks and the radio call; sitting on the LZ with the door
 ## gunners hosing the enemy line while the wounded are carried over.
 ## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/hot_lz_screenshots.gd
@@ -17,7 +17,8 @@ func _shot(name: String, frames := 10) -> void:
 
 
 func _main() -> void:
-	MissionDirector.selected = "danger_close"
+	load("res://tests/sample_missions.gd").add()
+	MissionDirector.selected = "t_hot"
 	var world: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	await process_frame

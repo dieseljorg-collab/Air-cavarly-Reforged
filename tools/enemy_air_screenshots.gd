@@ -79,14 +79,14 @@ func _main() -> void:
 	var naw: Dictionary = MapLayout.CAPITALS[0]
 	var hp: Vector2 = naw["heliport"]
 	var pad := Vector3(hp.x, t.height(hp.x, hp.y), hp.y)
-	# 1: parked on the heliport outside Nawabad
+	# 1: parked on the heliport outside Bimbach
 	await _look(pad + Vector3(-45, 18, 40), pad + Vector3(0, 2, 0))
 	await _save("heliport")
 	# 2: a Black Hawk hovering 1.6 km south: they start up and come for it
 	var hold_at := Vector3(3500, 0, -1750)
 	hold = hold_at + Vector3(0, t.height(hold_at.x, hold_at.z) + 80.0, 0)
 	player.fm.pos = hold
-	player.fm.basis = Basis(Vector3.UP, PI)     # facing north, towards Nawabad
+	player.fm.basis = Basis(Vector3.UP, PI)     # facing north, towards Bimbach
 	player.global_transform = Transform3D(player.fm.basis, hold)
 	_step(70.0)
 	var m8: EnemyHeli = wing.crews[0]
@@ -99,7 +99,7 @@ func _main() -> void:
 	# 3: from behind the Black Hawk, the HUD bracket on the Mi-8
 	await _look(hold - (mp - hold).normalized() * 30.0 + Vector3(0, 7, 0), mp)
 	await _save("hud_marker")
-	# 4: a Black Hawk landed near Mirzakhel gets a rocket pass
+	# 4: a Black Hawk landed near Pilgerzell gets a rocket pass
 	var mir: Dictionary = MapLayout.CAPITALS[1]
 	var mh: Vector2 = mir["heliport"]
 	var land := Vector3(mh.x + 1100.0, 0, mh.y + 1150.0)
@@ -108,11 +108,11 @@ func _main() -> void:
 	hold_landed = true
 	var r8: EnemyHeli = null
 	for c: EnemyHeli in wing.crews:
-		if c.capital["name"] == "Mirzakhel":
+		if c.capital["name"] == "Pilgerzell":
 			r8 = c
 	_step(300.0, func() -> bool: return r8.state == "attack" and r8.heli.rockets._rockets.size() >= 2)
 	_step(0.15)
-	print("Mirzakhel Mi-8 %s, %d rockets in the air, %d m out" % [r8.state, r8.heli.rockets._rockets.size(), r8.heli.global_position.distance_to(land)])
+	print("Pilgerzell Mi-8 %s, %d rockets in the air, %d m out" % [r8.state, r8.heli.rockets._rockets.size(), r8.heli.global_position.distance_to(land)])
 	var rp := r8.heli.global_position
 	var fwd := -r8.heli.global_basis.z
 	fwd.y = 0.0

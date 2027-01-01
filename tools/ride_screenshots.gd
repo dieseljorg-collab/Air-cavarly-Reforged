@@ -21,7 +21,7 @@ func _main() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	Engine.max_physics_steps_per_frame = 30
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"
+	GameSettings.with_enemies = false
 	GameSettings.aircraft_id = "uh60"
 	GameSettings.wingmen = 0
 	w = (load("res://scenes/main.tscn") as PackedScene).instantiate()

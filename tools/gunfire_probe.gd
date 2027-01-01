@@ -1,6 +1,6 @@
 extends SceneTree
 ## Gunfire probe: how much the door-gun rounds of every aircraft (the player's crew, wingmen,
-## enemy Mi-8s) cost per frame. Loads the real world, hovers south of Qalat with the battle awake,
+## enemy Mi-8s) cost per frame. Loads the real world, hovers south of Haimbach with the battle awake,
 ## then times Bullets.step for every Bullets node by hand while
 ##   1. every crew holds fire,
 ##   2. the crews fight as they would (GUNNERS FREE),
@@ -9,7 +9,7 @@ extends SceneTree
 ## "near": hover 250 m off the nearest enemy so the player's own crew engages; "at=x,z": hover there.
 
 var FRAMES := 300
-var start := Vector3(1150, 70, 0)
+var start := Vector3(-1187, 70, -310)
 var near := false     # hover 250 m off the nearest enemy, 45 m up, so the crew engages
 var world: Node3D
 var heli: Helicopter

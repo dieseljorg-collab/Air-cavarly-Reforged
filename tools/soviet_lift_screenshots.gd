@@ -10,7 +10,7 @@ var hud: CanvasLayer
 
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"      # neither is saved
+	GameSettings.with_enemies = false      # neither is saved
 	GameSettings.aircraft_id = "uh60"
 	world = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)

@@ -132,7 +132,7 @@ func _infrared() -> void:
 
 func _in_game() -> void:
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"      # neither is saved
+	GameSettings.with_enemies = false      # neither is saved
 	GameSettings.aircraft_id = "uh60"
 	MissionDirector.selected = ""
 	CampaignDirector.on = false

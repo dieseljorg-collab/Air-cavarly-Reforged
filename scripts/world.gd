@@ -1,7 +1,6 @@
 extends Node3D
-## The area of operations: a 12 x 12 km mountain province with a river, roads, forests, villages
-## and the forward operating base round the helipad (see scripts/world/ and MapLayout for where
-## things are), streamed in sections round the camera (MapStreamer). Builds the helicopter,
+## The area of operations: the Fulda Gap of 1988 round Sickels Army Airfield (see scripts/world/ and MapLayout
+## for where things are), streamed in sections round the camera (MapStreamer). Builds the helicopter,
 ## camera, touch controls, the squad and the enemy.
 
 var terrain: Terrain
@@ -20,7 +19,7 @@ func _ready() -> void:
 	GameSettings.ensure_loaded()
 	GraphicsQuality.apply(GameSettings.graphics(), get_viewport(), get_node("Sun") as DirectionalLight3D, env)
 	BatterySaver.game_scene = self       # frame cap / sim rate while flying (SETTINGS > BATTERY SAVER)
-	MapLayout.use(MapLayout.choose())    # which map: mission, co-op host or the MAP setting
+	MapLayout.use(MapLayout.choose())    # do the Soviets hold the villages round the base in this game?
 	var coop := NetSession.session().active and NetSession.session().in_game
 	# DEFENSE: hold Fulda against the Soviet Army (single player)
 	var defense := DefenseDirector.on and not coop and not MissionDirector.active()
@@ -55,10 +54,6 @@ func _ready() -> void:
 	view.name = "Terrain"
 	add_child(view)
 	view.setup(terrain)
-	if terrain.germany == null:            # (Germany's own far ground runs on past the edge)
-		var horizon := Horizon.new()       # the mountains beyond the map's edge
-		horizon.build(terrain, view)
-		add_child(horizon)
 	var veg := Vegetation.new()
 	veg.name = "Vegetation"
 	add_child(veg)
@@ -72,23 +67,18 @@ func _ready() -> void:
 			obstacle_index.add(b, "solid"))
 	HeliRockets.hit_world = settlements.destructibles.segment_hit   # rockets burst on walls
 	veg.index = obstacle_index
-	veg.setup(terrain, MapLayout.clearings(), settlements.fields)
+	veg.setup(terrain, MapLayout.clearings())
 	var grass := GrassField.new()          # tufts round the camera, close up
 	add_child(grass)
 	grass.setup(terrain, view, veg)
-	if terrain.desert:
-		var fires := OilFires.new()        # the burning wells of the Burgan field
-		add_child(fires)
-		fires.setup(terrain)
 	streamer = MapStreamer.new()
 	streamer.name = "MapStreamer"
 	add_child(streamer)
-	if terrain.germany:
-		var towns := GermanyTowns.new()
-		towns.name = "Towns"
-		add_child(towns)
-		towns.setup(terrain, obstacle_index)
-		streamer.towns = towns
+	var towns := GermanyTowns.new()
+	towns.name = "Towns"
+	add_child(towns)
+	towns.setup(terrain, obstacle_index)
+	streamer.towns = towns
 	streamer.setup(terrain, view, veg, start)
 	_helipad()
 	# wind, sky, fog, cloud and dust (co-op: the host's weather)
@@ -101,8 +91,7 @@ func _ready() -> void:
 	night.name = "Night"
 	add_child(night)
 	night.setup(NightWorld.choose(), env, get_node("Sun") as DirectionalLight3D, weather, settlements)
-	if streamer.towns:
-		streamer.towns.set_dark(float(night.t["dark"]) if night.is_dark() else 0.0)     # lit windows
+	towns.set_dark(float(night.t["dark"]) if night.is_dark() else 0.0)     # lit windows
 	print("World built in %d ms (setup %d, settlements %d, near map %d): %d of %d sections, %d trees, %d bushes, %d rocks, %d obstacles" % [
 		Time.get_ticks_msec() - t0, t1 - t0, t2 - t1, Time.get_ticks_msec() - t2,
 		terrain.ready_count(), terrain.sections * terrain.sections,
@@ -141,10 +130,10 @@ func _ready() -> void:
 			# (a mission may need just that one: then he is lent another of the type)
 			in_shop = wanted.display_name if heli.def.id != wanted.id else ""
 	if heli.def.plane:
-		var rw: Array = MapLayout.runway_start() if not coop else []
-		if rw.is_empty():
-			heli.def = AircraftDef.by_id(AircraftDef.DEFAULT)      # no runway here
+		if coop:
+			heli.def = AircraftDef.by_id(AircraftDef.DEFAULT)      # everyone starts from a pad
 		else:
+			var rw: Array = MapLayout.runway_start()
 			heli.spawn = rw[0]
 			heli.spawn_heading = rw[1]
 	add_child(heli)
@@ -208,20 +197,23 @@ func _ready() -> void:
 	var battle := Battlefield.new()
 	battle.name = "Battlefield"
 	battle.sites = MapLayout.SITES.duplicate(true)
-	if MapLayout.desert():
-		battle.friendly_vehicles = GulfLayout.FRIENDLY_VEHICLES
-	if MapLayout.peaceful():               # no enemies here yet; VehicleDrill adds the vehicles
+	battle.regulars = true                 # the Soviet Army
+	if MapLayout.fighting:
+		battle.friendly_vehicles = GermanyBattle.FRIENDLY_VEHICLES
+	else:                                  # VehicleDrill, DEFENSE and the missions add what they need
 		battle.peaceful = true
 		battle.default_enemies = false
 		battle.friendly_vehicles = []
-	battle.world_obstacles = settlements.obstacles
+	battle.world_obstacles = settlements.obstacles.duplicate()
+	if MapLayout.fighting:
+		battle.world_obstacles.append_array(GermanyBattle.houses(terrain))
 	battle.destructibles = settlements.destructibles
-	battle.roofs = settlements.roofs_near      # where enemy snipers climb up in the villages
+	battle.roofs = settlements.roofs_near      # where enemy snipers climb up
 	if defense:
 		DefenseDirector.configure_battle(battle)
 	MissionDirector.configure_battle(battle)  # the chosen mission decides who is where
 	# the dynamic campaign (single player, not in a mission): who holds which position, from the save
-	var campaign := CampaignDirector.on and not MapLayout.peaceful() and not coop and not MissionDirector.active() and not marine
+	var campaign := CampaignDirector.on and not coop and not MissionDirector.active() and not marine
 	if campaign:
 		if CampaignDirector.state == null:
 			CampaignDirector.state = CampaignDirector.load_or_new()

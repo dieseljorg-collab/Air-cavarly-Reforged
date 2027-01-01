@@ -44,7 +44,7 @@ var _known := {}
 
 
 func _initialize() -> void:
-	MapLayout.use("germany")
+	MapLayout.use(false)
 	ground = Terrain.new()
 	MapLayout.apply(ground)
 	ground.prepare()

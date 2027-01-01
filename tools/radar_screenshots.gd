@@ -43,7 +43,7 @@ func _main() -> void:
 	GameSettings.ensure_loaded()
 	FramePace.hold = true
 	FramePace.level = 0
-	GameSettings.map_id = "germany"      # neither is saved
+	GameSettings.with_enemies = false      # neither is saved
 	GameSettings.aircraft_id = id
 	MissionDirector.selected = ""
 	world = load("res://scenes/main.tscn").instantiate()

@@ -34,9 +34,7 @@ func _safe_zone() -> int:
 	var near_site := INF
 	for s in MapLayout.SITES:
 		near_site = minf(near_site, (s["center"] as Vector2).distance_to(fob))
-	for v in MapLayout.VILLAGES:
-		near_site = minf(near_site, (v["center"] as Vector2).distance_to(fob) - float(v["radius"]))
-	fails += _check("enemy sites and villages are beyond %d m (nearest %d m)" % [int(r), int(near_site)], near_site >= r)
+	fails += _check("enemy sites are beyond %d m (nearest %d m)" % [int(r), int(near_site)], near_site >= r)
 	fails += _check("the free-flight objective is beyond %d m (%d m)" % [int(r), int(MapLayout.OBJECTIVE.distance_to(fob))],
 		MapLayout.OBJECTIVE.distance_to(fob) >= r + 50.0)
 

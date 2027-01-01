@@ -1,7 +1,7 @@
 class_name CsarSite
 extends Node3D
 ## Combat search and rescue: a friendly helicopter down at `at`, its crew (some hurt) holding
-## by the wreck, and insurgents on their way to get them. The crew radio a MAYDAY, pop violet
+## by the wreck, and Soviets on their way to get them. The crew radio a MAYDAY, pop violet
 ## smoke when they see the rescue aircraft come in, and get picked up with PICK UP like anyone
 ## else. The rescue is complete when every living crew member is aboard the aircraft landed on
 ## the pad at the base; it fails if they all die.
@@ -37,14 +37,14 @@ var retire_on_pad := true
 
 
 ## Put the wreck, the crew and the hunters on the map. `hunters_from`: metres out the
-## insurgents start (they come from the far side, away from the base).
+## Soviets start (they come from the far side, away from the base).
 func setup(b: Battlefield, h: Helicopter, c: TouchControls, p_at: Vector2, crew_n := 4, wounded := 2,
 		hunter_n := 6, hunters_from := 700.0, bleed := 600.0) -> void:
 	battle = b
 	heli = h
 	controls = c
 	at = Vector3(p_at.x, 0, p_at.y)
-	at = CombatMath.push_out(at, battle.all_obstacles, 6.0)
+	at = CombatMath.clear_spot(at, battle.all_obstacles, 6.0)
 	at.y = battle.ground_y(at)
 	position = at
 	Vegetation.clear_spot(battle, at, 55.0)     # room to land next to the wreck
@@ -55,7 +55,7 @@ func setup(b: Battlefield, h: Helicopter, c: TouchControls, p_at: Vector2, crew_
 		if battle.group_of.get(s.id, "") == group and not s in crew:
 			crew.append(s)
 			s.callsign = "%s crew %d" % [callsign, crew.size()]
-	# the insurgents come from the side away from the base
+	# the Soviets come from the side away from the base
 	var away := at - Vector3(MapLayout.FOB.x, 0, MapLayout.FOB.y)
 	away.y = 0.0
 	away = away.normalized() if away.length() > 1.0 else Vector3.FORWARD
@@ -95,7 +95,7 @@ func _physics_process(dt: float) -> void:
 		_finish(0, crew.size())
 		_say("%s: CREW LOST. NOBODY MADE IT" % callsign, 6.0)
 		return
-	# the insurgents closing in
+	# the Soviets closing in
 	if not _hunters_said:
 		for e in hunters:
 			if e.fighting() and e.pos.distance_to(at) < 250.0:

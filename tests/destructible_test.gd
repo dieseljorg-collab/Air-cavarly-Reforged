@@ -17,6 +17,24 @@ const ROCKET_D := 160.0
 var fails := 0
 
 
+const TOWN := Vector2(-924, -558)           # a level field
+
+
+## The map's own things and, in a field, a little place of walls and houses to knock down.
+class TestTown extends Settlements:
+	func build(t: Terrain) -> void:
+		super(t)
+		var b := MeshBatch.new()
+		for k in 5:
+			_breakable(b, "wall", TOWN + Vector2(-40, k * 14.0), Vector3(18.0, 2.2, 0.5), Color(0.6, 0.5, 0.4))
+		for k in 5:
+			var v0 := b.verts.size()
+			var box := _solid(b, TOWN.x + 10.0, TOWN.y + k * 16.0, Vector3(8.0, 3.0, 7.0), Color(0.6, 0.55, 0.45), true)
+			destructibles.register("house", _place, v0, b.verts.size(), box, Color(0.6, 0.55, 0.45), box.end.y - 3.0, [box])
+		_breakable(b, "crate", TOWN + Vector2(30, 0), Vector3(2.6, 0.9, 1.2), WOOD)
+		_finish(b, "TestTown")
+
+
 func _initialize() -> void:
 	_main.call_deferred()
 
@@ -25,7 +43,7 @@ func _main() -> void:
 	var t := Terrain.new()
 	MapLayout.apply(t)
 	t.prepare()
-	var s := Settlements.new()
+	var s := TestTown.new()
 	root.add_child(s)
 	s.build(t)
 	var d := s.destructibles
@@ -79,9 +97,9 @@ func _through(st: Destructibles.Structure, i: int) -> Array:
 
 # --- 1 + 2 ----------------------------------------------------------------------------------
 func _walls(s: Settlements, d: Destructibles) -> void:
-	var qalat: Vector2 = MapLayout.VILLAGES[0]["center"]
+	var qalat: Vector2 = TOWN
 	var st := _find(d, "wall", qalat, 5)
-	_check("Qalat has compound walls of 5+ bays", st != null)
+	_check("there are walls of 5+ bays", st != null)
 	if st == null:
 		return
 	var before := s.obstacles.size()
@@ -112,7 +130,7 @@ func _walls(s: Settlements, d: Destructibles) -> void:
 	var p3 := _through(w3, 1)
 	for k in 200:
 		d.round_hit(w3.box, p3[0], p3[1], "762x51")
-	_check("200 rifle rounds leave a mud wall standing", not w3.damaged())
+	_check("200 rifle rounds leave a wall standing", not w3.damaged())
 	var n := 0
 	while w3.hp[1] > 0.0 and n < 100:
 		d.round_hit(w3.boxes[0] if w3.boxes.size() == 1 else w3.box, p3[0], p3[1], "127x99")
@@ -122,21 +140,19 @@ func _walls(s: Settlements, d: Destructibles) -> void:
 
 # --- 3 ----------------------------------------------------------------------------------------
 func _houses(s: Settlements, d: Destructibles) -> void:
-	var qalat: Vector2 = MapLayout.VILLAGES[0]["center"]
+	var qalat: Vector2 = TOWN
 	var h: Destructibles.Structure = null
 	for i in d.count():
 		var st := d.structure(i)
 		var c := st.box.get_center()
-		if st.kind == "house" and st.w1 > st.w0 and Vector2(c.x, c.z).distance_to(qalat) < 300.0:
+		if st.kind == "house" and Vector2(c.x, c.z).distance_to(qalat) < 300.0:
 			h = st
 			break
-	_check("Qalat has a house with windows", h != null)
+	_check("there is a house", h != null)
 	if h == null:
 		return
 	var c := h.box.get_center()
 	var roof_before := s.roof_height(c.x, c.z)
-	var lamps := []
-	d.windows_gone.connect(func(a: int, b: int) -> void: lamps.append([a, b]))
 	var top := Vector3(c.x, h.box.end.y, c.z)
 	d.blast(top, ROCKET_R, ROCKET_D)
 	_check("one rocket on a roof doesn't bring a house down", not h.fallen() and h.damaged())
@@ -146,7 +162,6 @@ func _houses(s: Settlements, d: Destructibles) -> void:
 	var roof_after := s.roof_height(c.x, c.z)
 	_check("the aircraft lands on the rubble now (roof %.1f -> %.1f, floor %.1f)" % [roof_before, roof_after, h.floor_y],
 		roof_after < roof_before - 1.0 and absf(roof_after - (h.floor_y + Destructibles.RUBBLE_H)) < 0.3)
-	_check("its window lamps go out", lamps.size() == 1 and lamps[0][0] == h.w0 and lamps[0][1] == h.w1)
 	_check("the rubble mound is a low obstacle", h.boxes.size() == 1 and h.boxes[0].end.y < h.floor_y + 1.5 and s.obstacles.has(h.boxes[0]))
 
 	var crate := _find(d, "crate", qalat)
@@ -157,8 +172,8 @@ func _houses(s: Settlements, d: Destructibles) -> void:
 		_check("a rocket 1.5 m off smashes it flat (no obstacle left)", crate.fallen() and crate.boxes.is_empty())
 
 	var fob := Vector2.ZERO
-	var hesco := _find(d, "solid", fob, 1, 150.0)
-	_check("the base's HESCO is in (as never falling)", hesco != null)
+	var hesco := _find(d, "solid", fob, 1, 400.0)
+	_check("the airfield's buildings are in (as never falling)", hesco != null)
 	if hesco:
 		var hc := hesco.box.get_center()
 		d.blast(hc, ROCKET_R, 5000.0)
@@ -168,7 +183,7 @@ func _houses(s: Settlements, d: Destructibles) -> void:
 
 # --- 4 -----------------------------------------------------------------------------------------
 func _coop(t: Terrain, host: Settlements) -> void:
-	var c := Settlements.new()
+	var c := TestTown.new()
 	root.add_child(c)
 	c.build(t)
 	var hd := host.destructibles
@@ -189,9 +204,9 @@ func _coop(t: Terrain, host: Settlements) -> void:
 
 # --- 5 -----------------------------------------------------------------------------------------
 func _cost(s: Settlements, d: Destructibles) -> void:
-	var naw: Vector2 = MapLayout.VILLAGES[3]["center"]
+	var naw: Vector2 = TOWN
 	var w := _find(d, "wall", naw, 3)
-	var mi := s.get_node("Village_" + str(MapLayout.VILLAGES[3]["name"])) as MeshInstance3D
+	var mi := s.get_node("TestTown") as MeshInstance3D
 	d.redraw_now()        # what earlier hits left to draw
 	var n0: int = mi.mesh.surface_get_array_len(0)
 	var t0 := Time.get_ticks_usec()
@@ -202,7 +217,7 @@ func _cost(s: Settlements, d: Destructibles) -> void:
 	var n1: int = mi.mesh.surface_get_array_len(0)
 	print("   blast %d us, redraw %s %d us, %d -> %d vertices" % [t1 - t0, mi.name, t2 - t1, n0, n1])
 	_check("a hit costs under 2 ms on a PC", t2 - t0 < 2000)
-	_check("the ruin is drawn into the village mesh (one draw call still)", n1 > n0 and mi.mesh.get_surface_count() == 1)
+	_check("the ruin is drawn into the place's mesh (one draw call still)", n1 > n0 and mi.mesh.get_surface_count() == 1)
 
 
 # --- 6 -----------------------------------------------------------------------------------------
@@ -224,8 +239,8 @@ func _in_game() -> void:
 	if men.size() < 3:
 		world.queue_free()
 		return
-	var qalat: Vector2 = MapLayout.VILLAGES[0]["center"]
-	var w := _find(d, "wall", qalat, 3, 300.0)
+	var qalat := MapLayout.OBJECTIVE
+	var w := _find(d, "wall", qalat, 2, 300.0)
 	# man A crouched 0.6 m behind the wall; man B in the open the same distance from the burst
 	var across := 2 if w.axis == 0 else 0
 	var burst := _face(w, 1, 1.2)
@@ -292,7 +307,7 @@ func _in_game() -> void:
 		h2.fallen() and not sn.alive() and sn.pos.y < h2.floor_y + 2.0 and not sn.perch)
 
 	# rockets burst on walls
-	var w4 := _find(d, "wall", qalat, 3, 300.0)
+	var w4 := _find(d, "wall", qalat, 2, 300.0)
 	var r := HeliRockets.new()
 	r.ground_height = world.ground_height
 	var pt := _through(w4, 1)

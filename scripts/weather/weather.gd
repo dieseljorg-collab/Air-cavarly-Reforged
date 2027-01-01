@@ -63,8 +63,7 @@ static func choose() -> Dictionary:
 	var seed := forced_seed if coop else randi() % 1000000
 	last_id = id
 	last_seed = seed
-	var out := WeatherDef.resolve(id, seed)
-	return WeatherDef.over_desert(out) if MapLayout.desert() else out
+	return WeatherDef.resolve(id, seed)
 
 
 func _enter_tree() -> void:
@@ -93,12 +92,11 @@ func setup(weather: Dictionary, environment: Environment, sun_light: Directional
 		_build_air_dust()
 	_build_rotor_dust()
 	_build_windsock(Vector3(17.0, 0.0, 9.0))
-	if MapLayout.germany():                # bigger ones beside both ends of the runways
-		for side: String in GermanyLayout.AIRFIELDS:
-			for u: float in [-0.5, 0.5]:
-				var f: Dictionary = GermanyLayout.AIRFIELDS[side]
-				var p := GermanyLayout.runway_spot(side, u * (float(f["runway_length"]) - 460.0), float(f["runway_width"]) * 0.5 + 26.0)
-				_build_windsock(Vector3(p.x, 0.0, p.y), 2.2)
+	for side: String in GermanyLayout.AIRFIELDS:       # bigger ones beside both ends of the runways
+		for u: float in [-0.5, 0.5]:
+			var f: Dictionary = GermanyLayout.AIRFIELDS[side]
+			var p := GermanyLayout.runway_spot(side, u * (float(f["runway_length"]) - 460.0), float(f["runway_width"]) * 0.5 + 26.0)
+			_build_windsock(Vector3(p.x, 0.0, p.y), 2.2)
 	print("Weather: %s, wind %s" % [w["name"], WeatherDef.report(wind)])
 
 
@@ -147,15 +145,11 @@ func cloud_density(x: float, z: float) -> float:
 	return smoothstep(1.0 - cover - 0.12, 1.0 - cover + 0.18, n)
 
 
-## How dusty the ground is at x, z: nothing off water, less on the base's gravel.
+## How dusty the ground is at x, z: nothing off water, less on the base's concrete.
 func surface_dust(x: float, z: float) -> float:
 	if terrain and terrain.is_water(x, z):
 		return 0.0
-	if MapLayout.germany():
-		return 0.1 if MapLayout.FOB_WALL.has_point(Vector2(x, z)) else 0.45      # damp autumn grass
-	if MapLayout.FOB_WALL.has_point(Vector2(x, z)):
-		return 0.55
-	return 1.0
+	return 0.1 if MapLayout.FOB_WALL.has_point(Vector2(x, z)) else 0.45      # damp autumn grass
 
 
 func _process(dt: float) -> void:
@@ -188,17 +182,13 @@ func _sky_and_light() -> void:
 			mat.sun_curve = 0.6
 		elif w["id"] == "windy":
 			mat.sky_cover_modulate = Color(1, 1, 1, 0.7)
-		if MapLayout.desert():
-			mat.ground_bottom_color = fog_col
-			mat.sky_cover_modulate.a *= 0.35          # thin winter cloud
 	env.fog_light_color = fog_col
 	env.fog_density = WeatherDef.fog_density(float(w["visibility"]))
 	env.fog_sky_affect = lerpf(0.15, 0.9, haze)
 	_base_sky_affect = env.fog_sky_affect
 	env.fog_aerial_perspective = lerpf(0.18, 0.05, haze)
 	env.fog_sun_scatter = lerpf(0.25, 0.05, haze)
-	if MapLayout.germany():
-		env.fog_height = -130.0              # its valleys lie far below the airfield
+	env.fog_height = -130.0                  # the valleys lie far below the airfield
 	if w["id"] == "low_cloud":
 		# mist lying in the valleys under the deck
 		env.fog_height = 35.0

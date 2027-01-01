@@ -245,7 +245,7 @@ func _send_to_line(list: Array, speed: float) -> void:
 		var side := (i + 1) / 2 * (1 if i % 2 == 1 else -1)
 		var back := 170.0 if v.has_radar() else (15.0 if VehicleBrain.KINDS[v.kind].has("section") else 0.0)
 		var to := post.center + post.toward * (_line + back) + post.across * side * LINE_GAP
-		to = CombatMath.push_out(pool._ground_at(to), battle.all_obstacles, 4.0)     # not in a house
+		to = CombatMath.clear_spot(pool._ground_at(to), battle.all_obstacles, 4.0)     # not in a house
 		to.y = CombatMath.ground_y(to.x, to.z)
 		_places[v.id] = to
 		v.speed_cap = speed

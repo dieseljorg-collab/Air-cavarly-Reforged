@@ -43,5 +43,5 @@ func _main() -> void:
 			c.set_physics_process(false)
 	var t: Terrain = world.terrain
 	await _shot(cam, Vector3(-9, 5, 16), Vector3(0, 2, -2), "pad")
-	await _shot(cam, Vector3(1030, t.height(1030, -320) + 60, -300), Vector3(1150, 0, -420), "qalat")
+	await _shot(cam, Vector3(-1040, t.height(-1040, -560) + 60, -560), Vector3(-1187, 0, -731), "village")
 	quit()

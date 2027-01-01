@@ -76,7 +76,7 @@ func _physics_process(dt: float) -> void:
 
 
 ## Who can call: [key, name, the soldier who talks]. The local squad's leader on the ground,
-## and in the campaign one soldier of each garrison while insurgents attack it.
+## and in the campaign one soldier of each garrison while Soviets attack it.
 func callers() -> Array:
 	var out := []
 	var lead := battle.leader_of(battle.local_squad())

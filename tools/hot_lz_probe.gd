@@ -1,5 +1,5 @@
 extends SceneTree
-## Hot LZ balance probe (mission Danger Close): the aircraft lands by the green smoke straight
+## Hot LZ balance probe (the test mission "Hot LZ"): the aircraft lands by the green smoke straight
 ## away (no gun run first) or after the enemy line has been shot up, sits there until the
 ## wounded are aboard, and reports how long that took and what the aircraft took.
 ## godot --headless --fixed-fps 60 --path . --script res://tools/hot_lz_probe.gd -- [prep] [linger]
@@ -12,7 +12,8 @@ func _initialize() -> void:
 func _main() -> void:
 	var prep := "prep" in OS.get_cmdline_user_args()
 	var linger := "linger" in OS.get_cmdline_user_args()
-	MissionDirector.selected = "danger_close"
+	load("res://tests/sample_missions.gd").add()
+	MissionDirector.selected = "t_hot"
 	var world: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	await process_frame

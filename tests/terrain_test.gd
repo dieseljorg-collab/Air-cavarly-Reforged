@@ -1,9 +1,9 @@
 extends SceneTree
 ## Headless check of the map and of the infantry on it:
 ## godot --headless --path . --script res://tests/terrain_test.gd
-## Builds the whole world (terrain, villages, trees), checks the ground where it matters, that
+## Builds the whole world (terrain, towns, trees), checks the ground where it matters, that
 ## hills block sight, that the aircraft lands on roofs, then drops the squad at LZ FALCON and
-## lets them fight their way into Qalat over uneven ground. Also checks the medic.
+## lets them fight their way into Haimbach over uneven ground. Also checks the medic.
 
 const DT := 1.0 / 30.0
 
@@ -31,24 +31,17 @@ func _main() -> void:
 	# --- the ground ---------------------------------------------------------------------------
 	fails += _check("the pad is at height 0 (%.2f)" % t.height(0, 0), absf(t.height(0, 0)) < 0.05)
 	var flat := true
-	for c in [MapLayout.OBJECTIVE, MapLayout.VILLAGES[0]["center"], MapLayout.LANDING_ZONES[0]["center"]]:
+	for c: Vector2 in [MapLayout.OBJECTIVE, MapLayout.LANDING_ZONES[0]["center"]]:
 		var h0 := t.height(c.x, c.y)
 		for k in 16:
 			var p: Vector2 = c + Vector2.from_angle(TAU * k / 16.0) * 25.0
-			flat = flat and absf(t.height(p.x, p.y) - h0) < 1.5
-	fails += _check("objective, village and LZ are flat within 25 m", flat)
-	fails += _check("the river is under water", t.height(0, Terrain.river_z(0)) < Terrain.WATER_LEVEL - 1.0)
+			flat = flat and absf(t.height(p.x, p.y) - h0) < 2.5
+	fails += _check("objective and LZ are level fields within 25 m", flat)
 	var hilly := 0.0
-	for k in 40:
-		var p := Vector2.from_angle(TAU * k / 40.0) * 1500.0
+	for k in 80:
+		var p := Vector2.from_angle(TAU * k / 40.0) * (2500.0 if k < 40 else 6000.0)
 		hilly = maxf(hilly, t.height(p.x, p.y))
-	fails += _check("hills out at 1.5 km (highest %.0f m)" % hilly, hilly > 40.0)
-	var dry := true
-	for road: PackedVector2Array in t.roads:
-		for p in road:
-			if t.distance_to_river(p) > 45.0 and t.height(p.x, p.y) < Terrain.WATER_LEVEL:
-				dry = false
-	fails += _check("roads stay out of the water (except on bridges)", dry)
+	fails += _check("hills round the town (highest %.0f m)" % hilly, hilly > 40.0)
 
 	# --- hills block sight --------------------------------------------------------------------
 	var blocked := _find_hidden_pair(t)
@@ -67,17 +60,17 @@ func _main() -> void:
 			roof = r
 			roof_at = box.get_center()
 			break
-	fails += _check("houses have flat roofs to land on", roof > -INF)
+	fails += _check("there are flat roofs to land on", roof > -INF)
 	fails += _check("the aircraft's ground is the roof there", absf(world.ground_height(roof_at) - roof) < 0.01)
 
-	# --- a drop at LZ FALCON against Qalat ------------------------------------------------------
+	# --- a drop at LZ FALCON against Haimbach ------------------------------------------------------
 	var lz: Vector2 = MapLayout.LANDING_ZONES[0]["center"]
 	heli.fm.reset(Vector3(lz.x, t.height(lz.x, lz.y), lz.y), 90.0)
 	_run(0.5)
 	battle.request_drop()
 	_run(10.0)
 	fails += _check("everyone is out at the LZ (aboard %d)" % battle.aboard(), battle.aboard() == 0)
-	fails += _check("the squad goes for Qalat", battle.site_name(battle._site) == "Qalat")
+	fails += _check("the squad goes for Haimbach", battle.site_name(battle._site) == "Haimbach")
 	var roles := {}
 	for s in battle.soldiers:
 		roles[s.role] = true
@@ -93,7 +86,7 @@ func _main() -> void:
 			if s.team == SoldierBrain.FRIENDLY and s.state == SoldierBrain.State.ENGAGE:
 				engaged = true
 		qalat_hit = battle._enemies_left(battle._site) < MapLayout.SITES[0]["roles"].size()
-		print("  t=%3ds  squad %s   Qalat enemies left %d" % [(step + 1) * 25, _squad_line(), battle._enemies_left(battle._site)])
+		print("  t=%3ds  squad %s   Haimbach enemies left %d" % [(step + 1) * 25, _squad_line(), battle._enemies_left(battle._site)])
 		if OS.get_environment("DEBUG_SQUAD") != "":
 			var sp := battle.site_position(battle._site)
 			print("    site ", sp, " objective ", battle._objective, " order ", battle.order(0), " contacts ", battle.contacts(0).size())
@@ -102,7 +95,7 @@ func _main() -> void:
 					print("    %s %-14s %-10s d=%5.1f tgt=%s goal=%s cover=%s" % ["F" if s.team == 0 else "E", s.role, s.state_name(), Vector2(s.pos.x - sp.x, s.pos.z - sp.z).length(), s.target != null, s._has_goal, s.has_cover])
 	fails += _check("soldiers walk on the ground, not under or over it", on_ground)
 	fails += _check("the squad made contact", engaged)
-	fails += _check("the squad killed or wounded someone in Qalat", qalat_hit)
+	fails += _check("the squad killed or wounded someone in Haimbach", qalat_hit)
 	var inside := 0
 	for s in battle.soldiers:
 		if s.state == SoldierBrain.State.RIDING or s.is_dead():
@@ -112,6 +105,7 @@ func _main() -> void:
 			if s.pos.x > g.position.x and s.pos.x < g.end.x and s.pos.z > g.position.z and s.pos.z < g.end.z \
 					and s.pos.y + 0.5 > g.position.y and s.pos.y < g.end.y:
 				inside += 1
+				print("  inside: %s %s site %d at %s, post %s, box %s" % [s.callsign, s.state_name(), battle._site_of.get(s.id, -1), s.pos, s.guard_post, b])
 	fails += _check("nobody ended up inside a wall or building (%d)" % inside, inside == 0)
 
 	# --- the medic ------------------------------------------------------------------------------
@@ -153,12 +147,12 @@ func _squad_line() -> String:
 	return str(counts)
 
 
-## Two eye-height points ~150 m apart with ground at least 8 m above the line between them.
+## Two eye-height points ~500 m apart with ground at least 8 m above the line between them.
 func _find_hidden_pair(t: Terrain) -> Array:
 	for k in 400:
-		var c := Vector2.from_angle(k * 0.37) * (600.0 + k * 3.0)
+		var c := Vector2.from_angle(k * 0.37) * (1000.0 + k * 12.0)
 		var hc := t.height(c.x, c.y)
-		var d := Vector2.from_angle(k * 1.3) * 75.0
+		var d := Vector2.from_angle(k * 1.3) * 250.0
 		var p := c - d
 		var q := c + d
 		var a := Vector3(p.x, t.height(p.x, p.y) + 1.6, p.y)

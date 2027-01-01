@@ -1,8 +1,7 @@
 extends SceneTree
 ## Headless check of the missions: godot --headless --path . --script res://tests/mission_test.gd
-## First MissionLogic alone against a fake world, then two missions in the real battlefield:
-## Dustoff (pick up the patrol's wounded at LZ HAWK, bring them to the pad) and the insert of
-## Operation First Light.
+## The missions are tests/sample_missions.gd. First MissionLogic alone against a fake world, then two missions in the real battlefield:
+## picking up a patrol's wounded at LZ HAWK for the aid station, and the insert of an air assault.
 
 const DT := 1.0 / 60.0
 
@@ -36,18 +35,19 @@ func _initialize() -> void:
 
 
 func _main() -> void:
+	preload("res://tests/sample_missions.gd").add()
 	await process_frame
 	_logic_tests()
-	await _dustoff()
-	await _first_light_insert()
+	await _evacuation()
+	await _insert()
 	print("FAILURES: ", fails)
 	quit(1 if fails > 0 else 0)
 
 
 func _logic_tests() -> void:
-	# Operation First Light against the fake world
+	# An air assault against the fake world
 	var w := FakeWorld.new()
-	var m := MissionLogic.new(MissionDefs.find("first_light"))
+	var m := MissionLogic.new(MissionDefs.find("t_assault"))
 	m.update(DT, w)
 	_check("first objective active", m.active()["type"] == "insert")
 	w.near = 7
@@ -73,15 +73,15 @@ func _logic_tests() -> void:
 
 	# losing the aircraft fails it
 	var w2 := FakeWorld.new()
-	var m2 := MissionLogic.new(MissionDefs.find("first_light"))
+	var m2 := MissionLogic.new(MissionDefs.find("t_assault"))
 	w2.lost = true
 	m2.update(DT, w2)
 	_check("aircraft lost: failed", m2.result == MissionLogic.Result.FAILED and m2.fail_reason != "")
 
 	# resupply needs the doors open, landed, for the full hold
 	var w3 := FakeWorld.new()
-	var m3 := MissionLogic.new(MissionDefs.find("beans_bullets"))
-	var lz: Vector2 = MissionDefs.lz("LZ RAVEN")
+	var m3 := MissionLogic.new(MissionDefs.find("t_supply"))
+	var lz: Vector2 = GermanyBattle.lz("LZ HAWK")
 	w3.pos = Vector3(lz.x + 10, 0, lz.y)
 	w3.landed = true
 	for i in int(25.0 / DT):
@@ -93,9 +93,9 @@ func _logic_tests() -> void:
 	_check("unloaded after 20 s with the doors open", m3.active()["type"] == "rtb")
 
 
-## Dustoff in the real battlefield (flat ground, no terrain).
-func _dustoff() -> void:
-	MissionDirector.selected = "dustoff"
+## An evacuation in the real battlefield (flat ground, no terrain).
+func _evacuation() -> void:
+	MissionDirector.selected = "t_evac"
 	var parts := await _world()
 	var heli: Helicopter = parts[0]
 	var battle: Battlefield = parts[1]
@@ -108,7 +108,7 @@ func _dustoff() -> void:
 	_run(heli, battle, dir, 20.0)
 	_check("the patrol holds its position (moved %.1f m)" % patrol[1].pos.distance_to(start), patrol[1].pos.distance_to(start) < 3.0)
 
-	var lz: Vector2 = MissionDefs.lz("LZ HAWK")
+	var lz: Vector2 = GermanyBattle.lz("LZ HAWK")
 	heli.fm.reset(Vector3(lz.x, 0, lz.y))
 	_run(heli, battle, dir, 0.5)
 	battle.request_drop()
@@ -133,15 +133,15 @@ func _dustoff() -> void:
 	await process_frame
 
 
-func _first_light_insert() -> void:
-	MissionDirector.selected = "first_light"
+func _insert() -> void:
+	MissionDirector.selected = "t_assault"
 	var parts := await _world()
 	var heli: Helicopter = parts[0]
 	var battle: Battlefield = parts[1]
 	var dir: MissionDirector = parts[2]
 	_check("8 aboard", battle.aboard() == 8)
 	_check("no defenders at the training position", battle._enemies_left(0) == 0)
-	var lz: Vector2 = MissionDefs.lz("LZ FALCON")
+	var lz: Vector2 = GermanyBattle.lz("LZ FALCON")
 	heli.fm.reset(Vector3(lz.x, 0, lz.y))
 	_run(heli, battle, dir, 0.5)
 	battle.request_drop()

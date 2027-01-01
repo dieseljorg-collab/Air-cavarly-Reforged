@@ -27,7 +27,7 @@ func rows() -> Array:
 		var cur := id == GameSettings.aircraft()
 		var state := AirframeLog.current().summary(id) if airframes else ""
 		out.append({"id": id, "name": d.display_name, "role": d.role_text(), "enabled": true, "current": cur,
-			"status": state if state != "" else ("SELECTED" if cur else ("GERMANY MAP" if d.plane and GameSettings.map() != "germany" else "")),
+			"status": state if state != "" else ("SELECTED" if cur else ""),
 			"status_color": MenuCanvas.BAD if state.begins_with("IN THE") else AMBER})
 	return out
 

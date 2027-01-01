@@ -131,12 +131,12 @@ func _in_world() -> void:
 		if v.kind == "zu23":
 			zus.append(v)
 	_check("ZU-23-2 guns dug in at the positions (%d)" % zus.size(), zus.size() >= 5)
-	var kotal := battle.site_position(_site(battle, "Kandow Pass"))
+	var kotal := battle.site_position(_site(battle, "Hill 355"))
 	var zu: VehicleBrain = null
 	for v in zus:
 		if v.pos.distance_to(kotal) < 150.0:
 			zu = v
-	_check("Kandow Pass has one, crewed", zu != null and zu.gunner() != null and zu.occupant(VehicleBrain.DRIVER) != null)
+	_check("Hill 355 has one, crewed", zu != null and zu.gunner() != null and zu.occupant(VehicleBrain.DRIVER) != null)
 	_check("it never drives", zu != null and not zu.can_drive())
 	if zu:
 		# hover 900 m off: out of every rifle's reach, not the ZU's
@@ -160,22 +160,22 @@ func _in_world() -> void:
 		heli.damage.reset()
 
 	# --- MANPADS teams --------------------------------------------------------------------
-	var nawabad := _site(battle, "Nawabad")
+	var nawabad := _site(battle, "Bimbach")
 	var gunner: SoldierBrain = null
 	for s in battle.soldiers:
-		if s.manpads != "" and s.callsign.begins_with("Nawabad"):
+		if s.manpads != "" and s.callsign.begins_with("Bimbach"):
 			gunner = s
 	if gunner == null:
 		battle._spawn_manpads(nawabad, battle.sites[nawabad - 1])
 		for s in battle.soldiers:
-			if s.manpads != "" and s.callsign.begins_with("Nawabad"):
+			if s.manpads != "" and s.callsign.begins_with("Bimbach"):
 				gunner = s
-	_check("Nawabad has a MANPADS team with the newer missile", gunner != null and gunner.manpads == "igla" and gunner.buddy != null)
+	_check("Bimbach has a MANPADS team with the newer missile", gunner != null and gunner.manpads == "igla" and gunner.buddy != null)
 	var qalat_has := false
 	for s in battle.soldiers:
-		if s.manpads != "" and s.callsign.begins_with("Qalat"):
+		if s.manpads != "" and s.callsign.begins_with("Haimbach"):
 			qalat_has = true
-	_check("none at Qalat next to the base", not qalat_has)
+	_check("none at Haimbach next to the base", not qalat_has)
 
 	# --- flares on the aircraft -----------------------------------------------------------
 	_check("the Black Hawk has 30 flares, a warner and AUTO on", heli.flares.capacity == 30 and heli.def.missile_warner and heli.flares.auto)

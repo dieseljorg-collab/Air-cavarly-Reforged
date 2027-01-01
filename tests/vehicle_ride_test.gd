@@ -59,7 +59,7 @@ func _main() -> void:
 	MarineDirector.on = false
 	GameSettings.ensure_loaded()
 	GameSettings.wingmen = 0
-	GameSettings.map_id = "germany"
+	GameSettings.with_enemies = false
 	seed(7)
 	var world: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)

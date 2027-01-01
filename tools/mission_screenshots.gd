@@ -21,7 +21,8 @@ func _main() -> void:
 	await _save("mission_menu")
 	menu.queue_free()
 
-	MissionDirector.selected = "dustoff"
+	load("res://tests/sample_missions.gd").add()
+	MissionDirector.selected = "t_evac"
 	var world: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(world)
 	await _save("unused", 5)
@@ -36,7 +37,7 @@ func _main() -> void:
 	heli.fm.rpm = 1.0
 	await _save("mission_hud", 40)
 	# land at the LZ, pick them up, back to the pad
-	var lz: Vector2 = MissionDefs.lz("LZ HAWK")
+	var lz: Vector2 = GermanyBattle.lz("LZ HAWK")
 	heli.fm.reset(Vector3(lz.x, world.ground_height(Vector3(lz.x, 0, lz.y)), lz.y))
 	for i in 10:
 		await physics_frame

@@ -9,6 +9,7 @@ func _initialize() -> void:
 
 
 func _main() -> void:
+	preload("res://tests/sample_missions.gd").add()
 	# presets and the menu cycle
 	for id in TimeOfDay.ORDER:
 		var t := TimeOfDay.resolve(id, 7)
@@ -40,12 +41,12 @@ func _main() -> void:
 	_check("flare full in the middle", TimeOfDay.flare_strength(TimeOfDay.FLARE_BURN * 0.5) == 1.0)
 	_check("flare out after it burns", TimeOfDay.flare_strength(TimeOfDay.FLARE_BURN + 1.0) == 0.0)
 
-	# missions: Owl Moon is always flown at night, the others at the player's setting
-	MissionDirector.selected = "owl_moon"
-	_check("Owl Moon is a night mission", MissionDirector.mission_time() == "night")
+	# missions: one is always flown at night, the others at the player's setting
+	MissionDirector.selected = "t_night"
+	_check("a mission can be a night mission", MissionDirector.mission_time() == "night")
 	GameSettings.time_id = "day"
 	_check("the mission's time beats the setting", NightWorld.choose()["id"] == "night")
-	MissionDirector.selected = "first_light"
+	MissionDirector.selected = "t_assault"
 	_check("other missions: the player's setting", MissionDirector.mission_time() == "" and NightWorld.choose()["id"] == "day")
 	MissionDirector.selected = ""
 

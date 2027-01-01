@@ -1,5 +1,5 @@
 extends SceneTree
-## Screenshots of the enemy air defence (writes /tmp/shots/aa_*.png): a ZU-23-2 dug in at Kandow
+## Screenshots of the enemy air defence (writes /tmp/shots/aa_*.png): a ZU-23-2 dug in at Hill 355
 ## Pass with its barrels up at a Black Hawk, then a MANPADS launch at the Black Hawk from the
 ## chase camera: the smoke trail, the launch call, AUTO flares going out and the flashing FLARE button.
 ## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/air_defence_screenshots.gd
@@ -32,7 +32,7 @@ func _main() -> void:
 		n.set_physics_process(false)
 	var site := -1
 	for i in battle.site_count():
-		if battle.site_name(i) == "Kandow Pass":
+		if battle.site_name(i) == "Hill 355":
 			site = i
 	var c := battle.site_position(site)
 	var zu: VehicleBrain = null
@@ -42,7 +42,7 @@ func _main() -> void:
 	battle._spawn_manpads(site, battle.sites[site - 1])
 	var gunner: SoldierBrain = null
 	for s in battle.soldiers:
-		if s.manpads != "" and s.callsign.begins_with("Kandow Pass"):
+		if s.manpads != "" and s.callsign.begins_with("Hill 355"):
 			gunner = s
 	for s in battle.soldiers:
 		if s.team == SoldierBrain.ENEMY and s != gunner and s.vehicle != zu and battle.nodes.has(s.id):

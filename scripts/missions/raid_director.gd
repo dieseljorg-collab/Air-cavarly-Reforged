@@ -94,7 +94,7 @@ func _on_ground(p: Vector2) -> Vector3:
 
 
 func _man(role: String, at: Vector3, tag: String) -> SoldierBrain:
-	at = CombatMath.push_out(at, battle.obstacles, 0.8)
+	at = CombatMath.clear_spot(at, battle.obstacles, 0.8)
 	at.y = battle.ground_y(at)
 	var b := battle.enlist(SoldierBrain.ENEMY, role, at, tag)
 	b.guard_post = at

@@ -14,7 +14,7 @@ func ok(cond: bool, what: String) -> void:
 
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"          # neither is saved
+	GameSettings.with_enemies = false          # neither is saved
 	GameSettings.aircraft_id = "c130"
 	change_scene_to_file("res://scenes/main.tscn")
 	_go.call_deferred()

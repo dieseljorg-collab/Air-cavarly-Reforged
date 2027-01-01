@@ -8,7 +8,7 @@ func _initialize() -> void:
 
 func _go() -> void:
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"
+	GameSettings.with_enemies = false
 	FramePace.hold = true
 	FramePace.level = 0
 	change_scene_to_file("res://scenes/main.tscn")

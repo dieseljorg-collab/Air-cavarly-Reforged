@@ -2,7 +2,7 @@ class_name GermanyScenery
 extends RefCounted
 ## What the Germany map has besides its towns and roads: Sickels Army Airfield (the base), the
 ## highway strip on the A7, Observation Post Alpha, the border's watchtowers and the radar domes on
-## the Wasserkuppe. Built by Settlements with its helpers, like GulfScenery.
+## the Wasserkuppe. Built by Settlements with its helpers.
 ##
 ## Known and used: the airfield's place, its runway (longer here, see GermanyLayout) and where the tower stands (it is still
 ## there), the strip's layout (West German rules for one: concreted median, aircraft parking at both

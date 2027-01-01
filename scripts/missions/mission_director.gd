@@ -96,8 +96,6 @@ static func configure_battle(b: Battlefield) -> void:
 	var m := MissionDefs.find(selected)
 	b.squad_size = m.get("squad", Battlefield.SQUAD_SIZE)
 	b.default_enemies = m.get("default_enemies", true)
-	if m.has("sites"):
-		b.sites = b.sites.filter(func(s): return s["name"] in m["sites"])
 	b.friendly_groups = m.get("friendly_groups", []).duplicate(true)
 
 
@@ -511,7 +509,7 @@ func flag_progress(site: String) -> float:
 	return 1.0
 
 
-## Insurgents out of the fight: killed, wounded or given up (the ones who ran do not count).
+## Soviets out of the fight: killed, wounded or given up (the ones who ran do not count).
 func enemies_killed() -> int:
 	var n := 0
 	for s in battle.soldiers:

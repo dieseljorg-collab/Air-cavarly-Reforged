@@ -1,6 +1,6 @@
 extends SceneTree
 ## Dusk and night in the real scene: the base from a hover with and without the goggles, the
-## landing light, an illumination flare over Qalat, door-gun tracers. Writes
+## landing light, an illumination flare over Haimbach, door-gun tracers. Writes
 ## /tmp/shots/night_<time>_<view>.png.
 ## Run (OpenGL, the Vulkan driver deadlocks on lavapipe), phone aspect 20:9:
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1600x720 --script res://tools/night_screenshots.gd -- night
@@ -82,7 +82,7 @@ func _main() -> void:
 	cam.cycle_view()
 	cam.cycle_view()
 	n._on_action("landing_light")
-	# Qalat from 150 m with a flare over it, then the goggles
+	# Haimbach from 150 m with a flare over it, then the goggles
 	var q := MapLayout.SITES[0]["center"] as Vector2
 	hover_at = Vector3(q.x - 420.0, 110.0, q.y)
 	heli.fm.reset(hover_at, 90.0)     # facing east, at the village
@@ -104,17 +104,17 @@ func _main() -> void:
 				near += 1
 				if near < 4:
 					print("lamp ", p, " ground ", world.terrain.height(p.x, p.z), " on screen ", eye.unproject_position(p), " visible ", lamps.is_visible_in_tree(), " aabb ", lamps.get_aabb())
-		print("lamps near Qalat: ", near)
-	await _shot("qalat_dark")
+		print("lamps near Haimbach: ", near)
+	await _shot("haimbach_dark")
 	n._launch_flare(Vector3(q.x - 120.0, 200.0, q.y), Vector3.ZERO)
 	n.flares[0]["age"] = 5.0
 	await _wait(30)
 	var fl: OmniLight3D = n.flares[0]["light"]
 	print("flare at ", fl.global_position, " energy ", fl.light_energy, " visible ", fl.is_visible_in_tree(), " range ", fl.omni_range)
-	await _shot("qalat_flare")
+	await _shot("haimbach_flare")
 	n.set_nvg(true)
 	await _wait(10)
-	await _shot("qalat_flare_nvg")
+	await _shot("haimbach_flare_nvg")
 	# tracers: a burst from the left door into the field
 	for f2 in n.flares:
 		f2["age"] = TimeOfDay.FLARE_BURN + 1.0

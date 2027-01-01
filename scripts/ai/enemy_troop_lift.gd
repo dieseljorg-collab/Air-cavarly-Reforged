@@ -1,6 +1,6 @@
 class_name EnemyTroopLift
 extends EnemyHeli
-## An enemy UH-1B "slick" that flies insurgent fighters in to take back a position the coalition
+## An enemy Mi-8 that flies Soviet fighters in to take back a position the coalition
 ## has captured (free flight and campaign). One sits on its own pad at each capital's heliport;
 ## EnemyAirWing sends it (`send`) some minutes after a capture.
 ##

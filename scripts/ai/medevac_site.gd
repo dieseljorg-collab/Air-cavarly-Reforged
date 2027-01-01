@@ -10,7 +10,7 @@ extends Node3D
 ## then taken off to the hospital (retired by the barracks).
 ##
 ## Three kinds of call:
-##   "patrol"   a patrol ambushed in the open, maybe still in contact (insurgents closing in)
+##   "patrol"   a patrol ambushed in the open, maybe still in contact (Soviets closing in)
 ##   "convoy"   a truck hit by a roadside bomb on one of the roads: the wreck, its crew, hurt
 ##   "garrison" (campaign) wounded of a garrison holding a captured position, already on the map
 ##   "hot"      troops in contact: the enemy line, a sniper and an RPG team are round the LZ and
@@ -66,14 +66,14 @@ func _ready() -> void:
 
 
 ## A new call: put the unit, its casualties (and for a convoy the wreck, for a patrol in contact
-## the insurgents) on the map at `p_at` and radio the 9-line.
+## the Soviets) on the map at `p_at` and radio the 9-line.
 func setup(b: Battlefield, h: Helicopter, p_kind: String, p_at: Vector2, unit := 6, wounded := 3,
 		n_urgent := 1, hunter_n := 0, hunters_from := 600.0) -> void:
 	battle = b
 	heli = h
 	kind = p_kind
 	at = Vector3(p_at.x, 0, p_at.y)
-	at = CombatMath.push_out(at, battle.all_obstacles, 6.0)
+	at = CombatMath.clear_spot(at, battle.all_obstacles, 6.0)
 	at.y = battle.ground_y(at)
 	position = at
 	Vegetation.clear_spot(battle, at, CLEARING)
@@ -287,7 +287,7 @@ func _tend_bearers() -> void:
 			var side := 1.0 if b.id % 2 == 0 else -1.0
 			var door := heli.global_transform * Vector3(side * 3.0, 0, 0)
 			door.y = battle.ground_y(door)
-			battle._put_down(b, CombatMath.push_out(door, battle.obstacles, 0.8))
+			battle._put_down(b, CombatMath.clear_spot(door, battle.obstacles, 0.8))
 		b.holds_post = true
 		b.guard_post = post
 		battle.squad_of.erase(b.id)

@@ -1,5 +1,5 @@
 extends SceneTree
-## Lag near enemy helicopters: hovers the player inside Nawabad's scramble ring and lets the
+## Lag near enemy helicopters: hovers the player inside Bimbach's scramble ring and lets the
 ## enemy Mi-8s come for it, printing the frame cost against the distance to the nearest one.
 ##   godot --headless --fixed-fps 60 --path . --script res://tools/enemy_near_probe.gd [-- seconds=N]
 

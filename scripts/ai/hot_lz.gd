@@ -118,7 +118,7 @@ func _tag() -> String:
 
 
 func _ground(p: Vector3) -> Vector3:
-	p = CombatMath.push_out(p, battle.obstacles, 0.8)
+	p = CombatMath.clear_spot(p, battle.obstacles, 0.8)
 	p.y = battle.ground_y(p)
 	return p
 

@@ -1,6 +1,6 @@
 extends SceneTree
 ## In-game pictures of the ZSU-23-4 (writes /tmp/shots/shilka_*.png). It stands on open ground by the
-## base; the last one is at its post on the Gulf War map if that is the chosen map:
+## base:
 ## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/shilka/shilka_screenshots.gd
 var world: Node3D
 var cam: Camera3D

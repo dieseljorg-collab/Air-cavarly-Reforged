@@ -1,9 +1,9 @@
 extends SceneTree
 ## The Cold War map (Fulda Gap): godot --headless --path . --script res://tests/germany_map_test.gd
-## 1. Switching: its tables, no water level, and the other maps get theirs back.
+## 1. The places: without fighting nobody holds them, with fighting the Soviets do, on ground that fits.
 ## 2. The data: sections join up, the airfield, runway and highway strip are level and clear, roads lie
 ##    on the ground, named places are on the map, the border has the right towns on each side.
-## 3. The game: starts with no enemies, streams while an aircraft crosses the map without keeping
+## 3. The game without enemies: streams while an aircraft crosses the map without keeping
 ##    everything, houses and trees can be hit, and the border's far end is as well built as the base.
 
 var fails := 0
@@ -20,32 +20,88 @@ func _check(what: String, ok: bool, detail := "") -> void:
 
 
 func _main() -> void:
-	var kept := GameSettings.map()
-	_switching()
+	var kept := GameSettings.enemies()
+	_places()
 	_data()
-	GameSettings.map_id = "germany"       # not saved: only this run
+	GameSettings.with_enemies = false       # not saved: only this run
 	MissionDirector.selected = ""
 	await _game()
-	GameSettings.map_id = kept
-	MapLayout.use(MapLayout.DEFAULT)
+	GameSettings.with_enemies = true
+	await _fighting()
+	GameSettings.with_enemies = kept
 	print("FAILURES: %d" % fails)
 	quit(1 if fails > 0 else 0)
 
 
-func _switching() -> void:
-	MapLayout.use("germany")
-	_check("the Germany map has its places and nobody on them", MapLayout.VILLAGES.size() > 200 and MapLayout.LANDING_ZONES.size() == 8
+func _places() -> void:
+	MapLayout.use(false)
+	_check("without fighting there are the map's places and nobody on them", MapLayout.VILLAGES.size() > 200 and MapLayout.LANDING_ZONES.size() == 8
 		and MapLayout.SITES.is_empty() and MapLayout.CAPITALS.is_empty() and MapLayout.peaceful(), "%d places" % MapLayout.VILLAGES.size())
-	_check("it has no single water level", Terrain.WATER_LEVEL < -400.0)
-	MapLayout.use("zarghun")
-	_check("the valley gets its river back", Terrain.WATER_LEVEL == -6.0 and not MapLayout.peaceful() and MapLayout.SITES.size() > 5)
+	MapLayout.use(true)
+	_check("with fighting the Soviets hold some of them", not MapLayout.peaceful() and MapLayout.SITES.size() == 14 and MapLayout.CAPITALS.size() == 2
+		and MapLayout.LANDING_ZONES.size() == 20)
 	var t := Terrain.new()
 	MapLayout.apply(t)
-	_check("and its own ground", t.germany == null and t.size == 12288.0)
+	t.prepare()
+	var bad := []
+	var far := 0
+	for s: Dictionary in MapLayout.SITES:
+		var c: Vector2 = s["center"]
+		far += 1 if c.distance_to(MapLayout.FOB) > 3000.0 else 0
+		if c.distance_to(MapLayout.FOB) < MapLayout.SAFE_RADIUS + 50.0:
+			bad.append("%s is too near the base" % s["name"])
+		if s["kind"] == "village" and GermanyTowns.boxes(t, c, 100.0).size() < 20:
+			bad.append("%s has no houses" % s["name"])
+		if t.germany.cover_at(c.x, c.y) == GermanyData.Cover.WATER:
+			bad.append("%s is in the water" % s["name"])
+	_check("villages among houses, clear of the base", bad.is_empty(), str(bad))
+	_check("most of the fighting is further out", far >= 8, "%d sites beyond 3 km" % far)
+	for z: Dictionary in GermanyBattle.LANDING_ZONES:
+		if not _flat(t, z["center"], 20.0, 2.0):
+			bad.append(z["name"])
+	for cap: Dictionary in MapLayout.CAPITALS:
+		for p: Vector2 in cap["pads"] + [cap["lift_pad"], cap["gunship_pad"]]:
+			if not _flat(t, p, 10.0, 1.5):
+				bad.append("%s pad %s" % [cap["name"], p])
+	_check("landing zones and heliports are level and clear of houses", bad.is_empty(), str(bad))
+
+
+func _flat(t: Terrain, c: Vector2, r: float, most: float) -> bool:
+	for k in 12:
+		var q := c + Vector2.from_angle(TAU * k / 12.0) * r
+		if absf(t.height(q.x, q.y) - t.height(c.x, c.y)) > most:
+			return false
+	return GermanyTowns.boxes(t, c, r).is_empty()
+
+
+## The game with enemies: the far positions sleep until an aircraft comes near.
+func _fighting() -> void:
+	var world: Node3D = load("res://scenes/main.tscn").instantiate()
+	root.add_child(world)
+	for i in 3:
+		await process_frame
+	var battle: Battlefield = world.get_node("Battlefield")
+	var heli: Helicopter = world.get_node("BlackHawk")
+	for n in [heli, battle, world.get_node("AirDefense")]:
+		n.set_physics_process(false)
+	_check("the Soviets wear their own uniform", battle.soldiers.filter(func(s: SoldierBrain) -> bool: return s.team == SoldierBrain.ENEMY).all(func(s: SoldierBrain) -> bool: return s.regular))
+	_check("their helicopters stand at the two fields", world.get_node("EnemyAir").crews.size() == 7, "%d" % world.get_node("EnemyAir").crews.size())
+	var before := battle.sleeping.size()
+	_check("far sites are asleep", before >= 8, "%d" % before)
+	var at: Vector2 = MapLayout.SITES[4]["center"]
+	_check("Bimbach counts its fighters while asleep", battle._enemies_left(5) == 8 and battle.sleeping.has(4), "%d" % battle._enemies_left(5))
+	heli.global_position = Vector3(at.x + 1500.0, 200.0, at.y + 1000.0)
+	battle._update_active()
+	var n := battle.soldiers.filter(func(s: SoldierBrain) -> bool: return s.team == SoldierBrain.ENEMY and battle._site_of.get(s.id, 0) == 5).size()
+	_check("they turn up when the aircraft is near", n >= 6 and not battle.sleeping.has(4), "%d" % n)
+	_check("sites further off still sleep", battle.sleeping.size() > 0 and battle.sleeping.size() < before, "%d" % battle.sleeping.size())
+	world.queue_free()
+	for i in 5:
+		await process_frame
 
 
 func _data() -> void:
-	MapLayout.use("germany")
+	MapLayout.use(false)
 	var t := Terrain.new()
 	MapLayout.apply(t)
 	t.prepare()

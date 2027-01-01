@@ -1,5 +1,5 @@
 extends SceneTree
-## Screenshots of the gun trucks leaving the FOB by the east gate on the road to Qalat
+## Screenshots of the gun trucks leaving the FOB by the west gate on the road to Haimbach
 ## (writes /tmp/shots/*.png):
 ## VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a godot --path . --resolution 1600x720 --script res://tools/truck_screenshots.gd
 var world: Node3D
@@ -32,13 +32,13 @@ func _main() -> void:
 			cam = c
 	cam.set_process(false)
 	cam.set_physics_process(false)
-	# the truck park and the new road to the east gate
+	# the truck park and the new road to the west gate
 	cam.global_position = Vector3(10, 45, 70)
 	cam.look_at(Vector3(95, 0, 5), Vector3.UP)
 	for i in 20:
 		await process_frame
 	await _save("truck_park_road")
-	# crew the trucks and send them to Qalat
+	# crew the trucks and send them to Haimbach
 	var friends := battle.soldiers.filter(func(s): return s.team == SoldierBrain.FRIENDLY and s.alive())
 	for v: VehicleBrain in mp._friendly_trucks():
 		for seat in 2:
@@ -47,7 +47,7 @@ func _main() -> void:
 			s.vehicle_seat = seat
 			v.seats[seat] = s
 			s.enter_vehicle()
-	mp._convoy_site = battle._site_names.find("Qalat")
+	mp._convoy_site = battle._site_names.find("Haimbach")
 	mp._depart()
 	var t0 := Time.get_ticks_msec()
 	while mp._friendly_trucks()[1].pos.x < 128.0 and Time.get_ticks_msec() - t0 < 120000:
@@ -64,5 +64,5 @@ func _main() -> void:
 	cam.look_at(p + Vector3(15, 0, -10), Vector3.UP)
 	for i in 4:
 		await process_frame
-	await _save("trucks_on_qalat_road")
+	await _save("trucks_on_village_road")
 	quit()

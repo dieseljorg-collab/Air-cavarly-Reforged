@@ -1,6 +1,6 @@
 class_name HeliHunters
 extends RefCounted
-## Insurgent snipers and RPG teams whose job is to bring down helicopters. Plain logic with no
+## Soviet snipers and RPG teams whose job is to bring down helicopters. Plain logic with no
 ## scene nodes (ports to Unity): Battlefield spawns the men, AirDefense lets them shoot (through
 ## EnemyAntiAir) and calls update() every physics frame.
 ##
@@ -104,7 +104,7 @@ func update(dt: float, aircraft: Array, world) -> Array:
 			if not m.fighting() or m.fled:
 				continue
 			var at := spot if m == gunner else spot + side * (3.0 + 2.0 * i)
-			at = CombatMath.push_out(at, world.obstacles, 0.8)
+			at = CombatMath.clear_spot(at, world.obstacles, 0.8)
 			at.y = world.ground_y(at)
 			m.move_to(at, true)
 		if int(t["hunting"]) != int(best["key"]):
@@ -147,7 +147,7 @@ func is_hunter(b: SoldierBrain) -> bool:
 
 ## A good firing position for a sniper or RPG team watching the sky over `c`: the highest ground
 ## between `r_min` and `r_max` from it that can see 30 m above it. INF if no such place stands
-## at least 6 m above `c`. `avoid`: spots already taken (60 m apart). Needs CombatMath.ground.
+## at least 6 m above `c`, clear of woods and water. `avoid`: spots already taken (60 m apart). Needs CombatMath.ground.
 static func ridge_spot(c: Vector3, r_min: float, r_max: float, avoid: Array, rng: RandomNumberGenerator) -> Vector3:
 	if CombatMath.ground == null:
 		return Vector3.INF
@@ -161,7 +161,8 @@ static func ridge_spot(c: Vector3, r_min: float, r_max: float, avoid: Array, rng
 			var r := lerpf(r_min, r_max, j / 3.0)
 			var p := c + Vector3(cos(a), 0, sin(a)) * r
 			p.y = CombatMath.ground_y(p.x, p.z)
-			if p.y <= best_h:
+			if p.y <= best_h or (CombatMath.ground.germany and CombatMath.ground.germany.cover_at(p.x, p.z) in
+					[GermanyData.Cover.CONIFER, GermanyData.Cover.BROAD, GermanyData.Cover.WATER]):
 				continue
 			var far := true
 			for q: Vector3 in avoid:

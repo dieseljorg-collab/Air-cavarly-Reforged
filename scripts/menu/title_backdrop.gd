@@ -1,12 +1,12 @@
 class_name TitleBackdrop
 extends Node3D
-## The 3D scene behind the title screen and main menu: the Black Hawk hovering over the valley
-## at dusk (or whichever
+## The 3D scene behind the title screen and main menu: the Black Hawk hovering beside a
+## village near Fulda at dusk (or whichever
 ## helicopter is chosen), rotor turning, while the camera drifts slowly around it. `focus` (0..1) slides the
 ## aircraft from the centre (title) to the right-hand side of the screen (main menu, buttons on
 ## the left).
 
-const HOVER_AT := Vector3(-380.0, 0.0, 260.0)    # over the valley floor west of the FOB
+const HOVER_AT := Vector3(-924.0, 0.0, -558.0)   # over the fields beside Haimbach
 const HOVER_AGL := 32.0
 const START_ANGLE := 20.0                       # camera bearing round the aircraft at start
 const ROTOR_CPS := 1.075                         # same rotor speed as the game (helicopter.gd)
@@ -31,7 +31,6 @@ var build_ms := 0
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	_environment()
-	MapLayout.use(MapLayout.DEFAULT)       # the menu's picture is always the river valley
 	var terrain := Terrain.new()
 	MapLayout.apply(terrain)
 	terrain.prepare()
@@ -40,8 +39,12 @@ func _ready() -> void:
 	view.setup(terrain)
 	var streamer := MapStreamer.new()      # the camera stays put: this loads once, then idles
 	add_child(streamer)
+	var towns := GermanyTowns.new()
+	add_child(towns)
+	towns.setup(terrain, ObstacleIndex.new())
+	towns.set_dark(0.5)                    # the first lamps are on
+	streamer.towns = towns
 	streamer.setup(terrain, view, null, HOVER_AT)
-	MapLayout.use(GameSettings.map())      # back to the player's map (the campaign card reads it)
 	_ground = terrain.height(HOVER_AT.x, HOVER_AT.z)
 	heli = Node3D.new()
 	add_child(heli)

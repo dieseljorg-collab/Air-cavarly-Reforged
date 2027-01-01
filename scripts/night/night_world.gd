@@ -1,11 +1,11 @@
 class_name NightWorld
 extends Node3D
-## Dusk and night over the valley: the sun low and red or the moon and stars, the dark, lamps in
-## the village windows and lights round the base, and what the pilot has against the dark:
+## Dusk and night: the sun low and red or the moon and stars, the dark (the towns light their own
+## windows, GermanyTowns), lights round the base, and what the pilot has against the dark:
 ##  - NVG: night vision goggles. The picture is brightened (the camera's exposure, so it costs
 ##    nothing) and turned green with grain by one full-screen pass; only while they are on.
 ##  - IR strobes on every friendly aircraft, only seen through the goggles.
-##  - LANDING LT: a spotlight under the nose. Lights up the LZ, and every insurgent for miles
+##  - LANDING LT: a spotlight under the nose. Lights up the LZ, and every enemy for miles
 ##    sees you.
 ##  - ILLUM FLARE: a parachute flare fired ahead that lights the ground for about a minute.
 ##    Four a sortie, the FOB crew reloads them.
@@ -24,7 +24,6 @@ static var forced_id := ""
 static var last_id := ""
 
 const MAX_FLARES_LIT := 3            # live flare lights at once (phones)
-const WINDOW_SHARE := 0.4            # share of house windows with a lamp in them
 const STROBE_PERIOD := 1.1
 
 var t: Dictionary = TimeOfDay.resolve("day")
@@ -141,7 +140,6 @@ func setup(tod: Dictionary, environment: Environment, sun_light: DirectionalLigh
 	_dark = _light_now(weather)
 	Bullets.night_glow = 1.0 + dark * 1.2
 	if dark >= 0.4 and settlements:
-		_build_windows(settlements)
 		_build_base_lights()
 	print("Time of day: %s" % t["name"])
 
@@ -524,44 +522,7 @@ void fragment() {
 
 
 # --- lights on the ground ---------------------------------------------------------------------
-## Lamps in some of the village windows: one multimesh (one draw call) for the whole map.
-func _build_windows(st: Settlements) -> void:
-	var picks: Array[Transform3D] = []
-	var lamp_of := {}                # window index -> lamp instance
-	for i in st.windows.size():
-		var p := st.windows[i]
-		# the same windows lit every night
-		var hsh := absi(int(p.x * 13.0) * 73856093 ^ int(p.z * 13.0) * 19349663)
-		if float(hsh % 1000) / 1000.0 >= WINDOW_SHARE:
-			continue
-		var basis := Basis.IDENTITY if st.window_facing[i] > 0.0 else Basis(Vector3.UP, PI)
-		lamp_of[i] = picks.size()
-		picks.append(Transform3D(basis, p))
-	if picks.is_empty():
-		return
-	var q := QuadMesh.new()
-	q.size = Vector2(1.2, 0.7)         # a little big, so a lit village shows from a few km
-	q.material = _lamp_mat(Color(1.0, 0.66, 0.3), 6.0)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = q
-	mm.instance_count = picks.size()
-	for i in picks.size():
-		mm.set_instance_transform(i, picks[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "WindowLamps"
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
-	if st.destructibles:
-		# a house that falls in: its lamps go out
-		st.destructibles.windows_gone.connect(func(w0: int, w1: int) -> void:
-			for w in range(w0, w1):
-				if lamp_of.has(w):
-					mm.set_instance_transform(lamp_of[w], Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -1000, 0))))
-
-
-## The base at night: edge lights round the three pads, lamps on the guard towers, and one
+## The base at night: edge lights round the three pads (the runways have their own lamps, GermanyAirfields) and one
 ## floodlight over the main pad so you can find it and land on it.
 func _build_base_lights() -> void:
 	var dot := SphereMesh.new()
@@ -578,15 +539,6 @@ func _build_base_lights() -> void:
 			var a := TAU * i / 12.0
 			mm_green.append(pad + Vector3(cos(a) * r, 0.15, sin(a) * r))
 	_dots("PadLights", dot, green, mm_green)
-	var w := MapLayout.FOB_WALL
-	var towers: Array[Vector3] = []
-	for c in [Vector2(w.position.x, w.position.y), Vector2(w.end.x, w.position.y), Vector2(w.position.x, w.end.y), Vector2(w.end.x, w.end.y)]:
-		var at: Vector2 = c + (Vector2.ZERO - c).normalized() * 4.0
-		var g := CombatMath.ground_y(at.x, at.y) if CombatMath.ground else 0.0
-		towers.append(Vector3(at.x, g + 7.6, at.y))
-	if MapLayout.germany():
-		towers.clear()                     # no guard towers there; the runways have their own lamps (GermanyAirfields)
-	_dots("TowerLamps", dot, amber, towers)
 	var flood := OmniLight3D.new()
 	flood.name = "PadFlood"
 	flood.position = Vector3(0, 14, 18)

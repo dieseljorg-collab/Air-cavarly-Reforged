@@ -10,7 +10,7 @@ var only: PackedStringArray
 
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"      # neither is saved
+	GameSettings.with_enemies = false      # neither is saved
 	GameSettings.aircraft_id = "c130"
 	only = OS.get_cmdline_user_args()
 	world = load("res://scenes/main.tscn").instantiate()

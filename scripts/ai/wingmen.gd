@@ -526,7 +526,7 @@ func _landing_spot(w: Wingman) -> Vector3:
 	var yb := Basis(Vector3.UP, _player_yaw())
 	var off: Vector3 = SLOTS[w.index % SLOTS.size()]
 	var at := heli.global_position + yb * Vector3(signf(off.x) * (30.0 + 25.0 * (w.index / 2)), 0.0, 12.0)
-	at = CombatMath.push_out(at, battle.all_obstacles, 9.0)
+	at = CombatMath.clear_spot(at, battle.all_obstacles, 9.0)
 	at.y = float(ground.call(at))
 	return at
 
@@ -871,7 +871,7 @@ func _plan_assault(w: Wingman) -> void:
 		var lead := _squad_leader(w)
 		var far_from_base := lead != null and lead.pos.distance_to(w.home) > 300.0
 		if far_from_base and (their_site_done or fit.size() <= 3):
-			w.land_at = CombatMath.push_out(lead.pos + (w.pilot.pos - lead.pos).normalized() * 40.0, battle.all_obstacles, 9.0)
+			w.land_at = CombatMath.clear_spot(lead.pos + (w.pilot.pos - lead.pos).normalized() * 40.0, battle.all_obstacles, 9.0)
 			w.land_at.y = float(ground.call(w.land_at))
 			_radio("%s: COMING TO PICK UP OUR SQUAD" % w.callsign, 3.0)
 			_set_state(w, "pickup")
@@ -897,7 +897,7 @@ func _plan_assault(w: Wingman) -> void:
 	from.y = 0.0
 	from = from.normalized() if from.length() > 1.0 else Vector3(0, 0, 1)
 	w.lz = c + from * LZ_STANDOFF
-	w.lz = CombatMath.push_out(w.lz, battle.all_obstacles, 10.0)
+	w.lz = CombatMath.clear_spot(w.lz, battle.all_obstacles, 10.0)
 	w.lz.y = float(ground.call(w.lz))
 	_radio("%s: INBOUND TO %s WITH %d TROOPS" % [w.callsign, battle.site_name(s).to_upper(), riders], 3.0)
 	_set_state(w, "lz_in")
