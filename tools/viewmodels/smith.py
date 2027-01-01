@@ -134,8 +134,10 @@ def box(c, s, b=0.0, seg=1):
     return bevel(o, b, seg) if b else o
 
 
-def lathe(profile, at=(0, 0, 0), way=(0, 1, 0), seg=24, squash=1.0):
-    """A profile [(along, radius)] turned round an axis with the screw modifier; radius 0 at an end closes it."""
+def lathe(profile, at=(0, 0, 0), way=(0, 1, 0), seg=24, squash=1.0, ring=False):
+    """ring: the profile goes round and closes on itself (a hole stays open through the middle). A profile [(along, radius)] turned round an axis with the screw modifier; radius 0 at an end closes it."""
+    if ring and profile[0] != profile[-1]:
+        profile = profile + profile[:1]
     me = bpy.data.meshes.new("lathe")
     me.from_pydata([(max(r, 1e-6), 0, a) for a, r in profile], [(i, i + 1) for i in range(len(profile) - 1)], [])
     o = link(me, "lathe")
@@ -143,7 +145,8 @@ def lathe(profile, at=(0, 0, 0), way=(0, 1, 0), seg=24, squash=1.0):
     bm = bmesh.new()
     bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=4e-6)
-    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+    if not ring:
+        bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(me)
     bm.free()
@@ -240,9 +243,9 @@ def lin(h):
 STUFF = {
     "anodised": ("3e3f41", 0.55, 0.35, 0.55, "9a9a9c", 0.010, 2600, 0.10),          # receivers: hard grey anodising
     "parked": ("2f2f2c", 0.52, 0.45, 0.35, "85827a", 0.010, 2600, 0.16),            # phosphated steel, a little brown
-    "dark": ("262627", 0.48, 0.45, 0.40, "8c8c8c", 0.004, 3000, 0.10),
-    "plastic": ("1d1d1f", 0.50, 0.0, 0.14, "4a4a4b", 0.014, 1500, 0.06),
-    "checker": ("1b1b1d", 0.58, 0.0, 0.14, "4a4a4b", 0.0, 0, 0.05),                 # the grip's checkering
+    "dark": ("272726", 0.48, 0.45, 0.40, "8c8c8c", 0.004, 3000, 0.10),
+    "plastic": ("1f1f1f", 0.50, 0.0, 0.14, "4a4a4b", 0.014, 1500, 0.06),
+    "checker": ("1c1c1c", 0.58, 0.0, 0.14, "4a4a4b", 0.0, 0, 0.05),                 # the grip's checkering
     "rubber": ("161616", 0.85, 0.0, 0.0, "444444", 0.02, 900, 0.05),
     "mag": ("63666d", 0.46, 0.35, 0.50, "b8babd", 0.004, 3000, 0.10),               # grey dry-film aluminium
     "bright": ("8d8b86", 0.30, 0.75, 0.3, "d0cec8", 0.0, 0, 0.12),                  # bolt, worn steel
@@ -340,8 +343,8 @@ def _make(name):
     if name == "walnut":                       # long grain with dark pores, oiled
         rings = noise(38, 3, (1, 0.10, 1), 1.2)
         pores = noise(900, 2, (1, 0.035, 1))
-        col = mix(step(rings, 0.32, 0.68), lin("4a2b18"), lin("85552f"))
-        col = mix(op("MULTIPLY", step(pores, 0.56, 0.70), 0.55), col, lin("2c180d"))
+        col = mix(step(rings, 0.32, 0.68), lin("4e2e1d"), lin("6d432b"))
+        col = mix(op("MULTIPLY", step(pores, 0.56, 0.70), 0.45), col, lin("2c180d"))
         rgh = op("ADD", 0.36, op("MULTIPLY", step(pores, 0.5, 0.7), 0.25))
         height = op("MULTIPLY", step(pores, 0.72, 0.56), 0.00005)
     if blotch:

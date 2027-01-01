@@ -30,30 +30,30 @@ def lettering():
     from PIL import Image, ImageDraw, ImageFont
     k = 12
     x0, y0, x1, y1 = 380, 200, 760, 480
-    im = Image.new("L", ((x1 - x0) * k, (y1 - y0) * k), 0)
-    d = ImageDraw.Draw(im)
-
-    def t(x, y, s, h):
-        d.text(((x - x0) * k, (y - y0) * k), s, font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", int(h * k)), fill=255, anchor="mm")
-    t(470, 304, "MACHINE GUN, 5.56MM, M249", 5.2)
-    t(470, 311, "FN MFG INC  COLUMBIA SC", 4.4)
-    t(470, 318, "041 873", 5.2)
-    t(646, 398, "200 CARTRIDGES", 9)
-    t(646, 411, "5.56MM", 9)
-    t(646, 424, "4 BALL M855 / 1 TRACER M856", 5.6)
-    t(646, 434, "LINKED M27", 7)
-    a = np.asarray(im.transpose(Image.FLIP_TOP_BOTTOM), np.float32) / 255
     LETTERING.clear()
     for side in ("left", "right"):
-        p = a[:, ::-1] if side == "left" else a                  # read from the left the gun points the other way
+        im = Image.new("L", ((x1 - x0) * k, (y1 - y0) * k), 0)
+
+        def t(x, y, s, h):
+            f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", int(h * k))
+            w = Image.new("L", (int(f.getlength(s)) + 8, int(h * k * 1.5)), 0)
+            ImageDraw.Draw(w).text((w.width / 2, w.height / 2), s, font=f, fill=255, anchor="mm")
+            if side == "left":                                   # read from the left the gun points the other way
+                w = w.transpose(Image.FLIP_LEFT_RIGHT)
+            im.paste(w, (int((x - x0) * k - w.width / 2), int((y - y0) * k - w.height / 2)))
+        if side == "left":
+            t(480, 304, "MACHINE GUN, 5.56MM, M249", 5.2)
+            t(480, 311, "FN MFG INC  COLUMBIA SC", 4.4)
+            t(480, 318, "041 873", 5.2)
+        t(648, 398, "200 CARTRIDGES", 9)
+        t(648, 411, "5.56MM", 9)
+        t(648, 424, "4 BALL M855 / 1 TRACER M856", 4.6)
+        t(648, 434, "LINKED M27", 7)
+        p = np.asarray(im.transpose(Image.FLIP_TOP_BOTTOM), np.float32) / 255
         b = bpy.data.images.new("letters_" + side, im.width, im.height, is_data=True)
         b.pixels.foreach_set(np.stack([p, p, p, np.ones_like(p)], -1).ravel())
         b.pack()
-        lo, hi = Y(x0), Y(x1)
-        if side == "left":                                       # mirrored about the middle of what is written
-            LETTERING[side] = (b, lo, hi, Z(y1), Z(y0))
-        else:
-            LETTERING[side] = (b, lo, hi, Z(y1), Z(y0))
+        LETTERING[side] = (b, Y(x0), Y(x1), Z(y1), Z(y0))
 
 
 def receiver(g):
@@ -134,7 +134,7 @@ def cover(g):
         e = plate([q(374, 227), q(375, 210, 6), q(385, 194, 8), q(405, 194, 6), q(440, 205, 3), q(446, 212, 2), q(446, 227)], 0.0030, 0.0138 * s, rseg=5)
         cut(e, rod((0, Y(409), Z(211.5)), (0.05 * s, Y(409), Z(211.5)), 0.0080, seg=20))
         g.add(bevel(e, 0.0008), "parked", "Cover", sharp=40)
-    d = lathe([(-0.0016, 0.0019), (-0.0016, 0.0068), (0.0014, 0.0064), (0.0014, 0.0036), (-0.0002, 0.0019)], (0, PEEP_Y, SIGHT), seg=32)
+    d = lathe([(-0.0016, 0.0019), (-0.0016, 0.0068), (0.0014, 0.0064), (0.0014, 0.0036), (-0.0002, 0.0019)], (0, PEEP_Y, SIGHT), seg=32, ring=True)
     g.add(d, "parked", "Cover")
     g.add(box((0, PEEP_Y, SIGHT - 0.0098), (0.0120, 0.0026, 0.0070), 0.0006), "parked", "Cover")
     g.add(rod((-0.0130, PEEP_Y + 0.0065, SIGHT - 0.0100), (0.0130, PEEP_Y + 0.0065, SIGHT - 0.0100), 0.0022, seg=10), "parked", "Cover")
@@ -167,7 +167,7 @@ def front(g):
     cut(st, rod((-0.02, Y(1036), Z(236)), (0.02, Y(1036), Z(236)), 0.0041, seg=18))
     g.add(st, "parked", sharp=40)
     R = 0.0082
-    hood = lathe([(-0.0070, R), (-0.0070, R + 0.0026), (0.0070, R + 0.0026), (0.0070, R), (-0.0070, R)], (0, Y(1042), SIGHT + 0.0006), seg=32)
+    hood = lathe([(-0.0070, R), (-0.0070, R + 0.0026), (0.0070, R + 0.0026), (0.0070, R), (-0.0070, R)], (0, Y(1042), SIGHT + 0.0006), seg=32, ring=True)
     g.add(hood, "parked")
     g.add(rod((0, POST_Y, SIGHT - R), (0, POST_Y, SIGHT - 0.0035), 0.0021, seg=10), "parked")
     g.add(rod((0, POST_Y, SIGHT - 0.0040), (0, POST_Y, SIGHT), 0.0009, seg=8), "dark")
@@ -186,7 +186,7 @@ def front(g):
         g.add(screw_head((0.0180 * s, Y(950), Z(313)), (s, 0, 0), 0.0054, 0.0018), "parked")
     g.add(box((0, Y(935), Z(300)), (0.0330, Y(972) - Y(898), 0.0280), 0.002), "dark")
     # sling ring under it
-    g.add(lathe([(-0.0022, 0.0105), (-0.0032, 0.0140), (-0.0020, 0.0165), (0.0020, 0.0165), (0.0032, 0.0140), (0.0022, 0.0105), (-0.0022, 0.0105)], (-0.0170, Y(905), Z(336)), (1, 0, 0), 26), "rubber")
+    g.add(lathe([(-0.0022, 0.0105), (-0.0032, 0.0140), (-0.0020, 0.0165), (0.0020, 0.0165), (0.0032, 0.0140), (0.0022, 0.0105), (-0.0022, 0.0105)], (-0.0170, Y(905), Z(336)), (1, 0, 0), 26, ring=True), "rubber")
     g.add(box((-0.0120, Y(905), Z(322)), (0.0120, 0.0100, 0.0060), 0.001), "parked")
     # bipod folded back under the handguard
     g.add(plate([q(976, 318), q(976, 352, 4), q(998, 352, 4), q(1000, 318)], 0.0260, b=0.002), "parked")
@@ -229,17 +229,17 @@ def handle(g):
 
 
 def stock(g):
-    top = plate([q(118, 247, 2), q(350, 246), q(350, 278), q(118, 272, 2)], 0.0240, b=0.0040, seg=2)
+    top = plate([q(98, 247, 2), q(350, 246), q(350, 278), q(98, 273, 2)], 0.0240, b=0.0040, seg=2)
     g.add(top, "parked")
     g.add(plate([q(340, 248, 2), q(372, 244, 2), q(372, 330, 2), q(346, 318, 4)], 0.0420, b=0.0035, seg=2), "parked")
-    g.add(wire([(0, Y(272), Z(274)), (0, Y(232), Z(290)), (0, Y(168), Z(356)), (0, Y(112), Z(364))], 0.001, smooth=5, flat=(0.0200, 0.0100)), "parked")
+    g.add(wire([(0, Y(262), Z(270)), (0, Y(236), Z(286)), (0, Y(206), Z(326)), (0, Y(182), Z(356)), (0, Y(100), Z(361))], 0.001, smooth=3, flat=(0.0200, 0.0100)), "parked")
     g.add(plate([q(92, 236, 3), q(106, 234, 2), q(110, 246), q(108, 372, 2), q(100, 378, 3), q(88, 372, 3), q(86, 250, 3)], 0.0360, b=0.0030, seg=2), "parked")
     g.add(box((0, Y(86), Z(306)), (0.0340, 0.0060, 0.110), 0.002), "rubber")
 
 
 def link_(g, part, at, a):
     """One black M27 link round a case."""
-    o = lathe([(0, 0.0052), (0, 0.0057), (0.0180, 0.0057), (0.0180, 0.0052), (0, 0.0052)], at, seg=12)
+    o = lathe([(0, 0.0052), (0, 0.0057), (0.0180, 0.0057), (0.0180, 0.0052), (0, 0.0052)], at, seg=12, ring=True)
     g.add(o, "dark", part)
 
 
