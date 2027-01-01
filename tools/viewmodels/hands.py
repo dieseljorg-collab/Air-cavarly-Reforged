@@ -11,7 +11,7 @@ import bpy
 import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
-from mathutils.bvhtree import BVHTree
+from scipy.spatial import ConvexHull
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "soldiers"))
 import human
@@ -51,7 +51,7 @@ class Hand:
         for (_, f), t in zip(h.faces, h.fuv):
             if body[f[0]] and h.v[f].mean(0)[0] * h.joint("r-hand")[0] > 0:
                 c = pos[f].mean(0)
-                if c[1] > ((wrist - o) @ self.to.T)[1] - 0.045 and np.linalg.norm(c) < 0.25:
+                if c[1] > ((wrist - o) @ self.to.T)[1] - 0.030 and np.linalg.norm(c) < 0.25:
                     faces.append(f)
                     fuv.append(t)
         used = np.unique(np.concatenate(faces))
@@ -116,70 +116,98 @@ class Hand:
             v += w[:, None] * p
         return v
 
-    def grip(self, gun, at, along, palm, arm, thumb, fixed=None, limits=(88, 104, 62), press=0.0012, seat=True, spread=None, start=(8, 12, 6)):
+    def grip(self, gun, at, along, palm, arm, thumb, fixed=None, spread=None, free=(0.012, 0.010), turn=14, tries=200, pull=None):
         """Lays the palm on the gun and closes the fingers round it. gun: solids(); at: the middle knuckle; along, palm:
-        directions of hand and palm; arm: from the wrist to the elbow; thumb: three directions; fixed: {finger: bends}."""
-        a = unit(along)
-        n = unit(np.asarray(palm, float) - a * (np.asarray(palm, float) @ a))
-        R = np.stack([np.cross(a, n), a, n])               # hand -> gun (rows are the hand's axes)
-        at = np.asarray(at, float)
+        directions of hand and palm; arm: from the wrist to the elbow; thumb: three directions; fixed: {finger: bends}.
+        The place is then shifted by up to `free` (along the hand, across it) and `turn` degrees to where most of the
+        skin touches. pull: where the pad of the index finger rests on the trigger."""
         fixed, spread = fixed or {}, spread or {}
-        # the forearm's own bend
-        cur, want = V(0, -1, 0), R @ unit(arm)
-        ra = rot_between(cur, want)
-        thumb = [R @ unit(d) for d in thumb]
-        place = lambda p: p @ R + at
+        rng = np.random.default_rng(3)
+        pads = {}
+        for k, w in self.w.items():
+            idx = np.nonzero(w > (0.55 if k != "palm" else 0.85))[0]
+            z = self.v[idx, 2]
+            if k.startswith("finger1"):
+                i = idx
+            else:
+                i = idx[z > np.quantile(z, 0.50 if k != "palm" else 0.62)]
+            pads[k] = rng.permutation(i)[:16 if k != "palm" else 60]
 
-        def deep(p):
-            """How far the deepest of these points is inside the gun (negative: how near)."""
-            worst = -1.0
-            for q in place(p):
-                for solid in gun:
-                    c, nn, _, d = solid.find_nearest(Vector(q), 0.03)
-                    if c is not None:
-                        worst = max(worst, d if (Vector(q) - c).dot(nn) < 0 else -d)
-            return worst
-        flat = {f: self.chain(f, (0, 0, 0)) for f in range(2, 6)}
-        flat[1] = self.chain(1, thumb)
-        palm_i = np.nonzero((self.w["palm"] > 0.8) & (self.v[:, 2] > 0.0))[0]
-        if seat:                                            # press the palm on, from a hand's breadth away
-            base = at.copy()
-            lo = None
-            for s in np.arange(-0.045, 0.030, 0.0015):
-                at = base + n * s
-                if deep(self.v[palm_i]) > press:
-                    break
-            at = base + n * (s - 0.0015)
-        bends = {}
-        for f in range(2, 6):
-            if f in fixed:
-                bends[f] = list(fixed[f])
-                continue
-            b = list(start)
-            for k in range(3):
-                idx = np.nonzero(self.w["finger%d-%d" % (f, k + 1)] > 0.55)[0]
-                later = np.nonzero(sum(self.w["finger%d-%d" % (f, j)] for j in range(k + 1, 4)) > 0.55)[0]
-                while b[k] < limits[k]:
-                    b[k] += 3
+        def gaps(p):
+            return np.minimum.reduce([(p @ h[:, :3].T + h[:, 3]).max(1) for h in gun] + [np.full(len(p), 0.02)])
+
+        def cost(g, press=0.0015):
+            return np.mean(np.maximum(g, 0)) + 14 * np.mean(np.maximum(-g - press, 0)) + 3.0 * max(-g.min() - press * 1.6, 0)
+
+        def frame(a, n):
+            a = unit(a)
+            n = unit(np.asarray(n, float) - a * (np.asarray(n, float) @ a))
+            return np.stack([np.cross(a, n), a, n])        # hand -> gun (rows are the hand's axes)
+        R0, at0 = frame(along, palm), np.asarray(at, float)
+
+        def close(R, at, steps):
+            total, bends = 0.0, {}
+            for f in (3, 4, 5, 2):
+                grid = [fixed[f]] if f in fixed else [(x, y, y * z) for x in np.arange(0, 91, steps) for y in np.arange(8, 110, steps) for z in (0.45, 0.75)]
+                best = None
+                for b in grid:
                     c = self.chain(f, b, spread.get(f, 0))
-                    m, t = c[k]
-                    if deep(self.v[idx] @ m.T + t) > press:
-                        b[k] -= 3
-                        break
-                    if k < 2:                               # a tip that already touches stops the knuckle, too
-                        pts = []
-                        for j in range(k + 1, 3):
-                            ii = np.nonzero(self.w["finger%d-%d" % (f, j + 1)] > 0.55)[0]
-                            pts.append(self.v[ii] @ c[j][0].T + c[j][1])
-                        if deep(np.concatenate(pts)) > 0.006:
-                            b[k] -= 3
-                            break
-            bends[f] = b
+                    p = np.concatenate([self.v[pads["finger%d-%d" % (f, k + 1)]] @ c[k][0].T + c[k][1] for k in range(3)])
+                    e = cost(gaps(p @ R + at)) + 0.000015 * abs(b[0] - b[1] * 0.6)
+                    near = {4: 3, 5: 4, 2: 3}.get(f)
+                    if near and (f != 2 or pull is None):   # fingers side by side bend alike
+                        e += 0.00014 * sum(max(abs(b[k] - bends[near][k]) - 10, 0) for k in range(3))
+                    if f == 2 and pull is not None:
+                        g = gaps(p @ R + at)
+                        e = 1.5 * np.linalg.norm(p[32:].mean(0) @ R + at - pull) + 14 * np.mean(np.maximum(-g - 0.001, 0)) + 1.5 * max(-g.min() - 0.002, 0)
+                    if best is None or e < best[0]:
+                        best = (e, b)
+                bends[f] = best[1]
+                total += best[0] * (0 if f in fixed else 1)
+            return total, bends
+
+        def seat(R, at):
+            p = self.v[pads["palm"]] @ R
+            lo = -0.05
+            for s in np.arange(-0.05, 0.04, 0.002):
+                g = gaps(p + at + R[2] * s)
+                if g.min() < -0.0025:
+                    break
+                lo = s
+            at = at + R[2] * lo
+            return at, np.mean(np.maximum(gaps(p + at), 0))
+        best = None
+        for t in range(tries):
+            d = rng.uniform(-1, 1, 5) if t else np.zeros(5)
+            R = R0 @ (about(R0[2], d[0] * turn) @ about(R0[1], d[1] * turn * 1.6) @ about(R0[0], d[2] * turn)).T
+            p, e1 = seat(R, at0 + R0[1] * d[3] * free[0] + R0[0] * d[4] * free[1])
+            e2, _ = close(R, p, 18)
+            e = e1 * 2.0 + e2 + 0.0010 * float(d @ d)
+            if best is None or e < best[0]:
+                best = (e, R, p)
+        _, R, at = best
+        _, bends = close(R, at, 7)
+        # the thumb: about the given directions, where it lies on best
+        want = [R @ unit(d) for d in thumb]
+        tb = None
+        for t in range(260):
+            d = rng.normal(0, 0.30, (3, 3)) * np.array([[0.6], [1.0], [1.0]]) if t else np.zeros((3, 3))
+            dirs = [unit(w + x) for w, x in zip(want, d)]
+            if dirs[0] @ dirs[1] < 0.55 or dirs[1] @ dirs[2] < 0.5:
+                continue
+            c = self.chain(1, dirs)
+            p = np.concatenate([self.v[pads["finger1-%d" % (k + 1)]] @ c[k][0].T + c[k][1] for k in range(1, 3)])
+            g = gaps(p @ R + at)
+            e = np.mean(np.sort(np.maximum(g, 0))[:len(g) // 2]) + 30 * np.mean(np.maximum(-g - 0.001, 0)) + 0.004 * float((d * d).sum())
+            if tb is None or e < tb[0]:
+                tb = (e, dirs)
         chains = {f: self.chain(f, bends[f], spread.get(f, 0)) for f in bends}
-        chains[1] = flat[1]
-        v = place(self.skin(chains, ra))
-        print("   knuckle at", np.round(at, 3), {f: [int(x) for x in b] for f, b in bends.items()})
-        return v, place(self.wrist), unit(arm), R
+        chains[1] = self.chain(1, tb[1])
+        cur, goal = V(0, -1, 0), R @ unit(arm)              # the wrist's own bend
+        v = self.skin(chains, rot_between(cur, goal)) @ R + at
+        g = gaps(v)
+        print("   knuckle at", np.round(at, 3), "deepest %.4f" % -g.min(), "score %.4f" % best[0], {f: [int(x) for x in b] for f, b in bends.items()})
+        return v, self.wrist @ R + at, unit(arm), R
 
     def mesh(self, v, name="hand"):
         me = bpy.data.meshes.new(name)
@@ -201,7 +229,7 @@ def sleeve(length=0.44, r0=0.036, r1=0.062, seg=26, rows=44):
     vs, fs = [], []
     for k in range(rows):
         t = k / (rows - 1)
-        y = -0.030 - t * (length - 0.030)
+        y = -0.030 - t * (length - 0.030) * 1.22
         r = r0 + (r1 - r0) * t ** 0.8
         for i in range(seg):
             a = math.tau * (i + 0.5 * (k % 2) * 0) / seg
@@ -216,6 +244,14 @@ def sleeve(length=0.44, r0=0.036, r1=0.062, seg=26, rows=44):
     o = link(me, "sleeve")
     g = o.vertex_groups.new(name="pin")
     g.add(list(range(seg * 2)) + list(range(seg * (rows - 1), seg * rows)), 1.0, "REPLACE")
+    o.shape_key_add(name="Basis")
+    push = o.shape_key_add(name="push")                    # its ends are pushed together, and it has to fold
+    for i, v in enumerate(push.data):
+        v.co.y = -0.030 + (v.co.y + 0.030) / 1.22
+    push.value = 0.0
+    push.keyframe_insert("value", frame=1)
+    push.value = 1.0
+    push.keyframe_insert("value", frame=34)
     # the arm inside
     arm = bpy.data.meshes.new("arm")
     av, af = [], []
@@ -224,7 +260,7 @@ def sleeve(length=0.44, r0=0.036, r1=0.062, seg=26, rows=44):
         for i in range(16):
             a = math.tau * i / 16
             r = 0.0325 + 0.020 * t
-            av.append((r * math.cos(a), -0.01 - t * length, r * math.sin(a)))
+            av.append((r * math.cos(a), -0.01 - t * length * 1.3, r * math.sin(a)))
     for k in range(11):
         for i in range(16):
             j = (i + 1) % 16
@@ -242,7 +278,7 @@ def sleeve(length=0.44, r0=0.036, r1=0.062, seg=26, rows=44):
     s.bending_stiffness = 1.5
     s.effector_weights.gravity = 0.25
     s.vertex_group_mass = "pin"
-    s.shrink_min = s.shrink_max = -0.115                  # the cloth is this much too large
+    s.shrink_min = s.shrink_max = -0.03
     m.collision_settings.use_self_collision = True
     m.collision_settings.self_distance_min = 0.003
     m.collision_settings.distance_min = 0.003
@@ -253,7 +289,11 @@ def sleeve(length=0.44, r0=0.036, r1=0.062, seg=26, rows=44):
         sc.frame_set(f)
         bpy.context.view_layer.update()
     active(o)
-    bpy.ops.object.modifier_apply(modifier=m.name)
+    shape = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    done = bpy.data.meshes.new_from_object(shape)
+    o.modifiers.clear()
+    o.shape_key_clear()
+    o.data = done
     bpy.data.objects.remove(ao)
     o.vertex_groups.clear()
     mod(o, "SMOOTH", factor=0.4, iterations=2)
@@ -288,7 +328,7 @@ def set_sleeve(master, wrist, arm, up, name):
 
 def solids(obs, boxes, mirrored=False):
     """What the hand can touch: for each box (x0, x1, y0, y1, z0, z1) the hull of the part of the gun inside it, so that
-    ribs, slots and inner walls cannot confuse which side is out."""
+    ribs, slots and inner walls cannot confuse which side is out. As its planes: normal and offset."""
     whole = bmesh.new()
     for o in obs:
         whole.from_mesh(o.data)
@@ -305,12 +345,7 @@ def solids(obs, boxes, mirrored=False):
         if mirrored:
             for v in bm.verts:
                 v.co.x = -v.co.x
-        h = bmesh.ops.convex_hull(bm, input=bm.verts[:], use_existing_faces=False)
-        keep = {g for g in h["geom"] if isinstance(g, bmesh.types.BMFace)}
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f not in keep], context="FACES")
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bmesh.ops.triangulate(bm, faces=bm.faces)
-        out.append(BVHTree.FromBMesh(bm))
+        out.append(ConvexHull(np.array([v.co for v in bm.verts])).equations)
         bm.free()
     whole.free()
     return out
@@ -329,14 +364,13 @@ def flip(o):
 
 # Where each hand holds each gun (the left ones on the mirrored gun): the middle knuckle, the way of the hand, the palm, the
 # arm, the thumb's three directions; fingers with set bends.
-TRIGGER = {2: (14, 46, 26)}
 GRIPS = {
-    "M16": {"solid": ((-0.03, 0.03, -0.10, 0.030, -0.13, -0.008), (-0.03, 0.03, -0.10, 0.10, -0.006, 0.06)), "at": (0.034, 0.000, -0.040), "along": (0.16, 0.90, -0.40), "palm": (-1, 0.15, 0.0), "arm": (0.34, -0.80, -0.50),
-            "thumb": ((-0.75, 0.45, 0.35), (-0.50, 0.85, -0.05), (-0.20, 0.95, -0.25)), "fixed": {2: (16, 38, 22)}, "spread": {2: -10}},
-    "M249": {"solid": ((-0.03, 0.03, -0.10, 0.030, -0.13, -0.008), (-0.03, 0.03, -0.10, 0.10, -0.006, 0.06)), "at": (0.036, 0.012, -0.040), "along": (0.16, 0.90, -0.40), "palm": (-1, 0.15, 0.0), "arm": (0.34, -0.80, -0.50),
-             "thumb": ((-0.75, 0.45, 0.35), (-0.50, 0.85, -0.05), (-0.20, 0.95, -0.25)), "fixed": {2: (16, 38, 22)}, "spread": {2: -8}},
-    "M21": {"solid": ((-0.03, 0.03, -0.09, 0.02, -0.10, 0.045),), "at": (0.036, 0.010, -0.022), "along": (0.14, 0.86, -0.50), "palm": (-1, 0.1, 0.05), "arm": (0.34, -0.82, -0.46),
-            "thumb": ((-0.72, 0.40, 0.58), (-0.90, 0.42, -0.10), (-0.60, 0.50, -0.60)), "fixed": {2: (22, 42, 24)}, "spread": {2: -8}},
+    "M16": {"solid": ((-0.03, 0.03, -0.10, 0.030, -0.13, -0.008), (-0.03, 0.03, -0.10, 0.10, -0.006, 0.06)), "at": (0.032, -0.012, -0.046), "along": (0.16, 0.90, -0.40), "palm": (-1, 0.15, 0.0), "arm": (0.34, -0.80, -0.50),
+            "thumb": ((-0.75, 0.45, 0.35), (-0.50, 0.85, -0.05), (-0.20, 0.95, -0.25)), "pull": (0.000, 0.050, -0.022), "spread": {2: -6}},
+    "M249": {"solid": ((-0.03, 0.03, -0.10, 0.030, -0.13, -0.008), (-0.03, 0.03, -0.10, 0.10, -0.006, 0.06)), "at": (0.034, -0.004, -0.046), "along": (0.16, 0.90, -0.40), "palm": (-1, 0.15, 0.0), "arm": (0.34, -0.80, -0.50),
+             "thumb": ((-0.75, 0.45, 0.35), (-0.50, 0.85, -0.05), (-0.20, 0.95, -0.25)), "pull": (0.000, 0.056, -0.027), "spread": {2: -6}},
+    "M21": {"solid": ((-0.03, 0.03, -0.09, 0.02, -0.10, 0.045),), "at": (0.036, 0.000, -0.026), "along": (0.14, 0.86, -0.50), "palm": (-1, 0.1, 0.05), "arm": (0.34, -0.82, -0.46),
+            "thumb": ((-0.72, 0.40, 0.58), (-0.90, 0.42, -0.10), (-0.60, 0.50, -0.60)), "pull": (0.000, 0.057, -0.027), "spread": {2: -4}},
 }
 HOLDS = {
     "M16": {"solid": ((-0.05, 0.05, 0.22, 0.42, -0.02, 0.1),), "at": (-0.014, 0.315, -0.02), "along": (-0.72, 0.66, 0.16), "palm": (0.12, 0, 1), "arm": (0.50, -0.66, -0.56),
