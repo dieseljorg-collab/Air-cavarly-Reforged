@@ -199,7 +199,12 @@ func _quad(pts: Array, col: Color) -> void:
 	if not box.intersects(Rect2(VF - Vector2.ONE * VF_R, Vector2.ONE * VF_R * 2.0)) or box.size.x < 0.5 or box.size.y < 0.5: return
 	# the sheet holds other pictures beside this one
 	for piece in Geometry2D.intersect_polygons(out, _round()):
-		if piece.size() >= 3: draw_colored_polygon(piece, col)
+		# what is left has no dents: its hull drops doubled corners, which cannot be filled and left the face out for a picture
+		var hull := Geometry2D.convex_hull(piece)
+		hull.remove_at(hull.size() - 1)
+		var area := 0.0
+		for k in range(2, hull.size()): area += (hull[k - 1] - hull[0]).cross(hull[k] - hull[0])
+		if absf(area) > 0.5: draw_colored_polygon(hull, col)
 
 
 var _ring := PackedVector2Array()

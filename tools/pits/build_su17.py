@@ -184,7 +184,7 @@ def lip():
     U, V, M = L.U, L.V, L.MAIN
     q = lambda px, py: M.at(U(px), -V(py), .002)                             # noqa: E731
     LP = L.LP
-    return soft([np.array(D(4.115, .868, -.349)), LP.at(27, 150), LP.at(58, 46), LP.at(108, 8), LP.at(150, 2), q(282, 158), q(312, 138), q(350, 128), q(400, 108), q(450, 82), q(500, 64), q(560, 55), q(613, 53), q(666, 55), q(730, 66), q(790, 86), q(850, 108), q(910, 122), q(965, 140), np.array(D(4.000, .985, .326)), np.array(D(4.050, .915, .345)), np.array(D(4.115, .868, .349))], 96, .034)
+    return soft([np.array(D(4.115, .876, -.353)), LP.at(27, 150), LP.at(58, 46), LP.at(108, 8), LP.at(150, 2), q(282, 158), q(312, 138), q(350, 128), q(400, 108), q(450, 82), q(500, 64), q(560, 55), q(613, 53), q(666, 55), q(730, 66), q(790, 86), q(850, 108), q(910, 122), q(965, 140), np.array(D(4.000, .985, .326)), np.array(D(4.050, .915, .345)), np.array(D(4.115, .876, .353))], 96, .034)
 
 
 def coaming(g):
@@ -254,7 +254,7 @@ def consoles(g):
         g.add(k, [(0, 1, 2), (0, 2, 3)] if up_ else [(2, 1, 0), (3, 2, 0)], "PitBlue", 0)
         g.loft([[D(x, y, s * u) for u, y in ((.226, .325), (.236, .402), (.45, .402))] for x in (3.56, L.CA + .03)], "Floor", 0, (False, False), False, flip=s > 0)       # over the belly's round corner
         side = [D(3.66, .80, s * .30), (L.LP.at(158, 200) if s < 0 else L.RP_.at(0, 60)), k[0], k[3]]            # the foot wells' outer walls, down from those corners
-        side = [np.array(p, float) for p in side]; side.append(np.array(D(L.CA + .02, low, s * i)))
+        side = [np.array(p, float) for p in side]; side.append(np.array(D(L.CA + .02, low, s * (i + .004))))          # it ends inside the console: two sheets in one plane flicker
         g.loft([[tuple(p) for p in side], [(p[0], p[1], f + L.GROUND) for p in side]], "PitDark", 0, (False, False), False, flip=s > 0)
         for x in (4.30, 4.55, 4.78):
             g.lathe([(.0045, 0), (.0045, .002), (.003, .003)], "DarkSteel", D(x, .47, s * (i - .0005)), 8, axis="x", cap=(True, True))

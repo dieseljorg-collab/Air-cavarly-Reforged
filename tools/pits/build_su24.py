@@ -127,7 +127,7 @@ def main_panel(g):
         g.loft([[tuple(p - n_) for p in q], [tuple(p) for p in q]], "Teal", 0, flip=S is L.LS)
         # and the skirt from their lower edge down behind the console
     # down from the panel's lower edge: the sides of the leg wells
-    slab([(5.30, .39), (5.488, .39), (5.500, .362), (5.500, FLOOR), (5.30, FLOOR)], -.105, .105, "Teal")
+    slab([(5.30, .367), (5.478, .367), (5.500, .360), (5.500, FLOOR), (5.30, FLOOR)], -.105, .105, "Teal")
     slab([(5.32, .30), (5.505, .30), (5.485, .10), (5.32, .10)], -.452, -.276, "TealDark")
 
 

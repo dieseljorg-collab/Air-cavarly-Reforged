@@ -254,7 +254,7 @@ screen("rwr_scr", *at(1276, 778), 58, 58, "RADAR WARNING: where the radars are, 
 for _id, _x, _y, _s, _n in (("rw_hdf", 1200, 722, "HDF", "marks only the strongest radar"), ("rw_day", 1350, 722, "DAY", "bright or dim picture"), ("rw_int", 1200, 834, "SCH", "looks for one kind of radar"), ("rw_test", 1350, 834, "TEST", "test picture")):
     button(_id, *at(_x, _y), "RADAR WARNING: " + _n, 7, 7, None, None, "round", (190, 188, 178), latch=_id != "rw_test"); T(_x, _y - 22, _s, 1.8)
 bd(C1, "remote", 1392, 668, 1566, 768, "Radio's distant window", lift=.009, base=BLK, shape=[(1392, 668), (1412, 668), (1566, 746), (1566, 768), (1392, 768)])
-digits("rf", *at(1456, 742), (5, 4, 3, 2, 1, 0), "uhf_khz", 3.6, 6.2, GRN, "V/UHF: the frequency in use"); knob("rf_brt", *at(1426, 706), "Radio window: brightness", .8, 5, "grey", None, None); lamp("TX", *at(1520, 742), 8, 5, "T/R", AMB, "The radio sends", 2.6)
+digits("rf", *at(1456, 742), (5, 4, 3, 2, 1, 0), "uhf_khz", 3.6, 6.2, GRN, "V/UHF: the frequency in use"); knob("rf_brt", *at(1426, 706), "Radio window: brightness", .8, 5, "grey", None, None); lamp("TX", *at(1458, 716), 8, 5, "T/R", AMB, "The radio sends", 2.6)
 bd(C1, "thrind", 1384, 776, 1612, 884, "Threat lights", lift=.009, base=BLK)
 for _k in range(8):
     _s = ("SA-6", "SA-8", "SA-9", "SA-13", "ZSU", "AAA", "AI", "MSL")[_k]
@@ -515,7 +515,7 @@ for _k, (_id, _p, _s, _n) in enumerate((("nav", ON, 1, "NAVIGATION LIGHTS"), ("n
 
 # --- on the starboard sill: the canopy's handle ----------------------------------------------------------------------------
 sheet.SCALE[0] = 1.12
-SILL = Face(D(4.030, .742, .4095), (0, -1, 0), (0, 0, 1))
+SILL = Face(D(4.030, .742, .4095), (.0205, -.99979, 0), (0, 0, 1))                     # it follows the wall, which widens aft
 bd(SILL, "canp", 0, 0, 190, 58, "Canopy", lift=.004, base=CONS, light="CONSOLE", thick=5, shape=[(0, 0), (190, 0), (178, 58), (12, 58)])
 item("lever", "canopy", 95, 48, "CANOPY handle: RAISE opens it, LOWER closes it, right forward is LOCKED", look="canh", pos=["LOCKED", "LOWER", "RAISE"], start=2, swing=(-46, 14, 44)); text(26, 10, "LOCKED", 3); text(122, 8, "LOWER", 2.6); text(166, 12, "RAISE", 3); text(80, 10, "CANOPY", 3)
 # on the seat's port side

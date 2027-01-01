@@ -19,6 +19,7 @@ from geo import move, turn
 from jet_parts import curve, rounded, soft, cap, flat, slab
 from kit import KINDS, LOOKS, MATS, SHELL, UV, picture, record
 from mig29_layout import D
+from soviet_parts import rounded as cushion
 
 np = kit.np
 kit.start(L.LIGHTS, 4096)
@@ -419,7 +420,7 @@ def consoles(g):
         up, low = L.TOP, L.TOP - L.DEEP / 1000 * math.cos(math.radians(L.SLOPE)); i = L.OUTER - L.DEEP / 1000 * math.sin(math.radians(L.SLOPE))
         extrude(q((i, low), (L.OUTER, up), (.460, up), (.460, f), (i, f)), L.CA - .004, L.CB + .004, "PitBlue")
         extrude(q((i, .47), (.436, .50), (.4365, .62), (.460, .62), (.460, f), (i, f)), L.CB + .004, 5.31, "PitBlue")
-        extrude(q((L.OUTER - .002, up - .01), (.4495, .796), (.462, .796), (.462, up - .01)), 4.06, 5.31, "PitBlue")            # the wall above
+        extrude(q((L.OUTER - .002, up - .01), (L.WT - .0005, .798), (L.WT + .014, .798), (L.OUTER + .012, up - .01)), 4.06, 5.31, "PitBlue")            # the wall above
         # shoulders: from the panel's lower corner to the console, and the foot wells' sides
         a, b = (L.SLIM.at(150, 384), L.SLIM.at(-4, 384)) if s < 0 else (L.A323.at(-6, 190), L.A323.at(122, 190))
         e, h = np.array(D(L.CA, low, s * i)), np.array(D(L.CA, up, s * L.OUTER))
@@ -428,9 +429,9 @@ def consoles(g):
         g.add(k, [(0, 1, 2), (0, 2, 3)] if up_ else [(2, 1, 0), (3, 2, 0)], "PitBlue", 0)
         g.loft([[D(x, y, s * u) for u, y in ((.226, .325), (.236, .402), (.45, .402))] for x in (3.5, L.CA + .03)], "Floor", 0, (False, False), False, flip=s > 0)       # over the belly's round corner
         side = [D(3.62, .82, s * .30), (L.SLIM.at(156, 170) if s < 0 else L.A323.at(-6, -6)), k[0], k[3]]            # the foot wells' outer walls, down from those corners
-        side = [np.array(p, float) for p in side]; side.append(np.array(D(L.CA + .02, low, s * i)))
+        side = [np.array(p, float) for p in side]; side.append(np.array(D(L.CA + .02, low, s * (i + .004))))          # it ends inside the console: two sheets in one plane flicker
         g.loft([[tuple(p) for p in side], [(p[0], p[1], f + L.GROUND) for p in side]], "PitDark", 0, (False, False), False, flip=s > 0)
-        g.tube([D(4.18, .800, s * .398), D(4.6, .800, s * .404), D(5.0, .800, s * .404), D(5.3, .800, s * .400)], .010, "PitDark", 8)
+        g.tube([D(x, .801, s * .392) for x in (4.10, 4.4, 4.7, 5.0, 5.3)], .005, "PitDark", 8)
         for x in (4.30, 4.55, 4.78):
             g.lathe([(.0045, 0), (.0045, .002), (.003, .003)], "DarkSteel", D(x, .47, s * (i - .0005)), 8, axis="x", cap=(True, True))
         g.mx = move(*D(3.56, .47, s * .135)) @ turn((1, 0, 0), 62)                # rudder pedals: a pierced plate
@@ -451,7 +452,7 @@ def consoles(g):
     # the walls between the rails and the sills
     for s in (-1, 1):
         w = [(4.00, .378), (4.2, .386), (4.4, .389), (4.6, .390), (4.8, .387), (5.0, .385), (5.2, .382), (5.30, .381)]
-        g.loft([[D(x, y, s * k) for x, k in w] for y in (.79, .903)], "PitBlue", 40, (False, False), False, flip=s < 0)
+        g.loft([[D(x, y, s * k) for x, k in w] for y in (.797, .903)], "PitBlue", 40, (False, False), False, flip=s < 0)
 
 
 def behind(g):
@@ -486,7 +487,9 @@ def seat(g):
     E = lambda x, y, s: D(x + ox, y + oy, s)                                      # noqa: E731
     b = lambda x, y, s, sz, mt, r=.008, tilt=0: (setattr(g, "mx", move(*E(x, y, s)) @ turn((1, 0, 0), tilt)), g.box((0, 0, 0), (sz[2], sz[0], sz[1]), mt, r), flat())      # noqa: E731
     sl = lambda prof, *k: slab([(x + ox, y + oy) for x, y in prof], *k)               # noqa: E731
-    b(3.60, .29, 0, (.46, .12, .38), "PitDark", .01, 6); b(3.61, .375, 0, (.42, .06, .37), "Leather", .024, 6)
+    b(3.60, .29, 0, (.46, .12, .38), "PitDark", .01, 6); 
+    g.mx = move(*E(3.61, .375, 0)) @ turn((1, 0, 0), 6)                                 # the cushion, full in the middle
+    g.loft([cushion(z, 0, 0, .185 - i, .21 - i, 36, .28) for z, i in ((-.03, .004), (-.012, 0), (.006, .001), (.020, .008), (.029, .022), (.034, .045), (.037, .085))], "Leather", 60); flat()
     for s in (-1, 1):
         sl([(3.34, .22), (3.34, .40), (3.44, .455), (3.86, .49), (3.99, 1.02), (4.04, 1.02), (3.90, .22)], s * .190, s * .204, "PitDark")
         b(3.45, .475, s * .197, (.11, .055, .024), "Black", .010, 0)                      # the knee paddles that swing in
