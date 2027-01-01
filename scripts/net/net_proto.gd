@@ -8,7 +8,7 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 13
+const VERSION := 14
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]
@@ -57,6 +57,7 @@ const E_SAID := 3                # [E_SAID, text]
 const E_TRACER := 4              # [E_TRACER, from, to, round index] an infantry round's arc
 const E_ROUND := 5               # [E_ROUND, from, launch vel, round index] an enemy round fired at an aircraft
 const E_BUILDING := 6            # [E_BUILDING, structure id, hit points per bay] a wall or building hit (Destructibles)
+const E_HOUSE := 7               # [E_HOUSE, house id, hit points] a house of a town hit (TownDamage)
 
 # what a soldier is doing on his way out of an aircraft (SoldierBrain.exit_act), for the clip to play
 const ACT_NONE := 0
