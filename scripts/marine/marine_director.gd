@@ -34,7 +34,7 @@ signal ended(result: String)
 static var on := false
 static var class_id := "rifleman"
 static var transport_id := "uh60"
-static var insert_mode := "land"            # "land" | "rope"
+static var insert_mode := "land"            # "land" | "rope" | "para" (the MARINE screen only)
 const TRANSPORTS := ["uh60", "uh1y", "uh1b", "mi8"]
 
 const CALLSIGN := "RAVEN 1-1"
@@ -113,6 +113,8 @@ var _hud: RadioMarkHud
 ## Climbed out of the parked aircraft (walk): no AI crew, no missions for it.
 var walking := false
 var ride: VehicleRide
+## Jumping from a C-130 (ParaPlayer): its `active` is true from the seat until he is out of his harness.
+var para: ParaPlayer
 ## Free flight: the practice enemies, which the radio reaches too.
 var practice: PracticeDirector
 
@@ -140,10 +142,17 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, p_layer: CanvasLayer
 	ride.name = "Ride"
 	add_child(ride)
 	ride.setup(self)
+	para = ParaPlayer.new()
+	para.name = "Para"
+	add_child(para)
+	para.setup(self)
+	para.finished.connect(_jumped)
 	if free_flight:
 		active = false                       # asleep until the pilot swaps (resume)
 		return
 	_begin()
+	if insert_mode == "para" and jump_in() == "":
+		return
 	var site := battle.site_name(objective).to_upper() if objective >= 0 else "THE ENEMY"
 	_say("%s: MARINES, WE LIFT IN %d SECONDS FOR %s" % [CALLSIGN, int(LAUNCH_AFTER), site], 6.0)
 
@@ -246,6 +255,100 @@ func walk() -> String:
 	return ""
 
 
+# --- by parachute ------------------------------------------------------------------------------
+const JUMP_STANDOFF := 900.0               # m short of the enemy he jumps
+
+
+func jumping() -> bool:
+	return para != null and para.active
+
+
+## PLAY AS PARATROOPER (free flight, the aircraft landed): out of the parked aircraft and into a C-130
+## with a stick of his own. Returns why not ("" when it worked).
+func jump_from_walk() -> String:
+	var why := walk()
+	if why != "" or not walking:
+		return why
+	var zone := Vector3.INF
+	var cargo := get_parent().get_node_or_null("CargoOps") as CargoOps
+	if cargo and not cargo.zone.is_empty():
+		var c: Vector2 = cargo.zone["center"]
+		zone = Vector3(c.x, 0.0, c.y)
+	else:
+		zone = drop_spot(heli.global_position, 700.0, 1500.0)
+	why = para.start(zone, Vector2(1, 0), false)
+	if why != "":
+		release()
+	return why
+
+
+## MARINE, INSERT: PARACHUTE, or the radio at the base: the squad jumps short of the objective, RAVEN
+## stays at the base until they are down.
+func jump_in() -> String:
+	if objective < 0:
+		return "NO OBJECTIVE"
+	leave_gun()
+	var site := battle.site_position(objective)
+	var at := drop_spot(site, JUMP_STANDOFF * 0.8, JUMP_STANDOFF * 1.25, _home)
+	# past the enemy, not over him
+	var d := Vector2(at.x - site.x, at.z - site.z).normalized()
+	var dir := Vector2(-d.y, d.x)
+	if dir.x < 0.0:
+		dir = -dir
+	return para.start(at, dir, true)
+
+
+## An open, level place for a whole stick, `from` to `reach` m away from `near` and not on top of the base.
+func drop_spot(near: Vector3, from: float, reach: float, base := Vector3.INF) -> Vector3:
+	var best := near
+	var best_score := INF
+	for i in 60:
+		var a := TAU * float(i) * 0.381966
+		var p := near + Vector3(cos(a), 0.0, sin(a)) * lerpf(from, reach, float(i % 6) / 5.0)
+		if base != Vector3.INF and Vector2(p.x - base.x, p.z - base.z).length() < 600.0:
+			continue
+		var score := 0.0
+		for q: Vector3 in [Vector3.ZERO, Vector3(-90, 0, 0), Vector3(90, 0, 0), Vector3(-180, 0, 0), Vector3(180, 0, 0), Vector3(0, 0, 70), Vector3(0, 0, -70)]:
+			var s := minf(_spot_score(p + q), 200.0)
+			if obstacle_index:
+				s += minf(obstacle_index.near(p + q, 45.0).size() * 4.0, 80.0)
+			score += s
+			if score > best_score:
+				break
+		if score < best_score:
+			best_score = score
+			best = p
+	best = battle._dry_spot(best)
+	best.y = float(ground.call(best))
+	return best
+
+
+## He is out of his harness (or came home with the aeroplane).
+func _jumped(ok: bool) -> void:
+	marine.resupply()
+	if walking:
+		if not ok:
+			radio("pilot")
+		return
+	if ok:
+		_set_state("overwatch")
+		_say("%s: I SEE YOUR CANOPIES. LIFTING TO COVER YOU" % CALLSIGN, 3.0)
+	else:
+		_seat_marine()
+		_place_marine_in_cabin()
+		if cam:
+			cam.rel_yaw = -PI * 0.5 * door_side
+		_set_state("base")
+
+
+## ParaPlayer: the whole stick is on the ground and his.
+func stick_down(count: int, hurt: int) -> void:
+	_say("%d OF YOU JUMPED%s. THEY COME TO YOU" % [count, ", %d HURT" % hurt if hurt > 0 else ""], 3.5)
+	squad_follow = true
+	squad_holding = false
+	_follow_t = 0.0
+
+
 func _heli_yaw() -> float:
 	var f := -heli.global_transform.basis.z
 	return atan2(-f.x, -f.z)
@@ -274,6 +377,8 @@ func transport_at() -> Vector3:
 func release() -> void:
 	if not active:
 		return
+	if para:
+		para.cancel()
 	if ride:
 		ride.stand_down()
 	active = false
@@ -436,6 +541,12 @@ func step(dt: float) -> void:
 		if _kia_t > KIA_BACK:
 			radio("pilot") if walking else release()
 		return
+	if jumping():
+		para.step(dt)
+		if cam:
+			marine.view_yaw = cam.yaw
+		_check_marine()
+		return
 	if aboard():
 		_place_marine_in_cabin()
 		if heli.cabin_doors_open() < 0.5 and not heli.def.cabin_doors.is_empty():
@@ -489,7 +600,7 @@ func _door_always_open() -> bool:
 
 
 func aboard() -> bool:
-	return marine != null and marine.state == SoldierBrain.State.RIDING
+	return marine != null and marine.state == SoldierBrain.State.RIDING and not jumping()
 
 
 func on_ground_marine() -> bool:
@@ -828,7 +939,7 @@ func _at_base(_dt: float) -> void:
 	var home := not free_flight or Vector2(heli.global_position.x - _home.x, heli.global_position.z - _home.z).length() < 200.0
 	if state_t < 0.05 and home:
 		_rearm()
-	if home and state_t > 3.0 and state_t - _dt <= 3.0:
+	if home and not jumping() and state_t > 3.0 and state_t - _dt <= 3.0:
 		battle.replenish_squad(_home, 200.0)
 		if aboard():
 			marine.resupply()
@@ -1146,6 +1257,8 @@ func radio_items() -> Array:
 			out.append(["rtb", "RTB"])
 		if state in ["base"]:
 			out.append(["launch", "LAUNCH NOW"])
+			if objective >= 0:
+				out.append(["jump_in", "JUMP IN FROM A C-130"])
 		if state in ["overwatch", "gun_run", "inbound"]:
 			out.append(["gun_run", "DOOR GUN RUN ON MY AIM"])
 		if _gunship_up():
@@ -1288,6 +1401,10 @@ func radio(id: String) -> void:
 		"insert":
 			insert_mode = "land" if insert_mode == "rope" else "rope"
 			_say("%s: NEXT INSERTION %s" % [CALLSIGN, "BY FAST-ROPE" if insert_mode == "rope" else "ON THE GROUND"], 2.5)
+		"jump_in":
+			var why := jump_in()
+			if why != "":
+				_say(why, 2.5)
 		"launch", "next":
 			if _on_ground_count() > 0 and aboard() and state != "base":
 				_pickup_squad("next")
@@ -1567,6 +1684,8 @@ func hud_marks() -> Array:
 	var out := []
 	if marine == null or result != "":
 		return out
+	if jumping():
+		return para.marks()
 	if not aboard():
 		out.append({"at": transport_at(), "label": "YOUR AIRCRAFT" if walking else CALLSIGN, "colour": Color(0.55, 1.0, 0.6)})
 	if ride and ride.called:
