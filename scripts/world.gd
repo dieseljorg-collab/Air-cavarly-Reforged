@@ -495,6 +495,12 @@ func _ready() -> void:
 				add_child(td)
 				td.setup(heli, battle, controls, layer, cam, audio)
 				controls.hidden_buttons.erase("tank")
+		if rides_with == 0:
+			# paratroopers out of the player's own C-130
+			var para := ParaDrop.new()
+			para.name = "ParaDrop"
+			add_child(para)
+			para.setup(heli, battle, controls, audio, battle.local_squad(), get_node_or_null("CargoOps") as CargoOps, obstacle_index.near)
 		var evade := EvadeDirector.new()
 		evade.name = "Evade"
 		add_child(evade)
@@ -609,11 +615,13 @@ func _free_flight_marine(heli: Helicopter, battle: Battlefield, controls: TouchC
 			controls.hidden_buttons.erase("marine")
 	show.call()
 	controls.hidden_buttons.erase("walk")
+	if with_crew:
+		controls.hidden_buttons.erase("jump")
 	heli.aircraft_changed.connect(show)
 	controls.action.connect(func(id: String) -> void:
-		if id not in ["marine", "walk"] or md.active:
+		if id not in ["marine", "walk", "jump"] or md.active:
 			return
-		var why := md.resume() if id == "marine" else md.walk()
+		var why := md.resume() if id == "marine" else (md.walk() if id == "walk" else md.jump_from_walk())
 		if why != "":
 			controls.show_message(why, 2.5))
 

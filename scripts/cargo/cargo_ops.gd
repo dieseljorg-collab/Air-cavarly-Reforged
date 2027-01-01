@@ -85,7 +85,7 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, d: VehicleDrill, a: 
 	audio = a
 	obstacles = p_obstacles
 	ground = func(p: Vector3) -> float: return float(heli.fm.bed_height.call(p) if heli.fm.bed_height.is_valid() else heli.fm.ground_height.call(p))
-	_mark = _ring()
+	_mark = ring(Color(1.0, 0.6, 0.1))
 	add_child(_mark)
 	_was = heli.fm.vel
 	heli.was_reset.connect(_empty)
@@ -102,7 +102,7 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls, d: VehicleDrill, a: 
 	_on_aircraft()
 
 
-func _ring() -> MeshInstance3D:
+static func ring(colour: Color) -> MeshInstance3D:
 	var t := TorusMesh.new()
 	t.inner_radius = 10.5
 	t.outer_radius = 12.0
@@ -110,7 +110,7 @@ func _ring() -> MeshInstance3D:
 	t.ring_segments = 4
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(1.0, 0.6, 0.1)
+	m.albedo_color = colour
 	m.no_depth_test = true
 	t.material = m
 	var i := MeshInstance3D.new()

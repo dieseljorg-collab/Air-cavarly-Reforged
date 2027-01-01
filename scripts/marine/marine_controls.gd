@@ -56,12 +56,16 @@ func _ride() -> VehicleRide:
 
 ## The stick is on the screen: on foot, and at the wheel.
 func _has_stick() -> bool:
+	if director.jumping():
+		return false
 	var r := _ride()
 	return r.post == "driver" if r else not director.aboard()
 
 
 ## FIRE is on the screen: always but at the wheel.
 func _has_fire() -> bool:
+	if director.jumping():
+		return false
 	var r := _ride()
 	return r == null or r.post == "rider" or (r.post == "gunner" and r.has_gun())
 
@@ -89,7 +93,7 @@ func _small_buttons() -> Dictionary:
 	var s := _small_radius()
 	var out := {}
 	var m := _m()
-	if m == null:
+	if m == null or director.jumping():
 		return out
 	var ride := _ride()
 	if ride and ride.post == "gunner":
@@ -133,6 +137,8 @@ func _button_h() -> float:
 
 ## Top-right row (right to left, clear of the pause button): [id, label, lit].
 func _top_items() -> Array:
+	if director.jumping():
+		return [["view", "VIEW: OUTSIDE" if director.para.outside else "VIEW: YOUR EYES", false]]
 	var out := [["radio", "RADIO", radio_open]]
 	out.append_array(director.extra_top())
 	var fp := director.cam == null or director.cam.first_person
@@ -201,7 +207,7 @@ func _process(_dt: float) -> void:
 		var keys := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 			float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
 		var ride := _ride()
-		m.move = Vector2.ZERO if director.aboard() or ride else (_stick + keys).limit_length(1.0)
+		m.move = Vector2.ZERO if director.aboard() or ride or director.jumping() else (_stick + keys).limit_length(1.0)
 		if ride and ride.post == "driver":
 			# a thumb pushed about straight means straight
 			var h := (_stick + keys).limit_length(1.0)
@@ -220,7 +226,7 @@ func _m() -> MarineBrain:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k == null or not k.pressed or k.echo or _m() == null:
+	if k == null or not k.pressed or k.echo or _m() == null or (director.jumping() and k.physical_keycode != KEY_V):
 		return
 	match k.physical_keycode:
 		KEY_C:
@@ -322,7 +328,9 @@ func _press(id: String) -> void:
 			if _ride():
 				_ride().fire_missile()
 		"view":
-			if _ride():
+			if director.jumping():
+				director.para.outside = not director.para.outside
+			elif _ride():
 				_ride().toggle_view()
 			elif director.cam:
 				director.cam.toggle_view()
@@ -348,6 +356,8 @@ func _notification(what: int) -> void:
 
 
 func _let_go() -> void:
+	if director and director.para:
+		director.para.let_go()
 	_stick_touch = -1
 	_stick = Vector2.ZERO
 	_fire_touch = -1
@@ -356,6 +366,9 @@ func _let_go() -> void:
 
 func _input(event: InputEvent) -> void:
 	if _m() == null:
+		return
+	if director.jumping() and director.para.touch(event, size):
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
@@ -420,6 +433,11 @@ func _move_stick(p: Vector2) -> void:
 func _draw() -> void:
 	var m := _m()
 	if m == null:
+		return
+	if director.jumping():
+		director.para.draw(self)
+		_draw_top_row()
+		_draw_compass()
 		return
 	var aboard := director.aboard()
 	var ride := _ride()

@@ -51,6 +51,7 @@ const ORDERS := {
 	"gepard": {"name": "GEPARD", "count": 2, "by": ["road"]},
 	"m109": {"name": "M109 HOWITZER", "count": 2, "by": ["road"]},
 	"c130": {"name": "C-130: GUN + AMMO", "count": 4, "by": ["c130"]},
+	"para": {"name": "12 PARATROOPERS", "count": 3, "by": ["c130"]},
 	"cobra": {"name": "2 COBRAS", "count": 3, "by": ["air"]},
 	"a10": {"name": "2 A-10", "count": 2, "by": ["air"]},
 	"f15": {"name": "2 F-15", "count": 3, "by": ["air"]},

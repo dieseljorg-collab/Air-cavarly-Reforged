@@ -66,7 +66,7 @@ func update(dt: float, world) -> void:
 		# getting out of / into an aircraft: the soldier's own drill walks him (MarineBrain)
 		super(dt, world)
 		return
-	if state == State.DEAD or state == State.RIDING or state == State.IN_VEHICLE:
+	if state == State.DEAD or state == State.RIDING or state == State.IN_VEHICLE or state == State.JUMP:
 		moving = false
 		firing = false
 		concealment = 0.0

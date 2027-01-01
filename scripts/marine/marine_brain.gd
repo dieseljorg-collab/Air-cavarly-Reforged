@@ -86,6 +86,12 @@ func update(dt: float, world) -> void:
 	for h: Dictionary in hits_from:
 		h["t"] = float(h["t"]) - dt
 	hits_from = hits_from.filter(func(h: Dictionary) -> bool: return float(h["t"]) > 0.0)
+	if jump:                               # both hands full until he is out of his harness
+		trigger = false
+		aiming = false
+		target = null
+		firing = false
+		return
 	if running and moving and state != State.RIDING:
 		trigger = false                    # the weapon is across his chest at a run
 	if state == State.RIDING or (state == State.IN_VEHICLE and rides_outside):

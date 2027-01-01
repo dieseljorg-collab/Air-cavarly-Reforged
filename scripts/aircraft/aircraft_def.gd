@@ -39,6 +39,8 @@ var cabin_doors: Array[String] = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
 ## The clips the squad waits for to get in and out, when not the two cabin doors (the Chinook's
 ## ramp). Empty: cabin_doors.
 var troop_doors: Array[String] = []
+## Paratroopers jump out of its side doors (ParaDrop).
+var para_doors := false
 ## Door clips that start open when the aircraft spawns (a Huey flies with its cabin doors back).
 var doors_open_at_start: Array[String] = []
 ## A door gun can only shoot while the cabin door on its side is open this far.
@@ -1289,6 +1291,7 @@ func _c130() -> void:
 	door_labels = {"door_cockpit_l": "CREW DOOR", "door_cabin_l": "PARA DOOR L", "door_cabin_r": "PARA DOOR R", "door_rear": "CARGO RAMP"}
 	cabin_doors = ["CabinDoor_L_Open", "CabinDoor_R_Open"]
 	troop_doors = ["Ramp_Open"]
+	para_doors = true
 	doors_open_at_start = []
 	gun_needs_door = false
 	retractable_gear = true
