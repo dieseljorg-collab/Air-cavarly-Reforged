@@ -3,6 +3,7 @@ guns and models (only looked at), set to the published sizes: 9.12 m with the gu
 machine gun, 0.46 m under the hull; seven 610 mm wheels, no return rollers, 381 mm track; M185 gun, 39 calibres.
 """
 import craft
+import mg
 import us
 from craft import Part, cube, span, tube, extrude, bridge, rounded
 from kit import *
@@ -236,8 +237,10 @@ def turret():
         rings.append([V((x * k, y, z)) for x, y in p] + [V((-x * k, y, z)) for x, y in reversed(p)])
     shell = bridge(rings)
     # the embrasure the gun rises through: cut out of the front and a strip of the roof
-    shell.cut(span((-.38, 1, Z0 + .10), (.38, -.36, Z1 - .07)), mat=DARK)
-    shell.cut(span((-.38, 1, Z1 - .30), (.38, -.13, Z1 + .2)), mat=DARK)
+    z = TRUNNION.z                                                  # a trough that hugs the drum below, room for its collar, open above
+    shell.cut(tube((-.365, .02, z), (.365, .02, z), .400, 32), mat=DARK)
+    shell.cut(tube((0, .1, z), (0, 1.2, z), .345, 28), mat=DARK)
+    shell.cut(span((-.365, 1, z), (.365, -.13, Z1 + .2)), mat=DARK)
     shell.bevel(.014, 1, 40).to(t, PAINT)
     t.lathe([(1.10, -.05), (1.20, -.05), (1.20, 0)], (RING.x, RING.y, Z0 + .002), (0, 0, 1), DARK, 40, cap=False)
     roof(t)
@@ -259,7 +262,7 @@ def roof(t):
     t.box(p, (.16, .12, .10), PAINT, .015)
     t.pipe([p + V((0, 0, .02)), p + V((0, .02, .16)), p + V((0, -.02, .26))], .030, PAINT, 8)
     t.box(p + V((0, -.02, .27)), (.10, .22, .05), PAINT, .010)
-    us.m2hb(t, p + V((0, -.02, .30)))
+    mg.m2hb(t, p + V((0, -.02, .30)))
     # gunner's side, left: the panoramic sight under its armoured hood, his own hatch, the direct sight
     h = cube((-.72, -.34, z + .13), (.40, .46, .28)).taper(lambda q: q.z > z + .2, (.86, .80, 1), (-.72, -.40, z))
     h.cut(cube((-.72, -.09, z + .155), (.27, .10, .17)), mat=DARK)

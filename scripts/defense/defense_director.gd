@@ -116,6 +116,7 @@ var photographed := {}               # DefensePost -> true: the Soviet guns know
 var seen_until := 0.0                # `time` until our photos show where the columns are
 var _corps: Array = []               # shells on their way: s left
 var _overtime := 0.0
+var _gates := 0.0                    # s left for a column that is past our last position
 var _end_t := -1.0
 var _warned := {}
 var _attack := {}                    # the attack that runs, as they planned it (attack_plan)
@@ -874,6 +875,7 @@ func start_wave() -> void:
 	learning.level = wave
 	time_left = w["seconds"]
 	_overtime = DefensePlan.OVERTIME
+	_gates = DefensePlan.GATES
 	_warned.clear()
 	columns.clear()
 	_send_column(next_road, w["column"], w["steps"])
@@ -1048,6 +1050,12 @@ func _wave_step(dt: float) -> void:
 	var fighting := columns.any(func(c: SovietColumn) -> bool: return c.in_contact() and not c.beaten())
 	if time_left <= 0.0 and fighting and _overtime > 0.0:
 		_overtime -= dt
+		return
+	if time_left <= 0.0 and _gates > 0.0 and columns.any(func(c: SovietColumn) -> bool: return c.at_the_gates()):
+		_gates -= dt
+		if not _warned.has("gates"):
+			_warned["gates"] = true
+			_news("STOP THE COLUMN BEFORE IT IS IN FULDA", 6.0)
 		return
 	var done := columns.all(func(c: SovietColumn) -> bool: return c.beaten() or c.over())
 	if not done and time_left > 0.0:

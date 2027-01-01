@@ -57,27 +57,6 @@ def tools(b, a, c, out):
         b.box(a + d * L * k + u * .10 + n * .03, (.025, .035, .27), DARK, 0, Matrix((n, d, u)).transposed())
 
 
-def m2hb(g, c, belt=True, mat=GUN, left=True):
-    """The .50 calibre M2HB pointing along +Y; `c` is where it sits on its cradle's pin."""
-    c = V(c)
-    x, z = c.x, c.z + .075
-    g.span((x - .055, c.y - .42, z - .06), (x + .055, c.y + .18, z + .065), mat, .010)
-    g.span((x - .062, c.y - .34, z + .060), (x + .062, c.y + .14, z + .080), mat)
-    g.lathe([(.055, .18), (.055, .22), (.043, .23), (.043, .47), (.036, .48), (.021, .482)], (x, c.y, z), (0, 1, 0), mat, 10, cap=False)
-    for y in (.27, .33, .39, .45):
-        g.lathe([(.0445, y - .012), (.0445, y + .012)], (x, c.y, z), (0, 1, 0), DARK, 10, cap=False)
-    g.lathe([(.024, .46), (.021, 1.06), (.030, 1.065), (.030, 1.10), (.010, 1.10), (.009, 1.0), (0, .99)], (x, c.y, z), (0, 1, 0), mat, 10, cap=False)
-    for s in (-1, 1):                                          # spade grips
-        g.pipe([(x + s * .05, c.y - .42, z + .045), (x + s * .055, c.y - .53, z + .045), (x + s * .055, c.y - .53, z - .06), (x + s * .05, c.y - .42, z - .045)], .013, mat, 6)
-    g.cyl((x - .075, c.y - .05, z + .02), (x - .12, c.y - .05, z + .02), .012, STEEL, 6)
-    g.box((x, c.y + .02, z - .085), (.06, .34, .05), STEEL, .008)
-    if belt:                                                   # ammunition box on the left with its belt
-        s = -1 if left else 1
-        g.box((x + s * .165, c.y + .02, z - .03), (.16, .30, .19), PAINT, .012)
-        g.box((x + s * .165, c.y + .02, z + .07), (.165, .305, .015), PAINT)
-        g.pipe([(x + s * .15, c.y + .04, z + .07), (x + s * .12, c.y + .04, z + .085), (x + s * .05, c.y + .04, z + .045)], .022, STEEL, 5)
-
-
 def merge(t, other, mx):
     """Put the finished part `other` into `t`, moved by the matrix `mx`."""
     bm = other.bm

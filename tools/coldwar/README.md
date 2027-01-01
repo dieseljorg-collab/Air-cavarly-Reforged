@@ -7,6 +7,9 @@ German `leo2` (Leopard 2), `marder`, `gepard`.
 `kit.py` has what they share (tracks, wheels, lamps ...), `us.py` what NATO's share (camouflage, .50, radios ...), `de.py` what the
 German ones share (crosses, plates, smoke dischargers, rails ...). The newest eight (from the Leopard 2 on) are shaped with `craft.py`: Blender's own
 tools and modifiers (extrude, knife, bevel, boolean, mirror, solidify, cloth folds ...) instead of calculated points.
+`mg.py` has every machine gun (NSVT, M2HB, MG3, PKT, KPVT, M240), `cast.py` the cast turrets (T-64B, T-80BV): a cage after photographs,
+rounded with Subdivision, fittings seated on it by ray. Such a turret is widest at its FOOT on the deck; compare its outline with photographs
+before a bake. Welded cones (BMP-1, BPU-1) are straight and need a hard edge at the roof.
 
     pip install bpy pillow numpy
     python build.py preview t80bv /tmp/out front_r rear_l     # plain shapes, inside-out faces in red

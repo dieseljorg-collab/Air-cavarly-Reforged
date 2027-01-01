@@ -5,6 +5,7 @@ beside it, one big hatch that opens forward, the Fagot launcher on a post on the
 """
 import bmp2
 import craft
+import mg
 from craft import tube, cube, span, bridge, rounded
 from kit import *
 
@@ -20,7 +21,7 @@ NUMBER = "317"
 SPOTS = {"Muzzle": MUZZLE, "Launcher": ("Turret", V((.12, .45, 2.42)))}
 VIEW, VIEW_Z = .92, 1.15
 VIEWS = dict(bmp2.VIEWS, turret=((-2.1, 2.4, 3.1), (0, -.3, 1.8), 42), turret_r=((2.3, 2.0, 3.0), (0, -.4, 1.85), 42), turret_b=((1.6, -3.1, 3.0), (0, -.5, 1.85), 40))
-BASE, TOP, R0, R1 = 1.655, 2.035, .82, .50
+BASE, TOP, R0, R1 = 1.655, 2.035, .82, .635
 
 
 def wall(a, z, h=0.0):
@@ -33,12 +34,12 @@ def wall(a, z, h=0.0):
 
 def turret():
     t = Part("Turret", RING)
-    N = 40
+    N = 64
 
     def ring(z, r):
         return [(-r * math.sin(math.tau * i / N), RING.y + r * math.cos(math.tau * i / N), z) for i in range(N)]
-    shell = bridge([ring(BASE, .79), ring(1.675, .825), ring(1.70, R0), ring(TOP - .02, R1 + .018), ring(TOP, R1 - .03), ring(TOP + .008, .2)])
-    shell.cut(span((-.13, 1, 1.715), (.13, RING.y + .30, 1.925)).bevel(.03, 1), mat=DARK)
+    shell = bridge([ring(BASE, .80), ring(1.690, .835), ring(1.700, R0), ring(TOP, R1)])                      # flat walls, flat roof, a hard edge between them
+    shell.cut(span((-.132, 1, 1.727), (.132, RING.y + .30, 1.905)).bevel(.05, 2), mat=DARK)
     shell.to(t, PAINT)
     # the one hatch: a big round lid over the left half, hinged at its front edge, its collar and grip
     c = V((-.14, -.56, TOP))
@@ -95,12 +96,23 @@ def gun():
     g = Part("Gun", TRUNNION)
     z = TRUNNION.z
     # 2A28: a rounded mantlet, the thick housing, then the smooth tube with its thin reinforcing band
-    span((-.118, -.10, z - .088), (.118, .345, z + .088)).bevel(.035, 2).to(g, PAINT)
-    barrel(g, [(.085, .33), (.080, .42), (.066, .44), (.066, .72), (.058, .74), (.054, 1.92), (.062, 1.93), (.062, 1.985), (.055, 1.99), (.055, 2.02)], 0, z, PAINT, 18, .0365)
-    for y in (.50, .66):
+    def oval(y, w, h, dz=0.0, p=3.0, dx=0.0):
+        out = []
+        for i in range(12):
+            a = math.tau * (i + .5) / 12
+            k = (abs(math.cos(a)) ** p + abs(math.sin(a)) ** p) ** (-1 / p)
+            out.append(V((dx + w * math.cos(a) * k, y, z + dz + h * math.sin(a) * k)))
+        return out
+    # the cast housing swells out of the slot, pulls in to the collar; a boss on its right for the coaxial gun
+    cast = bridge([oval(-.10, .125, .085), oval(.20, .135, .095), oval(.325, .200, .142, -.002), oval(.395, .200, .140, -.002), oval(.470, .150, .112, 0, 2.5), oval(.525, .102, .094, 0, 2)])
+    cast.subsurf(1).to(g, PAINT)
+    g.lathe([(.040, .30), (.040, .500), (.032, .510), (.018, .510)], (.125, 0, z + .018), (0, 1, 0), PAINT, 14, cap=False)
+    g.lathe([(.080, .518), (.097, .520), (.097, .546), (.080, .550)], (0, 0, z), (0, 1, 0), PAINT, 22, cap=False)
+    barrel(g, [(.082, .50), (.080, .62), (.066, .64), (.066, .78), (.058, .80), (.054, 1.92), (.062, 1.93), (.062, 1.985), (.055, 1.99), (.055, 2.02)], 0, z, PAINT, 18, .0365)
+    for y in (.60, .74):
         g.lathe([(.066, y - .014), (.073, y - .010), (.073, y + .010), (.066, y + .014)], (0, 0, z), (0, 1, 0), STEEL, 18, cap=False)
-    g.cyl((.090, .30, z + .018), (.090, .56, z + .018), .016, GUN, 8)                    # PKT beside it
-    g.lathe([(.010, .0), (.021, .01), (.021, .05), (.010, .06), (.008, .03), (0, .03)], (.090, .54, z + .018), (0, 1, 0), GUN, 8, cap=False)
+    with mg.at(g, (.125, -.235, z + .018)):                                              # the PKT's muzzle in it
+        g.lathe([(.0150, .70), (.0195, .775), (.0195, .800), (.0070, .800), (.0070, .72), (0, .72)], (0, 0, 0), (0, 1, 0), GUN, 12, cap=False)
     return g
 
 

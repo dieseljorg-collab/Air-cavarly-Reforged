@@ -6,6 +6,7 @@ On the drawing (2000 px wide): y = (836.5 - px) / 140.8, z = (488 - py) / 140.8;
 """
 import craft
 import de
+import mg
 from craft import Part, Solid, cube, span, tube, extrude, bridge, rounded
 from kit import *
 from de import CAMO, LOOK, SIGN
@@ -386,7 +387,7 @@ def roof_gear(t):
     t.lathe([(.335, .085), (.392, .085), (.396, .090), (.396, .106), (.388, .112), (.272, .114), (.268, .100)], c, (0, 0, 1), PAINT, 28, cap=False)
     star_lid(t, c + V((0, 0, .096)), .270)
     t.box(c + V((.02, -.36, .135)), (.20, .12, .05), PAINT, .012)
-    mg3(t, c + V((-.06, .39, .115)))
+    mg.mg3(t, c + V((-.06, .37, .106)))
     # PERI R17: the commander's panoramic sight in its armoured head, window forward
     c = V((.854, .47, z))
     t.lathe([(.185, -.02), (.185, .030), (.165, .045), (.150, .050)], c, (0, 0, 1), PAINT, 26, cap=False)
@@ -422,23 +423,6 @@ def roof_gear(t):
     for x in (1.0, -.98):
         t.lathe([(.055, 0), (.055, .03), (.035, .04), (.035, .09), (.022, .11), (.026, .14), (.016, .20), (.007, .24)], (x, -1.96, 2.425), (0, 0, 1), DARK, 7)
         t.cyl((x, -1.96, 2.65), (x, -2.02, 4.45), .006, DARK, 4)
-
-
-def mg3(t, c):
-    """The loader's 7.62 mm MG3 on its skate mount, looking ahead."""
-    t.lathe([(.035, 0), (.035, .10), (.022, .11), (.022, .16)], c, (0, 0, 1), PAINT, 10)
-    g = c + V((0, .0, .20))
-    span(g + V((-.035, -.40, -.045)), g + V((.035, .14, .050))).bevel(.010, 1).to(t, GUN)
-    t.lathe([(.033, .13), (.033, .70), (.024, .71), (.020, .76), (.030, .80), (.034, .86), (.022, .86), (.018, .80), (0, .80)], g, (0, 1, 0), GUN, 12, cap=False)
-    for k in range(6):
-        for a in (-.6, .6, math.pi - .6, math.pi + .6):
-            d = V((math.cos(a), 0, math.sin(a)))
-            t.box(g + V((0, .20 + k * .085, 0)) + d * .0325, (.006, .045, .020), DARK, 0, rot('Y', -math.degrees(a)))
-    cube(g + V((0, -.52, -.005)), (.045, .24, .085)).taper(lambda q: q.y < g.y - .5, (1, 1, 1.35), g + V((0, -.5, .02))).bevel(.012, 1).to(t, GUN)
-    t.pipe([g + V((0, -.28, -.04)), g + V((0, -.32, -.13))], .017, GUN, 6)
-    t.box(g + V((-.14, .0, -.06)), (.16, .22, .17), PAINT, .012)
-    t.box(g + V((-.06, .02, .03)), (.06, .07, .02), STEEL, 0)
-    t.box(g + V((0, .66, .045)), (.008, .02, .04), GUN, 0)
 
 
 def sides(t):

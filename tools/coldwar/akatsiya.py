@@ -3,6 +3,7 @@ running and preserved guns (only looked at), set to the published sizes: 7.77 m 
 wide, 3.05 m over the cupola, 0.45 m under the hull; six wheels at uneven distances, four return rollers, 480 mm track.
 """
 import craft
+import mg
 from craft import Part, cube, span, tube, extrude, bridge, rounded
 from kit import *
 
@@ -290,7 +291,7 @@ def roof(t):
     t.box(c + V((0, .388, .27)), (.17, .008, .075), GLASS, 0)
     head_lamp(t, c + V((-.27, .36, .33)), .105, .14, False)
     t.cyl(c + V((-.27, .28, .16)), c + V((-.27, .28, .25)), .024, PAINT, 6)
-    pkt(t, c + V((.25, .26, .33)))
+    mg.pkt(t, c + V((.24, .22, .36)), c + V((.24, .20, .13)))
     # loader's hatch right, the gunner's sight before the cupola, ventilator, aerial, lifting eyes
     c = V((.52, -1.95, z))
     craft.lid(t, c, (0, 0, 1), (0, 1, 0), .60, .72, .12, .040)
@@ -309,17 +310,6 @@ def roof(t):
         handle(t, (x, y - .06, z - .01), (x, y + .06, z - .01), (0, 0, .085), .017)
     b = V((0, -1.14, z))
     craft.lid(t, b + V((.0, -.16, 0)), (0, 0, 1), (0, 1, 0), .62, .36, .03, .016)
-
-
-def pkt(t, p):
-    """7.62 mm PKT on the cupola's arm with its belt box."""
-    t.pipe([p + V((-.14, -.06, -.14)), p + V((-.03, -.03, -.06)), p + V((0, 0, -.04))], .024, PAINT, 6)
-    t.box(p + V((0, -.02, 0)), (.060, .42, .085), GUN, .010)
-    t.box(p + V((0, -.26, .0)), (.045, .08, .05), GUN, .008)
-    t.lathe([(.022, .18), (.026, .22), (.024, .46), (.013, .48), (.011, .80), (.020, .82), (.022, .90), (.008, .90), (0, .84)], p, (0, 1, 0), GUN, 10, cap=False)
-    t.cyl(p + V((0, .18, -.034)), p + V((0, .50, -.030)), .011, GUN, 6)
-    t.box(p + V((.115, -.02, -.05)), (.13, .26, .20), PAINT, .012)
-    t.box(p + V((.055, .0, .035)), (.06, .09, .03), GUN, 0)
 
 
 def flanks(t, s):

@@ -15,6 +15,7 @@ const TANKS := ["t80bv", "t64b"]
 const CARRIERS := ["bmp2", "bmp1"]
 const LULL := 360.0                  # s between two waves
 const OVERTIME := 180.0              # s a fight for a position may go on after its wave's time is up
+const GATES := 600.0                 # s the same for a column with no position of ours left before Fulda
 
 ## The three attacks. steps: how many positions down its road a column may take (Fulda counts as one). column: the
 ## vehicles, in the order they drive; `side`: a second column on another road. air: [kind, number, m out, s after
