@@ -1,5 +1,5 @@
 class_name MarineMenu
-extends AircraftPicker
+extends RowPicker
 ## MARINE on the main menu: pick the Marine's class (one row each, drag to scroll), the
 ## transport that carries the squad and how it puts them in (LAND or FAST-ROPE), then START.
 ## Emits pressed("pick:<class>"), "transport", "insert", "start" and "close"; the title screen
@@ -9,6 +9,7 @@ extends AircraftPicker
 func _init() -> void:
 	title = "MARINE: CHOOSE YOUR CLASS"
 	count_word = "CLASSES"
+	side = ""          # no NATO and RUSSIAN tabs over them
 
 
 func rows() -> Array:

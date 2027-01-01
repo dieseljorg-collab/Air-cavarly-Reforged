@@ -1,8 +1,7 @@
 class_name HangarPanel
 extends AircraftPicker
-## SWAP AIRCRAFT at the base: one row per aircraft with what it is for and whether it is ready
-## or still in the hangar being repaired, in a list you drag up and down. Tap a ready one to take
-## it. The game is paused while this is open (FobService opens and closes it).
+## SWAP AIRCRAFT at the base: the same pictures as in the main menu, each with whether it is ready
+## or still in the hangar being repaired. Only a ready one can be taken. The game is paused while this is open (FobService opens and closes it).
 
 var fob: FobService
 
@@ -35,6 +34,6 @@ func rows() -> Array:
 		elif c["worn"]:
 			status = "WORN"
 			col = AMBER
-		out.append({"id": c["id"], "name": c["name"], "role": c["role"], "enabled": c["ready"],
+		out.append({"id": c["id"], "name": c["name"], "role": c["role"], "enabled": c["ready"] and not c["current"],
 			"current": c["current"], "status": status, "status_color": col})
 	return out

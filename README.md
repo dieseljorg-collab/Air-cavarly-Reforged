@@ -165,6 +165,10 @@ the probe needs `--fixed-fps 60` for honest CPU numbers headless.
 
 ## Tests
 
+The aircraft menu's pictures (`assets/ui/aircraft/`) are made from the game's models. After adding or
+changing an aircraft run `tools/aircraft_pictures.gd -- <id>` (the command is at its top);
+`tests/sides_test.gd` says when one is missing.
+
 ```
 godot --headless --path . --script res://tests/flight_test.gd
 godot --headless --path . --script res://tests/anim_test.gd [-- res://models/blackhawk.glb]
@@ -275,6 +279,27 @@ them into `assets/ui/` with `node tools/logo/render.js` (needs Playwright's Chro
 Saira Condensed (UI, `assets/fonts/`) and Russo One (logo only), both SIL Open Font Licence.
 Screenshots: `tools/title_screenshots.gd`.
 
+## Practice enemies in free flight
+
+FREE FLIGHT: ENEMIES on the main menu, or MENU > GAME > PRACTICE ENEMIES in flight (on foot and in a vehicle: RADIO), is a
+list of what to practise against: fighters, attack helicopters, bombers, armour, a truck convoy, air defence, infantry and a
+VEHICLE BATTLE, in which the player gets a tank of his own. Any of them together, few or many, shooting back or not. New ones
+come some seconds after they are beaten, until END. Code: `scripts/practice/`. The list is plain data in
+`practice_defs.gd`: a new aircraft or vehicle joins by adding its id to the `kinds` of a set. `practice_director.gd` sends
+them, `tools/practice/find_places.gd` finds the fields, `tests/practice_test.gd` tests every set,
+`tools/practice_screenshots.gd` takes pictures.
+
+## Paratroopers
+
+`scripts/para/`: `ParaJump` is one man's jump (seat, hook up, door, static line, canopy, landing roll, out of the harness),
+`ParaDrop` runs a stick out of a C-130's side doors, `ParaPlayer` is the player's own jump. Three ways to use them:
+
+- Fly the C-130: REQUEST TROOPS at the base, then the DROP button: HOOK UP, GREEN LIGHT, RED LIGHT. 500 ft or more, 150 kt or less.
+- CREW > CALL C-130 brings 16 of them to the drop zone, in DEFENSE the map orders 12 for a position.
+- Jump yourself: CREW > PLAY AS PARATROOPER, or MARINE with INSERT: PARACHUTE. Tilt or hold LEFT / RIGHT to steer.
+
+Test: `tests/para_drop_test.gd -- drop|limits|call|player|marine`. Pictures: `tools/para_drop_shots.gd`, `tools/para_player_shots.gd`.
+
 ## The map
 
 Fulda and its surroundings in 1988, at real scale (`scripts/world/germany_layout.gd`, data in `data/germany/`, made by
@@ -282,8 +307,8 @@ Fulda and its surroundings in 1988, at real scale (`scripts/world/germany_layout
 forward base (FOB) at the origin. It is the only map.
 
 - `MapLayout.fighting` says whether the enemy of the open game is there. The campaign, MARINE mode and co-op always have
-  him, missions, training and DEFENSE bring their own, and free flight follows FREE FLIGHT: WITH ENEMIES / NO ENEMIES on
-  the main menu (`MapLayout.choose()`, `GameSettings.enemies()`).
+  him, missions, training and DEFENSE bring their own, and free flight follows the switch ENEMIES ROUND THE MAP
+  in FREE FLIGHT: ENEMIES on the main menu, on by default (`MapLayout.choose()`, `GameSettings.enemies()`).
 - `scripts/world/germany_battle.gd`: the villages and hill outposts that Soviet troops hold round the FOB, the landing
   zones short of them, their heliport, the training ground and the places crews come down.
   `tools/germany/battle_places.gd` checks that these are open, level ground.

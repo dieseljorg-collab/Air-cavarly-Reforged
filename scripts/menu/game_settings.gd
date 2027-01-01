@@ -27,6 +27,12 @@ static var weather_id := ""
 static var time_id := ""
 ## Free flight with the Soviets holding the villages round the base, or without enemies (main menu).
 static var with_enemies := true
+## Free flight: what to practise against besides (PracticeDefs ids), how many come (PracticeDefs.SIZES), whether they
+## shoot back, and the vehicle of the VEHICLE BATTLE.
+static var practice: Array = []
+static var practice_size := 1
+static var practice_fire := true
+static var practice_ride := "leo2"
 ## How fast the engines drink (FuelPlan.ORDER id): game (default), realistic, off.
 static var fuel_id := ""
 ## How many AI wingmen fly with the player in free flight and the campaign (0-3, Wingmen.FLEET).
@@ -56,8 +62,14 @@ static func load_settings(path: String = "") -> void:
 	aircraft_id = str(cfg.get_value("game", "aircraft", ""))
 	weather_id = str(cfg.get_value("game", "weather", ""))
 	time_id = str(cfg.get_value("game", "time", ""))
-	# up to 0.15.203 there were three maps to pick from ("map"), and only Germany had no enemies
-	with_enemies = bool(cfg.get_value("game", "enemies", str(cfg.get_value("game", "map", "")) != "germany"))
+	# a new key: the "enemies" and "map" of older versions are not read, everybody starts with enemies on the map
+	with_enemies = bool(cfg.get_value("game", "free_enemies", true))
+	practice = PracticeDefs.known(Array(cfg.get_value("game", "practice", PackedStringArray())))
+	practice_size = clampi(int(cfg.get_value("game", "practice_size", 1)), 0, PracticeDefs.SIZES.size() - 1)
+	practice_fire = bool(cfg.get_value("game", "practice_fire", true))
+	practice_ride = str(cfg.get_value("game", "practice_ride", "leo2"))
+	if practice_ride not in PracticeDefs.RIDES:
+		practice_ride = PracticeDefs.RIDES[0]
 	fuel_id = str(cfg.get_value("game", "fuel", ""))
 	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
 	wingman_ids = PackedStringArray(cfg.get_value("game", "wingman_fleet", PackedStringArray()))
@@ -80,7 +92,11 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "aircraft", aircraft_id)
 	cfg.set_value("game", "weather", weather_id)
 	cfg.set_value("game", "time", time_id)
-	cfg.set_value("game", "enemies", with_enemies)
+	cfg.set_value("game", "free_enemies", with_enemies)
+	cfg.set_value("game", "practice", PackedStringArray(practice))
+	cfg.set_value("game", "practice_size", practice_size)
+	cfg.set_value("game", "practice_fire", practice_fire)
+	cfg.set_value("game", "practice_ride", practice_ride)
 	cfg.set_value("game", "fuel", fuel_id)
 	cfg.set_value("game", "wingmen", wingmen)
 	cfg.set_value("game", "wingman_fleet", wingman_ids)

@@ -1,6 +1,6 @@
 # The soldiers (1988 US Army and Soviet Army)
 
-`models/soldiers.glb`: eleven men on one rig (19 bones, 18 clips), each one skinned mesh of 5,100 to 6,500 triangles with a light version (`_Far`, 1,100) from 30 m on, and one
+`models/soldiers.glb`: eleven men on one rig (19 bones, 29 clips), each one skinned mesh of 5,100 to 6,500 triangles with a light version (`_Far`, 1,100) from 30 m on, and one
 texture sheet per side in `textures/soldiers/` (colour 2048, normals; material in `scripts/ai/soldier_look.gd`). Which role gets
 which man: `FRIENDLY_LOOKS` / `ENEMY_LOOKS` in `scripts/ai/soldier.gd`; which gun: `scripts/ai/weapon_models.gd`.
 
@@ -19,6 +19,8 @@ If only poses, clips or the rig change, step 4 is enough: it reads the finished 
 2. Bake: `python bake.py US work out 2048`, `python bake.py SU work out 2048` (1024 quick: one minute, for a look).
 3. `python mend.py out US`, `python mend.py out SU` repairs pixels whose ray missed. Copy `out/US_colour.png` to
    `textures/soldiers/us_colour.png` and so on (the normals at 1024: the phone uses no more), and `out/US.blend`, `out/SU.blend` to `tools/soldiers/parts/`.
+   The parachute harness, packs, rucksack and weapons case: `python jump.py out models/jump_gear.glb` (then `JUMP.blend` to `parts/`, the
+   textures to `textures/soldiers/jump_*.png`).
 4. `python build_soldiers.py models/soldiers.glb`, then `godot --headless --import`.
 5. Look: `tools/soldier_screenshots.gd` (`-- lineup heads hold clips`, `-- close <clip> ...`, `-- field` in the game's own light).
 

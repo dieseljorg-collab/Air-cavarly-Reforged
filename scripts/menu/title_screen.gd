@@ -60,6 +60,7 @@ var picker: AircraftPicker
 var wing_picker: WingmanPicker
 var campaign_map: CampaignMap
 var marine_menu: MarineMenu
+var practice: PracticePanel
 
 
 func _ready() -> void:
@@ -90,9 +91,10 @@ func _ready() -> void:
 	picker = AircraftPicker.new()
 	picker.visible = false
 	picker.airframes = true
+	picker.live = backdrop != null
 	picker.pressed.connect(func(id: String) -> void:
-		if id.begins_with("side:"):
-			return                                   # the picker shows the other list
+		if id != "close" and not id.begins_with("pick:"):
+			return                                   # he is still looking round
 		if id.begins_with("pick:"):
 			GameSettings.set_aircraft(id.substr(5))
 		picker.visible = false
@@ -119,6 +121,13 @@ func _ready() -> void:
 	marine_menu.visible = false
 	marine_menu.pressed.connect(_on_marine_menu)
 	add_child(marine_menu)
+	practice = PracticePanel.new()
+	practice.visible = false
+	practice.pressed.connect(func(id: String) -> void:
+		if id == "close":
+			practice.visible = false
+			screen = "main")
+	add_child(practice)
 	if open_coop or NetSession.session().active:
 		open_coop = false
 		screen = "coop"
@@ -141,12 +150,14 @@ func _process(dt: float) -> void:
 	_anim = move_toward(_anim, 0.0 if screen == "title" else 1.0, dt * 2.5)
 	if backdrop:
 		backdrop.focus = 0.0 if screen == "title" else 1.0
-		backdrop.show_aircraft(GameSettings.aircraft())
+		# while he chooses, the one he is looking at
+		backdrop.show_aircraft(picker.looking if screen == "aircraft" else GameSettings.aircraft())
+		picker.loading = not backdrop.is_showing(picker.looking)
 	super(dt)
 
 
 func _input(event: InputEvent) -> void:
-	if screen == "tilt" or screen == "coop" or screen == "aircraft" or screen == "campaign" or screen == "wingmen" or screen == "marine" or screen == "layout":
+	if screen == "tilt" or screen == "coop" or screen == "aircraft" or screen == "campaign" or screen == "wingmen" or screen == "marine" or screen == "layout" or screen == "practice":
 		return    # the tilt setup / co-op / helicopter panel has the screen
 	var d := event as InputEventScreenDrag
 	if d and _bar_drag != "" and screen == "settings":
@@ -188,6 +199,7 @@ func go_back() -> void:
 		"wingmen": _wing_back()
 		"campaign": campaign_map.visible = false; screen = "main"
 		"marine": marine_menu.visible = false; screen = "main"
+		"practice": practice.visible = false; screen = "main"
 		"settings", "credits": _close_settings(); screen = "main"
 		"main": screen = "title"
 		"title": get_tree().quit()
@@ -315,7 +327,7 @@ func _layout_main() -> void:
 	var h := 92.0
 	var y := c.end.y - h
 	var side := (w - gap * 2.0) * 0.26
-	# the map sits in its own row over them
+	# who is out there in free flight, in its own row over them
 	buttons.append(["enemies", "", Rect2(x, y - h - gap, w, h), false, true])
 	buttons.append(["aircraft", "", Rect2(x, y, w - (side + gap) * 2.0, h), false, true])
 	buttons.append(["weather", "", Rect2(x + w - side * 2.0 - gap, y, side, h), false, true])
@@ -475,7 +487,8 @@ func _on_pressed(id: String, asked := false) -> void:
 		"aircraft":
 			_pick_aircraft()
 		"enemies":
-			GameSettings.set_enemies(not GameSettings.enemies())
+			screen = "practice"
+			practice.open()
 		"weather":
 			GameSettings.set_weather(WeatherDef.next(GameSettings.weather()))
 		"time":
@@ -538,7 +551,7 @@ func _paint() -> void:
 	if k < 1.0:
 		_gradient(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(shade, 0.0), Color(shade, 0.6 * (1.0 - k)), false)
 
-	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and screen != "campaign" and screen != "wingmen" and screen != "marine" and screen != "layout" and _logo:
+	if screen != "settings" and screen != "credits" and screen != "tilt" and screen != "coop" and screen != "aircraft" and screen != "campaign" and screen != "wingmen" and screen != "marine" and screen != "layout" and screen != "practice" and _logo:
 		draw_texture_rect(_logo, _logo_rect(), false)
 
 	match screen:
@@ -569,9 +582,16 @@ func _paint_main(k: float) -> void:
 				text(Vector2(r.position.x + 56.0, r.get_center().y + fs * 0.35), t[1], fs)
 		match id:
 			"aircraft": _paint_cell(r, _aircraft_line(), AircraftDef.display_name_of(GameSettings.aircraft()), held, true)
-			"enemies": _paint_cell(r, "FREE FLIGHT", "WITH ENEMIES" if GameSettings.enemies() else "NO ENEMIES", held, false)
+			"enemies": _paint_cell(r, "FREE FLIGHT: ENEMIES", _enemies_line(), held, true)
 			"weather": _paint_cell(r, "WEATHER", WeatherDef.display_name(GameSettings.weather()), held, false)
 			"time": _paint_cell(r, "TIME", TimeOfDay.display_name(GameSettings.time_of_day()), held, false)
+
+
+func _enemies_line() -> String:
+	var out := "ROUND THE MAP" if GameSettings.enemies() else ""
+	if not GameSettings.practice.is_empty():
+		out += (" + " if out != "" else "") + PracticeDefs.names(GameSettings.practice)
+	return out if out != "" else "NONE"
 
 
 ## What stands over the helicopter's name: also how the last flight left it.

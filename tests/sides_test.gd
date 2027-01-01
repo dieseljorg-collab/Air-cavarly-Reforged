@@ -37,6 +37,19 @@ func _main() -> void:
 	var all := AircraftDef.ORDER.filter(func(id: String) -> bool: return AircraftDef.by_id(id).available())
 	_check("and none is missing", nato.size() + russian.size() == all.size(), "%d + %d of %d" % [nato.size(), russian.size(), all.size()])
 	_check("the Hips and the Hind are Russian, the Gazelle is NATO", ["mi8", "mi17", "mi35"].all(func(id: String) -> bool: return id in russian) and "gazelle" in nato)
+	pk.side = Sides.NATO
+	var sorted := 0
+	for k: String in ["attack", "transport", "plane"]:
+		pk._on_pressed("kind:" + k)
+		sorted += pk.shown().size()
+		_check("%s: only that kind, and one of them is looked at" % k, pk.shown().size() > 0 and pk.shown().all(func(r: Dictionary) -> bool: return AircraftDef.by_id(r["id"]).kind() == k)
+			and pk.shown().any(func(r: Dictionary) -> bool: return r["id"] == pk.looking))
+	_check("every aircraft has a kind", sorted == nato.size())
+	var bare := all.filter(func(id: String) -> bool: return AircraftPictures.of(id) == null)
+	_check("every aircraft has its picture (else run tools/aircraft_pictures.gd)", bare.is_empty(), ", ".join(bare))
+	for id: String in all:
+		print("  %-12s %-10s %s" % [id, AircraftDef.by_id(id).kind(), ", ".join(AircraftDef.by_id(id).arms())])
+		_check("%s: what it carries is named" % id, Array(AircraftDef.by_id(id).arms()).all(func(a: String) -> bool: return not a.contains("  ") and not a.begins_with(" ") and not a.ends_with(" ")))
 	pk.free()
 	GameSettings.aircraft_id = was
 	print("FAILURES: %d" % fails)
