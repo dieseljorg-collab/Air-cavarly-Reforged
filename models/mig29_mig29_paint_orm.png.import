@@ -3,20 +3,18 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://sicac51uud23"
-path.s3tc="res://.godot/imported/mig29_mig29_paint_orm.png-07ecdc46a85a4b6dc4cb78e6f2738543.s3tc.ctex"
-path.etc2="res://.godot/imported/mig29_mig29_paint_orm.png-07ecdc46a85a4b6dc4cb78e6f2738543.etc2.ctex"
+path="res://.godot/imported/mig29_mig29_paint_orm.png-07ecdc46a85a4b6dc4cb78e6f2738543.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
-"md5": "429d29b606e0e26b2355d9e8606faa68"
+"md5": "18e5c416120bdc121171daed974f50b4"
 }
 
 [deps]
 
 source_file="res://models/mig29_mig29_paint_orm.png"
-dest_files=["res://.godot/imported/mig29_mig29_paint_orm.png-07ecdc46a85a4b6dc4cb78e6f2738543.s3tc.ctex", "res://.godot/imported/mig29_mig29_paint_orm.png-07ecdc46a85a4b6dc4cb78e6f2738543.etc2.ctex"]
+dest_files=["res://.godot/imported/mig29_mig29_paint_orm.png-07ecdc46a85a4b6dc4cb78e6f2738543.ctex"]
 
 [params]
 

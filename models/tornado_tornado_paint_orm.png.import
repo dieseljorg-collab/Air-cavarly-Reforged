@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvr7obsabj3hy"
-path.s3tc="res://.godot/imported/tornado_tornado_paint_orm.png-431c093920a4da88c08cf053ddac9d5d.s3tc.ctex"
-path.etc2="res://.godot/imported/tornado_tornado_paint_orm.png-431c093920a4da88c08cf053ddac9d5d.etc2.ctex"
+path="res://.godot/imported/tornado_tornado_paint_orm.png-431c093920a4da88c08cf053ddac9d5d.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "790a8477bdc929f817f7e879001b8238"
@@ -16,7 +14,7 @@ generator_parameters={
 [deps]
 
 source_file="res://models/tornado_tornado_paint_orm.png"
-dest_files=["res://.godot/imported/tornado_tornado_paint_orm.png-431c093920a4da88c08cf053ddac9d5d.s3tc.ctex", "res://.godot/imported/tornado_tornado_paint_orm.png-431c093920a4da88c08cf053ddac9d5d.etc2.ctex"]
+dest_files=["res://.godot/imported/tornado_tornado_paint_orm.png-431c093920a4da88c08cf053ddac9d5d.ctex"]
 
 [params]
 

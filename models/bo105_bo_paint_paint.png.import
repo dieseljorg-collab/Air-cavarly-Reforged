@@ -3,11 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvy7motg7y5pc"
-path.s3tc="res://.godot/imported/bo105_bo_paint_paint.png-58736e78661d29751fe697b4b25bc0d8.s3tc.ctex"
-path.etc2="res://.godot/imported/bo105_bo_paint_paint.png-58736e78661d29751fe697b4b25bc0d8.etc2.ctex"
+path="res://.godot/imported/bo105_bo_paint_paint.png-58736e78661d29751fe697b4b25bc0d8.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "184bc4c6ac7391086d22f83ce99da3a2"
@@ -16,7 +14,7 @@ generator_parameters={
 [deps]
 
 source_file="res://models/bo105_bo_paint_paint.png"
-dest_files=["res://.godot/imported/bo105_bo_paint_paint.png-58736e78661d29751fe697b4b25bc0d8.s3tc.ctex", "res://.godot/imported/bo105_bo_paint_paint.png-58736e78661d29751fe697b4b25bc0d8.etc2.ctex"]
+dest_files=["res://.godot/imported/bo105_bo_paint_paint.png-58736e78661d29751fe697b4b25bc0d8.ctex"]
 
 [params]
 
