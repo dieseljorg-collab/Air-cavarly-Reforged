@@ -15,9 +15,12 @@ extends Control
 ## right then as centre. A square indicator bottom right shows the tilt. Only when tilt is off,
 ## or the phone has no motion sensor, does a cyclic thumbstick appear there instead.
 ## At a door gun, a round AIM stick takes that place (with the round FIRE button above it).
-## Rocket pods (Huey, Mi-8): a round red ROCKETS fire button just left of the tilt indicator,
-## under the right thumb, flying only (not at a door gun, hidden while the menu is open). Hold
-## it to ripple pairs, tap for one pair.
+## The pilot's weapons: one round FIRE button just left of the tilt indicator, under the right thumb,
+## named after the weapon it fires, and with more than one weapon a smaller WEAPON button beside it: tap
+## for the next one, hold for the list of all. Flying only (not at a door gun, hidden while the menu is open).
+## Hold FIRE to ripple rockets or keep the gun firing, tap for one pair.
+## Helicopters and aeroplanes have their own layout (`craft`), and the player can move, resize and hide
+## the buttons (HudLayout, LayoutEditor). In a full cockpit what has a switch there is not in the MENU (`in_pit`).
 ## TILT SETUP in the menu opens a panel for sensitivity, dead zone, response curve, smoothing,
 ## inverting, gyro steering and vibration; the choices are saved on the phone. Close to the ground a hover box shows the drift
 ## and the radar altitude.
@@ -200,10 +203,25 @@ var rockets_left := 0
 ## True while a finger holds the rocket fire button (the helicopter fires pairs while it is).
 var rocket_trigger := false
 var _rocket_touch := -1
-## More round fire buttons for the pilot's own weapons (the Gazelle's GUN and HOT), placed
-## around the ROCKETS button: id -> {"label", "count", "offset" (in button radii from it), "hold"}.
-## A press emits action(id); weapon_trigger[id] stays true while held.
+## The pilot's other weapons and the round buttons beside them: id -> {"label", "count", "hue"}; where each
+## one is: HudLayout. A press emits action(id); weapon_trigger[id] stays true while held.
 var weapon_buttons := {}
+## Those that share the one FIRE button, in the order WEAPON goes through them.
+const ARMS := ["rockets", "cannon", "missile", "bomb"]
+## A jet's own list (JetWeapons), [id, name, left] each, and the one picked: then FIRE is "jet_fire".
+var jet_arms: Array = []
+var jet_arm := ""
+## The weapon FIRE has on a helicopter; "" = the first it carries.
+var arm := ""
+var arms_open := false             # the list WEAPON shows while held
+const HOLD_LIST := 0.35            # s on WEAPON until the list opens
+var _arms_touch := -1
+var _arms_t := 0.0
+var _arms_over := ""               # the line under the finger that holds the list open
+## "heli" or "jet": whose layout the screen has (HudLayout.PAGES).
+var craft := "heli"
+## What the full cockpit in front of you has a working switch for: these buttons go meanwhile (FullPit).
+var in_pit := {}
 var weapon_trigger := {}
 var _weapon_touch := {}      # id -> touch index
 ## The guided missile's sight in screen pixels; Vector2.INF = not shown.
@@ -485,6 +503,15 @@ func _process(delta: float) -> void:
 	_blink = fmod(_blink + delta, 0.8)
 	_update_tilt(delta)
 	_update_fine_aim(delta)
+	if arms_open and not weapon_button_shown("weapon"):
+		arms_open = false
+	if _arms_touch != -1 and not weapon_button_shown("weapon"):
+		_arms_touch = -1
+	if _arms_touch != -1 and not arms_open:
+		_arms_t += delta
+		if _arms_t >= HOLD_LIST:
+			arms_open = true
+			if haptics_enabled: Haptics.buzz(20, 0.4)
 	# a Control under a CanvasLayer has no parent Control to size it, so fill the screen here
 	var vs := get_viewport_rect().size
 	if size != vs:
@@ -507,49 +534,126 @@ var _redraw_t := 0.0
 
 
 func _touched() -> bool:
-	return _slider_touch != -1 or _pedal_touch != -1 or _right_touch != -1 or not _pressed_button.is_empty()
+	return _slider_touch != -1 or _pedal_touch != -1 or _right_touch != -1 or _arms_touch != -1 or not _pressed_button.is_empty()
 
 
 # --- layout ------------------------------------------------------------------------------
+func _place(id: String) -> Rect2:
+	return HudLayout.place(craft, id, size, hidden_buttons)
+
+func _off(id: String) -> bool:
+	return HudLayout.hidden(craft, id)
+
+func _stick() -> Rect2:
+	return HudLayout.place("gun", "aim", size) if gunner_mode else _place("tilt")
+
 func _stick_radius() -> float:
-	return size.y * 0.15
+	return _stick().size.x * 0.5
 
 ## The collective slider's track, as a rect. 0 % at the bottom, 100 % at the top.
 func _slider_rect() -> Rect2:
-	var w := clampf(size.x * 0.05, 56.0, 90.0)
-	var top := size.y * 0.24
-	var bottom := size.y * 0.90
-	return Rect2(size.x * 0.035, top, w, bottom - top)
+	return _place("power")
 
 ## The pedal bar: centre and half-length.
 func _pedal_center() -> Vector2:
-	var sr := _slider_rect()
-	return Vector2(sr.end.x + size.x * 0.12, size.y * 0.84)
+	return _place("pedals").get_center()
 
 func _pedal_half() -> float:
-	return size.x * 0.085
+	return _place("pedals").size.x * 0.5
 
 func _right_center() -> Vector2:
-	return Vector2(size.x * 0.87, size.y * 0.70)
+	return _stick().get_center()
 
-## The round rocket fire button: left of the tilt indicator (or cyclic stick), right thumb.
+## The round FIRE button: left of the tilt indicator (or cyclic stick), right thumb.
 func rocket_center() -> Vector2:
-	return Vector2(size.x * 0.87 - _stick_radius() - rocket_radius() - size.x * 0.035, size.y * 0.74)
+	return weapon_center("rockets")
 
 func rocket_radius() -> float:
-	return size.y * 0.095
+	return weapon_radius("rockets")
+
+func _flying_buttons() -> bool:
+	return not gunner_mode and not menu_open and not calib_open and crash_dialog.is_empty() and not setup_only
+
+## The weapons FIRE can have, [id, name, left] each.
+func arms() -> Array:
+	if not jet_arms.is_empty():
+		return jet_arms
+	var out := []
+	for id: String in ARMS:
+		if id == "rockets":
+			if rockets_fitted: out.append([id, "ROCKETS", rockets_left])
+		elif weapon_buttons.has(id):
+			out.append([id, weapon_buttons[id].get("label", id.to_upper()), weapon_buttons[id].get("count", 0)])
+	return out
+
+func arm_now() -> String:
+	if not jet_arms.is_empty():
+		return jet_arm
+	var all := arms()
+	for a: Array in all:
+		if a[0] == arm: return arm
+	return all[0][0] if not all.is_empty() else ""
+
+## Another weapon for FIRE. What was firing stops.
+func pick_arm(id: String) -> void:
+	if not jet_arms.is_empty():
+		action.emit("pick_" + id)
+		return
+	if id != arm_now():
+		_rocket_touch = -1
+		rocket_trigger = false
+		for w: String in ARMS:
+			_weapon_touch.erase(w)
+			weapon_trigger.erase(w)
+	arm = id
+
+func next_arm() -> void:
+	if not jet_arms.is_empty():
+		action.emit("jet_weapon")
+		return
+	var all := arms()
+	for i in all.size():
+		if all[i][0] == arm_now():
+			pick_arm(all[(i + 1) % all.size()][0])
+			return
 
 func rocket_button_shown() -> bool:
-	return rockets_fitted and not gunner_mode and not menu_open and not calib_open \
-		and crash_dialog.is_empty() and not setup_only
+	return rockets_fitted and arm_now() == "rockets" and _flying_buttons()
+
+## The button a weapon has on the screen: they share FIRE.
+func _spot(id: String) -> String:
+	return "fire" if id in ARMS or id == "jet_fire" else id
 
 func weapon_center(id: String) -> Vector2:
-	var o: Vector2 = weapon_buttons[id].get("offset", Vector2.ZERO)
-	return rocket_center() + o * rocket_radius()
+	return _place(_spot(id)).get_center()
+
+func weapon_radius(id: String) -> float:
+	return _place(_spot(id)).size.x * 0.5
 
 func weapon_button_shown(id: String) -> bool:
-	return weapon_buttons.has(id) and not gunner_mode and not menu_open and not calib_open \
-		and crash_dialog.is_empty() and not setup_only
+	if not _flying_buttons() or _off(_spot(id)) or in_pit.has(id):
+		return false
+	if id == "weapon":
+		return arms().size() > 1
+	return weapon_buttons.has(id) and (id not in ARMS or arm_now() == id)
+
+## The list of weapons, over the WEAPON button: one line each.
+func _arms_rect(i: int) -> Rect2:
+	var n := arms().size()
+	var b := _place("weapon")
+	var s := Vector2(210.0, 54.0)
+	var all := Vector2(s.x, n * (s.y + 6.0) - 6.0)
+	var at := Vector2(b.get_center().x - s.x * 0.5, b.position.y - all.y - 14.0)
+	if at.y < 8.0:
+		at = Vector2(b.position.x - s.x - 14.0, b.get_center().y - all.y * 0.5)
+	at = at.clamp(Vector2(8, 8), (size - all - Vector2(8, 8)).max(Vector2(8, 8)))
+	return Rect2(at + Vector2(0, i * (s.y + 6.0)), s)
+
+func _arm_at(p: Vector2) -> String:
+	var all := arms()
+	for i in all.size():
+		if _arms_rect(i).grow(3.0).has_point(p): return all[i][0]
+	return ""
 
 func _button_h() -> float:
 	return clampf(size.y * 0.075, 40.0, 60.0)
@@ -561,17 +665,10 @@ func _buttons() -> Array:
 	if on_foot:
 		return []
 	var out := []
-	var gap := 8.0
 	var h := _button_h()
-	var w := clampf(size.x * 0.085, 104.0, 150.0)
-	var shown := []
 	for b in TOP_BUTTONS:
-		if not hidden_buttons.has(b[0]):
-			shown.append(b)
-	var x := size.x - gap - shown.size() * (w + gap) + gap
-	for b in shown:
-		out.append([b[0], labels.get(b[0], b[1]), Rect2(x, gap * 1.5, w, h)])
-		x += w + gap
+		if not hidden_buttons.has(b[0]) and not _off(b[0]) and (craft != "jet" or b[0] in ["view", "menu"]):
+			out.append([b[0], labels.get(b[0], b[1]), _place(b[0])])
 	if not crash_dialog.is_empty():
 		var cr := crash_rect()
 		var by := cr.end.y - h - 14.0
@@ -658,9 +755,13 @@ func menu_tabs() -> Array:
 func _tab_items(tab: String) -> Array:
 	var out := []
 	for it in MENU_ITEMS:
-		if it[2] == tab and not hidden_buttons.has(it[0]) and (not crew_seat or it[0] in CREW_SEAT_ITEMS):
+		if it[2] == tab and not gone(it[0]) and (not crew_seat or it[0] in CREW_SEAT_ITEMS):
 			out.append(it)
 	return out
+
+## Not in the menu now: the aircraft has no such thing, or the cockpit has the switch for it.
+func gone(id: String) -> bool:
+	return hidden_buttons.has(id) or in_pit.has(id)
 
 func _tab_of(id: String) -> String:
 	for it in MENU_ITEMS:
@@ -683,7 +784,7 @@ func _fix_menu_tab() -> void:
 func _open_menu() -> void:
 	menu_open = true
 	for id: String in alert:
-		if alert[id] and _is_menu_item(id) and not hidden_buttons.has(id):
+		if alert[id] and _is_menu_item(id) and not gone(id):
 			menu_tab = _tab_of(id)
 			break
 	_fix_menu_tab()
@@ -751,6 +852,13 @@ func _touch_down(index: int, p: Vector2) -> void:
 	if on_foot:
 		_look_touches[index] = p
 		return
+	if arms_open:                       # the list stands open: a line picks, anywhere else shuts it
+		var hit := _arm_at(p)
+		arms_open = false
+		if hit != "":
+			pick_arm(hit)
+		_pressed_button[index] = ""
+		return
 	for b in _buttons():
 		if (b[2] as Rect2).grow(5.0).has_point(p):
 			_pressed_button[index] = b[0]
@@ -781,8 +889,13 @@ func _touch_down(index: int, p: Vector2) -> void:
 		rocket_trigger = true
 		action.emit("rockets")     # one pair at once, even on a quick tap
 		return
+	if _arms_touch == -1 and weapon_button_shown("weapon") and p.distance_to(weapon_center("weapon")) < weapon_radius("weapon") * 1.15:
+		_arms_touch = index
+		_arms_t = 0.0
+		_arms_over = ""
+		return
 	for wid: String in weapon_buttons:
-		if not _weapon_touch.has(wid) and weapon_button_shown(wid) and p.distance_to(weapon_center(wid)) < rocket_radius() * 1.15:
+		if not _weapon_touch.has(wid) and weapon_button_shown(wid) and p.distance_to(weapon_center(wid)) < weapon_radius(wid) * 1.15:
 			_weapon_touch[wid] = index
 			weapon_trigger[wid] = true
 			action.emit(wid)
@@ -793,7 +906,7 @@ func _touch_down(index: int, p: Vector2) -> void:
 		_touch_move(index, p)
 		return
 	var pc := _pedal_center()
-	if _pedal_touch == -1 and not sight_mode and not crew_seat and absf(p.y - pc.y) < 60.0 and absf(p.x - pc.x) < _pedal_half() + 30.0:
+	if _pedal_touch == -1 and not sight_mode and not crew_seat and not _off("pedals") and absf(p.y - pc.y) < 60.0 and absf(p.x - pc.x) < _pedal_half() + 30.0:
 		_pedal_touch = index
 		_touch_move(index, p)
 		return
@@ -820,7 +933,9 @@ func take_pinch() -> float:
 
 func _touch_move(index: int, p: Vector2) -> void:
 	var r := _stick_radius()
-	if index == _slider_touch:
+	if index == _arms_touch:
+		_arms_over = _arm_at(p) if arms_open else ""
+	elif index == _slider_touch:
 		var sr := _slider_rect()
 		collective = clampf((sr.end.y - p.y) / sr.size.y, 0.0, 1.0)
 	elif index == _pedal_touch:
@@ -850,6 +965,15 @@ func _touch_move(index: int, p: Vector2) -> void:
 
 
 func _touch_up(index: int) -> void:
+	if index == _arms_touch:
+		_arms_touch = -1
+		if not arms_open:
+			next_arm()                  # a tap
+		elif _arms_over != "":
+			pick_arm(_arms_over)        # slid onto a line and let go; else the list stays for a tap
+			arms_open = false
+		_arms_over = ""
+		return
 	for wid: String in _weapon_touch.keys():
 		if _weapon_touch[wid] == index:
 			_weapon_touch.erase(wid)
@@ -878,6 +1002,8 @@ func release_all() -> void:
 	for wid: String in _weapon_touch:
 		weapon_trigger[wid] = false
 	_weapon_touch.clear()
+	_arms_touch = -1
+	arms_open = false
 	_rocket_touch = -1
 	rocket_trigger = false
 	_slider_touch = -1
@@ -956,6 +1082,8 @@ func _draw_flight_levers(ring: Color, fill: Color, knob: Color) -> void:
 	_text(Vector2(sr.position.x - 4.0, sr.position.y - 14.0), "%s  %d%%" % [lever_name, int(collective * 100.0)], 19)
 
 	# pedal bar
+	if _off("pedals"):
+		return
 	var pc := _pedal_center()
 	var ph := _pedal_half()
 	_box(Rect2(pc.x - ph, pc.y - 14.0, ph * 2.0, 28.0), Color(0.05, 0.065, 0.065, 0.5), Color(1, 1, 1, 0.4), 2, 14)
@@ -976,7 +1104,7 @@ func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) ->
 		var sv := aim_stick if gunner_mode else cyclic_input()
 		draw_circle(rc + Vector2(sv.x, -sv.y) * r, r * 0.32, knob)
 		_text(rc + Vector2(-r, r + 22), "AIM" if gunner_mode else ("YOKE" if lever_name == "POWER" else "CYCLIC"), 19)
-	elif not crew_seat:
+	elif not crew_seat and not _off("tilt"):
 		var half := r * 0.7
 		var box := Rect2(rc - Vector2(half, half), Vector2(half, half) * 2.0)
 		draw_rect(box, fill, true)
@@ -1003,12 +1131,34 @@ func _draw_stick_and_weapons(r: float, ring: Color, fill: Color, knob: Color) ->
 		elif _weapon_touch.has(wid):
 			_weapon_touch.erase(wid)
 			weapon_trigger[wid] = false
+	if weapon_button_shown("weapon"):
+		_draw_round(weapon_center("weapon"), "WEAPON", -1, Color(1.0, 0.72, 0.2), _arms_touch != -1, arms_open, weapon_radius("weapon"))
 	if not gunner_mode and not calib_open and crash_dialog.is_empty():
 		_draw_sights()
 
 	if not landing_aid.is_empty() and not calib_open and not sight_mode:
 		_draw_landing_aid()
 	_draw_rest()
+	if arms_open:
+		_draw_arms()
+
+
+## The list of weapons: the picked one amber, how much is left on the right.
+func _draw_arms() -> void:
+	var all := arms()
+	for i in all.size():
+		var box := _arms_rect(i)
+		var on: bool = all[i][0] == arm_now()
+		var empty: bool = int(all[i][2]) == 0
+		var bg := Color(0.95, 0.65, 0.15, 0.95) if on else Color(0.06, 0.08, 0.08, 0.88)
+		if _arms_over == all[i][0]:
+			bg = bg.lightened(0.25)
+		_box(box, bg, Color(1, 1, 1, 0.3), 2, 10)
+		var ink := Color(0.05, 0.05, 0.05) if on else (Color(1, 1, 1, 0.45) if empty else Color.WHITE)
+		draw_string(_ui(), box.position + Vector2(16, 35), all[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ink)
+		var n := "EMPTY" if empty else str(all[i][2])
+		var w := _ui().get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		draw_string(_ui(), Vector2(box.end.x - 16.0 - w, box.position.y + 34.0), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, ink)
 
 
 func _draw_rest() -> void:
@@ -1112,6 +1262,10 @@ func _draw_plain_button(id: String, label: String, rect: Rect2) -> void:
 	_box(rect, bg, Color(1, 1, 1, 0.35), 2, 12)
 	var col := Color(0.05, 0.05, 0.05) if on else Color.WHITE
 	var fs := 30 if label.length() == 1 else 21
+	if id in ["view", "gunner", "sight", "menu"]:
+		fs = int(21.0 * clampf(HudLayout.scale_of(craft, id), 0.7, 1.5))
+		while fs > 11 and _ui().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rect.size.x - (44.0 if id == "menu" else 10.0):
+			fs -= 1
 	if id == "menu":
 		# a menu icon (three bars) or, while open, a cross to close it
 		label = "CLOSE" if menu_open else "MENU"
@@ -1215,7 +1369,7 @@ func _split_label(label: String) -> Array:
 
 
 func _draw_rocket_button() -> void:
-	_draw_round(rocket_center(), "ROCKETS", rockets_left, Color(0.95, 0.3, 0.2), _rocket_touch != -1)
+	_draw_round(rocket_center(), "ROCKETS", rockets_left, Color(0.95, 0.3, 0.2), _rocket_touch != -1, false, rocket_radius())
 
 
 func _draw_weapon_button(id: String) -> void:
@@ -1232,13 +1386,12 @@ func _draw_weapon_button(id: String) -> void:
 	var on: bool = n < 0 and bool(lit.get(id, false))
 	var call_out: bool = alert.get(id, false) and _blink < 0.4      # flashing: press me (FLARE when a missile is called)
 	_draw_round(weapon_center(id), b.get("label", id.to_upper()), n, Color(1.0, 0.25, 0.1) if call_out else hue,
-		_weapon_touch.has(id), on or call_out)
+		_weapon_touch.has(id), on or call_out, weapon_radius(id))
 
 
 ## A round weapon button: dark glass inside a coloured ring, the name with the count under it.
 ## `n` below 0 shows no count.
-func _draw_round(c: Vector2, label: String, n: int, hue: Color, held: bool, on := false) -> void:
-	var rr := rocket_radius()
+func _draw_round(c: Vector2, label: String, n: int, hue: Color, held: bool, on: bool, rr: float) -> void:
 	var empty := n == 0
 	if empty:
 		hue = Color(0.6, 0.6, 0.6)
@@ -1246,16 +1399,17 @@ func _draw_round(c: Vector2, label: String, n: int, hue: Color, held: bool, on :
 	draw_circle(c, rr, Color(0.05, 0.06, 0.06, 0.45), true, -1.0, true)
 	draw_circle(c, rr - 5.0, Color(hue, 0.85 if on else (0.7 if held else 0.3)), true, -1.0, true)
 	draw_arc(c, rr - 1.5, 0, TAU, 48, Color(hue.lightened(0.25), 0.95), 3.0, true)
-	var fs := 21
+	var k := clampf(rr / maxf(size.y * 0.095, 1.0), 0.7, 1.5)       # bigger buttons, bigger words
+	var fs := int(21.0 * k)
 	while fs > 13 and _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rr * 1.7:
 		fs -= 1
 	var tw := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	_text(c + Vector2(-tw * 0.5, 0.0 if n >= 0 else 7.0), label, fs)
+	_text(c + Vector2(-tw * 0.5, 0.0 if n >= 0 else fs * 0.34), label, fs)
 	if n < 0:
 		return
 	var t := str(n)
-	var nw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-	_text(c + Vector2(-nw * 0.5, 23.0), t, 22, Color(1, 0.85, 0.3))
+	var nw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(22.0 * k)).x
+	_text(c + Vector2(-nw * 0.5, 23.0 * k), t, int(22.0 * k), Color(1, 0.85, 0.3))
 
 
 ## The missile sight (a cross: keep it on the target until the missile hits) and the helmet
@@ -1298,7 +1452,7 @@ func _draw_message() -> void:
 func _draw_landing_aid() -> void:
 	# beside the aircraft in the chase view; with a sling load on the other side, clear of GUN, ROCKETS and RELEASE
 	var slung := landing_aid.has("load") or weapon_buttons.has("release")
-	var c := Vector2(size.x * (0.32 if slung else 0.68), size.y * 0.62)
+	var c := Vector2(size.x * (0.32 if slung else 0.68), size.y * (0.62 if slung else 0.53))
 	var half := size.y * 0.085
 	var hover: bool = landing_aid.get("hover", false)
 	var line := Color(0.45, 1.0, 0.55, 0.85) if hover else Color(1, 1, 1, 0.7)

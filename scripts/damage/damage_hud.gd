@@ -67,12 +67,15 @@ func _draw() -> void:
 		draw_string(_font, r.position + Vector2((bw - tw) * 0.5, bh * 0.5 + fs * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.BLACK if level < 2 else Color.WHITE)
 
 	# damage diagram: top view, nose up
-	var scale := clampf(size.y * 0.012, 6.0, 11.0)
+	var page := "jet" if heli.def.plane else "heli"
+	if HudLayout.hidden(page, "damage"):
+		return
+	var panel := HudLayout.place(page, "damage", size)
+	var scale := panel.size.x / 19.0
 	var at := scale               # an aeroplane is drawn smaller: its wings must fit
 	if d.plane:
 		at *= 0.45
-	var origin := Vector2(maxf(size.x * 0.16, 200.0), size.y * 0.48)
-	var panel := Rect2(origin + Vector2(-9.5, -6.5) * scale, Vector2(19, 19.5) * scale)
+	var origin := panel.position + Vector2(9.5, 6.5) * scale
 	draw_rect(panel, Color(0, 0, 0, 0.4))
 	for z in d.zones:
 		if z.part_of != "" or z.system == "cabin":

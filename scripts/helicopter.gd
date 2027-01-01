@@ -625,6 +625,9 @@ func _configure_controls() -> void:
 		controls.hidden_buttons["sight"] = true
 	controls.lever_name = "POWER" if def.plane else "COLL"
 	controls.pedal_name = "RUDDER" if def.plane else "PEDALS"
+	controls.craft = "jet" if def.plane else "heli"
+	controls.arm = ""
+	controls.arms_open = false
 	for id in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
 		controls.labels.erase(id)
 	controls.labels.merge(def.door_labels, true)
@@ -648,17 +651,18 @@ func _configure_controls() -> void:
 		controls.hidden_buttons["gear"] = true
 	controls.rockets_left = rockets.left
 	controls.weapon_buttons.clear()
+	controls.jet_arms = []
 	if weapons.fitted():
-		controls.weapon_buttons["jet_fire"] = {"label": weapons.title(), "count": weapons.left(), "offset": Vector2.ZERO}
-		controls.weapon_buttons["jet_weapon"] = {"label": "WEAPON", "count": -1, "offset": Vector2(-2.3, 0.0), "hue": Color(1.0, 0.72, 0.2)}
+		controls.weapon_buttons["jet_fire"] = {"label": weapons.title(), "count": weapons.left()}
+		_list_jet_arms()
 	elif cannon.fitted():
-		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo, "offset": Vector2(0.0, -2.3)}
+		controls.weapon_buttons["cannon"] = {"label": "GUN", "count": cannon.ammo}
 	if bombs.fitted() and not weapons.fitted():
-		controls.weapon_buttons["bomb"] = {"label": "BOMBS", "count": bombs.left, "offset": Vector2(-2.3, 0.0), "hue": Color(1.0, 0.72, 0.2)}
+		controls.weapon_buttons["bomb"] = {"label": "BOMBS", "count": bombs.left, "hue": Color(1.0, 0.72, 0.2)}
 	if missiles.has_missiles() and not weapons.fitted():
-		controls.weapon_buttons["missile"] = {"label": missiles.label(), "count": missiles.left, "offset": Vector2(-2.3, 0.0)}
+		controls.weapon_buttons["missile"] = {"label": missiles.label(), "count": missiles.left}
 	if flares.fitted():
-		controls.weapon_buttons["flare"] = {"label": "FLARE", "count": flares.left, "offset": Vector2(3.4, -3.0)}
+		controls.weapon_buttons["flare"] = {"label": "FLARE", "count": flares.left}
 	if flares.fitted() and def.missile_warner:
 		controls.hidden_buttons.erase("flares_auto")
 	else:
@@ -675,12 +679,20 @@ func _configure_controls() -> void:
 	if riding:                       # the pilot's weapons
 		controls.rockets_fitted = false
 		controls.weapon_buttons.clear()
+		controls.jet_arms = []
 	# door buttons this aircraft has no door for (the Mi-8 has no cockpit doors, only the Hip a rear one)
 	for b in ["door_cockpit_l", "door_cockpit_r", "door_cabin_l", "door_cabin_r", "door_rear"]:
 		if DOORS.has(b):
 			controls.hidden_buttons.erase(b)
 		else:
 			controls.hidden_buttons[b] = true
+	if DOORS.size() > 1: controls.hidden_buttons.erase("doors_all")
+	else: controls.hidden_buttons["doors_all"] = true      # a jet's canopy has its own
+
+
+func _list_jet_arms() -> void:
+	controls.jet_arms = weapons.carried.map(func(k: String) -> Array: return [k, weapons.title(k), weapons.left(k)])
+	controls.jet_arm = weapons.current()
 
 
 func _load_model() -> void:
@@ -867,6 +879,9 @@ func _find_effects() -> void:
 func _on_action(id: String) -> void:
 	if riding and id not in RIDER_ACTIONS:
 		return                       # the pilot's business
+	if id.begins_with("pick_"):
+		weapons.pick(id.trim_prefix("pick_"))
+		return
 	match id:
 		"engine":
 			fm.engine_on = not fm.engine_on
@@ -1338,9 +1353,9 @@ func _radar_watch(dt: float) -> void:
 	_radar_was = now
 	var about := _radar_seen_t < 8.0 or radar.jam_on
 	_radar_button("chaff", radar.chaff_capacity > 0 and about,
-		{"label": "CHAFF", "count": radar.chaff_left, "offset": Vector2(1.82, -4.68), "hue": Color(0.35, 0.72, 1.0)})
+		{"label": "CHAFF", "count": radar.chaff_left, "hue": Color(0.35, 0.72, 1.0)})
 	_radar_button("jam", radar.has_jammer and about,
-		{"label": "HOT" if radar.too_hot() else "JAM", "count": -1, "offset": Vector2(3.98, -5.07), "hue": Color(0.6, 0.6, 0.6) if radar.too_hot() else Color(0.4, 0.85, 0.4)})
+		{"label": "HOT" if radar.too_hot() else "JAM", "count": -1, "hue": Color(0.6, 0.6, 0.6) if radar.too_hot() else Color(0.4, 0.85, 0.4)})
 
 
 func _radar_button(id: String, shown: bool, look: Dictionary) -> void:
@@ -1491,7 +1506,7 @@ func _event_text(e: Dictionary) -> String:
 		if def.fire_bottles.is_empty():
 			return t + ": ENGINE OFF AND AUTOROTATE"
 		if damage.bottles_left > 0 and not damage.auto_first_shot:
-			return t + ": MENU > FIRE EXT"
+			return t + (": press FIRE, the switch" if controls and controls.gone("fire_ext") else ": MENU > FIRE EXT")
 	return t
 
 
@@ -1508,7 +1523,7 @@ func _plane_event_text(e: Dictionary) -> String:
 			return t
 		"fire":
 			if damage.bottles_left > 0:
-				return t + ": MENU > FIRE EXT"
+				return t + (": press FIRE, the switch" if controls and controls.gone("fire_ext") else ": MENU > FIRE EXT")
 	if z and z.system == "engine" and e["type"] in ["engine_out", "destroyed"]:
 		return t + (": MORE POWER ON THE OTHER%s, KEEP ABOVE %d KT" % ["S" if damage.zone("engine_3") else "", int(wings().engine_out_kt)]
 				if fm.power_available > 0.4 else ": HOLD %d KT, LAND NOW" % int(wings().glide_kt))
@@ -1608,6 +1623,7 @@ func _read_inputs(dt: float) -> void:
 			and (bool(controls.weapon_trigger.get("cannon", false)) or (weapons.current() == "gun" and bool(controls.weapon_trigger.get("jet_fire", false))) or pit_trigger or Input.is_physical_key_pressed(KEY_F))
 	if controls.weapon_buttons.has("jet_fire"):
 		var held := weapons.locked()
+		_list_jet_arms()
 		controls.weapon_buttons["jet_fire"].merge({"label": weapons.title(), "count": weapons.left(),
 			"hue": Color(0.3, 0.9, 0.35) if held else Color(0.95, 0.3, 0.2)}, true)
 	if controls.weapon_buttons.has("cannon"):
@@ -2029,7 +2045,7 @@ func plane_status() -> String:
 		return ""
 	if fm.on_ground:
 		if not fm.engine_on:
-			return "ENGINES OFF: MENU > ENGINE"
+			return "ENGINES OFF: LOOK > START-UP" if controls and controls.gone("engine") else "ENGINES OFF: MENU > ENGINE"
 		if fm.rpm < 0.95:
 			return "STARTING THE ENGINES"
 		if w.reversing:
@@ -2141,7 +2157,7 @@ func _update_hud() -> void:
 			if damage.bottles_left > 0 else "EXT EMPTY"
 	controls.lit["fire_ext"] = false
 	controls.alert = {
-		"menu": fire and not controls.menu_open and (not has_ext or damage.bottles_left > 0 or fm.engine_on),
+		"menu": fire and not controls.menu_open and not controls.gone("fire_ext" if has_ext and damage.bottles_left > 0 else "engine") and (not has_ext or damage.bottles_left > 0 or fm.engine_on),
 		"fire_ext": fire and has_ext and damage.bottles_left > 0,
 		"engine": fire and fm.engine_on and (not has_ext or damage.bottles_left == 0),
 		"flare": _missile_alert > 0.0 and flares.left > 0,
@@ -2203,6 +2219,9 @@ func _plane_hud() -> void:
 			int(fm.airspeed_kt()), int(fm.radar_alt_ft()), int(fm.vertical_speed_fpm()), int(fm.heading_deg()),
 			roundi(w.flap * 100.0), "DOWN" if w.gear > 0.98 else ("UP" if w.gear < 0.02 else "MOVING"), WeatherDef.report(fm.wind), plane_status()],
 	])
+	if def.hud_glass != "" and not controls.in_pit.is_empty():
+		var word := plane_status()           # the head-up display and the instruments have all the numbers
+		controls.hud_lines = PackedStringArray([] if word == "AIRBORNE" or word == "" else [word])
 	if load_line != "":
 		controls.hud_lines.append(load_line)
 	if fm.on_ground and not _was_down and not fm.crashed and w.touchdown_fpm > 1.0:
@@ -2263,9 +2282,9 @@ var _sight_on_gun := false           # the sight is set for the fixed gun (else 
 func _sight_weapon() -> String:
 	var gun := cannon.fitted() and cannon.ammo > 0
 	var rkt := rockets.has_rockets() and rockets.left > 0
-	if controls.weapon_trigger.get("cannon", false):
+	if controls.weapon_trigger.get("cannon", false) or controls.arm_now() == "cannon":
 		_sight_on_gun = true
-	elif controls.rocket_trigger:
+	elif controls.rocket_trigger or controls.arm_now() == "rockets":
 		_sight_on_gun = false
 	if gun and (_sight_on_gun or not rkt):
 		return "gun"

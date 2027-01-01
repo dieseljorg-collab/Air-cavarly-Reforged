@@ -192,6 +192,9 @@ func _menu(w: Node) -> void:
 
 
 func _act(c: TouchControls, id: String) -> void:
+	if rng.randf() < 0.1 and not c.arms().is_empty():     # WEAPON, tapped, or a line of its list
+		c.next_arm()
+		c.pick_arm(c.arms()[rng.randi() % c.arms().size()][0])
 	_note(id)
 	c.action.emit(id)
 

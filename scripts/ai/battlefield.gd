@@ -3370,7 +3370,9 @@ func _update_label() -> void:
 	if _label == null:
 		return
 	var lines := PackedStringArray()
-	if not mine.is_empty() or not mirror:
+	if heli.def.plane and heli.def.seats.is_empty():
+		states.clear()                       # a jet has no squad to look after
+	elif not mine.is_empty() or not mirror:
 		lines.append("SQUAD  %d aboard   %d on the ground   %d wounded   %d dead" % [aboard_n, ground, hurt_ground + hurt_aboard, down])
 	if not states.is_empty():
 		var parts := PackedStringArray()
