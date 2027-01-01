@@ -113,6 +113,8 @@ var _hud: RadioMarkHud
 ## Climbed out of the parked aircraft (walk): no AI crew, no missions for it.
 var walking := false
 var ride: VehicleRide
+## Free flight: the practice enemies, which the radio reaches too.
+var practice: PracticeDirector
 
 
 func setup(h: Helicopter, b: Battlefield, c: TouchControls, p_layer: CanvasLayer, p_cam: Camera3D,
@@ -1112,8 +1114,10 @@ func radio_items() -> Array:
 		out.append(["pilot", "TAKE THE CONTROLS"])
 	if free_flight and aboard() and state == "base":
 		out.append(["class", "CLASS: %s" % String(MarineClass.get_class_def(class_id)["name"])])
+	if practice and (walking or ride.riding()):
+		out.append(["practice", "PRACTICE ENEMIES"])
 	if ride and ride.riding():
-		return _ride_items()
+		return out + _ride_items()
 	if walking:
 		out.append(["pilot", "NEW AIRCRAFT AT THE BASE" if heli.fm.crashed else "BACK IN THE PILOT'S SEAT"])
 		out.append(["call_vehicle", "CALL A VEHICLE"])
@@ -1257,6 +1261,8 @@ func radio(id: String) -> void:
 	if _ground_order(id):
 		return
 	match id:
+		"practice":
+			practice.open_panel()
 		"pilot":
 			if walking and heli.fm.crashed:
 				heli._reset()
