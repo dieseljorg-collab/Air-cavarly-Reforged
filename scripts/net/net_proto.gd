@@ -8,7 +8,7 @@ extends RefCounted
 ## the rest are short Arrays of numbers, vectors and strings.
 
 ## Bump when a message changes: a host and a client with different numbers refuse each other.
-const VERSION := 16
+const VERSION := 17
 
 # lobby (NetSession)
 const HELLO := "hello"           # client -> host: [HELLO, VERSION, aircraft id, name]

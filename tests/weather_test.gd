@@ -33,6 +33,45 @@ func _init() -> void:
 	fails += _check("less on a clear day than in a storm", WeatherDef.brownout(4.0, d, 0.5, 0.0, 1.0, 0.55) < hover)
 	fails += _check("visibility sets fog: 900 m is thicker than 9 km", WeatherDef.fog_density(900.0) > WeatherDef.fog_density(9000.0) * 5.0)
 
+	# winter: three weathers with snow on the ground, and what the land is made of then
+	var snowy := WeatherDef.PRESETS.keys().filter(func(id: String) -> bool: return WeatherDef.winter(WeatherDef.resolve(id, 1)))
+	fails += _check("WINTER, SNOWFALL and BLIZZARD have snow on the ground %s" % [snowy], snowy == ["winter", "snow", "blizzard"])
+	var code := "shader_type spatial;\n#ifdef SNOW\n#endif"
+	Winter.on = false
+	var bare := MeshBatch.new()
+	bare.box(Vector3.ZERO, Vector3.ONE, Color.BLACK)
+	fails += _check("no winter: shaders and roofs as they were", Winter.shader(code) == code and bare.cols[0] == Color.BLACK)
+	Winter.on = true
+	var white := MeshBatch.new()
+	white.box(Vector3.ZERO, Vector3.ONE, Color.BLACK)
+	fails += _check("winter: snow on top of a box, not on its sides", white.cols[0].r > 0.6 and white.cols[6].r < 0.1)
+	var swept := MeshBatch.new()
+	swept.snow = false
+	swept.box(Vector3.ZERO, Vector3.ONE, Color.BLACK)
+	fails += _check("a swept pad stays bare", swept.cols[0] == Color.BLACK)
+	fails += _check("winter: the shaders draw snow", Winter.shader(code).contains("#define SNOW"))
+	Winter.on = false
+	# falling snow stays still in the world while the camera moves, and keeps out of the aircraft
+	var eye := Transform3D(Basis.IDENTITY, Vector3(14000, 300, -9000))
+	var fall := Snowfall.new()
+	fall.setup(1.0, Vector3.ZERO)
+	var flake := Vector3(0.3, 0.6, 0.2)
+	var where := func() -> Vector3:
+		var s: Vector3 = fall._mat.get_shader_parameter("shift")
+		var f := (flake + s).posmod(1.0) - Vector3.ONE * 0.5
+		return fall.position + f * Snowfall.BOX
+	fall.follow(eye, 0.0)
+	var f0: Vector3 = where.call()
+	eye.origin += Vector3(0.5, 0.0, 0.5)
+	fall.follow(eye, 0.0)
+	fails += _check("a flake stays where it is as the camera moves (%.3f m)" % f0.distance_to(where.call()), f0.distance_to(where.call()) < 0.02)
+	fall.follow(eye, 0.1)
+	fails += _check("and falls", absf(f0.y - (where.call() as Vector3).y - Snowfall.FALL * 0.1) < 0.02)
+	for id: String in ["uh60", "ch47", "c130"]:
+		var c := Snowfall.cabin(AircraftDef.by_id(id))
+		fails += _check("no snow inside the %s (%.1f x %.1f x %.1f m)" % [id, c.x * 2, c.y, c.z * 2], c.x >= 1.1 and c.x < 25.0 and c.z >= 4.0)
+	fall.free()
+
 	# the wind moves the aircraft: hands off in a hover, it drifts downwind
 	var storm := WeatherDef.resolve("dust", 7)
 	var wv := WeatherDef.wind_vector(storm)

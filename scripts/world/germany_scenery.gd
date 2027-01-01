@@ -168,11 +168,13 @@ func _airfield() -> void:
 
 
 func _pad(b: MeshBatch, at: Vector2, r: float) -> void:
+	b.snow = false                                # the pads are swept
 	b.cylinder(Vector3(at.x, 0.0, at.y), r, 0.06, 14, Color(0.26, 0.26, 0.27))
 	var k := r / 11.0
 	for x: float in [-2.5, 2.5]:
 		b.box(Vector3(at.x + x * k, 0.06, at.y), Vector3(1.0 * k, 0.02, 8.0 * k), WHITE)
 	b.box(Vector3(at.x, 0.06, at.y), Vector3(4.0 * k, 0.02, 1.0 * k), WHITE)
+	b.snow = Winter.on
 
 
 # --- the highway strip -----------------------------------------------------------------------

@@ -33,8 +33,8 @@ func setup(t: Terrain, clearings: Array) -> void:
 	terrain = t
 	_clearings = clearings
 	var mat := MeshBatch.vertex_color_material(1.0)
-	_meshes = {"pine": _pine_mesh(mat), "broad": _beech_mesh(mat), "bush": _bush_mesh(mat), "rock": _rock_mesh(mat)}
-	_far_mesh = _far_mesh_make(mat)
+	_meshes = {"pine": _pine_mesh(mat), "broad": _bare_mesh() if Winter.on else _beech_mesh(mat), "bush": _bush_mesh(mat), "rock": _rock_mesh(mat)}
+	_far_mesh = _far_mesh_make(_far_winter_material() if Winter.on else mat)
 
 
 ## Keep trees off a spot from now on (a crash site or a medevac pickup, so there is room to
@@ -73,7 +73,7 @@ func install(s: Vector2i, data: Dictionary) -> void:
 		var patches: Dictionary = data["near"][kind]
 		for key in patches:
 			var mmi := _multimesh(_meshes[kind], patches[key])
-			mmi.visibility_range_end = ranges[kind] * GraphicsQuality.veg_range()
+			mmi.visibility_range_end = _bare_range() if Winter.on and kind == "broad" else ranges[kind] * GraphicsQuality.veg_range()
 			mmi.visibility_range_end_margin = 30.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind != "bush" \
 					else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -129,6 +129,7 @@ func section_buffers(_store: Array, s: Vector2i) -> Dictionary:
 	var z0 := terrain.origin.y + s.y * w
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242 + s.x * 7919 + s.y * 104729
+	var winter := Winter.on
 	var near := {"pine": {}, "broad": {}, "bush": {}, "rock": {}}
 	var far := PackedFloat32Array()
 	var filler := PackedFloat32Array()       # every other tree's stand-in is only drawn half as far
@@ -196,14 +197,18 @@ func section_buffers(_store: Array, s: Vector2i) -> Dictionary:
 			counts.y += 1
 			continue
 		var pine := kind == "pine"
-		if not pine and rng.randf() < 0.22:           # autumn: some have turned
+		if winter:
+			tint = Color(tint.r, tint.r, tint.r)
+		if not pine and not winter and rng.randf() < 0.22:           # autumn: some have turned
 			tint = Color(1.75, 1.05, 0.7) if rng.randf() < 0.5 else Color(1.5, 1.15, 0.7)
 		var ys := sc * rng.randf_range(0.92, 1.12)
 		var foot := Vector3(px, y - 0.3, pz)
 		_add(near[kind], nk, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc, ys, sc)), foot), tint)
 		var fs := Vector3(sc * (3.6 if pine else 5.4), sc * (10.0 if pine else 8.0), sc * (3.6 if pine else 5.4))
 		var fcol := Color(0.15, 0.25, 0.13) if pine else Color(0.24, 0.33, 0.15)
-		(far if counts.x % 2 == 0 else filler).append_array(_floats(Transform3D(Basis(Vector3.UP, yaw).scaled(fs), foot), fcol * Color(tint.r, tint.g, tint.b)))
+		if winter:               # snow in the crown; alpha 0 marks a bare tree (_far_winter_material)
+			fcol = Color(0.34, 0.40, 0.38) if pine else Color(0.50, 0.47, 0.45, 0.0)
+		(far if counts.x % 2 == 0 else filler).append_array(_floats(Transform3D(Basis(Vector3.UP, yaw).scaled(fs), foot), fcol * Color(tint.r, tint.g, tint.b, 1.0)))
 		var boxes := ObstacleIndex.tree_boxes(foot, (1.7 if pine else 2.3) * sc, (2.2 if pine else 2.6) * ys, (10.0 if pine else 8.0) * ys, 0.25 * sc)
 		ObstacleIndex.put_lazy(solids["trunk"], boxes[0][0])
 		ObstacleIndex.put_lazy(solids["foliage"], boxes[1][0])
@@ -256,12 +261,104 @@ func _on_road(x: float, z: float) -> bool:
 # --- meshes (about 20-40 triangles each) ---------------------------------------------------
 func _pine_mesh(mat: Material) -> ArrayMesh:
 	var b := MeshBatch.new()
+	b.snow = false
 	b.cone(Vector3.ZERO, 0.28, 3.0, 4, Color(0.33, 0.24, 0.17), 0.18)
 	var green := Color(0.16, 0.29, 0.15)
 	b.cone(Vector3(0, 2.0, 0), 2.6, 4.6, 6, green, 0.0, 0.0)
 	b.cone(Vector3(0, 4.4, 0), 2.0, 4.0, 6, green.lightened(0.05), 0.0, 0.5)
 	b.cone(Vector3(0, 6.8, 0), 1.3, 3.8, 5, green.lightened(0.1), 0.0, 0.2)
+	if Winter.on:                # snow on every tier, thinning out to dark tips of the branches
+		_snow_on(b, [[2.0, 6.6], [4.4, 8.4], [6.8, 10.6]], Color(0.13, 0.20, 0.14))
 	return b.commit(mat)
+
+
+## Winter: recolours the corners of a crown, white at the top of each tier ([its foot, its tip]) and `dark` at its foot. The
+## trunk (brown) is left alone.
+static func _snow_on(b: MeshBatch, tiers: Array, dark: Color) -> void:
+	for t in range(0, b.verts.size(), 3):
+		if b.cols[t].r > b.cols[t].g:
+			continue
+		var low := minf(b.verts[t].y, minf(b.verts[t + 1].y, b.verts[t + 2].y))
+		for k in range(t, t + 3):
+			for e: Array in tiers:
+				if absf(low - float(e[0])) < 0.05:
+					# uneven from branch to branch
+					var a := 0.20 + 0.14 * sin(b.verts[k].x * 5.1 + b.verts[k].z * 3.7)
+					b.cols[k] = dark.lerp(Winter.COLOUR, 0.95 if b.verts[k].y > low + 0.5 else a)
+
+
+## A bare broadleaf tree: three crossed cards with its branches on them (tools/germany/bare_tree.py).
+static func _bare_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 3:
+		var side := Vector3.RIGHT.rotated(Vector3.UP, PI * k / 3.0) * 3.7
+		var c := [[-side, Vector2(0, 1)], [side, Vector2(1, 1)], [side + Vector3(0, 8.9, 0), Vector2(1, 0)], [-side + Vector3(0, 8.9, 0), Vector2(0, 0)]]
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(c[i][1] if k != 1 else Vector2(1.0 - c[i][1].x, c[i][1].y))
+			st.add_vertex(c[i][0])
+	var m := st.commit()
+	var mat := GermanyGround._mat(BARE_SHADER)
+	mat.set_shader_parameter("tree", load(BARE_TREE))
+	m.surface_set_material(0, mat)
+	return m
+
+
+const BARE_TREE := "res://textures/germany/bare_tree.png"
+const BARE_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+
+uniform sampler2D tree : source_color, filter_linear_mipmap, repeat_disable;
+
+void fragment() {
+	vec4 t = texture(tree, UV);
+	// twigs are thinner than a pixel far off: take in more of them there, or the crown would vanish
+	vec2 texel = fwidth(UV) * 256.0;
+	float mip = max(0.0, log2(max(texel.x, texel.y)));
+	ALBEDO = t.rgb * COLOR.rgb * 0.75;
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = mix(0.50, 0.30, clamp(mip * 0.35, 0.0, 1.0));
+	ROUGHNESS = 1.0;
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+}
+"""
+
+
+## How far bare trees are drawn: a card tree has 6 triangles, so LOW need not save on them.
+static func _bare_range() -> float:
+	return NEAR_TREE_RANGE * maxf(0.9, GraphicsQuality.veg_range())
+
+
+## The far stand-ins in winter. Bare trees can be seen through, so close by, where the trees themselves are drawn, theirs
+## shrink to nothing.
+static func _far_winter_material() -> ShaderMaterial:
+	var mat := GermanyGround._mat(FAR_WINTER_SHADER)
+	mat.set_shader_parameter("near_range", _bare_range() - NEAR_PATCH * 0.72)
+	return mat
+
+
+const FAR_WINTER_SHADER := """
+shader_type spatial;
+render_mode specular_disabled;
+
+uniform float near_range = 300.0;
+varying vec3 colour;
+
+void vertex() {
+	colour = pow(COLOR.rgb, vec3(2.2));
+	if (COLOR.a < 0.5) {                     // light falls through a bare crown: no dark side
+		if (distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD) < near_range) VERTEX = vec3(0.0);
+		NORMAL = normalize(vec3(NORMAL.x * 0.25, 1.0, NORMAL.z * 0.25));
+	}
+}
+
+void fragment() {
+	ALBEDO = colour;
+	ROUGHNESS = 1.0;
+}
+"""
 
 
 ## A full round crown (beech, oak, lime), for the tall German woods.
@@ -287,9 +384,13 @@ func _beech_mesh(mat: Material) -> ArrayMesh:
 
 func _bush_mesh(mat: Material) -> ArrayMesh:
 	var b := MeshBatch.new()
+	b.snow = false
 	var green := Color(0.30, 0.37, 0.18)
 	b.blob(Vector3(0, -0.1, 0), 1.0, 1.3, 6, green, 0.4)
 	b.blob(Vector3(0.7, -0.1, 0.3), 0.7, 0.9, 5, green.lightened(0.08), 0.4, 0.5)
+	if Winter.on:
+		for k in b.verts.size():
+			b.cols[k] = Color(0.33, 0.28, 0.24).lerp(Winter.COLOUR, smoothstep(0.35, 0.85, b.verts[k].y) * 0.85)
 	return b.commit(mat)
 
 
@@ -303,5 +404,9 @@ func _rock_mesh(mat: Material, grey := Color(0.5, 0.48, 0.44)) -> ArrayMesh:
 func _far_mesh_make(mat: Material) -> ArrayMesh:
 	var b := MeshBatch.new()
 	# six triangles: there are thousands of these in view, and past 330 m nobody sees a trunk
+	b.snow = false
 	b.blob(Vector3(0, 0.18, 0), 0.5, 0.82, 3, Color.WHITE, 0.3)
+	if Winter.on:                # darker below, white at the top
+		for k in b.verts.size():
+			b.cols[k] = Color.WHITE if b.verts[k].y > 0.9 else Color(0.62, 0.62, 0.62)
 	return b.commit(mat)
