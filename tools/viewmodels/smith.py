@@ -262,6 +262,12 @@ STUFF = {
     "od": ("3f422e", 0.60, 0.0, 0.25, "6a6c55", 0.012, 1400, 0.08),                 # the ammunition box
     "white": ("d8d6cc", 0.6, 0.0, 0.0, "d8d6cc", 0.0, 0, 0.0),
     "red": ("8e1d16", 0.5, 0.0, 0.0, "8e1d16", 0.0, 0, 0.0),
+    # the man behind it: hands and sleeves
+    "skin": ("b98768", 0.52, 0.0, 0.0, "b98768", 0.0, 0, 0.0),
+    "nomex": ("5d6450", 0.88, 0.0, 0.0, "5d6450", 0.0, 0, 0.05),                    # flyer's glove: sage cloth, grey leather palm
+    "woodland": ("59613f", 0.90, 0.0, 0.0, "59613f", 0.0, 0, 0.0),                  # BDU sleeve
+    "flight": ("5a6149", 0.90, 0.0, 0.0, "5a6149", 0.0, 0, 0.05),                   # flight suit sleeve
+    "button": ("3b3a26", 0.55, 0.0, 0.0, "3b3a26", 0.0, 0, 0.0),
     "void": ("050505", 0.9, 0.0, 0.0, "050505", 0.0, 0, 0.0),
 }
 _made = {}
@@ -360,6 +366,50 @@ def _make(name):
         side = step(op("ABSOLUTE", nrm.outputs["X"]), 0.75, 0.9)
         height = op("MULTIPLY", op("MULTIPLY", op("MINIMUM", t, 0.32), side), 0.0011)
         col = mix(op("MULTIPLY", step(t, 0.16, 0.02), op("MULTIPLY", side, 0.7)), base, tuple(x * 0.35 for x in base))
+    def attr(k):
+        a = N("ShaderNodeAttribute")
+        a.attribute_name = k
+        return a.outputs["Fac"]
+    if name in ("skin", "nomex"):              # see hands.py: how far from a joint, back or palm side, nails
+        fold = op("ADD", attr("joint"), op("MULTIPLY", op("SUBTRACT", noise(170, 2), 0.5), 0.0022))
+        back = step(attr("back"), 0.35, 0.75)
+        near = op("POWER", 2.718, op("MULTIPLY", op("POWER", op("DIVIDE", fold, 0.0062 if name == "skin" else 0.010), 2.0), -1.0))
+        lines = op("PINGPONG", op("DIVIDE", fold, 0.0021 if name == "skin" else 0.0060), 0.5)
+        groove = op("MULTIPLY", op("MULTIPLY", step(lines, 0.24, 0.02), near), back)
+        crease = op("MULTIPLY", step(op("ABSOLUTE", fold), 0.0011, 0.0002), op("SUBTRACT", 1.0, back))
+        groove = op("MAXIMUM", groove, crease)
+        if name == "skin":
+            nail = step(attr("nail"), 0.35, 0.60)
+            col = mix(step(noise(45, 4), 0.30, 0.70), lin("ad7c5e"), lin("c39273"))
+            col = mix(op("MULTIPLY", attr("red"), 0.60), col, lin("b06a55"))
+            col = mix(op("MULTIPLY", op("SUBTRACT", 1.0, back), 0.40), col, lin("cc9a80"))
+            col = mix(op("MULTIPLY", step(noise(230, 2), 0.60, 0.74), 0.22), col, lin("8f5b42"))     # freckles, grime
+            col = mix(op("MULTIPLY", groove, 0.42), col, lin("7c4a36"))
+            rim = op("MULTIPLY", step(attr("nail"), 0.10, 0.42), step(attr("nail"), 0.75, 0.50))
+            col = mix(nail, mix(op("MULTIPLY", rim, 0.45), col, lin("8a5441")), lin("cf9f8a"))
+            rgh = op("SUBTRACT", op("ADD", 0.46, op("MULTIPLY", noise(300, 2), 0.16)), op("MULTIPLY", nail, 0.20))
+            veins = op("MULTIPLY", op("MULTIPLY", step(op("ABSOLUTE", op("SUBTRACT", noise(33, 1, (1, 0.35, 1), 0.6), 0.5)), 0.05, 0.0), back), 0.00045)
+            pores = op("MULTIPLY", noise(1300, 1.0), 0.00011)
+            height = op("ADD", op("SUBTRACT", op("ADD", veins, pores), op("MULTIPLY", groove, 0.00042)), op("MULTIPLY", nail, 0.0003))
+        else:
+            palm = op("SUBTRACT", 1.0, step(op("ADD", attr("back"), op("MULTIPLY", noise(60, 1), 0.01)), 0.46, 0.50))
+            seam = op("MULTIPLY", step(op("ABSOLUTE", op("SUBTRACT", attr("back"), 0.48)), 0.09, 0.03), 1.0)
+            cloth = mix(step(noise(40, 3), 0.3, 0.7), lin("555c48"), lin("666e57"))
+            hide_ = mix(step(noise(70, 4), 0.3, 0.7), lin("6c6b62"), lin("85837a"))
+            col = mix(palm, cloth, hide_)
+            col = mix(op("MULTIPLY", seam, 0.5), col, lin("33372a"))
+            col = mix(op("MULTIPLY", groove, 0.35), col, lin("2f3327"))
+            rgh = op("SUBTRACT", 0.90, op("MULTIPLY", palm, 0.28))
+            height = op("SUBTRACT", op("SUBTRACT", op("MULTIPLY", noise(900, 1.0), 0.00025), op("MULTIPLY", groove, 0.0011)), op("MULTIPLY", seam, 0.0006))
+            height = op("ADD", height, op("MULTIPLY", noise(90, 2, (1, 0.6, 1), 0.6), 0.0016))
+    if name in ("woodland", "flight"):
+        if name == "woodland":                 # the same camouflage as the soldiers wear (tools/soldiers/stuffs.py)
+            col = mix(step(noise(9, 2.5, (1, 0.7, 1), 1.0), 0.505, 0.515), lin("59613f"), lin("5e4532"))
+            col = mix(step(noise(10.5, 2.0, (1.1, 0.7, 1), 0.9), 0.585, 0.595), col, lin("a79a72"))
+            col = mix(step(noise(11.5, 2.5, (0.9, 0.7, 1.2), 1.6), 0.590, 0.598), col, lin("23231f"))
+        weave = noise(1100, 1.0)
+        col = mix(op("MULTIPLY", step(weave, 0.62, 0.38), 0.16), col, lin("1d1e18"))
+        height = op("ADD", op("MULTIPLY", weave, 0.00022), op("MULTIPLY", noise(75, 2, (1, 1, 1), 0.5), 0.0022))
     if name == "web":
         t = op("PINGPONG", op("MULTIPLY", op("ADD", xyz.outputs["Y"], xyz.outputs["X"]), 1 / 0.0012), 0.5)
         height = op("MULTIPLY", t, 0.0005)
@@ -464,7 +514,7 @@ def tris(o):
 
 
 # --- the sheet -----------------------------------------------------------------------------------------------------
-def unwrap(obs, closeness, margin=3 / 2048):
+def unwrap(obs, closeness, margin=4 / 2048):
     """Lays everything out on one sheet; closeness(point) -> how large it is seen."""
     for o in obs:
         while o.data.uv_layers:
@@ -495,13 +545,52 @@ def unwrap(obs, closeness, margin=3 / 2048):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def bake(groups, size, samples, path, hide=()):
+def unfold(o):
+    """A small thing's own layout, in metres."""
+    while o.data.uv_layers:
+        o.data.uv_layers.remove(o.data.uv_layers[0])
+    o.data.uv_layers.new(name="UV")
+    active(o)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0)
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    k = scale_of(o)
+    for l in o.data.uv_layers[0].data:
+        l.uv = l.uv * k
+
+
+def scale_of(o):
+    """Metres per UV unit."""
+    a = u = 0.0
+    uv = o.data.uv_layers[0].data
+    for p in o.data.polygons:
+        q = [uv[l].uv for l in p.loop_indices]
+        u += abs(sum(q[i].x * q[i - 1].y - q[i - 1].x * q[i].y for i in range(len(q)))) / 2
+        a += p.area
+    return math.sqrt(a / max(u, 1e-12))
+
+
+def pack(obs, margin=9 / 1024):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in obs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=margin, shape_method="CONCAVE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def bake(groups, size, samples, path, margin=3):
     """groups: objects that stand together (they shade one another); all on one sheet. Writes <path>_colour/_orm/_normal.png"""
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
     sc.cycles.use_denoising = False
-    sc.render.bake.margin = 6
+    sc.render.bake.margin = margin
     sc.render.bake.margin_type = "EXTEND"
     sc.render.bake.use_selected_to_active = False
     every = [o for g in groups for o in g]
@@ -522,7 +611,7 @@ def bake(groups, size, samples, path, hide=()):
             for o in g:
                 o.select_set(True)
             bpy.context.view_layer.objects.active = g[0]
-            bpy.ops.object.bake(type="NORMAL" if what == "normal" else "EMIT", use_clear=False, margin=6)
+            bpy.ops.object.bake(type="NORMAL" if what == "normal" else "EMIT", use_clear=False, margin=margin)
             first = False
         im.filepath_raw = "%s_%s.png" % (path, what)
         im.file_format = "PNG"

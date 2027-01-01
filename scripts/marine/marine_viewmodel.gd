@@ -1,41 +1,57 @@
 class_name MarineViewModel
 extends Node3D
-## The Marine's weapon in first person (MarineCamera): his class's rifle with its real optic,
-## gloved hands and sleeves (models/marine_viewmodels.glb, tools/weapons/build_viewmodels.py),
-## and how it moves:
+## The Marine's weapon in first person (MarineCamera): what his class carried in 1988, his hands on it
+## (models/marine_viewmodels.glb and textures/marine, tools/viewmodels), and how it moves:
 ##   - held low right at the hip; AIM brings the sight up to the eye, lined up exactly on the
 ##     middle of the view (the sight's marker on the camera's axis, at its eye relief),
-##   - SIGHT switches between the weapon's sights: the M4's TA31 RCO (4x) and the RMR red dot on
-##     top of it, the M110's scope at 3.5x or 10x; the SAW has an EOTech holographic sight,
-##   - magnified sights end in the eyepiece: the model goes and MarineControls draws the
-##     picture through the glass (reticle, the dark tube round it),
-##   - every shot kicks it back and up, a flash at the muzzle, a case out of the ejection port,
+##   - SIGHT switches: the M16A2's two rear apertures (the wide one for close and for dusk, the
+##     fine one for far), the M21's ART II scope at 3x or 9x; the SAW and the airman's CAR-15 have
+##     their one iron sight,
+##   - a scope ends in the eyepiece: the model goes and MarineControls draws the picture through
+##     the glass (reticle, the dark tube round it),
+##   - every shot kicks it back and up, a flash at the muzzle, the bolt back and forth, a case out
+##     of the ejection port,
 ##   - it lags a little behind the look (inertia), bobs with the steps, breathes when still,
 ##   - RUN: carried across the chest, muzzle down (no shooting at a run),
-##   - RELOAD: tilted, the magazine out and down, the left hand brings the next one in,
+##   - RELOAD: tilted, the magazine out and down, the left hand brings the next one in; on the SAW
+##     the feed cover goes up first and the new belt is laid in,
 ##   - grenade / launcher / rocket / first aid: lowered out of the way for a moment.
 ## Engine-side only; MarineBrain keeps the rounds and the timings.
 
 const SCENE_PATH := "res://models/marine_viewmodels.glb"
+const SHEET := "res://textures/marine/%s_%s.png"
 
 ## The weapon per class, and its sights in the order SIGHT steps through them.
-const WEAPON_OF := {"rifleman": "VM_M4", "corpsman": "VM_M4", "assault": "VM_M4",
-	"grenadier": "VM_M4_M203", "autorifleman": "VM_M249", "marksman": "VM_M110"}
-const SIGHTS_OF := {"VM_M4": ["rco", "rmr"], "VM_M4_M203": ["rco", "rmr"], "VM_M249": ["holo"],
-	"VM_M110": ["scope_lo", "scope_hi"]}
+const WEAPON_OF := {"rifleman": "VM_M16A2", "corpsman": "VM_M16A2", "assault": "VM_M16A2",
+	"grenadier": "VM_M16A2", "autorifleman": "VM_M249", "marksman": "VM_M21", "aircrew": "VM_CAR15"}
+const SIGHTS_OF := {"VM_M16A2": ["peep", "peep_fine"], "VM_CAR15": ["iron"], "VM_M249": ["iron"],
+	"VM_M21": ["scope_lo", "scope_hi"]}
+## Each weapon's pictures in textures/marine.
+const SHEET_OF := {"VM_M16A2": "m16", "VM_CAR15": "car15", "VM_M249": "m249", "VM_M21": "m21"}
+## Parts only there with (or without) the 40 mm launcher under the barrel.
+const WITH_LAUNCHER := ["M203", "HandL203"]
+const WITHOUT_LAUNCHER := ["Guard", "HandL"]
 ## name: on the button; marker: where the eye goes; fov: the view through it (vertical,
 ## degrees); relief: the eye that far behind the marker (m); overlay: drawn by MarineControls
-## once the eye is in ("" = look through the model's own window, reticle drawn on the glass).
+## once the eye is in ("" = over the weapon's own iron sights); part: the aperture that is up.
 const SIGHTS := {
-	"rco": {"name": "RCO 4X", "marker": "SightRCO", "fov": 17.5, "relief": 0.06, "overlay": "rco"},
-	"rmr": {"name": "RMR", "marker": "SightRMR", "fov": 54.0, "relief": 0.26, "overlay": ""},
-	"holo": {"name": "EOTECH", "marker": "SightHolo", "fov": 54.0, "relief": 0.3, "overlay": ""},
-	"scope_lo": {"name": "3.5X", "marker": "SightScope", "fov": 20.0, "relief": 0.08, "overlay": "mildot"},
-	"scope_hi": {"name": "10X", "marker": "SightScope", "fov": 7.0, "relief": 0.08, "overlay": "mildot"},
+	"peep": {"name": "WIDE PEEP", "marker": "SightWide", "fov": 46.0, "relief": 0.045, "overlay": "", "part": "PeepWide"},
+	"peep_fine": {"name": "FINE PEEP", "marker": "SightFine", "fov": 30.0, "relief": 0.022, "overlay": "", "part": "PeepFine"},
+	"iron": {"name": "SIGHTS", "marker": "SightWide", "fov": 46.0, "relief": 0.045, "overlay": ""},
+	"scope_lo": {"name": "3X", "marker": "SightScope", "fov": 23.0, "relief": 0.08, "overlay": "art"},
+	"scope_hi": {"name": "9X", "marker": "SightScope", "fov": 7.8, "relief": 0.08, "overlay": "art"},
 }
-## Per weapon: kick per shot (m back, rad up), the camera's climb per shot (rad), and the case.
-const RECOIL := {"VM_M4": [0.022, 0.045, 0.009], "VM_M4_M203": [0.022, 0.045, 0.009],
-	"VM_M249": [0.016, 0.03, 0.006], "VM_M110": [0.05, 0.11, 0.032]}
+## Per weapon: kick per shot (m back, rad up), the camera's climb per shot (rad).
+const RECOIL := {"VM_M16A2": [0.02, 0.04, 0.008], "VM_CAR15": [0.022, 0.045, 0.009],
+	"VM_M249": [0.016, 0.03, 0.006], "VM_M21": [0.05, 0.11, 0.03]}
+## How far the bolt (with the M21's operating rod) runs back (m).
+const BOLT := {"VM_M16A2": 0.055, "VM_CAR15": 0.055, "VM_M21": 0.075}
+## The reload: from where the left hand holds the weapon to under its magazine.
+const TO_MAG := {"VM_M16A2": Vector3(0.01, -0.13, 0.20), "VM_CAR15": Vector3(0.01, -0.13, 0.14),
+	"VM_M249": Vector3(0.0, -0.11, 0.12), "VM_M21": Vector3(0.01, -0.10, 0.18)}
+## The eye comes as near to an iron sight as in life; the picture would be cut open by the camera's
+## near plane there, so the whole weapon grows round the eye, which changes nothing in the view.
+const NEAR_SCALE := 2.6
 
 const HIP := Vector3(0.12, -0.25, -0.43)
 const HIP_ROT := Vector3(0.09, 0.08, -0.05)            # pitch, yaw, roll
@@ -56,6 +72,11 @@ var lower_t := 0.0
 var mesh: MeshInstance3D
 var mag: MeshInstance3D
 var hand_l: MeshInstance3D
+var parts := {}                      # the other moving parts: name -> MeshInstance3D
+var launcher := false                # the M203 is under the barrel
+var look := ""                       # whose hands: "us" or "aircrew"
+## The weapon was shot empty (the bolt stands open until the new magazine is in).
+var empty := false
 var flash: Node3D
 var _markers := {}                   # name -> Vector3 in the weapon's frame
 var _kick := 0.0                     # m pushed back by the shots, springs forward
@@ -64,6 +85,7 @@ var _sway := Vector2.ZERO            # inertia: lags the look
 var _bob := 0.0
 var _breath := 0.0
 var _flash_t := 0.0
+var _bolt := 0.0                     # 1 = all the way back
 var _flash_frames := 0               # shown at least this many frames (slow frames)
 var _flash_light: OmniLight3D
 var _cases: Array[Dictionary] = []   # {node, vel, t}
@@ -88,16 +110,21 @@ func _ready() -> void:
 
 ## The weapon for a class (rebuilds only when it changes).
 func set_class(class_id: String) -> void:
-	var w: String = WEAPON_OF.get(class_id, "VM_M4")
-	if w == weapon:
+	var w: String = WEAPON_OF.get(class_id, "VM_M16A2")
+	var l := String(MarineClass.get_class_def(class_id)["special"]) == "launcher"
+	var hands := "aircrew" if class_id == "aircrew" else "us"
+	if w == weapon and l == launcher and hands == look:
 		return
 	weapon = w
+	launcher = l
+	look = hands
 	sight_index = 0
 	if mesh:
 		mesh.queue_free()
 	mesh = null
 	mag = null
 	hand_l = null
+	parts.clear()
 	_markers.clear()
 	if _scene == null and ResourceLoader.exists(SCENE_PATH):
 		_scene = load(SCENE_PATH)
@@ -113,20 +140,45 @@ func set_class(class_id: String) -> void:
 	mesh = src
 	mesh.name = "Weapon"
 	add_child(mesh)
+	var steel := _sheet(SHEET_OF[w])
+	var skin := _sheet("hands_" + look)
+	mesh.material_override = steel
 	for c in mesh.get_children():
 		var short := String(c.name).trim_prefix(w + "_")
 		if c is MeshInstance3D:
+			var p := c as MeshInstance3D
+			if short in (WITHOUT_LAUNCHER if launcher else WITH_LAUNCHER):
+				if w == "VM_M16A2":
+					mesh.remove_child(p)
+					p.free()
+					continue
+			p.material_override = skin if short.begins_with("Hand") else steel
 			if short == "Mag":
-				mag = c
-			elif short == "HandL":
-				hand_l = c
+				mag = p
+			elif short.begins_with("HandL"):
+				hand_l = p
+			else:
+				parts[short] = p
 		elif c is Node3D:
 			_markers[short] = (c as Node3D).position
 	for g: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if g is MeshInstance3D:
-			(g as MeshInstance3D).material_override = WeaponModels.material()
 	_build_flash()
+
+
+## The material of one sheet of pictures. Not kept: only the weapon in his hands is in memory.
+static func _sheet(id: String) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(SHEET % [id, "colour"])
+	m.normal_enabled = true
+	m.normal_texture = load(SHEET % [id, "normal"])
+	var orm: Texture2D = load(SHEET % [id, "orm"])
+	m.roughness_texture = orm
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.metallic = 1.0
+	m.metallic_texture = orm
+	m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	return m
 
 
 func _build_flash() -> void:
@@ -179,7 +231,7 @@ func _build_flash() -> void:
 
 
 func sights() -> Array:
-	return SIGHTS_OF.get(weapon, ["rmr"])
+	return SIGHTS_OF.get(weapon, ["iron"])
 
 
 func sight() -> String:
@@ -200,17 +252,9 @@ func sight_fov() -> float:
 	return float(sight_def()["fov"])
 
 
-## The picture MarineControls draws over the view now ("" none, "rco", "mildot").
+## The picture MarineControls draws over the view now ("" none, "art" the scope).
 func overlay() -> String:
 	return String(sight_def()["overlay"]) if ads > 0.93 else ""
-
-
-## Where the sight's aiming point is in the camera's frame (the reticle of a 1x sight sits on it).
-func aim_point_local() -> Vector3:
-	if mesh == null:
-		return Vector3(0, 0, -50)
-	var mk: Vector3 = _markers.get(String(sight_def()["marker"]), Vector3.ZERO)
-	return transform * (mk + Vector3(0, 0, -50.0))
 
 
 ## A shot left the muzzle: kick, flash, a case.
@@ -220,6 +264,7 @@ func shot() -> void:
 	_kick_rot = minf(_kick_rot + float(r[1]) * (0.55 if ads > 0.5 else 1.0), 0.25)
 	_flash_t = 0.05
 	_flash_frames = 2
+	_bolt = 1.0
 	if flash:
 		flash.rotation.z = _rng.randf() * TAU
 		flash.scale = Vector3.ONE * _rng.randf_range(0.75, 1.2)
@@ -261,23 +306,21 @@ func step(dt: float, aiming: bool, moving: bool, running: bool, crouched: bool, 
 	var mag_off := Vector3.ZERO
 	var hand_off := Vector3.ZERO
 	var mag_shown := true
+	var cover := 0.0
+	var belt := true
+	var under: Vector3 = TO_MAG.get(weapon, Vector3.ZERO)
 	if reloading:
 		rk = smoothstep(0.0, 0.15, reload) * (1.0 - smoothstep(0.85, 1.0, reload))
-		var well := Vector3(0, -0.1, -0.09)
-		var rest := Vector3(0, 0.0, -0.22)
-		if reload < 0.3:
-			mag_off = Vector3(0, -0.35, 0.04) * smoothstep(0.12, 0.3, reload)
-			hand_off = (well - rest) * smoothstep(0.08, 0.2, reload)
-			mag_shown = reload < 0.27
-		elif reload < 0.75:
-			var t := smoothstep(0.42, 0.72, reload)
-			mag_off = Vector3(-0.05, -0.28, 0.06) * (1.0 - t)
-			hand_off = (well - rest) + Vector3(-0.05, -0.2, 0.05) * (1.0 - smoothstep(0.42, 0.62, reload)) * (1.0 if reload > 0.42 else 0.0)
-			mag_shown = reload > 0.42
-			if reload <= 0.42:
-				hand_off = (well - rest) + Vector3(-0.06, -0.25, 0.06) * smoothstep(0.3, 0.42, reload)
-		else:
-			hand_off = (well - rest) * (1.0 - smoothstep(0.78, 0.95, reload))
+		var fetch := Vector3(-0.10, -0.34, 0.10)       # down to the pouch and back
+		if parts.has("Cover"):                          # the SAW: cover up, belt and box out, new ones in, cover down
+			cover = smoothstep(0.08, 0.17, reload) * (1.0 - smoothstep(0.84, 0.90, reload))
+			belt = reload < 0.22 or reload > 0.70
+		var away := smoothstep(0.24, 0.40, reload) * (1.0 - smoothstep(0.48, 0.66, reload))
+		hand_off = under * smoothstep(0.08, 0.20, reload) * (1.0 - smoothstep(0.78, 0.95, reload)) + fetch * away
+		mag_off = fetch * away
+		mag_shown = reload < 0.40 or reload > 0.48
+		if not reload < 0.44:                           # the last push home
+			hand_off.y += 0.012 * sin(clampf((reload - 0.66) / 0.08, 0.0, 1.0) * PI)
 		pos += Vector3(-0.06, 0.08, 0.04) * rk
 		rot += RELOAD_ROT * rk
 	if mag:
@@ -285,6 +328,19 @@ func step(dt: float, aiming: bool, moving: bool, running: bool, crouched: bool, 
 		mag.visible = mag_shown
 	if hand_l:
 		hand_l.position = hand_off
+	if parts.has("Cover"):
+		(parts["Cover"] as Node3D).rotation.x = -1.2 * cover
+		(parts["Belt"] as Node3D).visible = belt
+	# the bolt: back with the shot and forward again; standing open on an empty magazine
+	_bolt = move_toward(_bolt, 1.0 if empty and weapon != "VM_M249" and reload < 0.76 else 0.0, dt * 22.0)
+	for n in ["Bolt", "Charge"] if weapon == "VM_M21" else ["Bolt"]:
+		if parts.has(n):
+			(parts[n] as Node3D).position.z = float(BOLT.get(weapon, 0.0)) * _bolt
+	# the rear sight's aperture
+	var up := String(sd.get("part", ""))
+	for n in ["PeepWide", "PeepFine"]:
+		if parts.has(n):
+			(parts[n] as Node3D).visible = up == "" or n == up
 	# steps, breathing, the lag behind the look, the shots' kick
 	var sway_amp := 1.0 - 0.8 * e
 	if moving:
@@ -300,7 +356,8 @@ func step(dt: float, aiming: bool, moving: bool, running: bool, crouched: bool, 
 	_kick_rot = move_toward(_kick_rot, 0.0, dt * (0.9 + _kick_rot * 8.0))
 	pos.z += _kick
 	rot.x += _kick_rot
-	transform = Transform3D(Basis.from_euler(Vector3(rot.x, rot.y, rot.z)), pos)
+	var grow := lerpf(1.0, NEAR_SCALE, e)
+	transform = Transform3D(Basis.from_euler(rot).scaled(Vector3.ONE * grow), pos * grow)
 	# flash and light
 	_flash_t -= dt
 	var lit := _flash_t > 0.0 or _flash_frames > 0
@@ -332,12 +389,12 @@ func _eject() -> void:
 		add_child(node)
 	var gx := mesh.global_transform
 	node.global_position = gx * (_markers["Ejection"] as Vector3)
-	node.global_basis = gx.basis * Basis(Vector3.FORWARD, PI * 0.5)
-	if weapon == "VM_M110":
+	node.global_basis = gx.basis.orthonormalized() * Basis(Vector3.FORWARD, PI * 0.5)
+	if weapon == "VM_M21":
 		node.scale = Vector3(1.25, 1.15, 1.25)
 	else:
 		node.scale = Vector3.ONE
-	var b := gx.basis
+	var b := gx.basis.orthonormalized()
 	var v := b * Vector3(_rng.randf_range(1.6, 2.4), _rng.randf_range(1.0, 1.6), _rng.randf_range(0.2, 0.6))
 	node.visible = true
 	_cases.append({"node": node, "vel": v, "spin": Vector3(_rng.randf_range(-20, 20), _rng.randf_range(-20, 20), 0), "t": 0.0})

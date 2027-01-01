@@ -79,9 +79,41 @@ class Hand:
             uv[f] = h.uv[t]
         q = np.clip((uv[used] * im.size[0]).astype(int), 0, im.size[0] - 1)
         self.nail = px[q[:, 1], q[:, 0]]
+        self.uv = [h.uv[t] for t in fuv]
+        self._marks()
         # the thumb bends about its own axis
         t = self.joints[1]
         self.thumb_axis = unit(np.cross(t[2] - t[1], unit(V(-1, 0.2, 1.2))))
+
+    def _marks(self):
+        """For the skin's look: distance from the nearest joint along the finger, back or palm side, where it is redder."""
+        v = self.v
+        me = self.mesh(v, "tmp")
+        nz = np.empty(len(v) * 3)
+        me.data.vertices.foreach_get("normal", nz)
+        nz = nz.reshape(-1, 3)
+        mesh = me.data
+        bpy.data.objects.remove(me)
+        bpy.data.meshes.remove(mesh)
+        self.joint, self.back, self.red = np.full(len(v), 0.05), np.zeros(len(v)), np.zeros(len(v))
+        out = np.tile(V(0, 0, -1), (len(v), 1))            # which way the back of the hand is, here
+        for f in range(1, 6):
+            w = sum(self.w["finger%d-%d" % (f, k)] for k in range(1, 4))
+            on = np.nonzero(w > 0.35)[0]
+            j = self.joints[f]
+            ax = unit(j[3] - j[1])
+            for k in (1, 2) if f == 1 else (0, 1, 2):
+                d = (v[on] - j[k]) @ ax
+                near = np.abs(d) < np.abs(self.joint[on])
+                self.joint[on[near]] = d[near]
+                self.red[on] = np.maximum(self.red[on], np.exp(-(d / 0.009) ** 2))
+            tip = (v[on] - j[3]) @ ax
+            self.red[on] = np.maximum(self.red[on], np.clip((tip + 0.012) / 0.012, 0, 1) * 0.9)
+            if f == 1:
+                side = unit(np.cross(ax, V(0, 0, 1)))
+                t = V(1, 0, -0.55)
+                out[on] = unit(t - ax * (t @ ax))
+        self.back = np.clip(0.5 + 0.5 * (nz * out).sum(1), 0, 1)
 
     # --- posing -------------------------------------------------------------------------------------------------
     def chain(self, f, bend, spread=0.0):
@@ -214,6 +246,11 @@ class Hand:
         me.from_pydata([tuple(p) for p in v], [], self.faces)
         for p in me.polygons:
             p.use_smooth = True
+        if hasattr(self, "uv"):
+            me.uv_layers.new(name="UV").data.foreach_set("uv", np.concatenate(self.uv).ravel())
+        for k in ("joint", "back", "red", "nail"):
+            if hasattr(self, k) and isinstance(getattr(self, k), np.ndarray):
+                me.attributes.new(k, "FLOAT", "POINT").data.foreach_set("value", getattr(self, k))
         return link(me, name)
 
     def relaxed(self):
@@ -223,14 +260,14 @@ class Hand:
         return self.skin(c, np.eye(3))
 
 
-def sleeve(length=0.44, r0=0.036, r1=0.062, seg=26, rows=44):
+def sleeve(length=0.44, r0=0.036, r1=0.064, seg=26, rows=44):
     """A rolled-down sleeve along -y from the wrist (0, 0, 0): a tube too long for its arm, left to crumple in the cloth
     simulation between cuff and elbow, then the cuff with its tab."""
     vs, fs = [], []
     for k in range(rows):
         t = k / (rows - 1)
         y = -0.030 - t * (length - 0.030) * 1.22
-        r = r0 + (r1 - r0) * t ** 0.8
+        r = r0 + (r1 - r0) * t ** 0.45
         for i in range(seg):
             a = math.tau * (i + 0.5 * (k % 2) * 0) / seg
             bump = 1 + 0.02 * math.sin(a * 3 + k * 0.9) + 0.015 * math.sin(a * 2 - k * 0.5)
@@ -277,6 +314,7 @@ def sleeve(length=0.44, r0=0.036, r1=0.062, seg=26, rows=44):
     s.shear_stiffness = 8
     s.bending_stiffness = 1.5
     s.effector_weights.gravity = 0.25
+    s.use_pressure, s.uniform_pressure_force = True, 0.35  # air in it, or it clings to the arm
     s.vertex_group_mass = "pin"
     s.shrink_min = s.shrink_max = -0.03
     m.collision_settings.use_self_collision = True
@@ -297,6 +335,16 @@ def sleeve(length=0.44, r0=0.036, r1=0.062, seg=26, rows=44):
     bpy.data.objects.remove(ao)
     o.vertex_groups.clear()
     mod(o, "SMOOTH", factor=0.4, iterations=2)
+    me = o.data                                            # laid out flat, cut open underneath
+    me.uv_layers.new(name="UV") if not me.uv_layers else None
+    me.uv_layers[0].name = "UV"
+    for p in me.polygons:
+        for l in p.loop_indices:
+            vi = me.loops[l].vertex_index
+            k, i = divmod(vi, seg)
+            if i < (p.index % seg):
+                i += seg
+            me.uv_layers[0].data[l].uv = (i / seg * 0.30, k / rows * length)
     # the cuff: a doubled band, its tab and button
     from smith import lathe, box, rod, join, bevel
     c = lathe([(-0.004, r0 - 0.005), (-0.006, r0 - 0.0005), (-0.008, r0 + 0.0008), (-0.038, r0 + 0.0022), (-0.041, r0 + 0.0010), (-0.041, r0 - 0.003)], (0, 0, 0), (0, 1, 0), seg, ring=True)
@@ -305,7 +353,16 @@ def sleeve(length=0.44, r0=0.036, r1=0.062, seg=26, rows=44):
         x = v.co.x
         v.co.z -= (r0 - math.sqrt(max(r0 * r0 - x * x, 0))) * 0.98
     btn = lathe([(0, 0.0052), (0.0016, 0.0052), (0.0022, 0.0044)], (0.014, -0.023, r0 * 0.98 + 0.0018), (0.36, 0, 1), 12)
-    o = join(o, c, tab, btn)
+    from smith import unfold
+    cuff = join(c, tab)
+    for p in cuff.data.polygons:
+        p.use_smooth = True
+    unfold(cuff)
+    unfold(btn)
+    for x, what in ((o, "sleeve"), (cuff, "sleeve"), (btn, "button")):
+        x.data.materials.clear()
+        x.data.materials.append(bpy.data.materials.get(what) or bpy.data.materials.new(what))
+    o = join(o, cuff, btn)
     for p in o.data.polygons:
         p.use_smooth = True
     o.data.set_sharp_from_angle(angle=math.radians(60))
