@@ -33,11 +33,12 @@ const WITH_LAUNCHER := ["M203", "HandL203"]
 const WITHOUT_LAUNCHER := ["Guard", "HandL"]
 ## name: on the button; marker: where the eye goes; fov: the view through it (vertical,
 ## degrees); relief: the eye that far behind the marker (m); overlay: drawn by MarineControls
-## once the eye is in ("" = over the weapon's own iron sights); part: the aperture that is up.
+## once the eye is in ("" = over the weapon's own iron sights); part: the aperture that is up;
+## open: how much wider it looks with the eye behind it, where it blurs into a ghost of a ring.
 const SIGHTS := {
-	"peep": {"name": "WIDE PEEP", "marker": "SightWide", "fov": 46.0, "relief": 0.045, "overlay": "", "part": "PeepWide"},
-	"peep_fine": {"name": "FINE PEEP", "marker": "SightFine", "fov": 30.0, "relief": 0.022, "overlay": "", "part": "PeepFine"},
-	"iron": {"name": "SIGHTS", "marker": "SightWide", "fov": 46.0, "relief": 0.045, "overlay": ""},
+	"peep": {"name": "WIDE PEEP", "marker": "SightWide", "fov": 46.0, "relief": 0.085, "overlay": "", "part": "PeepWide", "open": 1.7},
+	"peep_fine": {"name": "FINE PEEP", "marker": "SightFine", "fov": 32.0, "relief": 0.085, "overlay": "", "part": "PeepFine", "open": 2.0},
+	"iron": {"name": "SIGHTS", "marker": "SightWide", "fov": 46.0, "relief": 0.085, "overlay": "", "open": 1.7},
 	"scope_lo": {"name": "3X", "marker": "SightScope", "fov": 23.0, "relief": 0.08, "overlay": "art"},
 	"scope_hi": {"name": "9X", "marker": "SightScope", "fov": 7.8, "relief": 0.08, "overlay": "art"},
 }
@@ -72,6 +73,7 @@ var lower_t := 0.0
 var mesh: MeshInstance3D
 var mag: MeshInstance3D
 var hand_l: MeshInstance3D
+var _ghost: StandardMaterial3D        # the rear aperture, out of focus
 var parts := {}                      # the other moving parts: name -> MeshInstance3D
 var launcher := false                # the M203 is under the barrel
 var look := ""                       # whose hands: "us" or "aircrew"
@@ -143,6 +145,10 @@ func set_class(class_id: String) -> void:
 	var steel := _sheet(SHEET_OF[w])
 	var skin := _sheet("hands_" + look)
 	mesh.material_override = steel
+	_ghost = steel.duplicate()
+	_ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost.albedo_color.a = 0.5
+	skin.albedo_color = Color(0.80, 0.77, 0.74)        # the game's sun is strong
 	for c in mesh.get_children():
 		var short := String(c.name).trim_prefix(w + "_")
 		if c is MeshInstance3D:
@@ -340,7 +346,12 @@ func step(dt: float, aiming: bool, moving: bool, running: bool, crouched: bool, 
 	var up := String(sd.get("part", ""))
 	for n in ["PeepWide", "PeepFine"]:
 		if parts.has(n):
-			(parts[n] as Node3D).visible = up == "" or n == up
+			var ring := parts[n] as MeshInstance3D
+			ring.visible = up == "" or n == up
+			var wide := lerpf(1.0, float(sd.get("open", 1.0)), e)
+			ring.scale = Vector3(wide, wide, 1.0)
+			ring.position = Vector3(mk.x, mk.y, 0.0) * (1.0 - wide)
+			ring.material_override = _ghost if e > 0.5 else mesh.material_override
 	# steps, breathing, the lag behind the look, the shots' kick
 	var sway_amp := 1.0 - 0.8 * e
 	if moving:

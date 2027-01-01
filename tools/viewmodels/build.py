@@ -52,6 +52,8 @@ for sheet in ("m16", "car15", "m249", "m21", "hands_us", "hands_aircrew"):
         im.pixels.foreach_get(a)
         a = a.reshape(n, n, 4)[::-1, :, :3]
         p = Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
+        if k == "colour" and np.mean(a.max(2) > 0.06) < 0.35:
+            raise SystemExit("%s: most of the sheet is empty, look at its layout" % sheet)
         want = {"colour": n, "normal": 1024, "orm": n // 2}[k]
         if want != n:
             p = p.resize((want, want), Image.LANCZOS)

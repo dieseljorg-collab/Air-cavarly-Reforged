@@ -530,14 +530,28 @@ def unwrap(obs, closeness, margin=4 / 2048):
     bpy.ops.uv.average_islands_scale()
     bpy.ops.object.mode_set(mode="OBJECT")
     from bpy_extras import mesh_utils
+    isles = []
     for o in obs:
         uv = o.data.uv_layers[0].data
         for isl in mesh_utils.mesh_linked_uv_islands(o.data):
-            c = sum((Vector(o.data.polygons[i].center) for i in isl), Vector()) / len(isl)
-            k = closeness(c)
+            area = sum(o.data.polygons[i].area for i in isl)
+            flat = 0.0
             for i in isl:
-                for l in o.data.polygons[i].loop_indices:
-                    uv[l].uv = uv[l].uv * k
+                q = [uv[l].uv for l in o.data.polygons[i].loop_indices]
+                flat += abs(sum(q[j].x * q[j - 1].y - q[j - 1].x * q[j].y for j in range(len(q)))) / 2
+            c = sum((Vector(o.data.polygons[i].center) for i in isl), Vector()) / len(isl)
+            isles.append((uv, [l for i in isl for l in o.data.polygons[i].loop_indices], area, flat, c))
+    usual = sorted(i[3] / i[2] for i in isles if i[2] > 1e-6)
+    usual = usual[len(usual) // 2]
+    for uv, loops, area, flat, c in isles:
+        k = closeness(c)
+        if area < 2e-9 or flat / area > usual * 4:         # slivers left by a cut: no size of their own, or they take the sheet
+            first = uv[loops[0]].uv.copy()
+            for l in loops:
+                uv[l].uv = first + (uv[l].uv - first) * 1e-4
+            continue
+        for l in loops:
+            uv[l].uv = uv[l].uv * k
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")

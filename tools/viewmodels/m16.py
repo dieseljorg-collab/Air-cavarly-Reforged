@@ -86,6 +86,7 @@ def upper(g, a2=True):
         bpy.data.objects.remove(o)
     groove = rod((0, Y(660), Z(416.5) + 0.0048), (0, Y(842), Z(403.5) + 0.0042), 0.0052, seg=20)               # the trough you aim along
     cut(handle, groove)
+    cut(handle, rod((0, -0.06, SIGHT + 0.0008), (0, 0.22, SIGHT + 0.0008), 0.0053, seg=20), box((0, 0.08, SIGHT + 0.0108), (0.0106, 0.28, 0.020)))     # open along the sight line
     g.add(bevel(handle, 0.0022, 2, 50), "anodised", sharp=40)
     # the handle stands on the receiver with a soft foot
     g.add(plate([q(671.5, 480), q(671.5, 461, 1), q(903, 461, 2), q(904, 480)], 0.0186, b=0.003, seg=3), "anodised")
