@@ -49,7 +49,7 @@ const FLAG_POLE := 6.0               # metres
 signal wounded_treated(brains: Array)
 ## The coalition flag went up over a position (site index).
 signal site_captured(site: int)
-## Campaign: insurgents pulled the flag down at a captured position (`can_retake`).
+## Campaign: the enemy pulled the flag down at a captured position (`can_retake`).
 signal site_lost(site: int, survivors: int)
 
 ## Where the enemy position is, and how far the squad will walk to it from a drop.
@@ -222,6 +222,9 @@ var garrisons := {}
 ## (`hunters_default` = false before the world is built).
 static var hunters_default := true
 var heli_hunters := hunters_default
+## The enemy is an army (the Soviets): uniforms, drill and steadier nerves (SoldierBrain.make_regular). The world
+## sets it; off in the small tests of men without much training.
+var regulars := false
 ## Air defence at the positions that have it (MapLayout.SITES "zu23" / "manpads"): ZU-23-2 guns
 ## (MotorPool) and MANPADS teams (`_spawn_manpads`). Tests switch it off with the static
 ## `air_defence_default` = false before the world is built.
@@ -339,7 +342,7 @@ func _build_village_nests(c: Vector3) -> void:
 		var p: Vector3 = c + toward * 55.0 + side * k * 22.0
 		var along := absf(toward.x) < absf(toward.z)
 		var size := Vector3(5.0, 1.1, 0.9) if along else Vector3(0.9, 1.1, 5.0)
-		p = CombatMath.push_out(Vector3(p.x, ground_y(p), p.z), obstacles, 3.0)
+		p = CombatMath.clear_spot(Vector3(p.x, ground_y(p), p.z), obstacles, 3.0)
 		_obstacle(p, size, sand)
 
 
@@ -496,7 +499,7 @@ func remove_squad(slot: int) -> void:
 			continue
 		squad_of[s.id] = 0
 		if s.state == SoldierBrain.State.RIDING or s.state == SoldierBrain.State.BOARD or s.state == SoldierBrain.State.DISMOUNT:
-			var p := CombatMath.push_out(at + Vector3(_rng.randf_range(-4, 4), 0, _rng.randf_range(-4, 4)), obstacles, 0.8)
+			var p := CombatMath.clear_spot(at + Vector3(_rng.randf_range(-4, 4), 0, _rng.randf_range(-4, 4)), obstacles, 0.8)
 			p.y = ground_y(p)
 			_put_down(s, p)
 	for r in sq.ropes:
@@ -563,7 +566,7 @@ func _spawn_friendly_group(g: Dictionary) -> void:
 	for i in roles.size():
 		var a := TAU * float(i) / float(roles.size())
 		var p := c + Vector3(cos(a), 0, sin(a)) * (6.0 + 2.0 * (i % 2))
-		p = CombatMath.push_out(p, obstacles, 0.8)
+		p = CombatMath.clear_spot(p, obstacles, 0.8)
 		p.y = ground_y(p)
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, p)
 		b.callsign = "%s %d" % [g["name"], i + 1]
@@ -589,6 +592,8 @@ func _spawn_enemies() -> void:
 		if _too_close_to_base(at):
 			continue
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, at)
+		if regulars:
+			b.make_regular()
 		group_of[b.id] = "enemy"
 		b.callsign = "Enemy %d" % (i + 1)
 		b.set_role(ENEMY_ROLES[i % ENEMY_ROLES.size()])
@@ -616,12 +621,13 @@ func _spawn_site(index: int, st: Dictionary) -> void:
 		var a := _rng.randf() * TAU
 		var p := c + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(spread * 0.3, spread)
 		p.y = ground_y(p)
-		p = CombatMath.push_out(p, obstacles, 0.8)
-		p = CombatMath.push_out(p, obstacles, 0.8)
+		p = CombatMath.clear_spot(p, obstacles, 0.8)
 		p.y = ground_y(p)
 		if _too_close_to_base(p):
 			continue
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, p)
+		if regulars:
+			b.make_regular()
 		b.callsign = "%s %d" % [st["name"], i + 1]
 		b.set_role(roles[i])
 		b.slot = i
@@ -661,6 +667,14 @@ func _spawn_heli_hunters(index: int, st: Dictionary) -> void:
 			spot = HeliHunters.ridge_spot(c, 120.0, 380.0, taken, _hunter_rng)
 			if spot != Vector3.INF:
 				facing = atan2(-(c.x - spot.x), -(c.z - spot.z))
+			else:
+				# no higher ground round it: at the edge of the houses or the hilltop, looking out towards the base
+				var out := Vector3(safe_center.x - c.x, 0, safe_center.z - c.z).normalized()
+				spot = c + (out * (75.0 if village else 30.0) + out.cross(Vector3.UP) * _hunter_rng.randf_range(-1.0, 1.0) * (40.0 if village else 15.0))
+				spot.y = ground_y(spot)
+				spot = CombatMath.clear_spot(spot, obstacles, 0.8)
+				spot.y = ground_y(spot)
+				facing = atan2(-out.x, -out.z)
 		if spot == Vector3.INF or _too_close_to_base(spot):
 			continue
 		taken.append(spot)
@@ -674,7 +688,8 @@ func _spawn_heli_hunters(index: int, st: Dictionary) -> void:
 		if spot == Vector3.INF:
 			var a := _hunter_rng.randf() * TAU
 			spot = c + Vector3(cos(a), 0, sin(a)) * _hunter_rng.randf_range(45.0, 70.0)
-			spot = CombatMath.push_out(spot, obstacles, 0.8)
+			spot.y = ground_y(spot)
+			spot = CombatMath.clear_spot(spot, obstacles, 0.8)
 			spot.y = ground_y(spot)
 		if _too_close_to_base(spot):
 			continue
@@ -682,7 +697,7 @@ func _spawn_heli_hunters(index: int, st: Dictionary) -> void:
 		var facing := atan2(-(c.x - spot.x), -(c.z - spot.z)) + PI      # looking out, away from the position
 		var gunner := _new_hunter(index, "rpg", "%s RPG team" % st["name"], spot, facing)
 		var side := Vector3(cos(facing), 0, -sin(facing))
-		var lp := CombatMath.push_out(spot + side * 3.0, obstacles, 0.8)
+		var lp := CombatMath.clear_spot(spot + side * 3.0, obstacles, 0.8)
 		lp.y = ground_y(lp)
 		var loader := _new_hunter(index, "rifleman", "%s RPG loader" % st["name"], lp, facing)
 		loader.heli_hunter = "rpg"
@@ -694,7 +709,7 @@ func _spawn_heli_hunters(index: int, st: Dictionary) -> void:
 ## MANPADS teams of position `index` (site key "manpads": how many): a gunner with the launcher
 ## and a loader carrying the spare, out on the high ground round the position where they see the
 ## sky. The capitals have the newer missile (Manpads.TYPES "igla"), the rest the older one.
-const MANPADS_IGLA_AT := ["Nawabad", "Mirzakhel", "Kuwait City", "Ali Al Salem"]
+const MANPADS_IGLA_AT := ["Bimbach", "Pilgerzell"]
 
 func _spawn_manpads(index: int, st: Dictionary) -> void:
 	var n := int(st.get("manpads", 0))
@@ -708,7 +723,8 @@ func _spawn_manpads(index: int, st: Dictionary) -> void:
 		if spot == Vector3.INF:
 			var a := _hunter_rng.randf() * TAU
 			spot = c + Vector3(cos(a), 0, sin(a)) * _hunter_rng.randf_range(60.0, 110.0)
-			spot = CombatMath.push_out(spot, obstacles, 0.8)
+			spot.y = ground_y(spot)
+			spot = CombatMath.clear_spot(spot, obstacles, 0.8)
 			spot.y = ground_y(spot)
 		if _too_close_to_base(spot):
 			continue
@@ -718,7 +734,7 @@ func _spawn_manpads(index: int, st: Dictionary) -> void:
 		gunner.heli_hunter = "manpads"
 		gunner.manpads = "igla" if MANPADS_IGLA_AT.has(st["name"]) else "strela"
 		var side := Vector3(cos(facing), 0, -sin(facing))
-		var lp := CombatMath.push_out(spot + side * 3.0, obstacles, 0.8)
+		var lp := CombatMath.clear_spot(spot + side * 3.0, obstacles, 0.8)
 		lp.y = ground_y(lp)
 		var loader := _new_hunter(index, "rifleman", "%s MANPADS loader" % st["name"], lp, facing)
 		loader.heli_hunter = "manpads"
@@ -728,6 +744,8 @@ func _spawn_manpads(index: int, st: Dictionary) -> void:
 
 func _new_hunter(index: int, role: String, callsign: String, at: Vector3, facing: float) -> SoldierBrain:
 	var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, at)
+	if regulars:
+		b.make_regular()
 	b.callsign = callsign
 	b.set_role(role)
 	b.heli_hunter = role
@@ -753,7 +771,7 @@ func _hunters_withdraw(index: int) -> void:
 		if s.heli_hunter == "" or int(s.get_meta("hunter_home", -1)) != index or not s.fighting():
 			continue
 		var p := c + away.rotated(Vector3.UP, _hunter_rng.randf_range(-0.9, 0.9)) * _hunter_rng.randf_range(300.0, 450.0)
-		p = CombatMath.push_out(p, obstacles, 0.8)
+		p = CombatMath.clear_spot(p, obstacles, 0.8)
 		p.y = ground_y(p)
 		if not _too_close_to_base(p):
 			s.target = null
@@ -778,7 +796,7 @@ func _wake_sites(centres: Array[Vector3]) -> void:
 func post_stinger(at: Vector3, facing: float) -> SoldierBrain:
 	var pair: Array[SoldierBrain] = []
 	for k in 2:
-		var p := CombatMath.push_out(at + Vector3(cos(facing), 0, -sin(facing)) * 2.5 * k, obstacles, 0.8)
+		var p := CombatMath.clear_spot(at + Vector3(cos(facing), 0, -sin(facing)) * 2.5 * k, obstacles, 0.8)
 		p.y = ground_y(p)
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, p)
 		b.callsign = ["Stinger gunner", "Stinger loader"][k]
@@ -2070,7 +2088,7 @@ func unload_for_swap(sq: Squad = null) -> int:
 		var side := -1.0 if n % 2 == 0 else 1.0
 		var at := h.global_transform * Vector3(side * (5.0 + (n / 2) * 0.2), 0, -3.0 + (n / 2) * 1.5)
 		at.y = ground_y(at)
-		at = CombatMath.push_out(at, obstacles, 0.8)
+		at = CombatMath.clear_spot(at, obstacles, 0.8)
 		if s.state == SoldierBrain.State.BOARD:
 			s.abort_board()
 		_put_down(s, at)
@@ -2451,7 +2469,7 @@ func _dry_spot(p: Vector3) -> Vector3:
 					break
 			if found:
 				break
-	best = CombatMath.push_out(best, obstacles, 0.8)
+	best = CombatMath.clear_spot(best, obstacles, 0.8)
 	best.y = ground_y(best)
 	return best
 
@@ -2483,7 +2501,7 @@ func _set_rally(sq: Squad) -> void:
 		var lx := (h.global_transform.basis.inverse() * away).x
 		sq.rally = h.global_transform * (Vector3(0, 0, adef.ramp_exit.z) + Vector3(9.0 if lx >= 0.0 else -9.0, 0.0, 6.0))
 	sq.rally.y = ground_y(sq.rally)
-	sq.rally = CombatMath.push_out(sq.rally, obstacles, 1.0)
+	sq.rally = CombatMath.clear_spot(sq.rally, obstacles, 1.0)
 	sq.order = "regroup"
 	sq.regroup_time = 0.0
 	sq.secured_said = false
@@ -2534,8 +2552,8 @@ func _build_flags() -> void:
 	star_mat.albedo_color = Color(0.95, 0.95, 0.92)
 	star_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in _site_pos.size():
-		var p := CombatMath.push_out(_site_pos[i], obstacles, 1.2)
-		p = CombatMath.push_out(p, obstacles, 1.2)
+		var p := CombatMath.clear_spot(_site_pos[i], obstacles, 1.2)
+		p = CombatMath.clear_spot(p, obstacles, 1.2)
 		p.y = ground_y(p)
 		_flag_pos.append(p)
 		if not _garrisoned(i):
@@ -2615,7 +2633,7 @@ func _update_flags(dt: float) -> void:
 		c.rotation.y = sin(_time * 1.7 + float(i)) * 0.25      # flutter
 
 
-## Campaign: a captured position under attack. Insurgents at the pole with none of ours left
+## Campaign: a captured position under attack. Enemies at the pole with none of ours left
 ## fighting near it pull the flag down; ours coming back run it up again.
 func _update_hold(i: int, dt: float) -> void:
 	var fp := flag_position(i)
@@ -2634,7 +2652,7 @@ func _update_hold(i: int, dt: float) -> void:
 	if theirs > 0 and ours == 0:
 		if not _lowering.has(i):
 			_lowering[i] = true
-			_say("%s: %s AT THE FLAG" % [_site_names[i].to_upper(), MapLayout.enemy().to_upper()], 3.0)
+			_say("%s: %s AT THE FLAG" % [_site_names[i].to_upper(), MapLayout.ENEMY.to_upper()], 3.0)
 		t -= dt
 		if t <= 0.0:
 			_flag_t[i] = 0.0
@@ -2650,7 +2668,7 @@ func _update_hold(i: int, dt: float) -> void:
 					s.guard_post = s.pos
 					survivors += 1
 			_count("sites lost")
-			_say("%s LOST: %s pulled the coalition flag down" % [_site_names[i].to_upper(), MapLayout.enemy()], 5.0)
+			_say("%s LOST: %s pulled the coalition flag down" % [_site_names[i].to_upper(), MapLayout.ENEMY], 5.0)
 			site_lost.emit(i, survivors)
 			return
 	elif ours > 0 and _lowering.has(i):
@@ -2669,12 +2687,12 @@ func spawn_garrison(index: int, roles: Array, from := Vector3.INF) -> void:
 	for i in roles.size():
 		var a := TAU * (float(i) + 0.5) / float(roles.size())
 		var p := c + Vector3(cos(a), 0, sin(a)) * spread * (0.6 + 0.4 * float(i % 2))
-		p = CombatMath.push_out(p, obstacles, 0.8)
+		p = CombatMath.clear_spot(p, obstacles, 0.8)
 		p.y = ground_y(p)
 		var start := p
 		if from != Vector3.INF:
 			start = from + Vector3(cos(a), 0, sin(a)) * 3.0
-			start = CombatMath.push_out(start, obstacles, 0.8)
+			start = CombatMath.clear_spot(start, obstacles, 0.8)
 			start.y = ground_y(start)
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.FRIENDLY, start)
 		b.callsign = "%s garrison %d" % [_site_names[index], i + 1]
@@ -2693,7 +2711,7 @@ func spawn_garrison(index: int, roles: Array, from := Vector3.INF) -> void:
 			b._go(p, SoldierBrain.SPRINT)
 
 
-## Campaign: insurgents counterattacking position `index`, coming from `from` (a point a few
+## Campaign: enemies counterattacking position `index`, coming from `from` (a point a few
 ## hundred metres out). They run for the flag and fight whoever is there.
 func spawn_attack(index: int, roles: Array, from: Vector3) -> int:
 	var c := flag_position(index)
@@ -2701,18 +2719,20 @@ func spawn_attack(index: int, roles: Array, from: Vector3) -> int:
 	for i in roles.size():
 		var a := _rng.randf() * TAU
 		var p := from + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(2.0, 14.0)
-		p = CombatMath.push_out(p, obstacles, 0.8)
+		p = CombatMath.clear_spot(p, obstacles, 0.8)
 		p.y = ground_y(p)
 		if _too_close_to_base(p):
 			continue
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, p)
+		if regulars:
+			b.make_regular()
 		b.callsign = "%s attacker %d" % [_site_names[index], i + 1]
 		b.set_role(roles[i])
 		b.slot = i
 		group_of[b.id] = "enemy"
 		b.set_meta("attacker", true)
 		var post := c + Vector3(_rng.randf_range(-HOLD_RADIUS, HOLD_RADIUS), 0, _rng.randf_range(-HOLD_RADIUS, HOLD_RADIUS)) * 0.4
-		post = CombatMath.push_out(post, obstacles, 0.8)
+		post = CombatMath.clear_spot(post, obstacles, 0.8)
 		post.y = ground_y(post)
 		b.guard_post = post
 		b.state = SoldierBrain.State.GUARD
@@ -2725,26 +2745,26 @@ func spawn_attack(index: int, roles: Array, from: Vector3) -> int:
 	return n
 
 
-## Insurgents hunting for something at `target` (a downed crew): they come from `from` and run
+## Enemies hunting for something at `target` (a downed crew): they come from `from` and run
 ## for it, fighting whoever they meet. Not part of any position (site -2).
 func spawn_hunters(target: Vector3, roles: Array, from: Vector3, tag := "Hunter") -> Array[SoldierBrain]:
 	var out: Array[SoldierBrain] = []
 	for i in roles.size():
 		var a := _rng.randf() * TAU
 		var p := from + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(2.0, 14.0)
-		p = CombatMath.push_out(p, obstacles, 0.8)
+		p = CombatMath.clear_spot(p, obstacles, 0.8)
 		p.y = ground_y(p)
 		if _too_close_to_base(p):
 			continue
 		var b := SoldierBrain.new(soldiers.size(), SoldierBrain.ENEMY, p)
 		b.callsign = "%s %d" % [tag, i + 1]
-		if MapLayout.current == "germany":       # the Soviet Army's, in its uniform
+		if regulars:
 			b.make_regular()
 		b.set_role(roles[i])
 		b.slot = i
 		group_of[b.id] = "enemy"
 		var post := target + Vector3(_rng.randf_range(-12, 12), 0, _rng.randf_range(-12, 12))
-		post = CombatMath.push_out(post, obstacles, 0.8)
+		post = CombatMath.clear_spot(post, obstacles, 0.8)
 		post.y = ground_y(post)
 		b.guard_post = post
 		b.state = SoldierBrain.State.GUARD
@@ -3181,7 +3201,7 @@ func move_squad_to(at: Vector3, sq: Squad = null) -> void:
 	from.y = 0.0
 	sq.objective = target_pos + (from.normalized() * 30.0 if from.length() > 1.0 else Vector3(0, 0, 30))
 	sq.objective.y = ground_y(sq.objective)
-	sq.rally = CombatMath.push_out(at, obstacles, 1.0)
+	sq.rally = CombatMath.clear_spot(at, obstacles, 1.0)
 	sq.rally.y = ground_y(sq.rally)
 	sq.order = "regroup"
 	sq.has_objective = site_open(sq.site) and at.distance_to(target_pos) < objective_max_walk
@@ -3428,6 +3448,8 @@ func mirror_soldier(d: Dictionary) -> SoldierBrain:
 		b = (nodes[id] as Soldier).brain
 	else:
 		b = SoldierBrain.new(id, d["team"], d["pos"])
+		if regulars and b.team == SoldierBrain.ENEMY:
+			b.make_regular()
 		b.set_role(d["role"])
 		_add_mirrored(b)
 	var riding_before := b.state == SoldierBrain.State.RIDING

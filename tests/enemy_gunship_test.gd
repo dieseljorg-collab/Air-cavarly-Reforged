@@ -2,8 +2,8 @@ extends SceneTree
 ## Enemy Mi-2URN gunships: godot --headless --path . --script res://tests/enemy_gunship_test.gd
 ## Flat ground.
 ## One Mi-2 at each capital on its own pad, armed with the NR-23 and 32 S-5. A Black Hawk near
-## Nawabad: its Mi-2 starts up and makes cannon runs at it (hits, never rams). An aircraft on the
-## ground near Mirzakhel gets rockets and cannon. Coalition rounds shoot one down: counted.
+## Bimbach: its Mi-2 starts up and makes cannon runs at it (hits, never rams). An aircraft on the
+## ground near Pilgerzell gets rockets and cannon. Coalition rounds shoot one down: counted.
 
 const DT := 1.0 / 30.0
 
@@ -42,8 +42,8 @@ func _main() -> void:
 
 	var mi2s: Array = wing.crews.filter(func(c: EnemyHeli) -> bool: return c is EnemyGunship)
 	_check("a Mi-2 at each capital (%d of %d crews)" % [mi2s.size(), wing.crews.size()], mi2s.size() == 2 and wing.crews.size() == 5)
-	var naw: EnemyGunship = mi2s.filter(func(c: EnemyHeli) -> bool: return c.capital["name"] == "Nawabad")[0]
-	var mir: EnemyGunship = mi2s.filter(func(c: EnemyHeli) -> bool: return c.capital["name"] == "Mirzakhel")[0]
+	var naw: EnemyGunship = mi2s.filter(func(c: EnemyHeli) -> bool: return c.capital["name"] == "Bimbach")[0]
+	var mir: EnemyGunship = mi2s.filter(func(c: EnemyHeli) -> bool: return c.capital["name"] == "Pilgerzell")[0]
 	var h := naw.heli
 	_check("armed as the Mi-2URN: NR-23 with 100 rounds, 32 rockets, no door guns",
 			h.cannon.fitted() and h.cannon.ammo == 100 and h.rockets.left == 32 and h.guns.guns.is_empty())
@@ -58,8 +58,8 @@ func _main() -> void:
 	_run(3.0)
 	_check("parked, engines off", naw.state == "parked" and not h.fm.engine_on)
 
-	# a Black Hawk hovering 2 km south of Nawabad
-	var hold := Vector3(3500, 90, -1300)
+	# a Black Hawk hovering 2 km south of Bimbach
+	var hold := Vector3(-5130, 90, -1675)
 	_hold_player(hold, false)
 	var t := 0.0
 	var hits0 := player.damage.rounds_hit
@@ -75,7 +75,7 @@ func _main() -> void:
 	_check("it took off and went for the Black Hawk with the cannon (%d shots)" % h.cannon.shots, h.cannon.shots > 0 and states.has("guns"))
 	_check("and hit it (%d hits in %d s)" % [player.damage.rounds_hit - hits0, t], player.damage.rounds_hit - hits0 >= 2)
 	_check("breaking away before ramming (closest %.0f m)" % closest, closest > 60.0)
-	_check("never further than the leash from home", Vector2(h.fm.pos.x - 3500, h.fm.pos.z + 3300).length() < EnemyHeli.LEASH + 300.0)
+	_check("never further than the leash from home", Vector2(h.fm.pos.x + 5130, h.fm.pos.z + 3675).length() < EnemyHeli.LEASH + 300.0)
 
 	# the Black Hawk's gunner answers with .50 rounds
 	var before := h.damage.rounds_hit
@@ -96,8 +96,8 @@ func _main() -> void:
 			int(battle.tally.get("E Mi-2 shot down", 0)) == 1 and naw.state == "dead" and not battle.air_targets.has(h))
 	_check("a replacement Mi-2 is due on its pad", wing._respawn.size() == 1 and wing._respawn[0][1] == EnemyAirWing.GUNSHIP_PAD)
 
-	# a Black Hawk sitting on the ground 1.6 km from Mirzakhel's heliport: rockets and cannon
-	var pos := Vector3(-3460 + 1100, 0.0, 2540 + 1150)
+	# a Black Hawk sitting on the ground 1.6 km from Pilgerzell's heliport: rockets and cannon
+	var pos := Vector3(6947 + 1100, 0.0, 2150 + 1150)
 	_hold_player(pos, true)
 	var booms: Array = []
 	mir.heli.rockets.exploded.connect(func(at: Vector3) -> void: booms.append(at))
@@ -110,7 +110,7 @@ func _main() -> void:
 		if Vector2(b.x - pos.x, b.z - pos.z).length() < 100.0:
 			near += 1
 	print("  rockets: %d, within 100 m: %d, after %d s, state %s, misses %s" % [booms.size(), near, t, mir.state, booms.map(func(b: Vector3) -> int: return int(Vector2(b.x - pos.x, b.z - pos.z).length()))])
-	_check("Mirzakhel's Mi-2 makes a rocket pass at the landed aircraft (%d)" % booms.size(), booms.size() >= 4)
+	_check("Pilgerzell's Mi-2 makes a rocket pass at the landed aircraft (%d)" % booms.size(), booms.size() >= 4)
 	# S-5s from a small, light Mi-2 at ~1 km scatter: most within 100 m (the Mi-8 manages 60)
 	_check("and they land near it (%d of %d within 100 m)" % [near, booms.size()], near * 2 >= booms.size())
 

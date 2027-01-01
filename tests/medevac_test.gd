@@ -51,6 +51,7 @@ func _land_near(at: Vector3, off := Vector3(35, 0, 30)) -> void:
 
 
 func _main() -> void:
+	preload("res://tests/sample_missions.gd").add()
 	MissionDirector.selected = ""
 	CampaignDirector.on = false
 	var world: Node3D = load("res://scenes/main.tscn").instantiate()
@@ -86,7 +87,7 @@ func _main() -> void:
 	_check("the first call is scheduled in %d s" % int(med.next_t), med.next_t >= MedevacDirector.FIRST.x and med.next_t <= MedevacDirector.FIRST.y)
 
 	# 2. a convoy hit by an IED
-	var site := med.start_event("convoy", Vector2(-1800, -650))
+	var site := med.start_event("convoy", Vector2(1040, 213))
 	print("  " + site.nine_line())
 	_check("9-line on the radio", has.call("9-LINE MEDEVAC") and has.call("KM") and has.call("URGENT"))
 	var urgent := 0
@@ -150,7 +151,7 @@ func _main() -> void:
 	_check("left too long, they bleed out: call over, none saved (%d lost)" % site2.lost, site2.done and site2.saved == 0 and site2.lost == site2.casualties.size())
 	_check("the HUD mark goes", site2.hud_marks().is_empty() and med.all_sites().is_empty())
 
-	var site3 := med.start_event("convoy", Vector2(-1800, -650))
+	var site3 := med.start_event("convoy", Vector2(1040, 213))
 	_land_near(site3.at)
 	_run(0.5)
 	_run(150.0, func() -> bool: return site3.waiting()[0] == 0)
@@ -164,9 +165,9 @@ func _main() -> void:
 
 	# 4. campaign garrison
 	med.garrisons = true
-	var idx := battle._site_names.find("Qalat")
+	var idx := battle._site_names.find("Haimbach")
 	for s in battle.soldiers:
-		if s.team == SoldierBrain.ENEMY and s.pos.distance_to(Vector3(1150, 0, -420)) < 900.0:
+		if s.team == SoldierBrain.ENEMY and s.pos.distance_to(battle.site_position(idx)) < 1100.0:
 			s._die()          # a quiet garrison, so the test is about the medevac
 	battle.spawn_garrison(idx, ["rifleman", "machine_gunner", "rifleman", "medic"])
 	var gar: Array[SoldierBrain] = []
@@ -177,9 +178,9 @@ func _main() -> void:
 	gar[1].wound(100.0)
 	_run(MedevacDirector.GARRISON_WAIT + 3.0)
 	var gs: MedevacSite = med.garrison_sites[0] if not med.garrison_sites.is_empty() else null
-	_check("a garrison with wounded calls for a medevac", gs != null and gs.casualties.size() == 2 and gs.kind == "garrison" and has.call("QALAT GARRISON"))
+	_check("a garrison with wounded calls for a medevac", gs != null and gs.casualties.size() == 2 and gs.kind == "garrison" and has.call("HAIMBACH GARRISON"))
 	if gs:
-		_land_near(gs.at, Vector3(40, 0, -40))
+		_land_near(gs.at, Vector3(25, 0, -25))
 		_run(0.5)
 		var t4 := _run(150.0, func() -> bool: return gs.waiting()[0] == 0)
 		print("  landed %s d %.0f" % [heli.is_landed(), heli.global_position.distance_to(gs.at)])
@@ -197,9 +198,9 @@ func _main() -> void:
 	await process_frame
 
 	# 5. the mission
-	var m := MissionDefs.find("golden_hour")
-	_check("mission Golden Hour exists with two calls", not m.is_empty() and m.get("medevac", []).size() == 2)
-	MissionDirector.selected = "golden_hour"
+	var m := MissionDefs.find("t_medevac")
+	_check("the mission exists with two calls", not m.is_empty() and m.get("medevac", []).size() == 2)
+	MissionDirector.selected = "t_medevac"
 	var w2: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(w2)
 	await process_frame

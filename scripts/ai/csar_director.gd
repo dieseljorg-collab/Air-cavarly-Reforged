@@ -66,16 +66,15 @@ func start_event(at := Vector2.INF, callsign := "") -> CsarSite:
 	return site
 
 
-## Open ground in the province, away from the enemy positions and the base.
+## An open field, away from the enemy positions, the towns and the base.
 func pick_spot() -> Vector2:
-	var best := Vector2(1800, 900)
-	for tries in 60:
+	for tries in 150:
 		var a := rng.randf() * TAU
 		var r := rng.randf_range(RANGE.x, RANGE.y)
 		var p := MapLayout.FOB + Vector2(cos(a), sin(a)) * r
 		if absf(p.x) > 5500.0 or absf(p.y) > 5500.0:
 			continue
-		var ok := not (MapLayout.desert() and GulfLayout.near_fire(p))
+		var ok := FieldFinder.open(CombatMath.ground, p, 20.0)
 		for s in MapLayout.SITES:
 			if (s["center"] as Vector2).distance_to(p) < CLEAR_OF_SITES:
 				ok = false
@@ -86,12 +85,5 @@ func pick_spot() -> Vector2:
 				break
 		if not ok:
 			continue
-		# not in the river, not on a cliff
-		var h := CombatMath.ground_y(p.x, p.y)
-		if h <= Terrain.WATER_LEVEL + 0.5:
-			continue
-		var slope := absf(CombatMath.ground_y(p.x + 8.0, p.y) - h) + absf(CombatMath.ground_y(p.x, p.y + 8.0) - h)
-		if slope > 3.0:
-			continue
 		return p
-	return best
+	return GermanyBattle.lz("LZ OWL")

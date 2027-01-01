@@ -56,7 +56,7 @@ func setup(h: Helicopter, b: Battlefield, bases: Array) -> void:
 	heli = h
 	battle = b
 	habits.bases = bases
-	habits.load_from(MapLayout.current)
+	habits.load_from(MapLayout.ID)
 	_rng.randomize()
 
 
@@ -71,7 +71,7 @@ func _notification(what: int) -> void:
 
 func _save() -> void:
 	if battle:
-		habits.save(MapLayout.current)
+		habits.save(MapLayout.ID)
 
 
 func _physics_process(dt: float) -> void:

@@ -7,8 +7,6 @@ extends RefCounted
 ## same form as MapLayout's tables.
 
 const PLACES := "res://data/germany/fulda.json"
-## Nobody holds it: where a squad would walk to from the airfield, for code that needs a spot.
-const OBJECTIVE := Vector2(900, -900)
 ## The two air bases. `base` is the middle of the helicopter pad, `level` the height of their level
 ## ground, `runway_yaw` turns the runway's direction from east (counter-clockwise). tools/germany/build_map.py
 ## levels the ground, leads the roads round it and must have the same numbers. The real runway of

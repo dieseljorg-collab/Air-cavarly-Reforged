@@ -203,11 +203,11 @@ func _logic_tests() -> void:
 	m2.update(DT, w2)
 	w2.landed = false
 	w2.agl = 40.0
-	w2.pos = Vector3(90, 40, -700)
+	w2.pos = Vector3(-100, 40, -850)
 	m2.update(DT, w2)
 	_check("near LZ VIPER: now land there", m2.active()["type"] == "land")
 	m2.update(DT, w2)      # still flying a moment
-	w2.pos = Vector3(90, 0, -700)
+	w2.pos = Vector3(-100, 0, -850)
 	w2.agl = 0.0
 	w2.landed = true
 	m2.update(DT, w2)
@@ -223,6 +223,7 @@ func _world(lesson: String) -> Array:
 	var heli := Helicopter.new()
 	world.add_child(heli)
 	var battle := Battlefield.new()
+	MapLayout.use(MapLayout.choose())
 	battle.sites = MapLayout.SITES.duplicate(true)
 	MissionDirector.configure_battle(battle)
 	world.add_child(battle)
@@ -350,7 +351,7 @@ func _drop_lesson() -> void:
 	var battle: Battlefield = parts[1]
 	var dir: MissionDirector = parts[2]
 	_check("4 aboard for the drop lesson", battle.aboard() == 4)
-	var falcon := MissionDefs.lz("LZ FALCON")
+	var falcon: Vector2 = GermanyBattle.TRAINING_ZONES[1]["center"]
 	var ap := AutoHover.new()
 	_take_off(parts, ap, 6.0)
 	# skip the flight: put her in a hover over the LZ

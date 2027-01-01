@@ -25,8 +25,8 @@ static var aircraft_id := ""
 static var weather_id := ""
 ## The time of day picked on the main menu (TimeOfDay.ORDER id).
 static var time_id := ""
-## The map picked on the main menu (MapLayout.MAPS id).
-static var map_id := ""
+## Free flight with the Soviets holding the villages round the base, or without enemies (main menu).
+static var with_enemies := true
 ## How fast the engines drink (FuelPlan.ORDER id): game (default), realistic, off.
 static var fuel_id := ""
 ## How many AI wingmen fly with the player in free flight and the campaign (0-3, Wingmen.FLEET).
@@ -56,7 +56,8 @@ static func load_settings(path: String = "") -> void:
 	aircraft_id = str(cfg.get_value("game", "aircraft", ""))
 	weather_id = str(cfg.get_value("game", "weather", ""))
 	time_id = str(cfg.get_value("game", "time", ""))
-	map_id = str(cfg.get_value("game", "map", ""))
+	# up to 0.15.203 there were three maps to pick from ("map"), and only Germany had no enemies
+	with_enemies = bool(cfg.get_value("game", "enemies", str(cfg.get_value("game", "map", "")) != "germany"))
 	fuel_id = str(cfg.get_value("game", "fuel", ""))
 	wingmen = clampi(int(cfg.get_value("game", "wingmen", 2)), 0, 3)
 	wingman_ids = PackedStringArray(cfg.get_value("game", "wingman_fleet", PackedStringArray()))
@@ -79,7 +80,7 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "aircraft", aircraft_id)
 	cfg.set_value("game", "weather", weather_id)
 	cfg.set_value("game", "time", time_id)
-	cfg.set_value("game", "map", map_id)
+	cfg.set_value("game", "enemies", with_enemies)
 	cfg.set_value("game", "fuel", fuel_id)
 	cfg.set_value("game", "wingmen", wingmen)
 	cfg.set_value("game", "wingman_fleet", wingman_ids)
@@ -158,15 +159,15 @@ static func set_time_of_day(id: String) -> void:
 	save_settings()
 
 
-## The chosen map (MapLayout.MAPS id), for free flight, MARINE, the campaign and co-op.
-static func map() -> String:
+## Does free flight have enemies?
+static func enemies() -> bool:
 	ensure_loaded()
-	return map_id if MapLayout.MAPS.has(map_id) else MapLayout.DEFAULT
+	return with_enemies
 
 
-static func set_map(id: String) -> void:
+static func set_enemies(on: bool) -> void:
 	ensure_loaded()
-	map_id = id
+	with_enemies = on
 	save_settings()
 
 

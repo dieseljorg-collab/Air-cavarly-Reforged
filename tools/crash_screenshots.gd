@@ -84,8 +84,8 @@ func _main() -> void:
 	await _shot("squad_out")
 	print("crash panel: %s" % controls.crash_dialog)
 
-	# 1. into a house in Qalat at 40 kt, 4 m up
-	var q := Vector3(1150, 0, -420)
+	# 1. into a house in Haimbach at 40 kt, 4 m up
+	var q := Vector3(-1187, 0, -731)
 	world.settle_map(q)
 	var house: AABB
 	var best := INF

@@ -9,7 +9,7 @@ var fails := 0
 
 func _initialize() -> void:
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"      # not saved
+	GameSettings.with_enemies = false      # not saved
 	MissionDirector.selected = ""
 	_main.call_deferred()
 

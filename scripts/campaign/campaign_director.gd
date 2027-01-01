@@ -2,7 +2,7 @@ class_name CampaignDirector
 extends Node
 ## Runs the dynamic campaign in the game world: sets the battlefield up from the saved
 ## CampaignState (who holds what, how many fighters are left where), feeds it the flags raised
-## and pulled down, puts the insurgents' counterattacks on the battlefield when they hit a
+## and pulled down, puts the Soviets' counterattacks on the battlefield when they hit a
 ## position that is spawned there, tops garrisons up, passes the news on over the radio, and
 ## saves the campaign as it goes (and when the game is left or put in the background).
 ## Single player only: co-op and missions leave it off.
@@ -37,7 +37,7 @@ static func load_or_new() -> CampaignState:
 
 
 ## Before Battlefield.setup(): positions held by the coalition have their flag up and a garrison;
-## the insurgents' ones only the fighters left in them. Nobody at the free-flight objective.
+## the Soviets' ones only the fighters left in them. Nobody at the free-flight objective.
 static func configure_battle(b: Battlefield) -> void:
 	if not active():
 		return
@@ -68,7 +68,7 @@ func setup(h: Helicopter, b: Battlefield, c: TouchControls) -> void:
 		var a := state.attack
 		var msg := "CAMPAIGN: holding %d of %d positions. Open the MAP from the pause menu." % [state.held(), state.total()]
 		if not a.is_empty():
-			msg = "HQ: %s are about to hit %s. Get there!" % [MapLayout.enemy(), a["target"]]
+			msg = "HQ: %s are about to hit %s. Get there!" % [MapLayout.ENEMY, a["target"]]
 		controls.show_message(msg, 6.0)
 
 
@@ -129,7 +129,7 @@ func _on_event(e: Dictionary) -> void:
 	match e["type"]:
 		"massing":
 			var from: String = e.get("from", "")
-			_radio("HQ: enemy massing %s to hit %s. ETA %s" % ["near " + from if from != "" else "in " + str(MapLayout.INFO[MapLayout.current]["hills"]),
+			_radio("HQ: enemy massing %s to hit %s. ETA %s" % ["near " + from if from != "" else "on the border",
 				t, MenuCanvas.clock(CampaignState.WARNING)], 7.0)
 		"assault":
 			_radio("HQ: %s is under attack!" % t, 6.0)
@@ -164,7 +164,7 @@ func _live_attack() -> void:
 		state.save()
 
 
-## From the insurgent position the attack comes from (or away from the FOB), ATTACK_FROM out.
+## From the Soviet position the attack comes from (or away from the FOB), ATTACK_FROM out.
 func _attack_origin(i: int) -> Vector3:
 	var c := battle.site_position(i)
 	var from: String = state.attack_source()
@@ -227,7 +227,7 @@ func _on_captured(i: int) -> void:
 	battle.spawn_garrison(i, CampaignState.garrison_roles(CampaignState.GARRISON), _towards_fob(i))
 	_radio("HQ: good job. A garrison is moving into %s. %d of %d positions held." % [name, state.held(), state.total()], 6.0)
 	if state.won:
-		_radio("HQ: every position flies our flag. %s is secure!" % MapLayout.title(), 8.0)
+		_radio("HQ: every position flies our flag. %s is secure!" % MapLayout.TITLE, 8.0)
 	state.save()
 
 

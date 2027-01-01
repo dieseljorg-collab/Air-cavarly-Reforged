@@ -61,7 +61,7 @@ func _touch(p: Vector2, down: bool, index := 0) -> void:
 
 ## Lay on `v`, wait for the gun and a loaded round, fire, and wait for the shell.
 func _shoot(v: VehicleBrain) -> void:
-	_run(8.0, func() -> bool:
+	_run(15.0, func() -> bool:
 		_look(v.pos + Vector3(0, 1.2, 0))
 		return td.tank.loaded == td.tank.wanted and td.tank.lay_error() < 0.001 and td._aim_vehicle == v)
 	td.fire_main()
@@ -124,19 +124,31 @@ func _main() -> void:
 	_run(6.0)
 	_check("let go: it stops", absf(td.tank.speed) < 0.1)
 
-	# --- gunnery, on open ground north of the base -------------------------------------------------
-	td.tank.pos = Vector3(0, battle.ground_y(Vector3(0, 0, -110)), -110)
+	# --- gunnery, in the most open field there is -------------------------------------------------
 	var bases := []
-	for ang in range(0, 360, 10):
-		var p := td.tank.pos + Vector3(sin(deg_to_rad(ang)), 0, -cos(deg_to_rad(ang))) * 700.0
-		p.y = battle.ground_y(p)
-		var eye := td.tank.gun_xf().origin
-		var to := p + Vector3.UP * 1.0
-		if td._laser.cast(eye + (to - eye).normalized() * 8.0, to - eye, 685.0)[0] == Vector3.INF:
-			bases.append(p)
+	var field := Vector3.ZERO
+	for z: Dictionary in [{"center": Vector2(0, -110)}] + MapLayout.LANDING_ZONES.filter(func(l: Dictionary) -> bool: return (l["center"] as Vector2).length() < 3000.0):
+		var c: Vector2 = z["center"]
+		td.tank.pos = Vector3(c.x, 0, c.y)
+		td.tank.pos.y = battle.ground_y(td.tank.pos)
+		var ways := []
+		for ang in range(0, 360, 10):
+			var p := td.tank.pos + Vector3(sin(deg_to_rad(ang)), 0, -cos(deg_to_rad(ang))) * 700.0
+			p.y = battle.ground_y(p)
+			var eye := td.tank.gun_xf().origin
+			var to := p + Vector3.UP * 1.0
+			if td._laser.cast(eye + (to - eye).normalized() * 8.0, to - eye, 685.0)[0] == Vector3.INF:
+				ways.append(p)
+		if ways.size() > bases.size():
+			bases = ways
+			field = td.tank.pos
+	td.tank.pos = field
+	print("  the field: ", field)
 	_check("open ground to shoot over (%d ways)" % bases.size(), bases.size() >= 2)
 	if bases.size() >= 2:
 		var btr := _enemy("btr70", bases[0])
+		var d0: Vector3 = bases[0] - field
+		td.tank.heading = atan2(-d0.x, -d0.z)      # hull towards it: over the back deck the gun can't go down
 		td.ui.press("ammo")
 		_check("SABOT chosen", td.tank.wanted == "sabot")
 		_shoot(btr)

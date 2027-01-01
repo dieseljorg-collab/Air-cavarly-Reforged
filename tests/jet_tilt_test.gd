@@ -16,7 +16,7 @@ var fm: PlaneFlightModel
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"          # neither is saved
+	GameSettings.with_enemies = false          # neither is saved
 	GameSettings.aircraft_id = args[0] if not args.is_empty() else "f16"
 	GameSettings.wingmen = 0
 	world = load("res://scenes/main.tscn").instantiate()

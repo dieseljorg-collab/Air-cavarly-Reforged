@@ -112,7 +112,7 @@ func choices() -> Array:
 	var out := []
 	for id: String in AircraftDef.ORDER:
 		var d := AircraftDef.by_id(id)
-		if id in not_here or not d.available() or (d.plane and MapLayout.runway_start().is_empty()):
+		if id in not_here or not d.available() :
 			continue
 		out.append({"id": id, "name": d.display_name, "role": d.role_text(), "ready": hangar.is_ready(id),
 			"seconds": hangar.seconds_left(id), "worn": keeper != null and keeper.airframes.worth_asking(id), "current": heli.def and heli.def.id == id})
@@ -185,7 +185,7 @@ func bingo_kg() -> float:
 
 func in_area() -> bool:
 	var p := heli.global_position
-	if heli.def and heli.def.plane and MapLayout.germany() and GermanyLayout.on_runway(Vector2(p.x, p.z)):
+	if heli.def and heli.def.plane and GermanyLayout.on_runway(Vector2(p.x, p.z)):
 		return true
 	return Vector2(p.x - center.x, p.z - center.z).length() <= (PLANE_RADIUS if heli.def and heli.def.plane else RADIUS)
 

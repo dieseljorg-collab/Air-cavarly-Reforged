@@ -296,7 +296,7 @@ func _gun(dt: float, side: String, g: DoorGunner, st: Dictionary, heli_vel: Vect
 	return true
 
 
-## A crew that fights the Battlefield's enemies: insurgents and vehicle gunners on the ground,
+## A crew that fights the Battlefield's enemies: Soviets and vehicle gunners on the ground,
 ## hostile aircraft in battle.air_targets when there are any. Those shooting at us come first.
 static func for_battle(battle: Battlefield) -> CrewGunners:
 	var c := CrewGunners.new()

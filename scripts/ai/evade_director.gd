@@ -420,7 +420,7 @@ func _update_search(dt: float) -> void:
 			p = pilot.pos + Vector3(cos(a), 0, sin(a)) * r
 		else:
 			continue
-		p = CombatMath.push_out(p, battle.obstacles, 0.8)
+		p = CombatMath.clear_spot(p, battle.obstacles, 0.8)
 		p.y = battle.ground_y(p)
 		h.guard_post = p
 		h._go(p, speed)
@@ -579,7 +579,7 @@ func _pick_lz() -> void:
 		away = away.normalized() if away.length() > 0.5 else Vector3.RIGHT
 		at = Vector3(wreck.x, 0, wreck.z) + away * 20.0
 	at = battle._dry_spot(at)
-	at = CombatMath.push_out(at, battle.all_obstacles, 9.0 if clear < 30.0 else 14.0)
+	at = CombatMath.clear_spot(at, battle.all_obstacles, 9.0 if clear < 30.0 else 14.0)
 	at.y = battle.ground_y(at)
 	if lz == Vector3.INF or lz.distance_to(at) > 25.0:
 		lz = at

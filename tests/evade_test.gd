@@ -10,7 +10,7 @@ extends SceneTree
 ## 5. The rescue launches (big enough for everybody), asks for smoke, lands at the smoke, and waits
 ##    until everyone is in: RESCUED, and it flies home. OK puts everything back for flying, the
 ##    rescued soldiers in the new aircraft's cabin.
-## 6. Shot dead on foot: KILLED IN ACTION. Down and reached by the enemy: CAPTURED.
+## 6. Shot dead on foot: KILLED IN ACTION. Down and reached by the enemy: CAPTURED (and on to captivity_test).
 ## 7. A very hard crash can kill the pilot: no BAIL OUT then.
 
 const DT := 1.0 / 30.0
@@ -335,7 +335,9 @@ func _main() -> void:
 	h.pos = p.pos + Vector3(2.5, 0, 0)
 	h.state = SoldierBrain.State.GUARD
 	_run(0.2)
-	_check("reached by the enemy: CAPTURED", evade.result == "captured" and controls.crash_dialog.get("title", "") == "CAPTURED")
+	_check("reached by the enemy: CAPTURED, and taken away to be questioned (captivity_test)", evade.result == "captured" and evade.captivity != null)
+	evade.captivity.queue_free()
+	evade.captivity = null
 	controls.action.emit("crash_ok")
 
 	# 7. a crash nobody walks away from

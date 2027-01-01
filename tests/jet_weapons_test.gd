@@ -15,7 +15,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty(): id = args[0]
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"          # neither is saved
+	GameSettings.with_enemies = false          # neither is saved
 	GameSettings.aircraft_id = id
 	GameSettings.wingmen = 0
 	world = load("res://scenes/main.tscn").instantiate()

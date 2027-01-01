@@ -48,6 +48,7 @@ func _flat(a: Vector3, b: Vector3) -> float:
 
 
 func _main() -> void:
+	preload("res://tests/sample_missions.gd").add()
 	MissionDirector.selected = ""
 	CampaignDirector.on = false
 	var world: Node3D = load("res://scenes/main.tscn").instantiate()
@@ -207,9 +208,9 @@ func _main() -> void:
 	await process_frame
 
 	# 7. the mission
-	var md_def := MissionDefs.find("danger_close")
-	_check("mission Danger Close exists with a hot call", not md_def.is_empty() and md_def["medevac"][0]["kind"] == "hot")
-	MissionDirector.selected = "danger_close"
+	var md_def := MissionDefs.find("t_hot")
+	_check("the mission exists with a hot call", not md_def.is_empty() and md_def["medevac"][0]["kind"] == "hot")
+	MissionDirector.selected = "t_hot"
 	var w2: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(w2)
 	await process_frame

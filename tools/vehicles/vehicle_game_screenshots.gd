@@ -61,8 +61,8 @@ func _main() -> void:
 	var tech: VehicleBrain = mp.vehicles.filter(func(v): return v.kind == "technical")[0]
 	_look(tech.pos + tech.forward() * 8.0 + tech.right() * -6.0 + Vector3(0, 3.5, 0), tech.pos + Vector3(0, 1, 0))
 	await _save("enemy_technical")
-	# the convoy rolling out to Qalat
-	mp._convoy_site = battle._site_names.find("Qalat")
+	# the convoy rolling out to Haimbach
+	mp._convoy_site = battle._site_names.find("Haimbach")
 	mp._depart()
 	var t0 := Time.get_ticks_msec()
 	while mp._friendly_trucks()[0].pos.x < 330.0 and Time.get_ticks_msec() - t0 < 180000:

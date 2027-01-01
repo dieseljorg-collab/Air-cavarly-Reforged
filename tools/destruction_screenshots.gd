@@ -1,5 +1,5 @@
 extends SceneTree
-## Screenshots of a Qalat compound before and after a rocket attack (writes /tmp/shots/ruin_*.png):
+## Screenshots of the bunker and sandbags on Hill 300 before and after a rocket attack (writes /tmp/shots/ruin_*.png):
 ## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/destruction_screenshots.gd
 var world: Node3D
 var cam: Camera3D
@@ -32,15 +32,18 @@ func _main() -> void:
 	var battle: Battlefield = world.get_node("Battlefield")
 	battle.set_physics_process(false)
 	var d: Destructibles = battle.destructibles
-	var qalat: Vector2 = MapLayout.VILLAGES[0]["center"]
-	# the house nearest the middle of Qalat, and the walls round it
+	var outpost := Vector2.ZERO
+	for site in GermanyBattle.SITES:
+		if site["name"] == "Hill 300":
+			outpost = site["center"]
+	# the bunker on Hill 300 (German houses stand whatever hits them), and the sandbags round it
 	var house: Destructibles.Structure = null
 	var best := INF
 	for i in d.count():
 		var st := d.structure(i)
 		var c := st.box.get_center()
-		var dist := Vector2(c.x, c.z).distance_to(qalat)
-		if st.kind == "house" and dist < best and _walled(d, st):
+		var dist := Vector2(c.x, c.z).distance_to(outpost)
+		if st.kind in ["bunker", "house"] and dist < best:
 			best = dist
 			house = st
 	var hc := house.box.get_center()
@@ -48,7 +51,7 @@ func _main() -> void:
 	for i in d.count():
 		var st := d.structure(i)
 		var c := st.box.get_center()
-		if st.kind == "wall" and st.bays() >= 3 and Vector2(c.x, c.z).distance_to(Vector2(hc.x, hc.z)) < 22.0:
+		if st.kind == "sandbag" and Vector2(c.x, c.z).distance_to(Vector2(hc.x, hc.z)) < 22.0:
 			walls.append(st)
 	var look := Vector3(hc.x, house.floor_y + 1.5, hc.z)
 	var eye := look + Vector3(-18, 12, 22)
@@ -92,15 +95,3 @@ func _main() -> void:
 		await process_frame
 	await _save("after_ground")
 	quit()
-
-
-## A house inside a compound (walls within 12 m of it).
-func _walled(d: Destructibles, h: Destructibles.Structure) -> bool:
-	var hc := h.box.get_center()
-	var n := 0
-	for i in d.count():
-		var st := d.structure(i)
-		var c := st.box.get_center()
-		if st.kind == "wall" and Vector2(c.x, c.z).distance_to(Vector2(hc.x, hc.z)) < 14.0:
-			n += 1
-	return n >= 2

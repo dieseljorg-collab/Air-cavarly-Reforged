@@ -23,16 +23,16 @@ extends RefCounted
 ##   land     landed within `radius` of `at`, sinking no faster than `sink` m/s at touchdown
 ##   range    `count` of the range's targets knocked down
 
-## The gunnery range: on the flat, tree-free field south of the training position (the default
-## objective), 1 km north of the pad.
+## The gunnery range: on the flat, tree-free field in front of the free-flight objective,
+## 1.1 km north of the pad.
 static func range_center() -> Vector2:
 	return MapLayout.approach_field()
 
 
 static func all() -> Array:
 	var pad: Vector2 = MapLayout.FOB
-	var viper := MissionDefs.lz("LZ VIPER")
-	var falcon := MissionDefs.lz("LZ FALCON")
+	var viper := GermanyBattle.lz("LZ VIPER")
+	var falcon: Vector2 = GermanyBattle.TRAINING_ZONES[1]["center"]
 	var engine := {"type": "engine", "text": "Start the engine",
 		"tip": "MENU > FLIGHT > ENGINE. Wait until the rotor is at 100 % before you pull up the collective."}
 	return [
@@ -40,7 +40,7 @@ static func all() -> Array:
 			"id": "train_hover", "name": "Lesson 1: Hover", "kind": "Training",
 			"training": true, "weather": "clear", "time": "day",
 			"briefing": "The hover is the base of everything a helicopter pilot does. Start the engine, lift off gently and hold a steady hover a few metres over the pad. Then turn on the spot with the pedals and put her down softly. Tilt the phone a little at a time: small moves, then wait for the aircraft to answer. AUTO HOVER is off-limits in this lesson.",
-			"squad": 0, "default_enemies": false, "sites": [], "par_time": 300.0,
+			"squad": 0, "default_enemies": false, "zones": GermanyBattle.TRAINING_ZONES, "par_time": 300.0,
 			"objectives": [
 				engine,
 				{"type": "climb", "text": "Lift off to 3 m", "alt": 3.0,
@@ -58,7 +58,7 @@ static func all() -> Array:
 			"id": "train_takeoff", "name": "Lesson 2: Takeoff and circuit", "kind": "Training",
 			"training": true, "weather": "clear", "time": "day",
 			"briefing": "Take off, climb out, pick up speed and fly a circuit round two waypoints west of the base, then come back and land on the pad. Tip the phone forward to put the nose down and fly; the further you tip, the faster you go. Bank by tilting left and right, and use a little pedal in the turns.",
-			"squad": 0, "default_enemies": false, "sites": [], "par_time": 360.0,
+			"squad": 0, "default_enemies": false, "zones": GermanyBattle.TRAINING_ZONES, "par_time": 360.0,
 			"objectives": [
 				engine,
 				{"type": "climb", "text": "Climb to 50 m", "alt": 50.0,
@@ -76,8 +76,8 @@ static func all() -> Array:
 		{
 			"id": "train_landing", "name": "Lesson 3: Landing zones", "kind": "Training",
 			"training": true, "weather": "clear", "time": "day",
-			"briefing": "Most landings out there are in a field, not on a pad. Fly to LZ VIPER, 900 m north, and land inside it, slowly and gently. Then return and land on the pad. A good approach is a long, steady glide: lose height and speed together, and come to a hover before you touch down.",
-			"squad": 0, "default_enemies": false, "sites": [], "par_time": 360.0,
+			"briefing": "Most landings out there are in a field, not on a pad. Fly to LZ VIPER, 1 km north, and land inside it, slowly and gently. Then return and land on the pad. A good approach is a long, steady glide: lose height and speed together, and come to a hover before you touch down.",
+			"squad": 0, "default_enemies": false, "zones": GermanyBattle.TRAINING_ZONES, "par_time": 360.0,
 			"objectives": [
 				engine,
 				{"type": "fly_to", "text": "Fly toward LZ VIPER", "at": viper, "radius": 300.0,
@@ -93,11 +93,11 @@ static func all() -> Array:
 			"id": "train_drop", "name": "Lesson 4: Troop drop-off", "kind": "Training",
 			"training": true, "weather": "clear", "time": "day",
 			"briefing": "Four soldiers are aboard. Fly them to LZ FALCON, land, and drop them off with MENU > CREW > DROP TROOPS. Then pick them up again (land next to them and press PICK UP) and bring everyone back to the pad. Keep the aircraft still on the ground while they get in and out.",
-			"squad": 4, "default_enemies": false, "sites": [], "par_time": 480.0,
+			"squad": 4, "default_enemies": false, "zones": GermanyBattle.TRAINING_ZONES, "par_time": 480.0,
 			"objectives": [
 				engine,
 				{"type": "land", "text": "Land at LZ FALCON", "at": falcon, "radius": 60.0, "sink": 2.5,
-					"tip": "LZ FALCON is 950 m east-north-east. Approach into the wind if you can."},
+					"tip": "LZ FALCON is 1 km east. Approach into the wind if you can."},
 				{"type": "insert", "text": "Drop the squad off", "at": falcon, "radius": 90.0, "count": 4,
 					"tip": "MENU > CREW > DROP TROOPS. Stay on the ground until all four are out."},
 				{"type": "pickup", "text": "Pick the squad up again", "group": "squad", "at": falcon,
@@ -109,8 +109,8 @@ static func all() -> Array:
 		{
 			"id": "train_gunnery", "name": "Lesson 5: Gunnery", "kind": "Training",
 			"training": true, "weather": "clear", "time": "day",
-			"briefing": "Eight target boards stand on the range 1 km north of the pad. Fly there, hold a hover or fly slow circles beside them, and knock six down from the door guns (GUNNER, top right). At a door gun the aircraft holds a hover by itself. If your helicopter has rockets or a gun of its own, they count too. Then land back on the pad.",
-			"squad": 0, "default_enemies": false, "sites": [], "par_time": 480.0,
+			"briefing": "Eight target boards stand on the range 1.1 km north of the pad. Fly there, hold a hover or fly slow circles beside them, and knock six down from the door guns (GUNNER, top right). At a door gun the aircraft holds a hover by itself. If your helicopter has rockets or a gun of its own, they count too. Then land back on the pad.",
+			"squad": 0, "default_enemies": false, "zones": GermanyBattle.TRAINING_ZONES, "par_time": 480.0,
 			"range": {"at": range_center(), "targets": 8},
 			"objectives": [
 				engine,

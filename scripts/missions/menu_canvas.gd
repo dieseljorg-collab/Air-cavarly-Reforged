@@ -349,6 +349,10 @@ func text_outlined(at: Vector2, s: String, fs: int, c: Color = INK, outline := 6
 	draw_string(font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c)
 
 
+func text_width(s: String, fs: int) -> float:
+	return font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+
+
 ## Centred text; returns its width.
 func text_centered(cx: float, y: float, s: String, fs: int, c: Color = INK, outline := 0) -> float:
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x

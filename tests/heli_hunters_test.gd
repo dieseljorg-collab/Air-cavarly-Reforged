@@ -36,26 +36,26 @@ func _main() -> void:
 	battle.said.connect(func(t: String) -> void: said.append(t))
 
 	# --- who is where -------------------------------------------------------------------
-	var qalat := _site(battle, "Qalat")
-	var hill := _site(battle, "Hill 412")
-	var q_sniper := _hunter(battle, "Qalat sniper")
-	var h_sniper := _hunter(battle, "Hill 412 sniper")
-	var q_rpg := _hunter(battle, "Qalat RPG team")
-	var q_loader := _hunter(battle, "Qalat RPG loader")
+	var qalat := _site(battle, "Haimbach")
+	var hill := _site(battle, "Hill 300")
+	var q_sniper := _hunter(battle, "Haimbach sniper")
+	var h_sniper := _hunter(battle, "Hill 300 sniper")
+	var q_rpg := _hunter(battle, "Haimbach RPG team")
+	var q_loader := _hunter(battle, "Haimbach RPG loader")
 	_check("every awake position has a sniper and an RPG team (%d teams)" % battle.hunters.teams.size(),
 		q_sniper != null and h_sniper != null and q_rpg != null and q_loader != null)
 	if q_sniper == null or h_sniper == null or q_rpg == null:
 		_finish(world)
 		return
-	var q_ground := CombatMath.ground_y(q_sniper.pos.x, q_sniper.pos.z)
-	_check("the Qalat sniper is up on a roof (%.1f m above the ground)" % (q_sniper.pos.y - q_ground),
-		q_sniper.pos.y - q_ground > 2.0 and q_sniper.perch and q_sniper.pos.distance_to(battle.site_position(qalat)) < 110.0)
+	var qp := battle.site_position(qalat)
+	_check("the Haimbach sniper is on high ground above it (%.0f m higher, %.0f m out)" % [q_sniper.pos.y - qp.y,
+		Vector2(q_sniper.pos.x - qp.x, q_sniper.pos.z - qp.z).length()], q_sniper.pos.y - qp.y > 6.0 and q_sniper.perch)
 	var hp := battle.site_position(hill)
-	_check("the Hill 412 sniper is on a ridge above it (%.0f m higher, %.0f m out)" % [h_sniper.pos.y - hp.y,
-		Vector2(h_sniper.pos.x - hp.x, h_sniper.pos.z - hp.z).length()], h_sniper.pos.y - hp.y > 6.0 and h_sniper.perch)
+	_check("nothing is higher round Hill 300: its sniper lies at the edge of the hilltop",
+		absf(h_sniper.pos.y - CombatMath.ground_y(h_sniper.pos.x, h_sniper.pos.z)) < 0.1 and h_sniper.perch and h_sniper.pos.distance_to(hp) < 60.0)
 	_check("the RPG gunner has his loader", q_rpg.buddy == q_loader and q_loader.buddy == q_rpg and q_rpg.role == "rpg")
 	_check("hunters are not the position's defenders", battle._site_of[q_sniper.id] == -3 and battle._site_of[q_rpg.id] == -3)
-	_check("they shoot better than the insurgent riflemen (sniper skill %.2f)" % q_sniper.aim_skill(), q_sniper.aim_skill() > 1.2)
+	_check("they shoot better than the riflemen (sniper skill %.2f)" % q_sniper.aim_skill(), q_sniper.aim_skill() > 1.2)
 
 	# --- settle -----------------------------------------------------------------------------
 	var hh := HeliHunters.new()

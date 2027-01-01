@@ -9,7 +9,7 @@ extends SceneTree
 ## With the renderer (draw calls, triangles; GL on llvmpipe, so GPU times mean nothing):
 ##   xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . \
 ##       --resolution 1600x720 --script res://tools/perf_probe.gd
-## User args after "--": scenario names (pad, battle, nawabad), "nobreakdown", "draws" (no CPU
+## User args after "--": scenario names (pad, battle, bimbach), "nobreakdown", "draws" (no CPU
 ## breakdown), "profile" (see profile_server.gd), "frames=N", "warm=N", "quality=low|medium|high",
 ## "battery=on" (30 Hz simulation; run with --fixed-fps 30 so a frame is one step).
 
@@ -68,8 +68,8 @@ func _main() -> void:
 	heli = world.get_node("BlackHawk")
 	var scenarios := [
 		["pad", Vector3(0, 0, 0), false],
-		["battle", Vector3(1150, 70, 0), true],        # hovering 420 m south of Qalat, its fighters awake
-		["nawabad", Vector3(2600, 120, -2100), true],  # inside the capital's scramble ring
+		["battle", Vector3(-1187, 70, -310), true],        # hovering 420 m south of Haimbach, its fighters awake
+		["bimbach", Vector3(-4400, 120, -3500), true],  # inside the scramble ring of the enemy heliport
 	]
 	for s in scenarios:
 		if only.is_empty() or s[0] in only:

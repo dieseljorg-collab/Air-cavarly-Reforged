@@ -3,31 +3,30 @@ extends Node3D
 ## Walls, houses and cover that heavy weapons knock down: rockets, missiles, RPGs, 20 mm shells
 ## and heavy machine-gun rounds.
 ##
-## Every wall, house, sandbag line and crate that Settlements (and the Battlefield's own cover)
-## builds is registered here as a structure: the vertices it was drawn with in its place's
-## mesh (one mesh per village, so still one draw call), its obstacle box and its hit points.
+## Every wall, hut, sandbag line, bunker and crate of the enemy's positions (Settlements, the Battlefield's own
+## cover) is registered here as a structure: the vertices it was drawn with in its place's
+## mesh (one mesh per place, so still one draw call), its obstacle box and its hit points.
 ##
 ## - Walls and sandbag lines are split into BAY-long bays with their own hit points. A bay that
 ##   loses them is breached: the wall's obstacle box splits round the gap (sight, fire and men
 ##   pass through), and rubble lies in it. Bays that are hurt but standing show holes.
 ## - Houses and bunkers hold up to a point, showing holes where they were hit, then fall in:
 ##   a rubble mound with broken wall stubs and beams (low cover, a roof the aircraft can land
-##   on at mound height), and their window lamps go out.
+##   on at mound height).
 ## - Crates and market stalls are smashed flat.
-## - Everything else (the base's HESCO, towers, wrecks) never falls, but rockets still burst
+## - Everything else (the airfields' buildings, towers, tents; the towns' houses are not here at all) never falls, but rockets still burst
 ##   on it: `segment_hit` is what HeliRockets flies into.
 ##
 ## A change is drawn by rebuilding that place's mesh (under half a millisecond for the
-## biggest village) at most once a frame. The rest of the game hears about it through signals:
-## `obstacles_changed` (Battlefield, ObstacleIndex), `fell` (soldiers caught in it, dust, sound),
-## `windows_gone` (NightWorld) and `state_changed` (the co-op host sends it on).
+## biggest place) at most once a frame. The rest of the game hears about it through signals:
+## `obstacles_changed` (Battlefield, ObstacleIndex), `fell` (soldiers caught in it, dust, sound)
+## and `state_changed` (the co-op host sends it on).
 
 ## Obstacle boxes that went away and the ones that took their place (Arrays of AABB).
 signal obstacles_changed(removed: Array, added: Array)
 ## A bay of wall or a whole building came down. `footprint`: what fell; `big`: a building.
 signal fell(footprint: AABB, kind: String, big: bool)
-## The house with these window indices (Settlements.windows, from w0 up to w1) fell in.
-signal windows_gone(w0: int, w1: int)
+
 ## A structure's hit points changed (co-op host: send them to the clients).
 signal state_changed(sid: int)
 
@@ -35,12 +34,12 @@ const BAY := 3.0                    # metres of wall per bay
 ## Hit points per bay (walls, sandbags) or per structure. A 2.75"/S-5 rocket bursting against a
 ## wall does up to 160: a direct hit breaches a bay; two or three into a house bring it down.
 const KINDS := {
-	"wall": 110.0,                  # mud-brick compound and field walls
+	"wall": 110.0,                  # low stone and earth walls
 	"sandbag": 260.0,
 	"house": 380.0,
 	"bunker": 900.0,
 	"crate": 45.0,                  # woodpiles, carts, crates, market stalls
-	"solid": INF,                   # HESCO, towers, tents, containers, wrecks
+	"solid": INF,                   # hangars, towers, tents
 }
 ## A blast reaches structures only within this share of its radius (overpressure falls off far
 ## quicker than fragments).
@@ -69,8 +68,6 @@ class Structure:
 	var down := PackedByteArray()   # per bay: 1 once fallen (to tell what is new)
 	var boxes: Array[AABB] = []     # obstacle boxes now
 	var roofs: Array[AABB] = []     # roof boxes as built (houses)
-	var w0 := 0                     # window lamps [w0, w1) in Settlements.windows
-	var w1 := 0
 	var marks := PackedVector3Array()
 	var hidden := false             # its original vertices are to go (ruins drawn instead)
 	var folded := false             # ... and have gone
@@ -136,7 +133,7 @@ func finish_place(i: int, mi: MeshInstance3D, batch: MeshBatch) -> void:
 ## A structure: `kind` from KINDS, drawn as vertices [v0, v1) of place `place`'s batch.
 ## Returns its id. `floor_y`: the ground it stands on.
 func register(kind: String, place: int, v0: int, v1: int, box: AABB, col: Color, floor_y: float,
-		roofs: Array = [], w0 := 0, w1 := 0) -> int:
+		roofs: Array = []) -> int:
 	var st := Structure.new()
 	st.id = _st.size()
 	st.kind = kind
@@ -156,15 +153,13 @@ func register(kind: String, place: int, v0: int, v1: int, box: AABB, col: Color,
 	st.boxes = [box]
 	for r in roofs:
 		st.roofs.append(r)
-	st.w0 = w0
-	st.w1 = w1
 	_st.append(st)
 	_box_owner[box] = st.id
 	_add_to_grid(st.id, box)
 	return st.id
 
 
-## Every box in `boxes` not registered yet stands for something that never falls (HESCO, tents...).
+## Every box in `boxes` not registered yet stands for something that never falls (hangars, tents...).
 func register_rest(boxes: Array[AABB]) -> void:
 	for b in boxes:
 		if not _box_owner.has(b):
@@ -215,7 +210,7 @@ func _ids_in(lo: Vector2, hi: Vector2) -> Array:
 
 # --- what flies into them -------------------------------------------------------------------
 ## The first point on the segment a -> b that touches any structure standing (walls, houses,
-## rubble, HESCO...), or Vector3.INF.
+## rubble...), or Vector3.INF.
 func segment_hit(a: Vector3, b: Vector3) -> Vector3:
 	var best := INF
 	var out := Vector3.INF
@@ -345,8 +340,6 @@ func _refresh(st: Structure) -> void:
 					settlements.remove_roof(r)
 				if not st.boxes.is_empty():
 					settlements.add_roof(st.boxes[0])
-			if st.w1 > st.w0:
-				windows_gone.emit(st.w0, st.w1)
 		var removed := []
 		var added := []
 		for b in old:

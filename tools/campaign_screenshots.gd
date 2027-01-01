@@ -18,14 +18,14 @@ func _shot(name: String, frames := 10) -> void:
 func _main() -> void:
 	var st := CampaignState.fresh(MapLayout.SITES)
 	st.clock = 2400.0
-	for n in ["Qalat", "Darra", "Hill 412"]:
+	for n in ["Haimbach", "Niederrode", "Hill 300"]:
 		st.clock += 300.0
 		st.capture(n)
-	st.set_garrison("Darra", 2)
-	st.set_fighters("Kotal", 3)
-	st.set_fighters("Nawabad", 5)
-	st.attack = {"target": "Qalat", "from": "Sarband", "fighters": 6, "eta": 64.0, "left": 75.0, "live": false}
-	st.add_news("Insurgents massing near Sarband to hit Qalat.")
+	st.set_garrison("Niederrode", 2)
+	st.set_fighters("Maberzell", 3)
+	st.set_fighters("Bimbach", 5)
+	st.attack = {"target": "Haimbach", "from": "Oberrode", "fighters": 6, "eta": 64.0, "left": 75.0, "live": false}
+	st.add_news("Soviet troops massing near Oberrode to hit Haimbach.")
 	st.save()
 	var scene: Node = load("res://scenes/title.tscn").instantiate()
 	root.add_child(scene)

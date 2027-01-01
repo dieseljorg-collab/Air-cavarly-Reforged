@@ -51,19 +51,29 @@ func _run() -> void:
 	var ids := []
 	for b in ui.buttons:
 		ids.append(b[0])
-	_check("main menu has every item", ids == ["defense", "campaign", "missions", "marine", "free", "coop", "training", "map", "aircraft", "weather", "time", "credits", "settings", "tilt", "jet"])
-	# an aeroplane needs the runway of the Germany map
-	var kept := [GameSettings.file, GameSettings.map(), GameSettings.aircraft()]
-	GameSettings.file = "user://menu_test_plane.cfg"
-	GameSettings.set_map("zarghun")
-	ui.picker.pressed.emit("pick:f16")
-	_check("picking the F-16C brings the Germany map", GameSettings.aircraft() == "f16" and GameSettings.map() == "germany")
-	ui._on_pressed("map")
-	_check("and another map puts the Black Hawk back (%s)" % GameSettings.map(), GameSettings.map() != "germany" and GameSettings.aircraft() == AircraftDef.DEFAULT)
+	_check("main menu has every item", ids == ["defense", "campaign", "missions", "marine", "free", "coop", "training", "enemies", "aircraft", "weather", "time", "credits", "settings", "tilt", "jet"])
+	# enemies in free flight: on and off, kept, and understood from the settings of versions that had three maps
+	var kept := [GameSettings.file, GameSettings.enemies()]
+	GameSettings.file = "user://menu_test_enemies.cfg"
+	for old: Array in [["", true], ["zarghun", true], ["gulf", true], ["germany", false]]:
+		var cfg := ConfigFile.new()
+		cfg.set_value("game", "aircraft", "f16")
+		if old[0] != "":
+			cfg.set_value("game", "map", old[0])
+		cfg.save(GameSettings.file)
+		GameSettings.load_settings()
+		_check("settings from the time of the map '%s': %s" % [old[0], "enemies" if old[1] else "no enemies"],
+			GameSettings.enemies() == old[1] and GameSettings.aircraft() == "f16")
+	ui._on_pressed("enemies")
+	GameSettings.load_settings()
+	_check("the switch turns them on, and that is saved", GameSettings.enemies())
+	ui._on_pressed("enemies")
+	GameSettings.load_settings()
+	_check("and off again", not GameSettings.enemies())
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.file))
 	GameSettings.file = kept[0]
-	GameSettings.map_id = kept[1]
-	GameSettings.aircraft_id = kept[2]
+	GameSettings.load_settings()
+	GameSettings.with_enemies = kept[1]
 	for a in ui.buttons.size():
 		for b in a:
 			if (ui.buttons[a][2] as Rect2).intersects(ui.buttons[b][2]):
@@ -116,7 +126,7 @@ func _run() -> void:
 	for b in mm.buttons:
 		var r: Rect2 = b[2]
 		fits = fits and r.size.y >= 58.0 and r.position.x >= 0.0 and r.end.x <= mm.size.x
-	_check("mission rows are big enough and on screen", fits and mm.max_scroll() > 0.0)
+	_check("mission rows are big enough and on screen", fits and mm.buttons.size() > 4)
 	_check("START is on screen", Rect2(Vector2.ZERO, mm.size).encloses(_button(mm, "start")))
 	mm.queue_free()
 

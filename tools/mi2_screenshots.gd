@@ -116,11 +116,11 @@ func _main() -> void:
 	var naw: Dictionary = MapLayout.CAPITALS[0]
 	var g: EnemyGunship = null
 	for c: EnemyHeli in wing.crews:
-		if c is EnemyGunship and c.capital["name"] == "Nawabad":
+		if c is EnemyGunship and c.capital["name"] == "Bimbach":
 			g = c
 	var gp: Vector2 = naw["gunship_pad"]
 	var pad := Vector3(gp.x, t.height(gp.x, gp.y), gp.y)
-	# 1: parked on its pad at Nawabad's heliport, the Mi-8s behind
+	# 1: parked on its pad at Bimbach's heliport, the Mi-8s behind
 	await _look(pad + Vector3(-16, 5, 14), pad + Vector3(0, 1.6, 0))
 	await _save("parked")
 	await _look(pad + Vector3(-11, 2.2, -5), pad + Vector3(-0.8, 0.9, -0.8))

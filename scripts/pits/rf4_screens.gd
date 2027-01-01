@@ -136,18 +136,15 @@ func _finder(a: float) -> void:
 	var mid := fm.pos + ahead * (0.0 if down else h * 2.2)
 	var cx := floori(mid.x / cell)
 	var cz := floori(mid.z / cell)
-	var desert := MapLayout.desert()
 	_plate(mid, h * 60.0, Color(Color(0.42, 0.44, 0.29) * light, 1.0))
 	for i in range(-7, 8):
 		for j in range(-7, 8):
 			var n := absi(hash(Vector2i(cx + i, cz + j)))
 			var col: Color = FIELDS[n % FIELDS.size()]
-			if desert: col = Color(0.62, 0.53, 0.38).darkened(0.05 * (n % 4))
 			var p := Vector3((cx + i) * cell, 0, (cz + j) * cell)
 			var g := float(fm.ground_height.call(p + Vector3(cell, 0, cell) * 0.5))
 			_quad([Vector3(p.x, g, p.z), Vector3(p.x + cell, g, p.z), Vector3(p.x + cell, g, p.z + cell), Vector3(p.x, g, p.z + cell)], Color(col * light, 1.0))
-	if MapLayout.germany():
-		for f: Dictionary in GermanyLayout.AIRFIELDS.values(): _runway(f, light)
+	for f: Dictionary in GermanyLayout.AIRFIELDS.values(): _runway(f, light)
 	var far := maxf(h * 14.0, 900.0)
 	var me := Vector2(fm.pos.x, fm.pos.z)
 	var tar := Color(Color(0.56, 0.54, 0.48) * light, 1.0)

@@ -1,7 +1,7 @@
 class_name CampaignMap
 extends MenuCanvas
-## The campaign map: the map in use from above, every village and outpost in the colour of
-## whoever holds it (coalition blue, insurgent red), the counterattack in progress, the FOB and
+## The campaign map: the land round the base from above, every village and outpost in the colour of
+## whoever holds it (coalition blue, Soviet red), the counterattack in progress, the FOB and
 ## (in the game) the aircraft, with the latest news beside it.
 ## From the main menu: CONTINUE / NEW CAMPAIGN / BACK. In the game: BACK.
 
@@ -10,7 +10,7 @@ signal closed
 
 const BLUE := Color(0.35, 0.6, 1.0)
 const RED := Color(0.95, 0.3, 0.25)
-const HALF := 6000.0                 # the map is 12 x 12 km round the FOB
+const HALF := 7200.0                 # it shows this far round the FOB (m)
 
 var state: CampaignState
 var in_game := false
@@ -75,20 +75,18 @@ func _paint() -> void:
 	var mr := _map_rect()
 	draw_rect(mr, Color(0.16, 0.15, 0.11, 0.95))
 	# 1 km grid
-	for k in range(-6, 7):
+	for k in range(-7, 8):
 		var a := _to_map(Vector2(k * 1000.0, -HALF))
 		var b := _to_map(Vector2(k * 1000.0, HALF))
 		draw_line(a, b, Color(1, 1, 1, 0.06), 1.0)
 		a = _to_map(Vector2(-HALF, k * 1000.0))
 		b = _to_map(Vector2(HALF, k * 1000.0))
 		draw_line(a, b, Color(1, 1, 1, 0.06), 1.0)
-	if MapLayout.desert():
-		_paint_sea(mr)
 	# roads
-	for road in MapLayout.ROADS:
-		var pts: Array = road["points"] if road is Dictionary else road
-		for i in pts.size() - 1:
-			draw_line(_to_map(pts[i]), _to_map(pts[i + 1]), Color(0.75, 0.68, 0.5, 0.35), 2.0)
+	var edge := PackedVector2Array([mr.position, Vector2(mr.end.x, mr.position.y), mr.end, Vector2(mr.position.x, mr.end.y)])
+	for road: Array in MapLayout.ROADS:
+		for part: PackedVector2Array in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array(road.map(_to_map)), edge):
+			draw_polyline(part, Color(0.75, 0.68, 0.5, 0.35), 2.0)
 	draw_rect(mr, Color(1, 1, 1, 0.4), false, 2.0)
 	text(mr.position + Vector2(10, 26), "N", 22, DIM)
 	# the safe zone and the FOB
@@ -111,7 +109,7 @@ func _paint() -> void:
 		var p := _to_map(state.centres[name])
 		var coa := state.owner(name) == "coa"
 		var c := BLUE if coa else RED
-		var outpost := _kind(name) == "outpost"
+		var outpost: bool = _site(name).get("kind", "") == "outpost"
 		if outpost:
 			var tri := PackedVector2Array([p + Vector2(0, -10), p + Vector2(9, 7), p + Vector2(-9, 7)])
 			draw_colored_polygon(tri, c)
@@ -119,8 +117,12 @@ func _paint() -> void:
 			draw_circle(p, 9.0, c)
 		draw_arc(p, 9.5, 0, TAU, 20, Color(0, 0, 0, 0.6), 1.5)
 		var n := state.garrison(name) if coa else state.fighters(name)
-		text_outlined(p + Vector2(12, -2), name, 16, INK, 4)
-		text_outlined(p + Vector2(12, 15), ("%d held" if coa else "%d fighters") % n, 13, Color(c, 0.95), 4)
+		var line := ("%d held" if coa else "%d fighters") % n
+		var x := [12.0, 12.0]
+		if _site(name).get("label", "") == "left" or p.x > mr.end.x - 80.0:
+			x = [-12.0 - text_width(name, 16), -12.0 - text_width(line, 13)]
+		text_outlined(p + Vector2(x[0], -2), name, 16, INK, 4)
+		text_outlined(p + Vector2(x[1], 15), line, 13, Color(c, 0.95), 4)
 	# the aircraft
 	if in_game and aircraft_at != Vector3.INF:
 		var ap := _to_map(Vector2(aircraft_at.x, aircraft_at.z))
@@ -131,7 +133,7 @@ func _paint() -> void:
 	var x0 := size.x * 0.03
 	var w := mr.position.x - x0 - size.x * 0.03
 	var y := size.y * 0.1
-	text(Vector2(x0, y), "CAMPAIGN: " + MapLayout.title().to_upper(), 30, AMBER)
+	text(Vector2(x0, y), "CAMPAIGN: " + MapLayout.TITLE.to_upper(), 30, AMBER)
 	y += 40.0
 	text(Vector2(x0, y), "Held %d of %d positions" % [state.held(), state.total()], 22, BLUE if state.held() > 0 else INK)
 	y += 28.0
@@ -144,7 +146,7 @@ func _paint() -> void:
 		text(Vector2(x0, y), s, 20, RED)
 		y += 28.0
 	if state.won:
-		text(Vector2(x0, y), MapLayout.title().to_upper() + " IS SECURE", 22, GOOD)
+		text(Vector2(x0, y), MapLayout.TITLE.to_upper() + " IS SECURE", 22, GOOD)
 		y += 28.0
 	y += 10.0
 	var bottom := (buttons[buttons.size() - 1][2] as Rect2).position.y - 12.0 if not buttons.is_empty() else size.y * 0.8
@@ -158,18 +160,6 @@ func _paint() -> void:
 		text(Vector2(x0, bottom - 4.0), "Take positions by raising the coalition flag. The enemy strikes back.", 15, DIM)
 
 
-## Kuwait Bay and the Gulf, in strips.
-func _paint_sea(mr: Rect2) -> void:
-	var n := 60
-	var step := HALF * 2.0 / n
-	for j in n:
-		var z := -HALF + (j + 0.5) * step
-		for i in range(n / 2, n):
-			var x := -HALF + (i + 0.5) * step
-			if GulfLayout.sea(x, z) > 0.0:
-				draw_rect(Rect2(_to_map(Vector2(x, z) - Vector2(step, step) * 0.5), mr.size / n + Vector2.ONE), Color(0.12, 0.25, 0.31))
-
-
 func _arrow(from: Vector2, to: Vector2, c: Color) -> void:
 	var d := (to - from)
 	if d.length() < 1.0:
@@ -181,11 +171,11 @@ func _arrow(from: Vector2, to: Vector2, c: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([tip + u * 12.0, tip - side * 8.0, tip + side * 8.0]), c)
 
 
-static func _kind(name: String) -> String:
-	for s in MapLayout.SITES:
+static func _site(name: String) -> Dictionary:
+	for s in GermanyBattle.SITES:
 		if s["name"] == name:
-			return s["kind"]
-	return "village"
+			return s
+	return {}
 
 
 static func _hours(seconds: float) -> String:

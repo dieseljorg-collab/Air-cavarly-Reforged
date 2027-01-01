@@ -33,7 +33,7 @@ func _go() -> void:
 	FramePace.hold = true                 # the full resolution, however slow this machine is
 	FramePace.level = 0
 	GameSettings.aircraft_id = args[0] if args.size() > 0 else "uh60"
-	if "germany" in args: GameSettings.map_id = "germany"      # not saved
+	if "germany" in args: GameSettings.with_enemies = false      # not saved
 	GameSettings.time_id = "night" if "night" in args else "day"
 	for a: String in args:
 		if a.begins_with("see="): sight = a.trim_prefix("see=").split(",")

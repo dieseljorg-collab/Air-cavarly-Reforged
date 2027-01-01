@@ -1,9 +1,9 @@
 extends SceneTree
 ## Friendly gun trucks leave the FOB through a gate and follow the roads on the real map:
 ## godot --headless --path . --script res://tests/truck_route_test.gd
-## 1. RoadRouter on its own: a route from the truck park to Qalat goes out of the east gate and
-##    along the Qalat road; one to the north objective uses the north gate; nothing crosses the
-##    HESCO wall.
+## 1. RoadRouter on its own: a route from the truck park to Haimbach goes out of a gate and
+##    along the roads; one to the north objective uses the north gate; nothing crosses the
+##    edge of the base.
 ## 2. The two trucks, crewed, are sent to each enemy position from the motor pool's convoy code and
 ##    have to get out of the base and arrive short of it without getting stuck on the wall.
 
@@ -25,7 +25,7 @@ func _main() -> void:
 	for n in [heli, battle, world.get_node("AirDefense"), world.get_node("FobService"), battle.motor_pool]:
 		n.set_process(false)
 		n.set_physics_process(false)
-	for site in ["Darra", "Qalat", "Objective", "Kotal", "Hill 412"]:
+	for site in ["Niederrode", "Haimbach", "Objective", "Maberzell", "Hill 300"]:
 		fails += _drive(battle, site)
 	print("FAILURES: %d" % fails)
 	quit(1 if fails > 0 else 0)
@@ -35,16 +35,20 @@ func _router() -> int:
 	var fails := 0
 	var r := RoadRouter.from_layout()
 	var park := Vector2(30, 19)
-	var qalat: Vector2 = MapLayout.VILLAGES[0]["center"]
-	var to_q := r.route(park, qalat + Vector2(-200, 60))
-	fails += _check("route to Qalat has %d points" % to_q.size(), to_q.size() > 5)
-	fails += _check("it leaves by the east gate", _passes(to_q, Vector2(130, 5), 12.0))
-	fails += _check("it follows the Qalat road (passes (700, -300))", _passes(to_q, Vector2(700, -300), 25.0))
-	fails += _check("it never crosses the wall", not _crosses_wall(to_q))
+	var edelzell: Vector2 = MapLayout.SITES[8]["center"]
+	var to_e := r.route(park, edelzell + Vector2(-200, 60))
+	fails += _check("route to Edelzell has %d points" % to_e.size(), to_e.size() > 5)
+	fails += _check("it leaves by the east gate", _passes(to_e, Vector2(130, 5), 12.0))
+	var on := 0
+	for p in to_e:
+		if MapLayout.ROADS.any(func(road: Array) -> bool: return _passes(PackedVector2Array(road), p, 15.0)):
+			on += 1
+	fails += _check("most of it on roads (%d of %d points)" % [on, to_e.size()], on >= to_e.size() - 4)
+	fails += _check("it never crosses the edge of the base", not _crosses_wall(to_e))
 	var to_obj := r.route(park, MapLayout.OBJECTIVE + Vector2(0, 220))
 	fails += _check("route to the objective leaves by the north gate", _passes(to_obj, Vector2(0, -45), 30.0))
 	fails += _check("and never crosses the wall", not _crosses_wall(to_obj))
-	var back := r.route(qalat + Vector2(-200, 60), park)
+	var back := r.route(edelzell + Vector2(-200, 60), park)
 	fails += _check("route back into the base comes through a gate", not _crosses_wall(back) and back[back.size() - 1].distance_to(park) < 1.0)
 	return fails
 
@@ -73,7 +77,7 @@ func _drive(battle: Battlefield, site_name: String) -> int:
 	var t := 0.0
 	var out_at := -1.0
 	var gap := INF
-	while t < 240.0 and mp.convoy == "driving":
+	while t < 300.0 and mp.convoy == "driving":
 		for k in int(1.0 / DT):
 			mp._keep_spacing()
 			for v in trucks:
@@ -114,7 +118,7 @@ func _passes(pts: PackedVector2Array, p: Vector2, tol: float) -> bool:
 	return false
 
 
-## True if a leg goes through the HESCO wall anywhere but a gate.
+## True if a leg goes through the edge of the base anywhere but a gate.
 func _crosses_wall(pts: PackedVector2Array) -> bool:
 	var r := RoadRouter.from_layout()
 	for j in pts.size() - 1:

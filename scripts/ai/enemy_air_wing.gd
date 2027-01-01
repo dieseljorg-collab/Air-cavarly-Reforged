@@ -11,7 +11,7 @@ extends Node3D
 ## missiles damage it zone by zone through Battlefield.air_targets, and it crashes like any other.
 ## Single player (free flight, missions, campaign); not in co-op yet.
 ##
-## Each capital also keeps a UH-1B troop carrier on its own pad (EnemyTroopLift). Some minutes
+## Each capital also keeps an Mi-8 troop carrier on its own pad (EnemyTroopLift). Some minutes
 ## after the coalition raises its flag over a position, the nearest one flies eight fighters to
 ## a landing zone by it; they run for the flag and pull it down if nobody of ours holds it
 ## (Battlefield.can_retake, which world.gd turns on in free flight; the campaign has it anyway).
@@ -67,7 +67,7 @@ func setup(b: Battlefield, h: Helicopter, c: TouchControls, ground: Callable) ->
 		_build_heliport(cap)
 		for i in (cap["pads"] as Array).size():
 			_spawn(cap, i)
-		if troop_lifts and cap.has("lift_pad") and AircraftDef.by_id("uh1b").available():
+		if troop_lifts and cap.has("lift_pad"):
 			_spawn(cap, -1)
 		if _gunships_on() and cap.has("gunship_pad"):
 			_spawn(cap, GUNSHIP_PAD)
@@ -135,12 +135,12 @@ func _spawn(cap: Dictionary, pad: int) -> EnemyHeli:
 	crew.name = "%s %s" % [cap["name"], "lift" if lift else "gunship" if gunship else str(pad + 1)]
 	var h := Helicopter.new()
 	if lift:
-		h.name = "EnemyHuey_%s" % cap["name"]
+		h.name = "EnemyLift_%s" % cap["name"]
 	elif gunship:
 		h.name = "EnemyMi2_%s" % cap["name"]
 	else:
 		h.name = "EnemyMi8_%s_%d" % [cap["name"], pad + 1]
-	h.def = AircraftDef.by_id("uh1b" if lift else "mi2" if gunship else "mi8")
+	h.def = AircraftDef.by_id("mi2" if gunship else "mi8")
 	h.spawn = crew.home
 	crew.heli = h
 	add_child(h)
@@ -331,7 +331,7 @@ func _pad_free(cap: Dictionary, pad: int) -> bool:
 func _shot_down(c: EnemyHeli) -> void:
 	battle.air_targets.erase(c.heli)
 	var kind := c.short_name()
-	battle._count("E %s shot down" % {"MI-8": "Mi-8", "MI-2": "Mi-2"}.get(kind, "Huey"))
+	battle._count("E %s shot down" % {"MI-8": "Mi-8", "MI-2": "Mi-2"}.get(kind, kind))
 	wrecks.append([c.heli, Time.get_ticks_msec() / 1000.0])
 	_say(("ENEMY %s DOWN" % kind) if c.heli.global_position.distance_to(player.global_position) < 3000.0 else "ENEMY %s DOWN NEAR %s" % [kind, String(c.capital["name"]).to_upper()])
 	var pads: Array = c.capital["pads"]
@@ -415,7 +415,7 @@ func lz_for(i: int) -> Vector3:
 		var away := Vector2(c.x, c.z) - MapLayout.FOB
 		away = away.normalized() if away.length() > 1.0 else Vector2(0, -1)
 		out = c + Vector3(away.x, 0.0, away.y) * 30.0
-		out = CombatMath.push_out(out, battle.obstacles, 10.0)
+		out = CombatMath.clear_spot(out, battle.obstacles, 10.0)
 	out.y = float(ground_height.call(out))
 	return out
 

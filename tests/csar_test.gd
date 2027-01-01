@@ -42,6 +42,7 @@ func _run(seconds: float, until: Callable = Callable()) -> float:
 
 
 func _main() -> void:
+	preload("res://tests/sample_missions.gd").add()
 	MissionDirector.selected = ""
 	CampaignDirector.on = false
 	var world: Node3D = load("res://scenes/main.tscn").instantiate()
@@ -149,8 +150,8 @@ func _main() -> void:
 	await process_frame
 
 	# 4. the mission's objectives
-	var m := MissionDefs.find("downed_bird")
-	_check("mission Downed Bird exists with a csar block", not m.is_empty() and m.has("csar"))
+	var m := MissionDefs.find("t_crash")
+	_check("a mission can have a csar block: it exists with a csar block", not m.is_empty() and m.has("csar"))
 	var logic := MissionLogic.new(m)
 	var fw := FakeWorld.new()
 	logic.update(DT, fw)
@@ -168,7 +169,7 @@ func _main() -> void:
 	_check("crew all dead: mission failed", l2.result == MissionLogic.Result.FAILED)
 
 	# 5. the mission in the real world sets the crash up
-	MissionDirector.selected = "downed_bird"
+	MissionDirector.selected = "t_crash"
 	var w2: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(w2)
 	await process_frame

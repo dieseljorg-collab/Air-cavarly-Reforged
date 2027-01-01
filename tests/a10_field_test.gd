@@ -27,7 +27,7 @@ func _initialize() -> void:
 			shells = JETS[a][1]
 			approach = JETS[a][2]
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = "germany"          # neither is saved
+	GameSettings.with_enemies = false          # neither is saved
 	GameSettings.aircraft_id = id
 	GameSettings.wingmen = 0
 	DefenseDirector.on = "defense" in OS.get_cmdline_user_args()

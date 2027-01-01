@@ -1,7 +1,7 @@
 extends SceneTree
 ## Screenshots of the snipers and RPG teams that hunt helicopters (writes /tmp/shots/hunter_*.png):
-## the Qalat sniper up on his roof, the crew's warning while hovering in front of him, and the
-## Qalat RPG team running out after a hovering Black Hawk.
+## the Haimbach sniper up on his roof, the crew's warning while hovering in front of him, and the
+## Haimbach RPG team running out after a hovering Black Hawk.
 ## xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver opengl3 --path . --resolution 1600x720 --script res://tools/hunter_screenshots.gd
 
 func _initialize() -> void:
@@ -34,9 +34,9 @@ func _main() -> void:
 	var air: AirDefense = world.get_node("AirDefense")
 	for n in [air, battle, heli, world.get_node("RadioCalls")]:
 		n.set_physics_process(false)
-	var sniper := _find(battle, "Qalat sniper")
-	var rpg := _find(battle, "Qalat RPG team")
-	var loader := _find(battle, "Qalat RPG loader")
+	var sniper := _find(battle, "Haimbach sniper")
+	var rpg := _find(battle, "Haimbach RPG team")
+	var loader := _find(battle, "Haimbach RPG loader")
 	var out := Vector3(-sin(sniper.facing), 0, -cos(sniper.facing))
 
 	# 1. the sniper on his roof, seen from close by

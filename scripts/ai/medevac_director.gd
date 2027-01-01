@@ -156,15 +156,15 @@ func _scan_garrisons() -> void:
 	garrison_sites = garrison_sites.filter(func(g: MedevacSite) -> bool: return is_instance_valid(g) and not g.done)
 
 
-## Open ground in the province, away from the enemy positions and the villages.
+## An open field, away from the enemy positions and the villages.
 func pick_spot() -> Vector2:
-	for tries in 60:
+	for tries in 150:
 		var a := rng.randf() * TAU
 		var r := rng.randf_range(RANGE.x, RANGE.y)
 		var p := MapLayout.FOB + Vector2(cos(a), sin(a)) * r
-		if _usable(p):
+		if _usable(p) and FieldFinder.open(CombatMath.ground, p, 20.0):
 			return p
-	return Vector2(-1500, 600)
+	return GermanyBattle.lz("LZ EAGLE")
 
 
 ## A point on one of the roads (where a convoy would be), RANGE from the base.
@@ -184,8 +184,6 @@ func pick_road_spot() -> Vector2:
 func _usable(p: Vector2) -> bool:
 	if absf(p.x) > 5500.0 or absf(p.y) > 5500.0:
 		return false
-	if MapLayout.desert() and GulfLayout.near_fire(p):
-		return false
 	for s in MapLayout.SITES:
 		if (s["center"] as Vector2).distance_to(p) < CLEAR_OF_SITES:
 			return false
@@ -193,7 +191,5 @@ func _usable(p: Vector2) -> bool:
 		if (v["center"] as Vector2).distance_to(p) < float(v["radius"]) + 150.0:
 			return false
 	var h := CombatMath.ground_y(p.x, p.y)
-	if h <= Terrain.WATER_LEVEL + 0.5:
-		return false
 	var slope := absf(CombatMath.ground_y(p.x + 8.0, p.y) - h) + absf(CombatMath.ground_y(p.x, p.y + 8.0) - h)
 	return slope <= 3.0

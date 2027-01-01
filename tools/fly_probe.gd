@@ -1,7 +1,7 @@
 extends SceneTree
-## Flies the camera and aircraft straight across a map at 80 m/s and prints what a frame costs while
+## Flies the camera and aircraft straight across the map at 80 m/s and prints what a frame costs while
 ## the land streams in (CPU only), and whether the ground kept up.
-## godot --headless --fixed-fps 60 --path . --script res://tools/fly_probe.gd -- <map> [frames]
+## godot --headless --fixed-fps 60 --path . --script res://tools/fly_probe.gd -- [enemies | empty] [frames]
 func _initialize() -> void:
 	_go.call_deferred()
 
@@ -10,7 +10,7 @@ func _go() -> void:
 	var args := OS.get_cmdline_user_args()
 	OS.low_processor_usage_mode_sleep_usec = 0
 	GameSettings.ensure_loaded()
-	GameSettings.map_id = args[0] if args.size() > 0 else "germany"
+	GameSettings.with_enemies = args.size() > 0 and args[0] == "enemies"
 	var frames := int(args[1]) if args.size() > 1 else 1500
 	FramePace.hold = true
 	FramePace.level = 0
@@ -41,6 +41,6 @@ func _go() -> void:
 	for m in ms: sum += m
 	var worst := ms.duplicate()
 	worst.sort()
-	print("%s: mean %.2f ms, 95%% %.2f, 99%% %.2f, worst %.1f; land 400 m ahead missing in %d of %d frames; ended at %s" % [GameSettings.map_id, sum / ms.size(),
+	print("%s: mean %.2f ms, 95%% %.2f, 99%% %.2f, worst %.1f; land 400 m ahead missing in %d of %d frames; ended at %s" % ["enemies" if GameSettings.with_enemies else "empty", sum / ms.size(),
 		worst[int(ms.size() * 0.95)], worst[int(ms.size() * 0.99)], worst[-1], late, ms.size(), at])
 	quit()

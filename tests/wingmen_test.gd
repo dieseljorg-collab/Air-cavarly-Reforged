@@ -77,6 +77,7 @@ func _run(seconds: float, vel := Vector3.ZERO, until: Callable = Callable()) -> 
 
 
 func _main() -> void:
+	preload("res://tests/sample_missions.gd").add()
 	MissionDirector.selected = ""
 	CampaignDirector.on = false
 	GameSettings.ensure_loaded()
@@ -193,6 +194,7 @@ func _main() -> void:
 	if enemy_air and not enemy_air.crews.is_empty():
 		var hip: Helicopter = enemy_air.crews[0].heli
 		hip.set_physics_process(false)
+		hip.visible = true              # (parked, far from the player, it is not drawn)
 		hip.fm.pos = heli.fm.pos + Vector3(350, 20, -450)
 		hip.fm.on_ground = false
 		hip.fm.vel = Vector3.ZERO
@@ -200,6 +202,8 @@ func _main() -> void:
 		for w: Wingmen.Wingman in wing.wingmen:
 			wing._set_state(w, "form")
 		var hits0: int = hip.damage.rounds_hit
+		wing.wingmen[0].heli.rockets.left = before_rockets       # as if he had just been home to rearm
+		wing.wingmen[0].heli.cannon.ammo = before_gun
 		var seen_air := {"run": false}
 		t = _run(60.0, Vector3.ZERO, func() -> bool:
 			if wing.wingmen[0].state == "run" and wing.wingmen[0].target == hip:
@@ -285,7 +289,7 @@ func _main() -> void:
 	CampaignDirector.on = false
 	CampaignDirector.state = null
 	await process_frame
-	MissionDirector.selected = "downed_bird"
+	MissionDirector.selected = "t_crash"
 	var w4: Node3D = load("res://scenes/main.tscn").instantiate()
 	root.add_child(w4)
 	await process_frame
