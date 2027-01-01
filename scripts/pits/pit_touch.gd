@@ -161,6 +161,8 @@ func show_control(id: String) -> void:
 
 
 func _do_step() -> void:
+	if full.steps.over():
+		return
 	var st: Array = full.steps.list[full.steps.at]
 	var it := full.pit.item(st[1])
 	picked = st[1]

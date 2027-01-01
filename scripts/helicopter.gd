@@ -327,7 +327,8 @@ func _build() -> void:
 	fx.mirror = remote
 	fx.world_parent = get_parent()
 	fx.velocity = func() -> Vector3: return fm.vel
-	fx.ground = func(p: Vector3) -> float: return float(fm.ground_height.call(p))
+	var flying := fm           # not `self`: a torn-off tail is still falling after the aircraft was swapped for another
+	fx.ground = func(p: Vector3) -> float: return float(flying.ground_height.call(p))
 	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
 	AircraftJoin.attach(model, def.model_path, _moving_parts(), _own_layer_parts())
 
@@ -472,7 +473,7 @@ func _crew_before() -> void:
 			_crew_hp[id] = z.hp
 		if hit and f:
 			f.jolt()
-		if hit and id.begins_with("gunner"):
+		if hit and id.begins_with("gunner") and guns.guns.has(id.right(1).to_upper()):
 			(guns.guns[id.right(1).to_upper()] as DoorGunner).jolt()
 	_crew_was = bits
 	for side: String in guns.guns:

@@ -208,7 +208,9 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 		var bank_aim := (atan(-side_v * 0.6 / HeliFlightModel.G) + turn) / deg_to_rad(fm.max_assist_bank)
 		var real_pitch := rad_to_deg(asin(clampf(-fm.basis.z.y, -1.0, 1.0)))
 		_pitch_i = clampf(_pitch_i + (aim_pitch - real_pitch) * dt, -10.0, 10.0)
-		var pitch_out := aim_pitch + _pitch_i * 0.9
+		# (gentle on the trim and damped by the pitch rate: the rotor answers the stick late, and a quick
+		# integral kept the nose nodding three degrees up and down through the whole run)
+		var pitch_out := aim_pitch + _pitch_i * 0.4 - rad_to_deg(fm.ang_vel.x) * 0.25
 		fm.cyclic = Vector2(clampf(bank_aim, -0.5, 0.5), clampf(-pitch_out / fm.max_assist_pitch, -1.0, 1.0))
 		return
 	# --- attitude from the velocity error (plus what holds the speed against the drag)

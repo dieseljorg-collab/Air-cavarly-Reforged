@@ -581,7 +581,7 @@ func _paint_main(k: float) -> void:
 ## What stands over the helicopter's name: also how the last flight left it.
 func _aircraft_line() -> String:
 	var how := AirframeLog.current().summary(GameSettings.aircraft())
-	return "YOUR HELICOPTER" + (": " + how if how != "" else "")
+	return ("YOUR AIRCRAFT" if AircraftDef.by_id(GameSettings.aircraft()).plane else "YOUR HELICOPTER") + (": " + how if how != "" else "")
 
 
 ## A mode card: icon, name, one line about it. The primary one is amber.

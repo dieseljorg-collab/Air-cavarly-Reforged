@@ -6,8 +6,8 @@ extends SceneTree
 ##   godot --headless --fixed-fps 30 --path . --script res://tools/monkey.gd -- mode=free seed=1
 ##   then look for "SCRIPT ERROR" in the output.
 ##
-## User args: seed=N, seconds=N (game time), mode=free | campaign | marine | title | <mission id>,
-## aircraft=<id> (default: random), map=afghan | gulf, time=day | dusk | night, weather=<id>.
+## User args: seed=N, seconds=N (game time), mode=free | campaign | marine | defense | title | <mission id>,
+## aircraft=<id> (default: random), map=afghan | gulf | germany, time=day | dusk | night, weather=<id>.
 ## Run it with its own XDG_DATA_HOME: it presses the settings buttons too.
 
 var rng := RandomNumberGenerator.new()
@@ -47,7 +47,8 @@ func _start() -> void:
 	paused = false
 	CampaignDirector.on = mode == "campaign"
 	MarineDirector.on = mode == "marine"
-	MissionDirector.selected = mode if not mode in ["free", "campaign", "marine", "title"] else ""
+	DefenseDirector.on = mode == "defense"
+	MissionDirector.selected = mode if not mode in ["free", "campaign", "marine", "title", "defense"] else ""
 	change_scene_to_file("res://scenes/title.tscn" if mode == "title" else "res://scenes/main.tscn")
 
 
@@ -115,6 +116,8 @@ func _poke(heli: Helicopter, w: Node) -> void:
 			await _tap()
 		return
 	var c := heli.controls
+	if rng.randf() < 0.3 and (_on_foot(w) or _cockpit(w)):
+		return
 	if not c.crash_dialog.is_empty() and r < 0.5:
 		var ids := ["crash_ok", "crash_replay"]
 		if c.crash_dialog.get("continue", false):
@@ -191,6 +194,60 @@ func _menu(w: Node) -> void:
 func _act(c: TouchControls, id: String) -> void:
 	_note(id)
 	c.action.emit(id)
+
+
+## On foot (Marine, or a pilot who bailed out): any button he has now, the radio's list, or a walk to a vehicle.
+func _on_foot(w: Node) -> bool:
+	for n in w.find_children("*", "Node2D", true, false) + w.find_children("*", "Control", true, false):
+		var ui := n as MarineControls
+		if ui == null or not ui.visible or ui.director == null or ui.director.marine == null:
+			continue
+		var d := ui.director
+		if rng.randf() < 0.1 and not d.aboard() and ui._ride() == null and d.battle.motor_pool:
+			var near := d.battle.motor_pool.vehicles.filter(func(v: VehicleBrain) -> bool: return not v.destroyed)
+			if not near.is_empty():
+				var v: VehicleBrain = near[rng.randi() % near.size()]
+				_note("walk to " + v.display_name())
+				d.marine.pos = v.pos + Vector3(3.0, 0.0, 0.0)
+				return true
+		var ids: Array = ui._small_buttons().keys()
+		for it: Array in ui._top_items():
+			ids.append(it[0])
+			if it[0] in ["getin", "seat", "leave", "board"]:
+				ids.append_array([it[0], it[0]])
+		if ui.radio_open:
+			for it: Array in d.radio_items():
+				ids.append("r:" + str(it[0]))
+		if ids.is_empty():
+			return false
+		var id: String = ids[rng.randi() % ids.size()]
+		_note("foot: " + id)
+		ui._press(id)
+		return true
+	return false
+
+
+## Some switches, handles and knobs of the full cockpit, whatever they do; now and then the next step of its checklist.
+func _cockpit(w: Node) -> bool:
+	for n in w.find_children("*", "", true, false):
+		var full := n as FullPit
+		if full == null or not full.shown or full.pit == null or full.touch == null:
+			continue
+		for i in rng.randi_range(1, 8):
+			if rng.randf() < 0.3:
+				full.touch._do_step()
+				continue
+			var it: Dictionary = full.pit.items[rng.randi() % full.pit.items.size()]
+			if not it.has("reach") or not (it.has("pos") or it["kind"] in ["button", "knob", "wheel", "throttle"]):
+				continue
+			var most: float = float((it["pos"] as Array).size() - 1) if it.has("pos") else 1.0
+			var x := rng.randf() if it["kind"] in ["knob", "throttle"] else float(rng.randi_range(0, int(most)))
+			_trail.append("pit " + str(it["id"]))
+			full.touch._work(it, x)
+			if it["kind"] in ["button", "spot"]:
+				full.touch._let_go(it)
+		return true
+	return false
 
 
 ## A finger somewhere on the screen, held and dragged for a few frames. Often right on a button

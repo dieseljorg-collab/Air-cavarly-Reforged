@@ -910,8 +910,9 @@ def build_cabin(m):
     gx, gy, gs = GUN_MOUNT
     for side in (1, -1):
         sfx = "R" if side > 0 else "L"
-        # the module brings its own pintle mount; no rotation: it knows which way is out
+        # the module brings its own pintle mount; its -Z (Blender +Y) has to point out of the door
         e = L.empty("GunnerMount_" + sfx, D(gx, gy, side * gs), col=COL, size=0.15)
+        e.rotation_euler = (0, 0, math.radians(-90 * side))
         out.append(e)
     return out
 

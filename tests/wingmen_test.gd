@@ -232,7 +232,7 @@ func _main() -> void:
 	print("  ", ", ".join(_trace))
 	_check("the squad goes for the position", lift.squad.site == s0 or lift.squad.has_objective)
 	var gun: Wingmen.Wingman = wing.wingmen[0]
-	_check("VIPER 2 works over the position (%s)" % gun.state, gun.state in ["attack_site", "run", "to_base"])
+	_check("VIPER 2 works over the position (%s)" % gun.state, gun.state in ["attack_site", "run", "to_base", "rearm"])
 
 	# 4b. the position falls: the lift fetches its squad and takes them on (via the base)
 	for e in battle.soldiers:

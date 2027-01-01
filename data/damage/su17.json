@@ -3,7 +3,7 @@
  "aircraft": "SU-17M4R",
  "plane": true,
  "fuel_kg": 3700.0,
- "fuel_burn_kg_s": 1.5,
+ "fuel_burn_kg_s": 1.2,
  "armour": "Su-17M4R: plates beside and under the pilot, one big engine in a strong round body.",
  "boost_off": {
   "authority": 0.3,
