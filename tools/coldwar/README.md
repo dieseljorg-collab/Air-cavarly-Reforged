@@ -1,7 +1,7 @@
 # The 1988 vehicles
 
 Own models for the Germany map, each a module here with its parts, sizes and markings:
-Soviet `t80bv`, `bmp2`, `bm21`, `d30`, `ural`, `uralfuel`; NATO `m2` (Bradley), `m113`, `m35`, `m49` (fuel truck),
+Soviet `t80bv`, `bmp2`, `btr70`, `brdm2`, `zu23`, `bm21`, `d30`, `ural`, `uralfuel`; NATO `m2` (Bradley), `m113`, `humvee`, `m35`, `m49` (fuel truck),
 `m102`, `m198`, `m167` (towed Vulcan), `tow`, `stores` (ammunition pallet), `bladder` (500 gallon fuel drum).
 `kit.py` has what they share (tracks, wheels, lamps ...), `us.py` what NATO's share (camouflage, .50, radios ...).
 
@@ -10,6 +10,11 @@ Soviet `t80bv`, `bmp2`, `bm21`, `d30`, `ural`, `uralfuel`; NATO `m2` (Bradley), 
     python build.py bake t80bv /tmp/bake                      # textures, 1-3 minutes
     python build.py export t80bv /tmp/bake ../../models/vehicles
     godot --headless --path ../.. --import
+
+What only the player sees from his seat is the mesh "Open" (the driver's hatch and place, a truck's cab and
+canvas from inside, the T-80's periscopes); "Shut" is what it stands in for (closed lid, dark windows, rear
+flap). `VehicleView.open_up` swaps them, `RideSpots` has the eyes. `OPEN=1` before `preview` shows "Open".
+`tools/vehicles/polish_shots.gd` takes close pictures of any vehicle in the game's light, from the seats too.
 
 A new model's two pictures need `compress/mode=2` and `mipmaps/generate=true` in their `.import` files,
 then a second import. Sizes come from the drawings and tables of the US Army's Worldwide Equipment Guide

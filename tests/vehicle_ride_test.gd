@@ -279,10 +279,15 @@ func _main() -> void:
 			for out: bool in [false, true]:
 				r.outside = out
 				_run(0.1)
+				var view: VehicleView = pool.views.get(v.id)
+				if view and view._open:
+					ok = ok and view._open.visible == (not out and RideSpots.opened(v, r.post))
 				ok = ok and md.cam.global_position.is_finite() and md.cam.global_position.distance_to(v.pos) < 25.0 and md.ui._top_items().size() > 1
 			ok = ok and v.seats[m.vehicle_seat] == m and v.occupants().count(m) == 1
 			r.next_post()
 		ok = ok and r.leave() and m.on_ground() and v.occupants().count(m) == 0
+		var gone: VehicleView = pool.views.get(v.id)
+		ok = ok and (gone == null or gone._open == null or not gone._open.visible)
 		_check("%s: %s" % [kind, ", ".join(seen)], ok)
 		pool.put_away(v)
 

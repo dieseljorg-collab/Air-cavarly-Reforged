@@ -2,23 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://civ04cjs8el11"
-path="res://.godot/imported/btr70_0.png-e9edc47739ebd03b3b15c4ffe59e3491.ctex"
+uid="uid://cphd3nf7awsyk"
+path.s3tc="res://.godot/imported/brdm2_brdm2_colour.jpg-977df8b2429e9cd38074c13c8497a2e8.s3tc.ctex"
+path.etc2="res://.godot/imported/brdm2_brdm2_colour.jpg-977df8b2429e9cd38074c13c8497a2e8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "17ff603d09639c46aece3151d65363d4"
+"md5": "0c35f9e23f1d1f2827f3e2654afbd65d"
 }
 
 [deps]
 
-source_file="res://models/vehicles/btr70_0.png"
-dest_files=["res://.godot/imported/btr70_0.png-e9edc47739ebd03b3b15c4ffe59e3491.ctex"]
+source_file="res://models/vehicles/brdm2_brdm2_colour.jpg"
+dest_files=["res://.godot/imported/brdm2_brdm2_colour.jpg-977df8b2429e9cd38074c13c8497a2e8.s3tc.ctex", "res://.godot/imported/brdm2_brdm2_colour.jpg-977df8b2429e9cd38074c13c8497a2e8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

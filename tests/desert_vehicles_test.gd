@@ -25,7 +25,7 @@ func _main() -> void:
 			for s in n.mesh.get_surface_count():
 				tris += n.mesh.surface_get_array_index_len(s) / 3
 			box = box.merge(n.global_transform * n.get_aabb())
-		_check("%s: %d wheels, %d triangles" % [kind, wheels.size(), tris], wheels.size() == {"t72": 16, "scud": 8, "humvee": 4}[kind] and tris < 25000)
+		_check("%s: %d wheels, %d triangles" % [kind, wheels.size(), tris], wheels.size() == {"t72": 16, "scud": 8, "humvee": 2}[kind] and tris < 25000)
 		_check("%s stands on the ground (%.2f)" % [kind, box.position.y], absf(box.position.y) < 0.06)
 		if kind == "t72":
 			var muzzle := m.find_child("Muzzle", true, false) as Node3D

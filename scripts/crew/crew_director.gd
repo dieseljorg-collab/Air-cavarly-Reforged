@@ -91,7 +91,8 @@ func _exit_tree() -> void:
 # --- who sits where -------------------------------------------------------------------------
 ## The player's own crew fly now (not the Marines' AI pilots).
 func on_duty() -> bool:
-	return heli != null and heli.damage != null and not heli.autopilot.is_valid()
+	return heli != null and heli.damage != null and not heli.autopilot.is_valid() and not heli.crew_out.has("copilot") \
+		and not heli.crew_out.has("gunner_l")
 
 
 ## The crew member in this seat, or null: no such seat here, or he was killed.
@@ -386,11 +387,18 @@ func _on_damage_event(e: Dictionary) -> void:
 				_say(m, ["controls"], "I HAVE THE CONTROLS", true)
 
 
-func _lost(m: CrewRoster.Member) -> void:
+## He got out of the wreck with the player and was killed on the ground (EvadeDirector).
+func killed_on_foot(seat: String) -> void:
+	var m := member(seat)
+	if m:
+		_lost(m, "on the ground")
+
+
+func _lost(m: CrewRoster.Member, how := "") -> void:
 	empty[m.seat] = true
 	_note(m.title() + " killed")
 	if counts:
-		roster.lose(m.seat, "crash" if heli.fm.crashed else "enemy fire")
+		roster.lose(m.seat, how if how != "" else ("crash" if heli.fm.crashed else "enemy fire"))
 		roster.save()
 	var o := _speaker(m.seat)
 	if o:

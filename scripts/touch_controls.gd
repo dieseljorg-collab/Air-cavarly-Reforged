@@ -178,7 +178,7 @@ var landing_aid := {}
 ## After a crash (set by the helicopter, empty to hide): title, text, continue (the aircraft can
 ## still fly, so KEEP FLYING is offered next to OK).
 var crash_dialog := {}
-## Bailed out after a crash (EvadeDirector): EvadeControls take over; only the radio messages are
+## Bailed out after a crash (EvadeDirector): DownedMarine and MarineControls take over; only the radio messages are
 ## drawn here, and every touch that reaches us looks around.
 var on_foot := false
 

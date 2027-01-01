@@ -135,9 +135,9 @@ func _place(dt: float) -> void:
 		var t := aircraft.global_transform
 		var dir := Vector3(sin(yaw), 0.0, cos(yaw)) * cos(pitch) + Vector3(0, -sin(pitch), 0)
 		var focus := t.origin + Vector3(0, 2.0, 0)
-		var pos := focus + dir * 24.0 + Vector3(0, 3.0, 0)
+		var pos := focus + dir * 21.0 + Vector3(0, 5.5, 0)
 		if ground.is_valid():
-			pos.y = maxf(pos.y, float(ground.call(pos)) + 1.0)
+			pos.y = maxf(pos.y, float(ground.call(pos)) + 4.0)
 		global_position = pos
 		look_at(focus, Vector3.UP)
 		return

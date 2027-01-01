@@ -25,6 +25,8 @@ var rides_outside := false
 ## Corpsman at work: seconds left, and on whom (null = himself).
 var heal_left := 0.0
 var heal_target: SoldierBrain = null
+## First aid kits beside the class special (the bailed-out pilot's survival vest).
+var aid_kits := 0
 var aiming := false
 var kills := 0
 ## Enemies he has shot at lately (brain -> seconds left to count them if they fall).
@@ -55,6 +57,7 @@ func set_class(id: String) -> void:
 	speed_mul = float(c["speed"])
 	special = c["special"]
 	special_left = int(c["count"])
+	aid_kits = int(c.get("aid", 0))
 	mag = mag_size()
 	spare = int(c["mags"]) * mag_size()
 
@@ -65,6 +68,7 @@ func resupply() -> void:
 	mag = mag_size()
 	spare = int(c["mags"]) * mag_size()
 	special_left = int(c["count"])
+	aid_kits = int(c.get("aid", 0))
 	_reload = 0.0
 
 
@@ -246,19 +250,40 @@ func use_special(world, at: Vector3) -> String:
 	return ""
 
 
-func _start_heal(world) -> String:
-	if special_left <= 0:
-		return "TRAUMA KIT EMPTY"
-	if state == State.RIDING:
-		return "NOT IN THE AIRCRAFT"
-	if state == State.IN_VEHICLE:
-		return "GET OUT FIRST"
+## AID: one of the kits in the vest, on the wounded man beside him or on himself.
+func first_aid(world) -> String:
+	if not alive() or state == State.WOUNDED or heal_left > 0.0:
+		return ""
+	return _start_heal(world)
+
+
+func _kits() -> int:
+	return special_left if special == "heal" else aid_kits
+
+
+## Somebody a kit would help: himself, or a man down beside him.
+func aid_needed(world) -> bool:
+	return health < max_health() * 0.95 or _man_down(world) != null
+
+
+func _man_down(world) -> SoldierBrain:
 	var best: SoldierBrain = null
 	for s: SoldierBrain in world.soldiers:
 		if s == self or s.team != team or s.state != State.WOUNDED or s.carried_by:
 			continue
 		if s.pos.distance_to(pos) < MarineClass.HEAL_REACH and (best == null or s.pos.distance_to(pos) < best.pos.distance_to(pos)):
 			best = s
+	return best
+
+
+func _start_heal(world) -> String:
+	if _kits() <= 0:
+		return "TRAUMA KIT EMPTY"
+	if state == State.RIDING:
+		return "NOT IN THE AIRCRAFT"
+	if state == State.IN_VEHICLE:
+		return "GET OUT FIRST"
+	var best := _man_down(world)
 	if best == null and health >= max_health() * 0.95:
 		return "NOBODY DOWN WITHIN %d M" % int(MarineClass.HEAL_REACH)
 	heal_target = best
@@ -274,7 +299,10 @@ func _heal_step(dt: float, _world) -> void:
 		return
 	if heal_left > 0.0:
 		return
-	special_left -= 1
+	if special == "heal":
+		special_left -= 1
+	else:
+		aid_kits -= 1
 	if heal_target:
 		heal_target.patch_up()
 		heal_target = null

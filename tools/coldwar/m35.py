@@ -6,7 +6,7 @@ import us
 from kit import *
 from us import CAMO, LOOK, SIGN
 
-NAME, SIZE = "m35", 1024
+NAME, SIZE = "m35", 2048
 R, WZ = .505, .495
 FRONT_Y, REAR = 2.25, (-1.09, -2.28)
 MUZZLE = V((0, 0, 2.0))
@@ -15,7 +15,7 @@ SIGNS = {"m35_star.png": us.star}
 DECALS = [("m35_star.png", .78, 1.50, .26, .26, .85)]
 GEAR = dict(wheels=dict(Front=[(FRONT_Y, WZ)], Rear=[(y, WZ) for y in REAR]))
 VIEW, VIEW_Z = .98, 1.25
-VIEWS = dict(cab=((-3.2, 5.6, 2.9), (-.2, 1.8, 1.5), 44), under=((-3.0, 1.6, 1.5), (-.8, -.4, .7), 44), cab_r=((3.6, 3.4, 2.6), (.4, 1.3, 1.4), 46))
+VIEWS = dict(eye=((-.42, .84, 2.14), (-.42, 1.8, 2.0), 80), eyed=((-.42, .84, 2.14), (-.20, 1.35, 1.65), 80), eyer=((-.42, .84, 2.14), (.7, 1.0, 1.9), 80), bench=((-.90, -1.4, 2.35), (.6, -3.4, 1.9), 85), benchf=((.90, -2.8, 2.35), (-.4, -.2, 2.0), 85), tail=((-2.6, -6.2, 2.4), (0, -3.4, 1.6), 40), cab=((-3.2, 5.6, 2.9), (-.2, 1.8, 1.5), 44), under=((-3.0, 1.6, 1.5), (-.8, -.4, .7), 44), cab_r=((3.6, 3.4, 2.6), (.4, 1.3, 1.4), 46))
 
 
 def chassis(b, tail=-3.62):
@@ -44,7 +44,7 @@ def chassis(b, tail=-3.62):
         b.span((s * .60, tail + .05, 1.00), (s * 1.06, tail + .09, 1.13), PAINT)
         b.lathe([(.050, 0), (.045, .012), (0, .018)], (s * .92, tail + .05, 1.065), (0, -1, 0), LAMP, 12, cap=False)
         b.box((s * .72, tail + .045, 1.065), (.10, .012, .05), GLASS)
-        b.pipe([(s * .30, tail + .04, .86), (s * .30, tail - .12, .86), (s * .60, tail - .12, .86), (s * .60, tail + .04, .86)], .030, PAINT, 6)
+        b.pipe([(s * .40, tail + .06, .90), (s * .40, tail - .12, .90), (s * .68, tail - .12, .90), (s * .68, tail + .07, .90), (s * .68, tail + .07, 1.03)], .030, PAINT, 6)
     b.box((0, tail - .06, .92), (.20, .16, .18), DARK, .02)
     b.pipe([(0, tail - .12, .92), (0, tail - .24, .92), (0, tail - .27, .98), (0, tail - .18, 1.02)], .026, STEEL, 6)
     # front bumper bent back at its ends, brush guard's shackles, winch between the frame horns
@@ -104,23 +104,42 @@ def nose(b):
     b.pipe([(.99, 1.62, 2.26), (.99, 1.62, 2.46), (1.02, 1.54, 2.52)], .036, STEEL, 8)
 
 
+CAB = dict(W=.86, z0=1.04, zs=1.86, zt=2.38, yw=1.46, yb=.46)
+
+
+def panes(shut):
+    W, zs, zt, yw, yb = (CAB[k] for k in ("W", "zs", "zt", "yw", "yb"))
+    shut.span((-W + .07, yb + .06, zs - .03), (W - .07, yw - .16, zt - .02), DARK)
+
+    def half(s):
+        shut.span((W - .03, .59, zs), (W - .022, 1.43, zt - .03), GLASS)
+        shut.span((.02, yw + .010, zs + .06), (W - .05, yw + .020, zt - .03), GLASS)
+    shut.both(half)
+
+
+def openings():
+    shut, open_ = Part("Shut"), Part("Open")
+    panes(shut)
+    cabin(open_, CAB["W"] - .05, .564, CAB["yw"] + .03, CAB["z0"] + .02, CAB["zs"] - .018, CAB["zt"] - .005, None, (.20, .26), (.20, .05, 40), (.42,), .40, CANVAS, CANVAS, INSIDE, depth=.36, panes=((0, 2.14, .58, .26),))
+    return [(shut, None), (open_, None)]
+
+
 def cab(b, top=True):
     """Open cab with metal doors, a flat split windscreen and a canvas top."""
-    W, z0, zs, zt = .86, 1.04, 1.86, 2.38
-    yw, yb = 1.46, .46
+    W, z0, zs, zt = (CAB[k] for k in ("W", "z0", "zs", "zt"))
+    yw, yb = CAB["yw"], CAB["yb"]
     b.loft([[(-W, yb, z), (W, yb, z), (W, 1.52, z), (-W, 1.52, z)] for z in (z0, zs - .02)], PAINT)
-    # dark inside behind the glass, seat backs, steering wheel
-    b.span((-W + .07, yb + .06, zs - .03), (W - .07, yw - .16, zt - .02), DARK)
+    x, q = W - .05, (.55 + yw) / 2
+    cut(b, (0, q, zs - .02), (0, 0, 1), 0, low=.03, high=.03, outline=[(-x, .55 - q), (x, .55 - q), (x, yw + .03 - q), (-x, yw + .03 - q)])
 
     def half(s):
         # door: panel, window frame, glass, handle, hinges
         b.plate((W, 1.00, 1.455), .86, .74, .014, .05, PAINT)
-        b.span((W - .03, .59, zs), (W - .022, 1.43, zt - .03), GLASS)
         for y in (.565, 1.445):
             b.span((W - .043, y - .018, zs - .02), (W + .002, y + .018, zt - .004), PAINT)
         b.span((W - .045, .55, zt - .045), (W + .004, 1.46, zt), PAINT)
         b.span((W - .045, .55, zs - .03), (W + .004, 1.46, zs + .015), PAINT)
-        b.span((W - .045, 1.17, zs), (W, 1.19, zt - .03), PAINT)
+        b.span((W - .041, 1.17, zs - .01), (W - .002, 1.19, zt - .02), PAINT)
         b.box((W + .028, .66, 1.74), (.028, .13, .028), STEEL, .006)
         for z in (1.24, 1.70):
             b.cyl((W + .012, 1.44, z - .045), (W + .012, 1.44, z + .045), .016, PAINT, 6)
@@ -129,7 +148,6 @@ def cab(b, top=True):
         b.span((.0, yw + .005, zt - .035), (W - .02, yw + .035, zt + .005), PAINT)
         b.span((W - .06, yw + .007, zs + .03), (W - .017, yw + .033, zt - .005), PAINT)
         b.span((.0, yw + .007, zs + .03), (.022, yw + .033, zt - .005), PAINT)
-        b.span((.02, yw + .010, zs + .06), (W - .05, yw + .020, zt - .03), GLASS)
         b.pipe([(.40, yw + .045, zt - .02), (.26, yw + .030, zt - .30)], .007, DARK, 4)
         b.box((W - .02, yw + .03, zs + .05), (.05, .06, .10), PAINT, .010)
         # mirror
@@ -161,7 +179,7 @@ def under(b):
     b.lathe([(.10, 0), (.10, .56), (0, .56)], (-.52, -.78, .80), (0, 1, 0), DARK, 12)
 
 
-def bed(b):
+def bed(b, shut, open_):
     y0, y1, zf, w = .30, -3.55, 1.33, 1.215
     for s in (-1, 1):
         b.span((s * .36, y0 - .02, 1.04), (s * .45, y1 + .05, 1.20), PAINT)
@@ -180,7 +198,8 @@ def bed(b):
             y = y0 - .07 - k * (y0 - y1 - .14) / (n - 1)
             b.span((s * (w - .005), y - .05, zf - .04), (s * (w + .024), y + .05, zf + .36), PAINT)
             b.span((s * (w - .025), y - .035, zf + .36), (s * (w + .012), y + .035, 2.28), WOOD)
-            b.pipe([(s * (w + .012), y - .20, zf + .06), (s * (w + .040), y - .20, zf + .03), (s * (w + .012), y - .20, zf + .0)], .008, STEEL, 4)
+            if k < n - 1:
+                b.pipe([(s * (w - .004), y - .20, zf + .07), (s * (w + .034), y - .20, zf + .05), (s * (w + .034), y - .20, zf + .02), (s * (w - .004), y - .20, zf + .0)], .008, STEEL, 4)
         for k in range(5):                                                    # troop-seat slats
             z = zf + .47 + k * .092
             b.span((s * (w - .045), y0 - .03, z), (s * (w - .022), y1 + .03, z + .068), WOOD)
@@ -195,7 +214,7 @@ def bed(b):
         b.span((x - .035, y1 - .055, zf - .03), (x + .035, y1 - .028, zf + .36), PAINT)
     for s in (-1, 1):
         b.pipe([(s * 1.05, y1 - .04, zf + .36), (s * 1.15, y1 - .055, zf + .12), (s * 1.19, y1 - .03, zf + .30)], .010, STEEL, 4)
-        b.pipe([(s * .82, y1 - .06, zf + .30), (s * .82, y1 - .16, zf + .30), (s * .58, y1 - .16, zf + .30), (s * .58, y1 - .06, zf + .30)], .012, STEEL, 5)       # step loops
+        b.pipe([(s * .82, y1 - .02, zf + .30), (s * .82, y1 - .16, zf + .30), (s * .58, y1 - .16, zf + .30), (s * .58, y1 - .02, zf + .30)], .012, STEEL, 5)       # step loops
     # tarpaulin over the bows
     rings = []
     n = 4
@@ -205,22 +224,22 @@ def bed(b):
         prof = [(-w - .024, 2.14), (-w - .020 + sag * .8, 2.45), (-w + .015 + sag, 2.60), (-w + .11, 2.70 - sag), (-w * .5, 2.75 - sag * 1.4), (0, 2.77 - sag * 1.6)]
         prof += [(-x, z) for x, z in reversed(prof[:-1])]
         rings.append([(x, y, z) for x, z in prof])
-    b.loft(rings, CANVAS, True)
-    b.span((-w + .03, y1 - .012, zf + .38), (w - .03, y1 + .01, 2.20), CANVAS)           # rear curtain
-    b.plate((0, y1 - .046, 2.40), 1.1, .46, .012, .05, CANVAS, (0, -1, 0))
+    tilt(b, shut, open_, rings, 2.63, w, (.74, 1.14, 1.70, zf))
+    shut.span((-w + .03, y1 - .012, zf + .38), (w - .03, y1 + .01, 2.20), CANVAS)           # rear curtain
+    shut.plate((0, y1 - .046, 2.40), 1.1, .46, .012, .05, CANVAS, (0, -1, 0))
     for s in (-1, 1):
         for k in range(8):
             y = y0 - .25 - k * .46
             b.pipe([(s * (w + .022), y, 2.18), (s * (w + .030), y - .04, 1.76)], .006, DARK, 4)
 
 
-def body():
+def body(shut, open_):
     b = Part("Body")
     chassis(b)
     nose(b)
     cab(b)
     under(b)
-    bed(b)
+    bed(b, shut, open_)
     return b
 
 
@@ -241,4 +260,5 @@ def rear_wheel(y=REAR[0]):
 
 
 def parts():
-    return [(body(), None), (front_wheel(), None), (rear_wheel(), None)]
+    more = openings()
+    return [(body(more[0][0], more[1][0]), None), (front_wheel(), None), (rear_wheel(), None)] + more

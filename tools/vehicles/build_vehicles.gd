@@ -14,10 +14,7 @@ extends SceneTree
 ##   gun_truck  M1151 HMMWV, O-GPK turret, M2 .50     4.93 x 2.31 x 1.99 m, WB 3.30, track 1.82, 37x12.5R16.5
 ##   matv       Oshkosh M-ATV, O-GPK turret, M2 .50    6.05 x 2.49 x 2.59 m, WB 3.93, 395/85R20
 ##   technical  Toyota Hilux (N80-era) single cab, DShK on a pedestal  4.69 x 1.69 x 1.65 m, WB 2.85
-##   brdm2      BRDM-2, BPU-1 turret, KPVT 14.5 + PKT  5.75 x 2.37 x 2.31 m, WB 3.10, track 1.84, 13.00-18
-##   btr70      BTR-70, BPU-1 turret, KPVT 14.5 + PKT  7.535 x 2.80 x 2.32 m, 8x8, axles 1.35/1.70/1.35
-##   zu23       ZU-23-2 twin 23 mm AA gun in firing position (carriage on its jacks, wheels up)
-##              4.57 x 1.83 m, 2A14 barrels 2.01 m, trunnions ~1.0 m up, in a sandbag ring
+## (The BRDM-2, BTR-70 and ZU-23 that were made here are now in tools/coldwar/.)
 
 const OUT := "res://models/vehicles/"
 
@@ -40,7 +37,7 @@ func _initialize() -> void:
 	glossy.metallic = 0.35
 	glossy.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	var only := OS.get_cmdline_user_args()
-	for kind in ["gun_truck", "matv", "technical", "brdm2", "btr70", "zu23"]:
+	for kind in ["gun_truck", "matv", "technical"]:
 		if not only.is_empty() and not only.has(kind):
 			continue
 		var root: Node3D = call("_build_" + kind)
@@ -180,24 +177,6 @@ func _dshk(g: VehicleKit, shield: bool) -> float:
 	if shield:
 		g.box(Vector3(0, 0.05, -0.32), Vector3(0.58, 0.36, 0.025), "olive_dark")
 	return -1.16
-
-
-## BPU-1 turret (BRDM-2, BTR-60PB/70/80): a low cone with the KPVT 14.5 mm and a coaxial PKT.
-## Turret frame: roof at y 0. Returns the gun pivot and the muzzle distance via `info`.
-func _bpu1(t: VehicleKit, g: VehicleKit, paint: String, dark: String) -> Vector3:
-	t.cylinder(Vector3(0, 0, 0), Vector3(0, 0.44, 0), 0.66, 12, paint, 0.46, paint)
-	t.cylinder(Vector3(0, -0.03, 0), Vector3(0, 0.02, 0), 0.72, 12, dark, 0.7)         # ring guard
-	t.box(Vector3(0, 0.2, -0.6), Vector3(0.36, 0.28, 0.16), paint)                   # mantlet base
-	t.box(Vector3(0.3, 0.48, 0.05), Vector3(0.14, 0.1, 0.2), paint)                  # sight housing
-	t.box(Vector3(0.3, 0.5, -0.06), Vector3(0.1, 0.06, 0.02), "glass")
-	t.box(Vector3(-0.2, 0.47, 0.15), Vector3(0.1, 0.06, 0.12), dark)                 # periscope
-	# gun: mantlet and the two barrels
-	g.box(Vector3(0, 0, 0.02), Vector3(0.3, 0.22, 0.16), paint)
-	g.cylinder(Vector3(0, 0, -0.08), Vector3(0, 0, -0.62), 0.075, 10, paint, 0.065)   # KPVT barrel jacket
-	g.cylinder(Vector3(0, 0, -0.62), Vector3(0, 0, -1.42), 0.026, 8, "gun")           # KPVT barrel
-	g.cylinder(Vector3(0, 0, -1.42), Vector3(0, 0, -1.5), 0.04, 8, "gun", 0.035)      # flash hider
-	g.cylinder(Vector3(0.14, 0.02, -0.06), Vector3(0.14, 0.02, -0.34), 0.016, 6, "gun")  # PKT
-	return Vector3(0, 0.2, -0.62)
 
 
 # =============================================================================================
@@ -471,222 +450,4 @@ func _build_technical() -> Node3D:
 	_mesh(g, "GunMesh", gun)
 	_node("Muzzle", gun, Vector3(0, 0.03, muzzle))
 	_node("Gunner", root, Vector3(0, 0.76, 1.42))
-	return root
-
-
-# =============================================================================================
-# BRDM-2 scout car with the BPU-1 turret
-# =============================================================================================
-func _build_brdm2() -> Node3D:
-	var root := Node3D.new()
-	var k := VehicleKit.new()
-	var zf := -1.55
-	var zr := 1.55                       # wheelbase 3.10 m
-	var wr := 0.535                      # 13.00-18
-	var paint := "olive"
-	var dark := "olive_dark"
-	var bands := [dark, dark, paint, paint, paint, paint]
-	var full := pv([Vector2(0, 0.43), Vector2(0.7, 0.43), Vector2(0.72, 1.1), Vector2(1.18, 1.13), Vector2(1.18, 1.38), Vector2(0.88, 1.86), Vector2(0, 1.88)])
-	k.loft([
-		[-2.875, pv([Vector2(0, 0.8), Vector2(0.55, 0.8), Vector2(0.56, 0.86), Vector2(0.8, 0.9), Vector2(0.8, 0.95), Vector2(0.65, 0.98), Vector2(0, 0.99)])],
-		[-2.3, pv([Vector2(0, 0.47), Vector2(0.7, 0.47), Vector2(0.72, 1.1), Vector2(1.12, 1.13), Vector2(1.12, 1.33), Vector2(0.85, 1.42), Vector2(0, 1.44)])],
-		[-1.75, full],
-		[1.7, full],
-		[2.875, pv([Vector2(0, 0.62), Vector2(0.68, 0.62), Vector2(0.7, 1.05), Vector2(1.1, 1.08), Vector2(1.1, 1.3), Vector2(0.82, 1.64), Vector2(0, 1.66)])],
-	], bands)
-	# windscreens on the glacis, with the armoured flaps propped open above them
-	var gl_a := Vector3(0, 1.44, -2.3)
-	var gl_b := Vector3(0, 1.88, -1.75)
-	var up := (gl_b - gl_a).normalized()
-	var out := Vector3(0, -up.z, up.y)           # out of the glacis (forward and up)
-	if out.z > 0.0:
-		out = -out
-	var tilt := Basis(Vector3.RIGHT, -atan2(gl_b.y - gl_a.y, gl_b.z - gl_a.z) + PI * 0.5)
-	for s in [-1.0, 1.0]:
-		var c := gl_a.lerp(gl_b, 0.45) + Vector3(s * 0.36, 0, 0) + out * 0.012
-		k.box(c, Vector3(0.56, 0.36, 0.015), "glass", tilt)
-		# flap hinged at the top of the glacis, propped up and forward
-		var hinge := gl_b + Vector3(s * 0.36, 0.02, 0)
-		var flap := Basis(Vector3.RIGHT, 0.55)
-		k.box(hinge + flap * Vector3(0, 0, -0.22), Vector3(0.6, 0.025, 0.44), paint, flap)
-		k.box(hinge + Vector3(0, 0.06, -0.3), Vector3(0.025, 0.14, 0.025), "black")
-		# headlights in guards on the bow
-		k.cylinder(Vector3(s * 0.62, 1.12, -2.38), Vector3(s * 0.62, 1.12, -2.48), 0.07, 8, "black", -1.0, "light")
-		k.box(Vector3(s * 0.62, 1.22, -2.44), Vector3(0.18, 0.02, 0.14), dark)
-		# side vision blocks and the small side hatch
-		k.box(Vector3(s * 1.05, 1.55, -1.3), Vector3(0.04, 0.08, 0.2), "glass", Basis(Vector3.FORWARD, s * 1.0))
-		k.box(Vector3(s * 1.05, 1.55, -0.6), Vector3(0.04, 0.08, 0.2), "glass", Basis(Vector3.FORWARD, s * 1.0))
-		# exhaust silencers on the rear corners
-		k.cylinder(Vector3(s * 0.75, 1.48, 2.3), Vector3(s * 0.75, 1.48, 2.85), 0.08, 8, "black")
-		# stowage boxes on the hull sides
-		k.box(Vector3(s * 1.2, 1.25, 0.5), Vector3(0.06, 0.2, 0.7), dark)
-	# roof hatches for the driver and commander, engine deck grilles
-	for s in [-1.0, 1.0]:
-		k.cylinder(Vector3(s * 0.42, 1.87, -1.35), Vector3(s * 0.42, 1.92, -1.35), 0.28, 10, dark, -1.0, paint)
-		for i in 4:
-			k.box(Vector3(s * 0.4, 1.84 - i * 0.04, 1.85 + i * 0.22), Vector3(0.6, 0.02, 0.12), "black", Basis(Vector3.RIGHT, -0.19))
-	k.box(Vector3(0, 0.85, -2.9), Vector3(0.9, 0.06, 0.08), dark)                       # nose edge strip
-	k.box(Vector3(0, 0.95, 2.9), Vector3(0.5, 0.35, 0.04), dark)                        # water-jet cover
-	k.box(Vector3(0, 0.6, 0), Vector3(1.4, 0.3, 4.6), "olive_dark")                     # belly
-	_mesh(k, "Body", root)
-	_wheels(root, [Vector3(-0.92, wr, zf), Vector3(0.92, wr, zf), Vector3(-0.92, wr, zr), Vector3(0.92, wr, zr)], wr, 0.33, 0.25, "olive_dark")
-	var turret := _node("Turret", root, Vector3(0, 1.87, -0.15))
-	var t := VehicleKit.new()
-	var g := VehicleKit.new()
-	var pivot := _bpu1(t, g, paint, dark)
-	_mesh(t, "TurretMesh", turret)
-	var gun := _node("Gun", turret, pivot)
-	_mesh(g, "GunMesh", gun)
-	_node("Muzzle", gun, Vector3(0, 0, -1.5))
-	_node("Gunner", root, Vector3(0, 0.75, -0.15))
-	return root
-
-
-# =============================================================================================
-# BTR-70 armoured personnel carrier with the BPU-1 turret
-# =============================================================================================
-func _build_btr70() -> Node3D:
-	var root := Node3D.new()
-	var k := VehicleKit.new()
-	var axles := [-2.2, -0.85, 0.85, 2.2]
-	var wr := 0.55
-	var paint := "olive"
-	var dark := "olive_dark"
-	var bands := [dark, dark, paint, paint, paint, paint]
-	var full := pv([Vector2(0, 0.47), Vector2(0.98, 0.47), Vector2(1.0, 1.13), Vector2(1.4, 1.17), Vector2(1.4, 1.4), Vector2(1.0, 1.85), Vector2(0, 1.87)])
-	k.loft([
-		[-3.77, pv([Vector2(0, 0.86), Vector2(0.82, 0.86), Vector2(0.84, 0.9), Vector2(1.05, 0.95), Vector2(1.05, 1.0), Vector2(0.85, 1.03), Vector2(0, 1.05)])],
-		[-3.12, pv([Vector2(0, 0.5), Vector2(0.98, 0.5), Vector2(1.0, 1.13), Vector2(1.36, 1.17), Vector2(1.36, 1.36), Vector2(1.0, 1.44), Vector2(0, 1.46)])],
-		[-2.5, full],
-		[2.55, full],
-		[3.77, pv([Vector2(0, 0.72), Vector2(0.95, 0.72), Vector2(0.98, 1.08), Vector2(1.32, 1.12), Vector2(1.32, 1.34), Vector2(0.98, 1.6), Vector2(0, 1.62)])],
-	], bands)
-	var gl_a := Vector3(0, 1.46, -3.12)
-	var gl_b := Vector3(0, 1.87, -2.5)
-	var up := (gl_b - gl_a).normalized()
-	var out := Vector3(0, -up.z, up.y)
-	if out.z > 0.0:
-		out = -out
-	var tilt := Basis(Vector3.RIGHT, -atan2(gl_b.y - gl_a.y, gl_b.z - gl_a.z) + PI * 0.5)
-	for s in [-1.0, 1.0]:
-		var c := gl_a.lerp(gl_b, 0.5) + Vector3(s * 0.42, 0, 0) + out * 0.012
-		k.box(c, Vector3(0.62, 0.38, 0.015), "glass", tilt)
-		var hinge := gl_b + Vector3(s * 0.42, 0.02, 0)
-		var flap := Basis(Vector3.RIGHT, 0.5)
-		k.box(hinge + flap * Vector3(0, 0, -0.24), Vector3(0.66, 0.025, 0.48), paint, flap)
-		k.box(hinge + Vector3(0, 0.07, -0.32), Vector3(0.025, 0.15, 0.025), "black")
-		k.cylinder(Vector3(s * 0.7, 1.12, -3.2), Vector3(s * 0.7, 1.12, -3.3), 0.07, 8, "black", -1.0, "light")
-		k.box(Vector3(s * 0.7, 1.22, -3.26), Vector3(0.18, 0.02, 0.14), dark)
-		# driver/commander hatches behind the windscreens, troop hatches on the roof
-		k.cylinder(Vector3(s * 0.45, 1.86, -2.15), Vector3(s * 0.45, 1.91, -2.15), 0.28, 10, dark, -1.0, paint)
-		for z in [0.25, 1.15]:
-			k.box(Vector3(s * 0.62, 1.88, z), Vector3(0.5, 0.05, 0.62), dark)
-		# side door between the 2nd and 3rd axles, firing ports, vision blocks
-		var lean := Basis(Vector3.FORWARD, s * atan2(0.4, 0.45))
-		k.box(Vector3(s * 1.205, 1.6, 0.05), Vector3(0.03, 0.42, 0.62), dark, lean)
-		for z in [-1.6, -0.5, 0.75, 1.5]:
-			k.cylinder(Vector3(s * 1.16, 1.58, z), Vector3(s * 1.24, 1.62, z), 0.05, 6, "black")
-			k.box(Vector3(s * 1.1, 1.72, z + 0.18), Vector3(0.04, 0.06, 0.14), "glass", lean)
-		# exhaust silencers on the rear corners, stowage
-		k.cylinder(Vector3(s * 0.9, 1.35, 3.0), Vector3(s * 0.9, 1.35, 3.72), 0.09, 8, "black")
-		k.box(Vector3(s * 1.42, 1.28, -1.6), Vector3(0.05, 0.2, 0.8), dark)
-		k.box(Vector3(s * 1.42, 1.28, 1.6), Vector3(0.05, 0.2, 0.8), dark)
-	# engine deck grilles
-	for s in [-1.0, 1.0]:
-		for i in 5:
-			k.box(Vector3(s * 0.45, 1.86 - i * 0.045, 2.65 + i * 0.2), Vector3(0.7, 0.02, 0.12), "black", Basis(Vector3.RIGHT, -0.21))
-	k.box(Vector3(0, 0.9, -3.8), Vector3(1.2, 0.06, 0.08), dark)
-	k.box(Vector3(0, 1.0, 3.8), Vector3(0.6, 0.35, 0.04), dark)
-	k.box(Vector3(0, 0.62, 0), Vector3(1.9, 0.3, 6.4), dark)
-	_mesh(k, "Body", root)
-	var hubs := []
-	for z in axles:
-		hubs.append(Vector3(-1.19, wr, z))
-		hubs.append(Vector3(1.19, wr, z))
-	_wheels(root, hubs, wr, 0.32, 0.25, "olive_dark", 14)
-	var turret := _node("Turret", root, Vector3(0, 1.86, -0.95))
-	var t := VehicleKit.new()
-	var g := VehicleKit.new()
-	var pivot := _bpu1(t, g, paint, dark)
-	_mesh(t, "TurretMesh", turret)
-	var gun := _node("Gun", turret, pivot)
-	_mesh(g, "GunMesh", gun)
-	_node("Muzzle", gun, Vector3(0, 0, -1.5))
-	_node("Gunner", root, Vector3(0, 0.75, -0.95))
-	return root
-
-
-# =============================================================================================
-# ZU-23-2 twin 23 mm anti-aircraft gun, dug in
-# =============================================================================================
-func _build_zu23() -> Node3D:
-	var root := Node3D.new()
-	var k := VehicleKit.new()
-	var paint := "olive"
-	var dark := "olive_dark"
-	# sandbag ring round the pit (open at the back for the ammunition), two courses high
-	var ring_r := 2.55
-	var n := 22
-	for course in 2:
-		for i in n:
-			var a := TAU * (i + 0.5 * course) / n
-			if absf(wrapf(a - PI, -PI, PI)) < 0.45:
-				continue                    # the gap at the back (+z)
-			var c := Vector3(sin(a) * ring_r, 0.16 + course * 0.27, -cos(a) * ring_r)
-			k.box(c, Vector3(0.68, 0.26, 0.42), "canvas" if (i + course) % 3 else "tan_dust", Basis(Vector3.UP, -a))
-	# carriage: the low box frame on its three levelling jacks, with the towing bar folded
-	k.box(Vector3(0, 0.34, 0.05), Vector3(0.9, 0.16, 1.9), paint)
-	k.box(Vector3(0, 0.3, -1.25), Vector3(0.22, 0.1, 0.7), paint)          # front leg
-	for s in [-1.0, 1.0]:
-		k.box(Vector3(s * 0.7, 0.3, 0.55), Vector3(0.6, 0.1, 0.2), paint, Basis(Vector3.UP, s * 0.5))   # side legs
-		k.cylinder(Vector3(s * 0.98, 0.0, 0.75), Vector3(s * 0.98, 0.32, 0.75), 0.05, 6, "gun")      # jack screws
-		k.cylinder(Vector3(s * 0.98, 0.0, 0.75), Vector3(s * 0.98, 0.03, 0.75), 0.14, 8, "gun")      # jack pads
-		# the wheels, lifted clear of the ground on their swing arms
-		k.box(Vector3(s * 0.62, 0.42, 0.2), Vector3(0.12, 0.1, 0.5), dark)
-		k.push(Transform3D(Basis.IDENTITY, Vector3(s * 0.82, 0.46, 0.25)))
-		k.wheel(Vector3.ZERO, 0.36, 0.2, 0.2, "olive_dark", 12, true, s)
-		k.pop()
-	k.cylinder(Vector3(0, 0.0, -1.55), Vector3(0, 0.3, -1.55), 0.05, 6, "gun")
-	k.cylinder(Vector3(0, 0.0, -1.55), Vector3(0, 0.03, -1.55), 0.14, 8, "gun")
-	k.box(Vector3(0.0, 0.46, 1.25), Vector3(0.1, 0.08, 0.9), dark, Basis(Vector3.RIGHT, -0.15))   # drawbar
-	# spare ammunition boxes stacked in the pit
-	for i in 3:
-		k.box(Vector3(1.55, 0.13 + i * 0.22, 1.0 - i * 0.05), Vector3(0.5, 0.2, 0.26), "olive_dust" if i % 2 else dark)
-	k.box(Vector3(-1.5, 0.13, 1.2), Vector3(0.5, 0.2, 0.26), dark)
-	_mesh(k, "Body", root)
-	# upper mount: the rotating platform with both seats and the cradle's side frames
-	var turret := _node("Turret", root, Vector3(0, 0.42, 0.0))
-	var t := VehicleKit.new()
-	t.cylinder(Vector3(0, 0.0, 0), Vector3(0, 0.08, 0), 0.62, 14, paint)
-	t.box(Vector3(0, 0.12, 0.2), Vector3(1.2, 0.06, 0.9), paint)           # platform
-	for s in [-1.0, 1.0]:
-		t.box(Vector3(s * 0.32, 0.38, -0.1), Vector3(0.06, 0.5, 0.42), paint)   # side frames up to the trunnions
-		# the two seats out at the back corners, the gunner on the left with the foot pedals
-		t.box(Vector3(s * 0.42, 0.42, 0.62), Vector3(0.36, 0.05, 0.32), "seat")
-		t.box(Vector3(s * 0.42, 0.62, 0.8), Vector3(0.36, 0.36, 0.05), "seat")
-		t.cylinder(Vector3(s * 0.42, 0.15, 0.62), Vector3(s * 0.42, 0.4, 0.62), 0.03, 6, "gun")
-		# hand wheels for traverse and elevation
-		t.cylinder(Vector3(s * 0.2, 0.55, 0.42), Vector3(s * 0.2, 0.57, 0.36), 0.12, 10, "black")
-	t.box(Vector3(-0.42, 0.22, 0.25), Vector3(0.3, 0.04, 0.16), "black")           # pedals
-	_mesh(t, "TurretMesh", turret)
-	var gun := _node("Gun", turret, Vector3(0, 0.62, -0.1))
-	var g := VehicleKit.new()
-	for s in [-1.0, 1.0]:
-		var x: float = s * 0.13
-		g.box(Vector3(x, 0.0, 0.08), Vector3(0.15, 0.2, 1.1), "gun")                       # 2A14 receiver
-		g.box(Vector3(x, 0.12, 0.1), Vector3(0.1, 0.05, 0.7), "gun")                         # feed cover
-		g.cylinder(Vector3(x, 0.0, -0.47), Vector3(x, 0.0, -0.95), 0.055, 8, "gun")          # barrel jacket / spring
-		g.cylinder(Vector3(x, 0.0, -0.95), Vector3(x, 0.0, -2.42), 0.03, 8, "gun")           # barrel
-		g.cylinder(Vector3(x, 0.0, -2.42), Vector3(x, 0.0, -2.58), 0.055, 8, "gun", 0.05)    # flash hider
-		g.cylinder(Vector3(x, 0.0, -1.7), Vector3(x, 0.0, -1.76), 0.045, 8, "gun")           # barrel carrying handle collar
-		g.box(Vector3(s * 0.33, -0.02, 0.15), Vector3(0.2, 0.3, 0.5), dark)                 # 50-round box on the outside
-		g.box(Vector3(s * 0.23, 0.05, 0.15), Vector3(0.06, 0.08, 0.36), "brass")            # belt going in
-	g.box(Vector3(0, -0.08, 0.1), Vector3(0.12, 0.1, 0.6), "gun")                            # cradle between the guns
-	# ZAP-23 sight on its arm in front of the gunner (left seat)
-	g.box(Vector3(-0.3, 0.32, 0.38), Vector3(0.1, 0.18, 0.14), "gun")
-	g.box(Vector3(-0.3, 0.42, 0.31), Vector3(0.08, 0.06, 0.012), "glass")
-	g.box(Vector3(-0.22, 0.2, 0.38), Vector3(0.1, 0.05, 0.05), "gun")
-	_mesh(g, "GunMesh", gun)
-	_node("Muzzle", gun, Vector3(0, 0.0, -2.6))
-	_node("Gunner", root, Vector3(-0.42, 0.84, 0.62))
 	return root

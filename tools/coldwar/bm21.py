@@ -73,7 +73,7 @@ def turret():
 def gun():
     """The pack of tubes: open at both ends, each with its rib, on a cradle and in four clamps."""
     g = Part("Gun", TRUNNION)
-    r, seg = .068, 10
+    r, seg = .068, 14
     dirs = [(math.cos(math.tau * (k + .5) / seg), math.sin(math.tau * (k + .5) / seg)) for k in range(seg)]
     for row in range(ROWS):
         for col in range(COLS):
@@ -115,4 +115,4 @@ def gun():
 
 
 def parts():
-    return [(body(), None), (ural.wheel(), None), (turret(), None), (gun(), "Turret")]
+    return [(body(), None), (ural.wheel(), None), (turret(), None), (gun(), "Turret")] + ural.openings()
