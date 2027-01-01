@@ -1376,6 +1376,9 @@ func _draw_rocket_button() -> void:
 
 func _draw_weapon_button(id: String) -> void:
 	var b: Dictionary = weapon_buttons[id]
+	if id == "eject":
+		_draw_eject(float(b.get("held", 0.0)))
+		return
 	var n: int = b.get("count", 0)
 	# weapons red, the FLARE that saves you blue, a sight or other switch green
 	var hue := Color(0.95, 0.3, 0.2)
@@ -1389,6 +1392,19 @@ func _draw_weapon_button(id: String) -> void:
 	var call_out: bool = alert.get(id, false) and _blink < 0.4      # flashing: press me (FLARE when a missile is called)
 	_draw_round(weapon_center(id), b.get("label", id.to_upper()), n, Color(1.0, 0.25, 0.1) if call_out else hue,
 		_weapon_touch.has(id), on or call_out, weapon_radius(id))
+
+
+## EJECT: dark glass inside a ring of yellow and black stripes that fills with red while it is held.
+func _draw_eject(held: float) -> void:
+	var c := weapon_center("eject")
+	var rr := weapon_radius("eject")
+	draw_circle(c, rr, Color(0.05, 0.05, 0.05, 0.6), true, -1.0, true)
+	for i in 16:
+		draw_arc(c, rr - 3.5, TAU * i / 16.0, TAU * (i + 1) / 16.0, 5, Color(0.98, 0.78, 0.08, 0.95) if i % 2 == 0 else Color(0.06, 0.06, 0.06, 0.95), 7.0, true)
+	if held > 0.0:
+		draw_circle(c, (rr - 8.0) * held, Color(0.95, 0.15, 0.1, 0.8), true, -1.0, true)
+	var fs := int(clampf(rr * 0.42, 12.0, 22.0))
+	_text(c + Vector2(-_font.get_string_size("EJECT", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5, fs * 0.34), "EJECT", fs, Color(1.0, 0.86, 0.3))
 
 
 ## A round weapon button: dark glass inside a coloured ring, the name with the count under it.

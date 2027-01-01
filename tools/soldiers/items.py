@@ -1,4 +1,6 @@
 """Puts the items of one side together. Used by bake.py."""
+import os
+
 import bpy
 
 import garments
@@ -14,6 +16,13 @@ WEST = dict(human.YOUNG, **{"chin/chin-prominent-incr": 0.4, "head/head-rectangu
 
 def make(side, cloth_dir):
     man = human.Human(human.YOUNG)
+    if side == "AIR":                                       # the jets' crews (airman.py)
+        import airman
+        airman.stuffs_of(os.environ.get("AIR_TONE", "west"))
+        with bpy.data.libraries.load(cloth_dir + "/AIR_Suit.blend") as (_, t):
+            t.objects = ["AIR_Suit"]
+        bpy.context.scene.collection.objects.link(t.objects[0])
+        return man, {i.name: i for i in airman.make(man, t.objects[0])}
     cloth = {}
     for p in ("Jacket", "Trousers"):
         n = side + "_" + p
@@ -42,6 +51,7 @@ def make(side, cloth_dir):
 
 # what each variant is made of
 VARIANTS = {
+    "AIR": {"Airman": ("Suit", "Gear", "Gloves", "Helmet", "Mask", "HeadA"), "AirVisor": ("Visor",)},
     "US": {
         "F_Rifleman": ("US_Uniform", "US_Vest", "US_Web", "HeadA", "HandsA", "PASGT"),
         "F_Rifleman2": ("US_Uniform", "US_Vest", "US_Web", "HeadB", "HandsB", "PASGT", "US_Pack"),

@@ -15,7 +15,7 @@ const ITEMS := {
 		["pause", "PAUSE", "box"], ["view", "CAMERA", "box"], ["gunner", "GUNNER", "box"], ["sight", "SIGHT", "box"], ["menu", "MENU", "box"]],
 	"jet": [["power", "POWER", "lever"], ["pedals", "RUDDER", "bar"], ["damage", "DAMAGE", "box"], ["tilt", "TILT", "box"],
 		["fire", "FIRE", "round"], ["weapon", "WEAPON", "round"], ["flare", "FLARE", "round"], ["chaff", "CHAFF", "round"], ["jam", "JAM", "round"],
-		["cargo_drop", "DROP CARGO / MEN", "round"], ["look", "LOOK (COCKPIT)", "box"],
+		["cargo_drop", "DROP CARGO / MEN", "round"], ["eject", "EJECT (HOLD)", "round"], ["look", "LOOK (COCKPIT)", "box"],
 		["pause", "PAUSE", "box"], ["view", "CAMERA", "box"], ["menu", "MENU", "box"]],
 	"gun": [["aim", "AIM", "round"], ["gun_fire", "FIRE", "round"], ["zoom", "ZOOM", "round"], ["sight_gun", "GUN", "round"],
 		["display", "DISPLAY", "round"], ["flir", "FLIR", "round"], ["next", "NEXT TARGET", "round"], ["arty", "ARTILLERY", "round"]],
@@ -137,6 +137,8 @@ static func base(page: String, id: String, z: Vector2, gone := {}) -> Rect2:
 		"damage":
 			var k := clampf(z.y * 0.012, 6.0, 11.0)
 			return Rect2(Vector2(maxf(z.x * 0.16, 200.0), z.y * 0.48) + Vector2(-9.5, -6.5) * k, Vector2(19.0, 19.5) * k)
+		"eject":
+			return _ring(Vector2(lever.get_center().x, z.y * 0.122), z.y * 0.056)
 		"look":
 			return Rect2(z.x * 0.5 - 65.0, z.y - 82.0, 130.0, 46.0)
 	var b := button_size(z)

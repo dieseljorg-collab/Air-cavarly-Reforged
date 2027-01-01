@@ -38,6 +38,7 @@ func take_over(e: EvadeDirector, at: Vector3, yaw: float) -> void:
 	ride.setup(self)
 	marine = MarineBrain.new(battle.soldiers.size(), at, class_id)
 	marine.facing = yaw
+	marine.airman = e.airman()
 	marine.view_yaw = yaw
 	battle.squad_of[marine.id] = -99      # nobody's squad: PICK UP and orders leave him alone
 	battle.group_of[marine.id] = "Pilot"

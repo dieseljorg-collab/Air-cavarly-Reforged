@@ -68,6 +68,28 @@ func work(id: String, control: String) -> bool:
 	return false
 
 
+## The firing handle: you look down at it, a finger finds it, and two pulls with the seat armed throw him out.
+func eject(control: String) -> void:
+	var it: Dictionary = full.pit.items.filter(func(i: Dictionary) -> bool: return i["id"] == control)[0]
+	var at: Vector3 = full.pit.grab_point(it) - heli.def.cockpit_eye
+	full.cam.look_to(atan2(-at.x, -at.z), atan2(at.y, Vector2(at.x, at.z).length()), 50.0)
+	await wait(90)
+	var spot := full.cam.unproject_position(full.pit.global_transform * full.pit.grab_point(it))
+	var hit := full.touch.find(spot)
+	ok(hit == control, "eject: a finger on the handle finds %s (%s)" % [control, hit])
+	full.sys.put("seat_arm", 0 if full.id == "a10" else 1)
+	await wait(3)
+	for k in 2:
+		full.touch._work(it, 1.0)
+		await wait(4)
+		full.touch._let_go(it)
+		await wait(4)
+	ok(heli.crew_out.has("pilot"), "eject: two pulls and he is out")
+	await wait(60)
+	heli.controls.action.emit("crash_ok")
+	await wait(30)
+
+
 func _go() -> void:
 	GameSettings.ensure_loaded()
 	GameSettings.with_enemies = false
@@ -117,7 +139,7 @@ func _go() -> void:
 				continue
 			if heli.controls.hidden_buttons.has(b):
 				continue
-			if b in ["fire_ext", "door_cockpit_l"]:
+			if b in ["fire_ext", "door_cockpit_l", "eject"]:
 				continue
 			ok(await work(b, table[b]), "%s: %s does it" % [b, table[b]])
 		if table.has("fire_ext") and heli.damage.bottles_left > 0:
@@ -133,6 +155,8 @@ func _go() -> void:
 				full.touch._work(full.sys.items[next], 1.0)
 				await wait(30)
 			ok(heli.damage.bottles_left < bottles, "fire_ext: the handle, then %s empties a bottle" % table["fire_ext"])
+		if table.has("eject"):
+			await eject(table["eject"])
 		full.cam.mode = HeliCamera.Mode.CHASE
 		for i in 200:
 			await physics_frame

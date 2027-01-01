@@ -15,6 +15,8 @@ const LOW := 1500.0                       # kg
 const SYSTEMS := ["pw_ikv", "pw_bcvs", "pw_sau", "pw_rls", "pw_kaira", "pw_rv", "pw_nav", "pw_radio", "pw_iff", "pw_wpn"]
 const SECTORS := [10, 30, 50, 90, 180]
 const KINDS := {"15": "A", "16": "A", "29": "A", "23": "E"}      # what the receiver calls a radar -> its lamp, else a missile battery
+## What hangs on the eight pylons, from the port wing to the starboard one.
+const STATIONS := ["Missile_8", "Missile_6", "Bomb_4", "Bomb_2", "Bomb_1", "Bomb_3", "Missile_5", "Missile_7"]
 const SALVO := [1, 2, 4, 6]
 const RADAR_KM := [10.0, 25.0, 75.0, 150.0]
 
@@ -46,6 +48,7 @@ var _brake_seen := false
 var _canopy_seen := false
 var _canopy_was := 0
 var _kind_was := 2
+var _ag_was := 1
 var _weapon_seen := ""
 var _said := {}
 
@@ -54,7 +57,7 @@ func _init() -> void:
 	share = [0.0, 0.0]
 	bomb_run = [2, 0.0]
 	air.merge({"flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0, "canopy": 0.0, "canopy_to": false, "sweep": 0.0,
-		"alpha": 0.0, "weapon": "gun", "gun": 500, "bombs_left": 6, "bomb_time": 0.0, "stations": {}, "locked": false, "target_spot": Vector2.INF, "cyclic": Vector2.ZERO})
+		"alpha": 0.0, "weapon": "gun", "gun": 500, "bombs_left": 4, "kh29_left": 2, "r60_left": 2, "bomb_time": 0.0, "stations": {}, "locked": false, "target_spot": Vector2.INF, "cyclic": Vector2.ZERO})
 	for e: PitTurbofan in engines:                # the AL-21F-3, a turbojet
 		e.light_at = 18.0; e.idle = 68.0; e.top = 100.0
 		e.hot_idle = 420.0; e.hot_mil = 780.0
@@ -447,12 +450,17 @@ func _weapons_() -> void:
 	if w != _weapon_seen:
 		if w == "gun": put("w_kind", "ПУШКА")
 		elif w == "bomb": put("w_kind", "АВБ")
+		elif w in ["kh29", "r60"]:
+			put("w_kind", "УР")
+			put("w_ag", "ЗЕМЛЯ" if w == "kh29" else "ВОЗДУХ")
 		_weapon_seen = w
-	elif at("w_kind") != _kind_was:
+	elif at("w_kind") != _kind_was or is_at("w_kind", "УР") and at("w_ag") != _ag_was:
 		if is_at("w_kind", "АВБ"): asks.append("pick_bomb")
 		elif is_at("w_kind", "ПУШКА"): asks.append("pick_gun")
-		elif not is_at("w_kind", "ОТКЛ"): say("%s: none are hung on this aircraft" % ("НРС, rockets" if is_at("w_kind", "НРС") else "УР, missiles"))
+		elif is_at("w_kind", "УР"): asks.append("pick_kh29" if is_at("w_ag", "ЗЕМЛЯ") else "pick_r60")
+		elif not is_at("w_kind", "ОТКЛ"): say("НРС, rockets: none are hung on this aircraft")
 	_kind_was = at("w_kind")
+	_ag_was = at("w_ag")
 	# how many bombs, and how far apart on the ground
 	var tas := maxf((air["vel"] as Vector3).length(), 80.0)
 	var n: int = SALVO[at("w_salvo")]
@@ -462,7 +470,7 @@ func _weapons_() -> void:
 	if not ac or not is_at("pw_wpn", "ON"): why = "WEAPONS: NO POWER"
 	elif not is_at("master_arm", "ГЛАВН"): why = "MASTER ARM"
 	elif float(air["gear"]) > 0.98: why = "GEAR IS DOWN"
-	elif is_at("w_kind", "ОТКЛ") or is_at("w_kind", "НРС") or is_at("w_kind", "УР"): why = "WEAPON KNOB: АВБ OR ПУШКА"
+	elif is_at("w_kind", "ОТКЛ") or is_at("w_kind", "НРС"): why = "WEAPON KNOB: АВБ, ПУШКА OR УР"
 	no_guns = why
 	no_missiles = why
 	no_bombs = why
@@ -527,7 +535,8 @@ func _lamps() -> void:
 	var all := ess and held("lamp_test")
 	var blink := fmod(t, 0.5) < 0.25
 	var kmh := float(air["ias"]) * 1.852
-	var bomb := String(air["weapon"]) == "bomb"
+	var w := String(air["weapon"])
+	var bomb := w == "bomb"
 	var left := int(air["bombs_left"])
 	var home := to_place(air["base"])
 	var flap := float(air["flap"])
@@ -570,7 +579,7 @@ func _lamps() -> void:
 			["C_G_READY", ready() and damped and running and canopy_locked()], ["C_G_CHAN", flares_auto], ["C_G_ARM", is_at("master_arm", "ГЛАВН")], ["C_G_BOMB", no_bombs == "" and bomb and left > 0], ["C_G_JAM", radar_jam != "off"],
 			["C_G_STAB", ap != ""], ["C_G_BEAC", _tuned() and float(home[1]) < 150000.0], ["C_G_MARK", air_ok and down and float(home[1]) < 1500.0 and agl < 450.0 and fmod(t, 0.3) < 0.15], ["C_G_TAKE", g and flap > 0.4 and flap < 0.9 and sweep < 0.05], ["C_G_SWEEP", hyd[0] or hyd[1]],
 			["N_PLAT_OK", ready()], ["N_BCVS_OK", conv and is_at("pw_bcvs", "ON")], ["N_RDR_OK", radar_t >= WARM], ["N_TV_OK", tv_t >= SPO_WARM], ["N_NAV_B", _tuned() and float(home[1]) < 150000.0], ["N_NAV_N", stpt > 0],
-			["N_WPN_B", bomb], ["N_WPN_G", not bomb], ["N_SER", at("w_salvo") > 1], ["N_DUD", bombs_dud],
+			["N_WPN_B", bomb], ["N_WPN_G", w == "gun"], ["N_SER", at("w_salvo") > 1], ["N_DUD", bombs_dud],
 			["M_FIRE", c["C_FIRE_1"] or c["C_FIRE_2"]], ["M_MISS", air["missile"] and rwr_on and blink], ["M_LOCK", rwr_on and _locked_on()], ["M_LOWF", kg < LOW], ["M_JAM", radar_jam != "off"], ["M_FLARE", flares_auto], ["M_ALT", air_ok and agl < bug()], ["M_TIME", _falls_soon()],
 			["Z_LZ_ON", tv_t >= SPO_WARM and is_at("lz_pwr", "ON")], ["Z_LZ_KM", tv_t >= SPO_WARM and is_at("lz_pwr", "ON") and bomb], ["Z_LZ_RDY", tv_t >= SPO_WARM], ["Z_LZ_TGT", tv_t >= SPO_WARM and bomb and left > 0], ["Z_LZ_L", int(air["flares"]) > 0], ["Z_LZ_R", int(air["flares"]) > 1]]:
 		_lamp(one[0], ess and bool(one[1]) or all)
@@ -620,10 +629,10 @@ func _lamps() -> void:
 	_lamp("W_AIR", ess and is_at("w_ag", "ВОЗДУХ") or all)
 	_lamp("W_GND", ess and is_at("w_ag", "ЗЕМЛЯ") or all)
 	_lamp("W_ARM", ess and is_at("master_arm", "ГЛАВН") or all)
-	_lamp("W_RDY", ess and no_bombs == "" and (left > 0 if bomb else int(air["gun"]) > 0) or all)
+	_lamp("W_RDY", ess and no_bombs == "" and (left if bomb else int(air["gun"] if w == "gun" else air.get(w + "_left", 0))) > 0 or all)
 	var hung: Dictionary = air["stations"]
 	for k in range(1, 9):
-		var there: bool = k > 1 and k < 8 and (bool(hung.get("Su24_Bomb_%d" % (k - 1), false)) if not hung.is_empty() else left > k - 2)
+		var there: bool = bool(hung.get("Su24_" + STATIONS[k - 1], false)) if not hung.is_empty() else true
 		_lamp("BM_%d" % k, ess and there or all)
 	# navigation
 	_lamp("N_WORK", conv and is_at("pw_bcvs", "ON") and ready() or all)
@@ -811,7 +820,7 @@ func _readings(dt: float) -> void:
 	# stores
 	var bomb := String(air["weapon"]) == "bomb"
 	v["st_type"] = float(at("w_kind"))
-	v["st_left"] = float(air["bombs_left"]) if bomb else 0.0
+	v["st_left"] = float(air["bombs_left"]) if bomb else float(air.get(String(air["weapon"]) + "_left", 0))
 	v["st_res"] = float(SALVO[at("w_salvo")])
 	v["gun_left"] = float(air["gun"]) if ess else 0.0
 	v["bombs_left"] = float(air["bombs_left"]) if ess else 0.0

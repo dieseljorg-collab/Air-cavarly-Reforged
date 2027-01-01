@@ -2,6 +2,7 @@
 #
 #   pip install bpy==5.3.1        (or run inside Blender: blender -b -P tools/soldiers/build_soldiers.py)
 #   python tools/soldiers/build_soldiers.py [out.glb]
+#   SOLDIERS_AIR=1 python tools/soldiers/build_soldiers.py models/airman.glb     (the jets' crew, tools/ejection/clips.py)
 #
 # One armature (19 bones) and eleven skinned men that share it, plus baked animation clips. The men themselves are
 # made in human.py (the body), garments.py (cloth simulation), kit.py (helmets, webbing, packs) and baked by bake.py;
@@ -109,9 +110,13 @@ bpy.ops.object.mode_set(mode='OBJECT')
 # --- the men (made and baked by bake.py, lying in tools/soldiers/parts) ------------------------------------------------
 PARTS = os.environ.get("SOLDIERS_PARTS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "parts"))
 MESHES = []
-for side, looks in (("US", ("F_Rifleman", "F_Rifleman2", "F_Medic", "F_Gunner", "F_Sniper")),
-                    ("SU", ("E_Rifleman", "E_Rifleman2", "E_Medic", "E_Gunner", "E_Sniper", "E_Rocket")),
-                    ("JUMP", ("Jump_Full", "Jump_Open"))):              # a paratrooper's harness and packs, worn over his uniform
+SIDES = (("US", ("F_Rifleman", "F_Rifleman2", "F_Medic", "F_Gunner", "F_Sniper")),
+         ("SU", ("E_Rifleman", "E_Rifleman2", "E_Medic", "E_Gunner", "E_Sniper", "E_Rocket")),
+         ("JUMP", ("Jump_Full", "Jump_Open")))         # a paratrooper's harness and packs, worn over his uniform
+AIR = bool(os.environ.get("SOLDIERS_AIR"))             # the jets' airman instead: models/airman.glb
+if AIR:
+    SIDES = (("AIR", ("Airman", "AirVisor")),)
+for side, looks in SIDES:
     with bpy.data.libraries.load(os.path.join(PARTS, side + ".blend")) as (_, to):
         to.objects = list(looks)
     for ob in to.objects:
@@ -123,7 +128,7 @@ for side, looks in (("US", ("F_Rifleman", "F_Rifleman2", "F_Medic", "F_Gunner", 
             m.node_tree.nodes.clear()
         MESHES.append(ob)
 # for far away: a fifth of the triangles, on the same sheet (Godot's own light versions stop at half, at the seams)
-for ob in [m for m in MESHES if not m.name.startswith("Jump")]:
+for ob in MESHES[:1] if AIR else [m for m in MESHES if not m.name.startswith("Jump")]:
     far = ob.copy()
     far.data = ob.data.copy()
     far.name = far.data.name = ob.name + "_Far"
@@ -864,6 +869,9 @@ CLIPS = [
     ("JumpDoor", 40, True, c_jump_door), ("JumpExit", 16, False, c_jump_exit), ("JumpFall", 30, True, c_jump_fall), ("JumpHang", 180, True, c_jump_hang),
     ("JumpReady", 40, True, c_jump_ready), ("JumpRoll", 38, False, c_jump_roll), ("JumpGetUp", 84, False, c_jump_get_up),
 ]
+
+if AIR:                                                 # his own clips come on top
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ejection", "clips.py")).read(), "clips.py", "exec"))
 
 # record the constrained pose of every deform bone, frame by frame
 recorded = {}

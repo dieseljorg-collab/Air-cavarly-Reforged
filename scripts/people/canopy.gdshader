@@ -17,7 +17,11 @@ varying float gore;
 void vertex() {
 	gore = COLOR.r;
 	float loose = flutter * (1.0 - UV.y);
-	VERTEX += NORMAL * loose * sin(TIME * 9.0 + COLOR.r * 75.0 + VERTEX.y * 2.5) * 0.5;
+// by place alone, not by normal or gore: both sides of a seam must move the same way, or the cloth splits there
+	float r = length(VERTEX.xz);
+	vec3 out_ = vec3(VERTEX.x, 0.0, VERTEX.z) / max(r, 0.001) * smoothstep(0.0, 0.6, r);
+	float wave = r > 0.001 ? sin(TIME * 9.0 + atan(VERTEX.x, VERTEX.z) * 12.0 + VERTEX.y * 2.5) : 0.0;
+	VERTEX += out_ * loose * wave * 0.5;
 }
 
 void fragment() {

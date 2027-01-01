@@ -21,6 +21,7 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
   scope         x of the periscope's foot on the canopy of a MiG
   split         two seats side by side: (half width of the windscreen's post, of the beam over the seats); the canopy is two
                 halves either side of a fixed beam, nodes _CanopyL and _CanopyR, both moved by the clip Canopy_Open
+  swivel        (x, y, s, parts(maker, s)): the pylon under the outer wing that turns against the sweep; swivel_load (kind, nose x, y)
   well          how far aft the cockpit is cut out of the hull, when that is farther than the glass goes
   room          the cockpit below the sills is wider than between them: (x from, x to, half width, y of its ceiling), or a list of such rooms
   frame_in      the canopy frame's colour towards the pilot (linear), else dull black
@@ -518,10 +519,10 @@ class Maker:
                 for dy, ds, r in ((.12, 0, .05), (.26, 0, .05), (.12, .15, .04), (.12, -.15, .04), (.26, .15, .04), (.26, -.15, .04)):
                     A(self.J.lathe("dial", [(r * 1.1, 0), (r * 1.05, .010), (.001, .010)], (xp + .077, top - dy, s + ds), m["dial"], 12))
             have = set(b.nodes.get("pilot", []))
-            havep = set(b.nodes.get("pit", []))
+            haves = set(b.nodes.get("seat", []))
             self.J.pilot(b, (x, y))
-            for o in list(b.nodes["pilot"]) + list(b.nodes["pit"]):
-                if o not in have and o not in havep:
+            for o in list(b.nodes["pilot"]) + list(b.nodes["seat"]):
+                if o not in have and o not in haves:
                     o.location = o.location + Vector((s, 0, 0))
 
     # --- engines ---------------------------------------------------------------------------------------------------------
@@ -721,6 +722,19 @@ class Maker:
                 root = self.J._pivot("%s_Sweep_%s" % (n, nm), p, fr)
                 self.J._joined(b, "%s_Sweep_%s_Mesh" % (n, nm), node, root)
                 S.clip(root, "Wing_Sweep", [(1, math.radians(fore * sg)), (31, 0), (61, math.radians(-aft * sg))], index=2, interp='LINEAR')
+            if node != "body" and "swivel" in q:            # its pylon turns against the sweep and keeps pointing ahead
+                x, y, s, load = q["swivel"]
+                p, r = self.D(x, y, sg * s), self.D(x, y + 1, sg * s)
+                fr = S.axis_empty("%s_Pylon_%s_Hinge" % (n, nm), p, r - p, root, .2)
+                pv = self.J._pivot("%s_Pylon_%s" % (n, nm), p, fr)
+                S.clip(pv, "Wing_Sweep", [(1, math.radians(-fore * sg)), (31, 0), (61, math.radians(aft * sg))], index=2, interp='LINEAR')
+                b.add("swivel_" + nm, *load(self, sg * s))
+                self.J._joined(b, "%s_Pylon_%s_Mesh" % (n, nm), "swivel_" + nm, pv)
+                kind, mx, my = q["swivel_load"]
+                i = self.count = self.count + 1
+                at = (mx + self.LENGTH[kind] / 2, my, sg * s)
+                self.J.store(b, "Missile_%d" % i, self.missile(kind, mx, my, sg * s), at, pv)
+                b.loads.append(("Missile_%d" % i, self.D(*at)))
             for key, (s0, x0), (s1, x1) in cuts:
                 line = [(x0, self.sect(secs, s0)[2], sg * s0), (x1, self.sect(secs, s1)[2], sg * s1)][::sg]
                 b.add("%s_%s" % (key, nm), pieces[key])
@@ -914,10 +928,48 @@ class Maker:
         if kind == "fab500":                         # FAB-500M-62, 2.47 m
             return [R([(0, 0), (.05, .01), (.07, .06), (.13, .30), (.18, .60), (.20, .92), (.20, 1.45), (.17, 1.75), (.11, 2.05), (.08, 2.44), (0, 2.44)], "bomb", 18), R([(.2015, 1.0), (.2015, 1.03)], "steel_d", 18), R([(.245, 2.14), (.25, 2.14), (.25, 2.46), (.245, 2.46), (.245, 2.14)], "bomb", 18)] \
                 + fn(1.80, 2.44, .08, .247, .010, 4, turn, m["bomb"], (2.10, 2.44))
+        if kind == "kh29":                           # Kh-29T, 3.87 m: the television eye behind its glass, small fins that steer ahead of fixed ones
+            w = m["white"]
+            o = [R([(0, .0), (.045, .008), (.088, .030), (.122, .064), (.146, .108), (.158, .150)], "glass", 24), R([(0, .060), (.038, .062), (.044, .070)], "lens", 16), R([(.044, .070), (.052, .066), (.054, .11), (.10, .120)], "steel_d", 16), R([(.10, .120), (.135, .145), (.158, .16)], "black", 20),
+                 R([(.158, .146), (.166, .148), (.176, .190), (.190, .235), (.198, .285), (.200, .34), (.200, 3.60), (.196, 3.72), (.186, 3.80), (.172, 3.80), (.150, 3.72), (0, 3.70)], "white", 24)]
+            o += [R([(.2008, x), (.2008, x + .007)], "steel_d", 24) for x in (.44, .96, 1.56, 1.90, 2.62, 3.30)]
+            o += self.blades(c, .60, .88, .70, .92, .19, .335, .016, turn, w) + self.blades(c, .92, 1.36, 1.43, 1.52, .19, .405, .018, turn, w) + self.blades(c, 2.30, 3.66, 3.34, 3.80, .19, .55, .024, turn, w)
+            for k in range(4):                          # the bolts along the roots of the wings
+                a = turn + k * math.pi / 2
+                for x in (2.62, 3.36):
+                    for g in (-.10, .10):
+                        o.append(S.box("lug", c + aft * x + Vector((math.cos(a + g), 0, math.sin(a + g))) * .203, (.022, .07, .022), m["steel_d"]))
+            for x in (1.68, 2.18):                       # lugs on its back
+                o.append(S.box("lug", c + aft * x + Vector((0, 0, .215)), (.02, .07, .04), m["steel_d"]))
+            return o
         raise KeyError(kind)
 
-    LENGTH = {"sparrow": 3.66, "sidewinder": 2.87, "r27": 4.08, "r23": 4.46, "r60": 2.09, "mk13": 2.18, "fab500": 2.46}
-    HALF = {"sparrow": .10, "sidewinder": .064, "r27": .115, "r23": .102, "r60": .06, "mk13": .21, "fab500": .20}
+    def blades(self, c, a0, a1, t0, t1, r0, r1, th, turn, mat):
+        """Four fins with edges ground thin: root chord a0..a1 at r0, tip chord t0..t1 at r1."""
+        aft, out = self.J.aft, []
+        e1 = Vector((1, 0, 0))
+        e2 = aft.cross(e1)
+        for k in range(4):
+            a = turn + k * math.pi / 2
+            rad = e1 * math.cos(a) + e2 * math.sin(a)
+            nrm = aft.cross(rad)
+            v = []
+            for p, q, r, h in ((a0, a1, r0, th / 2), (t0, t1, r1, th * .32)):
+                e = min(.10, (q - p) * .24)
+                v += [c + aft * x + rad * r + nrm * y for x, y in ((p, 0), (p + e, h), (q - e, h), (q, 0), (q - e, -h), (p + e, -h))]
+            o = S.mesh_object("fin", v, [(i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i) for i in range(6)] + [(5, 4, 3, 2, 1, 0), (6, 7, 8, 9, 10, 11)], mat, False)
+            S.fix_normals(o)
+            out.append(o)
+        return out
+
+    def rail(self, x0, x1, y, s, w=.036, h=.085):
+        """A launch rail: a long box with bevelled ends and a slot for the missile's feet, its underside at y."""
+        m = self.b.m
+        return [self.shell("rail", [(x0, s - w * .5, s + w * .5, y + h * .45, y + h * .9), (x0 + .14, s - w, s + w, y, y + h), (x1 - .10, s - w, s + w, y, y + h), (x1, s - w * .7, s + w * .7, y + h * .25, y + h)], m["pylon"], .012),
+                self.box("slot", ((x0 + x1) / 2, y - .001, s), (x1 - x0 - .34, .010, w * .7), m["black"])]
+
+    LENGTH = {"sparrow": 3.66, "sidewinder": 2.87, "r27": 4.08, "r23": 4.46, "r60": 2.09, "mk13": 2.18, "fab500": 2.46, "kh29": 3.80}
+    HALF = {"sparrow": .10, "sidewinder": .064, "r27": .115, "r23": .102, "r60": .06, "mk13": .21, "fab500": .20, "kh29": .20}
 
     def hang(self, kind, x, y, s, turn=math.pi / 4):
         """Both sides' missile or bomb, each a node of its own so that it can leave."""
@@ -1246,6 +1298,7 @@ class Maker:
         v["moved1"] = ((-9 * k, -13 * k, 5), (0, -1.5, 1.9), 42, 1)
         e = D((self.q["nose"]["x"] + self.q["main"]["x"]) / 2, self.q["ground"] + .8, 0)
         v["gear"] = ((-7.0, e.y + 5.5, .8), tuple(e), 42)
+        v.update(self.q.get("views", {}))
         return {n: (lambda b, w=w: w) for n, w in v.items()}
 
 

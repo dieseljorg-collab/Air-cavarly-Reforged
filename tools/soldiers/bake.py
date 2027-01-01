@@ -133,8 +133,8 @@ sheet.node_tree.nodes.active = tex
 for o in L:
     o.data.materials.append(sheet)
 # what casts its contact shade on what
-WITH = {"US_Uniform": ("US_Vest", "US_Web"), "US_Vest": ("US_Web", "US_Uniform"), "US_Web": ("US_Vest", "US_Uniform"), "HeadA": ("PASGT", "SSh68"), "HeadB": ("PASGT", "SSh68"),
-        "SU_Uniform": ("SU_Web",), "SU_Web": ("SU_Uniform",)}
+WITH = {"US_Uniform": ("US_Vest", "US_Web"), "US_Vest": ("US_Web", "US_Uniform"), "US_Web": ("US_Vest", "US_Uniform"), "HeadA": ("PASGT", "SSh68", "Helmet", "Mask"), "HeadB": ("PASGT", "SSh68"),
+        "SU_Uniform": ("SU_Web",), "Suit": ("Gear",), "Gear": ("Suit",), "SU_Web": ("SU_Uniform",)}
 for what, kind in (("emit", "EMIT"), ("bsdf", "NORMAL")):
     stuffs.wire(what)
     im = bpy.data.images.new(side + what, size, size, float_buffer=kind == "NORMAL", is_data=kind == "NORMAL")
@@ -149,7 +149,7 @@ for what, kind in (("emit", "EMIT"), ("bsdf", "NORMAL")):
         kit.active(lows[n])
         for o in it.high:
             o.select_set(True)
-        reach = 0.030 if n in ("US_Uniform", "SU_Uniform") else 0.022
+        reach = 0.030 if n in ("US_Uniform", "SU_Uniform", "Suit", "Gear") else 0.022
         bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=reach, max_ray_distance=reach * 2.2, margin=3, use_clear=False)
     path = "%s/%s_%s.png" % (out, side, "colour" if kind == "EMIT" else "normal")
     im.filepath_raw, im.file_format = path, "PNG"
