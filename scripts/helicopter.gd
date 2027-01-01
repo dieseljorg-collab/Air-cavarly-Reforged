@@ -241,6 +241,7 @@ func _build() -> void:
 	_full_mass = fm.mass
 	_load_model()
 	_fit_attachments()
+	CrewSeats.clear_plain(model, def)
 	for n in def.hide_nodes:
 		var h := model.find_child(n, true, false) as Node3D
 		if h:
@@ -330,6 +331,7 @@ func _build() -> void:
 	var flying := fm           # not `self`: a torn-off tail is still falling after the aircraft was swapped for another
 	fx.ground = func(p: Vector3) -> float: return float(flying.ground_height.call(p))
 	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
+	crew_seats = CrewSeats.fit(model, def)      # after all that looks through the model for clips and meshes
 	AircraftJoin.attach(model, def.model_path, _moving_parts(), _own_layer_parts())
 
 
@@ -365,6 +367,8 @@ func _seat_crew() -> void:
 
 ## Seats whose people have got out (bailed out, or the pilot on foot): nobody is drawn there.
 var crew_out := {}
+## A jet's ejection seats with its crew, null in the others.
+var crew_seats: CrewSeats
 ## Two-seat jets whose models show the pilot only: the navigator gets out as well.
 const BACK_SEATERS := ["tornado", "rf4", "su24"]
 
@@ -425,6 +429,9 @@ func _crew_nodes(seat: String) -> Array:
 		var g: DoorGunner = guns.guns[side]
 		if g.body and seat == gun_seat(side):
 			out.append(g.body)
+	if crew_seats:
+		var man := crew_seats.man(seat) if seat in ["pilot", "copilot"] else null
+		return [man] if man else []
 	if seat not in ["pilot", "copilot"] or def.cockpit_hide.is_empty():
 		return out
 	var mine: String = def.cockpit_hide[0]

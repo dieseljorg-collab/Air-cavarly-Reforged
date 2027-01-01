@@ -1,6 +1,8 @@
 # The airman's own clips, run by tools/soldiers/build_soldiers.py with SOLDIERS_AIR=1 (its names are all in reach here).
 # Seated clips: the rig's origin is the seat's (where cushion meets back, seats.py), so his hips come down to it.
 #   Seat                 flying: left hand on the throttle, right on the stick, looking about
+#   Seat_Side            the same with the F-16's stick, on the right console
+#   Seat_Nav             the man without a stick: hands on his knees
 #   Pull_X / Ride_X      both hands to the handle of seat X and up with it / held there while the rocket burns
 # In the air the origin stays under his feet as in every other clip:
 #   Drop (free fall)  Snatch (the canopy pulls him up)  Hang  HangDead  Brace  Roll (landing)  GetUp
@@ -38,12 +40,16 @@ def seated(lean=0.0, sway=0.0, tuck=0.0):
     gun_on_back()
 
 
-STICK_R = grip("R", (-0.045, -0.43, 0.285), (0.25, -0.55, 0.50), (1, 0.15, -0.1))
+STICK_R = grip("R", (-0.006, -0.43, 0.285), (0.25, -0.55, 0.50), (1, 0.15, -0.1))
 THROTTLE_L = grip("L", (0.265, -0.38, 0.265), (-0.10, -0.95, -0.15), (-0.45, 0, -1))
 AT_CONTROLS = {"R": HAND_WAY["R"], "L": HAND_WAY["L"]}
 
 
-def c_seat(t):
+SIDE = [grip("L", (0.262, -0.392, 0.205), (-0.10, -0.95, -0.15), (-0.45, 0, -1)), grip("R", (-0.258, -0.358, 0.250), (0.12, -0.80, 0.40), (1, 0.15, -0.1)), dict(HAND_WAY)]
+NAV = [grip("L", (0.150, -0.400, 0.262), (-0.15, -0.95, -0.25), (0, 0.25, -1)), grip("R", (-0.150, -0.385, 0.262), (0.15, -0.95, -0.25), (0, 0.25, -1)), dict(HAND_WAY)]
+
+
+def c_seat(t, left=THROTTLE_L, right=STICK_R, ways=AT_CONTROLS, busy=1.0):
     """Flying: small corrections on the stick, a look to each side and down at the instruments."""
     ph = t * TAU
     seated(0.5 * math.sin(ph * 2), 1.0 * math.sin(ph))
@@ -52,9 +58,9 @@ def c_seat(t):
     rot("neck", 4 + down * 0.3, 0, look * 0.4)
     rot("head", down * 0.7, 0, look * 0.6)
     bpy.context.view_layer.update()
-    HAND_WAY.update(AT_CONTROLS)
-    stir = Vector((0.006 * math.sin(ph * 3), 0.006 * math.sin(ph * 4 + 1), 0))
-    hands_to(THROTTLE_L + Vector((0, 0.008 * math.sin(ph * 2 + 2), 0)), STICK_R + stir)
+    HAND_WAY.update(ways)
+    stir = busy * Vector((0.006 * math.sin(ph * 3), 0.006 * math.sin(ph * 4 + 1), 0))
+    hands_to(left + busy * Vector((0, 0.008 * math.sin(ph * 2 + 2), 0)), right + stir)
 
 
 def at_handle(seat, k, up):
@@ -310,7 +316,7 @@ _close_soldier = close_hands
 
 def close_hands(clip, row):
     """Hands that hold something of his own (stick, handle, risers)."""
-    if clip == "Seat" or clip.startswith(("Pull_", "Ride_")) or clip in ("Snatch", "Hang", "Brace"):
+    if clip.startswith(("Seat", "Pull_", "Ride_")) or clip in ("Snatch", "Hang", "Brace"):
         for s in "LR":
             turn = _frame(*HAND_WAY[s]) @ _frame(*HAND_REST[s]).transposed()
             b = "hand_" + s
@@ -320,7 +326,7 @@ def close_hands(clip, row):
         _close_soldier(clip, row)
 
 
-OWN = [("Seat", 240, True, c_seat), ("Drop", 60, True, c_drop), ("Snatch", 42, False, c_snatch), ("Hang", 210, True, c_hang), ("HangDead", 90, True, c_hang_dead),
+OWN = [("Seat", 240, True, c_seat), ("Seat_Side", 240, True, lambda t: c_seat(t, *SIDE)), ("Seat_Nav", 240, True, lambda t: c_seat(t, *NAV, 0.0)), ("Drop", 60, True, c_drop), ("Snatch", 42, False, c_snatch), ("Hang", 210, True, c_hang), ("HangDead", 90, True, c_hang_dead),
        ("Brace", 18, False, c_brace), ("Roll", 44, False, c_roll), ("GetUp", 66, False, c_get_up)]
 for _s in HANDLES:
     OWN += [("Pull_" + _s, 20, False, pull(_s)), ("Ride_" + _s, 16, True, ride(_s))]

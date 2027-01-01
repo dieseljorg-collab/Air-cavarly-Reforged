@@ -157,6 +157,8 @@ var regular := false
 var buddy: SoldierBrain = null
 ## A MANPADS gunner's missile type (Manpads.TYPES: "strela", "igla"), "" for everyone else.
 var manpads := ""
+## A jet's crewman on foot wears his flying suit: Airman's tone ("west", "raf", "east"), "" = a soldier.
+var airman := ""
 ## Where this soldier last aimed at an aircraft (world), INF = never: a mounted AA gun's barrels
 ## follow it (VehicleView) while there is no ground target.
 var air_aim := Vector3.INF
