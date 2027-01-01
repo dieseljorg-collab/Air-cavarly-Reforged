@@ -507,6 +507,7 @@ func _show(on: bool) -> void:
 	for n in _hides:
 		if is_instance_valid(n): n.visible = not on
 	if cam._pages: cam._pages.set_shown(not on)
+	controls.in_pit = PitSwitches.of(id) if on else {}
 	touch.on_shown(on)
 
 

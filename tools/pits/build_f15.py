@@ -106,7 +106,8 @@ def pt(u, v, lift=0.0):
 
 
 # --- what everything stands on ----------------------------------------------------------------------------------------------
-BELL = [(-404, -62), (-402, 30), (-398, 84), (-352, 104), (-300, 140), (-240, 192), (-168, 244), (-134, 276), (0, 279), (138, 276), (182, 246), (256, 186), (312, 132), (362, 92), (398, 58), (402, 30), (404, -62)]
+HOOD = 18                       # the hood's ends go into the canopy sill's pad and do not hang out below it
+BELL = [(-404, HOOD), (-402, 36), (-398, 84), (-352, 104), (-300, 140), (-240, 192), (-168, 244), (-134, 276), (0, 279), (138, 276), (182, 246), (256, 186), (312, 132), (362, 92), (398, 58), (402, 36), (404, HOOD)]
 
 
 def main_panel(g):
@@ -131,7 +132,7 @@ def coaming(g):
     bell = [tuple(p) for p in P.curve(BELL, 4)]
     n = len(bell)
     out = inset(bell[::-1], -11)[::-1]
-    out[0], out[-1] = (-410, -62), (410, -62)
+    out[0], out[-1] = (-410, HOOD), (410, HOOD)
     deep = [.050 + .026 * min(1, max(0, (v + 62) / 200)) for u, v in bell]
     row = lambda pts, lift: [L.on(u, v, f if (f := lift(k)) is not None else 0) for k, (u, v) in enumerate(pts)]       # noqa: E731
     mid = [((a + c) / 2, (b + d) / 2) for (a, b), (c, d) in zip(bell, out)]

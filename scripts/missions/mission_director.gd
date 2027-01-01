@@ -333,6 +333,7 @@ func _open_pause() -> void:
 	p.replay.connect(func() -> void:
 		if replay:
 			replay.start())
+	p.layout.connect(_open_layout)
 	get_tree().paused = true
 	p.resume.connect(func() -> void:
 		get_tree().paused = false
@@ -354,10 +355,20 @@ func _open_coop_menu() -> void:
 	p.coop = true
 	_panel.get_parent().add_child(p)
 	p.resume.connect(p.queue_free)
+	p.layout.connect(_open_layout)
 	p.to_menu.connect(func() -> void:
 		NetSession.session().leave()
 		TitleScreen.start_at_menu = true
 		get_tree().change_scene_to_file(TitleScreen.SCENE))
+
+
+## PAUSE > BUTTON LAYOUT: the editor over the pause menu, on the page of what you fly.
+func _open_layout() -> void:
+	var e := LayoutEditor.new()
+	e.page = controls.craft
+	e.gone = controls.hidden_buttons
+	e.closed.connect(e.queue_free)
+	_panel.get_parent().add_child(e)
 
 
 func _retry() -> void:

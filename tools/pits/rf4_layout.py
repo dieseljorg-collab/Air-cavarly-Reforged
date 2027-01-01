@@ -243,11 +243,11 @@ item("pull", "gear_em", 106, 32, "EMERGENCY LANDING GEAR: pull, compressed air b
 for _k, (_id, _s) in enumerate((("g_l", "L"), ("g_n", "NOSE"), ("g_r", "R"))):
     item("drum", _id, 212 + 17 * _k, 82, "LANDING GEAR: U up, # moving, D down and locked", w=11, h=11, drive=_id, place=0, start=0, chars="U#D"); cur()["boxes"].append((212 + 17 * _k, 82, 13.5, 13.5)); text(212 + 17 * _k, 71.5, _s, 2.2)
 item("drum", "flap_i", 268, 82, "WING FLAPS: U up, H half, D down", w=11, h=11, drive="flap_i", place=0, start=0, chars="UHD"); cur()["boxes"].append((268, 82, 13.5, 13.5)); text(268, 71.5, "FLAPS", 2.2); text(229, 92.5, "LDG GEAR", 2.2)
-for _e, _u in ((1, 27), (2, 68)):
+for _e, _u in ((1, 43), (2, 80)):
     dial("boost%d" % _e, _u, 90, 16, "FUEL BOOST PUMP pressure, " + ("left" if _e == 1 else "right"), ((0, -140), (50, 140)), {0: "0", 20: "2", 40: "4"}, 5, 10, ("BOOST", "LR"[_e - 1])); 
-text(48, 70, "BOOST PUMP PRESSURE", 2.0)
-toggle("spd_em", 22, 134, "EMERGENCY SPEED BRAKE: RETRACT lets the air push them in", ["RETR", "NORM"], 1, tip="guard", size=2.0, gap=13)
-item("button", "tanks_rel", 66, 135, "EXTERNAL TANKS EMERGENCY RELEASE: both wing tanks fall. Hold it (blocked here)", w=17, h=17, legend=None, lamp=None, look="round", col=(214, 168, 30), latch=False, glow=(1, 1, 1)); cur()["stripes"].append((66, 135, 27, 27)); text(66, 117, "EXT TANKS EMER REL", 1.9)
+text(62, 70, "BOOST PUMP PRESSURE", 2.0)
+toggle("spd_em", 39, 134, "EMERGENCY SPEED BRAKE: RETRACT lets the air push them in", ["RETR", "NORM"], 1, tip="guard", size=2.0, gap=13)
+item("button", "tanks_rel", 74, 135, "EXTERNAL TANKS EMERGENCY RELEASE: both wing tanks fall. Hold it (blocked here)", w=17, h=17, legend=None, lamp=None, look="round", col=(214, 168, 30), latch=False, glow=(1, 1, 1)); cur()["stripes"].append((74, 135, 27, 27)); text(74, 117, "EXT TANKS EMER REL", 1.9)
 dial("lox", 112, 126, 19, "LIQUID OXYGEN, litres", ((0, -140), (10, 140)), {0: "0", 5: "5", 10: "10"}, 1, 5, ("LIQUID", "OXYGEN"), arcs=((0, 1, R_ARC),)); button("oxy_t", 143, 138, "OXYGEN TEST: hold, the needle falls and OXYGEN LOW lights", 9, 9, None, None, "round", IVORY); text(143, 127, "OXY TEST", 2.0)
 item("pull", "pbrake", 178, 130, "EMERGENCY BRAKE handle: OUT holds the wheels with compressed air. It stands in for the chocks here: push it in before you roll", look="striped", pos=["IN", "OUT"], start=1, travel=.035); text(178, 110, "EMER BRAKE", 2.2)
 toggle("antiskid", 222, 130, "ANTI-SKID: keeps the wheels from locking", ["ON", "OFF"], 1, size=2.2, gap=12); text(222, 111, "ANTI-SKID", 2.2)
@@ -260,7 +260,7 @@ _C = (("L GEN|OUT", "R GEN|OUT", "BUS TIE|OPEN", "L EXT|FUEL", "CTR EXT|FUEL", "
       ("PITCH|AUG OFF", "AUTOPILOT|DISENGAGED", "AUTOPILOT|PITCH TRIM", "STATIC|CORR OFF", "INS|OUT", "CNI|COOL OFF", "RADAR|ALT OFF"), ("CAMERA|DOOR", "FILM|LOW", "ECM POD", "IFF", "TACAN|OFF"))
 for _c, _col in enumerate(_C):
     for _r, _w in enumerate(_col):
-        lamp("T_" + _w.replace("|", " ").replace(" ", "_").replace("-", "_"), 104 + _c * 44, SUBH - 9 - (len(_col) - 1 - _r) * 13.9, 40, 10.8, _w.replace("|", "\n"), AMB, "TELELIGHT: " + _w.replace("|", " "), 4.6)
+        lamp("T_" + _w.replace("|", " ").replace(" ", "_").replace("-", "_"), 97 + _c * 39, SUBH - 9 - (len(_col) - 1 - _r) * 13.9, 36, 10.8, _w.replace("|", "\n"), AMB, "TELELIGHT: " + _w.replace("|", " "), 4.3)
 text(40, 72, "PHANTOM II", 4); line((8, 78), (74, 78))
 for _k, _s in enumerate(("TAKEOFF", "CANOPY  CLOSED", "FLAPS  1/2", "STAB AUG  ON", "ANTI-SKID  ON", "PITOT HEAT  ON", "BRAKE  IN")):
     text(8, 87 + 9 * _k, _s, 2.9, None, 0, "lm")
@@ -406,7 +406,7 @@ side(1, "out", "ckpt", 362, 146, "Cockpit lights")
 text(68, 6, "COCKPIT LIGHTS", 2.8)
 for _k, (_id, _s, _n) in enumerate((("lt_flt", "INSTR", "FLIGHT INSTRUMENTS"), ("lt_eng", "ENGINE", "ENGINE INSTRUMENTS"), ("lt_con", "CONSOLE", "CONSOLES"))):
     knob(_id, 24 + 44 * _k, 38, _n + ": lighting", 0, 11, "bar", None, None); text(24 + 44 * _k, 20, _s, 2.3)
-toggle("lt_flood", 24, 90, "CONSOLE FLOODS: red", ["BRT", "OFF", "DIM"], 1, size=2.2, gap=12); text(24, 71, "FLOODS", 2.3); toggle("lt_white", 58, 90, "WHITE FLOOD: against the flash of lightning", ["WHITE", "OFF"], 1, size=2.2, gap=12); toggle("lt_test", 92, 90, "WARNING LIGHTS: hold TEST, every lamp lights", ["TEST", "NORM"], 1, spring=(0,), size=2.2, gap=12); toggle("lt_stby", 120, 90, "STANDBY COMPASS light", ["ON", "OFF"], 1, size=2.0, gap=12); text(120, 71, "COMP", 2.2)
+toggle("lt_flood", 18, 90, "CONSOLE FLOODS: red", ["BRT", "OFF", "DIM"], 1, size=2.2, gap=12); text(18, 71, "FLOODS", 2.3); toggle("lt_white", 46, 90, "WHITE FLOOD: against the flash of lightning", ["WHITE", "OFF"], 1, size=2.2, gap=12); toggle("lt_test", 74, 90, "WARNING LIGHTS: hold TEST, every lamp lights", ["TEST", "NORM"], 1, spring=(0,), size=2.2, gap=12); toggle("lt_stby", 98, 90, "STANDBY COMPASS light", ["ON", "OFF"], 1, size=2.0, gap=12); text(98, 71, "COMP", 2.2)
 knob("lt_warn", 34, 126, "WARNING LIGHTS: brightness", 1, 8, "grey", None, None); text(60, 126, "WARN", 2.2); knob("lt_index", 88, 126, "INDEXER: brightness", 1, 8, "grey", None, None); text(116, 126, "INDEXER", 2.2)
 side(1, "out", "extl", 512, 118, "Exterior lights")
 text(68, 6, "EXTERIOR LIGHTS", 2.8)
@@ -421,7 +421,7 @@ side(1, "out", "blankr2", 734, 332, "Cover plate", base=(40, 41, 43))
 # --- on the walls: canopy, its jettison handle, the hook ----------------------------------------------------------------------------
 panel("canp", 150, 36, D(5.075, .868, -.4215), 90, 90, name="Canopy", light="CONSOLE", base=BASE, thick=4)
 item("lever", "canopy", 75, 21, "CANOPY lever: aft opens it, forward closes and locks it", look="canh", pos=["OPEN", "CLOSED"], start=0, swing=(-34, 34)); text(20, 18, "OPEN", 3.4); text(130, 18, "CLOSE", 3.4); text(75, 5, "CANOPY", 3)
-panel("jettp", 62, 58, D(4.735, .872, -.4215), 90, 90, name="Canopy jettison", light="CONSOLE", base=BASE, thick=4)
+panel("jettp", 62, 58, D(4.800, .815, -.4205), 90, 90, name="Canopy jettison", light="CONSOLE", base=BASE, thick=4)
 item("pull", "can_jett", 31, 26, "EMERGENCY CANOPY JETTISON: blows it off (blocked here)", look="jetth", pos=["IN", "OUT"], start=0, travel=.03, grab=(0, 60, 40)); text(31, 52, "CANOPY JETT", 2.6)
 panel("hookp", 60, 62, D(4.680, .872, .4215), 90, -90, name="Arresting hook", light="CONSOLE", base=BASE, thick=4)
 item("lever", "hook", 30, 28, "ARRESTING HOOK: DN lets it fall. It catches a cable at the end of a runway", look="hookh", pos=["UP", "DN"], start=0, swing=(0, 38)); text(30, 57, "ARREST HOOK", 2.6)

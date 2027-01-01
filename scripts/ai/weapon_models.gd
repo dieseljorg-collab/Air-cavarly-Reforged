@@ -15,15 +15,14 @@ extends RefCounted
 
 const SCENE_PATH := "res://models/infantry_weapons.glb"
 
-## Which weapon each role carries, per side. Friendly is a US squad, the enemy has
-## Kalashnikov-family weapons and the RPG-7.
+## Which weapon each role carries, per side. Both sides as they stood in Germany in 1988.
 const FRIENDLY_WEAPONS := {
-	"rifleman": "M4A1", "machine_gunner": "M249", "sniper": "M110", "rpg": "M3_MAAWS", "medic": "M4A1",
+	"rifleman": "M16A2", "machine_gunner": "M249", "sniper": "M21", "rpg": "M136_AT4", "medic": "M16A2",
 }
 const ENEMY_WEAPONS := {
-	"rifleman": "AKM", "machine_gunner": "PKM", "sniper": "SVD", "rpg": "RPG7", "medic": "AKM",
+	"rifleman": "AK74", "machine_gunner": "PKM", "sniper": "SVD", "rpg": "RPG7", "medic": "AK74",
 }
-const ALL := ["M4A1", "M249", "M110", "M3_MAAWS", "AKM", "PKM", "SVD", "RPG7"]
+const ALL := ["M4A1", "M249", "M110", "M3_MAAWS", "AKM", "PKM", "SVD", "RPG7", "M16A2", "M21", "M136_AT4", "AK74"]
 
 static var _templates := {}       # weapon name -> MeshInstance3D template (not in the tree)
 static var _material: StandardMaterial3D

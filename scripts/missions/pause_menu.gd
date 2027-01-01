@@ -9,6 +9,7 @@ signal abort
 signal to_menu
 signal replay
 signal map
+signal layout
 
 var in_mission := false
 ## Co-op: the game keeps running for everyone (nothing pauses); RESUME or LEAVE GAME only.
@@ -29,6 +30,7 @@ func _layout() -> void:
 		ids.append(["replay", "REPLAY", false])
 	if in_mission and not coop:
 		ids.append(["abort", "END MISSION", false])
+	ids.append(["layout", "BUTTON LAYOUT", false])
 	if not coop:
 		ids.append(["menu", "MENU" if DefenseDirector.on else "MISSIONS", false])
 	var w := 320.0
@@ -41,6 +43,7 @@ func _layout() -> void:
 func _paint() -> void:
 	var s := "CO-OP: THE GAME GOES ON" if coop else "PAUSED"
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+	box(self, Rect2((size.x - w) * 0.5 - 24.0, (buttons[0][2] as Rect2).position.y - 78.0, w + 48.0, 58.0), Color(0.05, 0.065, 0.065, 0.94))
 	text(Vector2((size.x - w) * 0.5, (buttons[0][2] as Rect2).position.y - 36.0), s, 40, AMBER)
 
 
@@ -52,3 +55,4 @@ func _on_pressed(id: String) -> void:
 		"menu": to_menu.emit()
 		"replay": replay.emit()
 		"map": map.emit()
+		"layout": layout.emit()

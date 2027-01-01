@@ -143,7 +143,7 @@ def bands(g, a, b, r, n, turnup=0.0):
 
 def hub(g, p, i, m):
     """The emergency gear handle: a striped arm out of a round boss. Pull."""
-    g.lathe([(27, 0), (27, 5), (24, 8), (17, 8)], "ShieldBlk", seg=32, cap=(False, True))
+    g.lathe([(20, 0), (20, 5), (18, 8), (15, 8)], "ShieldBlk", seg=32, cap=(False, True))
     g.item = record(i, p, m, (0, 0, 0), 28, slide_out=i["travel"], grab=[-20, -24, 18])
     g.lathe([(14, -30), (14, 12), (12, 16), (4, 17)], "KnobBlack", seg=28)
     q = math.radians(i["ang"]); bands(g, (-8 * math.sin(q), -8 * math.cos(q), 13), (-66 * math.sin(q), -66 * math.cos(q), 16), 6, 8)
@@ -291,6 +291,8 @@ def coaming(g):
     Q = lip(); n = len(Q); mid = np.array((0, 0, .62 + L.GROUND))
     xs = (3.62, 3.46, 3.30, 3.10, 2.90, 2.70, 2.56, 2.485)
     rows = [[] for _ in range(6 + len(xs))]
+    # a dark curtain behind the instruments, so that no daylight comes in under the shield
+    g.loft([[tuple(p + np.array((0, .016, .006))) for p in Q], [(p[0], p[1] + .050, min(p[2], .76 + L.GROUND)) for p in Q]], "Coaming", 0, (False, False), False, flip=True)
     for k, p in enumerate(Q):
         d = np.array((p[0], 0, max(p[2] - mid[2], .04))); d /= np.linalg.norm(d)
         fwd = np.array((0, 1.0, 0)); R = .0085
@@ -324,9 +326,9 @@ def hud(g):
     top = [(hw - .035 + .035 * math.sin(a / (m - 1) * math.pi / 2), 1 - .14 * (1 - math.cos(a / (m - 1) * math.pi / 2))) for a in range(m)]
     rim = [(hw, .0), (hw, .45)] + top[::-1] + [(-u, q) for u, q in top] + [(-hw, .45), (-hw, 0)]
     g.tube([at(u, q) for u, q in rim], .0042, "ShieldBlk", 10)
-    for s in (-1, 1):                                    # the arms: broad at the foot, inside the box below, thin at the top
+    for s in (-1, 1):                                    # the arms: broad at the foot, inside the box below; they thin out into the frame itself
         prof = [(-.20, .020, .062), (-.05, .020, .058), (.15, .016, .046), (.40, .012, .034), (.65, .009, .022), (.80, .004, .009), (.855, -.0005, .003)]
-        ring = lambda q, a, b: [at(s * (hw + .003 + .0065 + .0065 * cx), q, .5 * (b - a) + .5 * (a + b) * cy) for cx, cy in ((min(1, (.875 - q) / .20) * math.cos(t * math.tau / 12), math.sin(t * math.tau / 12)) for t in range(12))]        # noqa: E731, B023
+        ring = lambda q, a, b: [at(s * (hw + .0095 * min(1, (.875 - q) / .45) + .0065 * cx), q, .5 * (b - a) + .5 * (a + b) * cy) for cx, cy in ((min(1, (.875 - q) / .20) * math.cos(t * math.tau / 12), math.sin(t * math.tau / 12)) for t in range(12))]        # noqa: E731, B023
         g.loft([ring(*r) for r in prof], "ShieldBlk", 60, flip=s > 0)
         g.box(D(3.775, .972, s * .121), (.020, .070, .050), "ShieldBlk", .006)
         g.lathe([(.007, -.003), (.007, .003)], "Steel", D(3.80, 1.000, s * .1285), 14, axis="x", cap=(True, True))
@@ -353,10 +355,10 @@ def consoles(g):
         # ribs, a rail and two cables on the bare wall, all lying on its curve
         def wall(x, q, out=0.0, s=s):
             return D(x, .655 + (sill(x) - .655) * q, s * (rim(x) - float(np.interp(q, (0, .10, .6, .97), (.014, .009, .008, .008))) - out))
-        for x in (3.86, 4.10, 4.34, 4.58, 4.82) if s < 0 else (4.34, 4.58, 4.82):
-            g.loft([[wall(x + dx, q, o) for dx, o in ((-.013, -.002), (-.010, .007), (.010, .007), (.013, -.002))] for q in (.02, .30, .62, .90)], "PitGrey", 20, (False, False), False, flip=s < 0)
+        for x in (4.10, 4.34, 4.58, 4.82) if s < 0 else (4.34, 4.58, 4.82):
+            g.loft([[wall(x + dx, q, o) for dx, o in ((-.014, -.002), (-.010, .009), (.010, .009), (.014, -.002))] for q in (.02, .30, .62, .90)], "PitGrey", 20, flip=s < 0)
             for q in (.12, .46, .80):
-                h = np.array(wall(x, q, .0068)); g.lathe([(.0032, -.001), (.0032, .0012), (.002, .002)], "DarkSteel", tuple(h * (1, 1, 1)), 6, axis="x", cap=(True, True))
+                h = np.array(wall(x, q, .0088)); g.lathe([(.0032, -.001), (.0032, .0012), (.002, .002)], "DarkSteel", tuple(h * (1, 1, 1)), 6, axis="x", cap=(True, True))
         long = [x for x in xs if x >= (3.75 if s < 0 else 4.3)]
         for q, r, mt in ((.40, .0052, "Black"), (.48, .0040, "Hose")):
             g.tube([wall(long[0] - .05, q, -.012), wall(long[0] - .02, q, .006)] + [wall(x, q, .010) for x in long], r, mt, 7)
@@ -462,7 +464,7 @@ def seat(g):
     E = lambda x, y, s: D(x + ox, y + oy, s)                                      # noqa: E731
     b = lambda x, y, s, sz, mt, r=.008, tilt=0: (setattr(g, "mx", move(*E(x, y, s)) @ turn((1, 0, 0), tilt)), g.box((0, 0, 0), (sz[2], sz[0], sz[1]), mt, r), flat())      # noqa: E731
     sl = lambda prof, *k: slab([(x + ox, y + oy) for x, y in prof], *k)               # noqa: E731
-    b(3.60, .24, 0, (.46, .16, .38), "Black", .012, 6); b(3.61, .345, 0, (.42, .07, .37), "Olive", .026, 6)
+    b(3.60, .24, 0, (.46, .16, .38), "Black", .012, 6); P.stuffed(E(3.61, .345, 0), (.42, .07, .37), "Olive", 6)
     for s in (-1, 1):
         sl([(3.38, .16), (3.38, .39), (3.46, .445), (3.86, .475), (3.99, 1.00), (4.04, 1.00), (3.90, .16)], s * .190, s * .203, "Black")
         g.tube([E(3.93, .20, s * .150), E(4.055, 1.26, s * .150)], .024, "PitDark", 12)

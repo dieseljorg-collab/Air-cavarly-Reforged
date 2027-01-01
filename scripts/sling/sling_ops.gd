@@ -182,7 +182,7 @@ func _labels() -> void:
 	var v := body if hanging() else (picked if by_hand else null)
 	controls.labels["sling"] = "SLING LOAD: " + (SlingGear.label(v.kind) if v else "NONE")
 	if hanging():
-		controls.weapon_buttons["release"] = {"label": "RELEASE", "count": -1, "offset": Vector2(-2.3, 0.0), "hue": Color(1.0, 0.72, 0.2)}
+		controls.weapon_buttons["release"] = {"label": "RELEASE", "count": -1, "hue": Color(1.0, 0.72, 0.2)}
 	else:
 		controls.weapon_buttons.erase("release")
 		controls.weapon_trigger.erase("release")

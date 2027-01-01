@@ -3,12 +3,12 @@
 #   pip install bpy==5.3.1        (or run inside Blender: blender -b -P tools/soldiers/build_soldiers.py)
 #   python tools/soldiers/build_soldiers.py [out.glb]
 #
-# One armature (22 bones), eight skinned mesh variants that share it (one material, vertex colours,
-# about 1.3-1.8k triangles each) and baked animation clips. Each body part is weighted to a single
-# bone (rigid, segmented style), so there is no texture and each soldier is one draw call.
+# One armature (19 bones) and eleven skinned men that share it, plus baked animation clips. The men themselves are
+# made in human.py (the body), garments.py (cloth simulation), kit.py (helmets, webbing, packs) and baked by bake.py;
+# see README.md. Their textures are textures/soldiers/*.png.
 #
-# Variants: F_Rifleman F_Medic F_Gunner F_Sniper (friendlies: helmet, plate carrier, OCP colours)
-#           E_Turban E_Pakol E_Shemagh E_Rocket  (enemies: tunic, chest rig, local headgear)
+# Variants: F_Rifleman F_Rifleman2 F_Medic F_Gunner F_Sniper (US Army, Germany 1988)
+#           E_Rifleman E_Rifleman2 E_Medic E_Gunner E_Sniper E_Rocket (Soviet motor rifles)
 # Clips (30 fps): Idle Aim Walk Run Crouch CrouchWalk Sit Death Wounded Carried Treat Rope
 #
 # Blender frame: Z up, the soldier faces -Y, his left is +X. The glTF export turns that into Godot's
@@ -30,6 +30,17 @@ scene.render.fps = FPS
 
 # --- skeleton (rest pose: standing, arms hanging slightly out, elbows/knees slightly bent) -------
 GRIP = Vector((-0.10, -0.25, 1.43))     # right-hand grip with the rifle shouldered (Aim pose)
+# How the closed hands hold the gun, in its own frame: the way from wrist to knuckles, and the way the palm looks. The
+# wrists' places follow from it: the middle of the fist lies HAND_A along and HAND_P palmwards of the wrist.
+HAND_A, HAND_P = 0.088, 0.034
+HOLD = {"R": (Vector((0.22, -0.88, -0.42)).normalized(), Vector((1, 0.20, 0.1))),       # round the pistol grip
+        "L": (Vector((-0.62, -0.55, 0.45)).normalized(), Vector((-0.45, 0.0, 1.0)))}    # the handguard from below
+HOLD = {s: (a, (p - a * p.dot(a)).normalized()) for s, (a, p) in HOLD.items()}
+FIST = {"R": Vector((0.0, 0.018, -0.048)), "L": Vector((0.0, -0.265, 0.032))}
+WRIST_R = FIST["R"] - HOLD["R"][0] * HAND_A - HOLD["R"][1] * HAND_P
+WRIST_L = FIST["L"] - HOLD["L"][0] * HAND_A - HOLD["L"][1] * HAND_P
+# the hands in the rest pose: wrist to knuckles, palm
+HAND_REST = {"L": (Vector((0.055, -0.110, -0.992)), Vector((-0.998, -0.012, -0.054))), "R": (Vector((-0.055, -0.110, -0.992)), Vector((0.998, -0.012, -0.054)))}
 BONES = [
     # name, head, tail, parent, deform
     ("root", (0, 0, 0), (0, 0.15, 0), None, True),
@@ -54,8 +65,8 @@ BONES = [
     # control bones (removed before export)
     ("ik_foot_L", (0.11, 0.01, 0.10), (0.11, -0.13, 0.03), "root", False),
     ("ik_foot_R", (-0.11, 0.01, 0.10), (-0.11, -0.13, 0.03), "root", False),
-    ("grip_R", tuple(GRIP + Vector((0.0, 0.05, -0.05))), tuple(GRIP + Vector((0, 0.15, -0.05))), "weapon", False),
-    ("grip_L", tuple(GRIP + Vector((0.03, -0.20, -0.06))), tuple(GRIP + Vector((0.03, -0.10, -0.06))), "weapon", False),
+    ("grip_R", tuple(GRIP + Vector(WRIST_R)), tuple(GRIP + Vector(WRIST_R) + Vector((0, 0.1, 0))), "weapon", False),
+    ("grip_L", tuple(GRIP + Vector(WRIST_L)), tuple(GRIP + Vector(WRIST_L) + Vector((0, 0.1, 0))), "weapon", False),
     ("tgt_L", (0.3, -0.3, 1.0), (0.3, -0.2, 1.0), "root", False),
     ("tgt_R", (-0.3, -0.3, 1.0), (-0.3, -0.2, 1.0), "root", False),
 ]
@@ -95,309 +106,40 @@ for s in "LR":
     FOOTROT[s] = c
 bpy.ops.object.mode_set(mode='OBJECT')
 
-# --- geometry helpers ---------------------------------------------------------------------------
-class Builder:
-    def __init__(self):
-        self.verts, self.faces, self.cols, self.groups = [], [], [], []
-
-    def _ring(self, c, axis, side, rx, ry, n, phase):
-        axis = axis.normalized()
-        v = axis.cross(side)
-        if v.length < 1e-4:
-            v = axis.cross(Vector((0, 1, 0)))
-        v.normalize()
-        u = v.cross(axis).normalized()
-        out = []
-        for i in range(n):
-            a = phase + 2 * math.pi * i / n
-            out.append(c + u * (math.cos(a) * rx) + v * (math.sin(a) * ry))
-        return out
-
-    def loft(self, rings, bone, col, n=8, cap0=True, cap1=True, side=Vector((1, 0, 0)), phase=None):
-        """rings: list of (centre, rx, ry). Rings sit perpendicular to the path."""
-        phase = math.pi / n if phase is None else phase
-        cs = [Vector(r[0]) for r in rings]
-        base = len(self.verts)
-        for i, r in enumerate(rings):
-            a = (cs[min(i + 1, len(cs) - 1)] - cs[max(i - 1, 0)])
-            for p in self._ring(cs[i], a, side, r[1], r[2], n, phase):
-                self.verts.append(p)
-                self.groups.append(bone)
-        for i in range(len(rings) - 1):
-            for k in range(n):
-                a, b = base + i * n + k, base + i * n + (k + 1) % n
-                self.faces.append(((a, b, b + n, a + n), col, True))
-        if cap0:
-            self.faces.append((tuple(base + k for k in reversed(range(n))), col, False))
-        if cap1:
-            o = base + (len(rings) - 1) * n
-            self.faces.append((tuple(o + k for k in range(n)), col, False))
-
-    def vloft(self, rings, bone, col, **kw):
-        """Vertical shorthand: rings of (z, rx, ry[, y, x])."""
-        rr = []
-        for r in rings:
-            y = r[3] if len(r) > 3 else 0.0
-            x = r[4] if len(r) > 4 else 0.0
-            rr.append(((x, y, r[0]), r[1], r[2]))
-        self.loft(rr, bone, col, side=Vector((1, 0, 0)), **kw)
-
-    def box(self, c, size, bone, col, rot=None):
-        c = Vector(c)
-        hx, hy, hz = size[0] / 2, size[1] / 2, size[2] / 2
-        m = Euler([math.radians(a) for a in rot]).to_matrix() if rot else Matrix.Identity(3)
-        base = len(self.verts)
-        for dx in (-hx, hx):
-            for dy in (-hy, hy):
-                for dz in (-hz, hz):
-                    self.verts.append(c + m @ Vector((dx, dy, dz)))
-                    self.groups.append(bone)
-        for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
-            self.faces.append((tuple(base + i for i in f), col, False))
-
-    def build(self, name):
-        me = bpy.data.meshes.new(name)
-        me.from_pydata([tuple(v) for v in self.verts], [], [f[0] for f in self.faces])
-        me.update()
-        attr = me.color_attributes.new("Col", 'BYTE_COLOR', 'CORNER')
-        for poly, (_, col, _s) in zip(me.polygons, self.faces):
-            for li in poly.loop_indices:
-                attr.data[li].color = (col[0], col[1], col[2], 1.0)
-        # recompute normals outward
-        bm = bmesh.new()
-        bm.from_mesh(me)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bm.to_mesh(me)
-        bm.free()
-        for p, f in zip(me.polygons, self.faces):
-            p.use_smooth = f[2]
-        ob = bpy.data.objects.new(name, me)
+# --- the men (made and baked by bake.py, lying in tools/soldiers/parts) ------------------------------------------------
+PARTS = os.environ.get("SOLDIERS_PARTS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "parts"))
+MESHES = []
+for side, looks in (("US", ("F_Rifleman", "F_Rifleman2", "F_Medic", "F_Gunner", "F_Sniper")),
+                    ("SU", ("E_Rifleman", "E_Rifleman2", "E_Medic", "E_Gunner", "E_Sniper", "E_Rocket"))):
+    with bpy.data.libraries.load(os.path.join(PARTS, side + ".blend")) as (_, to):
+        to.objects = list(looks)
+    for ob in to.objects:
         scene.collection.objects.link(ob)
-        for bname in DEFORM:
-            ob.vertex_groups.new(name=bname)
-        for i, g in enumerate(self.groups):
-            ob.vertex_groups[g].add([i], 1.0, 'REPLACE')
+        ob.hide_render = False
         ob.parent = rig
-        mod = ob.modifiers.new("Armature", 'ARMATURE')
-        mod.object = rig
-        ob.data.materials.append(MAT)
-        return ob
-
-MAT = bpy.data.materials.new("SoldierVC")
-MAT.use_nodes = True
-_nt = MAT.node_tree
-_vc = _nt.nodes.new("ShaderNodeVertexColor")
-_vc.layer_name = "Col"
-_bsdf = _nt.nodes["Principled BSDF"]
-_nt.links.new(_vc.outputs["Color"], _bsdf.inputs["Base Color"])
-_bsdf.inputs["Roughness"].default_value = 0.9
-
-def srgb(r, g, b):
-    # vertex colours are stored as sRGB bytes; give them as sRGB
-    return (r, g, b)
-
-SKIN_F = srgb(0.78, 0.6, 0.47)
-SKIN_E = srgb(0.62, 0.45, 0.33)
-DARK = srgb(0.08, 0.07, 0.06)
-EYE = srgb(0.12, 0.1, 0.09)
-
-# --- body parts -----------------------------------------------------------------------------------
-def head(b, skin, beard=None, face_wrap=None):
-    b.vloft([(1.545, 0.05, 0.055, 0.0), (1.59, 0.075, 0.085, -0.01), (1.65, 0.088, 0.1, -0.012),
-             (1.71, 0.088, 0.1, -0.005), (1.765, 0.07, 0.085, 0.0), (1.80, 0.035, 0.045, 0.005)],
-            "head", skin, n=10)
-    b.box((0, -0.105, 1.655), (0.03, 0.03, 0.05), "head", skin, rot=(-12, 0, 0))     # nose
-    for x in (0.035, -0.035):
-        b.box((x, -0.098, 1.685), (0.03, 0.012, 0.012), "head", EYE)                  # eyes / brow shadow
-    for x in (0.089, -0.089):
-        b.box((x, 0.0, 1.66), (0.02, 0.04, 0.05), "head", skin)                       # ears
-    if beard:
-        b.vloft([(1.55, 0.06, 0.035, -0.07), (1.6, 0.08, 0.04, -0.085), (1.635, 0.082, 0.03, -0.09)],
-                "head", beard, n=8)
-        b.box((0, -0.1, 1.632), (0.06, 0.012, 0.012), "head", beard)                  # moustache
-    if face_wrap:
-        b.vloft([(1.54, 0.075, 0.08, -0.005), (1.6, 0.095, 0.105, -0.01), (1.665, 0.095, 0.108, -0.012)],
-                "head", face_wrap, n=10)
-        b.vloft([(1.5, 0.09, 0.085, 0.0), (1.545, 0.08, 0.08, 0.0)], "neck", face_wrap, n=8)
-
-def neck(b, col):
-    b.vloft([(1.44, 0.055, 0.055, 0.01), (1.57, 0.05, 0.05, 0.0)], "neck", col, n=8)
-
-def torso(b, shirt, waist=None):
-    b.vloft([(0.84, 0.15, 0.1, 0.01), (0.93, 0.165, 0.11, 0.01), (1.06, 0.155, 0.1, 0.0)], "hips",
-            waist or shirt, n=10)
-    b.vloft([(1.04, 0.15, 0.098, 0.0), (1.16, 0.148, 0.098, 0.0), (1.27, 0.16, 0.105, 0.0)], "spine",
-            shirt, n=10)
-    b.vloft([(1.25, 0.165, 0.108, 0.0), (1.37, 0.185, 0.118, 0.0), (1.45, 0.175, 0.11, 0.01),
-             (1.49, 0.11, 0.075, 0.01)], "chest", shirt, n=10)
-
-def arms(b, sleeve, hand, cuff=None, rolled=False):
-    for s, x in (("L", 1), ("R", -1)):
-        sh = Vector((0.2 * x, 0.02, 1.44))
-        el = Vector((0.25 * x, 0.05, 1.15))
-        wr = Vector((0.27 * x, 0.0, 0.89))
-        b.loft([(sh + Vector((0, 0, 0.03)), 0.062, 0.062), (sh, 0.065, 0.065), (el, 0.052, 0.05)],
-               "upper_arm_" + s, sleeve, n=8)
-        fcol = sleeve
-        b.loft([(el + Vector((0, 0, 0.02)), 0.05, 0.05), (wr, 0.04, 0.035)], "forearm_" + s, fcol, n=8)
-        if cuff:
-            b.loft([(wr + Vector((0, 0, 0.04)), 0.044, 0.04), (wr + Vector((0, 0, 0.005)), 0.044, 0.04)],
-                   "forearm_" + s, cuff, n=8)
-        b.loft([(wr + Vector((0, 0, 0.01)), 0.035, 0.026), (wr + Vector((0.004 * x, -0.005, -0.05)), 0.04, 0.03),
-                (wr + Vector((0.006 * x, -0.01, -0.095)), 0.03, 0.022)], "hand_" + s, hand, n=6)
-
-def legs(b, trousers, boots, baggy=1.0, knee=None):
-    for s, x in (("L", 1), ("R", -1)):
-        hp = Vector((0.1 * x, 0.0, 0.97))
-        kn = Vector((0.11 * x, -0.03, 0.52))
-        an = Vector((0.11 * x, 0.01, 0.1))
-        b.loft([(hp + Vector((0, 0, 0.03)), 0.09 * baggy, 0.095 * baggy), (hp + Vector((0, 0, -0.15)), 0.085 * baggy, 0.09 * baggy),
-                (kn + Vector((0, 0, 0.02)), 0.062 * baggy, 0.065 * baggy)], "thigh_" + s, trousers, n=8)
-        b.loft([(kn + Vector((0, 0, 0.03)), 0.062 * baggy, 0.065 * baggy), (kn + Vector((0, 0.01, -0.2)), 0.056 * baggy, 0.06 * baggy),
-                (an + Vector((0, 0, 0.05)), 0.048 * baggy, 0.05 * baggy)], "shin_" + s, trousers, n=8)
-        if knee:
-            b.box(kn + Vector((0, -0.06, -0.02)), (0.09, 0.04, 0.1), "shin_" + s, knee)
-        # boot / sandal: ankle collar + foot block
-        b.vloft([(0.16, 0.05, 0.055, 0.01, 0.11 * x), (0.06, 0.05, 0.06, 0.0, 0.11 * x)], "foot_" + s, boots, n=8)
-        b.box((0.11 * x, -0.04, 0.045), (0.1, 0.25, 0.09), "foot_" + s, boots)
-        b.box((0.11 * x, -0.04, 0.008), (0.105, 0.26, 0.016), "foot_" + s, DARK)
-
-# --- friendly gear ------------------------------------------------------------------------------
-OCP_SHIRT = srgb(0.62, 0.57, 0.44)
-OCP_PANTS = srgb(0.55, 0.5, 0.38)
-COYOTE = srgb(0.5, 0.42, 0.29)
-RANGER = srgb(0.4, 0.4, 0.3)
-HELMET = srgb(0.47, 0.43, 0.32)
-BOOT_TAN = srgb(0.58, 0.48, 0.34)
-GLOVE = srgb(0.3, 0.27, 0.22)
-
-def helmet(b, col):
-    b.vloft([(1.665, 0.112, 0.124, 0.0), (1.71, 0.116, 0.128, 0.0), (1.77, 0.106, 0.118, 0.0),
-             (1.815, 0.078, 0.09, 0.0), (1.84, 0.03, 0.035, 0.0)], "head", col, n=12, cap0=False)
-    b.box((0, -0.122, 1.765), (0.06, 0.03, 0.04), "head", DARK)                        # NVG mount
-    for x in (0.11, -0.11):
-        b.box((x, 0.0, 1.74), (0.02, 0.1, 0.02), "head", DARK)                          # rails
-    b.box((0, 0.11, 1.75), (0.05, 0.02, 0.03), "head", DARK)                            # counterweight
-
-def boonie(b, col):
-    b.vloft([(1.715, 0.1, 0.112, 0.0), (1.79, 0.095, 0.108, 0.0), (1.83, 0.07, 0.08, 0.0)], "head", col, n=12,
-            cap0=False)
-    b.vloft([(1.715, 0.17, 0.18, 0.0), (1.705, 0.17, 0.18, 0.0)], "head", col, n=12)  # brim
-
-def plate_carrier(b, col, pouches=3, big_pouch=False):
-    b.vloft([(1.15, 0.18, 0.135, 0.0), (1.25, 0.192, 0.14, 0.0), (1.36, 0.2, 0.145, 0.0),
-             (1.44, 0.17, 0.13, 0.01)], "chest", col, n=10)
-    for i in range(pouches):
-        x = (i - (pouches - 1) / 2) * 0.085
-        b.box((x, -0.155, 1.22), (0.075, 0.05, 0.12), "chest", col)
-    if big_pouch:
-        b.box((-0.1, -0.17, 1.12), (0.16, 0.09, 0.12), "spine", RANGER)                 # ammo pouch
-    b.box((0.13, -0.11, 1.38), (0.05, 0.04, 0.12), "chest", DARK)                       # radio
-    b.box((-0.08, -0.15, 1.36), (0.06, 0.02, 0.04), "chest", srgb(0.35, 0.33, 0.28))    # flag patch area
-    b.vloft([(0.98, 0.17, 0.12, 0.01), (1.04, 0.17, 0.12, 0.01)], "hips", RANGER, n=10)  # belt
-    b.box((0.16, 0.0, 0.95), (0.05, 0.08, 0.12), "hips", RANGER)                         # dump pouch
-    b.box((-0.16, 0.02, 0.98), (0.05, 0.07, 0.1), "hips", RANGER)
-
-def assault_pack(b, col, cross=False):
-    b.box((0, 0.2, 1.3), (0.28, 0.13, 0.34), "chest", col)
-    b.box((0, 0.27, 1.25), (0.2, 0.04, 0.16), "chest", col)
-    if cross:
-        red = srgb(0.8, 0.08, 0.06)
-        white = srgb(0.9, 0.9, 0.86)
-        b.box((0, 0.271, 1.32), (0.16, 0.02, 0.16), "chest", white)
-        b.box((0, 0.283, 1.32), (0.12, 0.01, 0.035), "chest", red)
-        b.box((0, 0.283, 1.32), (0.035, 0.01, 0.12), "chest", red)
-
-def friendly(name, hat="helmet", pack=True, cross=False, gunner=False):
-    b = Builder()
-    head(b, SKIN_F)
-    neck(b, SKIN_F)
-    torso(b, OCP_SHIRT)
-    arms(b, OCP_SHIRT, GLOVE)
-    legs(b, OCP_PANTS, BOOT_TAN, knee=COYOTE)
-    if hat == "helmet":
-        helmet(b, HELMET)
-    else:
-        boonie(b, OCP_SHIRT)
-    plate_carrier(b, COYOTE if hat == "helmet" else RANGER, pouches=4 if gunner else 3, big_pouch=gunner)
-    if pack:
-        assault_pack(b, COYOTE, cross)
-    if cross:
-        white = srgb(0.92, 0.92, 0.88)
-        b.loft([((0.25, 0.03, 1.33), 0.068, 0.068), ((0.255, 0.035, 1.27), 0.066, 0.066)], "upper_arm_L", white,
-               n=8)
-    return b.build(name)
-
-# --- enemy gear -----------------------------------------------------------------------------------
-def tunic(b, cloth, trousers):
-    # perahan: long shirt to the knee, worn over baggy shalwar
-    b.vloft([(0.7, 0.2, 0.15, 0.0), (0.84, 0.185, 0.13, 0.01), (0.96, 0.175, 0.12, 0.01), (1.06, 0.16, 0.105, 0.0)],
-            "hips", cloth, n=10)
-    for s, x in (("L", 1), ("R", -1)):
-        b.loft([((0.105 * x, -0.005, 0.86), 0.105, 0.115), ((0.11 * x, -0.02, 0.6), 0.1, 0.105)], "thigh_" + s, cloth,
-               n=8, cap0=False)
-
-def turban(b, col):
-    b.vloft([(1.69, 0.108, 0.12, 0.005), (1.725, 0.125, 0.135, 0.005), (1.77, 0.125, 0.135, 0.01),
-             (1.81, 0.105, 0.115, 0.01), (1.835, 0.06, 0.07, 0.01)], "head", col, n=12, cap0=False)
-    b.loft([((0.07, 0.12, 1.72), 0.03, 0.02), ((0.09, 0.15, 1.55), 0.03, 0.02)], "head", col, n=6)   # tail
-
-def pakol(b, col):
-    b.vloft([(1.71, 0.106, 0.118, 0.0), (1.74, 0.122, 0.132, 0.0), (1.77, 0.12, 0.13, 0.0),
-             (1.795, 0.112, 0.122, 0.0)], "head", col, n=12, cap0=False)
-
-def wrap(b, col):
-    b.vloft([(1.69, 0.1, 0.115, 0.0), (1.75, 0.11, 0.122, 0.0), (1.8, 0.095, 0.105, 0.0), (1.83, 0.05, 0.06, 0.0)],
-            "head", col, n=12, cap0=False)
-    b.loft([((0.0, 0.09, 1.66), 0.07, 0.03), ((0.0, 0.14, 1.42), 0.11, 0.03)], "chest", col, n=6)   # hangs on back
-
-def chest_rig(b, col):
-    b.box((0, -0.14, 1.2), (0.3, 0.06, 0.15), "chest", col)
-    for i in range(3):
-        b.box(((i - 1) * 0.09, -0.175, 1.21), (0.075, 0.03, 0.12), "chest", col)
-    for x in (0.12, -0.12):
-        b.loft([((x, -0.12, 1.27), 0.02, 0.015), ((x * 0.9, -0.08, 1.46), 0.02, 0.015), ((x * 0.9, 0.08, 1.46), 0.02, 0.015),
-                ((x, 0.12, 1.2), 0.02, 0.015)], "chest", col, n=4, cap0=False, cap1=False)
-
-def waistcoat(b, col):
-    b.vloft([(1.02, 0.17, 0.115, 0.0), (1.2, 0.17, 0.112, 0.0), (1.36, 0.19, 0.125, 0.0), (1.45, 0.172, 0.115, 0.01)],
-            "chest", col, n=10)
-
-def rocket_bag(b, col):
-    b.box((0, 0.18, 1.26), (0.3, 0.12, 0.3), "chest", col)
-    green = srgb(0.3, 0.33, 0.22)
-    for x in (0.07, -0.07):
-        b.loft([((x, 0.19, 1.4), 0.04, 0.04), ((x, 0.19, 1.52), 0.045, 0.045), ((x, 0.19, 1.6), 0.02, 0.02)], "chest",
-               green, n=8)
-
-def enemy(name, cloth, trousers, head_kind, head_col, gear, gear_col, skin=SKIN_E, beard=DARK, feet=None):
-    b = Builder()
-    head(b, skin, beard=beard if head_kind != "shemagh" else None,
-         face_wrap=head_col if head_kind == "shemagh" else None)
-    neck(b, skin)
-    torso(b, cloth)
-    arms(b, cloth, skin)
-    legs(b, trousers, feet or srgb(0.22, 0.18, 0.14), baggy=1.18)
-    tunic(b, cloth, trousers)
-    {"turban": turban, "pakol": pakol, "shemagh": wrap}[head_kind](b, head_col)
-    for g in gear:
-        {"rig": chest_rig, "vest": waistcoat, "rockets": rocket_bag}[g](b, gear_col if g != "vest" else srgb(0.2, 0.2, 0.22))
-    return b.build(name)
-
-MESHES = [
-    friendly("F_Rifleman"),
-    friendly("F_Medic", cross=True),
-    friendly("F_Gunner", pack=False, gunner=True),
-    friendly("F_Sniper", hat="boonie"),
-    enemy("E_Turban", srgb(0.52, 0.5, 0.45), srgb(0.5, 0.48, 0.43), "turban", srgb(0.13, 0.12, 0.12), ["rig"],
-          srgb(0.36, 0.33, 0.24)),
-    enemy("E_Pakol", srgb(0.45, 0.37, 0.28), srgb(0.43, 0.35, 0.27), "pakol", srgb(0.55, 0.5, 0.42), ["vest"],
-          srgb(0.2, 0.2, 0.22)),
-    enemy("E_Shemagh", srgb(0.38, 0.4, 0.33), srgb(0.36, 0.37, 0.32), "shemagh", srgb(0.72, 0.62, 0.55), ["rig"],
-          srgb(0.3, 0.3, 0.26), feet=srgb(0.15, 0.13, 0.11)),
-    enemy("E_Rocket", srgb(0.6, 0.58, 0.54), srgb(0.55, 0.53, 0.49), "turban", srgb(0.85, 0.84, 0.8), ["rockets"],
-          srgb(0.33, 0.28, 0.2)),
-]
+        ob.modifiers.new("Armature", 'ARMATURE').object = rig
+        for m in ob.data.materials:                    # the game lays its own material over them (SoldierLook)
+            m.node_tree.nodes.clear()
+        MESHES.append(ob)
+# for far away: a fifth of the triangles, on the same sheet (Godot's own light versions stop at half, at the seams)
+for ob in list(MESHES):
+    far = ob.copy()
+    far.data = ob.data.copy()
+    far.name = far.data.name = ob.name + "_Far"
+    scene.collection.objects.link(far)
+    far.modifiers.remove(far.modifiers["Armature"])
+    bpy.ops.object.select_all(action='DESELECT')
+    far.select_set(True)
+    bpy.context.view_layer.objects.active = far
+    weld = far.modifiers.new("weld", 'WELD')
+    weld.merge_threshold = 0.0005
+    bpy.ops.object.modifier_apply(modifier="weld")
+    light = far.modifiers.new("light", 'DECIMATE')
+    light.ratio = 1100 / sum(len(p.vertices) - 2 for p in far.data.polygons)
+    bpy.ops.object.modifier_apply(modifier="light")
+    far.modifiers.new("Armature", 'ARMATURE').object = rig
+    MESHES.append(far)
+bpy.context.view_layer.objects.active = rig
 
 # --- posing -----------------------------------------------------------------------------------------
 PB = rig.pose.bones
@@ -461,6 +203,30 @@ def hands_to(l, r):
     IK["arm_L"].subtarget, IK["arm_R"].subtarget = "tgt_L", "tgt_R"
     place("tgt_L", l)
     place("tgt_R", r)
+
+def _frame(along, palm):
+    a = along.normalized()
+    p = (palm - a * palm.dot(a)).normalized()
+    return Matrix((a, p, a.cross(p))).transposed()
+
+HAND_TURN = {k: _frame(*HOLD[k]) @ _frame(*HAND_REST[k]).transposed() for k in "LR"}
+# round an upright rope: knuckles forward, palms to each other
+HAND_ROPE = {k: _frame(Vector((0.25 * x, -1, 0.15)), Vector((-x, 0, 0))) @ _frame(*HAND_REST[k]).transposed() for k, x in (("L", 1), ("R", -1))}
+ROPE_HANDS = {"Rope", "RopeGrab"}
+
+def close_hands(clip, row):
+    """Turns the hands to hold what they are at: the gun, or the rope."""
+    for k in "LR":
+        on_gun = IK["arm_" + k].influence > 0.5 and IK["arm_" + k].subtarget == "grip_" + k
+        if on_gun:
+            turn = row["weapon"].to_3x3() @ REST["weapon"].to_3x3().inverted() @ HAND_TURN[k]
+        elif clip in ROPE_HANDS and IK["arm_" + k].influence > 0.5:
+            turn = HAND_ROPE[k]
+        else:
+            continue
+        b = "hand_" + k
+        at = row["forearm_" + k] @ (REST["forearm_" + k].inverted() @ REST[b].translation)
+        row[b] = Matrix.Translation(at) @ (turn @ REST[b].to_3x3()).to_4x4()
 
 def smooth(x):
     x = max(0.0, min(1.0, x))
@@ -597,7 +363,7 @@ def keys(t, *kf):
     return kf[-1][1]
 
 SIT_L, SIT_R = Vector((0.16, -0.29, 0.10)), Vector((-0.16, -0.25, 0.10))   # boots drawn in under the knees: cabins are narrow
-SIT_GUN = Vector((-0.02, -0.34, 0.84))                      # pistol grip with the muzzle down between the boots
+SIT_GUN = Vector((-0.02, -0.31, 0.90))                      # pistol grip with the muzzle down between the boots
 
 def c_sit(t):
     """Riding: back against the seat, rifle muzzle down between the knees, swaying with the
@@ -800,7 +566,7 @@ def c_rope(t):
     bpy.context.view_layer.update()
     foot("L", Vector((0.045, ROPE_Y - 0.02, 0.30 + 0.012 * w)), 26, 16)
     foot("R", Vector((-0.050, ROPE_Y + 0.05, 0.23 + 0.012 * w)), 18, -20)
-    hands_to(Vector((0.025, ROPE_Y + 0.02, 1.64 + 0.02 * w)), Vector((-0.025, ROPE_Y + 0.02, 1.44 - 0.02 * w)))
+    hands_to(Vector((0.012, ROPE_Y + 0.085, 1.64 + 0.02 * w)), Vector((-0.012, ROPE_Y + 0.085, 1.44 - 0.02 * w)))
     gun_on_back()
 
 def c_rope_grab(t):
@@ -839,6 +605,7 @@ for name, frames, loop, fn in CLIPS:
         fn(f / frames if loop else min(1.0, f / (frames - 1)))
         bpy.context.view_layer.update()
         rows.append({b: PB[b].matrix.copy() for b in DEFORM})
+        close_hands(name, rows[-1])
     recorded[name] = rows
 
 # --- bake to plain keys on the deform bones, drop the controls -------------------------------------
@@ -896,13 +663,13 @@ os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
 bpy.ops.export_scene.gltf(
     filepath=os.path.abspath(OUT), export_format='GLB', use_selection=False, export_apply=False,
     export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True,
-    export_optimize_animation_size=False, export_def_bones=True, export_vertex_color='ACTIVE',
+    export_optimize_animation_size=False, export_def_bones=True, export_vertex_color='NONE', export_materials='PLACEHOLDER',
     export_yup=True, export_skins=True, export_morph=False, export_extras=False)
 print("wrote", os.path.abspath(OUT), os.path.getsize(OUT), "bytes")
 
 # Optional: also keep a .blend for looking at / steering the models (SOLDIERS_BLEND=path.blend).
 if os.environ.get("SOLDIERS_BLEND"):
-    # line the eight variants up side by side, each on its own copy of the rig, playing Idle
+    # line the variants up side by side, each on its own copy of the rig, playing Idle
     for i, ob in enumerate(MESHES):
         r = rig if i == 0 else rig.copy()
         if i:
@@ -920,6 +687,6 @@ if os.environ.get("SOLDIERS_BLEND"):
             for t in rig.animation_data.nla_tracks:
                 t.mute = t.name != "Idle"
         r.name = "Rig_" + ob.name
-        r.location.x = (i - 3.5) * 1.0
+        r.location.x = (i - 5) * 1.0
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(os.environ["SOLDIERS_BLEND"]))
     print("saved", os.environ["SOLDIERS_BLEND"])
