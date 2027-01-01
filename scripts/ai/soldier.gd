@@ -1,6 +1,6 @@
 class_name Soldier
 extends Node3D
-## Draws one SoldierBrain with the low-poly infantry from models/soldiers.glb (built by
+## Draws one SoldierBrain with the infantry of 1988 from models/soldiers.glb (built by
 ## tools/soldiers/build_soldiers.py): one skinned mesh per soldier (one draw call), picked by team
 ## and role, with baked clips for standing, aiming, walking, running, crouching, riding, dying,
 ## lying wounded, being carried, treating and fast-roping. Friendlies get a marker over the head
@@ -13,11 +13,11 @@ extends Node3D
 const MODEL_PATH := "res://models/soldiers.glb"
 const WEAPONS_PATH := "res://scripts/ai/weapon_models.gd"
 
-## Mesh variant per team and role. Enemies without their own entry rotate through ENEMY_LOOKS.
-const FRIENDLY_LOOKS := {"rifleman": "F_Rifleman", "medic": "F_Medic", "machine_gunner": "F_Gunner",
-	"sniper": "F_Sniper", "rpg": "F_Rifleman"}
-const ENEMY_LOOKS := ["E_Turban", "E_Pakol", "E_Shemagh"]
-const ENEMY_ROLE_LOOKS := {"rpg": "E_Rocket"}
+## Mesh variants per team and role; men of one role with several looks take turns (different face, a pack on the back).
+const FRIENDLY_LOOKS := {"rifleman": ["F_Rifleman", "F_Rifleman2"], "medic": ["F_Medic"], "machine_gunner": ["F_Gunner"],
+	"sniper": ["F_Sniper"], "rpg": ["F_Rifleman"]}
+const ENEMY_LOOKS := {"rifleman": ["E_Rifleman", "E_Rifleman2"], "medic": ["E_Medic"], "machine_gunner": ["E_Gunner"],
+	"sniper": ["E_Sniper"], "rpg": ["E_Rocket"]}
 
 ## Ground speed (m/s) each moving clip matches at normal playback speed.
 const CLIP_SPEED := {"Walk": 1.6, "Run": 3.9, "CrouchWalk": 1.1}
@@ -40,6 +40,8 @@ const ROPE_AHEAD := 0.20
 
 ## Too small to see past this, so skip drawing it (saves draw calls with many soldiers out).
 const DRAW_RANGE := 650.0
+# From here on the light version (a fifth of the triangles) is drawn.
+const LIGHT_RANGE := 30.0
 ## Further than this from the camera a soldier is only moved four times a second (not drawn).
 const FAR_SYNC := DRAW_RANGE + 60.0
 ## Far soldiers update their animation less often: [distance, every n-th frame].
@@ -93,15 +95,11 @@ static func _mat(key: String, col: Color) -> StandardMaterial3D:
 
 ## The mesh variant a soldier of this team and role wears.
 static func look_for(b: SoldierBrain) -> String:
-	if b.team == SoldierBrain.FRIENDLY:
-		return FRIENDLY_LOOKS.get(b.role, "F_Rifleman")
-	if b.regular:
-		return FRIENDLY_LOOKS.get(b.role, "F_Rifleman")
+	var looks: Dictionary = FRIENDLY_LOOKS if b.team == SoldierBrain.FRIENDLY else ENEMY_LOOKS
+	var mine: Array = looks.get(b.role, looks["rifleman"])
 	if b.manpads != "":
-		return "E_Rocket"
-	if ENEMY_ROLE_LOOKS.has(b.role):
-		return ENEMY_ROLE_LOOKS[b.role]
-	return ENEMY_LOOKS[b.id % ENEMY_LOOKS.size()]
+		mine = [looks["rifleman"][0]]            # the launcher is load enough
+	return mine[absi(b.id) % mine.size()]
 
 
 func _init(b: SoldierBrain) -> void:
@@ -117,12 +115,14 @@ func _ready() -> void:
 	add_child(_model)
 	variant = look_for(brain)
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-		if mi.name != variant:
+		var far := mi.name == variant + "_Far"
+		if mi.name != variant and not far:
 			mi.get_parent().remove_child(mi)
 			mi.free()
 		else:
-			mi.material_override = SoldierLook.soviet() if brain.regular else SoldierLook.material()
-			mi.visibility_range_end = DRAW_RANGE
+			mi.material_override = SoldierLook.of(brain)
+			mi.visibility_range_begin = LIGHT_RANGE if far else 0.0
+			mi.visibility_range_end = DRAW_RANGE if far else LIGHT_RANGE
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_skel = _model.find_children("*", "Skeleton3D", true, false)[0]
 	_anim = _model.find_children("*", "AnimationPlayer", true, false)[0]

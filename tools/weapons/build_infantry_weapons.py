@@ -501,6 +501,130 @@ def m3_maaws():
     return w
 
 
+def ar_lower_1980s(w, mag_len=0.175):
+    ar_lower(w, mag_color=(0.19, 0.19, 0.20), mag_len=mag_len, curve=0.020)
+
+
+def m16a2():
+    """M16A2, the US rifleman's weapon of the 1980s: 1.006 m, fixed stock, carrying handle, round ribbed handguard."""
+    w = Weapon("M16A2")
+    bore = 0.058
+    ar_lower_1980s(w)
+    w.plate([(-0.082, 0.03), (0.112, 0.03), (0.112, 0.082), (-0.06, 0.082), (-0.082, 0.07)], 0.023, BLK)
+    w.box((0.0125, 0.02, 0.058), (0.003, 0.05, 0.018), WORN)
+    w.cyl((0.012, -0.045, 0.07), (0.022, -0.035, 0.07), 0.008, BLK, seg=10)               # forward assist
+    w.plate([(-0.035, 0.066), (-0.015, 0.066), (-0.02, 0.074), (-0.03, 0.074)], 0.032, BLK)    # brass deflector
+    w.box((0.0, -0.092, 0.078), (0.036, 0.012, 0.008), BLK)                               # charging handle
+    # carrying handle with the A2 rear sight drum
+    w.plate([(-0.076, 0.08), (-0.040, 0.08), (-0.030, 0.108), (0.078, 0.108), (0.088, 0.08), (0.106, 0.08), (0.092, 0.124),
+             (-0.040, 0.124), (-0.046, 0.136), (-0.072, 0.136), (-0.078, 0.110)], 0.017, BLK)
+    w.cyl((-0.011, -0.058, 0.124), (0.016, -0.058, 0.124), 0.008, BLK, seg=10)
+    w.cyl((0, -0.058, 0.106), (0, -0.058, 0.112), 0.012, BLK, seg=10)
+    # fixed stock
+    w.cyl((0, -0.078, 0.046), (0, -0.10, 0.046), 0.019, BLK, seg=12)
+    w.plate([(-0.095, 0.064), (-0.335, 0.064), (-0.342, -0.066), (-0.318, -0.070), (-0.20, 0.006), (-0.095, 0.022)], 0.036, POLY, bevel=0.006)
+    w.plate([(-0.335, 0.066), (-0.345, 0.066), (-0.352, -0.068), (-0.340, -0.070)], 0.038, RUBBER, bevel=0.002)
+    # round handguard, tapering forward, with its ribs
+    w.cyl((0, 0.112, bore), (0, 0.128, bore), 0.034, BLK, seg=14)
+    w.cyl((0, 0.128, bore), (0, 0.425, bore), 0.0315, POLY, r1=0.0265, seg=14)
+    for i in range(13):
+        y = 0.145 + i * 0.0215
+        r = 0.0325 - i * 0.00038
+        w.cyl((0, y, bore), (0, y + 0.009, bore), r, POLY, seg=14, smooth=False)
+    w.cyl((0, 0.425, bore), (0, 0.431, bore), 0.027, BLK, seg=14)
+    # barrel, front sight tower, bayonet lug, flash hider
+    w.cyl((0, 0.43, bore), (0, 0.615, bore), 0.0094, BLK, seg=10)
+    w.plate([(0.446, bore - 0.012), (0.482, bore - 0.012), (0.478, bore + 0.012), (0.470, bore + 0.060), (0.460, bore + 0.060), (0.449, bore + 0.012)], 0.013, BLK)
+    w.cyl((0, 0.465, bore + 0.058), (0, 0.465, bore + 0.072), 0.002, BLK, seg=6)
+    w.plate([(0.470, bore - 0.008), (0.498, bore - 0.008), (0.498, bore - 0.022), (0.470, bore - 0.022)], 0.010, BLK)
+    w.cyl((0, 0.615, bore), (0, 0.655, bore), 0.0112, BLK, seg=10)
+    w.disc((0, 0.6555, bore), 0.0065, DARK_INSIDE, seg=8)
+    # sling, slack along the left side
+    pts = [(0, 0.445, bore - 0.02), (-0.018, 0.33, bore - 0.085), (-0.022, 0.14, bore - 0.125), (-0.022, -0.06, bore - 0.14), (-0.016, -0.22, bore - 0.11), (0, -0.315, bore - 0.10)]
+    for a, b in zip(pts, pts[1:]):
+        w.cyl(a, b, 0.012, OD, seg=4, smooth=False, sx=0.25, caps=(False, False))
+    w.marker("Muzzle", (0, 0.656, bore))
+    w.marker("SupportHand", (0, 0.255, bore - 0.033))
+    w.marker("Stock", (0, -0.35, 0.03))
+    return w
+
+
+def m21():
+    """M21: the Army's sniper rifle until the M24 (1988): an accurized M14 with the ART scope. 1.12 m."""
+    w = Weapon("M21")
+    bore = 0.062
+    wood = (0.27, 0.16, 0.09)
+    # stock in one piece: butt, semi pistol grip, fore-end
+    w.plate([(-0.37, 0.036), (-0.13, 0.040), (-0.05, 0.022), (0.02, 0.030), (0.40, 0.046), (0.40, 0.016), (0.20, -0.002), (0.045, -0.006),
+             (0.012, -0.010), (-0.006, -0.062), (-0.040, -0.070), (-0.060, -0.030), (-0.20, -0.062), (-0.368, -0.098)], 0.042, wood, bevel=0.007)
+    w.plate([(-0.368, 0.038), (-0.382, 0.038), (-0.380, -0.100), (-0.366, -0.100)], 0.043, RUBBER)
+    w.plate([(-0.06, 0.026), (0.155, 0.026), (0.155, 0.066), (0.02, 0.076), (-0.06, 0.056)], 0.032, BLK)           # receiver
+    w.cyl((0.014, 0.07, 0.055), (0.036, 0.06, 0.052), 0.005, WORN, seg=8)                  # operating rod handle
+    w.plate([(0.060, 0.0), (0.118, 0.0), (0.124, -0.115), (0.066, -0.118)], 0.026, BLK, bevel=0.002)               # 20 rounds
+    w.trigger_guard(0.0, 0.055, -0.006, BLK)
+    w.cyl((0, 0.15, bore + 0.008), (0, 0.40, bore + 0.004), 0.021, POLY, r1=0.018, seg=12)   # fibreglass handguard
+    w.cyl((0, 0.15, bore), (0, 0.675, bore), 0.0095, BLK, seg=10)
+    w.cyl((0, 0.40, bore - 0.022), (0, 0.50, bore - 0.022), 0.009, BLK, seg=8)               # gas cylinder
+    w.box((0, 0.492, bore - 0.010), (0.016, 0.016, 0.036), BLK)
+    w.cyl((0, 0.655, bore), (0, 0.735, bore), 0.0115, BLK, seg=10)
+    w.box((0, 0.667, bore + 0.018), (0.005, 0.018, 0.026), BLK)
+    w.disc((0, 0.7355, bore), 0.006, DARK_INSIDE, seg=8)
+    sz = 0.122
+    w.cyl((0, -0.10, sz), (0, -0.055, sz), 0.0205, BLK, r1=0.015, seg=14)
+    w.cyl((0, -0.055, sz), (0, 0.15, sz), 0.0128, BLK, seg=14)
+    w.cyl((0, 0.15, sz), (0, 0.185, sz), 0.0128, BLK, r1=0.0235, seg=14)
+    w.cyl((0, 0.185, sz), (0, 0.235, sz), 0.0235, BLK, seg=14)
+    w.disc((0, 0.2355, sz), 0.021, GLASS, seg=14)
+    w.disc((0, -0.1005, sz), 0.018, GLASS, seg=14, axis='-Y')
+    w.cyl((0, 0.05, sz + 0.010), (0, 0.05, sz + 0.027), 0.010, BLK, seg=10)
+    w.cyl((0.010, 0.05, sz), (0.027, 0.05, sz), 0.010, BLK, seg=10)
+    for y in (0.0, 0.10):
+        w.box((0, y, 0.095), (0.022, 0.018, 0.045), BLK)
+    w.marker("Muzzle", (0, 0.736, bore))
+    w.marker("SupportHand", (0, 0.27, 0.005))
+    w.marker("Stock", (0, -0.38, -0.02))
+    return w
+
+
+def m136_at4():
+    """M136 AT4: the 84 mm launcher of every US squad from 1987. 1.02 m, fired once and thrown away."""
+    w = Weapon("M136_AT4")
+    ax = 0.085
+    tube = (0.24, 0.26, 0.17)
+    w.cyl((0, -0.44, ax), (0, 0.50, ax), 0.046, tube, seg=18)
+    w.cyl((0, 0.47, ax), (0, 0.545, ax), 0.054, BLK, seg=18)                               # front shock absorber
+    w.cyl((0, 0.545, ax), (0, 0.555, ax), 0.050, RUBBER, seg=18)
+    w.disc((0, 0.5555, ax), 0.042, (0.45, 0.43, 0.36), seg=16)                             # its cover
+    w.cyl((0, -0.38, ax), (0, -0.44, ax), 0.050, BLK, seg=18)
+    w.cyl((0, -0.44, ax), (0, -0.475, ax), 0.050, BLK, r1=0.060, seg=18)                    # venturi
+    w.disc((0, -0.4755, ax), 0.050, DARK_INSIDE, seg=16, axis='-Y')
+    for y in (-0.20, 0.13, 0.36):
+        w.cyl((0, y - 0.008, ax), (0, y + 0.008, ax), 0.0485, BLK, seg=18)
+    w.cyl((0, 0.40, ax), (0, 0.425, ax), 0.0468, (0.66, 0.55, 0.16), seg=18)                # yellow band: live
+    w.plate([(-0.018, ax - 0.042), (0.022, ax - 0.042), (0.014, -0.092), (-0.022, -0.088)], 0.026, POLY, bevel=0.003)
+    w.plate([(-0.20, ax - 0.040), (-0.06, ax - 0.040), (-0.075, ax - 0.070), (-0.185, ax - 0.072)], 0.060, RUBBER, bevel=0.006)    # shoulder stop
+    w.box((0.0, 0.0, ax + 0.052), (0.020, 0.11, 0.016), BLK)                               # firing mechanism
+    w.cyl((0.008, 0.04, ax + 0.062), (0.020, 0.04, ax + 0.062), 0.007, (0.55, 0.10, 0.07), seg=8)     # red button
+    w.box((-0.030, 0.30, ax + 0.052), (0.014, 0.036, 0.034), BLK)                          # sights up
+    w.box((-0.030, -0.06, ax + 0.052), (0.014, 0.030, 0.034), BLK)
+    pts = [(-0.02, 0.45, ax - 0.045), (-0.045, 0.22, ax - 0.115), (-0.045, -0.06, ax - 0.125), (-0.02, -0.36, ax - 0.045)]
+    for a, b in zip(pts, pts[1:]):
+        w.cyl(a, b, 0.016, OD, seg=4, smooth=False, sx=0.2, caps=(False, False))
+    w.marker("Muzzle", (0, 0.556, ax))
+    w.marker("Backblast", (0, -0.476, ax))
+    w.marker("SupportHand", (0, 0.24, ax - 0.050))
+    w.marker("Stock", (0, -0.16, ax - 0.07))
+    return w
+
+
+def ak74():
+    """AK-74: the AKM's shape with the big muzzle brake, the straighter plum magazine and the grooved butt. 0.94 m."""
+    w = akm("AK74", mag=dict(curve=0.040, length=0.200, depth=0.058, w_mag=0.024, color=(0.28, 0.10, 0.055)), brake=True)
+    for sx in (-1, 1):
+        w.plate([(-0.15, 0.022), (-0.29, 0.002), (-0.29, -0.010), (-0.15, 0.010)], 0.002, (0.10, 0.045, 0.02), x=0.0195 * sx, bevel=0)
+    return w
+
+
 # =====================================================================================
 # Enemy weapons (Kalashnikov family, RPG-7)
 # =====================================================================================
@@ -542,13 +666,13 @@ def ak_receiver(w, length=0.25, y0=-0.08, height=0.068, width=0.03):
     w.box((0, y0 - 0.006, 0.032), (width * 0.95, 0.014, 0.06), STEEL)                      # rear trunnion
 
 
-def akm():
-    w = Weapon("AKM")
+def akm(name="AKM", mag=None, brake=False):
+    w = Weapon(name)
     bore = 0.048
     ak_receiver(w)
     w.pistol_grip(BAKELITE, w=0.028, y=-0.005)
     w.trigger_guard(0.0, 0.075, 0.0, STEEL)
-    ak_mag(w, 0.09)
+    ak_mag(w, 0.09, **(mag or {}))
     # laminated wood stock: drops down to the butt, steel butt plate
     w.plate([(-0.085, 0.064), (-0.31, 0.034), (-0.318, -0.095), (-0.29, -0.104), (-0.16, -0.042), (-0.085, 0.004)], 0.038, WOOD_AK, bevel=0.004)
     w.plate([(-0.312, 0.036), (-0.324, 0.036), (-0.332, -0.096), (-0.318, -0.106)], 0.04, STEEL)
@@ -563,11 +687,19 @@ def akm():
     w.plate([(0.15, 0.068), (0.205, 0.068), (0.21, 0.078), (0.15, 0.09)], 0.022, STEEL, bevel=0)
     # front sight tower and slant brake
     w.plate([(0.48, bore - 0.014), (0.52, bore - 0.014), (0.52, bore + 0.012), (0.505, bore + 0.06), (0.493, bore + 0.06)], 0.022, STEEL, bevel=0.001)
-    w.cyl((0, 0.53, bore), (0, 0.565, bore), 0.0115, STEEL, seg=10)
-    w.box((0.006, 0.555, bore + 0.007), (0.012, 0.02, 0.006), STEEL, bevel=0)
-    w.disc((0, 0.5655, bore), 0.006, DARK_INSIDE, seg=8)
+    end = 0.60 if brake else 0.565
+    if brake:
+        w.cyl((0, 0.525, bore), (0, 0.545, bore), 0.0125, STEEL, seg=10)
+        w.cyl((0, 0.545, bore), (0, 0.553, bore), 0.0095, STEEL, seg=10)
+        w.cyl((0, 0.553, bore), (0, end, bore), 0.0135, STEEL, seg=10)
+        for y in (0.563, 0.583):
+            w.box((0, y, bore), (0.0275, 0.009, 0.012), DARK_INSIDE, bevel=0)
+    else:
+        w.cyl((0, 0.53, bore), (0, 0.565, bore), 0.0115, STEEL, seg=10)
+        w.box((0.006, 0.555, bore + 0.007), (0.012, 0.02, 0.006), STEEL, bevel=0)
+    w.disc((0, end + 0.0005, bore), 0.006, DARK_INSIDE, seg=8)
     w.cyl((0, 0.37, bore - 0.017), (0, 0.5, bore - 0.017), 0.003, STEEL, seg=6)           # cleaning rod
-    w.marker("Muzzle", (0, 0.565, bore))
+    w.marker("Muzzle", (0, end, bore))
     w.marker("SupportHand", (0, 0.27, 0.01))
     w.marker("Stock", (0, -0.325, 0.0))
     return w
@@ -720,7 +852,7 @@ def rpg7():
     return w
 
 
-BUILDERS = [m4a1, m249, m110, m3_maaws, akm, pkm, svd, rpg7]
+BUILDERS = [m4a1, m249, m110, m3_maaws, akm, pkm, svd, rpg7, m16a2, m21, m136_at4, ak74]
 
 
 def make_material():

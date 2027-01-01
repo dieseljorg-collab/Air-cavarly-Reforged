@@ -1,25 +1,26 @@
 class_name SoldierLook
 extends RefCounted
-## The one material every soldier shares (vertex colours from models/soldiers.glb), so all the
-## soldiers on screen batch into the same pipeline state.
+## The one material all soldiers of a side share (textures/soldiers, baked by tools/soldiers/bake.py), so that
+## the soldiers on screen batch into the same pipeline state.
 
-static var _mat: StandardMaterial3D
-static var _soviet: StandardMaterial3D
+const COLOUR := "res://textures/soldiers/%s_colour.png"
+const NORMAL := "res://textures/soldiers/%s_normal.png"
 
-
-static func material() -> StandardMaterial3D:
-	if _mat == null:
-		_mat = StandardMaterial3D.new()
-		_mat.vertex_color_use_as_albedo = true
-		_mat.vertex_color_is_srgb = true
-		_mat.roughness = 0.92
-		_mat.albedo_color = Color.WHITE
-	return _mat
+static var _mats := {}
 
 
-## The same for Soviet soldiers: the plain khaki of their summer uniform over the squad's helmets and vests.
-static func soviet() -> StandardMaterial3D:
-	if _soviet == null:
-		_soviet = material().duplicate()
-		_soviet.albedo_color = Color(0.92, 0.80, 0.50)
-	return _soviet
+## side: "us" or "su".
+static func material(side: String) -> StandardMaterial3D:
+	if not _mats.has(side):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load(COLOUR % side)
+		m.normal_enabled = true
+		m.normal_texture = load(NORMAL % side)
+		m.roughness = 0.88
+		m.metallic_specular = 0.3
+		_mats[side] = m
+	return _mats[side]
+
+
+static func of(b: SoldierBrain) -> StandardMaterial3D:
+	return material("us" if b.team == SoldierBrain.FRIENDLY else "su")
