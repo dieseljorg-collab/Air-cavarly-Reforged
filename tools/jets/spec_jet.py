@@ -229,9 +229,15 @@ class Maker:
             n = -n
         return n.normalized()
 
+    def fall(self, x, t):
+        """How far t is down the glass, 0 at the crown to 1 at the sill, in height: a raked frame is straight from the side."""
+        y0, y1 = self.can(x, 0)[1], self.can(x, 1)[1]
+        return min(max((y0 - self.can(x, min(abs(t), 1))[1]) / (y0 - y1), 0), 1)
+
     def bow(self, x, w, d, n=28, lift=.0):
-        """A frame over the glass at x from sill to sill, in one piece: points, outward directions."""
-        half = P_ = [self.D(*self.can(x, k / 60, lift)) for k in range(61)]
+        """A frame over the glass at x, or raked from (crown, sill), from sill to sill, in one piece: points, outward directions."""
+        at = (lambda t: x[0] + (x[1] - x[0]) * self.fall(x[0], t)) if isinstance(x, tuple) else lambda t: x
+        half = P_ = [self.D(*self.can(at(k / 60), k / 60, lift)) for k in range(61)]
         half = L.polish.smooth(P_, n)
         whole = [Vector((-p.x, p.y, p.z)) for p in reversed(half[1:])] + half
         k = len(whole)
@@ -246,9 +252,9 @@ class Maker:
         """The t of can() where the glass is s from the middle."""
         return math.asin(min(s / self.hump.sec(x)[3], 1) ** (1 / .93)) / (math.pi / 2)
 
-    def beam(self, xs, half, mats):
+    def beam(self, xs, half, mats, lift=0.0):
         """The fixed beam along the crown between two canopy halves: a rounded box section, seen from inside too."""
-        pts = [Vector(self.D(*self.can(x, 0))) for x in xs]
+        pts = [Vector(self.D(*self.can(x, 0, lift))) for x in xs]
         n = len(pts)
         outs = []
         for i in range(n):
@@ -282,22 +288,50 @@ class Maker:
             return p + n * h
         return there, back
 
-    def framed(self, a, c, panes, mats, on, rivets=.05):
+    def framed(self, a, c, panes, mats, on, rivets=.05, half=None):
         """One metal shell from a to c with glazed openings cut in it, the way such a windscreen is built: `panes` are
-        (corner radius, [(x, t) ...]), one that touches t 0 lies over the middle, any other is there on both sides."""
+        (corner radius, [(x, t) ...]), one that touches t 0 lies over the middle, any other is there on both sides.
+        a and c can be (crown, sill) for a raked edge, and a pane dict(r, fore=(crown, sill), aft=(crown, sill), t=(top, bottom)),
+        its top s metres beside the middle with `s`. `half`: two leaves that end so far from the middle, on `on`_R and `on`_L."""
         from mathutils.geometry import delaunay_2d_cdt
         from shapely import affinity
         from shapely.geometry import Point, Polygon
         from shapely.ops import unary_union
         b, m = self.b, self.b.m
+        ea, ec = [e if isinstance(e, tuple) else (e, e) for e in (a, c)]
+        a, c = min(ea), max(ec)
+        raked = lambda e, t: e[0] + (e[1] - e[0]) * self.fall(e[0], t)        # noqa: E731
         there, back = self.wrap(a, c)
-        xs = [a + (c - a) * k / 24 for k in range(25)]
-        whole = Polygon([there(x, 1) for x in xs] + [there(c, t / 12) for t in range(11, -12, -1)] + [there(x, -1) for x in reversed(xs)] + [there(a, t / 12) for t in range(-11, 12)])
+        line = lambda e0, e1, t: [there(e0 + (e1 - e0) * k / 24, t(e0 + (e1 - e0) * k / 24)) for k in range(25)]        # noqa: E731
+        if half is None:
+            whole = Polygon(line(ea[1], ec[1], lambda x: 1) + [there(raked(ec, t / 24), t / 24) for t in range(23, -24, -1)] + line(ec[1], ea[1], lambda x: -1) + [there(raked(ea, t / 24), t / 24) for t in range(-23, 24)])
+        else:
+            top = lambda x: self.beside(x, half)               # noqa: E731
+            down = lambda x: [top(x) + (1 - top(x)) * k / 24 for k in range(1, 24)]        # noqa: E731
+            whole = Polygon(line(ea[1], ec[1], lambda x: 1) + [there(raked(ec, t), t) for t in reversed(down(ec[0]))] + line(ec[0], ea[0], top) + [there(raked(ea, t), t) for t in down(ea[0])])
+        whole = whole.buffer(0)
+
+        def level(x, t):
+            """t of a flat windscreen's side pane where it bends into the arch: the same way down the glass, so an edge stays straight."""
+            sh = self.q["panes"]
+            if "ends" not in sh or x <= sh.get("round", 99) or x > self.q["glass"][1][1] or on != "body" or abs(t) <= .3:
+                return x, t
+            want, ts = ((abs(t) - .3) / .7) ** 1.45, [.2 + .8 * k / 80 for k in range(81)]
+            return x, float(np.interp(want, [self.fall(x, v) for v in ts], ts))
         cut = []
-        for r, pts in panes:
+        for pane in panes:
+            if isinstance(pane, dict):
+                r, (f0, f1), (g0, g1), (t0, t1), s0 = pane["r"], pane["fore"], pane["aft"], pane["t"], pane.get("s")
+                up = (lambda x: self.beside(x, s0)) if s0 else lambda x: t0        # noqa: E731, B023
+                run = lambda e, k0, k1: [(raked(e, k0 + (k1 - k0) * k / 8), k0 + (k1 - k0) * k / 8) for k in range(8)]        # noqa: E731
+                xa, xb = raked((f0, f1), up(f0)), raked((g0, g1), up(g0))
+                pts = run((f0, f1), t1, up(f0)) + [(xa + (xb - xa) * k / 6, up(xa + (xb - xa) * k / 6)) for k in range(6)] + run((g0, g1), up(g0), t1)
+                pts.append((raked((g0, g1), t1), t1))
+            else:
+                r, pts = pane
             fine = []
             for p, q in zip(pts, pts[1:] + pts[:1]):
-                fine += [there(p[0] + (q[0] - p[0]) * k / 6, p[1] + (q[1] - p[1]) * k / 6) for k in range(6)]
+                fine += [there(*level(p[0] + (q[0] - p[0]) * k / 6, p[1] + (q[1] - p[1]) * k / 6)) for k in range(6)]
             g = Polygon(fine).buffer(0)
             if min(t for _, t in pts) <= 0:
                 g = unary_union([g, affinity.scale(g, 1, -1, origin=(0, 0))]).buffer(.0005)
@@ -305,7 +339,15 @@ class Maker:
                 cut.append(g)
             else:
                 g = g.buffer(-r).buffer(r)
-                cut += [g, affinity.scale(g, 1, -1, origin=(0, 0))]
+                cut += [g] if half is not None else [g, affinity.scale(g, 1, -1, origin=(0, 0))]
+
+        def put(on, *parts):
+            if half is None:
+                b.add(on, *parts)
+            else:
+                port = [K.mirrored(K.copy(o, o.name + "P")) for o in parts]
+                b.add(on + "_R", *parts)
+                b.add(on + "_L", *port)
 
         def tile(g, step, edge):
             rings = []
@@ -344,19 +386,20 @@ class Maker:
         for g in getattr(metal, "geoms", [metal]):        # a window as long as the shell leaves a sill on each side
             if g.area > 1e-4:
                 vs, fs, _ = tile(g, .042, .020)
-                b.add(on, sheet("shell", vs, fs, .004, mats[0], True), sheet("shellin", vs, fs, -.014, mats[2], False))
+                put(on, sheet("shell", vs, fs, .004, mats[0], True), sheet("shellin", vs, fs, -.014, mats[2], False))
         for g in cut:
-            k = max(20, round(g.exterior.length / .020))
-            ring = [g.exterior.interpolate(i / k, normalized=True).coords[0] for i in range(k)]
-            v = [back(X, Y, h) for h in (.004, -.014) for X, Y in ring]
+            rim = g.buffer(.0015).exterior                # its edges lie inside the metal, so no light shows between them
+            k = max(20, round(rim.length / .020))
+            ring = [rim.interpolate(i / k, normalized=True).coords[0] for i in range(k)]
+            v = [back(X, Y, h) for h in (.0034, -.0134) for X, Y in ring]
             f = [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)]
             lip = S.mesh_object("lip", v, f, mats[1], True)
             mid = sum((Vector(p) for p in v[:k]), Vector()) / k
             if lip.data.polygons[0].normal.dot(mid - lip.data.polygons[0].center) < 0:        # the rim looks into the opening
                 lip.data.flip_normals()
-            b.add(on, lip)
+            put(on, lip)
             gs, gf, _ = tile(g.buffer(.004), .07, .035)
-            b.add("glass" if on == "body" else on, sheet("pane", gs, gf, -.005, m["glass"], True))
+            put("glass" if on == "body" else on, sheet("pane", gs, gf, -.005, m["glass"], True))
             if rivets:                                    # the screws that hold the glass
                 line = g.buffer(.016).exterior
                 k = round(line.length / rivets)
@@ -371,7 +414,7 @@ class Maker:
                 o = S.mesh_object("screw", v, f, m["gunblack"], False)
                 if o.data.polygons[0].normal.dot(back(*line.interpolate(0).coords[0], .05) - back(*line.interpolate(0).coords[0], 0)) < 0:
                     o.data.flip_normals()
-                b.add(on, o)
+                put(on, o)
 
     def periscope(self, x):
         """The TS-27 mirror in its housing on the crown of a MiG's canopy, its foot at x."""
@@ -419,14 +462,25 @@ class Maker:
                 return
             b.add(on, PO.strip("frame", pts, outs, w, db, three), PO.screws("screw", pts, outs, .062, db * .70 + .0008, m["gunblack"]))
         shells = q.get("panes", {})
+
+        def glazed(on, e, panes, ends, half=None):
+            """One shell between the raked edges e, with the rubber at its ends and a rib under it."""
+            self.framed(e[:2], e[2:], panes, three, on, shells.get("rivets", .05), half)
+            for k in ends:
+                x = (e[0] + .006, e[1] + .006) if k == 0 else (e[2] - .006, e[3] - .006)
+                pts, outs = self.bow(x, .02, .02)
+                for nm, keep in ((on, None),) if half is None else ((on + "_R", 1), (on + "_L", -1)):
+                    w = [i for i, p in enumerate(pts) if keep is None or p.x * keep > half + .004]
+                    p2, o2 = [pts[i] for i in w], [outs[i] for i in w]
+                    b.add(nm, PO.strip("seal", p2, o2, .016, .014, [m["rubber"]] * 3, .55, 8), PO.strip("rib", p2, o2, shells.get("rib", .045), .030, [m["frame"]] * 3, 0, 10))
+        for on, e, panes in shells.get("parts", []):
+            glazed(on, e, panes, (0, 1))
         for i, (a, c) in enumerate(gl):
             on = self.lid(i) or "body"
             if i in shells:
                 nx = gl[i + 1][0] if i + 1 < len(gl) else c + .006
-                self.framed(a, nx - .006, shells[i], three, on, shells.get("rivets", .05))
-                for x in ((nx - .012,) if i == 0 else (a + .006, nx - .012)):          # the rubber at its ends, a rib under it
-                    pts, outs = self.bow(x, .02, .02)
-                    b.add(on, PO.strip("seal", pts, outs, .016, .014, [m["rubber"]] * 3, .55, 8), PO.strip("rib", pts, outs, .045, .030, [m["frame"]] * 3, 0, 10))
+                e = shells.get("ends", {}).get(i, (a, a, nx - .006, nx - .006))
+                glazed(on, e, shells[i], (1,) if i == 0 else (0, 1), split[1] if split and on == "canopy" else None)
                 continue
             for x in ((c,) if i == 0 else (a, c)):
                 bow(x + (0 if i == 0 and gl[1][0] - c > wb * .8 else -wb * .30 if x == c else wb * .30), on)
@@ -439,10 +493,17 @@ class Maker:
                 b.add(on, PO.strip("frame", D_(side(pts)), [Vector((o.x * sg, o.y, o.z)) for o in outs], w, d, three))        # noqa: B023
             for i, (a, c) in enumerate(gl):
                 if i in shells:
+                    e = shells.get("ends", {}).get(i)
+                    if e:
+                        a, c = e[1], e[3]
                     if i:                                 # the joint between the canopy's metal and the sill
                         xs = [a + (c - a) * k / 14 for k in range(15)]
                         rail([can(x, 1, .003) for x in xs], [Vector((1, 0, .25)).normalized()] * 15, .010, .008, "body")
                     if i + 1 < len(gl):
+                        continue
+                    if e:
+                        if not sd:
+                            self.framed((e[2] + .004, e[3] + .004), end, [], three, "body", 0)
                         continue
                     xs = [c + (end - c) * k / 3 for k in range(4)]
                     b.add("body", fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
@@ -468,7 +529,10 @@ class Maker:
                     b.add("body" if i + 1 == len(gl) or isinstance(q.get("opens"), list) else on, fix(self.J.grid("arch", [[can(x, t, .002) for t in tc] for x in xs], fm)), fix(self.J.grid("archin", [[can(x, t, -.012) for t in tc] for x in xs], m["frame"], True)))
         if split:
             xs = lambda a, c, n: [a + (c - a) * k / n for k in range(n + 1)]        # noqa: E731
-            b.add("body", self.beam(xs(gl[0][0] + .01, gl[0][1], 14), split[0], three), self.beam(xs(gl[0][1] - .03, gl[-1][1] + .06, 14), split[1], three))
+            if 0 in shells:                               # the leaves close on a slim keel under the joint
+                b.add("body", self.beam(xs(gl[0][1] - .03, shells["ends"][1][2] + .02, 14), split[1] + .016, three, -.030))
+            else:
+                b.add("body", self.beam(xs(gl[0][0] + .01, gl[0][1], 14), split[0], three), self.beam(xs(gl[0][1] - .03, gl[-1][1] + .06, 14), split[1], three))
         a = gl[0][0]
         half = [can(a, t) for t in ([i / 24 for i in range(25)])]
         ends = [(p[0], p[1] - h, p[2]) for p, h in ((can(a + .05, 1), .004), (can(a + .12, 1), .02), (can(a + .20, 1), .05))] if split else []       # it bends round into the rails at the sides
@@ -493,6 +557,12 @@ class Maker:
         b.add("body", self.J.grid("apron", rows, m["coam"]))
         if "scope" in q:
             self.periscope(q["scope"])
+        if q.get("scope_in"):                             # the mirror the pilot looks up into, under the periscope
+            x = q["scope"] + .20
+            eye = Vector(self.D(*q["crew"][0]))
+            at = Vector(self.D(x, can(x, 0)[1] - .040, 0))
+            b.add("canopy", *PO.mirror(at, (eye - at).normalized() + self.aft_dir(), self.F.dir(0, 1), .15, .055, m["frame"], m["looking"]),
+                  self.shell("scopefoot", [(x + d, -w, w, can(x + d, 0)[1] - h, can(x + d, 0)[1] + .002) for d, w, h in ((-.13, .045, .010), (-.04, .065, .035), (.03, .065, .020), (.10, .050, .008))], m["frame"], .008))
         for x, t, w, h in q.get("mirrors", []):          # (x, place on the arch, wide, high), hung inside the bow
             for sg in ((1, -1) if t > .02 else (1,)):
                 px, py, ps = can(x, t)
