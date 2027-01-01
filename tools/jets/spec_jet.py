@@ -14,6 +14,8 @@ The table `q` (x metres aft of the nose, y metres up, s metres to starboard):
   brakes        [(where, x from the hinge, x to, s or y from, to, degrees)], where: over, under, side, wing
   opens         the canopy: what lies behind the windscreen turns about a hinge (x, y, degrees), clip Canopy_Open;
                 a list of hinges: every canopy has its own, and the metal between them stays
+                dict(a=(x, y, s), b=(x, y, s), deg=...): one that turns sideways about the line from a to b
+  lids          which panes (numbers in glass) open, when it is not all behind the windscreen
   split         two seats side by side: (half width of the windscreen's post, of the beam over the seats); the canopy is two
                 halves either side of a fixed beam, nodes _CanopyL and _CanopyR, both moved by the clip Canopy_Open
   well          how far aft the cockpit is cut out of the hull, when that is farther than the glass goes
@@ -227,6 +229,8 @@ class Maker:
     def lid(self, i):
         """The moving part that pane i belongs to, None for one that stays."""
         o = self.q.get("opens")
+        if i not in self.q.get("lids", (i,)):
+            return None
         return None if i == 0 or not o else "canopy%d" % i if i > 1 and isinstance(o, list) else "canopy"
 
     def canopy(self):
@@ -521,7 +525,10 @@ class Maker:
             hinged(n + "_Rudder" + tag, "rudder" + tag, (x0, y0, s0), (x1, y1, s1), "Rudder", [(1, -25), (31, 0), (61, 25)], b.root)
             S.delete([o])
         self.brakes()
-        if "opens" in q:
+        if isinstance(q.get("opens"), dict):
+            o = q["opens"]
+            hinged(n + "_Canopy", "canopy", o["a"], o["b"], "Canopy_Open", [(1, 0), (61, o["deg"])], b.root)
+        elif "opens" in q:
             if split := "split" in q:
                 x, y, deg = q["opens"]
                 for tag in ("L", "R"):
@@ -933,7 +940,7 @@ class Maker:
         c.finish(46, .10)
 
     def markings(self):
-        """marks: (what, where, (x, y), metres wide, sides). what: star, us, raf or a text; where: body, trunk, fin, top."""
+        """marks: (what, where, (x, y), metres wide, sides). what: star, us, raf, cross, flag or a text; where: body, trunk, fin, top."""
         q = self.q
         outs = {"body": self.body.half, "fin": self.fin_out}
         tabs = {"body": K.girth_table(self.body)}
@@ -955,7 +962,7 @@ class Maker:
                 return sheet[min(max(int(py), 0), self.a.SIZE - 1), min(max(int(px), 0), self.a.SIZE - 1)]
             return lambda X, Sd, Y: np.array([[one(x, s, y) for x, s, y in zip(*r)] for r in zip(X, np.broadcast_to(Sd, X.shape), Y)], np.float32)
         for what, where, at, wide, seen in q["marks"]:
-            size, draw = {"star": lambda: L.red_star(88), "us": lambda: us_star(q["ink"]), "raf": lambda: roundel(84)}.get(what, lambda: L.text(what, 46, q["num"] + (255,), q.get("num_edge") and q["num_edge"] + (255,)))()
+            size, draw = {"star": lambda: L.red_star(88), "cross": lambda: iron_cross(96), "flag": lambda: flag(), "us": lambda: us_star(q["ink"]), "raf": lambda: roundel(84)}.get(what, lambda: L.text(what, 46, q["num"] + (255,), q.get("num_edge") and q["num_edge"] + (255,)))()
             if where in ("top", "under"):
                 sg = 1 if where == "top" else -1
                 swing = q["moves"].get("sweep")
@@ -1055,6 +1062,29 @@ def roundel(px):
         d.ellipse((1, 1, w - 2, h - 2), fill=(34, 42, 76, 255))
         d.ellipse((w * .27, h * .27, w * .73, h * .73), fill=(118, 32, 28, 255))
     return (px, px), draw
+
+
+def iron_cross(px):
+    """The Bundeswehr's black cross with its white edges."""
+    def draw(d, w, h):
+        k, c = w / 2, w / 2 - 1
+
+        def arms(a, b, col):                       # narrow in the middle, wide at the ends
+            for sw in (0, 1):
+                for sg in (1, -1):
+                    pts = [(-a, 0), (-a - (b - a) * .25, c * .55), (-b, c), (b, c), (a + (b - a) * .25, c * .55), (a, 0)]
+                    d.polygon([(k + (y * sg if sw else x), k + (x if sw else y * sg)) for x, y in pts], fill=col)
+        arms(c * .30, c * .56, (196, 196, 190, 255))
+        arms(c * .18, c * .44, (18, 19, 19, 255))
+    return (px, px), draw
+
+
+def flag():
+    """Black, red and gold on the fin."""
+    def draw(d, w, h):
+        for i, c in enumerate(((20, 20, 20), (150, 30, 26), (206, 160, 40))):
+            d.rectangle((0, h * i // 3, w, h * (i + 1) // 3), fill=c + (255,))
+    return (66, 40), draw
 
 
 def module(q, sheets=None):
