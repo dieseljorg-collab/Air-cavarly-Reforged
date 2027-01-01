@@ -15,12 +15,14 @@ extends Node3D
 
 const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175, "zsu234": 0.335}      # the others are measured
 ## How far up a gun points at an aircraft (rad), where it isn't the usual 0.6.
-const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45, "bmp2": 1.29, "m2": 1.03, "m113": 0.9, "m167": 1.1}
+const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45, "bmp2": 1.29, "m2": 1.03, "m113": 0.9, "m167": 1.1, "leo2": 0.35, "marder": 1.0, "gepard": 1.45, "sa8": 0.35}
 const TRACK_SHADER := preload("res://scripts/ai/track.gdshader")
 ## A tank gun or howitzer firing rocks the vehicle back this far (rad) for about half a second.
 const KICK := 0.022
 ## A searching radar dish turns this fast (rad/s).
 const SWEEP := 1.3
+## These have a second radar on the turret that follows the aircraft: the big one never stops going round.
+const TWO_RADARS := ["gepard", "sa8"]
 
 var v: VehicleBrain
 var turret: Node3D:
@@ -288,6 +290,9 @@ func _rock(dt: float) -> void:
 
 ## The dish goes round until the radar has an aircraft, then looks at it with the guns.
 func _turn_radar(dt: float, g: SoldierBrain, k: float) -> void:
+	if v.kind in TWO_RADARS:
+		_radar.rotation.y = wrapf(_radar.rotation.y + SWEEP * 2.0 * dt, -PI, PI)
+		return
 	if g.air_aim == Vector3.INF:
 		_radar.rotation.y = wrapf(_radar.rotation.y + SWEEP * dt, -PI, PI)
 		_dish.rotation.x = lerpf(_dish.rotation.x, 0.1, k)

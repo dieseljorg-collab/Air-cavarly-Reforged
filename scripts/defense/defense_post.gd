@@ -22,13 +22,15 @@ const SLOTS := {
 	"m102": [Vector2(-22, -62), Vector2(22, -62), Vector2(46, -74)],
 	"m167": [Vector2(-46, -22), Vector2(46, -22)],
 	"m198": [Vector2(0, -80)],
-	"vehicle": [Vector2(-104, 6), Vector2(104, 6), Vector2(84, -26)],
+	"vehicle": [Vector2(-104, 6), Vector2(104, 6), Vector2(84, -26), Vector2(-84, -26)],
+	"gepard": [Vector2(-66, -54), Vector2(70, -54)],
 	"stinger": [Vector2(-30, -34), Vector2(30, -34), Vector2(0, -44)],
 }
+const ON_TRACKS := ["m2", "m113", "leo2", "marder"]      # these share the "vehicle" places
 const LANDING := Vector2(0, -26)     # where the helicopters come down
 const SHELLS := {"m102": 24, "m198": 14}    # beside a gun when it comes
 const SHELLS_BOX := {"m102": 30, "m198": 16}     # what an ammunition load brings for each
-const WORTH := {"tow": 4.0, "m102": 3.0, "m198": 4.0, "m167": 2.0, "m2": 6.0, "m113": 2.0, "stinger": 1.0, "man": 0.5}
+const WORTH := {"tow": 4.0, "m102": 3.0, "m198": 4.0, "m167": 2.0, "m2": 6.0, "m113": 2.0, "leo2": 9.0, "marder": 6.0, "gepard": 3.0, "stinger": 1.0, "man": 0.5}
 
 var battle: Battlefield
 var name := ""
@@ -138,6 +140,10 @@ func count(kind: String) -> int:
 	return guns.filter(func(v: VehicleBrain) -> bool: return v.kind == kind).size()
 
 
+func count_of(kinds: Array) -> int:
+	return guns.filter(func(v: VehicleBrain) -> bool: return v.kind in kinds).size()
+
+
 ## Nobody left who could stop a tank or a rifleman: the crews of howitzers and Stingers cannot.
 func empty() -> bool:
 	return fit_men() == 0 and not guns.any(func(v: VehicleBrain) -> bool: return crewed(v) and not VehicleBrain.KINDS[v.kind].has("artillery"))
@@ -163,7 +169,8 @@ func summary() -> String:
 	var parts := PackedStringArray()
 	if fit_men() > 0:
 		parts.append("%d MEN" % fit_men())
-	for k: Array in [["tow", "TOW"], ["m102", "M102"], ["m198", "M198"], ["m167", "VULCAN"], ["stinger", "STINGER"], ["m2", "M2"], ["m113", "M113"]]:
+	for k: Array in [["tow", "TOW"], ["m102", "M102"], ["m198", "M198"], ["m167", "VULCAN"], ["stinger", "STINGER"], ["m2", "M2"], ["m113", "M113"], ["leo2", "LEOPARD"],
+			["marder", "MARDER"], ["gepard", "GEPARD"]]:
 		if count(k[0]) > 0:
 			parts.append("%d %s" % [count(k[0]), k[1]])
 	return "NOBODY THERE" if parts.is_empty() else ", ".join(parts)
@@ -197,7 +204,7 @@ func has_room(kind: String, on_the_way := 0) -> bool:
 		return false
 	match kind:
 		"man": return in_line() + on_the_way < MEN
-		"m2", "m113": return count("m2") + count("m113") + on_the_way < (SLOTS["vehicle"] as Array).size()
+		"m2", "m113", "leo2", "marder": return count_of(ON_TRACKS) + on_the_way < (SLOTS["vehicle"] as Array).size()
 		"stores": return true
 	return SLOTS.has(kind) and count(kind) + on_the_way < (SLOTS[kind] as Array).size()
 
@@ -337,7 +344,7 @@ func add_gun(kind: String, at := Vector3.INF, heading := INF) -> VehicleBrain:
 
 
 func free_spot(kind: String) -> Vector3:
-	var all: Array = SLOTS["vehicle" if kind in ["m2", "m113"] else kind]
+	var all: Array = SLOTS["vehicle" if kind in ON_TRACKS else kind]
 	for s: Vector2 in all:
 		var p := spot(s)
 		if not guns.any(func(v: VehicleBrain) -> bool: return Vector2(v.pos.x - p.x, v.pos.z - p.z).length() < 9.0):

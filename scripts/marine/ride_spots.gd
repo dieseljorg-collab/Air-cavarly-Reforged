@@ -25,6 +25,13 @@ const SPOTS := {
 		"deck": [[Vector3(1.5, 1.41, 1.9), -PI * 0.5], [Vector3(-1.5, 1.41, 1.9), PI * 0.5]]},
 	"t72": {"driver": Vector3(0.0, 1.65, -2.2), "hatch": true,
 		"deck": [[Vector3(1.55, 1.4, 1.9), -PI * 0.5], [Vector3(-1.55, 1.4, 1.9), PI * 0.5]]},
+	"leo2": {"driver": Vector3(0.755, 1.98, -2.24), "hatch": true,
+		"deck": [[Vector3(1.55, 1.74, 2.75), -PI * 0.5], [Vector3(-1.55, 1.74, 2.75), PI * 0.5]]},
+	"marder": {"driver": Vector3(-0.66, 2.13, -1.92), "hatch": true,
+		"deck": [[Vector3(1.4, 1.96, 1.1), -PI * 0.5], [Vector3(-1.4, 1.96, 1.1), PI * 0.5], [Vector3(1.4, 1.96, 1.75), -PI * 0.5], [Vector3(-1.4, 1.96, 1.75), PI * 0.5], [Vector3(0.45, 1.97, 3.15), PI], [Vector3(-0.45, 1.97, 3.15), PI]]},
+	"gepard": {"driver": Vector3(0.77, 1.90, -1.84), "hatch": true,
+		"deck": [[Vector3(1.42, 1.76, 2.75), -PI * 0.5], [Vector3(-1.42, 1.76, 2.75), PI * 0.5]]},
+	"sa8": {"driver": Vector3(-0.5, 1.78, -2.66), "cab": [Vector3(0.5, 1.78, -2.66), -PI * 0.5]},
 	"m35": {"driver": Vector3(-0.42, 2.14, -0.84),
 		"bench": [[Vector3(0.9, 1.72, 2.9), PI * 0.5], [Vector3(-0.9, 1.72, 2.9), -PI * 0.5], [Vector3(0.9, 1.72, 2.2), PI * 0.5], [Vector3(-0.9, 1.72, 2.2), -PI * 0.5], [Vector3(0.9, 1.72, 1.5), PI * 0.5], [Vector3(-0.9, 1.72, 1.5), -PI * 0.5]]},
 	"ural": {"driver": Vector3(-0.56, 2.26, -0.72),
@@ -46,17 +53,22 @@ const GUNS := {
 	"30x165": {"gap": 0.2, "ammo": 500, "slew": 0.8, "sound": ["autocannon", 3.0, 0.95], "name": "30 MM"},
 	"23x152": {"gap": 0.06, "ammo": 2000, "slew": 1.0, "sound": ["autocannon", 2.0, 1.15], "name": "23 MM"},
 	"20x102": {"gap": 0.06, "ammo": 500, "slew": 0.9, "sound": ["autocannon", 0.0, 1.3], "name": "20 MM"},
+	"20x139": {"gap": 0.07, "ammo": 1000, "slew": 1.0, "sound": ["autocannon", 1.0, 1.2], "name": "20 MM"},
+	"35x228": {"gap": 0.055, "ammo": 640, "slew": 1.2, "sound": ["autocannon", 4.0, 0.88], "name": "35 MM"},
 	"127x99": {"gap": 0.12, "ammo": 600, "slew": 2.4, "sound": ["heavy_mg", 0.0, 1.0], "name": ".50 CAL"},
 	"127x108": {"gap": 0.1, "ammo": 500, "slew": 2.4, "sound": ["heavy_mg", 0.0, 0.97], "name": "12.7 MM"},
 	"145x114": {"gap": 0.1, "ammo": 500, "slew": 0.8, "sound": ["heavy_mg", 2.0, 0.85], "name": "14.5 MM"},
 	"125mm": {"gap": 8.0, "ammo": 28, "slew": 0.5, "sound": ["cannon_tank", 4.0, 0.95], "name": "125 MM", "shell": true, "coax": "762x54r"},
+	"120mm": {"gap": 7.0, "ammo": 42, "slew": 0.6, "sound": ["cannon_tank", 4.0, 1.0], "name": "120 MM", "shell": true, "coax": "762x51"},
 	"122mm": {"gap": 9.0, "ammo": 40, "slew": 0.35, "sound": ["howitzer", 4.0, 1.0], "name": "122 MM", "shell": true},
 	"105mm": {"gap": 7.0, "ammo": 40, "slew": 0.4, "sound": ["howitzer", 3.0, 1.08], "name": "105 MM", "shell": true},
 }
 ## How far up each gun goes in his hands (rad) where VehicleView has no figure, and how far down.
-const UP := {"t80bv": 0.24, "t72": 0.24, "d30": 0.6, "m102": 0.6, "tow": 0.4, "m113": 0.9, "gun_truck": 0.9, "matv": 0.9, "technical": 1.0}
+const UP := {"leo2": 0.35, "t80bv": 0.24, "t72": 0.24, "d30": 0.6, "m102": 0.6, "tow": 0.4, "m113": 0.9, "gun_truck": 0.9, "matv": 0.9, "technical": 1.0}
 const DOWN := -0.14
 ## The gunner's eye behind the sight of an open gun, in the gun's own frame.
+## The same for a gunner inside whose sight sticks out somewhere else than over the gun: in the turret's frame, from the gun's pivot.
+const SCOPES := {"gepard": Vector3(0, 0.97, -1.5), "marder": Vector3(0, 0.62, -0.55)}
 const SIGHTS := {"zu23": Vector3(-0.33, 0.445, 0.5), "m167": Vector3(0, 0.588, 0.76)}
 
 
@@ -69,6 +81,8 @@ static func can_ride(v: VehicleBrain) -> bool:
 
 
 static func can_gun(v: VehicleBrain) -> bool:
+	if VehicleBrain.KINDS[v.kind].has("sam"):
+		return false                     # a radar and its crew do that, there is nothing to aim
 	return v.armed() and (GUNS.has(String(v.stat("gun_round"))) or bool(VehicleBrain.KINDS[v.kind].get("missile_only", false)))
 
 

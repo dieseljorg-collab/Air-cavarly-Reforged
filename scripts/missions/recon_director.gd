@@ -14,6 +14,7 @@ const GROUPS := {
 	"tanks": {"name": "TANK PLATOON", "vehicles": ["t80bv", "t80bv", "t80bv"]},
 	"bmps": {"name": "BMP PLATOON", "vehicles": ["bmp2", "bmp2", "bmp2"]},
 	"shilka": {"name": "SHILKA", "vehicles": ["zsu234"], "stays": true},
+	"sam": {"name": "SA-8", "vehicles": ["sa8"], "stays": true},
 }
 const DESTROYED := 0.6               # this share of a unit's vehicles gone and it is out of the war
 const ROOM := 48.0                   # m of open field round a unit
@@ -63,7 +64,7 @@ func setup(cfg: Dictionary, h: Helicopter, b: Battlefield, c: TouchControls) -> 
 		var ward := at[k % at.size()]
 		var p := FieldFinder.find(ground, ward, 420.0, 1, 22.0, 120.0, _rng, at)
 		if not p.is_empty():
-			_place("shilka", p[0], true)
+			_place("sam" if k < int(cfg.get("sams", 0)) else "shilka", p[0], true)
 	fire = FireSupport.new()
 	fire.name = "FireSupport"
 	add_child(fire)

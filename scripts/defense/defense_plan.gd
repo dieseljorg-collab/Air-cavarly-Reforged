@@ -6,7 +6,10 @@ extends RefCounted
 
 const FILE := "res://data/germany/defense.json"
 const PREPARE := 900.0               # s before the first attack
-const MANY_MISSILES := 3            # TOWs and Bradleys at one position
+const MANY_MISSILES := 3            # of ARMOUR_KILLERS at one position
+## What stops a tank there, and what stops an aircraft (with the Stinger teams).
+const ARMOUR_KILLERS := ["tow", "m2", "leo2", "marder"]
+const SKY_GUNS := ["m167", "gepard"]
 const LULL := 360.0                  # s between two waves
 const OVERTIME := 180.0              # s a fight for a position may go on after its wave's time is up
 
@@ -19,7 +22,7 @@ const WAVES := [
 	{"name": "TANK ATTACK", "seconds": 480.0, "steps": 2, "say": "TANKS, INFANTRY AND JETS",
 		"column": ["t80bv", "bmp2", "t80bv", "bmp2", "bmp2", "zsu234"], "air": [["su25", 2, 11000.0, 20.0], ["su17", 1, 11000.0, 75.0], ["mig29", 2, 9000.0, 130.0], ["mi24v", 2, 6000.0, 170.0]], "guns": true},
 	{"name": "MAIN ATTACK", "seconds": 600.0, "steps": 3, "say": "EVERYTHING THEY HAVE, ON TWO ROADS",
-		"column": ["t80bv", "t80bv", "bmp2", "t80bv", "bmp2", "t80bv", "bmp2", "zsu234"], "side": ["brdm2", "btr70", "btr70", "bmp2"],
+		"column": ["t80bv", "t80bv", "bmp2", "t80bv", "bmp2", "t80bv", "bmp2", "zsu234", "sa8"], "side": ["brdm2", "btr70", "btr70", "bmp2"],
 		"air": [["su24", 2, 11000.0, 15.0], ["mig29", 2, 9000.0, 45.0], ["mi24v", 2, 6000.0, 120.0], ["su17", 1, 11000.0, 200.0], ["mi24v", 2, 6000.0, 330.0],
 			["mig29", 2, 9000.0, 380.0], ["su25", 2, 11000.0, 420.0]], "guns": true},
 ]
@@ -39,6 +42,9 @@ const ORDERS := {
 	"vulcan": {"name": "VULCAN GUN", "count": 3, "by": ["ch53", "uh60"]},
 	"ammo": {"name": "AMMUNITION", "count": 12, "by": ["uh60", "ch53"]},
 	"bradley": {"name": "M2 BRADLEY", "count": 3, "by": ["road"]},
+	"leopard": {"name": "LEOPARD 2", "count": 2, "by": ["road"]},
+	"marder": {"name": "MARDER", "count": 2, "by": ["road"]},
+	"gepard": {"name": "GEPARD", "count": 2, "by": ["road"]},
 	"c130": {"name": "C-130: GUN + AMMO", "count": 4, "by": ["c130"]},
 	"cobra": {"name": "2 COBRAS", "count": 3, "by": ["air"]},
 	"a10": {"name": "2 A-10", "count": 2, "by": ["air"]},
@@ -53,8 +59,8 @@ static var roads := {}               # id -> PackedVector2Array from the border 
 static var _marks := {}              # id -> metres down the road of each of its points
 
 
-## Attack `w` after the Soviets have looked at the position it meets first, `name`, with `anti_tank` TOWs and Bradleys
-## and `anti_air` Stinger teams and Vulcans. They answer the weakest point, one change an attack: a heavier vehicle in
+## Attack `w` after the Soviets have looked at the position it meets first, `name`, with `anti_tank` ARMOUR_KILLERS
+## and `anti_air` Stinger teams and SKY_GUNS. They answer the weakest point, one change an attack: a heavier vehicle in
 ## front where nothing stops a tank, another Hind where nothing shoots at them, more infantry and shells against many
 ## missiles. "why": what they saw, for the radio and the map.
 static func adapted(w: Dictionary, name: String, anti_tank: int, anti_air: int) -> Dictionary:

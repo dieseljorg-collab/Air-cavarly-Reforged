@@ -379,6 +379,12 @@ func fire_missile(v: VehicleBrain, prey: VehicleBrain, chance: float) -> void:
 		_puff(from - dir.normalized() * (1.0 + k), -dir.normalized() * 4.0 + _loose(0.8), 1.4, 1.2)
 
 
+## The smoke a missile leaves behind its launcher.
+func backblast(from: Vector3, back: Vector3) -> void:
+	for k in 5:
+		_puff(from + back * (1.0 + k * 1.2), back * 7.0 + _loose(1.5), 2.4, 2.0)
+
+
 # --- drawing ------------------------------------------------------------------------------------------
 ## Where a named empty of the vehicle's model is now, moved by `off` in its frame.
 func _spot(v: VehicleBrain, spot: String, off := Vector3.ZERO) -> Vector3:

@@ -54,6 +54,7 @@ const VEHICLES := {
 	"m35": ["multifuel", "tyres", 0.0], "m49": ["multifuel", "tyres", 0.0], "ural": ["v8_petrol", "tyres", -1.0], "uralfuel": ["v8_petrol", "tyres", -1.0],
 	"bm21": ["v8_petrol", "tyres", -1.0], "brdm2": ["v8_petrol", "tyres", -2.0], "btr70": ["v8_petrol", "tyres", 0.0], "scud": ["v12_diesel", "tyres", 1.0],
 	"m113": ["v6_twostroke", "track_rubber", 0.0], "m2": ["v8_turbo", "track_rubber", 1.0], "m1a1": ["agt1500", "track_rubber", 1.0],
+	"leo2": ["v12_diesel", "track_rubber", 3.0], "marder": ["v6_diesel", "track_rubber", 2.0], "gepard": ["v12_diesel", "track_rubber", 2.0], "sa8": ["v6_diesel", "tyres", 1.0],
 	"t72": ["v12_diesel", "track_steel", 3.0], "t80bv": ["gtd1250", "track_steel", 2.0], "bmp2": ["v6_diesel", "track_steel", 1.0], "zsu234": ["v6_diesel", "track_steel", 1.0],
 }
 
@@ -62,6 +63,7 @@ const GUNS := {
 	"120mm": [["cannon_tank_0", "cannon_tank_1"], 7.0, 1.0, "cannon_far"], "125mm": [["cannon_tank_0", "cannon_tank_1"], 7.0, 0.95, "cannon_far"],
 	"105mm": [["howitzer_0", "howitzer_1"], 6.0, 1.08, "cannon_far"], "122mm": [["howitzer_0", "howitzer_1"], 7.0, 1.0, "cannon_far"], "155mm": [["howitzer_0", "howitzer_1"], 8.0, 0.88, "cannon_far"],
 	"30x165": [["autocannon_0", "autocannon_1", "autocannon_2"], 3.0, 0.95, ""], "25x137": [["autocannon_0", "autocannon_1", "autocannon_2"], 2.0, 1.08, ""],
+	"35x228": [["autocannon_0", "autocannon_1", "autocannon_2"], 4.0, 0.88, ""], "20x139": [["autocannon_0", "autocannon_1", "autocannon_2"], 1.0, 1.2, ""],
 	"23x152": [["autocannon_0", "autocannon_1", "autocannon_2"], 2.0, 1.15, ""], "20x102": [["autocannon_0", "autocannon_1", "autocannon_2"], 0.0, 1.3, ""],
 	"145x114": [["heavy_mg_0", "heavy_mg_1"], 2.0, 0.85, ""], "127x99": [["heavy_mg_0", "heavy_mg_1"], 0.0, 1.0, ""], "127x108": [["heavy_mg_0", "heavy_mg_1"], 0.0, 0.97, ""],
 }

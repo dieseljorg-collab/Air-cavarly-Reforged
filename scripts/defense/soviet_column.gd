@@ -118,7 +118,7 @@ static func _on_foot(s: SoldierBrain) -> bool:
 
 ## Nothing left that could take a position.
 func beaten() -> bool:
-	return state != "gone" and living().is_empty() and infantry() < 4
+	return state != "gone" and infantry() < 4 and not living().any(func(v: VehicleBrain) -> bool: return not VehicleBrain.KINDS[v.kind].has("sam"))
 
 
 func over() -> bool:
@@ -243,7 +243,7 @@ func _send_to_line(list: Array, speed: float) -> void:
 	for i in order.size():
 		var v: VehicleBrain = order[i]
 		var side := (i + 1) / 2 * (1 if i % 2 == 1 else -1)
-		var back := 170.0 if v.has_radar() else (15.0 if VehicleBrain.KINDS[v.kind].has("section") else 0.0)
+		var back := 300.0 if v.kind == "sa8" else 170.0 if v.has_radar() else (15.0 if VehicleBrain.KINDS[v.kind].has("section") else 0.0)
 		var to := post.center + post.toward * (_line + back) + post.across * side * LINE_GAP
 		to = CombatMath.clear_spot(pool._ground_at(to), battle.all_obstacles, 4.0)     # not in a house
 		to.y = CombatMath.ground_y(to.x, to.z)

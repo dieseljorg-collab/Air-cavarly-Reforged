@@ -29,5 +29,5 @@ func of(key: int, at: Vector3, radars: Array, logic: EnemyAntiAir, aimed_at: Dic
 				_seen[k] = s
 			if not s[1]:
 				continue
-		out.append({"id": v.id, "pos": v.pos, "tag": "23", "level": level})
+		out.append({"id": v.id, "pos": v.pos, "tag": v.radar_tag(), "level": level})
 	return out

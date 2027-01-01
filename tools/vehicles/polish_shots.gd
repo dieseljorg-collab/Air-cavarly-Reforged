@@ -84,7 +84,7 @@ func _round(kind: String, view: VehicleView) -> void:
 				await _look(kind, "s_driver" + q[0], from, q[1], q[2], 70)
 		elif p == "gunner":
 			var sighted := view.v.enclosed() or not view.v.cannon().is_empty() or bool(VehicleBrain.KINDS[kind].get("missile_only", false))
-			from = view.gun.global_position + (Vector3(0, 0.42, 0) if sighted else Vector3(0, 0.3, 0.75))
+			from = view.gun.global_position + ((RideSpots.SCOPES.get(kind, Vector3(0, 0.42, 0)) as Vector3) if sighted else Vector3(0, 0.3, 0.75))
 			if RideSpots.SIGHTS.has(kind):
 				from = view.gun.global_transform * (RideSpots.SIGHTS[kind] as Vector3)
 			cam.near = 0.25 if sighted else 0.05

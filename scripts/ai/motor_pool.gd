@@ -83,7 +83,7 @@ func setup(p_bf: Battlefield) -> void:
 		var armour: Variant = "" if st.get("no_armour", false) else st.get("armour", "")
 		var kinds: Array = armour if armour is Array else ([armour] if armour != "" else [])
 		if not bf.air_defence:
-			kinds = kinds.filter(func(kind: String) -> bool: return kind != "zsu234")
+			kinds = kinds.filter(func(kind: String) -> bool: return kind not in ["zsu234", "sa8"])
 		for k in kinds.size():
 			_spawn_armour(i, kinds[k], k)
 		if bf.air_defence:

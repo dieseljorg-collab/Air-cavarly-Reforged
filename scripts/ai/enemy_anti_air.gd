@@ -62,6 +62,17 @@ const ROLE_FIRE := {
 		"rest": Vector2(1.5, 3.0), "range": 1.7, "range_error": 0.12, "tracer": 5},
 	"vulcan": {"round": "20x102", "burst": Vector2i(20, 32), "gap": 0.034, "spread": 0.2, "damage": 60.0,
 		"rest": Vector2(1.4, 2.6), "range": 3.1, "range_error": 0.02, "tracer": 4, "lead_sight": true},
+	"mg3": {"round": "762x51", "burst": Vector2i(10, 18), "gap": 0.055, "spread": 0.7, "damage": 11.0,
+		"rest": Vector2(1.5, 3.0), "range": 1.3, "range_error": 0.13, "tracer": 4},
+	"rh202": {"round": "20x139", "burst": Vector2i(5, 10), "gap": 0.07, "spread": 0.26, "damage": 62.0,
+		"rest": Vector2(1.6, 3.2), "range": 2.6, "range_error": 0.08, "tracer": 2},
+	# Gepard: twin 35 mm laid by radar like the Shilka's, slower but each shell counts for more
+	"gepard": {"round": "35x228", "burst": Vector2i(10, 18), "gap": 0.055, "spread": 0.16, "damage": 95.0,
+		"rest": Vector2(1.6, 3.0), "range": 3.6, "range_error": 0.02, "tracer": 3, "lead_sight": true, "radar": true, "tag": "GP"},
+	# SA-8: the radar needs the same lock as the Shilka's, then a missile leaves the launcher
+	# ("sam", AirDefense fires it). near: closer than this (m) it cannot. Chaff, the jammer and flying low work.
+	"osa": {"round": "127x108", "burst": Vector2i(1, 1), "rest": Vector2(9.0, 14.0), "range": 8.5, "radar": true, "tag": "8",
+		"sam": true, "near": 300.0},
 	"rpg": {"round": "pg7v", "burst": Vector2i(1, 1), "spread": 1.2, "damage": 150.0, "rest": Vector2(9.0, 14.0),
 		"range": 0.75, "rocket": true, "tracer": 1},
 	# HeliHunters: marksmen with a scoped SVD picking off the pilot from far out, and RPG teams
@@ -118,8 +129,16 @@ func longest_reach() -> float:
 	if _longest <= 0.0:
 		_longest = 1.0
 		for r: Dictionary in ROLE_FIRE.values():
-			_longest = maxf(_longest, float(r.get("range", 1.0)))
+			if not r.has("sam"):
+				_longest = maxf(_longest, float(r.get("range", 1.0)))
 	return _longest
+
+
+## How far brain `b` may have to look for aircraft, times range_airborne.
+func reach_of(b: SoldierBrain) -> float:
+	if b.vehicle and VehicleBrain.KINDS[b.vehicle.kind].has("sam"):
+		return float(ROLE_FIRE[String(b.vehicle.stat("aa_fire"))]["range"])
+	return longest_reach()
 var _longest := 0.0
 
 
@@ -228,6 +247,11 @@ func update(dt: float, shooters: Array, aim_point: Vector3, vel: Vector3, airbor
 			# pinned down (the door gunners hosing his position): head down, no aimed fire
 			st["left"] = 0
 			st["cd"] = 0.3
+			continue
+		if rf.has("sam"):
+			if dist > float(rf["near"]):
+				st["cd"] = _rng.randf_range(rf["rest"].x, rf["rest"].y)
+				shots.append({"shooter": b, "sam": true})
 			continue
 		if int(st["left"]) <= 0:
 			if not CombatMath.has_los(eye, target_point, obstacles):

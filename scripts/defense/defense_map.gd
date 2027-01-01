@@ -12,9 +12,10 @@ const SIDE := 24000.0
 const BLUE := Color(0.45, 0.72, 1.0)
 const RED := Color(1.0, 0.32, 0.25)
 const SHORT := {"squad": "8 MEN", "tow": "TOW MISSILES", "stinger": "STINGERS", "gun": "M102 GUN", "vulcan": "VULCAN GUN",
-	"ammo": "AMMUNITION", "bradley": "M2 BRADLEY", "c130": "C-130 DROP", "cobra": "2 COBRAS", "a10": "2 A-10", "f15": "2 F-15",
+	"ammo": "AMMUNITION", "bradley": "M2 BRADLEY", "leopard": "LEOPARD 2", "marder": "MARDER", "gepard": "GEPARD", "c130": "C-130 DROP", "cobra": "2 COBRAS", "a10": "2 A-10", "f15": "2 F-15",
 	"tornado": "2 TORNADOS", "rf4": "RF-4C PHOTOS"}
 const ROW := 57.0                    # of the order buttons, with the gap
+const ROW_LOW := 50.0                # where there is only room for two of them side by side
 const GAP := 7.0
 
 var director: DefenseDirector
@@ -62,16 +63,26 @@ func _layout() -> void:
 		buttons.append(["post:%d" % p.index, "", Rect2(_at(p.center) - Vector2(38, 30), Vector2(76, 60)), false, true])
 	if director.marked == null:
 		return
-	var w := (l.size.x - GAP) * 0.5
+	var n := _across()
+	var row := _row()
+	var w := (l.size.x - GAP * (n - 1)) / n
 	var y := _orders_top()
 	var i := 0
 	for id: String in DefensePlan.ORDERS:
-		buttons.append(["send:" + id, "", Rect2(l.position.x + (i % 2) * (w + GAP), y + i / 2 * ROW, w, ROW - GAP), false, true])
+		buttons.append(["send:" + id, "", Rect2(l.position.x + (i % n) * (w + GAP), y + i / n * row, w, row - GAP), false, true])
 		i += 1
 
 
 func _orders_top() -> float:
-	return _left().end.y - 62.0 - 12.0 - ceili(DefensePlan.ORDERS.size() * 0.5) * ROW
+	return _left().end.y - 62.0 - 12.0 - ceili(DefensePlan.ORDERS.size() / float(_across())) * _row()
+
+
+func _across() -> int:
+	return 3 if _left().size.x > 690.0 else 2
+
+
+func _row() -> float:
+	return ROW if _across() == 3 else ROW_LOW
 
 
 func _on_pressed(id: String) -> void:
@@ -148,17 +159,18 @@ func _paint_order(id: String, r: Rect2, held: bool) -> void:
 	var why := director.why_not(id, director.marked)
 	var ok := why == ""
 	box(self, r, Color(0.16, 0.19, 0.18, 0.95 if held else 0.82) if ok else Color(0.09, 0.1, 0.1, 0.8), Color(1, 1, 1, 0.3 if ok else 0.1), 2, 10)
-	text(r.position + Vector2(14, 24), SHORT[id], 23, INK if ok else Color(DIM, 0.6))
+	text(r.position + Vector2(14, 23), SHORT[id], fit_size(SHORT[id], 23, r.size.x - 66), INK if ok else Color(DIM, 0.6))
 	var n := "x%d" % int(director.left[id])
 	text(Vector2(r.end.x - 14 - font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x, r.position.y + 24), n, 23, AMBER if ok else Color(DIM, 0.6))
-	text(r.position + Vector2(14, 43), _how(id) if ok else why, 16, DIM if ok else Color(1.0, 0.6, 0.5, 0.9))
+	var how := _how(id) if ok else why
+	text(r.position + Vector2(14, 41), how, fit_size(how, 16, r.size.x - 24), DIM if ok else Color(1.0, 0.6, 0.5, 0.9))
 
 
 ## How it gets there, and how long that takes.
 func _how(id: String) -> String:
 	var p := director.marked
 	match id:
-		"bradley": return "BY ROAD, " + clock((DefensePlan.length(p.road) - p.along) / DefenseDirector.ROAD_SPEED + 20.0)
+		"bradley", "leopard", "marder", "gepard": return "BY ROAD, " + clock((DefensePlan.length(p.road) - p.along) / DefenseDirector.ROAD_SPEED + 20.0)
 		"c130": return "GUN + 4 AMMUNITION, BY PARACHUTE"
 		"cobra", "a10": return "ATTACK THE SOVIET COLUMN"
 		"f15": return "SHOOT DOWN THEIR AIRCRAFT HERE"

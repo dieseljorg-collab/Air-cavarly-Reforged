@@ -21,7 +21,7 @@ ROLLERS = [2.55, 1.15, -.42, -1.95]
 TRACK_X, TRACK_W = 1.3925, .62
 TEXTS = {"leo2_number.png": "321"}
 SIGNS = {"leo2_cross.png": de.cross}
-DECALS = [("leo2_cross.png", -2.06, 2.15, .30, .30, .9), ("leo2_number.png", .92, 2.05, .46, .22, .9)]
+DECALS = [("leo2_cross.png", -2.06, 2.15, .30, .30, .9), ("leo2_number.png", .92, 2.145, .46, .22, .9)]
 GEAR = dict(wheels=dict(Road=[(y, WHEEL_Z) for y in WHEEL_Y], Idler=[IDLER[:2]], Sprocket=[SPROCKET[:2]]),
             track=dict(x=TRACK_X, links=82, pitch=.184, circles=[(WHEEL_Y[-1], WHEEL_Z, WHEEL_R), (WHEEL_Y[0], WHEEL_Z, WHEEL_R), IDLER] + [(y, 1.02, .085) for y in ROLLERS] + [SPROCKET], half=.050, sag=.010))
 VIEW, VIEW_Z = 1.08, 1.25

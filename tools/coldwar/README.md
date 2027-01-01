@@ -1,9 +1,12 @@
 # The 1988 vehicles
 
 Own models for the Germany map, each a module here with its parts, sizes and markings:
-Soviet `t80bv`, `bmp2`, `btr70`, `brdm2`, `zu23`, `bm21`, `d30`, `ural`, `uralfuel`; NATO `m2` (Bradley), `m113`, `humvee`, `m35`, `m49` (fuel truck),
-`m102`, `m198`, `m167` (towed Vulcan), `tow`, `stores` (ammunition pallet), `bladder` (500 gallon fuel drum).
-`kit.py` has what they share (tracks, wheels, lamps ...), `us.py` what NATO's share (camouflage, .50, radios ...).
+Soviet `t80bv`, `bmp2`, `btr70`, `brdm2`, `zu23`, `bm21`, `d30`, `ural`, `uralfuel`, `sa8`; NATO `m2` (Bradley), `m113`, `humvee`, `m35`, `m49` (fuel truck),
+`m102`, `m198`, `m167` (towed Vulcan), `tow`, `stores` (ammunition pallet), `bladder` (500 gallon fuel drum),
+German `leo2` (Leopard 2), `marder`, `gepard`.
+`kit.py` has what they share (tracks, wheels, lamps ...), `us.py` what NATO's share (camouflage, .50, radios ...), `de.py` what the
+German ones share (crosses, plates, smoke dischargers, rails ...). The newest four are shaped with `craft.py`: Blender's own
+tools and modifiers (extrude, knife, bevel, boolean, mirror, solidify, cloth folds ...) instead of calculated points.
 
     pip install bpy pillow numpy
     python build.py preview t80bv /tmp/out front_r rear_l     # plain shapes, inside-out faces in red
@@ -17,12 +20,15 @@ flap). `VehicleView.open_up` swaps them, `RideSpots` has the eyes. `OPEN=1` befo
 `tools/vehicles/polish_shots.gd` takes close pictures of any vehicle in the game's light, from the seats too.
 
 A new model's two pictures need `compress/mode=2` and `mipmaps/generate=true` in their `.import` files,
-then a second import. Sizes come from the drawings and tables of the US Army's Worldwide Equipment Guide
+then a second import. The Leopard 2, Marder, Gepard and SA-8 are built from their published main sizes and general
+knowledge, without a drawing. Sizes come from the drawings and tables of the US Army's Worldwide Equipment Guide
 (2001, public release) and photographs on Wikimedia Commons, which were only looked at. The M102, M198,
 M167 and TOW have no drawing behind them: the Army's published sizes, the rest from general knowledge.
+
+The Gepard and the SA-8 have two radars: the search antenna keeps turning (`VehicleView.TWO_RADARS`).
 
 In the game: figures in `scripts/ai/vehicle_brain.gd` (KINDS), artillery and missiles in
 `scripts/ai/ground_fire.gd`, running tracks in `scripts/ai/track.gdshader`, the show at the airfield in
 `scripts/ai/vehicle_drill.gd`. `MotorPool.post` puts a crewed vehicle or gun on a position, `Battlefield.post_stinger`
 a Stinger team; `AirDefense.for_side` lets them fire at aircraft. Pictures: `coldwar_screenshots.gd`. Tests: `tests/coldwar_vehicles_test.gd`,
-`tests/vehicle_drill_test.gd`.
+`tests/vehicle_drill_test.gd`, `tests/sa8_test.gd`.
