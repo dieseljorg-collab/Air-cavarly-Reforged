@@ -622,7 +622,7 @@ func rocket_button_shown() -> bool:
 
 ## The button a weapon has on the screen: they share FIRE.
 func _spot(id: String) -> String:
-	return "fire" if id in ARMS or id == "jet_fire" else id
+	return "fire" if id in ARMS or id == "jet_fire" else ("cargo_drop" if id == "para_drop" else id)       # never both
 
 func weapon_center(id: String) -> Vector2:
 	return _place(_spot(id)).get_center()

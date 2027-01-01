@@ -491,6 +491,12 @@ func _ready() -> void:
 				add_child(td)
 				td.setup(heli, battle, controls, layer, cam, audio)
 				controls.hidden_buttons.erase("tank")
+		if rides_with == 0:
+			# paratroopers out of the player's own C-130
+			var para := ParaDrop.new()
+			para.name = "ParaDrop"
+			add_child(para)
+			para.setup(heli, battle, controls, audio, battle.local_squad(), get_node_or_null("CargoOps") as CargoOps, obstacle_index.near)
 		var evade := EvadeDirector.new()
 		evade.name = "Evade"
 		add_child(evade)

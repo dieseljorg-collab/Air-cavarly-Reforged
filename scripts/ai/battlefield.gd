@@ -458,6 +458,8 @@ func _spawn_squad(sq: Squad, count := -1) -> void:
 ## The callsign of the squad member in formation place `i` of squad `sq_id`: the first eight
 ## are Lead, Alpha 2-4, Bravo 1-4, then fire teams Fox 1-4, Golf 1-4... (co-op squads: Charlie N).
 static func squad_callsign(sq_id: int, i: int) -> String:
+	if sq_id >= Airlift.FIRST_SQUAD:
+		return "Airborne %d" % (i + 1)
 	if sq_id != 0:
 		return "%s %d" % [COOP_CALLSIGNS[(sq_id - 1) % COOP_CALLSIGNS.size()], i + 1]
 	if i < SQUAD_NAMES.size():
@@ -1891,6 +1893,9 @@ func request_drop(sq: Squad = null) -> void:
 			_say("FAST-ROPING: HOLD THE HOVER", 2.0, sq)
 			return
 		if not h.is_landed():
+			if h.def.plane and sq.para and sq.para.fitted():
+				sq.para.press()
+				return
 			if h.def.plane:
 				_say("LAND AND STOP TO LET THE TROOPS OUT", 2.5, sq)
 				return
@@ -3071,6 +3076,12 @@ func _unclaimed_wounded(near: Vector3, sq: Squad) -> SoldierBrain:
 	return best
 
 
+## The aircraft a paratrooper is still in, as it is drawn.
+func sq_frame(s: SoldierBrain) -> Transform3D:
+	var h := squad_for(s).heli
+	return h.global_transform if is_instance_valid(h) else Transform3D.IDENTITY
+
+
 ## Where a rider sits, in the world.
 func _seat_xf(s: SoldierBrain, sq: Squad) -> Transform3D:
 	var seats: Array[Vector3] = sq.def().seats
@@ -3205,6 +3216,15 @@ func _update_orders(sq: Squad, dt: float) -> void:
 			sq.secured_said = true
 
 
+## Everyone of the squad who is on the ground or still coming down gathers at `at` (paratroopers).
+func gather_squad(at: Vector3, sq: Squad) -> void:
+	sq.rally = _dry_spot(at)
+	sq.order = "regroup"
+	sq.has_objective = false
+	sq.regroup_time = 0.0
+	sq.secured_said = true
+
+
 ## Send the squad on from `at` (where the trucks dropped them) to the nearest enemy position.
 func move_squad_to(at: Vector3, sq: Squad = null) -> void:
 	if sq == null:
@@ -3245,6 +3265,9 @@ func _process(dt: float) -> void:
 	var eye := cam.global_position if cam else Vector3.ZERO
 	for s in soldiers:
 		var node: Soldier = nodes[s.id]
+		if s.jump:
+			node.sync(dt, sq_frame(s), false)
+			continue
 		if s.state != SoldierBrain.State.RIDING:
 			# men further off are placed every third frame (a step of a few centimetres)
 			node.owed_draw += dt
@@ -3380,7 +3403,8 @@ func _update_label() -> void:
 	var roping := (local_squad().roping or local_squad().rope_pending) if not mirror else (roping_n > 0 and not heli.is_landed())
 	# the button says what it will do
 	if controls:
-		controls.labels["drop"] = ("DROP TROOPS" if heli.is_landed() or heli.def.plane else "FAST ROPE") if fit_n > 0 else "PICK UP"
+		var para := local_squad().para
+		controls.labels["drop"] = para.title() if para and para.fitted() and para.in_flight() and fit_n > 0 else ("DROP TROOPS" if heli.is_landed() or heli.def.plane else "FAST ROPE") if fit_n > 0 else "PICK UP"
 	if _label == null:
 		return
 	var lines := PackedStringArray()

@@ -22,7 +22,8 @@ const ENEMY_LOOKS := {"rifleman": ["E_Rifleman", "E_Rifleman2"], "medic": ["E_Me
 ## Ground speed (m/s) each moving clip matches at normal playback speed.
 const CLIP_SPEED := {"Walk": 1.6, "Run": 3.9, "CrouchWalk": 1.1}
 const RUN_ABOVE := 3.0           # m/s: faster than this plays Run instead of Walk
-const LOOPED := ["Idle", "Aim", "Walk", "Run", "Crouch", "CrouchWalk", "Sit", "Wounded", "Carried", "Treat", "Rope", "SitLean"]
+const LOOPED := ["Idle", "Aim", "Walk", "Run", "Crouch", "CrouchWalk", "Sit", "Wounded", "Carried", "Treat", "Rope", "SitLean",
+	"JumpSit", "JumpStand", "JumpShuffle", "JumpDoor", "JumpFall", "JumpHang", "JumpReady"]
 ## One-shot clips drawn while getting in: the jump from the ground to the sill, and sitting down.
 const JUMP_IN := 0.45
 const LOW_ROOF_BEND := 0.50     # rad more at the waist under a low roof
@@ -75,7 +76,13 @@ var _climb_short := false
 var _climb_t := [0.0, 0.0]        # time to the sill, and from there to the seat
 var _climb_way: Array[Vector3] = []    # corners between the sill and the seat (the aisle)
 
+# a paratrooper's harness and packs (ParaJump): {"full", "open": meshes on his rig, "ruck", "case": hung on his hips}
+var _kit := {}
+var _kit_near := -1.0
+
 static var _scene: PackedScene
+static var _spare: Node3D          # an unused copy of the model, to take meshes from
+static var _loose := {}            # mesh name -> Mesh, from models/jump_gear.glb
 static var _weapons: Script
 static var _weapons_checked := false
 static var _mats := {}
@@ -393,6 +400,11 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 			return
 	var speed_scale := 1.0
 	var down := false
+	if brain.jump:
+		_sync_jump(dt, seat)
+		return
+	if not _kit.is_empty():
+		_take_off()
 	if riding:
 		if _climb >= 0.0 and _climbing(dt, seat):
 			speed_scale = {"JumpIn": _clip_length("JumpIn") / JUMP_IN, "CrouchWalk": 2.2, "Run": 1.0}.get(_clip, 1.0)
@@ -424,7 +436,9 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 			_gun.visible = false
 		else:
 			global_transform = Transform3D(Basis(Vector3.UP, brain.facing), brain.pos)
-			if not _was_down:
+			if _clip == "JumpRoll":
+				_play("Wounded", 0.5)               # he never got up from his landing
+			elif not _was_down:
 				_play("Death", 0.1)
 			elif _clip == "Death" and not _anim.is_playing():
 				_play("Wounded", 0.3)
@@ -509,6 +523,174 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 	if _marker and brain is PilotBrain:
 		_marker.visible = false          # the player on foot: no marker over his own head
 	_animate(dt * speed_scale)
+
+
+# --- paratroopers ---------------------------------------------------------------------------------------------
+const KIT_RANGE := 160.0             # m: harness and packs are too small further off
+const KIT_RANGE_ABOARD := 40.0       # and in the cabin they hide behind its walls
+
+
+## On his parachute jump: `plane` is the aircraft he is in, or has left.
+func _sync_jump(dt: float, plane: Transform3D) -> void:
+	var j := brain.jump
+	if _kit.is_empty():
+		_put_on()
+	_climb = -1.0
+	_last_pos = Vector3.INF
+	_was_down = false
+	_flash.visible = false
+	_gun.visible = false
+	if _marker:
+		_marker.visible = j.in_air() and not brain is PilotBrain
+		_marker.rotate_y(dt * 2.0)
+	var ahead := 0.0
+	if BatterySaver.glides():
+		ahead = Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second
+	global_transform = j.frame(plane, ahead)
+	var c := j.clip()
+	if c[0] == "JumpUp" and j.t < j.wait:
+		c = ["JumpSit", 1.0, 0.3]
+	var fresh: bool = _clip != c[0]
+	_play(c[0], c[2])
+	if fresh and c[0] in ["JumpSit", "JumpStand", "JumpHang"]:
+		_anim.seek(fposmod(brain.id * 1.37, _clip_length(_clip)))      # not all in step
+	var near := KIT_RANGE_ABOARD if j.inside() else KIT_RANGE
+	if near != _kit_near:
+		_kit_near = near
+		for id: String in _kit:
+			(_kit[id] as GeometryInstance3D).visibility_range_end = near
+	(_kit["full"] as Node3D).visible = j.packed()
+	(_kit["open"] as Node3D).visible = not j.packed()
+	_animate(dt * float(c[1]))
+	_hang_packs(j)
+
+
+## The uniform without a pack of its own, the harness and the packs over it, rucksack and weapons case in front.
+func _put_on() -> void:
+	if _spare == null:
+		_spare = _scene.instantiate()
+	if _loose.is_empty():
+		var gear: Node = (load("res://models/jump_gear.glb") as PackedScene).instantiate()
+		for m: MeshInstance3D in gear.find_children("*", "MeshInstance3D", true, false):
+			_loose[String(m.name)] = m.mesh
+		gear.free()
+	_wear("F_Rifleman" if brain.team == SoldierBrain.FRIENDLY else variant)
+	var mat := SoldierLook.material("jump")
+	for id: Array in [["full", "Jump_Full"], ["open", "Jump_Open"]]:
+		var from := _spare.find_child(id[1], true, false) as MeshInstance3D
+		var m := MeshInstance3D.new()
+		m.mesh = from.mesh
+		m.skin = from.skin
+		_skel.add_child(m)
+		m.skeleton = NodePath("..")
+		_kit[id[0]] = m
+	var mount := BoneAttachment3D.new()
+	mount.bone_name = "hips"
+	_skel.add_child(mount)
+	for id: Array in [["ruck", "Ruck"], ["case", "Case"]]:
+		var m := MeshInstance3D.new()
+		m.mesh = _loose[id[1]]
+		mount.add_child(m)
+		_kit[id[0]] = m
+	var line := MeshInstance3D.new()
+	var tape := BoxMesh.new()
+	tape.size = Vector3(0.03, 1.0, 0.008)
+	line.mesh = tape
+	line.visible = false
+	_model.add_child(line)
+	_kit["line"] = line
+	for id: String in _kit:
+		(_kit[id] as MeshInstance3D).material_override = mat
+	line.material_override = _mat_plain("webbing", Color(0.23, 0.25, 0.15))
+	_kit_near = -1.0
+	_match_layers()
+
+
+## His weapon back in his hands, harness and packs gone.
+func _take_off() -> void:
+	(_kit["ruck"] as Node).get_parent().queue_free()
+	for id: String in ["full", "open", "line"]:
+		(_kit[id] as Node).queue_free()
+	_kit.clear()
+	_wear(variant)
+	_gun.visible = true
+
+
+## The body of `look` on his rig (near and far).
+func _wear(look: String) -> void:
+	if look == variant and _spare == null:
+		return
+	for far: String in ["", "_Far"]:
+		var mine := _skel.find_child(variant + far, true, false) as MeshInstance3D
+		var from := _spare.find_child(look + far, true, false) as MeshInstance3D
+		if mine and from:
+			mine.mesh = from.mesh
+			mine.skin = from.skin
+
+
+## New parts are seen by the same cameras as the man himself.
+func _match_layers() -> void:
+	var body := _skel.find_child(variant, true, false) as GeometryInstance3D
+	if body:
+		for id: String in _kit:
+			(_kit[id] as GeometryInstance3D).layers = body.layers
+
+
+static func _mat_plain(key: String, col: Color) -> StandardMaterial3D:
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.roughness = 0.9
+		_mats[key] = m
+	return _mats[key]
+
+
+## The rucksack hangs on his thighs, lies on his lap while he sits, and goes down on its line before he lands.
+func _hang_packs(j: ParaJump) -> void:
+	var b := _skel.find_bone("hips")
+	var rest := _skel.get_bone_global_rest(b)
+	var still := rest.affine_inverse() * Transform3D(Basis.IDENTITY, rest.origin)          # as on the standing man
+	var ruck := _kit["ruck"] as MeshInstance3D
+	var case := _kit["case"] as MeshInstance3D
+	var line := _kit["line"] as MeshInstance3D
+	var gone := j.stage >= ParaJump.ROLL
+	var sit := 1.0 if j.stage == ParaJump.SIT or (j.stage == ParaJump.UP and j.t < j.wait) else 0.0
+	if j.stage == ParaJump.UP and j.t >= j.wait:
+		sit = 1.0 - smoothstep(0.35, 1.0, j.t - j.wait)
+	case.visible = not gone
+	case.transform = still * Transform3D(Basis(Vector3.RIGHT, -CASE_SIT.x * sit), Vector3(0, CASE_SIT.y, CASE_SIT.z) * sit)
+	line.visible = false
+	ruck.visible = true
+	if j.ruck <= 0.0:
+		ruck.transform = still * Transform3D(Basis(Vector3.RIGHT, -RUCK_SIT.x * sit), Vector3(0, RUCK_SIT.y, RUCK_SIT.z) * sit)
+		return
+	# below him on its line, or already on the ground
+	var top := _skel.global_transform * (_skel.get_bone_global_pose(b).origin)
+	var low := top + global_basis * Vector3(0, -0.35, 0) + Vector3.DOWN * ParaJump.LINE * smoothstep(0.0, 1.0, j.ruck)
+	var floor_y := j.touch_height() if j.stage == ParaJump.AIR else j.touch.y
+	var down := low.y < floor_y + 0.62
+	if down:
+		low.y = floor_y + 0.62
+	if gone:
+		low = _ruck_at if _ruck_at != Vector3.INF else low
+	else:
+		_ruck_at = low
+	ruck.global_transform = Transform3D(Basis(Vector3.UP, j.fall.heading + PI if not gone else _ruck_yaw), low)
+	if not gone:
+		_ruck_yaw = j.fall.heading + PI
+		var a := top + global_basis * Vector3(0, -0.1, -0.16)
+		var e := low + Vector3(0, -0.15, 0)
+		if a.distance_to(e) > 0.3:
+			line.visible = true
+			var up := (a - e).normalized()
+			var right := up.cross(global_basis.z).normalized()
+			line.global_transform = Transform3D(Basis(right, up * a.distance_to(e), right.cross(up)), (a + e) * 0.5)
+
+
+var _ruck_at := Vector3.INF
+var _ruck_yaw := 0.0
+const RUCK_SIT := Vector3(0.9, 0.30, 0.30)       # while he sits: tipped back (rad), up and forward (m)
+const CASE_SIT := Vector3(0.9, 0.12, 0.20)
 
 
 ## Sit where he is and hold it: a passenger nobody calls sync() for.
