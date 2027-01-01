@@ -143,7 +143,11 @@ func _main() -> void:
 			await process_frame
 		await _run(26.0)
 		var v: VehicleBrain = c.living()[0]
-		await _look(v.pos + t.across * 13.0 - t.toward * 14.0 + Vector3(0, 4, 0), v.pos + Vector3(0, 1, 0))
+		for i in 120:                  # until the riflemen have caught up with the first tank
+			if c.men.filter(func(m: SoldierBrain) -> bool: return m.on_ground() and m.pos.distance_to(v.pos) < 11.0).size() >= 3:
+				break
+			await _run(0.5)
+		await _look(v.pos + t.across * 12.0 - t.toward * 13.0 + Vector3(0, 4.5, 0), v.pos + t.toward * 6.0 + Vector3(0, 1, 0))
 		await _shot("escort_tank")
 		await _look(v.pos - t.toward * 45.0 + t.across * 20.0 + Vector3(0, 13, 0), v.pos + t.toward * 20.0)
 		await _shot("escort_line")
