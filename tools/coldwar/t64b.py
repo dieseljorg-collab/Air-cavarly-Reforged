@@ -21,7 +21,7 @@ IN, HALF, FENDER, DECK = 1.05, 1.635, 1.015, 1.36
 GREEN = (.070, .086, .042)
 LOOK = dict(Paint=("paint", GREEN, .72, 0), Gun=("dusty", (.035, .038, .033), .5, .5), Lamp=("clean", (.10, .11, .10), .35, .2), Canvas=("dusty", (.085, .085, .050), .95, 0))
 NUMBER = "628"
-DECALS = [("t64b_number.png", -.62, 1.76, .44, .20, .9)]
+DECALS = [("t64b_number.png", -.395, 1.72, .36, .165, .9)]
 GEAR = dict(wheels=dict(Road=[(y, WHEEL_Z) for y in WHEEL_Y], Idler=[IDLER[:2]], Sprocket=[SPROCKET[:2]]),
             track=dict(x=TRACK_X, links=76, pitch=.164, circles=[(WHEEL_Y[-1], WHEEL_Z, WHEEL_R), (WHEEL_Y[0], WHEEL_Z, WHEEL_R), IDLER] + [(y, .880, .075) for y in ROLLERS] + [SPROCKET], half=.030))
 VIEW, VIEW_Z = 1.0, 1.25

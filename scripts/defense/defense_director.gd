@@ -44,7 +44,7 @@ const WHY_AFTER := 9.0               # s into an attack the radio says what they
 const CHANGE_PLAN := 240.0           # s before an attack: later than this they no longer change its road
 const BARRAGE_TOLD := 110.0          # when a prisoner has told them where to aim
 const THEN_AFTER := 25.0             # s into an attack the radio says where the next one comes
-const BY_ROAD := {"bradley": "m2", "leopard": "leo2", "marder": "marder", "gepard": "gepard"}
+const BY_ROAD := {"bradley": "m2", "leopard": "leo2", "marder": "marder", "gepard": "gepard", "m109": "m109"}
 ## The depot at Sickels: what a helicopter finds to lift, and the C-130 to load.
 const DEPOT := [["stores", Vector2(-160, -29)], ["stores", Vector2(-157.5, -29)], ["stores", Vector2(-155, -29)],
 	["stores", Vector2(-160, -26)], ["stores", Vector2(-157.5, -26)], ["stores", Vector2(-155, -26)],
@@ -354,7 +354,7 @@ func why_not(what: String, p: DefensePost) -> String:
 		return "POSITION LOST"
 	if int(left[what]) <= 0:
 		return "NONE LEFT"
-	const KIND := {"squad": "man", "tow": "tow", "stinger": "stinger", "gun": "m102", "c130": "m102", "vulcan": "m167", "bradley": "m2", "leopard": "leo2", "marder": "marder", "gepard": "gepard"}
+	const KIND := {"squad": "man", "tow": "tow", "stinger": "stinger", "gun": "m102", "c130": "m102", "vulcan": "m167", "bradley": "m2", "leopard": "leo2", "marder": "marder", "gepard": "gepard", "m109": "m109"}
 	if KIND.has(what) and not p.has_room(KIND[what], _coming(KIND[what], p)):
 		return "FULL"
 	match what:
@@ -396,7 +396,7 @@ func order(what: String, p: DefensePost) -> bool:
 	left[what] = int(left[what]) - 1
 	stats["sent"] += 1
 	match what:
-		"bradley", "leopard", "marder", "gepard":
+		"bradley", "leopard", "marder", "gepard", "m109":
 			var t := (DefensePlan.length(p.road) - p.along) / ROAD_SPEED + 20.0
 			_road_jobs.append({"t": t, "post": p, "v": null, "to": Vector3.ZERO, "what": what, "kind": BY_ROAD[what]})
 			p.coming += 1
@@ -496,7 +496,7 @@ func _delivered_by_air(what: String, p: DefensePost, at: Vector3) -> void:
 	_news("%s: %s HAS ARRIVED" % [p.name, DefensePlan.ORDERS[what]["name"]], 2.5)
 
 
-## Tanks, Bradleys, Marders and Gepards come from Fulda. Nobody watches them the whole way: they turn up on the road behind the position.
+## Tanks, Bradleys, Marders, Gepards and M109s come from Fulda. Nobody watches them the whole way: they turn up on the road behind the position.
 func _drive_jobs(dt: float) -> void:
 	for k in range(_road_jobs.size() - 1, -1, -1):
 		var j: Dictionary = _road_jobs[k]

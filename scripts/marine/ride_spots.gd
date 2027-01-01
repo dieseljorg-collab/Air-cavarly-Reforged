@@ -31,6 +31,12 @@ const SPOTS := {
 		"deck": [[Vector3(1.4, 1.96, 1.1), -PI * 0.5], [Vector3(-1.4, 1.96, 1.1), PI * 0.5], [Vector3(1.4, 1.96, 1.75), -PI * 0.5], [Vector3(-1.4, 1.96, 1.75), PI * 0.5], [Vector3(0.45, 1.97, 3.15), PI], [Vector3(-0.45, 1.97, 3.15), PI]]},
 	"gepard": {"driver": Vector3(0.77, 1.90, -1.84), "hatch": true,
 		"deck": [[Vector3(1.42, 1.76, 2.75), -PI * 0.5], [Vector3(-1.42, 1.76, 2.75), PI * 0.5]]},
+	"t64b": {"driver": Vector3(0.0, 1.462, -2.13), "periscope": true,
+		"deck": [[Vector3(1.42, 1.36, 2.0), -PI * 0.5], [Vector3(-1.42, 1.36, 2.0), PI * 0.5]]},
+	"bmp1": {"driver": Vector3(-0.62, 1.875, -0.92), "hatch": true,
+		"deck": [[Vector3(1.12, 1.62, 1.75), -PI * 0.5], [Vector3(-1.12, 1.62, 1.75), PI * 0.5], [Vector3(1.12, 1.62, 2.35), -PI * 0.5], [Vector3(-1.12, 1.62, 2.35), PI * 0.5], [Vector3(0.45, 1.62, 2.75), PI], [Vector3(-0.45, 1.62, 2.75), PI]]},
+	"m109": {"driver": Vector3(-0.86, 1.86, -2.05), "hatch": true},
+	"akatsiya": {"driver": Vector3(-0.6, 1.82, -2.29), "hatch": true},
 	"sa8": {"driver": Vector3(-0.5, 1.78, -2.66), "cab": [Vector3(0.5, 1.78, -2.66), -PI * 0.5]},
 	"m35": {"driver": Vector3(-0.42, 2.14, -0.84),
 		"bench": [[Vector3(0.9, 1.72, 2.9), PI * 0.5], [Vector3(-0.9, 1.72, 2.9), -PI * 0.5], [Vector3(0.9, 1.72, 2.2), PI * 0.5], [Vector3(-0.9, 1.72, 2.2), -PI * 0.5], [Vector3(0.9, 1.72, 1.5), PI * 0.5], [Vector3(-0.9, 1.72, 1.5), -PI * 0.5]]},
@@ -61,14 +67,17 @@ const GUNS := {
 	"125mm": {"gap": 8.0, "ammo": 28, "slew": 0.5, "sound": ["cannon_tank", 4.0, 0.95], "name": "125 MM", "shell": true, "coax": "762x54r"},
 	"120mm": {"gap": 7.0, "ammo": 42, "slew": 0.6, "sound": ["cannon_tank", 4.0, 1.0], "name": "120 MM", "shell": true, "coax": "762x51"},
 	"122mm": {"gap": 9.0, "ammo": 40, "slew": 0.35, "sound": ["howitzer", 4.0, 1.0], "name": "122 MM", "shell": true},
+	"152mm": {"gap": 12.0, "ammo": 40, "slew": 0.35, "sound": ["howitzer", 5.0, 0.9], "name": "152 MM", "shell": true},
+	"155mm": {"gap": 11.0, "ammo": 36, "slew": 0.35, "sound": ["howitzer", 5.0, 0.88], "name": "155 MM", "shell": true},
+	"73mm": {"gap": 7.0, "ammo": 40, "slew": 0.8, "sound": ["cannon_tank", 1.0, 1.2], "name": "73 MM", "shell": true, "coax": "762x54r"},
 	"105mm": {"gap": 7.0, "ammo": 40, "slew": 0.4, "sound": ["howitzer", 3.0, 1.08], "name": "105 MM", "shell": true},
 }
 ## How far up each gun goes in his hands (rad) where VehicleView has no figure, and how far down.
-const UP := {"leo2": 0.35, "t80bv": 0.24, "t72": 0.24, "d30": 0.6, "m102": 0.6, "tow": 0.4, "m113": 0.9, "gun_truck": 0.9, "matv": 0.9, "technical": 1.0}
+const UP := {"leo2": 0.35, "t80bv": 0.24, "t64b": 0.24, "m109": 0.6, "akatsiya": 0.6, "t72": 0.24, "d30": 0.6, "m102": 0.6, "tow": 0.4, "m113": 0.9, "gun_truck": 0.9, "matv": 0.9, "technical": 1.0}
 const DOWN := -0.14
 ## The gunner's eye behind the sight of an open gun, in the gun's own frame.
 ## The same for a gunner inside whose sight sticks out somewhere else than over the gun: in the turret's frame, from the gun's pivot.
-const SCOPES := {"gepard": Vector3(0, 0.97, -1.5), "marder": Vector3(0, 0.62, -0.55)}
+const SCOPES := {"gepard": Vector3(0, 0.97, -1.5), "marder": Vector3(0, 0.62, -0.55), "t64b": Vector3(-0.46, 0.42, 0.1), "bmp1": Vector3(-0.33, 0.22, 0.1), "m109": Vector3(-0.72, 0.51, 0.2), "akatsiya": Vector3(-0.66, 0.52, 0.26)}
 const SIGHTS := {"zu23": Vector3(-0.33, 0.445, 0.5), "m167": Vector3(0, 0.588, 0.76)}
 
 

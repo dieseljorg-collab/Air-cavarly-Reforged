@@ -15,6 +15,7 @@ const MODELS := {
 	"m102": [1.4, 1.4, 9000, 3], "m198": [5.6, 5.1, 12000, 3], "m167": [3.6, 2.0, 8000, 3], "tow": [1.6, 2.0, 4500, 3],
 	"btr70": [7.54, 2.8, 30000, 8], "brdm2": [5.75, 2.35, 24500, 6], "humvee": [4.72, 2.6, 20000, 4], "zu23": [3.12, 2.3, 15500, 3],
 	"leo2": [7.72, 3.7, 66000, 15], "marder": [6.95, 3.4, 51000, 14], "gepard": [7.0, 3.3, 66500, 17], "sa8": [9.3, 3.0, 39500, 10],
+	"m109": [6.3, 3.15, 52500, 15], "akatsiya": [7.77, 3.25, 47500, 14], "t64b": [7.0, 3.42, 51000, 14], "bmp1": [6.74, 3.15, 35500, 14],
 	"stores": [1.25, 1.1, 2600, 1], "bladder": [1.4, 2.2, 3100, 1],
 }
 
@@ -68,7 +69,7 @@ func _model(kind: String, want: Array) -> void:
 		var shown: bool = open != null and open.visible and (view._shut == null or not view._shut.visible)
 		view.open_up(false)
 		_check("%s: its driver's place opens for the player only" % kind, hidden and shown and not open.visible)
-	if kind in ["t80bv", "bmp2", "m2", "m113", "leo2", "marder", "gepard"]:
+	if kind in ["t80bv", "bmp2", "m2", "m113", "leo2", "marder", "gepard", "m109", "akatsiya", "t64b", "bmp1"]:
 		_check("%s: a shoe is %.0f mm long" % [kind, view._shoe * 1000.0], view._shoe > 0.13 and view._shoe < 0.19)
 		v.speed = 4.0
 		view._run_track(0.01)
@@ -95,6 +96,9 @@ func _armour() -> void:
 	_check("a 7.62 door gun doesn't", not _through("bmp2", "762x51", side))
 	_check("the Bradley's side stops 14.5 mm", not _through("m2", "145x114", side))
 	_check("not 30 mm, and no RPG", _through("m2", "30x165", side) and _through("m2", "pg7v", front))
+	_check("a T-64's side does not stop an RPG, its front does", _through("t64b", "pg7v", side) and not _through("t64b", "pg7v", front))
+	_check("the BMP-1's 73 mm goes through a Bradley, not a Leopard's front", _through("m2", "73mm", front) and not _through("leo2", "73mm", front))
+	_check("an M109 stops a rifle, no .50", not _through("m109", "762x54r", side) and _through("m109", "127x108", side))
 	_check("the Leopard's front stops an RPG, a TOW from behind does not stop", not _through("leo2", "pg7v", front) and _through("leo2", "tow2", -front))
 	_check("the Marder's front stops 30 mm, its side does not", not _through("marder", "30x165", front) and _through("marder", "30x165", side))
 	_check("a .50 goes through an SA-8", _through("sa8", "127x99", side))

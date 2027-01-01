@@ -9,10 +9,11 @@ extends Node
 const GROUPS := {
 	"grad": {"name": "GRAD BATTERY", "vehicles": ["bm21", "bm21", "bm21", "ural"]},
 	"guns": {"name": "HOWITZER BATTERY", "vehicles": ["d30", "d30", "d30", "d30", "ural"], "stays": true},
+	"sp_guns": {"name": "2S3 BATTERY", "vehicles": ["akatsiya", "akatsiya", "akatsiya", "ural"]},
 	"depot": {"name": "FUEL AND AMMUNITION", "vehicles": ["uralfuel", "ural", "uralfuel", "ural"]},
 	"hq": {"name": "COMMAND POST", "vehicles": ["btr70", "brdm2", "ural", "btr70"]},
-	"tanks": {"name": "TANK PLATOON", "vehicles": ["t80bv", "t80bv", "t80bv"]},
-	"bmps": {"name": "BMP PLATOON", "vehicles": ["bmp2", "bmp2", "bmp2"]},
+	"tanks": {"name": "TANK PLATOON", "vehicles": ["t64b", "t64b", "t64b"]},
+	"bmps": {"name": "BMP PLATOON", "vehicles": ["bmp1", "bmp2", "bmp1"]},
 	"shilka": {"name": "SHILKA", "vehicles": ["zsu234"], "stays": true},
 	"sam": {"name": "SA-8", "vehicles": ["sa8"], "stays": true},
 }
