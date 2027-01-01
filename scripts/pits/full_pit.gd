@@ -17,7 +17,8 @@ const SYSTEMS := {"uh60": "res://scripts/pits/uh60_systems.gd", "uh1b": "res://s
 	"mig29": "res://scripts/pits/mig29_systems.gd", "tornado": "res://scripts/pits/tornado_systems.gd",
 	"su24": "res://scripts/pits/su24_systems.gd",
 	"rf4": "res://scripts/pits/rf4_systems.gd",
-	"su17": "res://scripts/pits/su17_systems.gd", "mig21": "res://scripts/pits/mig21_systems.gd"}
+	"su17": "res://scripts/pits/su17_systems.gd", "mig21": "res://scripts/pits/mig21_systems.gd",
+	"f104": "res://scripts/pits/f104_systems.gd"}
 const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://scripts/pits/uh1y_screens.gd",
 	"ch47": "res://scripts/pits/ch47_screens.gd", "ah64": "res://scripts/pits/ah64_screens.gd",
 	"c130": "res://scripts/pits/c130_screens.gd", "f16": "res://scripts/pits/f16_screens.gd",
@@ -25,7 +26,8 @@ const SCREENS := {"uh60": "res://scripts/pits/uh60_screens.gd", "uh1y": "res://s
 	"mig29": "res://scripts/pits/mig29_screens.gd", "tornado": "res://scripts/pits/tornado_screens.gd",
 	"su24": "res://scripts/pits/su24_screens.gd",
 	"rf4": "res://scripts/pits/rf4_screens.gd",
-	"su17": "res://scripts/pits/su17_screens.gd", "mig21": "res://scripts/pits/mig21_screens.gd"}
+	"su17": "res://scripts/pits/su17_screens.gd", "mig21": "res://scripts/pits/mig21_screens.gd",
+	"f104": "res://scripts/pits/f104_screens.gd"}
 const ENGINES := ["engine_1", "engine_2", "engine_3", "engine_4"]
 const BUSY := 1.0 / 30.0                  # seconds between steps while you sit in it
 const IDLE := 1.0 / 12.0                  # and while you look from outside
