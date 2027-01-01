@@ -4,6 +4,8 @@
 On the drawing's side view (1610 px wide): y = (821 - px) / 170.9, z = (491 - py) / 170.9.
 """
 from kit import *
+from craft import bridge
+import mg
 
 NAME, SIZE = "btr70", 2048
 GREEN = (.078, .092, .044)
@@ -270,11 +272,11 @@ def under(b):
 def turret(RING=RING):
     """The BPU-1 turret on a ring at RING; the BRDM-2 has it too."""
     t = Part("Turret", RING)
-    n, Z = 40, RING.z
+    n, Z = 64, RING.z
 
-    def ring(z, r, flat=0):
-        return [(math.sin(a) * r, RING.y + min(math.cos(a) * r, flat or 9), z) for a in [math.tau * (i + .5) / n for i in range(n)]]
-    t.loft([ring(Z + 0.01, .700), ring(Z + 0.02, .722), ring(Z + 0.04, .718), ring(Z + 0.33, .440), ring(Z + 0.357, .405), ring(Z + 0.363, .36)], PAINT, True)
+    def ring(z, r):
+        return [(-math.sin(a) * r, RING.y + math.cos(a) * r, z) for a in [math.tau * i / n for i in range(n)]]
+    bridge([ring(Z - .005, .728), ring(Z + .022, .728), ring(Z + .36, .415)]).to(t, PAINT)       # straight walls, flat roof, a hard edge between them
     # the gun's upright front plate, proud of the cone, with slots for gun, machine gun and sight
     y0 = RING.y
     t.loft([[(-.245, y0 + .44, Z + 0.04), (.245, y0 + .44, Z + 0.04), (.245, y0 + .20, Z + 0.365), (-.245, y0 + .20, Z + 0.365)],
@@ -305,13 +307,11 @@ def gun(TRUNNION=TRUNNION):
     x, y, z = TRUNNION
     # ball in the slot, ribbed jacket, barrel, flash cone
     g.lathe([(.0, -.02), (.105, -.02), (.100, .06), (.085, .12), (.062, .15)], (0, y, z), (0, 1, 0), PAINT, 20, cap=False)
-    prof = [(.056, y + .13), (.056, y + .34), (.044, y + .36)]
-    for k in range(5):
-        a = y + .40 + k * .11
-        prof += [(.044, a), (.050, a + .008), (.050, a + .032), (.044, a + .040)]
-    prof += [(.044, y + .96), (.024, y + .985), (.022, y + 1.12), (.030, y + 1.14), (.040, y + 1.28)]
-    barrel(g, prof, 0, z, GUN, 16, .015)
-    barrel(g, [(.030, y + .02), (.030, y + .26), (.016, y + .28), (.014, y + .52), (.019, y + .53), (.019, y + .60)], .16, z + .005, GUN, 10, .008)
+    with mg.at(g, (0, y, z)):
+        mg.kpvt_barrel(g)
+    with mg.at(g, (.16, y - .20, z + .005)):
+        g.lathe([(0, .20), (.034, .20), (.034, .30), (.028, .315), (.015, .315)], (0, 0, 0), (0, 1, 0), PAINT, 12, cap=False)
+        mg.pkt_barrel(g)
     # the turret's searchlight rides with the gun
     g.pipe([(.075, y + .12, z + .02), (.22, y + .16, z + .10), (.30, y + .16, z + .10)], .016, PAINT, 8)
     head_lamp(g, (.33, y + .24, z + .115), .092, .15, False)

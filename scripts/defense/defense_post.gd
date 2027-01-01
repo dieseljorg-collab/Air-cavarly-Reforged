@@ -22,15 +22,16 @@ const SLOTS := {
 	"m102": [Vector2(-22, -62), Vector2(22, -62), Vector2(46, -74)],
 	"m167": [Vector2(-46, -22), Vector2(46, -22)],
 	"m198": [Vector2(0, -80)],
+	"m109": [Vector2(-34, -92), Vector2(34, -96)],
 	"vehicle": [Vector2(-104, 6), Vector2(104, 6), Vector2(84, -26), Vector2(-84, -26)],
 	"gepard": [Vector2(-66, -54), Vector2(70, -54)],
 	"stinger": [Vector2(-30, -34), Vector2(30, -34), Vector2(0, -44)],
 }
 const ON_TRACKS := ["m2", "m113", "leo2", "marder"]      # these share the "vehicle" places
 const LANDING := Vector2(0, -26)     # where the helicopters come down
-const SHELLS := {"m102": 24, "m198": 14}    # beside a gun when it comes
-const SHELLS_BOX := {"m102": 30, "m198": 16}     # what an ammunition load brings for each
-const WORTH := {"tow": 4.0, "m102": 3.0, "m198": 4.0, "m167": 2.0, "m2": 6.0, "m113": 2.0, "leo2": 9.0, "marder": 6.0, "gepard": 3.0, "stinger": 1.0, "man": 0.5}
+const SHELLS := {"m102": 24, "m198": 14, "m109": 20}    # beside a gun when it comes
+const SHELLS_BOX := {"m102": 30, "m198": 16, "m109": 20}     # what an ammunition load brings for each
+const WORTH := {"tow": 4.0, "m102": 3.0, "m198": 4.0, "m109": 5.0, "m167": 2.0, "m2": 6.0, "m113": 2.0, "leo2": 9.0, "marder": 6.0, "gepard": 3.0, "stinger": 1.0, "man": 0.5}
 
 var battle: Battlefield
 var name := ""
@@ -169,7 +170,7 @@ func summary() -> String:
 	var parts := PackedStringArray()
 	if fit_men() > 0:
 		parts.append("%d MEN" % fit_men())
-	for k: Array in [["tow", "TOW"], ["m102", "M102"], ["m198", "M198"], ["m167", "VULCAN"], ["stinger", "STINGER"], ["m2", "M2"], ["m113", "M113"], ["leo2", "LEOPARD"],
+	for k: Array in [["tow", "TOW"], ["m102", "M102"], ["m198", "M198"], ["m109", "M109"], ["m167", "VULCAN"], ["stinger", "STINGER"], ["m2", "M2"], ["m113", "M113"], ["leo2", "LEOPARD"],
 			["marder", "MARDER"], ["gepard", "GEPARD"]]:
 		if count(k[0]) > 0:
 			parts.append("%d %s" % [count(k[0]), k[1]])
@@ -360,10 +361,15 @@ func man_gun(v: VehicleBrain) -> void:
 	v.home = v.pos
 	v.home_heading = v.heading
 	battle.motor_pool.man(v, ["rifleman", "machine_gunner"], "%s %s" % [name, v.stat("name")])
-	if SHELLS.has(v.kind) and not battle.motor_pool.ground_fire.shells.has(v.id):
-		battle.motor_pool.ground_fire.shells[v.id] = SHELLS[v.kind]
+	first_load(v)
 	if v not in guns:
 		guns.append(v)
+
+
+## The shells a gun comes with.
+func first_load(v: VehicleBrain) -> void:
+	if SHELLS.has(v.kind) and not battle.motor_pool.ground_fire.shells.has(v.id):
+		battle.motor_pool.ground_fire.shells[v.id] = SHELLS[v.kind]
 
 
 ## An ammunition load: missiles, shells and Stingers for what stands here. False if nothing here needs any.

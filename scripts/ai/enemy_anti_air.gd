@@ -64,6 +64,8 @@ const ROLE_FIRE := {
 		"rest": Vector2(1.4, 2.6), "range": 3.1, "range_error": 0.02, "tracer": 4, "lead_sight": true},
 	"mg3": {"round": "762x51", "burst": Vector2i(10, 18), "gap": 0.055, "spread": 0.7, "damage": 11.0,
 		"rest": Vector2(1.5, 3.0), "range": 1.3, "range_error": 0.13, "tracer": 4},
+	"pkt": {"round": "762x54r", "burst": Vector2i(8, 15), "gap": 0.08, "spread": 0.7, "damage": 11.0,
+		"rest": Vector2(1.6, 3.2), "range": 1.3, "range_error": 0.13, "tracer": 4},
 	"rh202": {"round": "20x139", "burst": Vector2i(5, 10), "gap": 0.07, "spread": 0.26, "damage": 62.0,
 		"rest": Vector2(1.6, 3.2), "range": 2.6, "range_error": 0.08, "tracer": 2},
 	# Gepard: twin 35 mm laid by radar like the Shilka's, slower but each shell counts for more

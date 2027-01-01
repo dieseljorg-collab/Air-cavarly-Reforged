@@ -15,7 +15,7 @@ extends Node3D
 
 const WHEEL_RADIUS := {"gun_truck": 0.47, "matv": 0.59, "technical": 0.365, "t72": 0.38, "scud": 0.8, "m1a1": 0.3175, "zsu234": 0.335}      # the others are measured
 ## How far up a gun points at an aircraft (rad), where it isn't the usual 0.6.
-const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45, "bmp2": 1.29, "m2": 1.03, "m113": 0.9, "m167": 1.1, "leo2": 0.35, "marder": 1.0, "gepard": 1.45, "sa8": 0.35}
+const MAX_ELEVATION := {"zu23": 1.45, "zsu234": 1.45, "bmp2": 1.29, "m2": 1.03, "m113": 0.9, "m167": 1.1, "leo2": 0.35, "marder": 1.0, "gepard": 1.45, "sa8": 0.35, "t64b": 0.24, "bmp1": 0.52, "m109": 0.9, "akatsiya": 0.9}
 const TRACK_SHADER := preload("res://scripts/ai/track.gdshader")
 ## A tank gun or howitzer firing rocks the vehicle back this far (rad) for about half a second.
 const KICK := 0.022
