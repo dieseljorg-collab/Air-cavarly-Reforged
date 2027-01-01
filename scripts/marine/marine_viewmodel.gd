@@ -48,8 +48,9 @@ const RECOIL := {"VM_M16A2": [0.02, 0.04, 0.008], "VM_CAR15": [0.022, 0.045, 0.0
 ## How far the bolt (with the M21's operating rod) runs back (m).
 const BOLT := {"VM_M16A2": 0.055, "VM_CAR15": 0.055, "VM_M21": 0.075}
 ## The reload: from where the left hand holds the weapon to under its magazine.
-const TO_MAG := {"VM_M16A2": Vector3(0.01, -0.13, 0.20), "VM_CAR15": Vector3(0.01, -0.13, 0.14),
-	"VM_M249": Vector3(0.0, -0.11, 0.12), "VM_M21": Vector3(0.01, -0.10, 0.18)}
+const TO_MAG := {"VM_M16A2": Vector3(0.0, -0.158, 0.18), "VM_CAR15": Vector3(0.0, -0.158, 0.14),
+	"VM_M249": Vector3(0.0, -0.116, 0.09), "VM_M21": Vector3(0.0, -0.116, 0.15)}
+const TO_MAG_M203 := Vector3(0.0, -0.112, 0.18)        # that hand starts lower, under the launcher
 ## The eye comes as near to an iron sight as in life; the picture would be cut open by the camera's
 ## near plane there, so the whole weapon grows round the eye, which changes nothing in the view.
 const NEAR_SCALE := 2.6
@@ -181,7 +182,9 @@ static func _sheet(id: String) -> StandardMaterial3D:
 	var orm: Texture2D = load(SHEET % [id, "orm"])
 	m.roughness_texture = orm
 	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-	m.metallic = 1.0
+	# half the metal: the open sky would turn black steel pale blue and make its edges sparkle
+	m.metallic = 0.45
+	m.metallic_specular = 0.28
 	m.metallic_texture = orm
 	m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 	return m
@@ -314,7 +317,7 @@ func step(dt: float, aiming: bool, moving: bool, running: bool, crouched: bool, 
 	var mag_shown := true
 	var cover := 0.0
 	var belt := true
-	var under: Vector3 = TO_MAG.get(weapon, Vector3.ZERO)
+	var under: Vector3 = TO_MAG_M203 if launcher else TO_MAG.get(weapon, Vector3.ZERO)
 	if reloading:
 		rk = smoothstep(0.0, 0.15, reload) * (1.0 - smoothstep(0.85, 1.0, reload))
 		var fetch := Vector3(-0.10, -0.34, 0.10)       # down to the pouch and back

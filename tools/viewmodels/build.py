@@ -7,6 +7,7 @@ import sys
 import smith as S
 from PIL import Image
 import numpy as np
+from scipy.ndimage import distance_transform_edt
 
 bpy = S.bpy
 work = sys.argv[1]
@@ -43,7 +44,8 @@ bpy.ops.export_scene.gltf(filepath=os.path.join(GAME, "models", "marine_viewmode
 out = os.path.join(GAME, "textures", "marine")
 os.makedirs(out, exist_ok=True)
 for sheet in ("m16", "car15", "m249", "m21", "hands_us", "hands_aircrew"):
-    for k in ("colour", "normal", "orm"):
+    near = None
+    for k in ("orm", "colour", "normal"):
         im = bpy.data.images.load("%s/%s_%s.png" % (work, sheet, k))
         if k != "colour":
             im.colorspace_settings.name = "Non-Color"
@@ -51,9 +53,12 @@ for sheet in ("m16", "car15", "m249", "m21", "hands_us", "hands_aircrew"):
         a = np.empty(n * n * 4, np.float32)
         im.pixels.foreach_get(a)
         a = a.reshape(n, n, 4)[::-1, :, :3]
-        p = Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
+        if k == "orm":                                     # nothing baked has a shade under 0.3: the rest is the empty ground
+            near = distance_transform_edt(a[..., 0] < 0.2, return_distances=False, return_indices=True)
         if k == "colour" and np.mean(a.max(2) > 0.06) < 0.35:
             raise SystemExit("%s: most of the sheet is empty, look at its layout" % sheet)
+        a = a[near[0], near[1]]                            # every empty spot takes its nearest neighbour, or edges glitter in the game
+        p = Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
         want = {"colour": n, "normal": 1024, "orm": n // 2}[k]
         if want != n:
             p = p.resize((want, want), Image.LANCZOS)
