@@ -3,7 +3,7 @@
 The sounds here are made by the scripts in `tools/audio/`: some synthesised from scratch (filtered noise, tones and
 impulse trains in numpy), some built from public domain recordings (`tools/audio/recordings/`, listed below with their
 sources). All are released under **CC0 1.0** (public domain dedication), except the spoken voices, which carry a
-CC BY 4.0 credit (see below): https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 4.0 credit, and what is made from the Freesound recordings, whose authors are credited at the end: https://creativecommons.org/publicdomain/zero/1.0/
 
 | File | What it is | Source | Licence |
 | --- | --- | --- | --- |
@@ -11,10 +11,10 @@ CC BY 4.0 credit (see below): https://creativecommons.org/publicdomain/zero/1.0/
 | turbine_loop | T700 turbine whine and exhaust roar, 2 s loop | synthesised | CC0 |
 | turbine_start | Starter, light-off and spool-up, 9 s | synthesised | CC0 |
 | minigun_spinup, minigun_spindown | M134's barrel motor | synthesised | CC0 |
-| rifle_*, mg_shot, sniper_shot, m60_*, heavy_mg_*, dshk_*, minigun_loop | Rifles and machine guns; the bursts repeat a real shot at the gun's rate of fire | real recordings (table below) + make_real.py | CC0 |
-| autocannon_*, m621_burst_loop, gun_*_loop, a10_gun_loop, a10_gun_end | 20 to 30 mm cannons, from a real 37 mm gun and a .50 calibre machine gun at each cannon's rate of fire | real recordings + make_real.py | CC0 |
+| rifle_* (AK-47), m16_*, mg_shot, sniper_shot, m60_*, heavy_mg_*, dshk_*, minigun_loop | Rifles and machine guns; the bursts repeat a real shot at the gun's rate of fire | real recordings (table below) + make_real.py | CC0 |
+| autocannon_*, m621_burst_loop, gun_*_loop, a10_gun_loop, a10_gun_end | 20 to 30 mm cannons, from a real 30 mm Mk 46 and a 20 mm Phalanx (the M61 Gatling) at each cannon's rate of fire | real recordings + make_real.py | CC0 |
 | cannon_*, howitzer_*, blast_*, explosion_* | Tank guns, howitzers, bombs and grenades, near and far | real recordings + make_real.py | CC0 |
-| rpg_launch, ffar_rocket_*, s5_rocket_*, sneb_rocket_*, hot_launch, flare_pop | Rockets and missiles leaving, from a real bazooka and rocket; flare cartridge | real recordings + make_real.py | CC0 |
+| rpg_launch, ffar_rocket_*, s5_rocket_*, sneb_rocket_*, hot_launch, hellfire_launch, flare_pop | Rockets and missiles leaving, from a real bazooka and rocket; flare cartridge | real recordings + make_real.py | CC0 |
 | bullet_crack, hit_metal_*, *_door_open, *_door_close, wind_loop | Bullets passing and hitting metal, doors, wind | real recordings + make_real.py | CC0 |
 | radio_* | Squad and crew radio calls | Piper + radio filter (make_radio.py), see below | CC BY 4.0 credit |
 | caution_chime, warning_loop, hit_alarm | Cockpit caution and warning tones | synthesised | CC0 |
@@ -31,7 +31,8 @@ To swap in real recordings later, drop an .ogg with the same name in this folder
 here with its source and licence). GameAudio picks up whatever is in the folder by name.
 | uh1b_rotor_loop, uh1b_rotor_slap_loop | UH-1B two-blade rotor (11 Hz, 2 s loops), normal and blade slap | synthesised by tools/audio/make_uh1b_sounds.py | CC0 |
 | uh1b_tailrotor_loop, uh1b_turbine_loop, uh1b_cabin_loop | Huey tail rotor, T53 whine, open-door cabin | synthesised | CC0 |
-| uh1b_startup, uh1b_shutdown | Huey start-up and shutdown with rotor run-up/run-down | synthesised | CC0 |
+| uh1b_startup | Huey start-up, a minute in 16 s | real recording (table below) + make_real.py | CC BY |
+| uh1b_shutdown | Huey shutdown with rotor run-down | synthesised | CC0 |
 | fire_bottle | Engine fire bottle discharge (squib pop + halon rush) | synthesised (make_sounds.py fire_bottle) | CC0 |
 | gazelle_rotor_loop, gazelle_turbine_loop | Gazelle 3-blade rotor (19 Hz, 2 s loop), Astazou whine + fenestron buzz | synthesised by tools/audio/make_gazelle_sounds.py | CC0 |
 | gazelle_startup, gazelle_shutdown | Gazelle start-up, shutdown | synthesised | CC0 |
@@ -64,7 +65,7 @@ sound effects of the USC Cinema and Sunset Editorial collections on archive.org,
 | heli_two_blade | R03-02 Helicopter Flying in Place | https://archive.org/details/Red_Library_Aircraft_Misc |
 | heli_turbine | R03-07 Jet Helicopter In and Stop | https://archive.org/details/Red_Library_Aircraft_Misc |
 | heli_hover, heli_fast, heli_fast_near | G36-19 Constant Hover, G36-11 In Hovering, G36-20 Hovers | https://archive.org/details/GOLD_TAPE_36_Helicopters |
-| jet_far, jet_steady, jet_whine | G08-22, G08-23, G09-18 Constant Jet Noise | https://archive.org/details/GOLD_TAPE_08_09_10_11_Aircraft-Jets |
+| jet_steady, jet_whine | G08-23, G09-18 Constant Jet Noise | https://archive.org/details/GOLD_TAPE_08_09_10_11_Aircraft-Jets |
 | jet_taxi, jet_f4, jet_f105 | G08-27 Jet Idle or Taxi, G08-25 4-E Jet Constant Noise, G10-04 F-105 Jet Constant Whine | https://archive.org/details/GOLD_TAPE_08_09_10_11_Aircraft-Jets |
 | army_truck, bulldozer, light_tank, tanks_close | G15-02 Steady Army Truck, G15-18 Bulldozer Driving, G15-21 Light Tank, G15-26 Tanks Close Up | https://archive.org/details/GOLD_TAPE_15_Tanks_Bulldozers |
 
@@ -72,21 +73,10 @@ The shots, blasts, rockets, impacts, doors and wind that `tools/audio/make_real.
 
 | cut | recording | from second | item |
 |---|---|---|---|
-| rifle_a | G35-17-Rifle Cracks | 2.32 | https://archive.org/details/GOLD_TAPE_35_Gun_Shots |
-| rifle_b | G35-17-Rifle Cracks | 8.15 | https://archive.org/details/GOLD_TAPE_35_Gun_Shots |
-| rifle_c | G35-17-Rifle Cracks | 6.2 | https://archive.org/details/GOLD_TAPE_35_Gun_Shots |
 | rifle_open_a | RIFLE/GUNRif_Rifle shots with good reverb_CS_USC | 8.68 | https://archive.org/details/SSE_Library_GUNS |
-| rifle_field_a | R12-09-Rifle Shots, Natural Reverb | 0.28 | https://archive.org/details/Red_Library_Guns_Misc |
-| rifle_field_b | R12-09-Rifle Shots, Natural Reverb | 17.66 | https://archive.org/details/Red_Library_Guns_Misc |
-| fifty_a | AUTOMATIC/GUNAuto_50 cal Browning machine gun_CS_USC | 2.1 | https://archive.org/details/SSE_Library_GUNS |
-| fifty_b | R12-10-Large Machine Gun | 7.5 | https://archive.org/details/Red_Library_Guns_Machine |
-| gun37_a | ARTILLERY/GUNArtl_squad firing 37mm anti tank guns_CS_USC | 3.38 | https://archive.org/details/SSE_Library_GUNS |
-| gun37_b | G33-02_37mm Anti-Tank Gun | 3.61 | https://archive.org/details/GOLD_TAPE_33_Explosions_and_War |
-| gun37_c | G33-02_37mm Anti-Tank Gun | 16.4 | https://archive.org/details/GOLD_TAPE_33_Explosions_and_War |
 | gun75_a | R12-37-75mm Gun Firing | 13.68 | https://archive.org/details/Red_Library_Guns_Artillery |
 | gun75_b | R12-37-75mm Gun Firing | 9.62 | https://archive.org/details/Red_Library_Guns_Artillery |
 | gun155 | R12-36-155mm Howitzer Fires | 8.25 | https://archive.org/details/Red_Library_Guns_Artillery |
-| gun_big | R12-38-Large Artillery Gun | 5.47 | https://archive.org/details/Red_Library_Guns_Artillery |
 | gun_away_a | G33-20-Loud Burst and Roar | 10.22 | https://archive.org/details/GOLD_TAPE_33_Explosions_and_War |
 | gun_away_b | G33-20-Loud Burst and Roar | 4.28 | https://archive.org/details/GOLD_TAPE_33_Explosions_and_War |
 | blast_a | R30-06-Big Crisp Explosions | 3.15 | https://archive.org/details/Red_Library_Explosions |
@@ -108,3 +98,25 @@ The shots, blasts, rockets, impacts, doors and wind that `tools/audio/make_real.
 | car_door_a | G31-14-Car Door | 3.28 | https://archive.org/details/GOLD_TAPE_31_Doors |
 | car_door_b | G31-14-Car Door | 7.13 | https://archive.org/details/GOLD_TAPE_31_Doors |
 | wind | GENERAL/WIND_Jim Cook?s wind; bluster; prairie wind_CS_USC | 8 | https://archive.org/details/SSE_Library_WIND |
+
+From Freesound, downloaded there by the project's owner, cut and changed (loops, pitch, loudness) by the same scripts:
+
+| cuts | recording | author | page | licence |
+|---|---|---|---|---|
+| ak47_a, ak47_b, ak47_c | Rifle Gun Shot AK47 | felix.blume | https://freesound.org/s/136399/ | CC0 |
+| m16_a, m16_b, m16_c | Real M16 (shot) | Carmelomike | https://freesound.org/s/255217/ | CC BY |
+| m60_burst, m60_a, m60_b, m60_c, m60_last | Authentic M60 Firing | FranklinRook1984 | https://freesound.org/s/538302/ | CC0 |
+| m2_a, m2_b, m2_c, m2_d | 50 Caliber MG | qubodup | https://freesound.org/s/183656/ | CC0 |
+| mk46_a, mk46_b, mk46_c, mk46_d | Mk 46 30mm gun - automatic fire | qubodup | https://freesound.org/s/162259/ | CC0 |
+| phalanx, phalanx_end | Navy MK 15 Phalanx CIWS Anti-Air Fast Burst | qubodup | https://freesound.org/s/163119/ | CC0 |
+| m777 | M777 Howitzer 1 | Logicogonist | https://freesound.org/s/685279/ | CC0 |
+| abrams_gun_a, abrams_gun_b | M1 Abrams Tank Engine and Shots | qubodup | https://freesound.org/s/169743/ | CC0 |
+| hellfire | AGM-114 Hellfire Rocket Missile Launch | qubodup | https://freesound.org/s/162368/ | CC0 |
+| bullet | Real Bullet Flyby Sound | qubodup | https://freesound.org/s/855248/ | CC0 |
+| uh60_hover | blackhawk.wav | john.sipos | https://freesound.org/s/156678/ | CC0 |
+| huey_hover, huey_start | UH-1 "Huey" Iroquois Helicopter | OroborosNZ | https://freesound.org/s/157722/ | CC BY |
+| huey_slap | UH-1 helicopter.wav | Rmutt | https://freesound.org/s/156906/ | CC0 |
+| chinook | Chinook rotor slap in high wind | surrey_film | https://freesound.org/s/84472/ | CC0 |
+| hercules | Hercules C130 | Sandermotions | https://freesound.org/s/330816/ | CC0 |
+| f15_takeoff | F-15TakeoffBinaural | daveincamas | https://freesound.org/s/199272/ | CC BY |
+| abrams_turbine | Start-up Sound - U.S. Army M1A1 Tank - Gas Turbine Engine | adr1911 | https://freesound.org/s/542582/ | CC0 |

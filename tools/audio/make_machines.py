@@ -108,9 +108,9 @@ def filt(x, lo, hi):
     return np.fft.irfft(np.fft.rfft(x) / np.sqrt(1 + (lo / f) ** 6) / np.sqrt(1 + (f / hi) ** 6), len(x))
 
 
-def looped(name, n, pitch=1.0):
+def looped(name, n, pitch=1.0, flat=False):
     """A steady stretch of a recording as a loop of n samples: its end fades into its beginning."""
-    x = recording(name)
+    x = steady(recording(name)) if flat else recording(name)
     x = np.interp(np.arange(int(len(x) / pitch)) * pitch, np.arange(len(x)), x)
     fade = int(0.6 * SR)
     while len(x) < n + fade:                    # too short: on with it from the start, crossfaded the same way
@@ -120,6 +120,37 @@ def looped(name, n, pitch=1.0):
     y = x[:n].copy()
     y[:fade] = x[:fade] * k + x[n:n + fade] * k[::-1]
     return y / np.std(y)
+
+
+def steady(x, seconds=0.5):
+    """An aircraft going by, held at one loudness."""
+    w = int(seconds * SR)
+    total = np.concatenate([[0], np.cumsum(np.pad(x ** 2, w, "reflect"))])
+    power = (total[2 * w + 1:] - total[: -2 * w - 1])[: len(x)] / (2 * w + 1)
+    power = np.concatenate([power, np.full(len(x) - len(power), power[-1])])
+    return x / np.sqrt(power + 1e-9)
+
+
+def beat_loop(name, hz, want, seconds, flat=False):
+    """A recording whose blades or rounds come `hz` times a second, as a loop of `seconds` in which they come `want` times:
+    it closes on a beat, where the recording fits itself best."""
+    x = recording(name)
+    if flat:
+        x = steady(x)
+    pitch = want / hz
+    x = filt(np.interp(np.arange(int(len(x) / pitch)) * pitch, np.arange(len(x)), x), 30, 15500)
+    n = int(round(round(seconds * want) / want * SR))
+    fade, beat = int(min(0.35, 2.5 / want) * SR), int(SR / want)
+    top = len(x) - n - fade
+    if top < 0:
+        raise ValueError("%s is too short for %.1f s" % (name, seconds))
+    low = filt(x, 40, 1200)
+    lead = min(top, beat)                              # the loop starts at `lead`; what runs on past its end fades into that start
+    best = max(range(max(-beat // 2, -lead), min(beat // 2, top - lead) + 1, 4), key=lambda d: np.dot(low[lead: lead + fade], low[lead + n + d: lead + n + d + fade]))
+    k = np.sin(np.linspace(0, np.pi / 2, fade))
+    y = x[lead: lead + n + best].copy()
+    y[:fade] = y[:fade] * k + x[lead + n + best: lead + n + best + fade] * k[::-1]
+    return np.interp(np.arange(n) * len(y) / n, np.arange(len(y)), y, period=len(y)) / np.std(y)
 
 
 def blade_cuts(name, hz):
@@ -159,7 +190,7 @@ CHARACTER = {
     "uh60": ("heli_fast", 20.0, 0.92, 175, 0.8, 1.2, 0.55, 0.9),          # a quick soft chop with a lot of air in it
     "ah64": ("heli_fast_near", 19.6, 0.80, 150, 1.5, 1.7, 0.25, 0.9),     # a harder, lower growl
     "uh1b": ("heli_two_blade", 11.7, 0.88, 105, 1.3, 2.6, 0.30, 1.6),     # wop, wop, wop
-    "ah1f": ("heli_hover", 11.5, 1.18, 245, 2.0, 2.9, 0.22, 1.3),         # the same rotor on a thin body: drier, sharper
+    "ah1f": ("huey_hover", 10.73, 1.12, 245, 2.0, 2.9, 0.22, 1.3),         # the same rotor on a thin body: drier, sharper
     "uh1y": ("heli_fast", 20.0, 1.05, 285, 0.6, 0.8, 0.40, 0.7),          # smooth, nearly a purr
     "ah1z": ("heli_fast_near", 19.6, 1.18, 400, 1.1, 1.0, 0.30, 0.7),     # the same rotor, leaner and higher
     "ch47": ("heli_two_blade", 11.7, 0.74, 95, 1.9, 2.0, 0.35, 1.2),      # wocka-wocka: the rear blades cut the front ones' wake
@@ -200,7 +231,22 @@ def voice(x, centre, edgy):
     return np.fft.irfft(np.fft.rfft(x) * 10 ** ((ridge + slope) / 20), len(x))
 
 
+# the real type was recorded: cut, blades a second there, seconds of the loop, how much of the built one goes under it
+REAL_ROTORS = {"uh60": ("uh60_hover", 17.20, 8.0, 0.0), "uh1b": ("huey_hover", 10.73, 8.0, 0.0), "ch47": ("chinook", 12.31, 4.0, 0.45)}
+
+
 def rotor(kind):
+    if kind not in REAL_ROTORS:
+        return built_rotor(kind)
+    source, hz, seconds, under = REAL_ROTORS[kind]
+    want = ROTORS[kind][0] * ROTORS[kind][1] / 60
+    x = beat_loop(source, hz, want, seconds, under > 0)
+    if under:
+        x = x + under * built_rotor(kind)[: len(x)] / 10 ** (-17 / 20)
+    return rms(x)
+
+
+def built_rotor(kind):
     r = np.random.default_rng(100 + list(ROTORS).index(kind))
     blades, rpm, radius, chord, low = ROTORS[kind]
     source, source_hz, pitch, centre, edgy, deep, airy, real = CHARACTER[kind]
@@ -247,6 +293,8 @@ def rotor(kind):
 
 def slap(kind):
     """Blade slap: each blade hits the tip vortex of the one before it. Sharp cracks in twos and threes."""
+    if kind == "uh1b":                                          # a real one, coming straight at you
+        return rms(filt(beat_loop("huey_slap", 10.88, 10.8, 5.0, True), 90, 12000), -18.0)
     r = np.random.default_rng(200 + list(ROTORS).index(kind))
     blades, rpm, radius, chord, low = ROTORS[kind]
     n, at, amp, bpf = blade_times(kind, r)
@@ -360,7 +408,8 @@ def prop(kind="c130"):
         for h in range(1, 16):
             x += 0.86 ** h * (1.25 if h in (2, 3) else 1.0) * tones(n, base * h, r, 0.0004, 0.12, 0.08)
     rip = noise(n, 200, 3200, -4.5, r) * (1 + 0.5 * np.sin(TAU * 68 * np.arange(n) / SR)) * np.clip(1 + 0.15 * slow(n, 3, r), 0.3, 2)
-    return rms(x / np.std(x) + 0.55 * rip / np.std(rip) + 0.35 * noise(n, 30, 200, -3, r), -17.0)
+    real = looped("hercules", n, 1.0, True)                          # four of them going over
+    return rms(x / np.std(x) + 0.55 * rip / np.std(rip) + 0.35 * noise(n, 30, 200, -3, r) + 1.3 * real, -17.0)
 
 
 # --- jets --------------------------------------------------------------------------------------------------------
@@ -422,7 +471,7 @@ def roar(kind):
     x *= np.clip(1 + 0.16 * slow(n, 4, r) + 0.08 * slow(n, 14, r), 0.35, 2)
     if kind == "jet_burner":                                      # the flame's own howl in the pipe
         x += 0.10 * tones(n, 74, r, 0.02, 0.6, 0.9) + 0.35 * noise(n, 28, 80, 0, r)
-    x = x / np.std(x) + (0.9 * looped("jet_steady", n, 1.0) if kind == "jet_roar" else 0.5 * looped("jet_far", n, 0.7))
+    x = x / np.std(x) + (0.9 * looped("jet_steady", n, 1.0) if kind == "jet_roar" else 0.8 * filt(looped("f15_takeoff", n, 1.0, True), 30, 1800))
     return rms(x, -16.0)
 
 
@@ -498,7 +547,10 @@ def tank_turbine(kind):
     x = sum(a * tones(n, hz, r, 0.002, 0.3, 0.45) for hz, a in ((n1, .35), (2 * n1, .3), (n1 * 5.03, .55), (n1 * 7.4, .3), (n1 * 11, .22)))
     fan = tones(n, 610, r, 0.002, 0.2, 0.3) + 0.4 * tones(n, 1220, r, 0.002, 0.2, 0.3)
     low = noise(n, 45, 420, -2.5, r) * np.clip(1 + 0.2 * slow(n, 6, r), 0.3, 2)
-    return rms(x / np.std(x) + 0.3 * fan + 1.0 * low + 0.6 * noise(n, 500, 7000, -3, r), -18.0)
+    x = x / np.std(x) + 0.3 * fan + 1.0 * low + 0.6 * noise(n, 500, 7000, -3, r)
+    if kind == "agt1500":                            # the M1A1's own
+        x = 0.6 * x / np.std(x) + 1.4 * looped("abrams_turbine", n)
+    return rms(x, -18.0)
 
 
 # --- running gear, at 8 m/s ----------------------------------------------------------------------------------------

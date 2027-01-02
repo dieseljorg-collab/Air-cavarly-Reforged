@@ -7,10 +7,11 @@ extends RefCounted
 ## at 100 % rotor speed). `slap` is how readily the rotor slaps, `always` how much it does so in any flight (two broad
 ## blades, a tandem), `reach` the size of the noise in metres (AudioStreamPlayer3D.unit_size), `mix` how loud rotor,
 ## tail rotor and turbine are next to each other, dB: a Gazelle is its fan, a Hind its turbines, a Huey its rotor.
+## The Black Hawk's and the Huey's rotor are recordings of the whole helicopter, so their other parts only add to it.
 const HELIS := {
-	"uh60": {"slap": 0.6, "reach": 30.0, "mix": [0.0, -1.0, 1.0]},
+	"uh60": {"slap": 0.6, "reach": 30.0, "mix": [3.0, -4.0, -2.0]},
 	"ah64": {"slap": 0.7, "reach": 30.0, "mix": [1.0, 4.0, -4.0]},
-	"uh1b": {"slap": 1.0, "always": 0.42, "reach": 36.0, "mix": [2.0, -3.0, -1.0]},
+	"uh1b": {"slap": 1.0, "always": 0.42, "reach": 36.0, "mix": [2.0, -8.0, -6.0]},
 	"ah1f": {"slap": 1.0, "always": 0.30, "reach": 34.0, "mix": [0.0, 1.0, 2.0]},
 	"uh1y": {"slap": 0.5, "reach": 28.0, "mix": [0.0, -1.0, 0.0]},
 	"ah1z": {"slap": 0.6, "reach": 28.0, "mix": [-2.0, 1.0, 4.0]},
