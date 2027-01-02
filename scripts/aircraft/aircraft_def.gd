@@ -1458,7 +1458,7 @@ func _ah64() -> void:
 	sounds = {
 		"rotor": "uh1y_rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
 		"gun_loop": "m621_burst_loop", "gun_spinup": "", "gun_spindown": "",
-		"missile": "hot_launch",
+		"missile": "hellfire_launch",
 		"rocket": ["ffar_rocket_0", "ffar_rocket_1"], "door_open": "", "door_close": "",
 	}
 	# four blades at 289 rpm = 19.3 blade passes a second (the UH-1Y loop is 22 Hz at pitch 1)
@@ -1558,7 +1558,7 @@ func _ah1z() -> void:
 	sounds = {
 		"rotor": "uh1y_rotor_loop", "turbine": "turbine_loop", "start": "turbine_start",
 		"gun_loop": "m621_burst_loop", "gun_spinup": "", "gun_spindown": "",
-		"missile": "hot_launch",
+		"missile": "hellfire_launch",
 		"rocket": ["ffar_rocket_0", "ffar_rocket_1"], "door_open": "", "door_close": "",
 	}
 	blade_hz_in_loop = 22.0

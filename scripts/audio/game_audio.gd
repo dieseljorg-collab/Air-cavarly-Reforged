@@ -478,7 +478,7 @@ func _on_shot(at: Vector3, role: String, team: int) -> void:
 			else:
 				_big_gun("125mm", at, pitch)
 		"grad": play_at("rpg_launch", at, 6.0, pitch * 0.72)
-		_: play_at("rifle_%d" % _rng.randi_range(0, 2), at, -2.0, pitch)
+		_: play_at(("m16_%d" if team == SoldierBrain.FRIENDLY else "rifle_%d") % _rng.randi_range(0, 2), at, -2.0, pitch)     # an M16, an AK
 	if team == SoldierBrain.ENEMY:
 		_contact(at)
 		# rounds aimed at the aircraft snap past it now and then
