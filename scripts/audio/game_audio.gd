@@ -108,6 +108,8 @@ func setup(h: Helicopter, b: Battlefield) -> void:
 	if heli.flares:
 		heli.flares.dispensed.connect(func(at: Vector3) -> void:
 			play_at("flare_pop", at, -2.0, _rng.randf_range(0.92, 1.08), false))
+	heli.drag_chute.opened.connect(func(at: Vector3) -> void:
+		play_at("drag_chute", at, 3.0, _rng.randf_range(0.97, 1.03), false))
 	heli.missile_warned.connect(func() -> void: play_ui("missile_warning", -3.0))
 
 	for i in VOICES:

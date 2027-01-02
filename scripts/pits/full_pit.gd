@@ -302,6 +302,7 @@ func _sense_plane(a: Dictionary) -> void:
 	a["g"] = w.load_g
 	a["air_brake"] = w.air_brake
 	a["air_brake_to"] = w.air_brake_target
+	a["chute"] = heli.drag_chute.state
 	a["canopy"] = heli.canopy_at()
 	a["canopy_to"] = heli.canopy_wanted()
 	a["cyclic"] = heli._vis_cyclic
@@ -421,6 +422,12 @@ func _act() -> void:
 				else: heli._hover_on()
 			"release", "door_rear", "gear", "bomb", "air_brake":
 				controls.action.emit(ask)             # the same as the MENU's button
+			"chute_pull":
+				heli.drag_chute.pull()
+				touch.say("DRAG CHUTE OUT: pull the handle again to let it go")
+			"chute_drop":
+				heli.drag_chute.release()
+				touch.say("DRAG CHUTE LET GO")
 			"flaps_0", "flaps_1", "flaps_2":
 				heli.set_flaps(int(ask.right(1)) * 0.5)
 			"canopy_open", "canopy_shut":

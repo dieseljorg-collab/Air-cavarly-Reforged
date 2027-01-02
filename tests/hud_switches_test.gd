@@ -30,6 +30,7 @@ func state(id: String) -> Variant:
 		"flaps": return heli.wings().flap_target
 		"air_brake": return heli.wings().air_brake_target
 		"hover": return heli.hover.engaged
+		"drag_chute": return heli.drag_chute.state
 		"fire_ext": return heli.damage.bottles_left
 		"door_cockpit_l": return heli.canopy_wanted()
 		"door_rear": return heli._door_target.get(heli.DOORS.get("door_rear", ""), 0.0)

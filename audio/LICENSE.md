@@ -24,6 +24,7 @@ CC BY 4.0 credit (see below): https://creativecommons.org/publicdomain/zero/1.0/
 | bh_tailrotor_loop, bh_turbine_stop, bh_cabin_loop | Black Hawk tail rotor, shutdown, cabin | synthesised | CC0 |
 | mi8_rotor_loop, mi8_tailrotor_loop, mi8_turbine_loop, mi8_turbine_start, mi8_turbine_stop, mi8_cabin_loop | Mi-8 rotor (15 Hz loop), tail rotor, TV3-117 engines, cabin | synthesised (make_mi8_sounds.py) | CC0 |
 | chute_open, body_land | An ejected pilot's parachute cracking open, his landing | synthesised (tools/ejection/sounds.py) | CC0 |
+| drag_chute | A jet's brake parachute: door, line, canopy filling | synthesised (tools/ejection/sounds.py) | CC0 |
 | cockpit_switch | Cockpit switch click | synthesised | CC0 |
 
 To swap in real recordings later, drop an .ogg with the same name in this folder (and add a row

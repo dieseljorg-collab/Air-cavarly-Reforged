@@ -194,6 +194,7 @@ func _control(it: Dictionary, row: int, x: float) -> void:
 			mv = it["n"] * float(it["slide_out"]) * (1.0 - x)
 		"pull":
 			mv = it["n"] * float(it["slide_out"]) * x
+			if it.has("turns") and x > 1.0: q = Quaternion(it["n"], -deg_to_rad(float(it["turns"]) * minf((x - 1.0) * 2.0, 1.0)))
 		"button":
 			mv = -it["n"] * float(it["press"]) * x
 		"wheel":

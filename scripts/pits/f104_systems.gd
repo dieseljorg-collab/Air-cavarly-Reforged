@@ -51,11 +51,14 @@ var _pylons_was := 0
 var _jett_t := 0.0
 var _horn_off := false
 var _said := {}
+var _chute_at := 0
+var _chute_was := 0
+var _chute_back := 0.0
 
 
 func _init() -> void:
 	share = [0.0]
-	air.merge({"flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0, "canopy": 0.0, "canopy_to": false, "alpha": 0.0,
+	air.merge({"flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0, "canopy": 0.0, "canopy_to": false, "alpha": 0.0, "chute": 0,
 		"weapon": "gun", "gun": 725, "bombs_left": 2, "aim9_left": 2, "locked": false, "target_spot": Vector2.INF, "cyclic": Vector2.ZERO})
 	engine.light_at = 10.0; engine.idle = 67.0; engine.top = 100.0
 	engine.hot_idle = 370.0; engine.hot_mil = 588.0
@@ -194,6 +197,25 @@ func unsteady() -> String:
 	return "The pitch and roll DAMPERS are off: you fly on the bare stick"
 
 
+## The drag chute's handle: out to the first stop opens it; turned a quarter and pulled on it lets go and springs back.
+func _chute(dt: float) -> void:
+	var is_out: int = air["chute"]              # 0 packed, 1 behind us, 2 gone
+	if is_out != _chute_was:                    # also from the MENU, or a new one is packed
+		if is_out == 0: put("chute", 0.0)
+		elif at("chute") == 0: put("chute", 1.0)
+		_chute_was = is_out
+	elif at("chute") != _chute_at:
+		if at("chute") == 2: _chute_back = 0.45
+		match [at("chute"), is_out]:
+			[1, 0]: asks.append("chute_pull")
+			[2, 1]: asks.append("chute_drop")
+			[2, 2]: say(note("chute"))
+	if at("chute") == 2:
+		_chute_back -= dt
+		if _chute_back <= 0.0: put("chute", 1.0)
+	_chute_at = at("chute")
+
+
 func brakes_set() -> bool:
 	return is_at("pbrake", "OUT")
 
@@ -202,7 +224,7 @@ func note(id: String) -> String:
 	match id:
 		"ap_on", "ap_pit", "ap_lat": return "The flight controls hold height and bank by themselves while you hold the phone level"
 		"can_jett": return "CANOPY JETTISON is blocked in this aircraft"
-		"chute": return "DRAG CHUTE: this aircraft's pack is empty, brake with the wheels"
+		"chute": return "DRAG CHUTE: used up, a new one is packed at the base"
 		"dcu", "spw_rdy", "spw_lock", "labs", "dcu_t": return "No special weapon is carried"
 		"el70_s", "el70_x", "el73_s", "el73_x": return "No jamming pod is carried: only TEST lights the lamps beside the glass"
 		"refuel": return "No tanker flies here"
@@ -229,6 +251,7 @@ func step(dt: float) -> void:
 	_power()
 	_avionics(dt)
 	_controls()
+	_chute(dt)
 	_weapons_(dt)
 	_lamps()
 	_readings(dt)
@@ -342,10 +365,9 @@ func _controls() -> void:
 	_lever("spd_brk", int(braking), int(_brake_seen), "air_brake", "" if hyd[1] and dc else "SPEED BRAKES: no pressure in hydraulic system 2")
 	_brake_seen = braking
 	_canopy()
-	for id: String in ["can_jett", "chute"]:
-		if at(id) == 1:
-			say(note(id))
-			put(id, 0.0)
+	if at("can_jett") == 1:
+		say(note("can_jett"))
+		put("can_jett", 0.0)
 	for id: String in ["dcu", "spw_rdy", "refuel", "ap_on"]:             # a word the first time
 		if _pulls.has(id) and _pulls[id] != at(id) and not _said.has(id):
 			say(note(id))

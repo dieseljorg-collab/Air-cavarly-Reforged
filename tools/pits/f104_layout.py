@@ -282,7 +282,7 @@ toggle("ldg_lts", 96, 176, "LANDING LIGHT, OFF, TAXI LIGHT", ["LDG LT", "OFF", "
 toggle("anti_ice", 128, 210, "ENGINE and DUCT ANTI-ICE: hot air keeps ice off the intakes", ["ON", "OFF"], 1, size=2.1, gap=12); text(128, 192, "ANTI-ICE", 1.9)
 toggle("pitot", 96, 218, "PITOT HEAT: warms the speed probe on the nose", ["ON", "OFF"], 1, size=2.1, gap=12); text(96, 238, "PITOT HEAT", 1.9)
 panel("chutp", 26, 90, sub(-1, 37, 30, .006), 90, SIDE, name="Drag chute", light="", base=GREYP, thick=3)
-item("pull", "chute", 13, 24, "DRAG CHUTE handle: pull after touchdown, below 205 knots, to slow down (this one carries no parachute)", look="chute104", pos=["IN", "OUT"], start=0, travel=.05, grab=(0, 0, 24))
+item("pull", "chute", 13, 24, "DRAG CHUTE handle: pull after touchdown, below 205 knots. Pull again (it turns a quarter and comes further out) to let the parachute go", look="chute104", pos=["IN", "OUT", "TURNED, RELEASE"], start=0, travel=.05, grab=(0, 0, 24))
 panel("brkp", 60, 40, sub(-1, 78, 266, .006), 90, SIDE, name="Wheel brake", light="CONSOLE", base=BASE, thick=3)
 item("pull", "pbrake", 30, 24, "EMERGENCY BRAKE handle: OUT holds the wheels. It stands in for the chocks here: push it in before you roll", look="tee_s", across=True, pos=["IN", "OUT"], start=1, travel=.028); text(30, 6, "EMER BRAKE", 2.1)
 

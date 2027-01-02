@@ -221,6 +221,9 @@ var bomb_nodes: Array[String] = []
 ## The pylon each of them hangs on, in the same order.
 var bomb_stations: Array[int] = []
 var bomb_kind := ""
+## Brake parachute (DragChute), {} = none. model, at: its hook, kt: the most it may be opened at, tears_kt: where it rips
+## off, cds: drag coefficient times cloth area, m2.
+var drag_chute := {}
 var fire_bottles: Array[String] = ["MAIN", "RESERVE"]
 ## Mi-8: the first shot discharges by itself when a fire is detected (AUTO), the second is manual.
 var fire_auto_first := false
@@ -2375,6 +2378,8 @@ func _f104() -> void:
 	hud_glass = "F104_HudGlass"
 	fixed_gun = {"fire_rate": 100.0, "rounds": 725, "round": "20x102", "velocity": 1030.0, "spread": 0.003, "muzzle": Vector3(-0.46, 1.23, -6.3)}
 	bomb_nodes = ["F104_Bomb_1", "F104_Bomb_2"]
+	# MB-7: 16 ft ring-slot canopy, out of the door behind the keel; not above 205 knots
+	drag_chute = {"model": "res://models/drag_chute_f104.glb", "at": Vector3(-0.13, 0.95, 3.97), "kt": 205.0, "tears_kt": 235.0, "cds": 10.5}
 	bomb_stations = [5, 2]                 # as the armament panel in the cockpit counts them, from the left wing tip
 	bomb_kind = "gp1000"
 	air_missiles = [["aim9", "F104_Missile_3"], ["aim9", "F104_Missile_4"]]
