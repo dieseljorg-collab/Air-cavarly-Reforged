@@ -29,3 +29,18 @@ If only poses, clips or the rig change, step 4 is enough: it reads the finished 
 
 What belongs to whom is in `items.py` (`VARIANTS`), the equipment in `kit.py`, colours and camouflage in `stuffs.py`. The game's sun
 bleaches: `SUNLIT` in `stuffs.py` darkens the colours for it.
+
+## The aircrews
+
+Jets: `models/airman.glb` (sides `AIR`, once with `AIR_TONE=west` and once `raf`, and `AIRE`, the Soviet one with the ZSh-5 and KM-34 mask; gear in
+`airman.py` and `aircrew.py`), all clips, and the helicopter crews on foot (`W_Foot`, `E_Foot`). Helicopters and transports:
+`models/aircrew.glb` (sides `HW`, `HE`; gear in `aircrew.py`), no clips: `scripts/crew/crew_man.gd` seats each man over the
+aircraft model's own simple figure and poses him after it, so a new helicopter only needs the usual `<X>_Pilot` parts.
+
+1. Cloth: `python garments.py work/AIR_Suit.blend AIR_Suit`.
+2. `python bake.py HW work out 2048`, `HE` the same, `AIR` and `AIRE` at 1024; then `python mend.py out HW` and so on. `mend.py` writes
+   `<side>_sheet.png` (colour, and how dull each thing is in the alpha channel: visors shine, cloth does not) for `textures/soldiers/crew_west_colour.png`, `crew_east`,
+   `air_west`, `air_raf`, `air_east`, and `<side>_normal_half.png` for the crews' normals (the jets' keep `<side>_normal.png`). The `.blend` files go to `parts/`.
+   Another mix of the same gear (`VARIANTS`) needs no bake: add `men` at the end of the `bake.py` line, half a minute.
+3. `SOLDIERS_CREW=1 python build_soldiers.py models/aircrew.glb`, `SOLDIERS_AIR=1 python build_soldiers.py models/airman.glb`, then import.
+4. Look: `tools/crew_shots.gd -- <folder> <aircraft ...> [wounded] [dead] [alone] [eyes]`, jets with `tools/ejection/look.gd`.

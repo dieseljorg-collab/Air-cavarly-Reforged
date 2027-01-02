@@ -26,6 +26,7 @@ func _main() -> void:
 	await _aircraft()
 	await _losses()
 	await _gunships()
+	await _men()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	print("ALL OK" if _fails == 0 else "%d FAILED" % _fails)
 	quit(1 if _fails else 0)
@@ -290,3 +291,64 @@ func _gunships() -> void:
 		_check("%s: seats %s, figures %s all slump" % [id, has, h.crew_figures.keys()], ok and h.crew_figures.has("pilot") == h.damage.zones.any(func(z: HeliDamageModel.Zone) -> bool: return z.id == "pilot"))
 		h.queue_free()
 		await process_frame
+
+
+## The men drawn over the simple figures (CrewMan): one in every seat, fists on the controls and boots on the pedals
+## through the whole travel, hidden and shown with their figure, arms and legs left in the first-person view.
+func _men() -> void:
+	for id: String in ["uh60", "uh1b", "uh1y", "ch47", "ch53", "c130", "ah64", "ah1z", "bo105", "mi8", "mi17", "gazelle_dg", "mi35", "ah6", "mi24v", "mi2", "mi6", "ah1f", "su25"]:
+		var h := _heli(id)
+		await process_frame
+		var pilots := 0
+		var gunners := 0
+		var hand := 0.0
+		var foot := 0.0
+		for v: float in [0.5, 0.0, 1.0]:
+			for c: String in ["Collective", "Cyclic_Pitch", "Cyclic_Roll", "Pedals"]:
+				h.anim.set_value(c, v)
+			h.anim.apply()
+			pilots = 0
+			gunners = 0
+			for m: CrewMan in h.crew_men:
+				m.update(0.1, Vector3.UP, true)
+				if m.still:
+					pilots += 1
+					continue
+				if m.gunner:
+					gunners += 1
+					for s: String in ["L", "R"]:
+						var grip := m.gunner.pitch_node.global_transform * (DoorGunner.GRIP_L if s == "L" else DoorGunner.GRIP_R)
+						hand = maxf(hand, _fist(m, s).distance_to(grip))
+					continue
+				pilots += 1
+				for s: String in ["L", "R"]:
+					var a: Dictionary = m._arms[s]
+					hand = maxf(hand, _fist(m, s).distance_to((a["lo"] as Node3D).global_transform * (a["end"] as Vector3)))
+					var l: Dictionary = m._legs[s]
+					foot = maxf(foot, _joint(m, "foot_" + s).distance_to((l["lo"] as Node3D).global_transform * (l["end"] as Vector3)))
+		_check("%s: %d pilots, %d gunners, fists within %.3f m, boots within %.3f m" % [id, pilots, gunners, hand, foot],
+			(pilots > 0 or id == "su25") and gunners == (2 if id in ["uh60", "uh1b", "uh1y", "ch47", "mi8", "mi17", "gazelle_dg"] else 0) and hand < 0.05 and foot < 0.06)
+		if pilots and not h.crew_men[0].still:
+			var me: CrewMan = h.crew_men.filter(func(m: CrewMan) -> bool: return m._body and m._body.name == h.def.cockpit_hide[0])[0]
+			me._body.visible = false
+			var inside := not me.near.visible and me.limbs.visible
+			me._body.visible = true
+			_check("%s: in his seat you see your arms and legs only" % id, inside and me.near.visible and not me.limbs.visible and me._body.layers == 0)
+			h.set_crew_out(["pilot"])
+			_check("%s: bailed out the seat is empty" % id, not me.near.visible and not me.limbs.visible)
+			h.set_crew_back()
+			_check("%s: and taken again" % id, me.near.visible)
+		h.queue_free()
+		await process_frame
+
+
+func _joint(m: CrewMan, bone: String) -> Vector3:
+	return m.skel.global_transform * m.skel.get_bone_global_pose(m.skel.find_bone(bone)).origin
+
+
+## The middle of his closed hand.
+func _fist(m: CrewMan, s: String) -> Vector3:
+	var i := m.skel.find_bone("hand_" + s)
+	var side := 1.0 if s == "L" else -1.0
+	var turn := m.skel.get_bone_global_pose(i).basis * m.skel.get_bone_global_rest(i).basis.inverse()
+	return _joint(m, "hand_" + s) + m.skel.global_transform.basis * (turn * (Vector3(0.055 * side, -0.992, 0.110) * CrewMan.FIST.x + Vector3(-0.998 * side, -0.054, 0.012) * CrewMan.FIST.y))
