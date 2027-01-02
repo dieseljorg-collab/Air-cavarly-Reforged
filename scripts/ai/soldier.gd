@@ -183,15 +183,7 @@ func _attach_gun() -> void:
 		_gun = _placeholder_gun()
 	_round = _gun.find_child("Round", true, false) as Node3D
 	hold.add_child(_gun)
-	_flash = MeshInstance3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.09
-	fm.height = 0.18
-	fm.radial_segments = 8
-	fm.rings = 4
-	_flash.mesh = fm
-	_flash.material_override = _mat("flash", Color(1.0, 0.8, 0.35))
-	_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_flash = Fx.flash_node(0.9)
 	_flash.visible = false
 	var muzzle := _gun.find_child("Muzzle", true, false) as Node3D
 	if muzzle:
@@ -520,6 +512,8 @@ func sync(dt: float, seat: Transform3D, riding: bool) -> void:
 			clip = "Aim"
 		_play(clip, blend)
 		_flash.visible = brain.firing and clip in ["Aim", "Crouch", "Walk", "CrouchWalk", "Idle"]
+		if _flash.visible:
+			Fx.gun_smoke(_flash.global_position, -_flash.global_basis.z.normalized(), 6.0)
 	if _clip != "Carried":
 		_gun.visible = brain.state != SoldierBrain.State.SURRENDER
 	if _round:

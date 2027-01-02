@@ -14,9 +14,8 @@ extends Node3D
 const SMOKERS := ["engine", "transmission", "fuel", "tail_boom", "main_rotor"]
 
 var damage: HeliDamageModel
-var _smoke := {}          # zone id -> CPUParticles3D
+var _smoke := {}          # zone id -> FxSource
 var _fire := {}
-var _sparks: CPUParticles3D
 ## The replay sets these (bit i = damage.zones[i] smoking / burning); -1 = read the damage model.
 var forced_smoke := -1
 var forced_fire := -1
@@ -29,9 +28,8 @@ var mirror := false
 var marks: DamageMarks
 var tail: TailBreak
 var wreck: AirframeWreck
-var _dirt: CPUParticles3D
 var _wisp := {}           # zone id -> thin smoke for a damaged (not yet critical) engine
-var _mist: CPUParticles3D
+var _mist: FxSource
 var _sooted := {}         # zone id -> true once its fire has blackened the skin
 var _whole := true        # nothing marked since the last repair
 var _warm_cd := 30        # frames to the next DamageMarks.warm()
@@ -84,87 +82,26 @@ func _ready() -> void:
 		var at := z.center + Vector3(0, z.size.y * 0.5 if z.shape == "box" else 0.0, 0)
 		if z.system == "main_rotor":
 			at = z.center
-		_smoke[z.id] = _emitter(at, Color(0.18, 0.18, 0.18, 0.55), 1.6, 3.5, 40)
+		_smoke[z.id] = _source("smoke", at)
 		if z.system == "engine" or z.system == "fuel":
-			_fire[z.id] = _emitter(at, Color(1.0, 0.45, 0.1, 0.9), 0.5, 0.6, 30)
+			_fire[z.id] = _source("fire", at)
 		if z.system == "engine" or z.system == "transmission":
-			_wisp[z.id] = _emitter(at, Color(0.55, 0.55, 0.55, 0.3), 0.9, 2.2, 14)
+			_wisp[z.id] = _source("wisp", at)
 	var fuel := _first_of("fuel")
 	if fuel:
 		# a leaking cell trails a thin vapour from underneath
-		_mist = _emitter(fuel.center - Vector3(0, fuel.size.y * 0.5, 0), Color(0.85, 0.88, 0.9, 0.35), 0.5, 1.4, 24)
-		_mist.direction = Vector3.DOWN
-		_mist.gravity = Vector3(0, -2.0, 0)
-	_sparks = _emitter(Vector3.ZERO, Color(1.0, 0.85, 0.4, 1.0), 0.06, 0.25, 12)
-	_sparks.one_shot = true
-	_sparks.explosiveness = 1.0
-	_sparks.initial_velocity_min = 3.0
-	_sparks.initial_velocity_max = 7.0
-	_sparks.spread = 180.0
-	# earth and dust thrown up by a crash
-	_dirt = _emitter(Vector3.ZERO, Color(0.42, 0.35, 0.26, 0.55), 1.3, 1.8, 26)
-	_dirt.one_shot = true
-	_dirt.explosiveness = 0.95
-	_dirt.spread = 75.0
-	_dirt.gravity = Vector3(0, -3.0, 0)
-	_dirt.initial_velocity_min = 2.0
-	_dirt.initial_velocity_max = 8.0
+		_mist = _source("mist", fuel.center - Vector3(0, fuel.size.y * 0.5, 0))
 
 
-func _emitter(at: Vector3, color: Color, size: float, life: float, amount: int) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	var m := QuadMesh.new()
-	m.size = Vector2(size, size)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = _soft_dot()
-	m.material = mat
-	p.mesh = m
-	p.amount = amount
-	p.lifetime = life
-	p.local_coords = false
-	p.direction = Vector3.UP
-	p.spread = 25.0
-	p.gravity = Vector3(0, 1.5, 0)
-	p.initial_velocity_min = 0.5
-	p.initial_velocity_max = 1.5
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.6
-	var g := Gradient.new()
-	g.set_color(0, color)
-	g.set_color(1, Color(color.r, color.g, color.b, 0.0))
-	p.color_ramp = g
-	p.position = at
-	p.emitting = false
-	add_child(p)
-	return p
-
-
-static var _dot: GradientTexture2D
-
-## A round, soft-edged puff so the particles don't look like squares.
-static func _soft_dot() -> GradientTexture2D:
-	if _dot == null:
-		var g := Gradient.new()
-		g.set_color(0, Color(1, 1, 1, 1))
-		g.set_color(1, Color(1, 1, 1, 0))
-		_dot = GradientTexture2D.new()
-		_dot.gradient = g
-		_dot.fill = GradientTexture2D.FILL_RADIAL
-		_dot.fill_from = Vector2(0.5, 0.5)
-		_dot.fill_to = Vector2(1.0, 0.5)
-		_dot.width = 64
-		_dot.height = 64
-	return _dot
+func _source(kind: String, at: Vector3) -> FxSource:
+	var s := FxSource.new(kind, at)
+	add_child(s)
+	return s
 
 
 ## Sparks where a round hit (world space).
 func spark(at: Vector3) -> void:
-	_sparks.global_position = at
-	_sparks.restart()
+	Fx.hit_metal(at)
 
 
 ## Which zones smoke and burn right now, as bits (for the replay's recording).
@@ -200,8 +137,7 @@ func strike(blow: Array, fresh := true) -> void:
 	if fresh:
 		var at := wreck.model.global_transform * (blow[0] as Vector3)
 		spark(at)
-		_dirt.global_position = at
-		_dirt.restart()
+		Fx.dust_cloud(at, Vector3(2.5, 0.3, 2.5), 2.6, 9, 3.0)
 
 
 ## The replay's stand-in: exactly these blows so far (it jumps to and fro in time).
@@ -274,22 +210,23 @@ func _process(_dt: float) -> void:
 			repaired()
 	if forced_smoke >= 0:
 		for id: String in _smoke:
-			(_smoke[id] as CPUParticles3D).emitting = forced_smoke & (1 << int(_index[id])) != 0
+			(_smoke[id] as FxSource).on = forced_smoke & (1 << int(_index[id])) != 0
 		for id: String in _fire:
-			(_fire[id] as CPUParticles3D).emitting = forced_fire & (1 << int(_index[id])) != 0
+			(_fire[id] as FxSource).on = forced_fire & (1 << int(_index[id])) != 0
 		return
 	for id: String in _smoke:
 		var z := damage.zone(id)
-		(_smoke[id] as CPUParticles3D).emitting = z.status() >= HeliDamageModel.Status.CRITICAL or z.on_fire
+		(_smoke[id] as FxSource).on = z.status() >= HeliDamageModel.Status.CRITICAL or z.on_fire
 	for id: String in _fire:
 		var z := damage.zone(id)
-		(_fire[id] as CPUParticles3D).emitting = z.on_fire
+		(_fire[id] as FxSource).on = z.on_fire
+		(_fire[id] as FxSource).size = 1.8 if damage.bent else 1.0
 		if z.on_fire and z.fire_t > 2.0 and not _sooted.has(id) and marks:
 			_sooted[id] = true
 			_whole = false
 			marks.add_scorch(z.center, maxf(z.size.x, z.size.z) * 1.1)
 	for id: String in _wisp:
 		var st := damage.zone(id).status()
-		(_wisp[id] as CPUParticles3D).emitting = st == HeliDamageModel.Status.DAMAGED and not damage.zone(id).on_fire
+		(_wisp[id] as FxSource).on = st == HeliDamageModel.Status.DAMAGED and not damage.zone(id).on_fire
 	if _mist:
-		_mist.emitting = damage.fuel_leak > 0.0 and damage.fuel > 0.0
+		_mist.on = damage.fuel_leak > 0.0 and damage.fuel > 0.0

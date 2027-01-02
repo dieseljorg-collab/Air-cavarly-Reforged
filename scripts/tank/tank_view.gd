@@ -35,7 +35,6 @@ var _round: Node3D
 var _basket: Node3D                  # turret crew stations
 var _driver: Node3D                  # driver's compartment
 var _tracks: Array[TankTrack] = []
-var _dust: Array[CPUParticles3D] = []
 var _gun_at := Vector3.ZERO
 var _breech_at := Vector3.ZERO
 var _block_at := Vector3.ZERO
@@ -63,70 +62,10 @@ func _ready() -> void:
 			var t := TankTrack.new(link.mesh, TRACK_X * side)
 			_model.add_child(t)
 			_tracks.append(t)
-	for side: float in [-1.0, 1.0]:
-		var d := CPUParticles3D.new()
-		d.amount = 26
-		d.lifetime = 1.8
-		d.emitting = false
-		d.local_coords = false
-		d.direction = Vector3(0, 0.6, 1)
-		d.spread = 28.0
-		d.initial_velocity_min = 0.8
-		d.initial_velocity_max = 2.4
-		d.gravity = Vector3(0, 0.25, 0)
-		d.scale_amount_min = 0.8
-		d.scale_amount_max = 1.6
-		d.scale_amount_curve = _grow()
-		d.color_ramp = _fade()
-		d.mesh = _puff_mesh()
-		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		d.position = Vector3(1.4 * side, 0.25, 3.2)
-		add_child(d)
-		_dust.append(d)
 
 
-static func _grow() -> Curve:
-	var c := Curve.new()
-	c.add_point(Vector2(0, 0.35))
-	c.add_point(Vector2(1, 1.0))
-	return c
-
-
-static func _fade() -> Gradient:
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.15, 1.0])
-	g.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.34), Color(1, 1, 1, 0.0)])
-	return g
-
-
-## A soft round puff that faces the camera (dust, gun smoke).
-static func _puff_mesh() -> QuadMesh:
-	var q := QuadMesh.new()
-	q.size = Vector2(1.8, 1.8)
-	var m := StandardMaterial3D.new()
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	var g := Gradient.new()
-	g.colors = PackedColorArray([Color(0.63, 0.55, 0.43, 1), Color(0.63, 0.55, 0.43, 0)])
-	var t := GradientTexture2D.new()
-	t.gradient = g
-	t.fill = GradientTexture2D.FILL_RADIAL
-	t.fill_from = Vector2(0.5, 0.5)
-	t.fill_to = Vector2(0.98, 0.5)
-	t.width = 64
-	t.height = 64
-	m.albedo_texture = t
-	q.material = m
-	return q
-
-
-func sync(_dt: float) -> void:
+func sync(dt: float) -> void:
 	global_transform = tank.hull_xf()
-	var rolling := absf(tank.speed) > 2.5 and not tank.destroyed
-	for d in _dust:
-		d.emitting = rolling
 	if _wrecked:
 		return
 	if tank.destroyed:
@@ -135,6 +74,7 @@ func sync(_dt: float) -> void:
 			t.material_override = _mat("wreck", Color(0.09, 0.08, 0.07))
 		_wreck()
 		return
+	_raise_dust(dt)
 	for w in _wheels:
 		var run := tank.track_l if w.position.x < 0.0 else tank.track_r
 		w.rotation.x = wrapf(-run / _wheel_r, -PI, PI)
@@ -243,42 +183,5 @@ static func _glass() -> StandardMaterial3D:
 
 ## The main gun fires: a flash and a cloud of smoke and dust at the muzzle.
 func muzzle_blast(at: Vector3, dir: Vector3) -> void:
-	var smoke := CPUParticles3D.new()
-	smoke.top_level = true
-	smoke.one_shot = true
-	smoke.amount = 22
-	smoke.lifetime = 1.6
-	smoke.explosiveness = 0.95
-	smoke.direction = dir
-	smoke.spread = 24.0
-	smoke.initial_velocity_min = 3.0
-	smoke.initial_velocity_max = 14.0
-	smoke.damping_min = 6.0
-	smoke.damping_max = 9.0
-	smoke.gravity = Vector3(0, 0.6, 0)
-	smoke.scale_amount_min = 1.0
-	smoke.scale_amount_max = 2.2
-	smoke.scale_amount_curve = _grow()
-	smoke.color_ramp = _fade()
-	smoke.mesh = _puff_mesh()
-	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(smoke)
-	smoke.global_position = at
-	smoke.finished.connect(smoke.queue_free)
-	smoke.emitting = true
-	var flash := MeshInstance3D.new()
-	var m := SphereMesh.new()
-	m.radius = 0.9
-	m.height = 1.8
-	m.radial_segments = 10
-	m.rings = 5
-	m.material = _mat("tflash", Color(1.0, 0.82, 0.45), true)
-	flash.mesh = m
-	flash.top_level = true
-	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(flash)
-	flash.global_position = at + dir * 0.8
-	var tw := flash.create_tween()
-	tw.tween_property(flash, "scale", Vector3.ONE * 0.1, 0.09)
-	tw.tween_callback(flash.queue_free)
+	Fx.cannon(at, dir)
 

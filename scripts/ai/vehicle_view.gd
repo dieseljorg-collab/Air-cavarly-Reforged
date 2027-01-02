@@ -48,6 +48,8 @@ var _wrecked := false
 var _open: Node3D                    # what only the player inside sees
 var _shut: Node3D                    # and what it stands in for
 var _flash: MeshInstance3D
+var _dust_t := 0.0
+var _dust_side := 1.0
 
 static var _models := {}             # kind -> PackedScene (or null when missing)
 static var _mats := {}
@@ -102,18 +104,9 @@ func _ready() -> void:
 	var track := _model.get_node_or_null("Track") as MeshInstance3D
 	if track:
 		_set_up_track(track)
-	_flash = MeshInstance3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.15
-	fm.height = 0.3
-	fm.radial_segments = 8
-	fm.rings = 4
-	_flash.mesh = fm
-	_flash.material_override = _mat("vflash", Color(1.0, 0.8, 0.35), true)
-	_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# the flash of a machine gun or autocannon; a tank gun's is Fx.cannon
+	_flash = Fx.flash_node(1.2 * (Fx.calibre(String(v.stat("gun_round"))) / 7.62) ** 0.6 if v.cannon().is_empty() else 2.5)
 	_flash.visible = false
-	if not v.cannon().is_empty():
-		_flash.scale = Vector3.ONE * 5.0      # a tank gun
 	var muzzle := _model.find_child("Muzzle", true, false) as Node3D
 	(muzzle if muzzle else self).add_child(_flash)
 
@@ -243,6 +236,9 @@ func _sync_parts(dt: float) -> void:
 	var big := Time.get_ticks_msec() - v.last_shot < 90.0
 	# flicker while a machine gun runs
 	_flash.visible = big or (g != null and v.lay == Vector2.INF and g.state == SoldierBrain.State.IN_VEHICLE and g.firing and not _flash.visible)
+	if _flash.visible and _gun:
+		Fx.gun_smoke(_flash.global_position, -_gun.global_basis.z.normalized(), 15.0 if v.armed() else 10.0)
+	_raise_dust(dt)
 	if v.destroyed and not _wrecked:
 		_wreck()
 
@@ -280,6 +276,7 @@ func _rock(dt: float) -> void:
 	if v.last_shot > _shot_seen:
 		_shot_seen = v.last_shot
 		_kick = 1.0
+		_muzzle_blast()
 	if _kick <= 0.0:
 		return
 	_kick = maxf(_kick - dt * 1.8, 0.0)
@@ -288,6 +285,18 @@ func _rock(dt: float) -> void:
 	var a := wrapf(_turret.rotation.y, -PI, PI) if _turret else 0.0
 	var lean := KICK * _kick * sin(_kick * PI * 3.0) * (0.35 if not v.armed() else 1.0)
 	_model.rotation = Vector3(lean * cos(a), 0, -lean * sin(a))
+
+
+## A big gun fires: how big, from the calibre (a 120 mm is 1). Launchers make their own fire (Fx.backblast).
+func _muzzle_blast() -> void:
+	var k: Dictionary = VehicleBrain.KINDS[v.kind]
+	var howitzer: bool = k.has("artillery") and not (k["artillery"] as Dictionary).get("rocket", false)
+	if not is_inside_tree() or not (k.has("cannon") or howitzer):
+		return
+	var aim := _gun if _gun else _turret
+	var dir := -aim.global_basis.z.normalized() if aim else v.forward()
+	var cal := Fx.calibre(String(v.stat("gun_round"))) if k.has("cannon") else 150.0
+	Fx.cannon(_flash.global_position, dir, clampf(cal / 120.0, 0.5, 1.3))
 
 
 ## The dish goes round until the radar has an aircraft, then looks at it with the guns.
@@ -302,6 +311,17 @@ func _turn_radar(dt: float, g: SoldierBrain, k: float) -> void:
 	var to := g.air_aim - _dish.global_position
 	_radar.rotation.y = lerp_angle(_radar.rotation.y, wrapf(atan2(-to.x, -to.z) - v.heading - _turret.rotation.y, -PI, PI), k)
 	_dish.rotation.x = lerpf(_dish.rotation.x, clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.1, 1.3), k)
+
+
+## Dust behind it when it drives (half of it off the roads would be right, but nobody can tell).
+func _raise_dust(dt: float) -> void:
+	_dust_t -= dt * absf(v.speed)
+	if _dust_t > 0.0 or absf(v.speed) < 3.0:
+		return
+	_dust_t = 3.0                        # m from puff to puff
+	_dust_side = -_dust_side
+	Fx.track_dust(v.pos - v.forward() * signf(v.speed) * float(v.stat("length")) * 0.42 + v.right() * _dust_side * float(v.stat("width")) * 0.4, v.forward() * v.speed,
+		clampf(float(v.stat("width")) / 2.8, 0.7, 1.3))
 
 
 ## Burnt out: everything black and rust, tyres gone, turret knocked askew.
@@ -325,3 +345,14 @@ func _wreck() -> void:
 	if _gun:
 		_gun.rotation.x = -0.12
 	_model.position.y = -_wheel_r * 0.2
+	_burn()
+
+
+const BURNS := 150.0                     # s
+
+## The wreck burns for a while, then smokes until it has burnt out.
+func _burn() -> void:
+	var fire := FxSource.new("wreck", Vector3(0, float(v.stat("height")) * 0.55, 0.3), clampf(float(v.stat("length")) / 6.5, 0.6, 1.2))
+	fire.left = BURNS
+	add_child(fire)
+	fire.on = true

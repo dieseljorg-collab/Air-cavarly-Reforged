@@ -52,7 +52,6 @@ const CELL := 32.0
 const RUBBLE_H := 1.1               # a fallen house's mound, above its floor
 const DARK := Color(0.1, 0.085, 0.075)
 const WOOD := Color(0.4, 0.3, 0.2)
-const MAX_DUST := 6
 
 
 class Structure:
@@ -107,7 +106,6 @@ var _st: Array[Structure] = []
 var _grid := {}                     # Vector2i -> Array[int] structure ids by every cell they cover
 var _places: Array = []             # {mi, batch, mat, dirty}
 var _dirty := {}                    # place index -> true
-var _dust: Array = []               # [CPUParticles3D, seconds left]
 var _box_owner := {}                # AABB -> structure id (registered boxes, to skip on register_rest)
 
 
@@ -398,19 +396,11 @@ func _boxes_now(st: Structure) -> Array[AABB]:
 	return [st.box]
 
 
-func _process(dt: float) -> void:
+func _process(_dt: float) -> void:
 	if not _dirty.is_empty():
 		for i: int in _dirty:
 			_redraw(i)
 		_dirty.clear()
-	var k := 0
-	while k < _dust.size():
-		_dust[k][1] -= dt
-		if _dust[k][1] <= 0.0:
-			(_dust[k][0] as Node).queue_free()
-			_dust.remove_at(k)
-			continue
-		k += 1
 
 
 ## Redraw a place now (normally once a frame from _process; tests and screenshots call it).
@@ -609,53 +599,7 @@ func _draw_splinters(b: MeshBatch, st: Structure, rng: RandomNumberGenerator) ->
 # --- dust -------------------------------------------------------------------------------------
 ## `up`: half the height of the cloud when it starts (a house still sinking in it: TownDamage).
 func _spawn_dust(f: AABB, big: bool, up := 0.5) -> void:
-	if _dust.size() >= MAX_DUST or not is_inside_tree() or DisplayServer.get_name() == "headless":
+	if not is_inside_tree():
 		return
-	# looked at once, here: a visibility range measures to the middle of the cloud's box, and until every puff is
-	# out that box reaches back to the middle of the map, so far from there the dust would never be drawn
-	var cam := get_viewport().get_camera_3d()
-	if cam and cam.global_position.distance_to(f.get_center()) > 2500.0:
-		return
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.explosiveness = 0.85
-	p.amount = (32 if big else 16) if up < 1.0 else 24
-	p.lifetime = (7.0 if big else 4.5) if up < 1.0 else 5.5
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(f.size.x * 0.5, up, f.size.z * 0.5)
-	p.direction = Vector3.UP
-	p.spread = 70.0
-	p.initial_velocity_min = 1.0
-	p.initial_velocity_max = 4.0 if big else 2.5
-	p.gravity = Vector3(0, -0.6, 0)
-	p.damping_min = 0.8
-	p.damping_max = 1.4
-	p.scale_amount_min = 4.0 if big else 2.4
-	p.scale_amount_max = 8.0 if big else 4.5
-	var curve := Curve.new()
-	curve.max_value = 2.0
-	curve.add_point(Vector2(0, 0.6))
-	curve.add_point(Vector2(1, 2.0))
-	p.scale_amount_curve = curve
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0.5, 0.44, 0.36, 0.95))
-	grad.add_point(0.35, Color(0.58, 0.52, 0.43, 0.75))
-	grad.set_color(2, Color(0.66, 0.6, 0.52, 0.0))
-	p.color_ramp = grad
-	var q := QuadMesh.new()
-	q.size = Vector2(2.0, 2.0)
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.billboard_keep_scale = true          # or every puff is drawn at the quad's own 2 m
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.albedo_texture = DamageFx._soft_dot()
-	q.material = m
-	p.mesh = q
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
-	p.global_position = Vector3(f.get_center().x, f.position.y + 0.3 + up, f.get_center().z)
-	p.emitting = true
-	_dust.append([p, p.lifetime + 0.5])
+	Fx.dust_cloud(Vector3(f.get_center().x, f.position.y + 0.3, f.get_center().z), Vector3(f.size.x * 0.5, up, f.size.z * 0.5),
+		7.0 if big else 4.0, (18 if big else 9) if up < 1.0 else 20, 6.5 if big else 4.5)

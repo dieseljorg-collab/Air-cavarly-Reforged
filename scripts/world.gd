@@ -97,6 +97,7 @@ func _ready() -> void:
 	night.name = "Night"
 	add_child(night)
 	night.setup(NightWorld.choose(), env, get_node("Sun") as DirectionalLight3D, weather, settlements)
+	Fx.begin(self, get_node("Sun") as DirectionalLight3D, env)
 	Sight.begin(weather, night)
 	towns.set_dark(float(night.t["dark"]) if night.is_dark() else 0.0)     # lit windows
 	print("World built in %d ms (setup %d, settlements %d, near map %d): %d of %d sections, %d trees, %d bushes, %d rocks, %d obstacles" % [

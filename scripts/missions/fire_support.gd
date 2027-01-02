@@ -230,7 +230,7 @@ func _guided_lands(at: Vector3) -> void:
 	if v and not v.destroyed:
 		fired["hits"] += 1
 		battle.blast.emit(v.pos)
-		battle._spawn_blast(v.pos + Vector3(0, 1, 0), 1.4)
+		battle._spawn_blast(v.pos + Vector3(0, 1, 0), 1.4, true)
 		battle.motor_pool.round_hit(v, "atgm", 250.0, Vector3(0.05, -1.0, 0.05), GUIDED_HIT)
 		if not v.destroyed:
 			_say("HIT, BUT IT STILL STANDS", 2.5)

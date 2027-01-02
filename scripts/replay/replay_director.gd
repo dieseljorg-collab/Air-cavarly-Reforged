@@ -190,6 +190,8 @@ func start() -> bool:
 	at_end = false
 	speed_index = 0
 	_was_paused = get_tree().paused
+	Fx.replaying = true
+	Fx.clear()
 	if not coop:
 		get_tree().paused = true
 		Engine.time_scale = 1.0
@@ -233,6 +235,8 @@ func stop() -> void:
 	if not playing:
 		return
 	playing = false
+	Fx.replaying = false
+	Fx.clear()
 	Engine.time_scale = 1.0
 	for n in [ghost, _bullets, camera, _ui]:
 		if is_instance_valid(n):

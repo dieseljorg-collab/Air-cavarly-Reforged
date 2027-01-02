@@ -280,6 +280,13 @@ them into `assets/ui/` with `node tools/logo/render.js` (needs Playwright's Chro
 Saira Condensed (UI, `assets/fonts/`) and Russo One (logo only), both SIL Open Font Licence.
 Screenshots: `tools/title_screenshots.gd`.
 
+## Smoke, fire and flashes
+
+Every puff, flame, spark and trail of the game is drawn in one draw call by `scripts/fx/fx.gd` (a ring of pictures the
+shader moves and lights). Call `Fx.burst`, `Fx.hit_ground`, `Fx.gun_smoke`...; put an `FxSource` where something keeps
+burning and an `FxTrail` behind anything that flies. The pictures come from `tools/fx/make_fx_atlas.py`.
+Test: `tests/fx_test.gd`. Screenshots: `tools/fx_screenshots.gd`.
+
 ## Practice enemies in free flight
 
 FREE FLIGHT: ENEMIES on the main menu, or MENU > GAME > PRACTICE ENEMIES in flight (on foot and in a vehicle: RADIO), is a

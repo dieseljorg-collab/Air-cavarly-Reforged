@@ -822,9 +822,6 @@ func fire() -> void:
 	v.last_shot = Time.get_ticks_msec()
 	if g.has("shell"):
 		_shells.fire(at, dir, v.forward() * v.speed, id)
-		var gf := battle.motor_pool.ground_fire
-		for k in 5:
-			gf._puff(at + dir * (0.6 + k * 0.9), dir * _rng.randf_range(2.0, 6.0) + gf._loose(1.5), 1.6, 1.7)
 		_kick = 0.05
 	else:
 		dir = (dir + Vector3(_rng.randfn(0, 0.0012), _rng.randfn(0, 0.0012), _rng.randfn(0, 0.0012))).normalized()

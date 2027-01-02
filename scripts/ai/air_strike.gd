@@ -33,7 +33,8 @@ const HEAR_EVERY := 0.25
 const HEARD_FROM := 9000.0
 const GONE := 7500.0                 # m from the target area they are out of the picture
 const SPREAD := 130.0                # m between two of a wave
-const BOMB_BURST := [[Vector3(0, 1, 0), 3.4], [Vector3(6, 2, 3), 2.0], [Vector3(-5, 3, 5), 2.2], [Vector3(-2, 2, -7), 2.0], [Vector3(1, 11, 0), 2.4], [Vector3(-1, 19, 1), 1.7]]
+const BOMB_RADIUS := 20.0            # m: a wider blast than this is a bomb's
+const BOMB_BURST := 5.0              # Fx.burst
 const WRECK_TIME := 90.0
 
 var side := SoldierBrain.ENEMY
@@ -286,15 +287,14 @@ static func _can_hear(h: Variant) -> bool:
 
 func _burst(at: Vector3, radius: float, damage: float, from: Vector3, h: Helicopter) -> void:
 	battle.blast_at(at, radius, damage, from, h.def.display_name.get_slice(" ", 0))
-	if radius > 20.0:
+	if radius > BOMB_RADIUS:
 		show_bomb(battle, at)
 	blast_aircraft(at, radius, damage, friendly_aircraft.call())
 
 
 ## A bomb goes off: a fireball and a column of earth that you see from the other end of the valley.
 static func show_bomb(where: Battlefield, at: Vector3) -> void:
-	for p: Array in BOMB_BURST:
-		where._spawn_blast(at + p[0], p[1])
+	where._spawn_blast(at, BOMB_BURST)
 
 
 ## Everything of it in the air that can still fight or be shot at.

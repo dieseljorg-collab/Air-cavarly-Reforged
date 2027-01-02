@@ -30,8 +30,7 @@ func _run() -> void:
 	var names := ["UH1H_Gun_Muzzle_L", "UH1H_Gun_Muzzle_R", "UH1H_M134_L", "UH1H_M134_R", "UH1H_M134_Barrels_L", "UH1H_M134_Barrels_R", "UH1H_Sight", "UH1H_Sight_Glass"]
 	for n in names:
 		_check(n + " in the model", h.model.find_child(n, true, false) != null)
-	var flash := h.model.find_child("UH1H_Gun_Flash_R", true, false) as Node3D
-	_check("flash hidden at rest", not flash.visible)
+	_check("flash hidden at rest", not h.cannon.flash_lit())
 	var a := h.cannon.muzzle_transform().origin
 	h.cannon._gun_i += 1
 	var b := h.cannon.muzzle_transform().origin
@@ -39,10 +38,10 @@ func _run() -> void:
 	var flashed := false
 	for i in 60:
 		h.cannon.update(1.0 / 60.0, true, Vector3.ZERO)
-		flashed = flashed or flash.visible
+		flashed = flashed or h.cannon.flash_lit()
 	_check("they wind up and fire (%d rounds in the first second)" % h.cannon.shots, h.cannon.shots >= 35 and h.cannon.shots < 60)
 	h.cannon.update(0.2, false, Vector3.ZERO)
-	_check("flash shows while firing and hides after", flashed and not flash.visible)
+	_check("flash shows while firing and hides after", flashed and not h.cannon.flash_lit())
 	# the sight
 	_check("reflex sight fitted", h.reflex.fitted())
 	var cam := Camera3D.new()

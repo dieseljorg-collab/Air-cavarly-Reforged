@@ -104,7 +104,6 @@ var _missiles: Array[Dictionary] = []
 var _mesh: CapsuleMesh
 ## The model's missiles on the rails (def.missile_nodes), null where the model has none.
 var _rail_nodes: Array[Node3D] = []
-var _flame_mat: StandardMaterial3D
 
 
 func setup(h: Node3D, d: AircraftDef) -> void:
@@ -132,12 +131,6 @@ func setup(h: Node3D, d: AircraftDef) -> void:
 	var body := StandardMaterial3D.new()
 	body.albedo_color = Color(0.42, 0.45, 0.36)
 	_mesh.material = body
-	_flame_mat = StandardMaterial3D.new()
-	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flame_mat.albedo_color = Color(1.0, 0.85, 0.55)
-	_flame_mat.emission_enabled = true
-	_flame_mat.emission = Color(1.0, 0.7, 0.35)
-	_flame_mat.emission_energy_multiplier = 10.0
 	_rail_nodes.clear()
 	var model: Node3D = h.get("model") if h else null
 	for n in (d.missile_nodes if d else []):
@@ -210,19 +203,15 @@ func fire(track := Callable()) -> String:
 	else:
 		node = MeshInstance3D.new()
 		(node as MeshInstance3D).mesh = _mesh
-		flame = MeshInstance3D.new()
-		var fm := SphereMesh.new()
-		fm.radius = 0.11
-		fm.height = 0.36
-		fm.material = _flame_mat
-		flame.mesh = fm
-		flame.position = Vector3(0, -0.72, 0)
+		flame = Fx.light_node(1.7, Color(1.0, 0.8, 0.55), 1.2)
+		flame.position = Vector3(0, -0.8, 0)
 		node.add_child(flame)
 	add_child(node)
 	node.global_position = p
 	var tp: Vector3 = track.call() if track.is_valid() else _sight_point()
 	_missiles.append({"track": track, "pos": p, "vel": vel + fwd * EJECT_SPEED, "t": 0.0, "wire": true, "start": p,
-		"node": node, "flame": flame, "point": tp, "to_point": tp != Vector3.INF})
+		"node": node, "flame": flame, "point": tp, "to_point": tp != Vector3.INF, "trail": FxTrail.new("rocket" if def.plane else "atgm")})
+	Fx.backblast(p, -fwd, 0.8, vel)
 	fired.emit(p)
 	return ""
 
@@ -363,6 +352,8 @@ func step(dt: float) -> void:
 		m.vel = v
 		var n: Node3D = m.node
 		n.global_position = np
+		if m.t < burn_time:
+			(m.trail as FxTrail).step(np)
 		if v.length_squared() > 1.0:
 			var y := v.normalized()
 			var x := y.cross(Vector3.UP)

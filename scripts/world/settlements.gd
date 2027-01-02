@@ -17,9 +17,6 @@ var _roofs := {}                     # Vector2i (32 m cell) -> Array of AABB
 var destructibles: Destructibles
 ## Landing zone smoke is drawn this far out. Beyond it the particles are switched off: a particle
 ## system goes on simulating every frame even where its visibility range hides it.
-const SMOKE_RANGE := 2500.0
-var _smokes: Array[CPUParticles3D] = []
-var _smoke_t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _place := -1                     # the Destructibles place the batch being built goes to
 
@@ -181,41 +178,10 @@ func _build_lz(lz: Dictionary) -> void:
 	add_child(mi)
 	# green smoke to find it from the air, and its name when it is far off
 	var g := terrain.height(c.x, c.y)
-	var smoke := CPUParticles3D.new()
-	smoke.amount = 28
-	smoke.lifetime = 7.0
-	smoke.direction = Vector3(0.3, 1, 0)
-	smoke.spread = 12.0
-	smoke.initial_velocity_min = 2.0
-	smoke.initial_velocity_max = 3.5
-	smoke.gravity = Vector3(0.6, 0.25, 0.2)
-	smoke.damping_min = 0.3
-	smoke.damping_max = 0.6
-	smoke.scale_amount_min = 2.5
-	smoke.scale_amount_max = 5.0
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.3))
-	curve.add_point(Vector2(1, 1.6))
-	smoke.scale_amount_curve = curve
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0.45, 0.85, 0.45, 0.65))
-	grad.set_color(1, Color(0.6, 0.75, 0.6, 0.0))
-	smoke.color_ramp = grad
-	var qm := QuadMesh.new()
-	qm.size = Vector2(1, 1)
-	var sm := StandardMaterial3D.new()
-	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	sm.billboard_keep_scale = true             # or puffs still waiting to rise show as a black ball
-	sm.vertex_color_use_as_albedo = true
-	sm.albedo_texture = DamageFx._soft_dot()
-	qm.material = sm
-	smoke.mesh = qm
-	smoke.position = Vector3(c.x + 14.0, g + 0.5, c.y + 14.0)
-	smoke.visibility_range_end = SMOKE_RANGE
+	var smoke := FxSource.new("marker", Vector3(c.x + 14.0, g + 0.5, c.y + 14.0), 0.85)
+	smoke.colour = Color(0.22, 0.60, 0.24, 0.8)
 	add_child(smoke)
-	_smokes.append(smoke)
+	smoke.on = true
 	var label := Label3D.new()
 	label.text = lz["name"]
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -231,14 +197,3 @@ func _build_lz(lz: Dictionary) -> void:
 	label.layers = SightDisplay.MAP_LABEL_LAYER     # not on the gunner's sight screen
 	add_child(label)
 
-
-func _process(dt: float) -> void:
-	_smoke_t -= dt
-	if _smoke_t > 0.0:
-		return
-	_smoke_t = 0.5
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	for s in _smokes:
-		s.visible = cam.global_position.distance_to(s.global_position) < SMOKE_RANGE

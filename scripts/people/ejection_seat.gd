@@ -19,7 +19,8 @@ var _handle: Node3D
 var _straps: Node3D
 var _booms: Node3D
 var _flame: Node3D
-var _smoke: CPUParticles3D
+var burning := false
+var _smoke := FxTrail.new("seat")
 
 
 func _init(p_kind := "ACES2") -> void:
@@ -111,60 +112,11 @@ func booms(on: bool) -> bool:
 
 func burn(on: bool) -> void:
 	_flame.visible = on
-	if on and _smoke == null:
-		_smoke = CPUParticles3D.new()
-		_smoke.amount = 150
-		_smoke.lifetime = 1.6
-		_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_smoke.local_coords = false
-		_smoke.direction = Vector3.DOWN
-		_smoke.spread = 9.0
-		_smoke.initial_velocity_min = 14.0
-		_smoke.initial_velocity_max = 22.0
-		_smoke.damping_min = 14.0
-		_smoke.damping_max = 20.0
-		_smoke.gravity = Vector3(0, 0.3, 0)
-		_smoke.scale_amount_min = 0.7
-		_smoke.scale_amount_max = 1.3
-		var grow := Curve.new()
-		grow.add_point(Vector2(0, 0.25))
-		grow.add_point(Vector2(1, 1.0))
-		_smoke.scale_amount_curve = grow
-		var g := Gradient.new()
-		g.set_color(0, Color(0.95, 0.93, 0.9, 0.85))
-		g.set_color(1, Color(0.8, 0.8, 0.8, 0.0))
-		_smoke.color_ramp = g
-		_smoke.mesh = _puff()
-		_flame.add_child(_smoke)
-		_smoke.position.y = -0.4
-	if _smoke:
-		_smoke.emitting = on
-		if not on:                                    # the last puffs stay in the air
-			_smoke.reparent(self)
+	burning = on
+	if on:
+		Fx.backblast(global_position, -global_basis.y.normalized(), 0.8)
 
 
-static var _quad: QuadMesh
-
-static func _puff() -> QuadMesh:
-	if _quad == null:
-		var t := GradientTexture2D.new()
-		t.width = 64
-		t.height = 64
-		t.fill = GradientTexture2D.FILL_RADIAL
-		t.fill_from = Vector2(0.5, 0.5)
-		t.fill_to = Vector2(1.0, 0.5)
-		var g := Gradient.new()
-		g.set_color(0, Color(1, 1, 1, 0.9))
-		g.set_color(1, Color(1, 1, 1, 0.0))
-		t.gradient = g
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		m.billboard_keep_scale = true            # or puffs still waiting to rise show as a black ball
-		m.vertex_color_use_as_albedo = true
-		m.albedo_texture = t
-		_quad = QuadMesh.new()
-		_quad.size = Vector2(1.6, 1.6)
-		_quad.material = m
-	return _quad
+func _process(_dt: float) -> void:
+	if burning:
+		_smoke.step(_flame.global_transform * Vector3(0, -0.6, 0))

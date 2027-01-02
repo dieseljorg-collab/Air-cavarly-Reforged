@@ -495,7 +495,7 @@ func _corps_fire(dt: float) -> void:
 		var to := v.pos + Vector3(_rng.randfn(0.0, r * 0.5), 0, _rng.randfn(0.0, r * 0.5))
 		to.y = battle.ground_y(to)
 		battle.blast_at(to, CORPS["blast"], CORPS["damage"], to + Vector3(-9000, 3000, 0), "friendly artillery")
-		battle._spawn_blast(to + Vector3(0, 3, 0), 2.2)
+		battle._spawn_blast(to + Vector3(0, 3, 0), 2.2, true)
 
 
 ## Nobody of ours near enough for our own shells.
