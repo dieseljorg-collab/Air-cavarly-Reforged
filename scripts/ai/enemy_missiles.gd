@@ -104,6 +104,14 @@ func step(dt: float, aircraft: Array) -> void:
 			var h: Helicopter = by_key[e["key"]]["heli"]
 			# the warhead goes off against the hot end of the airframe (engines and exhaust)
 			var hot := h.global_transform * (h.def.engine_sound_at if h.def else Vector3.ZERO)
+			if h.def and h.def.plane:
+				# its nearest engine: a jet's two lie apart, with nothing in the middle
+				var least := INF
+				for z: HeliDamageModel.Zone in h.damage.zones:
+					var c := h.global_transform * z.center
+					if z.id.begins_with("engine") and c.distance_to(at) < least:
+						least = c.distance_to(at)
+						hot = c
 			var dir := (hot - at).normalized()
 			var r := h.take_round(at - dir * 2.0, dir, float(e["damage"]), 12.0, "manpads", 0.0)
 			if not r["hit"]:

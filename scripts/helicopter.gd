@@ -77,6 +77,12 @@ var load_alert := false
 var load_drop := 0.0
 
 var fm := HeliFlightModel.new()
+## What the g does to a jet's pilot (the player's; the computer's fighters have their own).
+var pilot_g := PilotG.new()
+var _g_told := false
+var _bent := 0.0                     # how much the airframe has been pulled past its limit
+var _tips: Array[FxTrail] = []       # the vapour off the wing tips in a hard turn
+var _tip := Vector3.ZERO
 ## Hover hold (AUTO HOVER in the menu): holds height, spot and heading until you move a control.
 var hover := AutoHover.new()
 var anim: HeliAnimator
@@ -1024,6 +1030,10 @@ func _on_action(id: String) -> void:
 			var why := radar.press_jam()
 			if why != "":
 				controls.show_message(why, 1.5)
+		"g_effects":
+			GameSettings.g_effects = not GameSettings.g_effects
+			GameSettings.save_settings()
+			controls.show_message("G EFFECTS ON: hard turns can black you out" if GameSettings.g_effects else "G EFFECTS OFF", 2.0)
 		"voice":
 			GameSettings.voice_warnings = not GameSettings.voice_warnings
 			GameSettings.save_settings()
@@ -1216,6 +1226,8 @@ func _reset() -> void:
 	_had_power = true
 	restore_blades()
 	set_crew_back()
+	pilot_g.reset()
+	_bent = 0.0
 	if controls:
 		controls.crash_dialog = {}
 	fm.reset(spawn, spawn_heading)
@@ -1315,6 +1327,8 @@ func _physics_process(dt: float) -> void:
 	fm.dangers = controls != null
 	fm.speed_hold = controls != null and not hover.engaged
 	fm.step(dt)
+	if def.plane:
+		_bear_g(dt)
 	_rotor_dangers(dt)
 	global_transform = Transform3D(fm.basis, fm.pos)
 	for e: Dictionary in fm.pop_impacts():
@@ -1334,6 +1348,54 @@ func _physics_process(dt: float) -> void:
 
 
 ## Vortex ring and blade stall: a message with the way out as each one starts to bite.
+## The player's jet: its pilot feels the g.
+func feels_g() -> bool:
+	return GameSettings.g_effects and def.plane and wings().jet and controls != null and not remote and not autopilot.is_valid() and not fm.crashed
+
+
+## The g on the pilot, and on the airframe when somebody pulls it past what it is built for (only ASSIST OFF does).
+func _bear_g(dt: float) -> void:
+	var w := wings()
+	if not feels_g():
+		pilot_g.reset()
+	else:
+		pilot_g.step(1.0 if fm.on_ground else w.load_g, dt)
+		if pilot_g.grey() > 0.5 and not _g_told:
+			_g_told = true
+			controls.show_message("TOO MANY G: you are blacking out, ease off the turn", 2.5)
+	if not w.jet or fm.on_ground or fm.crashed or w.over_g <= 0.0:
+		return
+	var past := w.load_g / maxf(w.g_limit(), 1.0) - 1.1
+	if past <= 0.0:
+		return
+	if _bent == 0.0 and controls:
+		controls.show_message("OVER G: the wings are bending", 2.0)
+	_bent += past * dt
+	for z: HeliDamageModel.Zone in damage.zones:
+		if z.id.begins_with("wing"):
+			damage.damage_zone(z, z.max_hp * past * dt * 0.8)
+
+
+## Thin white lines off the wing tips while it pulls hard.
+func _tip_vapour() -> void:
+	var w := wings()
+	if not w.jet or fm.on_ground or w.load_g < 4.5 or fm.vel.length() < 110.0 or not is_visible_in_tree():
+		for t in _tips:
+			t.lift()
+		return
+	if _tips.is_empty():
+		_tips = [FxTrail.new("vapour"), FxTrail.new("vapour")]
+		for c: Array in def.flight["contacts"]:
+			if c[1] == "fuselage" and (c[0] as Vector3).x > _tip.x:
+				_tip = c[0]
+	var reach := _tip
+	if w.swept_span > 0.0:
+		reach.x *= lerpf(1.0, w.swept_span / w.span, maxf(_sweep, 0.0))
+		reach.z += _tip.x * 0.45 * maxf(_sweep, 0.0)
+	_tips[0].step(global_transform * reach)
+	_tips[1].step(global_transform * (reach * Vector3(-1, 1, 1)))
+
+
 func _rotor_dangers(dt: float) -> void:
 	_danger_said = maxf(0.0, _danger_said - dt)
 	var text := ""
@@ -1638,6 +1700,9 @@ func _read_inputs(dt: float) -> void:
 	fm.collective = controls.collective
 	fm.pedals = clampf(controls.pedals + kp, -1.0, 1.0)
 	fm.cyclic = (controls.cyclic_input() + Vector2(kx, ky)).limit_length(1.0)
+	if feels_g() and pilot_g.hands() < 1.0:
+		fm.cyclic *= pilot_g.hands()
+		fm.pedals *= pilot_g.hands()
 	_sight_pilot()
 	# going to a door gun in a slow hover: the hover hold flies while you shoot
 	if controls.gunner_mode and not _was_gunner and not hover.engaged and hover.engage_problem(fm) == "":
@@ -1651,6 +1716,8 @@ func _read_inputs(dt: float) -> void:
 	# fixed gun: hold GUN (or F)
 	_cannon_trigger = cannon.fitted() and not controls.gunner_mode and not fm.crashed \
 			and (bool(controls.weapon_trigger.get("cannon", false)) or (weapons.current() == "gun" and bool(controls.weapon_trigger.get("jet_fire", false))) or pit_trigger or Input.is_physical_key_pressed(KEY_F))
+	if feels_g() and not pilot_g.awake():
+		_cannon_trigger = false
 	if controls.weapon_buttons.has("jet_fire"):
 		var held := weapons.locked()
 		_list_jet_arms()
@@ -1819,6 +1886,8 @@ func _process(dt: float) -> void:
 	if dormant or (remote and not is_visible_in_tree()):
 		return      # an AI or other player's aircraft that is not drawn (parked far away)
 	_animate(dt)
+	if def.plane:
+		_tip_vapour()
 	# the display is drawn about 30 times a second (TouchControls.REDRAW_EVERY): no use working
 	# it out more often
 	_hud_t -= dt
@@ -1967,7 +2036,7 @@ func _wing_surfaces() -> void:
 	anim.set_value("Rudder", 0.5 + 0.5 * _vis_pedals)
 	# wings that swing: forward to land, take off and turn slowly, back at speed
 	var kt := fm.airspeed_kt()
-	var back := PlaneFlightModel.sweep_wanted(kt, w.flap, w.gear)
+	var back := PlaneFlightModel.sweep_wanted(kt, w.flap, w.gear, w.load_g)
 	_sweep = back if _sweep < 0.0 else move_toward(_sweep, back, get_process_delta_time() / 7.0)
 	anim.set_value("Wing_Sweep", _sweep)
 	if _prop_blur:
@@ -2221,6 +2290,12 @@ func _update_hud() -> void:
 	controls.lit["jam_auto"] = radar.jam_mode == "auto"
 	controls.labels["voice"] = "VOICE WARNINGS: %s" % ("ON" if GameSettings.voice_warnings else "OFF")
 	controls.lit["voice"] = GameSettings.voice_warnings
+	controls.labels["g_effects"] = "G EFFECTS: %s" % ("ON" if GameSettings.g_effects else "OFF")
+	controls.lit["g_effects"] = GameSettings.g_effects
+	if def.plane and wings().jet:
+		controls.hidden_buttons.erase("g_effects")
+	else:
+		controls.hidden_buttons["g_effects"] = true
 	controls.lit["ir_jam"] = radar.ir_on
 	controls.lit["jam"] = radar.jam_on
 	# engine fire: the bottles' state on FIRE EXT, and red flashing to find it

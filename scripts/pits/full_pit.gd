@@ -340,7 +340,7 @@ func _sense_aim(a: Dictionary) -> void:
 		a["gun_spot"] = Vector2.INF
 		a["bomb_spot"] = Vector2.INF
 	elif _odd:
-		a["gun_spot"] = _seen_from_seat(heli.cannon.impact_point(fm.vel, fm.ground_height, 5.0))
+		a["gun_spot"] = _seen_from_seat(heli.weapons.gun_mark())
 	else:
 		a["bomb_spot"] = _seen_from_seat(heli.bombs.impact_point()) if heli.bombs.left > 0 else Vector2.INF
 		a["bomb_time"] = heli.bombs.falls_for

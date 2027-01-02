@@ -2069,7 +2069,7 @@ func _f16() -> void:
 	flight = {
 		# 8.6 t empty, with bombs and the fuel for a short runway; one F110 of 129 kN with the afterburner
 		"mass": 12500.0, "spool_up_time": 5.0, "spool_down_time": 20.0,
-		"pitch_rate": 0.6, "roll_rate": 2.4, "yaw_rate": 0.5, "response": 6.0,
+		"pitch_rate": 0.6, "roll_rate": 3.35, "yaw_rate": 0.5, "response": 6.0,
 		"inertia": Vector3(76000.0, 86000.0, 15000.0),
 		"top_speed_kt": 720.0, "max_assist_pitch": 30.0, "max_assist_bank": 68.0, "agile_pitch": 45.0, "agile_bank": 75.0,
 		"max_ang_accel": Vector3(3.0, 1.2, 7.0), "gust_response": 0.4,
@@ -2089,6 +2089,8 @@ func _f16() -> void:
 			"jet": true, "lever_lag": 1.4, "static_thrust": 129000.0, "mil_thrust": 76300.0, "reverse_thrust": 0.0, "air_brake_cd": 0.18, "air_brake_dump": 0.7, "wheel_brakes": 0.56,
 			"wheelbase": 4.04, "main_z": 0.9, "wing_y": 1.9, "tail_strike": deg_to_rad(14.0),
 			"climb_angle": 32.0, "agile_climb_angle": 50.0, "pull_g": 4.0, "push_g": 3.0, "max_g": 7.5, "max_g_clean": 9.0, "roll_gain": 2.2, "climb_gain": 1.6, "flap_limits_kt": [300.0, 230.0], "flap_seconds": 4.0,
+			# nine g at M 0.69 held at 10 t, clean, as in DCS (20 deg/s); the computer keeps it short of the stall
+			"lift_at": [[0.2, 1.5], [0.5, 1.3], [0.6, 1.2], [0.8, 1.05], [0.95, 0.95], [1.2, 0.75]], "induced": 0.113, "loose_from": 0.72, "limiter": true,
 			"glide_kt": 200.0, "engine_out_kt": 160.0, "gear_kt": 250.0,
 		},
 	}
@@ -2215,8 +2217,11 @@ func _f15() -> void:
 	# 12.8 t empty, two F100 of 106 kN with the afterburners
 	_fast_jet({"nose": Vector3(0, 1.95, -11.2), "belly": 1.25, "canopy": Vector3(0, 3.8, -5.6), "tip": Vector3(6.5, 2.37, 3.2), "tail": Vector3(0, 2.25, 8.2),
 		"fin": Vector3(1.65, 5.77, 6.3), "stab": Vector3(4.2, 2.25, 8.0), "low": Vector3(2.9, 1.9, 0.5), "nose_wheel": -5.45, "main": Vector2(1.38, 0.05), "engine": Vector3(0, 2.28, 6.0)},
-		{"mass": 19500.0, "inertia": Vector3(220000.0, 260000.0, 38000.0), "top_speed_kt": 800.0, "roll_rate": 2.4},
-		{"wing_area": 56.5, "span": 13.05, "static_thrust": 211000.0, "mil_thrust": 130000.0, "cd0": 0.0235, "store_cd": 0.004, "oswald": 0.7, "max_g": 9.0})
+		{"mass": 19500.0, "inertia": Vector3(220000.0, 260000.0, 38000.0), "top_speed_kt": 800.0, "roll_rate": 2.8},
+		{"wing_area": 56.5, "span": 13.05, "static_thrust": 211000.0, "mil_thrust": 130000.0, "cd0": 0.0235, "store_cd": 0.004, "oswald": 0.7, "max_g": 9.0,
+			# the charts of the DCS F-15C's manual: 5.4 g held at M 0.5, 8.5 at 0.7 (16.8 t, clean, sea level)
+			"lift_slope": 3.7, "lift_at": [[0.2, 1.5], [0.4, 1.3], [0.55, 1.1], [0.7, 1.0], [0.9, 0.85], [1.2, 0.62]], "induced": 0.15, "loose_from": 0.6, "wave_cd": 0.02,
+			"g_at": [[0.78, 10.8], [0.93, 9.0], [1.2, 10.8]], "g_mass": 16960.0})
 	cockpit_eye = Vector3(0, 3.45, -6.08)
 	cockpit_hide = ["F15_Pilot"]
 	_ejects("ACES2", "west", ["F15_Canopy_Hinge"])
@@ -2241,8 +2246,11 @@ func _mig29() -> void:
 	# 10.9 t empty, two RD-33 of 81 kN
 	_fast_jet({"nose": Vector3(0, 1.7, -9.2), "belly": 1.05, "canopy": Vector3(0, 3.3, -4.3), "tip": Vector3(5.86, 1.79, 3.1), "tail": Vector3(0, 2.0, 6.8),
 		"fin": Vector3(2.07, 4.65, 4.9), "stab": Vector3(3.8, 1.8, 6.3), "low": Vector3(2.55, 1.35, 0.8), "nose_wheel": -3.25, "main": Vector2(1.55, 0.45), "engine": Vector3(0, 1.6, 4.8)},
-		{"mass": 14800.0, "inertia": Vector3(130000.0, 150000.0, 25000.0), "top_speed_kt": 790.0, "roll_rate": 2.4},
-		{"wing_area": 38.0, "span": 11.36, "static_thrust": 162800.0, "mil_thrust": 98800.0, "cd0": 0.025, "store_cd": 0.004, "oswald": 0.74, "max_g": 9.0})
+		{"mass": 14800.0, "inertia": Vector3(130000.0, 150000.0, 25000.0), "top_speed_kt": 790.0, "roll_rate": 2.2},
+		{"wing_area": 38.0, "span": 11.36, "static_thrust": 162800.0, "mil_thrust": 98800.0, "cd0": 0.025, "store_cd": 0.004, "oswald": 0.74, "max_g": 9.0,
+			# 6.4 g held at 700 km/h, 20 deg/s at 800 (13 t); nine g at M 0.55 with 26 degrees of angle of attack; seven past M 0.85
+			"lift_slope": 3.6, "lift_at": [[0.2, 1.6], [0.5, 1.5], [0.6, 1.38], [0.8, 1.05], [0.95, 0.9], [1.2, 0.7]], "induced": 0.125, "loose_from": 0.75,
+			"g_at": [[0.85, 9.0], [0.93, 7.0]], "g_mass": 15000.0})
 	cockpit_eye = Vector3(0, 3.02, -4.58)
 	cockpit_hide = ["MiG29_Pilot"]
 	_ejects("K36", "east", ["MiG29_Canopy_Hinge"])
@@ -2271,7 +2279,8 @@ func _tornado() -> void:
 	_fast_jet({"nose": Vector3(0, 1.98, -9.15), "belly": 0.95, "canopy": Vector3(0, 3.55, -4.2), "tip": Vector3(6.23, 2.44, 2.4), "tail": Vector3(0, 2.28, 7.3),
 		"fin": Vector3(0, 6.01, 6.4), "stab": Vector3(3.4, 2.2, 6.6), "low": Vector3(2.6, 1.2, 0.8), "nose_wheel": -5.3, "main": Vector2(1.5, 0.35), "engine": Vector3(0, 2.2, 5.0)},
 		{"mass": 21000.0, "inertia": Vector3(170000.0, 200000.0, 40000.0), "top_speed_kt": 780.0, "roll_rate": 1.8},
-		{"wing_area": 34.0, "span": 12.5, "static_thrust": 142000.0, "mil_thrust": 81000.0, "store_cd": 0.008, "swept_span": 8.6, "swept_wave_at": 0.96, "wave_at": 0.80, "max_g": 6.0, "max_g_clean": 7.5, "flap_cl_max": 1.0, "flap_cl0": 0.7, "reverse_thrust": 30000.0})
+		{"wing_area": 34.0, "span": 12.5, "static_thrust": 142000.0, "mil_thrust": 81000.0, "store_cd": 0.008, "swept_span": 8.6, "swept_wave_at": 0.96, "wave_at": 0.80, "max_g": 6.0, "max_g_clean": 7.5, "flap_cl_max": 1.0, "flap_cl0": 0.7, "reverse_thrust": 30000.0,
+			"lift_at": [[0.2, 1.4], [0.6, 1.15], [0.8, 0.95], [1.0, 0.75]], "induced": 0.085, "induced_swept": 0.2, "loose_from": 0.6})
 	cockpit_eye = Vector3(0, 3.18, -4.95)
 	cockpit_hide = ["Tornado_Pilot"]
 	_ejects("MK10", "raf", ["Tornado_Canopy_Hinge"], 13.0, [Vector3(0.0, 0.02, 1.27)])
@@ -2296,7 +2305,8 @@ func _su24() -> void:
 	_fast_jet({"nose": Vector3(0, 2.3, -12.65), "belly": 1.2, "canopy": Vector3(0, 3.95, -7.2), "tip": Vector3(7.87, 2.76, 5.4), "tail": Vector3(0, 2.6, 10.9),
 		"fin": Vector3(0, 6.72, 10.3), "stab": Vector3(4.2, 2.4, 9.8), "low": Vector3(2.32, 1.85, 0.2), "nose_wheel": -8.15, "main": Vector2(1.75, 1.0), "engine": Vector3(0, 2.5, 9.0)},
 		{"mass": 34000.0, "inertia": Vector3(420000.0, 470000.0, 75000.0), "top_speed_kt": 750.0, "roll_rate": 1.5, "max_assist_bank": 64.0},
-		{"wing_area": 55.0, "span": 15.75, "static_thrust": 220000.0, "mil_thrust": 153000.0, "store_cd": 0.009, "swept_span": 10.4, "swept_wave_at": 0.96, "wave_at": 0.80, "pull_g": 3.0, "max_g": 5.5, "max_g_clean": 6.5, "flap_cl_max": 0.75, "flap_cl0": 0.6})
+		{"wing_area": 55.0, "span": 15.75, "static_thrust": 220000.0, "mil_thrust": 153000.0, "store_cd": 0.009, "swept_span": 10.4, "swept_wave_at": 0.96, "wave_at": 0.80, "pull_g": 3.0, "max_g": 5.5, "max_g_clean": 6.5, "flap_cl_max": 0.75, "flap_cl0": 0.6,
+			"lift_at": [[0.2, 1.35], [0.6, 1.05], [0.8, 0.9], [1.0, 0.7]], "induced": 0.085, "induced_swept": 0.2, "loose_from": 0.5})
 	cockpit_eye = Vector3(-0.36, 3.42, -7.58)
 	cockpit_hide = ["Su24_Pilot"]
 	_ejects("K36", "east", ["Su24_CanopyL_Hinge", "Su24_CanopyR_Hinge"], 13.0, [Vector3(0.72, 0.0, 0.0)])
@@ -2326,7 +2336,10 @@ func _rf4() -> void:
 	_fast_jet({"nose": Vector3(0, 1.72, -10.25), "belly": 0.95, "canopy": Vector3(0, 3.35, -5.0), "tip": Vector3(5.88, 1.8, 3.7), "tail": Vector3(0, 2.02, 8.1),
 		"fin": Vector3(0, 4.83, 7.2), "stab": Vector3(2.6, 1.6, 7.2), "low": Vector3(3.3, 0.9, 1.0), "nose_wheel": -6.05, "main": Vector2(2.68, 0.95), "engine": Vector3(0, 1.69, 4.5)},
 		{"mass": 20500.0, "inertia": Vector3(200000.0, 225000.0, 38000.0), "top_speed_kt": 780.0},
-		{"wing_area": 49.2, "span": 11.7, "static_thrust": 151000.0, "mil_thrust": 97000.0, "cd0": 0.024, "oswald": 0.62, "cl_max": 1.35, "flap_cl_max": 0.9, "flap_cl0": 0.6, "max_g": 7.3})
+		{"wing_area": 49.2, "span": 11.7, "static_thrust": 151000.0, "mil_thrust": 97000.0, "cd0": 0.024, "oswald": 0.62, "cl_max": 1.35, "flap_cl_max": 0.9, "flap_cl0": 0.6, "max_g": 7.3,
+			# F-4E at 19.4 t: 4.2 g held at M 0.5, 7 at 0.77; the hard wing of the RF-4C gives up sooner
+			"lift_slope": 3.3, "lift_at": [[0.2, 1.2], [0.5, 1.02], [0.65, 0.9], [0.8, 0.8], [0.95, 0.68], [1.2, 0.55]], "induced": 0.125, "loose_from": 0.72,
+			"g_at": [[0.7, 7.5], [1.05, 5.8]], "g_mass": 19400.0})
 	cockpit_eye = Vector3(0, 3.08, -5.55)
 	cockpit_hide = ["RF4_Pilot"]
 	_ejects("H7", "west", ["RF4_Canopy_Hinge", "RF4_Canopy2_Hinge"], 13.0, [Vector3(0.0, 0.09, 1.43)])
@@ -2349,7 +2362,8 @@ func _su17() -> void:
 	_fast_jet({"nose": Vector3(0, 2.18, -8.43), "belly": 0.75, "canopy": Vector3(0, 3.4, -4.8), "tip": Vector3(6.16, 1.68, 3.9), "tail": Vector3(0, 2.48, 8.4),
 		"fin": Vector3(0, 4.98, 7.6), "stab": Vector3(2.4, 1.9, 7.2), "low": Vector3(1.45, 1.2, -0.7), "nose_wheel": -4.75, "main": Vector2(1.95, 0.6), "engine": Vector3(0, 1.92, 6.8)},
 		{"mass": 15200.0, "inertia": Vector3(115000.0, 125000.0, 22000.0), "top_speed_kt": 760.0},
-		{"wing_area": 38.5, "span": 12.3, "static_thrust": 110000.0, "mil_thrust": 76500.0, "swept_span": 10.0, "swept_wave_at": 0.96, "wave_at": 0.82, "cl_max": 1.45, "flap_cl_max": 0.8, "flap_cl0": 0.55, "max_g": 7.0})
+		{"wing_area": 38.5, "span": 12.3, "static_thrust": 110000.0, "mil_thrust": 76500.0, "swept_span": 10.0, "swept_wave_at": 0.96, "wave_at": 0.82, "cl_max": 1.45, "flap_cl_max": 0.8, "flap_cl0": 0.55, "max_g": 7.0,
+			"lift_at": [[0.2, 1.3], [0.6, 1.05], [0.8, 0.88], [1.0, 0.7]], "induced": 0.1, "induced_swept": 0.2, "loose_from": 0.5})
 	cockpit_eye = Vector3(0, 3.1, -5.18)
 	cockpit_hide = ["Su17_Pilot"]
 	_ejects("K36", "east", ["Su17_Canopy_Hinge"])
@@ -2375,7 +2389,9 @@ func _f104() -> void:
 	_fast_jet({"nose": Vector3(0, 1.5, -9.3), "belly": 0.62, "canopy": Vector3(0, 2.49, -5.5), "tip": Vector3(3.56, 1.1, 1.0), "tail": Vector3(0, 1.75, 7.0),
 		"fin": Vector3(0, 4.06, 5.9), "stab": Vector3(1.81, 3.8, 6.6), "low": Vector3(1.95, 0.6, 1.1), "nose_wheel": -3.87, "main": Vector2(1.38, 0.75), "engine": Vector3(0, 1.78, 5.5)},
 		{"mass": 10600.0, "inertia": Vector3(78000.0, 82000.0, 9000.0), "top_speed_kt": 790.0, "roll_rate": 2.2},
-		{"wing_area": 18.2, "span": 6.68, "static_thrust": 70300.0, "mil_thrust": 44500.0, "cd0": 0.03, "store_cd": 0.008, "oswald": 0.8, "wave_at": 0.92, "cl_max": 1.5, "flap_cl_max": 0.9, "flap_cl0": 0.6, "max_g": 7.3})
+		{"wing_area": 18.2, "span": 6.68, "static_thrust": 70300.0, "mil_thrust": 44500.0, "cd0": 0.03, "store_cd": 0.008, "oswald": 0.8, "wave_at": 0.92, "cl_max": 1.5, "flap_cl_max": 0.9, "flap_cl0": 0.6, "max_g": 5.5,
+			# 5 g held at M 0.6, 15 deg/s at the most, at 420 kt (8.6 t)
+			"lift_at": [[0.2, 1.1], [0.5, 0.98], [0.65, 0.95], [0.8, 0.82], [1.0, 0.65], [1.3, 0.5]], "induced": 0.155, "loose_from": 0.7, "max_g_clean": 7.33, "g_at": [[0.9, 7.33], [1.1, 6.5]], "g_mass": 9500.0})
 	cockpit_eye = Vector3(0, 2.265, -5.5)
 	cockpit_hide = ["F104_Pilot"]
 	_ejects("GQ7", "west", ["F104_Canopy_Hinge"])
@@ -2402,7 +2418,9 @@ func _mig21() -> void:
 	_fast_jet({"nose": Vector3(0, 1.55, -7.3), "belly": 0.4, "canopy": Vector3(0, 2.7, -3.1), "tip": Vector3(3.57, 1.51, 2.6), "tail": Vector3(0, 1.65, 5.8),
 		"fin": Vector3(0, 4.06, 6.3), "stab": Vector3(1.8, 1.74, 6.6), "low": Vector3(2.0, 0.8, 0.8), "nose_wheel": -3.97, "main": Vector2(1.40, 0.72), "engine": Vector3(0, 1.65, 4.8)},
 		{"mass": 9300.0, "inertia": Vector3(52000.0, 56000.0, 6500.0), "top_speed_kt": 700.0, "roll_rate": 2.3},
-		{"wing_area": 23.0, "span": 7.15, "static_thrust": 63700.0, "mil_thrust": 40300.0, "cd0": 0.027, "store_cd": 0.008, "oswald": 0.8, "wave_at": 0.92, "cl_max": 1.5, "flap_cl_max": 0.7, "flap_cl0": 0.5, "max_g": 8.0})
+		{"wing_area": 23.0, "span": 7.15, "static_thrust": 63700.0, "mil_thrust": 40300.0, "cd0": 0.027, "store_cd": 0.008, "oswald": 0.8, "wave_at": 0.92, "cl_max": 1.5, "flap_cl_max": 0.7, "flap_cl0": 0.5, "max_g": 6.0,
+			# the bis holds 6.6 g at M 0.8 and 1,000 m (7.5 t); 8.5 g at the most, 7 past M 0.8
+			"lift_slope": 3.0, "lift_at": [[0.2, 1.25], [0.5, 1.08], [0.65, 0.98], [0.8, 0.86], [0.95, 0.75], [1.2, 0.6]], "induced": 0.18, "loose_from": 0.55, "max_g_clean": 8.5, "g_at": [[0.8, 8.5], [0.88, 7.0]], "g_mass": 8000.0})
 	cockpit_eye = Vector3(0, 2.47, -3.1)
 	cockpit_hide = ["MiG21_Pilot"]
 	_ejects("KM1", "east", ["MiG21_Canopy_Hinge"])
@@ -2430,7 +2448,9 @@ func _mig23() -> void:
 	_fast_jet({"nose": Vector3(0, 1.78, -8.7), "belly": 0.74, "canopy": Vector3(0, 2.88, -4.5), "tip": Vector3(6.9, 2.13, 1.9), "tail": Vector3(0, 2.1, 7.0),
 		"fin": Vector3(0, 5.06, 6.5), "stab": Vector3(2.74, 2.49, 7.2), "low": Vector3(1.49, 1.6, -0.5), "nose_wheel": -4.78, "main": Vector2(1.42, 1.0), "engine": Vector3(0, 2.18, 6.0)},
 		{"mass": 15400.0, "inertia": Vector3(118000.0, 128000.0, 20000.0), "top_speed_kt": 730.0, "roll_rate": 2.0},
-		{"wing_area": 36.0, "span": 13.97, "static_thrust": 122500.0, "mil_thrust": 81400.0, "cd0": 0.027, "store_cd": 0.005, "swept_span": 7.78, "swept_wave_at": 0.98, "wave_at": 0.82, "cl_max": 1.5, "flap_cl_max": 0.8, "flap_cl0": 0.55, "max_g": 7.5})
+		{"wing_area": 36.0, "span": 13.97, "static_thrust": 122500.0, "mil_thrust": 81400.0, "cd0": 0.027, "store_cd": 0.005, "swept_span": 7.78, "swept_wave_at": 0.98, "wave_at": 0.82, "cl_max": 1.5, "flap_cl_max": 0.8, "flap_cl0": 0.55, "max_g": 7.5,
+			# 13.4 deg/s held at 1,000 m with the wings half back
+			"lift_at": [[0.2, 1.35], [0.6, 1.1], [0.8, 0.95], [1.0, 0.72]], "induced": 0.08, "induced_swept": 0.13, "loose_from": 0.4, "g_at": [[0.85, 8.0], [0.95, 7.0]], "g_mass": 15000.0})
 	cockpit_eye = Vector3(0, 2.665, -4.48)
 	cockpit_hide = ["MiG23_Pilot"]
 	_ejects("KM1", "east", ["MiG23_Canopy_Hinge"])

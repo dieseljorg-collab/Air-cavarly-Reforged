@@ -120,7 +120,7 @@ func _sense() -> void:
 		gun_spot = Vector2.INF
 		bomb_spot = Vector2.INF
 	elif _odd:
-		gun_spot = seen_from_seat(heli.cannon.impact_point(fm.vel, fm.ground_height, 5.0)) if heli.cannon.ammo > 0 and heli.weapons.current() == "gun" else Vector2.INF
+		gun_spot = seen_from_seat(heli.weapons.gun_mark()) if heli.cannon.ammo > 0 and heli.weapons.current() == "gun" else Vector2.INF
 	else:
 		bomb_spot = seen_from_seat(heli.bombs.impact_point()) if heli.weapons.current() == "bomb" and heli.bombs.left > 0 else Vector2.INF
 
@@ -436,12 +436,20 @@ func _paint_aim(fp: Vector2) -> void:
 		c.draw_rect(Rect2(p - Vector2(22, 22), Vector2(44, 44)), GREEN, false, LINE)
 		if w.locked():
 			c.draw_polyline(PackedVector2Array([p + Vector2(-22, 0), p + Vector2(0, -22), p + Vector2(22, 0), p + Vector2(0, 22), p + Vector2(-22, 0)]), GREEN, LINE)
+		if w.in_zone() and Time.get_ticks_msec() % 400 < 260:        # close enough: a mark under it blinks
+			c.draw_polyline(PackedVector2Array([p + Vector2(-12, 40), p + Vector2(0, 28), p + Vector2(12, 40)]), GREEN, LINE)
 		if not own: _txt(Vector2(256, 372), "%.1f KM" % (w.distance() / 1000.0), 30)
 	if gun_spot != Vector2.INF and not _modes.get("fishbed", false) and not _modes.get("flogger", false):            # these have their own mark there
 		var p := _spot(gun_spot.x, gun_spot.y)
+		var foe := w.gun_box()
 		if absf(p.x - 256.0) < 256.0 - EDGE and p.y > EDGE:
 			c.draw_arc(p, 26.0, 0, TAU, 40, GREEN, LINE)
 			c.draw_circle(p, 5.0, GREEN)
+			if foe != Vector3.INF:        # how far he is still, unwinding as you close
+				c.draw_arc(p, 20.0, -PI * 0.5, -PI * 0.5 + TAU * foe.z, 32, GREEN, 5.0)
+		if foe != Vector3.INF:            # a box round the aircraft the gun is laid on: it is small and painted to be missed
+			var q := _spot(foe.x, foe.y).clamp(Vector2(EDGE + 18, 130), Vector2(PX - EDGE - 18, 390))
+			c.draw_rect(Rect2(q - Vector2(16, 16), Vector2(32, 32)), GREEN, false, LINE)
 	if bomb_spot == Vector2.INF:
 		return
 	var b := _spot(bomb_spot.x, bomb_spot.y)

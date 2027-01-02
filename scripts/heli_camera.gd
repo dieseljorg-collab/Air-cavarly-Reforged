@@ -238,7 +238,7 @@ func _process(dt: float) -> void:
 
 	if mode == Mode.COCKPIT:
 		_yaw = clampf(_yaw, -2.6, 2.6)
-		global_position = t * ((cockpit_eye if other == Vector3.INF else other) + lean)
+		global_position = t * ((cockpit_eye if other == Vector3.INF else other) + lean + _body_g(dt))
 		var b := t.basis.orthonormalized() * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 		global_basis = b
 		return
@@ -272,6 +272,20 @@ func _process(dt: float) -> void:
 	pos.y = maxf(pos.y, float(target.fm.ground_height.call(pos)) + 1.0)
 	global_position = pos
 	look_at(focus, Vector3.UP)
+
+
+var _sag := 0.0
+
+## The pilot's head in a jet: pressed down by the g, shaken when the wing is near its limit.
+func _body_g(dt: float) -> Vector3:
+	if not (target.def.plane and target.wings().jet) or target.fm.on_ground or target.fm.crashed:
+		_sag = 0.0
+		return Vector3.ZERO
+	var w := target.wings()
+	_sag = lerpf(_sag, clampf(w.load_g - 1.0, -3.0, 8.0) * 0.0045, 1.0 - exp(-dt * 5.0))
+	var t := Time.get_ticks_msec() * 0.001
+	var shake := w.buffet * w.buffet * 0.004
+	return Vector3(sin(t * 71.0) * shake * 0.5, -_sag + sin(t * 93.0) * shake, 0.0)
 
 
 var _chase_way := Vector3.ZERO         # behind a jet: the way the camera looks, eased

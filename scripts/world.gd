@@ -157,6 +157,9 @@ func _ready() -> void:
 	atgm.heli = heli
 	atgm.controls = controls
 	atgm.ground_height = ground_height
+	var g_view := GView.new()
+	g_view.setup(heli)
+	layer.add_child(g_view)
 	layer.add_child(atgm)
 	layer.add_child(controls)
 	controls.crew_seat = heli.riding

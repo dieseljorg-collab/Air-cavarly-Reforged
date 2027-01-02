@@ -10,6 +10,7 @@ const KINDS := {
 	"rocket": {"w": Vector2(0.28, 2.6), "life": 2.6, "colour": Color(0.80, 0.80, 0.79, 0.7), "heat": 1.1, "step": 3.0, "every": 4},
 	"atgm": {"w": Vector2(0.16, 1.5), "life": 2.2, "colour": Color(0.75, 0.75, 0.74, 0.42), "heat": 0.8, "step": 4.0, "every": 0},
 	"artillery": {"w": Vector2(0.8, 6.0), "life": 5.0, "colour": Color(0.86, 0.84, 0.80, 0.85), "heat": 1.3, "step": 6.0, "every": 2},
+	"vapour": {"w": Vector2(0.3, 0.75), "life": 1.1, "colour": Color(1.0, 1.0, 1.0, 1.0), "heat": 0.0, "step": 3.0, "every": 0},
 	"flare": {"w": Vector2(0.35, 3.0), "life": 4.0, "colour": Color(0.95, 0.95, 0.94, 0.72), "heat": 1.2, "step": 1.2, "every": 3},
 	"seat": {"w": Vector2(0.5, 3.2), "life": 3.0, "colour": Color(0.93, 0.92, 0.90, 0.85), "heat": 1.2, "step": 1.0, "every": 2},
 	"bit": {"w": Vector2(0.5, 3.0), "life": 3.0, "colour": Color(0.12, 0.11, 0.10, 0.55), "heat": 0.0, "step": 1.2, "every": 3},

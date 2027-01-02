@@ -66,6 +66,16 @@ var wave_at := 9.0                   # Mach number where shock waves begin to co
 var wave_cd := 0.03                  # what they have added at Mach 1.1
 var store_cd := 0.0                  # the part of cd0 that the weapons hang into the wind
 var max_g_clean := 0.0               # max_g once they are gone; 0 = the same
+## The fighters' own curves, [[Mach, value], ...] (AircraftDef, checked by tools/plane_probe.gd -- figures); empty = the
+## plain numbers above.
+var lift_at: Array = []              # the most lift the wing gives, flaps up
+var g_at: Array = []                 # the most g its structure takes at `g_mass` kg: at Mach 1 some take less
+var g_mass := 0.0                    # heavier than that it takes less, in proportion
+var induced := 0.0                   # drag for lift: cd = induced * cl^2; 0 = from the span and oswald
+var induced_swept := 0.0             # the same with the wings right back
+var loose_from := 0.6                # from this lift on the flow comes loose from the wing, and the drag climbs steeply
+var loose_cd := 0.35
+var limiter := false                 # fly-by-wire (F-16C): never past the wing's or the structure's limit, ASSIST or not
 var swept_span := 0.0                # swinging wings right back; 0 = they don't swing
 var swept_wave_at := 0.95
 var control_speed := 75.0            # m/s from which the ailerons give the full roll rate and the tail its full grip
@@ -89,6 +99,7 @@ var ramp := 0.0                      # how far the cargo ramp is open: drag
 var thrust_offset := 0.0
 ## The brake parachute (DragChute): its drag coefficient times its area, m2. 0 = none out.
 var chute_cds := 0.0
+var pilot_g := INF                   # the most g the pilot pulls now (PilotG): less when he is worn out
 
 # State.
 var mach := 0.0
@@ -105,6 +116,9 @@ var reversing := false
 var braking := false
 var touchdown_fpm := 0.0             # how hard the last landing was
 var thrust_now := 0.0
+var buffet := 0.0                    # 0..1, how the airframe shakes: the wing near its limit, at speed
+var over_g := 0.0                    # g past what the structure takes, now
+var hard_turn := 0.0                 # ASSIST ON: 0..1, how much of a hard turn is asked for
 var _thr := 0.0
 var _nose := 0.0                     # nose-up on the wheels
 var free_roll := false               # set by the helicopter node when the player flies a jet
@@ -137,6 +151,10 @@ func reset(at: Vector3, heading := 0.0) -> void:
 	beta = 0.0
 	stalled = false
 	stall_margin = 1.0
+	buffet = 0.0
+	over_g = 0.0
+	hard_turn = 0.0
+	pilot_g = INF
 	reversing = false
 	braking = false
 	thrust_offset = 0.0
@@ -171,7 +189,7 @@ func step(dt: float) -> void:
 	var air := vel - _wind_at(dt)
 	mach = air.length() / (340.3 * sqrt(maxf(1.0 - 0.0000225577 * maxf(pos.y, 0.0), 0.75)))
 	if swept_span > 0.0:
-		sweep = move_toward(sweep, sweep_wanted(air.length() * KT, flap, gear), dt / 7.0)
+		sweep = move_toward(sweep, sweep_wanted(air.length() * KT, flap, gear, load_g), dt / 7.0)
 	if tumbling:
 		_wreck_step(dt, air)
 	elif on_ground:
@@ -197,7 +215,7 @@ func _watch_roll(dt: float) -> void:
 			rolling = 0
 		return
 	var may := free_roll and assist and not agile and gear < 0.5 and not stalled and vel.length() > 1.25 * stall_speed() \
-			and pos.y - float(ground_height.call(pos)) > ROLL_FLOOR
+			and pos.y - float(ground_height.call(pos)) > ROLL_FLOOR and hard_turn < 0.2 and -cyclic.y < 0.35
 	_roll_wish = _roll_wish + dt if may and absf(x) > ROLL_AT + 0.03 else 0.0
 	if _roll_wish > ROLL_HOLD:
 		rolling = int(signf(x))
@@ -205,8 +223,32 @@ func _watch_roll(dt: float) -> void:
 
 
 ## Wings that swing: forward to land, take off and turn slowly, back at speed.
-static func sweep_wanted(kt: float, flaps: float, wheels: float) -> float:
-	return 0.0 if flaps > 0.02 or wheels > 0.5 else 0.5 * smoothstep(300.0, 380.0, kt) + 0.5 * smoothstep(480.0, 580.0, kt)
+## Never further back than half way in a hard turn: that is where they carry best at speed.
+static func sweep_wanted(kt: float, flaps: float, wheels: float, g := 1.0) -> float:
+	return 0.0 if flaps > 0.02 or wheels > 0.5 else 0.5 * smoothstep(300.0, 380.0, kt) + 0.5 * smoothstep(480.0, 580.0, kt) * (1.0 - smoothstep(2.0, 3.0, g))
+
+
+## The value at `x` of a curve [[x, y], ...].
+static func curve(c: Array, x: float) -> float:
+	if x <= float(c[0][0]):
+		return c[0][1]
+	for i in range(1, c.size()):
+		if x < float(c[i][0]):
+			return lerpf(c[i - 1][1], c[i][1], (x - float(c[i - 1][0])) / (float(c[i][0]) - float(c[i - 1][0])))
+	return c[-1][1]
+
+
+## The most g the structure takes now: by what still hangs under it, its weight and the Mach number.
+func g_limit() -> float:
+	var most := lerpf(max_g_clean, max_g, clampf((stores_left - 0.2) / 0.6, 0.0, 1.0)) if max_g_clean > 0.0 else max_g
+	if not g_at.is_empty():
+		most = minf(most, curve(g_at, mach) * (minf(g_mass / mass, 1.25) if g_mass > 0.0 else 1.0))
+	return most
+
+
+## The g the wing gives now, at the speed it flies and up to the edge of the stall.
+func g_wing(air_speed: float) -> float:
+	return _cl_max_now() * 0.5 * _density() * air_speed * air_speed * wing_area / (mass * G)
 
 
 ## How far the flaps can stay out at this speed.
@@ -240,7 +282,7 @@ func _thrust(v: float) -> float:
 		var thin := _density() / RHO
 		var m := minf(mach, 1.5)
 		var mil := mil_thrust * (0.86 - 0.12 * m + 0.16 * m * m) * pow(thin, 0.8)
-		var burn := static_thrust * (0.84 + 0.10 * m + 0.20 * m * m) * pow(thin, 0.75)
+		var burn := static_thrust * (0.84 + 0.10 * m + 0.20 * m * m) * pow(thin, 0.85)
 		var give := lerpf(0.05, 1.0, _thr / MIL) * mil if _thr < MIL else lerpf(mil, burn, (_thr - MIL) / (1.0 - MIL))
 		return give * turn * power - 0.5 * _density() * v * v * 0.35 * (1.0 - minf(power, 1.0))
 	if jet:
@@ -265,6 +307,8 @@ func _cl0_now() -> float:
 func _cl_max_now() -> float:
 	# shock waves on top of the wing break the flow away sooner; a swept wing lifts less
 	var clean := cl_max * (1.0 - 0.35 * smoothstep(0.5, 1.0, mach)) if jet else cl_max
+	if not lift_at.is_empty():
+		clean = curve(lift_at, mach)
 	return (clean * (1.0 - 0.25 * sweep) + flap_cl_max * flap + 0.2 * _thr * flap) * rotor_thrust_scale
 
 
@@ -301,7 +345,7 @@ func _coefficients(a: float) -> Vector2:
 	var ground := h * h / (1.0 + h * h)
 	var wide := lerpf(span, swept_span, sweep) if swept_span > 0.0 else span
 	var cd := cd0 - store_cd * (1.0 - stores_left) + _wave_drag(cl) + gear_cd * gear + flap_cd * pow(flap, 1.4) + 0.012 * ramp + air_brake_cd * air_brake \
-		+ ground * cl * cl / (PI * oswald * wide * wide / wing_area) + 1.5 * broken * sin(a) * sin(a)
+		+ ground * cl * cl * (lerpf(induced, induced_swept if induced_swept > 0.0 else induced, sweep) if induced > 0.0 else 1.0 / (PI * oswald * wide * wide / wing_area)) + 1.5 * broken * sin(a) * sin(a)
 	return Vector2(cl, cd)
 
 
@@ -310,6 +354,9 @@ func _wave_drag(cl: float) -> float:
 	if not jet:
 		return 0.0
 	var from := lerpf(wave_at, swept_wave_at, sweep) - 0.05 * absf(cl)      # a hard turn brings them on sooner
+	if not lift_at.is_empty():
+		# flaps keep the flow on the wing for longer
+		return wave_cd * smoothstep(from, 1.1, mach) + loose_cd * pow(maxf(absf(cl) - loose_from - (flap_cl0 + 0.3) * flap, 0.0), 1.5)
 	var loose := maxf(absf(cl) - 0.6 * cl_max, 0.0)
 	return wave_cd * smoothstep(from, 1.1, mach) + 0.25 * loose * loose
 
@@ -333,6 +380,7 @@ func _air_force(air: Vector3) -> Vector3:
 	stalled = not on_ground and alpha > top
 	stall_margin = clampf((top - alpha) / 0.12, 0.0, 1.0)
 	var qs := 0.5 * _density() * v * v * wing_area
+	buffet = smoothstep(0.72, 1.0, alpha / top) * smoothstep(70.0, 150.0, v) if jet and not on_ground else 0.0
 	var along := air / v
 	var up := basis.x.cross(along).normalized()
 	return push + up * c.x * qs - along * (c.y * qs + 0.5 * _density() * v * v * chute_cds) - basis.x * qs * 0.9 * sin(beta)
@@ -343,6 +391,7 @@ func _fly(dt: float, air: Vector3) -> void:
 	var force := _air_force(air)
 	var lift_acc := (force + basis.z * thrust_now).dot(basis.y) / mass
 	load_g = lerpf(load_g, force.dot(basis.y) / mass / G, 1.0 - exp(-dt * 8.0))
+	over_g = maxf(load_g - g_limit(), 0.0) if jet else 0.0
 	vel += (force + ext_force) / mass * dt + Vector3.DOWN * G * dt
 	_turn(dt, air, lift_acc)
 	_rotate(dt)
@@ -389,13 +438,20 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 	var top := stall_alpha()
 	# the angle of attack the elevator holds
 	var want: float
+	# ASSIST ON: over to one side and back at the same time is a hard turn, as hard as the yoke comes back
+	var hard := 0.0
+	if free_roll and assist and not agile and gear < 0.5 and rolling == 0:
+		hard = smoothstep(0.3, 0.6, absf(cyclic.x)) * smoothstep(0.15, 0.68, -cyclic.y)
+	hard_turn = move_toward(hard_turn, hard, dt * 4.0)
+	var turn_g := clampf(minf(minf(g_limit(), pilot_g), _slope() * (top * 0.93) * qs / (mass * G) + _cl0_now() * qs / (mass * G)), 1.0, 20.0) * lerpf(0.45, 1.0, hard_turn)
+	turn_g = maxf(turn_g, 1.05)
 	_watch_roll(dt)
 	var fbw := free_roll and assist and agile
 	if fbw:
 		var pull := -cyclic.y
-		var limit := lerpf(max_g_clean, max_g, stores_left) if max_g_clean > 0.0 else max_g
-		var g_load := cos(path) * cos(bank) + pull * (limit - 1.0 if pull > 0.0 else 2.5)
-		want = clampf((g_load * mass * G / qs - _cl0_now()) / _slope(), -0.12, top * 0.92)
+		var limit := maxf(minf(g_limit(), pilot_g), 1.5)
+		var g_load := minf(cos(path) * cos(bank) + pull * (limit - 1.0 if pull > 0.0 else 2.5), limit)
+		want = clampf((g_load * mass * G / qs - _cl0_now()) / _slope(), -0.12, top * 0.95)
 	elif assist:
 		var aim := -cyclic.y * deg_to_rad(agile_climb_angle if agile else climb_angle)
 		var g_load := cos(path) / maxf(cos(bank), 0.45) + clampf(climb_gain * v * (aim - path) / G, -push_g, pull_g)
@@ -403,14 +459,21 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 			# on its side or its back: pull or push so that the path stays where it is, as far as that goes
 			var up_g := cos(path) + clampf(climb_gain * v * (aim - path) / G, -1.0, 1.0)
 			g_load = lerpf(up_g * cos(bank), g_load, clampf(cos(bank) / 0.35, 0.0, 1.0))
+		# once it lies on its side it pulls: the bank holds the height then
+		g_load = lerpf(g_load, turn_g, hard_turn * smoothstep(0.5, 0.9, absf(bank)))
 		want = (g_load * mass * G / qs - _cl0_now()) / _slope()
-		want = clampf(want, -0.10, top * 0.86)
+		want = clampf(want, -0.10, top * lerpf(0.86, 0.94, hard_turn))
 		if pos.y - float(ground_height.call(pos)) < 6.0:
 			want = minf(want, tail_strike - deg_to_rad(1.0) - path)       # mind the tail in the flare
 	else:
 		want = (cos(path) * mass * G / qs - _cl0_now()) / _slope()
 		want = clampf(want, -0.08, top * 0.92) - cyclic.y * 0.17
-		want = clampf(want, -0.14, top + 0.10)
+		if jet:
+			# a strong man pulls it a good deal past what it is built for; the F-16's computer does not let him
+			var most_g := g_limit() * (1.0 if limiter else 1.35)
+			most_g = minf(most_g, pilot_g)
+			want = clampf(want, (-3.0 * mass * G / qs - _cl0_now()) / _slope(), (most_g * mass * G / qs - _cl0_now()) / _slope())
+		want = clampf(want, -0.14, top * 0.97 if limiter else top + 0.10)
 	if tail_off:
 		want = -0.35                     # nothing holds the nose up any more
 		control = maxf(control, 0.3)
@@ -431,7 +494,11 @@ func _turn(dt: float, air: Vector3, lift_acc: float) -> void:
 			var most := (_cl0_now() + _slope() * top * 0.80) * qs / (mass * G)
 			full = minf(full, maxf(acos(clampf(1.0 / maxf(most, 1.0), 0.0, 1.0)), deg_to_rad(15.0)))
 		var asked := clampf(cyclic.x / ROLL_AT, -1.0, 1.0) if free_roll else cyclic.x
-		roll = clampf(wrapf(asked * full - bank, -PI, PI) * roll_gain, -roll_rate, roll_rate)
+		var lean := asked * full
+		if hard_turn > 0.0:
+			var level := acos(clampf((cos(path) - clampf(climb_gain * v * path / G, -2.0, 2.0)) / turn_g, -0.2, 0.9))
+			lean = lerpf(lean, signf(cyclic.x) * level, hard_turn)
+		roll = clampf(wrapf(lean - bank, -PI, PI) * roll_gain, -roll_rate, roll_rate)
 	else:
 		roll = cyclic.x * roll_rate
 	# ailerons turn it a set angle for each metre flown, so slower flight rolls slower; close to the stall they

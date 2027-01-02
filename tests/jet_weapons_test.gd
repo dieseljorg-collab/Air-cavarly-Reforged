@@ -101,7 +101,7 @@ func _air(kind: String) -> void:
 		var foe: Helicopter = strike.live()[-1]
 		foe.flares.left = 0                       # it would throw them
 		foe.radar.chaff_left = 0
-		_fly(foe.fm.pos - foe.fm.vel.normalized() * 2600.0 + Vector3(0, 250.0, 0), foe.fm.pos, 200.0)
+		_fly(foe.fm.pos - foe.fm.vel.normalized() * (1700.0 if kind in ["r60", "aim9"] else 2600.0) + Vector3(0, 250.0, 0), foe.fm.pos, 200.0)
 		var goal := func() -> Vector3: return foe.fm.pos if is_instance_valid(foe) else Vector3.INF
 		if shot == 0:
 			_press("jet_fire")
@@ -115,7 +115,8 @@ func _air(kind: String) -> void:
 		var gone := func() -> bool: return w.air.logic.missiles.is_empty()
 		await _point(goal, 14.0, gone)
 		for i in 120: await physics_frame
-		down = not is_instance_valid(foe) or foe.fm.crashed or foe.damage.zones.any(func(z: HeliDamageModel.Zone) -> bool: return z.status() == HeliDamageModel.Status.DESTROYED)
+		# the second one may find the first aircraft again; a Su-25 often flies on with one of these in an engine
+		down = not is_instance_valid(foe) or strike.live().any(func(h: Helicopter) -> bool: return h.fm.crashed or h.damage.integrity() < 0.75 or h.damage.zones.any(func(z: HeliDamageModel.Zone) -> bool: return z.fraction() < 0.25))
 		if down: break
 	_check("it brings the jet down or cripples it (%d hits)" % w.air.hits, down and w.air.hits > 0)
 
