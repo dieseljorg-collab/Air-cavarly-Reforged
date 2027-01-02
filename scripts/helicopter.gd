@@ -313,8 +313,7 @@ func _build() -> void:
 		anim.set_value(a, 1.0)
 	_find_effects()
 	_prop_blur = PropBlur.fit(model, def)
-	if def.plane:
-		CanopyGlass.fit(model)
+	CanopyGlass.fit(model)
 	for n in def.main_blades + def.tail_blades:
 		var b := model.find_child(n, true, false) as Node3D
 		if b:
@@ -339,6 +338,8 @@ func _build() -> void:
 	var flying := fm           # not `self`: a torn-off tail is still falling after the aircraft was swapped for another
 	fx.ground = func(p: Vector3) -> float: return float(flying.ground_height.call(p))
 	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
+	AircraftDetails.fit(model, def.model_path)
+	SunGlint.fit(model, def.model_path)
 	crew_seats = CrewSeats.fit(model, def)      # after all that looks through the model for clips and meshes
 	AircraftJoin.attach(model, def.model_path, _moving_parts(), _own_layer_parts())
 

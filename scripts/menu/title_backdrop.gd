@@ -93,6 +93,7 @@ func _environment() -> void:
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
+	sun.add_to_group("sun")
 	sun.rotation_degrees = Vector3(-9.0, 110.0, 0.0)    # low in the west
 	sun.light_color = Color(1.0, 0.72, 0.48)
 	sun.light_energy = 1.4
@@ -162,6 +163,9 @@ func _put(id: String) -> void:
 			h.visible = false
 	for f in model.find_children("*Flash*", "Node3D", true, false):
 		(f as Node3D).visible = false      # muzzle flash
+	CanopyGlass.fit(model)
+	AircraftDetails.fit(model, def.model_path)
+	SunGlint.fit(model, def.model_path)
 	_anim = HeliAnimator.new(model)
 	var blur := model.find_child("RotorBlur", true, false) as MeshInstance3D
 	if blur and blur.mesh:

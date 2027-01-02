@@ -122,7 +122,7 @@ func warm() -> void:
 
 
 func _collect(n: Node) -> void:
-	if n is MeshInstance3D and not skipped(n.name):
+	if n is MeshInstance3D and not skipped(n.name) and not n.has_meta("details"):
 		_meshes.append(n)
 	for c in n.get_children():
 		if c != self and not (c is DamageFx):

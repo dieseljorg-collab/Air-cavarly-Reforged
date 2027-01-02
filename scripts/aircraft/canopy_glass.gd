@@ -1,7 +1,7 @@
 class_name CanopyGlass
 extends RefCounted
-## Gives a jet's canopy glass that mirrors the sky (canopy_glass.gdshader) in place of the plain
-## see-through material of its model. The glass of the head-up display stays as it is.
+## Gives an aircraft's windows and canopy glass that mirrors the sky (canopy_glass.gdshader) in place of the plain
+## see-through material of its model. The glass of the head-up display, sights and the green roof panes stay as they are.
 
 const SHADER := preload("res://scripts/aircraft/canopy_glass.gdshader")
 
@@ -14,8 +14,12 @@ static func fit(model: Node3D) -> void:
 			continue
 		for s in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(s) as BaseMaterial3D
-			if m and m.resource_name.ends_with("_Glass"):
+			if m and is_window(m.resource_name):
 				mi.set_surface_override_material(s, _of(m))
+
+
+static func is_window(material_name: String) -> bool:
+	return material_name.trim_suffix(".001").ends_with("_Glass") or material_name == "mat_1-Glass.jpg"      # the Apache's
 
 
 static func _of(m: BaseMaterial3D) -> ShaderMaterial:
