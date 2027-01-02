@@ -33,6 +33,10 @@ func _go() -> void:
 	var model := (load(def.model_path) as PackedScene).instantiate() as Node3D
 	root.add_child(model)
 	CanopyGlass.fit(model)
+	if OS.get_environment("PLAIN") == "":
+		var small := AircraftDetails.fit(model, def.model_path)
+		if small: small.finish()
+		SunGlint.fit(model, def.model_path)
 	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var hidden: Array[Node3D] = []
 	for n in def.full_pit_hides + Array(def.cockpit_hide):

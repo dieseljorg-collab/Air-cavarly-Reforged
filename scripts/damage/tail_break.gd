@@ -35,6 +35,9 @@ func is_broken() -> bool:
 func tear(world_parent: Node, vel: Vector3, ground: Callable) -> TailDebris:
 	if debris != null:
 		return debris
+	var details := model.get_node_or_null("AircraftDetails") as AircraftDetails
+	if details:
+		details.finish()             # its signs on the tail go with it, also just after the aircraft appeared
 	var join := AircraftJoin.of(model)
 	if join:
 		join.undo()                  # the parts are cut one by one

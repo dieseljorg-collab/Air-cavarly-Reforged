@@ -210,7 +210,7 @@ func renew() -> void:
 
 func _walk(n: Node, mover: Node3D, by_key: Dictionary, sig: PackedStringArray) -> void:
 	if n is Skeleton3D or n is DamageFx or n is DamageMarks \
-			or n.has_meta("damage_mark") or leave.has(n):
+			or n.has_meta("damage_mark") or n.has_meta("details") or leave.has(n):
 		return
 	if n != model and _movers.has(n):
 		mover = n as Node3D

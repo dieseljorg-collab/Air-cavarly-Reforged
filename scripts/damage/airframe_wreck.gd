@@ -166,6 +166,9 @@ func _begin() -> void:
 	_working = _waiting.duplicate()
 	_waiting.clear()
 	_jobs = []
+	var details := model.get_node_or_null("AircraftDetails") as AircraftDetails
+	if details:
+		details.finish()             # screws and signs bend with the skin, also just after the aircraft appeared
 	var to_model := model.global_transform.affine_inverse()
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if not (mi.mesh is ArrayMesh) or mi.skin != null or not mi.is_visible_in_tree() or mi.has_meta("damage_mark") \

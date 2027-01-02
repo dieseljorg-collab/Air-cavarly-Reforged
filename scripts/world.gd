@@ -710,6 +710,7 @@ func _environment() -> Environment:
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
+	sun.add_to_group("sun")                       # SunGlint looks for it
 	sun.rotation_degrees = Vector3(-38, -150, 0)
 	sun.light_color = Color(1.0, 0.95, 0.86)
 	sun.light_energy = 1.15
