@@ -26,6 +26,8 @@ func _aircraft(s: Su24Systems) -> void:
 		if a.begins_with("flaps_"): s.air["flap_to"] = int(a.right(1)) * 0.5
 		elif a == "air_brake": s.air["air_brake_to"] = 0.0 if s.air["air_brake_to"] > 0.5 else 1.0
 		elif a == "gear": s.air["gear_up"] = not s.air["gear_up"]
+		elif a == "chute_pull": s.air["chute"] = 1
+		elif a == "chute_drop": s.air["chute"] = 2
 		elif a.begins_with("canopy_"): s.air["canopy_to"] = a == "canopy_open"
 		elif a.begins_with("pick_"): s.air["weapon"] = a.trim_prefix("pick_")
 		else: continue
@@ -75,6 +77,7 @@ func airborne() -> Su24Systems:
 	s.air["on_ground"] = false; s.air["ias"] = 350.0; s.air["collective"] = 0.6; s.air["alt"] = 5000.0; s.air["agl"] = 4000.0
 	s.air["vel"] = Vector3(0, 0, -180)
 	s.quick_start(1.0); run(s, 6.0)
+	s.air["chute"] = 0; run(s, 0.1); s.put("chute", 1); run(s, 0.1); ok(s.air["chute"] == 1, "under the yellow cover: both brake parachutes are out"); s.press("chute_off"); run(s, 0.1); ok(s.air["chute"] == 2, "СБРОС lets them go"); s.air["chute"] = 0; run(s, 0.1); ok(s.at("chute") == 0, "new ones: the cover is shut")
 	return s
 
 

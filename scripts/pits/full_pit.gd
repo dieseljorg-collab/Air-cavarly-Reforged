@@ -424,7 +424,7 @@ func _act() -> void:
 				controls.action.emit(ask)             # the same as the MENU's button
 			"chute_pull":
 				heli.drag_chute.pull()
-				touch.say("DRAG CHUTE OUT: pull the handle again to let it go")
+				touch.say("DRAG CHUTE OUT: " + sys.chute_tip())
 			"chute_drop":
 				heli.drag_chute.release()
 				touch.say("DRAG CHUTE LET GO")

@@ -1,6 +1,6 @@
 extends SceneTree
 ## The drag chute in the game: a rollout on the runway, seen from outside. Then it is let go.
-##   xvfb-run -a godot --fixed-fps 60 --path . --resolution 1280x720 -s res://tools/dragchute/film.gd -- <folder> [night]
+##   xvfb-run -a godot --fixed-fps 60 --path . --resolution 1280x720 -s res://tools/dragchute/film.gd -- <folder> [aircraft] [night]
 
 
 func _init() -> void:
@@ -12,7 +12,7 @@ func _go() -> void:
 	GameSettings.ensure_loaded()
 	FramePace.hold = true
 	FramePace.level = 0
-	GameSettings.aircraft_id = "f104"
+	GameSettings.aircraft_id = a[1] if a.size() > 1 else "f104"
 	GameSettings.with_enemies = false
 	GameSettings.time_id = "night" if "night" in a else "day"
 	change_scene_to_file("res://scenes/main.tscn")

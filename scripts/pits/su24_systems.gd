@@ -56,7 +56,7 @@ var _said := {}
 func _init() -> void:
 	share = [0.0, 0.0]
 	bomb_run = [2, 0.0]
-	air.merge({"flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0, "canopy": 0.0, "canopy_to": false, "sweep": 0.0,
+	air.merge({"chute": 0, "flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0, "canopy": 0.0, "canopy_to": false, "sweep": 0.0,
 		"alpha": 0.0, "weapon": "gun", "gun": 500, "bombs_left": 4, "kh29_left": 2, "r60_left": 2, "bomb_time": 0.0, "stations": {}, "locked": false, "target_spot": Vector2.INF, "cyclic": Vector2.ZERO})
 	for e: PitTurbofan in engines:                # the AL-21F-3, a turbojet
 		e.light_at = 18.0; e.idle = 68.0; e.top = 100.0
@@ -224,7 +224,6 @@ func brakes_set() -> bool:
 func note(id: String) -> String:
 	match id:
 		"can_jett", "can_em", "can_jett2": return "CANOPY JETTISON is blocked in this aircraft"
-		"chute", "chute_off": return "The brake chutes are not packed: use the speed brakes and the wheels"
 		"probe", "probe_em", "fu_prep": return "No tanker is about"
 		"af_hor", "af_stab_h", "af_stab", "again", "round2": return "The flight controls hold height and bank by themselves while you hold the phone level"
 		"sweep", "wing_em", "em_wing": return "The computer sweeps the wings: 16 degrees when slow, 69 when fast"
@@ -235,10 +234,15 @@ func note(id: String) -> String:
 	return ""
 
 
+func chute_tip() -> String:
+	return "СБРОС, beside its cover, lets it go"
+
+
 # --- fingers ----------------------------------------------------------------------------------------------
 func press(id: String) -> void:
 	match id:
 		"mc": reset_master()
+		"chute_off": _chute_off("" if ess else "СБРОС ПАРАШЮТА: no power. АККУМ first")
 		"start_1", "start_2": _start_button(int(id.right(1)) - 1)
 		"flare":
 			if not ess: say("АСО: no power. АККУМ first")
@@ -414,6 +418,7 @@ func _controls() -> void:
 	var braking := float(air["air_brake_to"]) > 0.5
 	_lever("spd_brk", int(braking), int(_brake_seen), "air_brake", "" if oil else "ВОЗД ТОРМОЗ: no hydraulic pressure")
 	_brake_seen = braking
+	_chute_handle("chute")
 	_canopy()
 	for id: String in ["can_jett", "can_jett2"]:
 		if at(id) == 1: put(id, "IN")

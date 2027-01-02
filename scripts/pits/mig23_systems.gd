@@ -109,7 +109,6 @@ func fire_first() -> String:
 func note(id: String) -> String:
 	match id:
 		"sweep": return "The wings swing by themselves: 16 degrees when slow, 72 when fast. The lever goes along"
-		"chute": return "The brake chute is not packed: use the speed brakes and the wheels"
 		"jett", "jett_out", "jett_in": return "АВАР СБРОС is blocked in this aircraft: the missiles and the tank stay on"
 		"reload": return "The gun has not jammed"
 		"rdr_drop": return "The radar lets a target go by itself when you turn away from it"
@@ -119,6 +118,10 @@ func note(id: String) -> String:
 		"yaw_trim": return "The trims stand in the middle by themselves"
 		"noz_em": return "The nozzle follows the throttle by itself"
 	return super(id)
+
+
+func chute_tip() -> String:
+	return "СБРОС ПАРАШЮТА, the brown button on the left, lets it go"
 
 
 # --- fingers ----------------------------------------------------------------------------------------------
@@ -131,6 +134,11 @@ func press(id: String) -> void:
 			key = id.to_upper()
 			put("brg_src", "РСБН")
 	else: super(id)
+
+
+## The red handle opens the brake parachute, a button of its own lets it go.
+func _chute_cover() -> void:
+	_chute_handle("chute")
 
 
 func _start_button() -> void:

@@ -1943,7 +1943,7 @@ func say_drag_chute(text: String) -> void:
 func _chute_tip() -> String:
 	if not drag_chute.fitted() or drag_chute.state != DragChute.PACKED or drag_chute.armed:
 		return ""
-	return ", then the %s" % ("CHUTE handle on the left" if controls.in_pit.has("drag_chute") else "DRAG CHUTE in the MENU")
+	return ", then the %s" % ("DRAG CHUTE in the cockpit" if controls.in_pit.has("drag_chute") else "DRAG CHUTE in the MENU")
 
 
 ## Flaps, ailerons, elevator and rudder, and the propellers' blur.

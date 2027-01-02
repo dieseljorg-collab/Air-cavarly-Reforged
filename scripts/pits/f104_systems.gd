@@ -51,8 +51,6 @@ var _pylons_was := 0
 var _jett_t := 0.0
 var _horn_off := false
 var _said := {}
-var _chute_at := 0
-var _chute_was := 0
 var _chute_back := 0.0
 
 

@@ -52,13 +52,12 @@ var _canopy_seen := false
 var _canopy_was := 0
 var _start_was := 1
 var _all_was := false
-var _chute_was := 0
 var _said := {}
 
 
 func _init() -> void:
 	share = [0.0, 0.0]
-	air.merge({"flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0, "canopy": 0.0, "canopy_to": false,
+	air.merge({"chute": 0, "flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0, "canopy": 0.0, "canopy_to": false,
 		"alpha": 0.0, "weapon": "camera", "camera_left": 60, "locked": false, "target_spot": Vector2.INF, "cyclic": Vector2.ZERO})
 	for e: PitTurbofan in engines:                # the J79
 		e.light_at = 10.0; e.idle = 65.0; e.top = 100.0
@@ -155,7 +154,7 @@ func cold() -> void:
 	align = 0.0; aligned = false; gyro = 0.0; sai = 0.0; tfr_t = 0.0; rwr_t = 0.0
 	aug = [false, false, false]; spc = false; synced = false; sync_t = 0.0; hills = 0.0; hill_near = false
 	taken = 0; _film = -1
-	_cut = [true, true]; _thr_was = [-0.2, -0.2]; _start_was = 1; _all_was = false; _chute_was = 0
+	_cut = [true, true]; _thr_was = [-0.2, -0.2]; _start_was = 1; _all_was = false
 	for k in 2:
 		(engines[k] as PitTurbofan).cold(float(air["oat"]))
 		sw["thr%d" % (k + 1)] = -0.2
@@ -243,8 +242,11 @@ func note(id: String) -> String:
 		"dump": return "FUEL DUMP is blocked in this aircraft"
 		"bomb_m", "consent", "cdrill": return "No weapon is carried: this Phantom takes pictures"
 		"cam_ej": return "CASSETTE EJECT is blocked: the film goes home with you"
-		"chute": return "DRAG CHUTE: this aircraft's pack is empty, brake with the wheels"
 	return ""
+
+
+func chute_tip() -> String:
+	return "put the handle back to STOW to let it go"
 
 
 # --- fingers ----------------------------------------------------------------------------------------------
@@ -410,10 +412,8 @@ func _controls() -> void:
 	if braking and is_at("spd_em", "RETR") and _brake_seen: asks.append("air_brake")
 	_brake_seen = braking
 	_canopy()
-	if at("chute") == 1 and _chute_was == 0: say(note("chute"))
-	_chute_was = at("chute")
-	for id: String in ["can_jett", "chute"]:
-		if at(id) == 1: put(id, 0.0)
+	_chute_handle("chute", true)
+	if at("can_jett") == 1: put("can_jett", 0.0)
 	if at("dump") == 0: put("dump", "NORM")
 	if at("cam_ej") == 1: put("cam_ej", "SAFE")
 	nav_lights = ac and (is_at("anti", "FLASH") or not is_at("pos_l", "OFF"))
