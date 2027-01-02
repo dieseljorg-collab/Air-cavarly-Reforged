@@ -74,6 +74,7 @@ func eject(control: String) -> void:
 	var at: Vector3 = full.pit.grab_point(it) - heli.def.cockpit_eye
 	full.cam.look_to(atan2(-at.x, -at.z), atan2(at.y, Vector2(at.x, at.z).length()), 50.0)
 	await wait(90)
+	full.cam._process(0.0)               # as when a real finger comes: without it the jet can be some steps ahead of the camera
 	var spot := full.cam.unproject_position(full.pit.global_transform * full.pit.grab_point(it))
 	var hit := full.touch.find(spot)
 	ok(hit == control, "eject: a finger on the handle finds %s (%s)" % [control, hit])
