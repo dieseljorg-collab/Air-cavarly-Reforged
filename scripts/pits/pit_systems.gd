@@ -134,6 +134,49 @@ func say(s: String) -> void:
 	says.append(s)
 
 
+## The brake parachute's buttons. air["chute"]: 0 packed, 1 behind us, 2 gone. `no`: why this cockpit can't.
+const CHUTE_USED := "BRAKE CHUTE: used up, a new one is packed at the base"
+
+func _chute_out(no := "") -> void:
+	match int(air.get("chute", 0)):
+		0:
+			if no != "": say(no)
+			else: asks.append("chute_pull")
+		1: say("BRAKE CHUTE: it is out already")
+		_: say(CHUTE_USED)
+
+
+func _chute_off(no := "") -> void:
+	match int(air.get("chute", 0)):
+		0: say("BRAKE CHUTE: it is not out")
+		1:
+			if no != "": say(no)
+			else: asks.append("chute_drop")
+		_: say(CHUTE_USED)
+
+
+## A handle (or a cover with the button under it) that opens it, and with `drops` lets it go when it is put back. It goes
+## along when the MENU did it and when a new one is packed.
+var _chute_was := 0
+var _chute_at := 0
+
+func _chute_handle(id: String, drops := false) -> void:
+	var now: int = air.get("chute", 0)
+	if now != _chute_was:
+		put(id, 1 if now == 1 or now == 2 and not drops else 0)
+		_chute_was = now
+	elif at(id) != _chute_at:
+		if at(id) == 1: _chute_out()
+		elif drops and now == 1: _chute_off()
+		if at(id) == 1 and now == 2 and drops: put(id, 0.0)
+	_chute_at = at(id)
+
+
+## How the cockpit lets it go, for the message when it opens.
+func chute_tip() -> String:
+	return "pull the handle again to let it go"
+
+
 ## The ejection handle: the first pull is only a warning, the second within three seconds throws the crew out. With
 ## the seat's own lever or pin on SAFE nothing happens.
 var _pulled := -1.0e9

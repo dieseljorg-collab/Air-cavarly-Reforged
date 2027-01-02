@@ -43,5 +43,8 @@ if "--export" in A:
     if getattr(mod, "SHADE", None):
         from shade import shade
         shade(args("--export")[0], mod.SHADE)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dragchute"))
+    import tail_doors            # the brake parachute's doors, a node of their own
+    tail_doors.cut(args("--export")[0])
     J.K.stats(b.root)
     mod.report(b)

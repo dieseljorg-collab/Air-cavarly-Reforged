@@ -5,7 +5,7 @@
 MB-7: a ring-slot canopy, 16 ft cut flat, 20 gores. The canopy is half a UV sphere with the slots cut out of it, filled by
 Blender's cloth simulation (pressure inside, tapes along the gores, the lines hold the skirt). On the ground it is the same
 cloth let fall by a second simulation. Shape keys: the basis is the full canopy, "Stream" just out of the pack, "Squid" its top
-filling, "Limp" on the runway with the aircraft still on the line, "Lying" let go.
+filling, "Limp" on the runway with the aircraft still on the line, "Lying" let go, "Lower" added to these for a higher hook.
 
 Built with the apex up (Z); at the end it is laid down so that it trails: its line starts at the origin and runs along the
 aircraft's tail direction (Blender -Y, game +Z), the runway is DROP below the origin. Metres."""
@@ -27,6 +27,7 @@ R = CUT / (math.pi / 2)
 BANDS = ((.10, .29, 2), (.315, .555, 3), (.585, .735, 2), (.76, .875, 2), (.90, 1.0, 2))      # cloth rings, share of CUT; rows
 LINE, RISER = 4.5, 3.2
 DROP = .95
+LOWER = 3.0
 HULL = "models/f104.glb"
 BAY = (3.20, 4.00)                   # z of the compartment, game frame: right behind the keel
 SIDE = (-.33, -.045)                 # x: left of the hook's shank
@@ -334,6 +335,10 @@ def canopy():
         sk = ob.shape_key_add(name=k)
         sk.value = 0
         for i, c in enumerate(m.at[k]): sk.data[i].co = c
+    # for hooks higher than the F-104's: how the cloth on the runway lies lower, a full LOWER metres at 1, the line still on the hook
+    sk = ob.shape_key_add(name="Lower")
+    sk.value = 0
+    for i, c in enumerate(m.at["Basis"]): sk.data[i].co = c - Vector((0, 0, LOWER * min(max(-m.at["Limp"][i].y / (RISER * .97), 0), 1)))
     bpy.data.objects.remove(o)
     w = [p for p in shapes["Basis"][:n]]
     print("canopy", sum(len(p.vertices) - 2 for p in me.polygons), "triangles, %.2f m wide, skirt %.2f, apex %.2f m behind" % (max(p.x for p in w) - min(p.x for p in w), min(-p.y for p in w), max(-p.y for p in w)))

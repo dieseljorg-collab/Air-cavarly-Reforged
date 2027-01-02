@@ -121,7 +121,6 @@ func unsteady() -> String:
 func note(id: String) -> String:
 	match id:
 		"can_jett": return "CANOPY JETTISON is blocked in this aircraft"
-		"chute": return "The brake chute is not packed: use the speed brakes and the wheels"
 		"em_rel", "em_fire": return "Nothing hangs there that could be thrown away"
 		"wings": return "The wings sweep by themselves: 30° when slow, 63° when fast"
 		"af_kv", "af_route", "af_rv", "af_man", "af_land", "af_level": return "The flight controls hold height and bank by themselves while you hold the phone level"
@@ -133,10 +132,17 @@ func note(id: String) -> String:
 	return ""
 
 
+func chute_tip() -> String:
+	return "press the button again to let it go"
+
+
 # --- fingers ----------------------------------------------------------------------------------------------
 func press(id: String) -> void:
 	match id:
 		"gnd_start": _start_button()
+		"chute":                                 # one button for both
+			if int(air["chute"]) == 1: _chute_off(_chute_no())
+			else: _chute_out(_chute_no())
 		"flare":
 			if not ess or not on("pw_aso"): say("Flares: no power. АККУМ and АСО first")
 			else: asks.append("flare")

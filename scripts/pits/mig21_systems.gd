@@ -19,6 +19,7 @@ const SETTINGS := {"apu_pw": "OFF", "start_sel": "ЗАПУСК", "o2_valve": "О
 const MODES := ["pm_cont", "pm_imp", "pm_pas", "pm_met", "pm_iff", "pm_low"]
 const BUGS := [0.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0]
 
+var _cover_was := false
 var cone_from := 1.5                      # Mach where the intake's cone begins to move out
 var low_l := 450.0                        # litres: the lamp "so much is left", and the last tank's
 var last_l := 300.0
@@ -160,7 +161,6 @@ func fire_first() -> String:
 func note(id: String) -> String:
 	match id:
 		"can_jett": return "CANOPY JETTISON is blocked in this aircraft"
-		"chute", "chute_off": return "The brake chute is not packed: use the speed brakes and the wheels"
 		"em_fire": return "The emergency launch is blocked in this aircraft"
 		"em_tank": return "No tanks are carried under the wings"
 		"destruct": return "This switch is blocked in this aircraft"
@@ -169,6 +169,14 @@ func note(id: String) -> String:
 		"rud_trim": return "The trims stand in the middle by themselves"
 		"suit_v", "cab_heat": return "The cockpit's air follows it"
 	return ""
+
+
+func _chute_no() -> String:
+	return "" if ess and on("az_chute") else "ТОРМ ПАРАШЮТ: no power. АККУМ and its breaker first"
+
+
+func chute_tip() -> String:
+	return "СБРОС ПАРАШ, under the cover on the left, lets it go"
 
 
 # --- fingers ----------------------------------------------------------------------------------------------
@@ -346,12 +354,20 @@ func _controls() -> void:
 	var braking := float(air["air_brake_to"]) > 0.5
 	_lever("spd_brk", int(braking), int(_brake_seen), "air_brake", "ТОРМОЗ ЩИТКИ: no power" if not ess or not on("az_brk") else ("" if hyd[0] else "ТОРМОЗ ЩИТКИ: no pressure in the main system"))
 	_brake_seen = braking
+	_chute_cover()
 	_canopy()
 	if at("can_jett") == 1:
 		put("can_jett", "IN")
 		say(note("can_jett"))
 	nav_lights = ess and on("az_sig") and not is_at("nav_l", "ВЫКЛ")
 	landing_light = ess and not is_at("ldg_lts", "УБРАНЫ")
+
+
+## The button that lets the brake parachute go sits under a cover: opened, it is pressed.
+func _chute_cover() -> void:
+	if at("chute_off") == 1 and not _cover_was: _chute_off(_chute_no())
+	elif _cover_was and int(air["chute"]) == 0: put("chute_off", 0.0)
+	_cover_was = at("chute_off") == 1
 
 
 ## Two levers: the red one moves and locks it, the dark one behind it blows the seal up. Both work on compressed air.

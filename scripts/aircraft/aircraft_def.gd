@@ -222,7 +222,8 @@ var bomb_nodes: Array[String] = []
 var bomb_stations: Array[int] = []
 var bomb_kind := ""
 ## Brake parachute (DragChute), {} = none. model, at: its hook, kt: the most it may be opened at, tears_kt: where it rips
-## off, cds: drag coefficient times cloth area, m2.
+## off, cds: drag coefficient times cloth area, m2, size: of the canopy against the F-104's 4.88 m, dye, twin: two of them,
+## own_door: the model brings the door (the other jets have _ChuteDoor nodes).
 var drag_chute := {}
 var fire_bottles: Array[String] = ["MAIN", "RESERVE"]
 ## Mi-8: the first shot discharges by itself when a fire is detected (AUTO), the second is manual.
@@ -2257,6 +2258,8 @@ func _mig29() -> void:
 		air_missiles.append(["r27", "MiG29_Missile_%d" % k])
 	for k in [3, 4, 5, 6]:
 		air_missiles.append(["r60", "MiG29_Missile_%d" % k])
+	# 17 m2 out of the cone between the engines, not above 320 km/h
+	drag_chute = {"model": "res://models/drag_chute_f104.glb", "at": Vector3(0, 1.88, 5.67), "kt": 173.0, "tears_kt": 205.0, "cds": 9.5, "size": 0.95, "dye": Color(0.52, 0.51, 0.48)}
 
 
 ## Tornado GR.1 of the RAF in Germany, in under the radar with four 1,000 lb bombs and two Sidewinders
@@ -2310,6 +2313,8 @@ func _su24() -> void:
 	missile_nodes = ["Su24_Missile_5", "Su24_Missile_6"]
 	missile_muzzles = [Vector3(2.32, 1.995, 0.05), Vector3(-2.32, 1.995, 0.05)]
 	air_missiles = [["r60", "Su24_Missile_7"], ["r60", "Su24_Missile_8"]]
+	# two of 25 m2 side by side out of the drum at the foot of the fin, not above 320 km/h
+	drag_chute = {"model": "res://models/drag_chute_f104.glb", "at": Vector3(0, 3.23, 9.42), "kt": 173.0, "tears_kt": 205.0, "cds": 28.0, "size": 1.16, "dye": Color(0.50, 0.48, 0.43), "twin": true}
 
 
 ## RF-4C Phantom of the 26th Tactical Reconnaissance Wing at Zweibruecken: cameras instead of weapons, and no head-up
@@ -2332,6 +2337,8 @@ func _rf4() -> void:
 	full_pit_hides = ["RF4_Pit"]
 	hud_glass = ""
 	cameras = 60
+	# 16 ft ring-slot canopy out of the tail cone, not above 200 knots
+	drag_chute = {"model": "res://models/drag_chute_f104.glb", "at": Vector3(0, 2.67, 7.9), "kt": 200.0, "tears_kt": 230.0, "cds": 10.5, "size": 1.00, "dye": Color(0.76, 0.56, 0.02)}
 
 
 ## Su-17M4R Fitter with the KKR-1 camera pod under the belly, two R-60s and two 30 mm guns in the wing roots with 160
@@ -2355,6 +2362,8 @@ func _su17() -> void:
 	cameras = 60
 	fixed_gun = {"fire_rate": 30.0, "rounds": 160, "round": "30x165", "velocity": 780.0, "spread": 0.004, "muzzle": Vector3(1.02, 1.76, -3.8)}
 	air_missiles = [["r60", "Su17_Missile_1"], ["r60", "Su17_Missile_2"]]
+	# PTK-12545-70: 21 m2 out of the cone at the foot of the fin, not above 320 km/h
+	drag_chute = {"model": "res://models/drag_chute_f104.glb", "at": Vector3(0, 2.64, 7.47), "kt": 173.0, "tears_kt": 205.0, "cds": 11.8, "size": 1.06, "dye": Color(0.52, 0.51, 0.48)}
 
 
 ## F-104G Starfighter of the Luftwaffe's fighter-bomber wings in the late 1970s: full tip tanks, two 1,000 lb bombs, two
@@ -2379,7 +2388,7 @@ func _f104() -> void:
 	fixed_gun = {"fire_rate": 100.0, "rounds": 725, "round": "20x102", "velocity": 1030.0, "spread": 0.003, "muzzle": Vector3(-0.46, 1.23, -6.3)}
 	bomb_nodes = ["F104_Bomb_1", "F104_Bomb_2"]
 	# MB-7: 16 ft ring-slot canopy, out of the door behind the keel; not above 205 knots
-	drag_chute = {"model": "res://models/drag_chute_f104.glb", "at": Vector3(-0.13, 0.95, 3.97), "kt": 205.0, "tears_kt": 235.0, "cds": 10.5}
+	drag_chute = {"model": "res://models/drag_chute_f104.glb", "at": Vector3(-0.13, 0.95, 3.97), "kt": 205.0, "tears_kt": 235.0, "cds": 10.5, "dye": Color(0.76, 0.56, 0.02), "own_door": true}
 	bomb_stations = [5, 2]                 # as the armament panel in the cockpit counts them, from the left wing tip
 	bomb_kind = "gp1000"
 	air_missiles = [["aim9", "F104_Missile_3"], ["aim9", "F104_Missile_4"]]
@@ -2409,6 +2418,8 @@ func _mig21() -> void:
 	bomb_kind = "fab500"
 	bomb_stations = [1, 2]
 	air_missiles = [["r60", "MiG21_Missile_3"], ["r60", "MiG21_Missile_4"]]
+	# 16 m2 out of the tube at the foot of the fin, not above 320 km/h
+	drag_chute = {"model": "res://models/drag_chute_f104.glb", "at": Vector3(0, 2.24, 5.42), "kt": 173.0, "tears_kt": 205.0, "cds": 9.0, "size": 0.93, "dye": Color(0.50, 0.48, 0.43)}
 
 
 ## MiG-23M of the 16th Air Army in the late 1970s, the Soviet fighter before the MiG-29: two radar-guided R-23R, two
@@ -2432,6 +2443,8 @@ func _mig23() -> void:
 	hud_glass = "MiG23_HudGlass"
 	fixed_gun = {"fire_rate": 56.0, "rounds": 200, "round": "23x115", "velocity": 715.0, "spread": 0.004, "muzzle": Vector3(0.0, 1.315, -3.45)}
 	air_missiles = [["r23", "MiG23_Missile_1"], ["r23", "MiG23_Missile_2"], ["r60", "MiG23_Missile_3"], ["r60", "MiG23_Missile_4"]]
+	# 21 m2 out of the bullet at the foot of the fin, not above 320 km/h
+	drag_chute = {"model": "res://models/drag_chute_f104.glb", "at": Vector3(0, 3.15, 7.02), "kt": 173.0, "tears_kt": 205.0, "cds": 11.8, "size": 1.06, "dye": Color(0.50, 0.48, 0.43)}
 
 
 ## AH-1F Cobra, the US Army's attack helicopter of 1988: flown by the computer only (not in ORDER). M197 under the
