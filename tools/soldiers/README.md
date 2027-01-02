@@ -23,6 +23,9 @@ If only poses, clips or the rig change, step 4 is enough: it reads the finished 
    textures to `textures/soldiers/jump_*.png`).
 4. `python build_soldiers.py models/soldiers.glb`, then `godot --headless --import`.
 5. Look: `tools/soldier_screenshots.gd` (`-- lineup heads hold clips`, `-- close <clip> ...`, `-- field` in the game's own light).
+6. Winter: `python tools/soldiers/snow.py .` (half a minute) makes `textures/soldiers/us_snow.png` and `su_snow.png`, which say where the white
+   oversuit goes (`scripts/ai/winter_paint.gd`). Look: `SNOW=1` before the command in `tools/soldier_screenshots.gd` and
+   `tools/vehicles/polish_shots.gd`, and `tools/winter_camo_shot.gd` on the map.
 
 What belongs to whom is in `items.py` (`VARIANTS`), the equipment in `kit.py`, colours and camouflage in `stuffs.py`. The game's sun
 bleaches: `SUNLIT` in `stuffs.py` darkens the colours for it.

@@ -89,8 +89,9 @@ func rearm(b: SoldierBrain) -> void:
 
 ## One step of the gunners. `aircraft`: [{key, pos, vel, height (above ground), heat}] for every
 ## aircraft they may shoot at. `can_see`: (eye, point) -> bool. Returns new launches as
+## `noticed`: (gunner, aircraft's key) -> bool, whether he has it in sight (AirWatch).
 ## {shooter, from, target key, kind}; the missile itself is added to `missiles`.
-func update_gunners(dt: float, gunners: Array, aircraft: Array, can_see: Callable, range_k := 1.0) -> Array:
+func update_gunners(dt: float, gunners: Array, aircraft: Array, can_see: Callable, range_k := 1.0, noticed := Callable()) -> Array:
 	var out := []
 	for b: SoldierBrain in gunners:
 		if b.manpads == "" or not b.fighting() or not b.on_ground():
@@ -111,7 +112,7 @@ func update_gunners(dt: float, gunners: Array, aircraft: Array, can_see: Callabl
 			var reach := float(t["lock_range"]) * float(a.get("heat", 1.0)) * range_k
 			if d < MIN_RANGE or d > reach or float(a["height"]) < MIN_HEIGHT:
 				continue
-			if d < best_d and can_see.call(eye, a["pos"]):
+			if d < best_d and can_see.call(eye, a["pos"]) and (not noticed.is_valid() or noticed.call(b, a["key"])):
 				best_d = d
 				best = a
 		if best.is_empty() or b.suppression > float(b.team_trait("pinned")):

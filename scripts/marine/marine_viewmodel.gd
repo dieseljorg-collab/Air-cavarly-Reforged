@@ -159,7 +159,7 @@ func set_class(class_id: String) -> void:
 					mesh.remove_child(p)
 					p.free()
 					continue
-			p.material_override = skin if short.begins_with("Hand") else steel
+			p.material_override = (WinterPaint.sleeves(skin) if Winter.on and look == "us" else skin) if short.begins_with("Hand") else steel
 			if short == "Mag":
 				mag = p
 			elif short.begins_with("HandL"):

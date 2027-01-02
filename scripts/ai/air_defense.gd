@@ -16,6 +16,8 @@ var side := SoldierBrain.ENEMY
 var find: Callable
 var logic := EnemyAntiAir.new()
 var rounds: EnemyRounds
+## Who of them has which aircraft in sight.
+var watch := AirWatch.new()
 ## MANPADS teams' homing missiles.
 var missiles: EnemyMissiles
 ## Low cloud hides aircraft inside it, and dust shortens how far the enemy can see.
@@ -44,6 +46,7 @@ func _init() -> void:
 	missiles = EnemyMissiles.new()
 	missiles.name = "EnemyMissiles"
 	add_child(missiles)
+	missiles.watch = watch
 
 
 func setup(h: Helicopter, b: Battlefield) -> void:
@@ -130,6 +133,9 @@ func _physics_process(dt: float) -> void:
 		if bd > (pow(logic.range_airborne * logic.reach_of(s) + FAR_MARGIN, 2.0) if sam else far2):
 			_far_until[s.id] = _time + FAR_LOOK * (0.75 + 0.5 * float(s.id % 8) / 7.0)
 			logic.forget(s.id)
+			continue
+		if not (s.vehicle and s.vehicle.has_radar()) and not watch.sees(s, best, battle.obstacles):
+			logic.forget(s.id)           # he has not seen it
 			continue
 		if not groups.has(best):
 			groups[best] = []

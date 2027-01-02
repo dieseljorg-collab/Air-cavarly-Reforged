@@ -30,7 +30,6 @@ var hiding := false
 var trigger := false
 ## Set by the director: cover the enemy can't see through (bushes, trees, a wall close by).
 var in_vegetation := false
-var dark := false
 ## Tree trunks and walls round him (set by the director from the map's obstacle index).
 var blocks: Array[AABB] = []
 var spare := SPARE_MAGS * MAG_SIZE
@@ -87,7 +86,7 @@ func update(dt: float, world) -> void:
 			facing = carried_by.facing
 			return
 		_step(dt, world, CRAWL_SPEED)
-		concealment = clampf(0.45 + (0.25 if in_vegetation else 0.0) + (0.2 if dark else 0.0), 0.0, 0.85)
+		concealment = 0.7 if in_vegetation else 0.45
 		return
 	if _reload > 0.0:
 		_reload -= dt
@@ -115,7 +114,7 @@ func update(dt: float, world) -> void:
 	concealment = conceal()
 
 
-## How hard he is to spot right now (see SoldierBrain.concealment).
+## How hard he is to spot right now (see SoldierBrain.concealment). His colours, the light and the weather: Sight.
 func conceal() -> float:
 	if noise > 0.0:
 		return 0.0                 # they heard the shots
@@ -127,8 +126,6 @@ func conceal() -> float:
 	elif running:
 		c -= 0.15
 	if in_vegetation:
-		c += 0.25
-	if dark:
 		c += 0.25
 	return clampf(c, 0.0, 0.85)
 
@@ -197,7 +194,7 @@ func _shoot(world) -> void:
 		var fwd := Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch) * Vector3.FORWARD
 		world._spawn_tracer(eye + fwd * 0.8, eye + fwd * 120.0, round_id())
 	# everyone out there within earshot now knows roughly where he is
-	world.report_contact(ENEMY, self)
+	world.report_shot(ENEMY, self)
 	if mag <= 0 and spare > 0:
 		_reload = float(stat("reload"))
 

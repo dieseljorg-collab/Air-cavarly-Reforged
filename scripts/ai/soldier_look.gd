@@ -10,7 +10,9 @@ static var _mats := {}
 
 
 ## side: "us" or "su".
-static func material(side: String) -> StandardMaterial3D:
+static func material(side: String) -> Material:
+	if Winter.on and side in ["us", "su"]:
+		return WinterPaint.soldier(side, load(COLOUR % side), load(NORMAL % side))
 	if not _mats.has(side):
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = load(COLOUR % side)
@@ -36,7 +38,7 @@ static func airman(tone: String) -> StandardMaterial3D:
 	return _mats[key]
 
 
-static func of(b: SoldierBrain) -> StandardMaterial3D:
+static func of(b: SoldierBrain) -> Material:
 	if b.airman != "":
 		return airman(b.airman)
 	return material("us" if b.team == SoldierBrain.FRIENDLY else "su")

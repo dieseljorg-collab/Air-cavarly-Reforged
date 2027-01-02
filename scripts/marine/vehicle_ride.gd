@@ -905,7 +905,7 @@ func _mine(at: Vector3, radius: float, seconds := 0.5) -> void:
 
 ## The enemy hears and sees it.
 func _heard() -> void:
-	battle.report_contact(SoldierBrain.ENEMY, director.marine)
+	battle.report_shot(SoldierBrain.ENEMY, director.marine)
 
 
 # --- views ----------------------------------------------------------------------------------------------------

@@ -12,6 +12,8 @@ extends Node3D
 var battle: Battlefield
 var side := SoldierBrain.ENEMY       # whose teams these are
 var logic := Manpads.new()
+## Who has which aircraft in sight (shared with AirDefense).
+var watch := AirWatch.new()
 var launches := 0
 var hits := 0
 
@@ -62,6 +64,7 @@ func flying_at(target: Helicopter) -> int:
 
 
 func step(dt: float, aircraft: Array) -> void:
+	watch.now += dt
 	if battle == null:
 		return
 	var gunners := []
@@ -80,7 +83,8 @@ func step(dt: float, aircraft: Array) -> void:
 			"plane": h.def != null and h.def.plane, "heli": h}
 	if not gunners.is_empty() and not states.is_empty():
 		var see := func(eye: Vector3, at: Vector3) -> bool: return CombatMath.has_los(eye, at, battle.obstacles)
-		for l: Dictionary in logic.update_gunners(dt, gunners, states, see):
+		var noticed := func(b: SoldierBrain, key: int) -> bool: return watch.sees(b, by_key[key]["heli"], battle.obstacles)
+		for l: Dictionary in logic.update_gunners(dt, gunners, states, see, 1.0, noticed):
 			launches += 1
 			var b: SoldierBrain = l["shooter"]
 			b.firing = true
