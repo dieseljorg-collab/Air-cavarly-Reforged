@@ -1,6 +1,7 @@
-"""python bake.py <US|SU> <cloth dir> <out dir> [size] [quick]: makes one side's items, lays the light ones out on one sheet, bakes the fine ones
+"""python bake.py <US|SU|HW|HE|AIR|AIRE> <cloth dir> <out dir> [size] [quick] [men]: makes one side's items, lays the light ones out on one sheet, bakes the fine ones
 onto them (colour with contact shade, normals) and writes <out>/<side>_colour.png, _normal.png and <side>.blend with the light
-variants, weighted to the soldiers' rig and standing in its rest pose."""
+variants, weighted to the soldiers' rig and standing in its rest pose. With "men" only that .blend is written (another mix of the same
+items in items.py needs no new sheet: the layout comes out the same)."""
 import os
 import sys
 
@@ -8,6 +9,7 @@ import bpy                         # before bmesh
 import bmesh
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,7 +24,8 @@ samples = 4 if "quick" in sys.argv else 14
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 man, I = items.make(side, cloth)
-DETAIL = {"HeadA": 1.9, "HeadB": 1.9, "HandsA": 1.15, "HandsB": 1.15, "PASGT": 1.0, "SSh68": 0.8}        # texels for what people look at
+DETAIL = {"HeadA": 1.9, "HeadB": 1.9, "HandsA": 1.15, "HandsB": 1.15, "PASGT": 1.0, "SSh68": 0.8, "SPH4": 1.25, "IHADSS": 1.0, "ZSh3": .9, "ZSh3Down": .9, "VisorDown": .6, "ShL": 1.2, "Headset": 1.0, "HairA": 1.0, "HairB": 1.0,
+          "Board": 1.1, "Belts": 1.1, "GunBelt": .8}        # texels for what people look at
 
 # what the vest or the web always hides needs no triangles
 if side == "US":
@@ -133,14 +136,17 @@ sheet.node_tree.nodes.active = tex
 for o in L:
     o.data.materials.append(sheet)
 # what casts its contact shade on what
-WITH = {"US_Uniform": ("US_Vest", "US_Web"), "US_Vest": ("US_Web", "US_Uniform"), "US_Web": ("US_Vest", "US_Uniform"), "HeadA": ("PASGT", "SSh68", "Helmet", "Mask"), "HeadB": ("PASGT", "SSh68"),
-        "SU_Uniform": ("SU_Web",), "Suit": ("Gear",), "Gear": ("Suit",), "SU_Web": ("SU_Uniform",)}
-for what, kind in (("emit", "EMIT"), ("bsdf", "NORMAL")):
+WITH = {"US_Uniform": ("US_Vest", "US_Web"), "US_Vest": ("US_Web", "US_Uniform"), "US_Web": ("US_Vest", "US_Uniform"), "HeadA": ("PASGT", "SSh68", "Helmet", "Mask", "HairA"), "HeadB": ("PASGT", "SSh68"),
+        "SU_Uniform": ("SU_Web",), "Suit": ("Gear",), "Gear": ("Suit",), "Vest": ("Suit", "Belts"), "Armour": ("Suit", "GunBelt"), "Belts": ("Suit",), "GunBelt": ("Suit",), "Board": ("Suit",), "SPH4": ("HeadA",), "ZSh3": ("ShL",), "ZSh3Down": ("ShL",),
+        "ShL": ("HeadA",), "SU_Web": ("SU_Uniform",)}
+CREW = side in ("HW", "HE", "AIR", "AIRE")               # these carry how dull each thing is as well
+for what, kind in (("emit", "EMIT"), ("bsdf", "NORMAL"), ("rough", "EMIT"))[:0 if "men" in sys.argv else 3 if CREW else 2]:
     stuffs.wire(what)
-    im = bpy.data.images.new(side + what, size, size, float_buffer=kind == "NORMAL", is_data=kind == "NORMAL")
+    px = size // 2 if what == "rough" else size
+    im = bpy.data.images.new(side + what, px, px, float_buffer=kind == "NORMAL", is_data=what != "emit")
     im.generated_color = (0.5, 0.5, 1, 1) if kind == "NORMAL" else (0.2, 0.2, 0.14, 1)
     tex.image = im
-    sc.cycles.samples = samples if kind == "EMIT" else 4
+    sc.cycles.samples = samples if what == "emit" else 4 if what == "bsdf" else 1
     for n, it in I.items():
         for k, other in I.items():
             for o in other.high:
@@ -149,9 +155,9 @@ for what, kind in (("emit", "EMIT"), ("bsdf", "NORMAL")):
         kit.active(lows[n])
         for o in it.high:
             o.select_set(True)
-        reach = 0.030 if n in ("US_Uniform", "SU_Uniform", "Suit", "Gear") else 0.022
+        reach = 0.030 if n in ("US_Uniform", "SU_Uniform", "Suit", "Gear", "Vest", "Armour", "Belts") else 0.022
         bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=reach, max_ray_distance=reach * 2.2, margin=3, use_clear=False)
-    path = "%s/%s_%s.png" % (out, side, "colour" if kind == "EMIT" else "normal")
+    path = "%s/%s_%s.png" % (out, side, {"emit": "colour", "bsdf": "normal", "rough": "rough"}[what])
     im.filepath_raw, im.file_format = path, "PNG"
     im.save()
     print("baked", path)
@@ -177,8 +183,31 @@ for o in L:
                 g.add([q.index], min(1.0, (0.13 - d) / 0.06), "REPLACE")
         kit.apply(o, "SMOOTH", iterations=5, factor=0.5, vertex_group="settle")
         o.vertex_groups.remove(o.vertex_groups["settle"])
+def apart(under, over, gap, sink=True):
+    """What is worn over something lies clear of it everywhere, also where both are coarse."""
+    for _ in range(3):
+        for moved, still, sign in ((over, under, 1), (under, over, -1))[:2 if sink else 1]:
+            t = BVHTree.FromPolygons([q.co.copy() for q in still.data.vertices], [tuple(p.vertices) for p in still.data.polygons])
+            for q in moved.data.vertices:
+                at, n, _, d = t.find_nearest(q.co, 0.035)
+                if at is None:
+                    continue
+                h = (q.co - at).dot(n)
+                if sign * h < gap and (sign > 0 or abs(h) > 0.8 * d):      # past the other's edge nothing is in the way
+                    q.co += n * (sign * gap - h)
+        over.data.update()
+        under.data.update()
+
+
 for name, parts in items.VARIANTS[side].items():
     cs = [kit.copy(lows[p], name + "_part") for p in parts]
+    by = dict(zip(parts, cs))
+    for vest in ("Vest", "Armour"):
+        if vest in by:
+            apart(by["Suit"], by[vest], 0.006)
+    for belts in ("Belts", "GunBelt"):
+        if belts in by:
+            apart(by["Vest" if "Vest" in by else "Armour" if "Armour" in by else "Suit"], by[belts], 0.004, False)
     o = kit.join(cs, name)
     o.data.name = name
     o.hide_render = False

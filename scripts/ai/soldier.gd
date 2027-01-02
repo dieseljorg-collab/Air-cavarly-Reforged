@@ -103,7 +103,7 @@ static func _mat(key: String, col: Color) -> StandardMaterial3D:
 ## The mesh variant a soldier of this team and role wears.
 static func look_for(b: SoldierBrain) -> String:
 	if b.airman != "":
-		return "Airman"
+		return Airman.LOOKS.get(b.airman, "Airman")
 	var looks: Dictionary = FRIENDLY_LOOKS if b.team == SoldierBrain.FRIENDLY else ENEMY_LOOKS
 	var mine: Array = looks.get(b.role, looks["rifleman"])
 	if b.manpads != "":
@@ -125,7 +125,7 @@ func _ready() -> void:
 	variant = look_for(brain)
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		var far := mi.name == variant + "_Far"
-		if mi.name == "AirVisor":
+		if mi.name == "AirVisor" and Airman.wears(brain.airman if brain.airman != "" else "east", mi.name):
 			mi.material_override = Airman.visor()
 			mi.visibility_range_end = LIGHT_RANGE
 		elif mi.name != variant and not far:

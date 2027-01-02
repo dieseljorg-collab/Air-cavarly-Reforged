@@ -6,6 +6,7 @@ import bpy
 import garments
 import human
 import kit
+import stuffs
 
 AFRICAN = {"macrodetails/african-male-young": 1.0, "macrodetails/universal-male-young-averagemuscle-averageweight": 1.0, "nose/nose-scale-horiz-decr": 0.2}
 ASIAN = {"macrodetails/asian-male-young": 0.75, "macrodetails/caucasian-male-young": 0.25, "macrodetails/universal-male-young-averagemuscle-averageweight": 1.0}
@@ -23,6 +24,17 @@ def make(side, cloth_dir):
             t.objects = ["AIR_Suit"]
         bpy.context.scene.collection.objects.link(t.objects[0])
         return man, {i.name: i for i in airman.make(man, t.objects[0])}
+    if side in ("HW", "HE", "AIRE"):                         # helicopter and transport crews, the Soviet jet pilot (aircrew.py)
+        import airman
+        import aircrew
+        if side == "AIRE":
+            airman.stuffs_of("east")
+            stuffs.STUFF["mask"] = aircrew.STUFFS["AIRE"]["kmask"]
+        aircrew.stuffs_of(side)
+        with bpy.data.libraries.load(cloth_dir + "/AIR_Suit.blend") as (_, t):
+            t.objects = ["AIR_Suit"]
+        bpy.context.scene.collection.objects.link(t.objects[0])
+        return man, {i.name: i for i in aircrew.make(side, man, t.objects[0])}
     cloth = {}
     for p in ("Jacket", "Trousers"):
         n = side + "_" + p
@@ -51,6 +63,24 @@ def make(side, cloth_dir):
 
 # what each variant is made of
 VARIANTS = {
+    "HW": {
+        "W_Pilot": ("Suit", "Vest", "Belts", "Gloves", "Board", "SPH4", "VisorDown", "HeadA"),
+        "W_Copilot": ("Suit", "Vest", "Belts", "Gloves", "Board", "SPH4", "HeadB"),
+        "W_Gunner": ("Suit", "Armour", "GunBelt", "Gloves", "SPH4", "VisorDown", "HeadB"),
+        "W_Apache": ("Suit", "Vest", "Belts", "Gloves", "Board", "IHADSS", "HeadA"),
+        "W_Foot": ("Suit", "Vest", "Gloves", "SPH4", "HeadB"),                 # out of his aircraft: no belts
+        "W_Transport": ("Suit", "Belts", "Gloves", "Headset", "HairA", "HeadA"),
+        "W_Transport2": ("Suit", "Belts", "Gloves", "Board", "Headset", "HairB", "HeadB"),
+    },
+    "HE": {
+        "E_Pilot": ("Suit", "Vest", "Belts", "Gloves", "Board", "ShL", "ZSh3", "HeadA"),
+        "E_Copilot": ("Suit", "Vest", "Belts", "Gloves", "Board", "ShL", "ZSh3Down", "VisorDown", "HeadB"),
+        "E_Gunner": ("Suit", "Armour", "GunBelt", "Gloves", "ShL", "HeadB"),
+        "E_Foot": ("Suit", "Vest", "Gloves", "ShL", "ZSh3", "HeadA"),
+        "E_Transport": ("Suit", "Belts", "Gloves", "ShL", "HeadA"),
+        "E_Transport2": ("Suit", "Belts", "Gloves", "Board", "ShL", "HeadB"),
+    },
+    "AIRE": {"AirmanEast": ("Suit", "Gear", "Gloves", "Helmet", "Mask", "HeadA")},
     "AIR": {"Airman": ("Suit", "Gear", "Gloves", "Helmet", "Mask", "HeadA"), "AirVisor": ("Visor",)},
     "US": {
         "F_Rifleman": ("US_Uniform", "US_Vest", "US_Web", "HeadA", "HandsA", "PASGT"),

@@ -3,6 +3,7 @@
 #   pip install bpy==5.3.1        (or run inside Blender: blender -b -P tools/soldiers/build_soldiers.py)
 #   python tools/soldiers/build_soldiers.py [out.glb]
 #   SOLDIERS_AIR=1 python tools/soldiers/build_soldiers.py models/airman.glb     (the jets' crew, tools/ejection/clips.py)
+#   SOLDIERS_CREW=1 python tools/soldiers/build_soldiers.py models/aircrew.glb   (helicopter crews: no clips, scripts/crew/crew_man.gd poses them)
 #
 # One armature (19 bones) and eleven skinned men that share it, plus baked animation clips. The men themselves are
 # made in human.py (the body), garments.py (cloth simulation), kit.py (helmets, webbing, packs) and baked by bake.py;
@@ -114,8 +115,12 @@ SIDES = (("US", ("F_Rifleman", "F_Rifleman2", "F_Medic", "F_Gunner", "F_Sniper")
          ("SU", ("E_Rifleman", "E_Rifleman2", "E_Medic", "E_Gunner", "E_Sniper", "E_Rocket")),
          ("JUMP", ("Jump_Full", "Jump_Open")))         # a paratrooper's harness and packs, worn over his uniform
 AIR = bool(os.environ.get("SOLDIERS_AIR"))             # the jets' airman instead: models/airman.glb
+CREW = bool(os.environ.get("SOLDIERS_CREW"))           # the helicopters' crews: models/aircrew.glb
 if AIR:
-    SIDES = (("AIR", ("Airman", "AirVisor")),)
+    SIDES = (("AIR", ("Airman", "AirVisor")), ("AIRE", ("AirmanEast",)), ("HW", ("W_Foot",)), ("HE", ("E_Foot",)))      # the last two: helicopter crews out of their aircraft
+if CREW:
+    SIDES = (("HW", ("W_Pilot", "W_Copilot", "W_Gunner", "W_Apache", "W_Transport", "W_Transport2")),
+             ("HE", ("E_Pilot", "E_Copilot", "E_Gunner", "E_Transport", "E_Transport2")))
 for side, looks in SIDES:
     with bpy.data.libraries.load(os.path.join(PARTS, side + ".blend")) as (_, to):
         to.objects = list(looks)
@@ -128,7 +133,7 @@ for side, looks in SIDES:
             m.node_tree.nodes.clear()
         MESHES.append(ob)
 # for far away: a fifth of the triangles, on the same sheet (Godot's own light versions stop at half, at the seams)
-for ob in MESHES[:1] if AIR else [m for m in MESHES if not m.name.startswith("Jump")]:
+for ob in [m for m in MESHES if not m.name.startswith("Jump") and m.name != "AirVisor"]:
     far = ob.copy()
     far.data = ob.data.copy()
     far.name = far.data.name = ob.name + "_Far"
@@ -141,10 +146,30 @@ for ob in MESHES[:1] if AIR else [m for m in MESHES if not m.name.startswith("Ju
     weld.merge_threshold = 0.0005
     bpy.ops.object.modifier_apply(modifier="weld")
     light = far.modifiers.new("light", 'DECIMATE')
-    light.ratio = 1100 / sum(len(p.vertices) - 2 for p in far.data.polygons)
+    light.ratio = (1500 if CREW else 1100) / sum(len(p.vertices) - 2 for p in far.data.polygons)
     bpy.ops.object.modifier_apply(modifier="light")
+    far.data.validate()
     far.modifiers.new("Armature", 'ARMATURE').object = rig
     MESHES.append(far)
+# what a man sees of himself: his arms and legs (a pilot), his forearms and hands (a door gunner)
+OWN = {"_Limbs": ("upper_arm", "forearm", "hand", "thigh", "shin", "foot"), "_Hands": ("forearm", "hand")}
+for ob in [m for m in MESHES if CREW and not m.name.endswith("_Far")]:
+    for tail, bones in OWN.items():
+        if (tail == "_Hands") != ob.name.endswith("_Gunner"):
+            continue
+        own = ob.copy()
+        own.data = ob.data.copy()
+        own.name = own.data.name = ob.name + tail
+        scene.collection.objects.link(own)
+        names = {g.index: g.name for g in own.vertex_groups}
+        bm = bmesh.new()
+        bm.from_mesh(own.data)
+        lay = bm.verts.layers.deform.active
+        out = [v for v in bm.verts if not v[lay] or not names[max(v[lay].items(), key=lambda kv: kv[1])[0]].startswith(bones)]
+        bmesh.ops.delete(bm, geom=out, context='VERTS')
+        bm.to_mesh(own.data)
+        bm.free()
+        MESHES.append(own)
 bpy.context.view_layer.objects.active = rig
 
 # --- posing -----------------------------------------------------------------------------------------
@@ -872,6 +897,8 @@ CLIPS = [
 
 if AIR:                                                 # his own clips come on top
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ejection", "clips.py")).read(), "clips.py", "exec"))
+if CREW:
+    CLIPS = []
 
 # record the constrained pose of every deform bone, frame by frame
 recorded = {}
@@ -939,7 +966,7 @@ for o in bpy.context.view_layer.objects:
 os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
 bpy.ops.export_scene.gltf(
     filepath=os.path.abspath(OUT), export_format='GLB', use_selection=False, export_apply=False,
-    export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True,
+    export_animations=not CREW, export_animation_mode='NLA_TRACKS', export_force_sampling=True,
     export_optimize_animation_size=False, export_def_bones=True, export_vertex_color='NONE', export_materials='PLACEHOLDER',
     export_yup=True, export_skins=True, export_morph=False, export_extras=False)
 print("wrote", os.path.abspath(OUT), os.path.getsize(OUT), "bytes")

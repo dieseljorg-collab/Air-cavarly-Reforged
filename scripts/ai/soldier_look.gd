@@ -24,18 +24,35 @@ static func material(side: String) -> Material:
 	return _mats[side]
 
 
-## A jet's crewman: "west", "raf" or "east".
+## A jet's crewman: "west", "raf" or "east"; "crew_west" and "crew_east" are helicopter crews on foot.
 static func airman(tone: String) -> StandardMaterial3D:
+	if tone.begins_with("crew_"):
+		return crew(tone.trim_prefix("crew_"))
 	var key := "air_" + tone
 	if not _mats.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = load(COLOUR % key)
-		m.normal_enabled = true
-		m.normal_texture = load(NORMAL % "air")
-		m.roughness = 0.86
-		m.metallic_specular = 0.3
-		_mats[key] = m
+		_mats[key] = _with_shine(key, "air_east" if tone == "east" else "air")
 	return _mats[key]
+
+
+## A helicopter's or transport's crew: "west" or "east". How dull each thing is (a visor against a flying suit)
+## stands in the colour sheet's alpha channel.
+static func crew(side: String) -> StandardMaterial3D:
+	var key := "crew_" + side
+	if not _mats.has(key):
+		_mats[key] = _with_shine(key, key)
+	return _mats[key]
+
+
+static func _with_shine(colour: String, normal: String) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(COLOUR % colour)
+	m.normal_enabled = true
+	m.normal_texture = load(NORMAL % normal)
+	m.roughness = 1.0
+	m.roughness_texture = m.albedo_texture
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_ALPHA
+	m.metallic_specular = 0.5
+	return m
 
 
 static func of(b: SoldierBrain) -> Material:
