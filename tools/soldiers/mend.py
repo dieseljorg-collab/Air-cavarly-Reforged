@@ -25,6 +25,7 @@ if os.path.exists("%s/%s_rough.png" % (d, side)):                     # the crew
     c = (c * np.where(hi > 175, (175 + (hi - 175) * .3) / np.maximum(hi, 1), 1)).round().astype(np.uint8)
     Image.fromarray(np.dstack([c, r])).save("%s/%s_sheet.png" % (d, side), optimize=True)
     v = np.array(Image.fromarray(n).resize((c.shape[1] // 2, c.shape[0] // 2), Image.BOX)).astype(np.float32) / 127.5 - 1
+    v[v[..., 2] < .62, :2] *= .45                                       # a rim no wider than a texel must not catch the sun
     v /= np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-6)
     Image.fromarray((v * 127.5 + 127.5).round().clip(0, 255).astype(np.uint8)).save("%s/%s_normal_half.png" % (d, side), optimize=True)
 print(side, "mended", bad.mean())

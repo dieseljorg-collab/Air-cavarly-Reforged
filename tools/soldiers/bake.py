@@ -204,7 +204,7 @@ for name, parts in items.VARIANTS[side].items():
     by = dict(zip(parts, cs))
     for vest in ("Vest", "Armour"):
         if vest in by:
-            apart(by["Suit"], by[vest], 0.006)
+            apart(by["Suit"], by[vest], 0.011)
     for belts in ("Belts", "GunBelt"):
         if belts in by:
             apart(by["Vest" if "Vest" in by else "Armour" if "Armour" in by else "Suit"], by[belts], 0.004, False)

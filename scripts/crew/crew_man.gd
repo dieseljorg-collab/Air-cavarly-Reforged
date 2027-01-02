@@ -35,6 +35,7 @@ var skel: Skeleton3D
 var figure: CrewFigure                 # the hurt one, when he has one
 var gunner: DoorGunner
 var still := false
+var can_left := false                  # an ammunition can stands where a gunner's left boot would be
 var variant := ""
 var moved := Vector3.ZERO              # a gunner: from the simple one's place, in the gun station's frame
 ## The stand-in's parts (pilots): {"L": [upper, lower, far end in the lower]}.
@@ -297,6 +298,7 @@ func _set_up_gunner(g: DoorGunner, who: String, room: float) -> void:
 		_legs[s] = {"foot": _unframe * (at.call("Foot." + s) as Vector3)}
 	g.body.layers = 0
 	g.body.visible = false
+	can_left = g.find_child("DoorGun_AmmoCan_L*", true, false) != null
 	if g.fp_arms:
 		g.fp_arms.queue_free()
 	g.body = near
@@ -432,7 +434,7 @@ func _follow_gunner(dt: float, up: Vector3) -> void:
 	for s: String in _legs:
 		var side := 1.0 if s == "L" else -1.0
 		var f: Vector3 = _legs[s]["foot"]
-		_leg(s, Vector3(side * 0.23, f.y, 0.24), Vector3(side * 0.62, HIPS + 0.5, 0.7), 0.0)
+		_leg(s, Vector3(0.13 if s == "L" and can_left else side * 0.23, f.y, 0.24), Vector3(side * 0.62, HIPS + 0.5, 0.7), 0.0)
 	_write()
 	_bleed(g.crew_state > 0)
 
