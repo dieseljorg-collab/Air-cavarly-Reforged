@@ -342,7 +342,7 @@ func update(dt: float, up: Vector3, now := false) -> void:
 		# far off he moves in steps, and not at all when he is too small to tell
 		var cam := get_viewport().get_camera_3d()
 		var d := cam.global_position.distance_to(global_position) if cam else 0.0
-		if d > 120.0 or _due < (0.0 if d < 14.0 else 0.05 if d < LOOK_RANGE else 0.2):
+		if d > 120.0 or _due < (0.0 if limbs.visible or d < 2.5 else 0.03 if d < 14.0 else 0.05 if d < LOOK_RANGE else 0.2):
 			return
 	var step := minf(_due, 0.25)
 	_due = 0.0
