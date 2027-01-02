@@ -2,7 +2,7 @@ class_name Flares
 extends Node3D
 ## The aircraft's flare dispensers: a FLARE press throws a salvo (one flare out of each side),
 ## bright burning pellets that fall away behind and below. While a salvo burns it may draw off a
-## homing missile coming at the aircraft (Manpads: one chance per salvo). AUTO (aircraft with a
+## homing missile coming at the aircraft, if that turns hard as well (Manpads.decoy_chance). AUTO (aircraft with a
 ## missile warner, AircraftDef.missile_warner) throws salvos by itself when a launch is detected.
 ##
 ## Lives in world space (top_level), so the flares fall on where they were thrown.

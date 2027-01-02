@@ -403,6 +403,7 @@ func _physics_process(dt: float) -> void:
 	for i in range(crews.size() - 1, -1, -1):
 		var c := crews[i] as AttackHeli
 		c.think(self, dt)
+		c.pilot.missile = c.heli.break_from()
 		c.pilot.step(c.heli.fm, dt)
 		if c.state == "dead" or c.gone:
 			crews.remove_at(i)

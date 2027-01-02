@@ -349,6 +349,7 @@ func _player_yaw() -> float:
 # --- the brain -----------------------------------------------------------------------------------
 func _think(w: Wingman, dt: float) -> void:
 	var p := w.pilot
+	p.missile = w.heli.break_from()
 	if w.state != "run" and w.state != "attack_site":
 		_cannon(w, dt, false)
 	match w.state:

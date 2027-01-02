@@ -822,6 +822,7 @@ func _apply() -> void:
 
 func _fly(dt: float) -> void:
 	var p := pilot
+	p.missile = heli.break_from()
 	if state not in ["down", "wreck"]:
 		_check_damage()
 	if state not in ["base", "repair", "down", "wreck"] and not p.on_ground:

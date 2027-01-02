@@ -1027,8 +1027,8 @@ func _on_action(id: String) -> void:
 			radar.ir_on = not radar.ir_on
 		"flares_auto":
 			flares.auto = not flares.auto
-			controls.show_message("FLARES AUTO: the missile warner throws them when it sees a launch" if flares.auto
-					else "FLARES MANUAL: press FLARE when a missile is called", 2.5)
+			controls.show_message("FLARES AUTO: the missile warner throws them, you turn hard" if flares.auto
+					else "FLARES MANUAL: press FLARE and turn hard when a missile is called", 2.5)
 		"missile":
 			var why := missiles.fire() if missiles_safe == "" else missiles_safe
 			if why != "":
@@ -1349,7 +1349,7 @@ func _missile_watch(dt: float) -> void:
 		_missile_alert = maxf(_missile_alert, 0.5)       # keep flashing while it is still coming
 		if controls and def.missile_warner and not autopilot.is_valid():
 			controls.show_message("MISSILE %d M%s" % [roundi(incoming_missile_m / 50.0) * 50,
-				"  FLARES AUTO" if flares.auto and flares.left > 0 else "  FLARES!"], 0.3)
+				"  TURN HARD, FLARES AUTO" if flares.auto and flares.left > 0 else "  TURN HARD + FLARES!"], 0.3)
 	if not _launch_call.is_empty():
 		_launch_call["t"] = float(_launch_call["t"]) - dt
 		if float(_launch_call["t"]) <= 0.0:
@@ -2485,6 +2485,13 @@ func hear_missile(who: int, metres: float, at: Vector3) -> void:
 		flares.threat_m = incoming_missile_m
 
 
+## For an AI crew: where the missile is they have to turn away from now, INF = none. Without flares a turn gains nothing.
+func break_from() -> Vector3:
+	if incoming_missile_m > Manpads.AI_BREAKS_AT or fm.crashed or flares == null or (flares.left <= 0 and flares.active_salvos().is_empty()):
+		return Vector3.INF
+	return incoming_missile_at
+
+
 ## A homing missile was fired at this aircraft from `from` (EnemyMissiles). With a missile
 ## warner the call comes at once (and AUTO throws flares); without one the crew may spot the
 ## smoke trail a moment later, or not at all. `radar_led`: a radar leads it, so chaff helps and flares don't.
@@ -2501,7 +2508,7 @@ func missile_launched(from: Vector3, radar_led := false) -> void:
 		_call_launch("MISSILE LAUNCH %d O'CLOCK - CHAFF, GET LOW!" % clock, true)
 	elif def.missile_warner:
 		flares.on_launch_warning()
-		_call_launch("MISSILE LAUNCH %d O'CLOCK%s" % [clock, " - FLARES AUTO" if flares.auto and flares.left > 0 else " - FLARES!"])
+		_call_launch("MISSILE LAUNCH %d O'CLOCK%s" % [clock, " - BREAK, FLARES AUTO" if flares.auto and flares.left > 0 else " - BREAK + FLARES!"])
 	elif randf() < 0.65 and _launch_call.is_empty():
 		_launch_call = {"t": randf_range(0.8, 1.6), "text": "MISSILE! MISSILE! %d O'CLOCK - %s!" % [clock, "GET LOW, BREAK" if radar_led else "FLARES, BREAK"]}
 
