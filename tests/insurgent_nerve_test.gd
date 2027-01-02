@@ -32,12 +32,12 @@ func _main() -> void:
 	fails += _check("the squad calls it out", int(battle.tally.get("E surrendered", 0)) == 1)
 	_end(r)
 	# far: runs, then stops counting
-	r = _scene(90.0, 3)
+	r = _scene(50.0, 3)
 	e = r["e"]
 	battle = r["battle"]
 	var start := e.pos
 	_run(r, 4.0)
-	fails += _check("comrades down and the squad 90 m off: he runs (%s)" % e.state_name(), e.state == SoldierBrain.State.FLEE)
+	fails += _check("comrades down and the squad 50 m off: he runs (%s)" % e.state_name(), e.state == SoldierBrain.State.FLEE)
 	fails += _check("a running man no longer holds the position (%d)" % battle._enemies_left(0), battle._enemies_left(0) == 0)
 	fails += _check("but he is still fair game while he runs with his rifle", battle.enemies_of(SoldierBrain.FRIENDLY).has(e))
 	_run(r, 60.0)
@@ -108,6 +108,8 @@ func _scene(dist: float, down: int) -> Dictionary:
 	f.mag = 0              # just there to be seen, not shooting
 	f._reload = 999.0
 	var e := _enemy(battle, at, SoldierBrain.State.GUARD)
+	e.guard_facing = PI
+	e.facing = PI      # he watches the side they come from
 	e.nerve = 0.7
 	e.mag = 0
 	e._reload = 999.0

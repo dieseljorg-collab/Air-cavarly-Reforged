@@ -105,6 +105,7 @@ var _rng := RandomNumberGenerator.new()
 var _carry_t := 0.0
 var _aboard_t := -1.0                      # s since the pilot got into the rescue
 var _call_t := 0.0
+var _last_known := Vector3.ZERO             # where they last saw or heard him, or the aircraft come down
 var _contact_t := 0.0                       # when the enemy last knew where he was
 
 
@@ -277,6 +278,7 @@ func _on_foot(at: Vector3, yaw: float) -> void:
 
 
 func _hunted(near: Vector3) -> void:
+	_last_known = near
 	_spawn_search(near, mini(4 + _rng.randi_range(0, 2) + party.size() / 2, MAX_SEARCH), "Search")
 	_second_t = _rng.randf_range(SECOND_WAVE.x, SECOND_WAVE.y)
 	launch_t = _rng.randf_range(LAUNCH_AFTER.x, LAUNCH_AFTER.y)
@@ -462,7 +464,7 @@ func _update_search(dt: float) -> void:
 	_second_t -= dt
 	if _second_t <= 0.0:
 		_second_t = INF
-		_spawn_search(pilot.pos, 3, "Tracker")
+		_spawn_search(_last_known, 3, "Tracker")
 	_search_t -= dt
 	if _search_t > 0.0:
 		return
@@ -471,8 +473,9 @@ func _update_search(dt: float) -> void:
 	var seen: Variant = known.get(pilot.id)
 	if seen != null:
 		_contact_t = time
+		_last_known = seen
 	# the longer since they last had him, the wider (and vaguer) the sweep
-	var spread := clampf(60.0 + (time - _contact_t) * 1.1, 60.0, 260.0)
+	var spread := clampf(60.0 + (time - _contact_t) * 1.1, 60.0, 380.0)
 	for h: SoldierBrain in hunters:
 		if not h.fighting() or h.state != SoldierBrain.State.GUARD:
 			continue
@@ -482,10 +485,10 @@ func _update_search(dt: float) -> void:
 			p = (seen as Vector3) + Vector3(_rng.randf_range(-12, 12), 0, _rng.randf_range(-12, 12))
 			speed = SoldierBrain.SPRINT
 		elif not h._has_goal:
-			# sweep the ground round where he must be, by the tracks; not right on him
+			# sweep the ground round where they last knew of him
 			var a := _rng.randf() * TAU
 			var r := _rng.randf_range(spread * 0.35, spread)
-			p = pilot.pos + Vector3(cos(a), 0, sin(a)) * r
+			p = _last_known + Vector3(cos(a), 0, sin(a)) * r
 		else:
 			continue
 		p = CombatMath.clear_spot(p, battle.obstacles, 0.8)

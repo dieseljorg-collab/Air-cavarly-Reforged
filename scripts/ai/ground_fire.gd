@@ -344,7 +344,7 @@ func launch(shooter: SoldierBrain, target: SoldierBrain, dist: float) -> bool:
 		return false
 	_missiles_left[v.id] = left - 1
 	fire_missile(v, prey, 0.88 - 0.4 * shooter.suppression - (0.12 if absf(prey.speed) > 3.0 else 0.0))
-	bf.report_contact(target.team, shooter)
+	bf.report_shot(target.team, shooter)
 	return true
 
 

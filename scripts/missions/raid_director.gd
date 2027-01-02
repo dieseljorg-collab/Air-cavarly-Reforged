@@ -223,7 +223,7 @@ func _listen(dt: float) -> void:
 			continue
 		fighting = fighting or g.target != null      # (their own shots: the team's guns are silenced)
 		var d := g.pos.distance_to(at)
-		if heli.fm.engine_on and d < minf(near, reach) and (CombatMath.ground as Terrain).clear_line(g.pos + Vector3(0, 1.7, 0), at + Vector3(0, 2, 0)):
+		if heli.fm.engine_on and d < minf(near, reach) and Sight.clear(g.pos + Vector3(0, 1.7, 0), at + Vector3(0, 2, 0), []):
 			near = d
 	if watch.step(dt, near, reach):
 		_raise()

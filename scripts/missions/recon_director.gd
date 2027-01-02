@@ -222,7 +222,7 @@ func _watch(dt: float) -> void:
 				continue
 			var from: Vector3 = g["center"] + Vector3(0, 2.5, 0)
 			var d := from.distance_to(at)
-			if d < minf(nearest, reach) and (CombatMath.ground as Terrain).clear_line(from, at):
+			if d < minf(nearest, reach) and Sight.clear(from, at, []):
 				nearest = d
 	if watch.step(dt, nearest, reach) and destroyed() < _targets().size():
 		_move_in = MOVE_AFTER

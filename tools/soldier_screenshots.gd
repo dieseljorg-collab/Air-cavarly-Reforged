@@ -1,6 +1,7 @@
 extends SceneTree
 ## Preview pictures of the soldier models (writes /tmp/shots/soldiers_*.png):
 ## xvfb-run -a godot --rendering-driver opengl3 --path . --resolution 1600x900 --script res://tools/soldier_screenshots.gd
+## SNOW=1 before the command: in winter camouflage.
 ## Arguments after --: lineup clips hold heads (default: all).
 # variant: [team, role, id]
 const MEN := {"F_Rifleman": [0, "rifleman", 0], "F_Rifleman2": [0, "rifleman", 1], "F_Medic": [0, "medic", 0], "F_Gunner": [0, "machine_gunner", 0],
@@ -41,6 +42,7 @@ func _clear() -> void:
 		c.free()
 
 func _main() -> void:
+	Winter.on = OS.get_environment("SNOW") != ""
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -61,7 +63,7 @@ func _main() -> void:
 	pm.size = Vector2(60, 60)
 	ground.mesh = pm
 	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(0.30, 0.34, 0.20)
+	gm.albedo_color = Winter.LIT if Winter.on else Color(0.30, 0.34, 0.20)
 	ground.material_override = gm
 	root.add_child(ground)
 	stage = Node3D.new()

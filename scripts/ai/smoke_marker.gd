@@ -52,6 +52,7 @@ static func pop(parent: Node, at: Vector3, colour: Color, burn := BURN) -> Smoke
 	s.position = at + Vector3(0, 0.3, 0)       # the parent sits at the world origin
 	parent.add_child(s)
 	s.emitting = true
+	Sight.add_smoke(at, burn)
 	return s
 
 

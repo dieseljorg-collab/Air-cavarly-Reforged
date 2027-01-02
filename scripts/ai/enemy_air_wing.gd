@@ -447,7 +447,11 @@ func alarm(cap: Dictionary) -> bool:
 	return _alarm.get(cap["name"], false)
 
 
-## The best thing for `crew` to attack: coalition aircraft in the air first, then troops or an
+## How far a crew makes out a man on the ground (m), in the open by day.
+const SEES_MAN := 1500.0
+
+
+## The best thing for `crew` to attack, of what they can see: coalition aircraft in the air first, then troops or an
 ## aircraft on the ground; all within DETECT of it and LEASH of its capital. null if none.
 func pick_target(crew: EnemyHeli) -> Variant:
 	var me := crew.heli.global_position
@@ -464,7 +468,7 @@ func pick_target(crew: EnemyHeli) -> Variant:
 		if d > EnemyHeli.DETECT:
 			continue
 		var score := d * (0.6 if not (h as Helicopter).fm.on_ground else 0.8)
-		if score < best_score:
+		if score < best_score and d < Sight.air_reach(me, h, battle.obstacles):
 			best_score = score
 			best = h
 	for s in battle.soldiers:
@@ -475,7 +479,7 @@ func pick_target(crew: EnemyHeli) -> Variant:
 		var d := me.distance_to(s.pos)
 		if d > EnemyHeli.DETECT:
 			continue
-		if d < best_score:
+		if d < best_score and d < SEES_MAN * Sight.shows(s) * Sight.light(s.pos) and Sight.clear(me, s.pos + Vector3(0, 1.0, 0), battle.obstacles):
 			best_score = d
 			best = s
 	return best
@@ -527,9 +531,9 @@ func target_point(t: Variant) -> Vector3:
 	return Vector3.ZERO
 
 
-## Clear line of sight: hills and the buildings near the action.
+## Clear line of sight: hills, woods, smoke and the buildings near the action.
 func can_see(a: Vector3, b: Vector3) -> bool:
-	return CombatMath.has_los(a, b, battle.obstacles)
+	return Sight.clear(a, b, battle.obstacles)
 
 
 func gun_sound(at: Vector3) -> void:

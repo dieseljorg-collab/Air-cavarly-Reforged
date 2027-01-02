@@ -143,7 +143,7 @@ func _in_world() -> void:
 		out.y = 0
 		out = out.normalized()
 		var at := zu.pos + out * 900.0
-		at.y = CombatMath.ground_y(at.x, at.z) + 80.0
+		at.y = CombatMath.ground_y(at.x, at.z) + 160.0      # clear of the wood in front of the gun
 		heli.global_transform = Transform3D(Basis.IDENTITY, at)
 		heli.fm.pos = at
 		heli.fm.on_ground = false

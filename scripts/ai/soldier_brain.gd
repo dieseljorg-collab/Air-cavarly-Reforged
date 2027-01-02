@@ -109,8 +109,14 @@ var state := State.GUARD
 var crouched := false
 var moving := false
 ## How hard this soldier is to spot, 0..1: cuts the range others see him at (a downed pilot
-## lying low in the bushes, see PilotBrain). Nobody else uses it yet.
+## lying low in the bushes, see PilotBrain; the men of a TownPost). His colours and the light: see Sight.
 var concealment := 0.0
+## What Sight last made of him, kept for a moment; and when his last shot showed (Sight.now).
+var look_k := 1.0
+var look_till := -INF
+var look_at := Vector3.INF
+var look_pose := -1
+var flash_at := -INF
 var firing := false              # true for a moment after each shot (muzzle flash)
 var suppression := 0.0           # 0..1, from rounds landing close
 var mag := MAG_SIZE
@@ -217,6 +223,10 @@ var _bound_cd := 0.0             # wait before moving up to the next cover
 var _flash := 0.0
 var _stuck_time := 0.0
 var _stuck_dist := INF
+var _clock := 0.0
+var _aware := {}                 # enemy's id -> [how far he has noticed him (1: seen), when he last looked]
+## Seconds until a man he lost from sight is new to him again.
+const FORGETS := 8.0
 var _threat_hint := Vector3.ZERO     # where shots came from, before we saw anyone
 var _has_threat_hint := false
 var _hint_age := 0.0
@@ -393,6 +403,7 @@ func update(dt: float, world) -> void:
 	_flash -= dt
 	firing = _flash > 0.0
 	suppression = maxf(0.0, suppression - dt * float(team_trait("recover")))
+	_clock += dt
 	_shot_cd -= dt
 	_bound_cd -= dt
 	_hint_age += dt
@@ -601,8 +612,9 @@ func _eye() -> Vector3:
 	return pos + Vector3(0, CombatMath.EYE_CROUCHED if crouched else CombatMath.EYE_STANDING, 0)
 
 
+## Could he make him out from here (Sight)? Whether he has noticed him: `_perceive`.
 func can_see(other: SoldierBrain, obstacles: Array[AABB]) -> bool:
-	if pos.distance_to(other.pos) > view_range() * (1.0 - other.concealment):
+	if pos.distance_to(other.pos) > Sight.reach(self, other) * (Sight.KEEP if target == other else 1.0):
 		return false
 	return CombatMath.exposure(_eye(), other.pos, other.crouched, obstacles) > 0.0
 
@@ -616,17 +628,40 @@ func _perceive(world) -> void:
 	# a TOW crew has nothing for men on foot: it looks for armour only
 	var armour_only: bool = is_vehicle_gunner() and VehicleBrain.KINDS[vehicle.kind].has("missile_only")
 	var best_d := INF
+	var most := view_range() * Sight.MOST
 	for e in world.enemies_of(team):
 		var d := pos.distance_to(e.pos)
-		if d > view_range():
+		if d > most:
 			continue
-		if can_see(e, world.obstacles):
+		if can_see(e, world.obstacles) and _noticed(e, world):
 			world.report_contact(team, e)
 			if armour_only and not (e.is_vehicle_gunner() and e.vehicle.enclosed()):
 				continue
 			if target == null and d < best_d:
 				best_d = d
 				target = e
+
+
+## Another look at `e`, who is in plain view: true once he has taken in what it is. Quicker the closer, when he faces
+## that way, when the other fires, and when one of his own side has called him out.
+func _noticed(e: SoldierBrain, world) -> bool:
+	var a: Array = _aware.get(e.id, [])
+	if a.is_empty():
+		a = [0.0, _clock - float(team_trait("think"))]
+		_aware[e.id] = a
+	var gap := _clock - float(a[1])
+	a[1] = _clock
+	if gap > 1.0:
+		a[0] = maxf(0.0, float(a[0]) - gap / FORGETS)
+		gap = float(team_trait("think"))
+	if float(a[0]) < 1.0:
+		var help := 1.0
+		if Sight.flashing(e):
+			help = 4.0
+		elif (world.contacts(team) as Dictionary).has(e.id):
+			help = 3.0
+		a[0] = minf(1.0, float(a[0]) + Sight.notice(gap, self, e.pos, Sight.reach(self, e), help))
+	return float(a[0]) >= 1.0
 
 
 ## The enemy position to worry about: who we see, else the nearest the team knows of.
