@@ -63,7 +63,7 @@ var _aek_seen := 0
 
 func _init() -> void:
 	share = [0.0, 0.0]
-	air.merge({"flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0, "canopy": 0.0, "canopy_to": false,
+	air.merge({"chute": 0, "flap": 0.0, "flap_to": 0.0, "gear": 1.0, "gear_up": false, "g": 1.0, "air_brake": 0.0, "air_brake_to": 0.0, "canopy": 0.0, "canopy_to": false,
 		"alpha": 0.0, "weapon": "gun", "gun": 150, "r27_left": 2, "r60_left": 4, "locked": false, "target_spot": Vector2.INF, "cyclic": Vector2.ZERO})
 	for e: PitTurbofan in engines:                # the RD-33
 		e.light_at = 16.0; e.idle = 68.0; e.top = 98.0
@@ -214,7 +214,6 @@ func brakes_set() -> bool:
 func note(id: String) -> String:
 	match id:
 		"can_jett": return "CANOPY JETTISON is blocked in this aircraft"
-		"chute", "chute_off": return "The brake chute is not packed: use the speed brake and the wheels"
 		"em_rel", "em_launch": return "Nothing hangs there that could be thrown away"
 		"af_ap", "af_traj", "af_again": return "The flight controls hold height and bank by themselves while you hold the phone level"
 		"decomp", "air_lev": return "The cockpit's air follows this lever"
@@ -223,10 +222,20 @@ func note(id: String) -> String:
 	return ""
 
 
+func _chute_no() -> String:
+	return "" if ess else "ПАРАШЮТ: no power. АККУМ first"
+
+
+func chute_tip() -> String:
+	return "СБРОС ПАРАШ, on the left console, lets it go"
+
+
 # --- fingers ----------------------------------------------------------------------------------------------
 func press(id: String) -> void:
 	match id:
 		"mc": reset_master()
+		"chute": _chute_out(_chute_no())
+		"chute_off": _chute_off(_chute_no())
 		"gnd_start": _start_button()
 		"flare":
 			if not ess: say("Flares: no power. АККУМ first")

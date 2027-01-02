@@ -2,7 +2,9 @@ class_name DragChute
 extends Node3D
 ## The brake parachute in a jet's tail (AircraftDef.drag_chute): one pull opens the door and the canopy streams out, fills
 ## and holds the jet back (PlaneFlightModel.chute_cds); a second lets it go and it stays lying on the runway. Opened too fast
-## it tears off. A new one is packed with the ammunition at the base. Model: tools/dragchute/build_chute.py
+## it tears off. A new one is packed with the ammunition at the base. Model: tools/dragchute/build_chute.py, the same for every
+## jet, dyed and sized by its AircraftDef. The F-104's door is part of it; the others' doors were cut from their own tails
+## by tools/dragchute/tail_doors.py
 
 enum {PACKED, OUT, GONE}
 
@@ -12,6 +14,7 @@ const STREAM := 0.55                  # s until the line is stretched
 const FILL := 0.85                    # s from there until the canopy is full
 const SAG := [4.0, 13.0]              # m/s of wind: below the first it lies on the ground, above the second it flies
 const DOOR_OPEN := 100.0              # degrees
+const PETALS := 62.0
 
 signal opened(at: Vector3)
 
@@ -22,6 +25,7 @@ var age := 0.0                        # s since the pull
 var canopy: Canopy
 var _door: Node3D
 var _bay: Node3D
+var _tail := {}                       # the doors in the jet's own model, by the end of their names
 var _was_pos := Vector3.ZERO
 var _vel := Vector3.ZERO              # of a remote aircraft, from its steps
 
@@ -34,7 +38,11 @@ func setup(h: Helicopter) -> void:
 		if n: n.queue_free()
 	_door = null
 	_bay = null
-	if fitted():
+	_tail = {}
+	if fitted() and heli.model:
+		for n in heli.model.find_children("*_Chute*", "Node3D", true, false):
+			_tail[String(n.name).get_slice("_", 1).trim_prefix("Chute") + String(n.name).get_slice("_", 2)] = n
+	if fitted() and heli.def.drag_chute.get("own_door", false):
 		var scene: Node = (load(heli.def.drag_chute["model"]) as PackedScene).instantiate()
 		for id: String in ["Door", "Bay"]:
 			var n := scene.find_child(id, true, false) as Node3D
@@ -73,7 +81,7 @@ func pull() -> void:
 	armed = false
 	age = 0.0
 	_was_pos = heli.global_position
-	canopy = Canopy.new(heli.def.drag_chute["model"])
+	canopy = Canopy.new(heli.def.drag_chute)
 	add_child(canopy)
 	canopy.follow(_hook(), _wind(), 0.0, 0.0)
 	opened.emit(heli.global_position)
@@ -152,6 +160,14 @@ func _process(dt: float) -> void:
 
 ## 0 shut (the skin of the model itself shows), 1 hanging open.
 func _show_door(k: float) -> void:
+	for id: String in _tail:
+		var n: Node3D = _tail[id]
+		match id:
+			"Bay": n.visible = k > 0.0
+			"DoorL": n.rotation.y = -deg_to_rad(PETALS) * k
+			"DoorR": n.rotation.y = deg_to_rad(PETALS) * k
+			"DoorB": n.rotation.x = deg_to_rad(DOOR_OPEN) * k
+			"DoorOff": n.visible = k <= 0.0            # the parachute takes the lid along
 	if _door == null: return
 	_door.visible = k > 0.0
 	_bay.visible = k > 0.0
@@ -174,7 +190,10 @@ func pose(shape: String) -> void:
 	_show_door(1.0)
 	canopy.set_process(false)
 	canopy.blend({shape: 1.0})
+	canopy.lie(_hook(), 1.0 if shape == "Limp" else 0.0)
 	canopy.place(_hook(), Vector3.BACK, 0.0 if shape in ["Limp", "Lying"] else Canopy.LIFT)
+	canopy.scale = Vector3.ONE * canopy.size
+	canopy.spread(0.0 if shape == "Stream" else 1.0)
 
 
 ## The cloth itself; lives on by itself once it was let go.
@@ -182,9 +201,12 @@ class Canopy extends Node3D:
 	const LIFT := 0.095               # rad it stands up behind the jet, so that the skirt clears the runway
 	const LIES := 120.0               # s
 	const SINK := 7.0                 # m/s
-	const DYES := {"Chute_Cloth": Color(0.76, 0.56, 0.02)}
+	const LOWER := 3.0                # m the shape key of that name lets the cloth down
+	const HIGH := 0.95                # m above the runway: the hook it was modelled on
+	const APART := 0.25               # rad, two side by side
 
-	var cloth: MeshInstance3D
+	var cloths: Array[MeshInstance3D] = []
+	var size := 1.0
 	var free := false
 	var _dir := Vector3.BACK          # from the jet to the canopy
 	var _up := LIFT
@@ -192,29 +214,56 @@ class Canopy extends Node3D:
 	var _t := 0.0
 	var _vel := Vector3.ZERO
 	var _was := {}
-	static var _shader: ShaderMaterial
+	static var _paints := {}          # dye -> the materials of the surfaces
 
-	func _init(model: String) -> void:
+	func _init(d: Dictionary) -> void:
 		top_level = true
-		var scene: Node = (load(model) as PackedScene).instantiate()
-		cloth = scene.find_child("Chute", true, false)
+		size = d.get("size", 1.0)
+		var scene: Node = (load(d["model"]) as PackedScene).instantiate()
+		var cloth: MeshInstance3D = scene.find_child("Chute", true, false)
 		cloth.owner = null
 		cloth.get_parent().remove_child(cloth)
 		scene.free()
-		add_child(cloth)
 		cloth.transform = Transform3D.IDENTITY
-		if _shader == null:
-			_shader = ShaderMaterial.new()
-			_shader.shader = load("res://scripts/aircraft/drag_chute.gdshader")
-			_shader.set_shader_parameter(&"cloth", load("res://textures/para/cloth.png"))
-			_shader.set_shader_parameter(&"dye", DYES["Chute_Cloth"])
-		cloth.set_surface_override_material(0, _shader)
-		cloth.custom_aabb = AABB(Vector3(-4, -3, -1), Vector3(8, 6, 14))
+		cloth.custom_aabb = AABB(Vector3(-4, -6, -1), Vector3(8, 9, 14))
+		var paint := _paint(cloth.mesh, d["dye"])
+		for i in paint:
+			cloth.set_surface_override_material(i, paint[i])
+		cloths.append(cloth)
+		if d.get("twin", false):
+			cloths.append(cloth.duplicate())
+		for c in cloths: add_child(c)
+
+	static func _paint(mesh: Mesh, dye: Color) -> Dictionary:
+		if _paints.has(dye): return _paints[dye]
+		var out := {}
+		for i in mesh.get_surface_count():
+			var was := mesh.surface_get_material(i) as StandardMaterial3D
+			match was.resource_name:
+				"Chute_Cloth":
+					var m := ShaderMaterial.new()
+					m.shader = load("res://scripts/aircraft/drag_chute.gdshader")
+					m.set_shader_parameter(&"cloth", load("res://textures/para/cloth.png"))
+					m.set_shader_parameter(&"dye", dye)
+					out[i] = m
+				"Chute_Seam", "Chute_Pilot":                     # sewn on in the cloth's own colour
+					var m: StandardMaterial3D = was.duplicate()
+					m.albedo_color = dye.darkened(0.25)
+					out[i] = m
+		_paints[dye] = out
+		return out
 
 	func blend(weights: Dictionary) -> void:
-		for i in cloth.mesh.get_blend_shape_count():
-			cloth.set_blend_shape_value(i, weights.get(String(cloth.mesh.get_blend_shape_name(i)), 0.0))
+		for c in cloths:
+			for i in c.mesh.get_blend_shape_count():
+				var id := String(c.mesh.get_blend_shape_name(i))
+				if id != "Lower": c.set_blend_shape_value(i, weights.get(id, 0.0))
 		_was = weights
+
+	## `limp`: how far it lies on the runway under a hook at `at`.
+	func lie(at: Vector3, limp: float) -> void:
+		var low := clampf((at.y - _ground(at)) / size / LOWER, 0.0, 1.0) * limp
+		for c in cloths: c.set_blend_shape_value(c.mesh.get_blend_shape_count() - 1, low)
 
 	func place(at: Vector3, dir: Vector3, up: float) -> void:
 		var flat := Vector3(dir.x, 0.0, dir.z).normalized()
@@ -236,13 +285,21 @@ class Canopy extends Node3D:
 		for k: String in shapes: shapes[k] *= 1.0 - _limp
 		shapes["Limp"] = _limp
 		blend(shapes)
+		if _limp > 0.0: lie(at, _limp)
 		if w > 0.8:
 			var to := -wind / w
 			_dir = to if dt <= 0.0 or age < 0.2 else _dir.lerp(to, 1.0 - exp(-dt * 3.0)).normalized()
 			_up = lerpf(_up, LIFT + maxf(asin(clampf(to.y, -1.0, 1.0)), 0.0), 1.0 if dt <= 0.0 else 1.0 - exp(-dt * 4.0))
 		var calm := 1.0 - _limp
 		place(at, _dir.rotated(Vector3.UP, calm * (0.030 * sin(_t * 2.3) + 0.014 * sin(_t * 5.1))), calm * (_up + 0.012 * sin(_t * 3.1)))
-		scale = Vector3(1.0, 1.0, maxf(out, 0.05))
+		scale = Vector3(1.0, 1.0, maxf(out, 0.05)) * size
+		spread(smoothstep(0.1, 0.6, full))
+
+	## Two side by side push each other about.
+	func spread(k: float) -> void:
+		if cloths.size() < 2: return
+		for i in 2:
+			cloths[i].rotation = Vector3(0.03 * sin(_t * (3.7 + i)), APART * (1.0 if i == 0 else -1.0) + 0.05 * sin(_t * 2.9 + i * 2.0), 0.0) * k
 
 	## Cut loose with the jet's speed `vel`.
 	func let_go(vel: Vector3) -> void:
@@ -250,6 +307,7 @@ class Canopy extends Node3D:
 		free = true
 		_t = 0.0
 		_vel = vel
+		_hung = _was.get("Limp", 0.0)
 		var world := get_tree().current_scene if is_inside_tree() else null
 		if world and world != get_parent():
 			var t := global_transform
@@ -281,12 +339,14 @@ class Canopy extends Node3D:
 			at.y = maxf(at.y - SINK * dt * minf(_t * 3.0, 1.0), floor_y)
 			if at.y > floor_y and _vel == Vector3.ZERO: _vel = Vector3(0.11, 0, 0)          # not down yet
 		place(at, global_basis.z, rotation.x * 0.0 + _up * (1.0 - k))
-		scale = Vector3.ONE
+		scale = Vector3.ONE * size
+		lie(at, maxf(_hung, k))
 
 	var _from := {}
+	var _hung := 0.0
 
 	## Its origin lies one hook's height over the ground it is modelled on.
 	func _ground(at: Vector3) -> float:
 		var s := get_tree().current_scene
 		var h: float = s.call("ground_height", at) if s and s.has_method("ground_height") else 0.0
-		return h + 0.95
+		return h + HIGH * size
