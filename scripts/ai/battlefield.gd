@@ -945,6 +945,29 @@ func report_contact(team: int, enemy: SoldierBrain) -> void:
 	_contacts[team][enemy.id] = [enemy.pos, _time]
 
 
+## A shot of `shooter`'s, heard and perhaps seen by `team`. Who has him in sight knows where he is; the others only know
+## about where it came from, better with every shot.
+func report_shot(team: int, shooter: SoldierBrain) -> void:
+	shooter.flash_at = Sight.now
+	var known: Array = _contacts[team].get(shooter.id, [])
+	if known.size() == 2 and _time - float(known[1]) < 2.0:
+		report_contact(team, shooter)
+		return
+	var near := INF
+	for s in soldiers:
+		if s.team == team and s.alive():
+			near = minf(near, s.pos.distance_squared_to(shooter.pos))
+	var off := float(known[2]) * 0.8 if known.size() == 3 and _time - float(known[1]) < SoldierBrain.CONTACT_MEMORY else 1.0
+	var miss := minf(sqrt(near) * HEARD_OFF, 60.0) * off if near < INF else 0.0
+	var at := shooter.pos + Vector3(miss, 0, 0).rotated(Vector3.UP, fmod(shooter.id * 2.4 + floorf(_time / 30.0), TAU))
+	at.y = ground_y(at)
+	_contacts[team][shooter.id] = [at, _time, off]
+
+
+## How far off the ear places a shot, share of the distance.
+const HEARD_OFF := 0.12
+
+
 func contacts(team: int) -> Dictionary:
 	var out := {}
 	var d: Dictionary = _contacts[team]
@@ -1030,7 +1053,7 @@ func fire(shooter: SoldierBrain, target: SoldierBrain) -> void:
 	_count(_tk(shooter.team) + " shots")
 	shot.emit(eye, shooter.role if cannon.is_empty() else "cannon", shooter.team)
 	# the shooter gives away where they are
-	report_contact(target.team, shooter)
+	report_shot(target.team, shooter)
 	var amount := _rng.randf_range(dmg[0], dmg[1])
 	var stray := _rng.randf_range(dmg[0], dmg[1])
 	var from_pos := shooter.pos
@@ -1077,7 +1100,7 @@ func _fire_rocket(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dis
 	rocket.emit(eye, shooter.team)
 	var impact := target.pos + Vector3(cos(a), 0, sin(a)) * miss
 	impact.y = ground_y(impact)
-	report_contact(target.team, shooter)
+	report_shot(target.team, shooter)
 	var dmg: Array = shooter.stat("damage")
 	var full := _rng.randf_range(dmg[0], dmg[1])
 	var from_pos := shooter.pos
@@ -1099,7 +1122,7 @@ func _fire_shell(shooter: SoldierBrain, target: SoldierBrain, eye: Vector3, dist
 	shot.emit(eye, "cannon", shooter.team)
 	shooter.vehicle.last_shot = Time.get_ticks_msec()
 	_count(_tk(shooter.team) + " tank shells")
-	report_contact(target.team, shooter)
+	report_shot(target.team, shooter)
 	var from_pos := shooter.pos
 	var who := _tk(shooter.team) + " tank gun"
 	_in_flight.append([Ballistics.flight_time(rid, dist), func() -> void: blast_at(impact, float(cannon["blast"]), float(cannon["damage"]), from_pos, who)])
@@ -2925,6 +2948,7 @@ func _physics_process(dt: float) -> void:
 		hunters.prune()
 	if mirror:
 		return
+	Sight.now += dt
 	for sq: Squad in squads.values():
 		if not is_instance_valid(sq.heli):
 			continue

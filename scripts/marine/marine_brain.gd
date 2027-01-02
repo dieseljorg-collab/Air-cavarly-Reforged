@@ -274,7 +274,7 @@ func use_special(world, at: Vector3) -> String:
 	if special != "frag":
 		world._spawn_tracer(eye + (at - eye).normalized() * 0.8, at, rid)
 	world._in_flight.append([0.4 + dist / float(w["speed"]), func() -> void: world.blast_at(at, radius, dmg, from, who)])
-	world.report_contact(ENEMY, self)
+	world.report_shot(ENEMY, self)
 	return ""
 
 

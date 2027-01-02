@@ -84,13 +84,14 @@ func _main() -> void:
 		battle.bullet_step(tr.pos + Vector3(0, 30, 10), tr.pos + Vector3(0, 0.8, 0))
 	fails += _check("10 door-gun hits on a gun truck: %d -> %d hp" % [h0, tr.health], tr.health < h0 and tr.health > h0 * 0.8)
 	var te: VehicleBrain = techs.filter(func(v): return not v.destroyed)[0] if techs.any(func(v): return not v.destroyed) else techs[0]
+	var wreck_already := te.destroyed      # the fight may have got it
 	var obstacles_before := battle.all_obstacles.size()
 	var crew: Array = te.occupants()
 	battle.blast_at(te.pos, 5.0, 130.0, te.pos)
 	battle.blast_at(te.pos, 5.0, 130.0, te.pos)
 	_run(0.2)
 	fails += _check("two RPG hits destroy a technical", te.destroyed)
-	fails += _check("its wreck blocks sight", battle.all_obstacles.size() > obstacles_before or obstacles_before == 0)
+	fails += _check("its wreck blocks sight", battle.all_obstacles.size() > obstacles_before or obstacles_before == 0 or wreck_already)
 	fails += _check("its crew is out (killed, wounded or on foot)", crew.all(func(s): return s.state != SoldierBrain.State.IN_VEHICLE))
 
 	print("FAILURES: ", fails)

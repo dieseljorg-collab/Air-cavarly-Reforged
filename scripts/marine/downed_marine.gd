@@ -127,7 +127,7 @@ func squad_line() -> String:
 
 func hidden_line() -> Array:
 	var seen := evade.seen_by()
-	var c := marine.concealment
+	var c := Sight.hidden(marine)
 	var col := Color(1, 0.35, 0.3) if seen > 0 else (Color(0.6, 1, 0.6) if c >= 0.5 else Color(1, 0.85, 0.3))
 	var txt := "SEEN BY %d" % seen if seen > 0 else ("HIDDEN" if c >= 0.5 else ("HARD TO SEE" if c >= 0.25 else "EXPOSED"))
 	return [txt, col, clampf(c / 0.85, 0.0, 1.0)]

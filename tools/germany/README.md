@@ -26,3 +26,6 @@ Close-up detail: `python3 tools/germany/surfaces.py` makes textures/germany/surf
 
 Winter: `python3 tools/germany/bare_tree.py` makes textures/germany/bare_tree.png, the bare broadleaf tree. Pictures of the map in
 another weather: `WEATHER=winter` (or snow, blizzard) before the command in tools/germany_screenshots.gd.
+
+What the enemy's eyes know of the land's colours (`scripts/ai/sight.gd`): `data/germany/colours.bin` is ground.webp made small, 36 m a pixel.
+After a new ground.webp: `python3 -c "from PIL import Image; Image.open('textures/germany/ground.webp').convert('RGB').resize((1024, 1024), Image.BOX).save('data/germany/colours.bin', 'WEBP', quality=88)"`.

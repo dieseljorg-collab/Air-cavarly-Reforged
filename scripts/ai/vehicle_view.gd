@@ -91,6 +91,8 @@ func _ready() -> void:
 	_open = _model.find_child("Open", true, false) as Node3D
 	_shut = _model.find_child("Shut", true, false) as Node3D
 	open_up(false)
+	if Winter.on:
+		WinterPaint.whitewash(_model, v.kind)
 	for c in _model.get_children():
 		if c.name.begins_with("Wheel_"):
 			_wheels.append(c)

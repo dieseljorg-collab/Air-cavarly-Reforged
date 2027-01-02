@@ -626,7 +626,6 @@ func _place_marine_in_cabin() -> void:
 
 
 func _update_on_foot(_dt: float) -> void:
-	marine.dark = night != null and night.is_dark()
 	marine.blocks.clear()
 	if obstacle_index:
 		for e: Array in obstacle_index.near(marine.pos, 6.0):

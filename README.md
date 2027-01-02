@@ -61,7 +61,7 @@ On top of lift, drag, ground effect and translational lift, the flight model has
 - **Flapback:** the nose wants to rise with speed. ASSIST trims most of it out.
 - **Inertia:** pitch, roll and yaw rates build up at a limited rate instead of snapping to the stick.
 - **Wind and gusts:** a steady breeze plus gusts that grow with height (`wind` and `turbulence` in `flight_model.gd`).
-- **Winter:** the weathers WINTER, SNOWFALL and BLIZZARD (main menu, WEATHER) put the Germany map under snow: ground, roofs, packed side roads, ploughed main roads and runways, frozen lakes, bare trees. Landing on it blows up powder snow. `scripts/weather/winter.gd` says what draws it.
+- **Winter:** the weathers WINTER, SNOWFALL and BLIZZARD (main menu, WEATHER) put the Germany map under snow: ground, roofs, packed side roads, ploughed main roads and runways, frozen lakes, bare trees. Landing on it blows up powder snow. `scripts/weather/winter.gd` says what draws it. Soldiers of both sides wear white oversuits and their vehicles are whitewashed (`scripts/ai/winter_paint.gd`).
 - **Gyroscope:** tilt steering blends the gyro with the gravity sensor, so the stick follows the phone without the gravity sensor's lag (TILT SETUP > GYRO STEERING to turn it off).
 - **Vibration:** the phone buzzes on touchdown (harder for a firm landing), shudders in vortex ring, buzzes with the door gun and when rounds hit the aircraft.
 - **Crashes:** from the first touch until it sits still on its wheels, contact points all over the airframe push against the ground, so a tilted, fast or hard arrival bounces, tips, slides and rolls. Over 3.5 m/s down is a HARD LANDING; over 7 m/s the gear collapses (CRASH LANDING, it may still fly: OK restarts, KEEP FLYING carries on); over 11 m/s on the gear, or 9 m/s on the bare airframe, it's wrecked. Blade tips touching the ground or a hillside is a MAIN ROTOR STRIKE (the blades break, the rotor stops, the aircraft is wrecked); the tail rotor touching is a TAIL ROTOR STRIKE (the nose swings with the torque). Nothing resets by itself: the wreck keeps moving until it stops, and OK, RESTART starts again.
@@ -378,6 +378,10 @@ next drop; land on the pad to have them treated, and they can fight again.
   They duck behind cover and stand up to fire bursts, reload, get suppressed by rounds landing close,
   share enemy positions with their team and bound forward from cover to cover.
 - `scripts/ai/combat_math.gd`: line of sight, cover spots and hit chance, plain math on boxes.
+- `scripts/ai/sight.gd`: what a man can see. Nobody is told where his enemy is. How far he can be made out follows from his colours against the
+  ground, trees or sky behind him (so camouflage counts), standing or crouched, still or moving, light and weather, woods and smoke in between,
+  and the flash of his shots; then it takes a moment to notice him, longer far off and behind the back. Somebody heard shooting but not seen is only
+  known roughly. `scripts/ai/air_watch.gd`: the same for men and gunners looking for aircraft. Radar and hearing are senses of their own.
 - `scripts/ai/battlefield.gd`: spawns both sides and the cover, runs the DROP button, orders, gunfire and tracers.
 - `scripts/ai/soldier.gd`: the blocky placeholder figure that draws a brain (each role carries its own kit).
 

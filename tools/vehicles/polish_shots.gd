@@ -14,6 +14,7 @@ func _initialize() -> void:
 
 
 func _go() -> void:
+	Winter.on = OS.get_environment("SNOW") != ""           # SNOW=1 before the command: whitewashed
 	var args := Array(OS.get_cmdline_user_args())
 	out = args.pop_front()
 	var kinds: PackedStringArray = String(args.pop_front()).split(",")
@@ -32,7 +33,7 @@ func _go() -> void:
 	pm.size = Vector2(120, 120)
 	floor_.mesh = pm
 	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(0.30, 0.33, 0.20)
+	gm.albedo_color = Winter.LIT if Winter.on else Color(0.30, 0.33, 0.20)
 	gm.roughness = 1.0
 	floor_.material_override = gm
 	root.add_child(floor_)
