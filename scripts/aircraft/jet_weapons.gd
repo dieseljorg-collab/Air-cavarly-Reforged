@@ -224,7 +224,11 @@ func tone() -> float:
 func target_spot() -> Vector2:
 	if not seeks() or not _still_there(target):
 		return Vector2.INF
-	var d := heli.fm.basis.inverse() * (place(target) - heli.fm.pos) - heli.def.cockpit_eye
+	return _degrees_to(place(target))
+
+
+func _degrees_to(at: Vector3) -> Vector2:
+	var d := heli.fm.basis.inverse() * (at - heli.fm.pos) - heli.def.cockpit_eye
 	return Vector2(rad_to_deg(atan2(d.x, -d.z)), rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length())))
 
 
@@ -289,6 +293,70 @@ static func _still_there(one: Variant) -> bool:
 
 static func place(one: Variant) -> Vector3:
 	return (one as VehicleBrain).pos + Vector3(0, 1.2, 0) if one is VehicleBrain else (one as Helicopter).aim_point()
+
+
+## The gunsight against an aircraft close ahead: a shell fired now would pass through this place, moved back by what the
+## target flies in the meantime. Lay it on the target and the shells hit. INF = nobody there.
+const SIGHT_REACH := 1500.0
+const SIGHT_CONE := 0.42
+
+func lead_mark() -> Vector3:
+	var h := gun_foe()
+	if h == null or not heli.cannon.fitted():
+		return Vector3.INF
+	var fm := heli.fm
+	var xf := heli.cannon.muzzle_transform()
+	var p := xf.origin
+	var v := -xf.basis.z * heli.cannon.velocity() + fm.vel
+	var k := Ballistics.drag(heli.cannon.round_id())
+	var t := 0.0
+	while t < 4.0:
+		v = Ballistics.step_velocity(v, k, 0.02)
+		p += v * 0.02
+		t += 0.02
+		if p.distance_to(xf.origin) >= (h.aim_point() + h.fm.vel * t).distance_to(xf.origin):
+			return p - h.fm.vel * t
+	return Vector3.INF
+
+
+## The aircraft the gun is meant for.
+func gun_foe() -> Helicopter:
+	var best: Helicopter = null
+	var least := SIGHT_CONE
+	for one: Variant in (prey.call() if prey.is_valid() else []):
+		if not _still_there(one) or one.fm.on_ground:
+			continue
+		var to := place(one) - heli.fm.pos
+		var off := (-heli.fm.basis.z).angle_to(to)
+		if to.length() < SIGHT_REACH and off < least:
+			least = off
+			best = one
+	return best
+
+
+## Where that aircraft is from the seat (degrees right, up) and how far of the gunsight's reach (0..1), or INF.
+func gun_box() -> Vector3:
+	var h := gun_foe() if current() == "gun" and heli.cannon.ammo > 0 else null
+	if h == null:
+		return Vector3.INF
+	var d := _degrees_to(place(h))
+	return Vector3(d.x, d.y, clampf(heli.fm.pos.distance_to(h.fm.pos) / SIGHT_REACH, 0.0, 1.0))
+
+
+## What the HUD's gun mark lies on: an aircraft's lead, or else the place on the ground.
+func gun_mark() -> Vector3:
+	var at := lead_mark()
+	return at if at != Vector3.INF else heli.cannon.impact_point(heli.fm.vel, heli.fm.ground_height, 5.0)
+
+
+## The locked target is where the missile gets to it even if it turns.
+func in_zone() -> bool:
+	if not locked() or not Manpads.TYPES.has(current()) or not (target is Helicopter):
+		return false
+	var h: Helicopter = target
+	var zone := Manpads.launch_zone(current(), heli.fm.pos, heli.fm.vel, h.fm.pos, h.fm.vel)
+	var d := distance()
+	return d > zone.x and d < zone.y
 
 
 ## The places of all aircraft the jet's own radar could see, for its picture.

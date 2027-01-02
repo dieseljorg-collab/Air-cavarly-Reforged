@@ -45,6 +45,8 @@ static var graphics_id := ""
 static var show_fps := false
 ## The cockpit's warning voice (VoiceWarnings), switched in the helicopter's MENU > SENSORS.
 static var voice_warnings := true
+## Hard turns in a jet black the player out (PilotG), switched in its MENU > FLY.
+static var g_effects := true
 ## SETTINGS > BATTERY SAVER (BatterySaver.ORDER id); AUTO until one is picked.
 static var battery_id := ""
 static var _loaded := false
@@ -76,6 +78,7 @@ static func load_settings(path: String = "") -> void:
 	graphics_id = str(cfg.get_value("game", "graphics", ""))
 	show_fps = bool(cfg.get_value("game", "show_fps", false))
 	voice_warnings = bool(cfg.get_value("game", "voice_warnings", true))
+	g_effects = bool(cfg.get_value("game", "g_effects", true))
 	battery_id = str(cfg.get_value("game", "battery", ""))
 	FramePace.level = clampi(int(cfg.get_value("game", "pace", 0)), 0, FramePace.MAX_LEVEL)
 	if int(cfg.get_value("game", "pace_tuning", 0)) != FramePace.TUNING:
@@ -103,6 +106,7 @@ static func save_settings(path: String = "") -> void:
 	cfg.set_value("game", "graphics", graphics_id)
 	cfg.set_value("game", "show_fps", show_fps)
 	cfg.set_value("game", "voice_warnings", voice_warnings)
+	cfg.set_value("game", "g_effects", g_effects)
 	cfg.set_value("game", "battery", battery_id)
 	cfg.set_value("game", "pace", FramePace.level)
 	cfg.set_value("game", "pace_tuning", FramePace.TUNING)

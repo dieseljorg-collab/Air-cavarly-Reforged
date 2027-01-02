@@ -90,7 +90,7 @@ func _aerobatics(speed: float) -> void:
 	await _fresh(speed * 1.2, 1500.0)
 	var top := fm.pos.y
 	var round_in := 0.0
-	for i in 72:
+	for i in 110:      # a loaded Tornado or F-104 needs over 2 km and 45 s
 		await _count(0.0, 27.0, 0.5)
 		round_in += pitched
 		top = maxf(top, fm.pos.y)

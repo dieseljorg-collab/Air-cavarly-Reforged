@@ -21,18 +21,24 @@ const AGAIN := 5.0                   # s between two of its missiles
 const HELI_AGAIN := 16.0             # and at a helicopter: time to break away and throw flares
 const GUN_FROM := 1000.0
 const FLOOR_AIR := 75.0
+const FIGHT_FROM := 6500.0           # m: closer to an aeroplane than that it manoeuvres with all it has
+const FIGHT_FLOOR := 160.0
+const BEHIND := 1900.0               # m: somebody with his nose on it there has to be shaken off
 
 var level := RadarDefence.Level.SEARCH
 var fired := 0
 var _lock := 0.0
 var _since := 0.0                    # s since the last missile
 var _bored := 0.0
+var _skill := 0.8                    # how much of its aircraft the pilot uses
 var _age := 0.0
 var _nodes: Array = []               # [kind, node or null], the ones still on their rails
 
 
 func arm() -> void:
 	cruise = FAST
+	pilot.body = PilotG.new()
+	_skill = randf_range(0.72, 0.9)
 	_since = AGAIN
 	for m: Array in heli.def.air_missiles:
 		_nodes.append([m[0], heli.model.find_child(m[1], true, false) as Node3D])
@@ -73,7 +79,12 @@ func _dodge(fm: PlaneFlightModel) -> void:
 	var side := Vector3(to.x, 0, to.z).normalized().cross(Vector3.UP)
 	if side.dot(fm.vel) < 0.0:
 		side = -side
-	pilot.fly_to(fm.pos + side * 3000.0, cruise + 30.0, 180.0)
+	if heli.incoming_missile_m < 1700.0 and fm.jet:
+		# the last seconds: into it and across, as hard as it goes, or the missile turns with it
+		var at := Vector3(to.x, 0, to.z).normalized()
+		pilot.fight(fm.pos + (side + at * 0.35).normalized() * 3000.0, cruise + 60.0, FIGHT_FLOOR, 1.0)
+	else:
+		pilot.fly_to(fm.pos + side * 3000.0, cruise + 30.0, 180.0)
 
 
 func _hunt(fm: PlaneFlightModel, dt: float) -> void:
@@ -106,7 +117,15 @@ func _hunt(fm: PlaneFlightModel, dt: float) -> void:
 	var nose := -fm.basis.z
 	var off := nose.angle_to(to)
 	var closing := maxf(cruise, 150.0)
-	pilot.chase(at + h.fm.vel * clampf(d / closing, 0.0, 6.0) * 0.6, _speed_for(h, d), FLOOR_AIR)
+	var foe := _on_my_tail(fm)
+	if foe:
+		# turn into him: he overshoots, or has to pull as hard
+		pilot.fight(foe.fm.pos + foe.fm.vel * 0.5, cruise + 60.0, FIGHT_FLOOR, minf(_skill + 0.1, 1.0))
+	elif h.def.plane and d < FIGHT_FROM:
+		# lead him a little while far off, straight at him when close: that keeps it behind him
+		pilot.fight(at + h.fm.vel * clampf(d / closing, 0.0, 5.0) * smoothstep(600.0, 2500.0, d) * 0.6, _speed_behind(h, d, off), FIGHT_FLOOR, _skill, h.fm.vel.length())
+	else:
+		pilot.chase(at + h.fm.vel * clampf(d / closing, 0.0, 6.0) * 0.6, _speed_for(h, d), FLOOR_AIR)
 	if off < RADAR_SEES and d < LEASH and radar_sees(h):
 		level = RadarDefence.Level.TRACK
 	var kind := "" if strike.hold_fire else _missile_for(h, d, off)
@@ -120,6 +139,30 @@ func _hunt(fm: PlaneFlightModel, dt: float) -> void:
 				and strike.air_missiles.flying_at(h) == 0 and strike.line_clear(heli):
 			_fire(kind, h)
 	_gun(fm, h, d)
+
+
+## Round the speed it turns best with, and no faster than the one ahead when it is close behind him.
+func _speed_behind(h: Helicopter, d: float, off: float) -> float:
+	return speed_behind(heli.fm, h.fm, d, off, cruise)
+
+
+## Comes up on him with no more speed than it can lose before it gets there.
+static func speed_behind(me: HeliFlightModel, he: HeliFlightModel, d: float, off: float, fast: float) -> float:
+	var v := he.vel.length()
+	if off < 0.6 and he.basis.z.dot(me.basis.z) > 0.3:
+		return clampf(v + (d - 350.0) * 0.045, 130.0, maxf(fast + 60.0, v + 40.0))
+	return maxf(fast + 25.0, v + 40.0) if d > 2500.0 else fast + 25.0
+
+
+## The one close behind with his nose on it.
+func _on_my_tail(fm: PlaneFlightModel) -> Helicopter:
+	for one: Variant in strike.prey.call():
+		if not strike.valid(one) or not one.def.plane or one.fm.on_ground:
+			continue
+		var from: Vector3 = fm.pos - one.fm.pos
+		if from.length() < BEHIND and (-one.fm.basis.z).angle_to(from) < 0.35 and (-fm.basis.z).dot(from.normalized()) > 0.3:
+			return one
+	return null
 
 
 ## Not past a slow one: a helicopter is passed at the speed a jet can still turn with.
@@ -158,6 +201,8 @@ func _missile_for(h: Helicopter, d: float, off: float) -> String:
 	for m: Array in _nodes:
 		var t := Manpads.type_of(m[0])
 		var reach: Vector2 = t["reach"]
+		if h.def.plane:
+			reach = Manpads.launch_zone(m[0], heli.fm.pos, heli.fm.vel, h.fm.pos, h.fm.vel)
 		if d < reach.x or d > reach.y * (1.0 if h.def.plane else 0.75) or off > float(t["cone"]):
 			continue
 		if t.get("radar", false):
@@ -203,7 +248,10 @@ func _gun(fm: PlaneFlightModel, h: Helicopter, d: float) -> void:
 	var speed := float(heli.def.fixed_gun["velocity"])
 	var t := d / speed
 	var lead := h.aim_point() + (h.fm.vel - fm.vel) * t + Vector3(0, 4.9 * t * t, 0)
-	pilot.chase(lead, _speed_for(h, d), FLOOR_AIR * 0.7)
+	if h.def.plane and fm.jet:
+		pilot.fight(lead, _speed_behind(h, d, 0.0), FIGHT_FLOOR * 0.8, _skill, h.fm.vel.length())
+	else:
+		pilot.chase(lead, _speed_for(h, d), FLOOR_AIR * 0.7)
 	if d > 180.0 and (-fm.basis.z).angle_to(lead - from) < 0.012 + 6.0 / d and strike.line_clear(heli):
 		heli.ai_cannon_trigger = true
 		if _cd <= 0.0:

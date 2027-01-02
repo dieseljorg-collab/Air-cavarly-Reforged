@@ -30,7 +30,8 @@ func _hits(kind: String, salvos: int, turn: float, speed := 50.0, plane := false
 		var mp := Manpads.new(7000 + trial)
 		var tp := Vector3(-100, 150, -1500)
 		var tv := Vector3(speed, 0, 0)
-		mp.launch(Vector3.ZERO, Vector3(0, 30, -300), kind, 7)
+		# a soldier's leaves the tube, a fighter's has the speed of the fighter
+		mp.launch(Vector3.ZERO, Vector3(0, 20, -230) if plane else Vector3(0, 30, -300), kind, 7)
 		var thrown: Array[float] = []
 		for i in 500:
 			tv = tv.rotated(Vector3.UP, turn / speed * DT)

@@ -375,6 +375,8 @@ func _aircraft(dt: float) -> void:
 	own.step(dt, _ear, _ear_vel, inside)
 	_cabin_hz = lerpf(_cabin_hz, _keeps_out() if inside else 20500.0, 1.0 - exp(-dt * 10.0))
 	_cabin.cutoff_hz = _cabin_hz
+	if heli.feels_g():                   # the ears go with the eyes
+		_cabin.cutoff_hz = minf(_cabin_hz, lerpf(20500.0, 450.0, sqrt(heli.pilot_g.tunnel())))
 	# (the airspeed, so a strong wind howls round a hovering aircraft too)
 	var wind := clampf(((fm.vel - fm.wind_now()).length() - 5.0) / 60.0, 0.0, 1.0) * (1.0 if inside else 0.4)
 	_set_2d_loop(_wind, wind > 0.01, linear_to_db(wind) - 6.0, 0.8 + 0.4 * wind)

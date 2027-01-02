@@ -160,11 +160,12 @@ func _physics_process(dt: float) -> void:
 	_last_sink = maxf(-fm.vel.y, 0.0)
 
 	# vortex ring, a stalling blade: an irregular shudder
-	if fm.in_vortex_ring or fm.in_blade_stall:
+	# and a jet's wing near its limit
+	if fm.in_vortex_ring or fm.in_blade_stall or (fm is PlaneFlightModel and (fm as PlaneFlightModel).buffet > 0.5 and not heli.autopilot.is_valid()):
 		_vrs_t -= dt
 		if _vrs_t <= 0.0:
 			_vrs_t = randf_range(0.18, 0.35)
-			pulse(70, 0.6)
+			pulse(70, 0.3 + 0.3 * (fm as PlaneFlightModel).buffet if fm is PlaneFlightModel else 0.6)
 	else:
 		_vrs_t = 0.0
 
