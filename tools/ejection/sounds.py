@@ -1,4 +1,5 @@
-"""Two sounds of the ejection, made here: the cloth of the canopy cracking open, and a man coming down on the ground.
+"""Sounds of parachutes, made here: the cloth of the canopy cracking open, a man coming down on the ground, and a jet's brake
+parachute: the door, the line running out, the big canopy filling, and its flapping behind the tail.
     python tools/ejection/sounds.py      (needs numpy and ffmpeg)"""
 import subprocess
 
@@ -48,5 +49,22 @@ def landing():
     save("body_land", x + rustle)
 
 
+
+def drag_chute():
+    t = np.arange(int(R * 3.6)) / R
+    n = lambda: rng.standard_normal(len(t))                                       # noqa: E731
+    clunk = sum(k * np.sin(2 * np.pi * f * t) * np.exp(-t / d) for k, f, d in ((1, 142, .03), (.6, 410, .018), (.35, 1130, .009))) + band(n(), 500, 5000) * np.exp(-t / .012) * 1.3
+    run = band(n(), 900, 5200) * np.clip(t / .5, 0, 1) ** 1.5 * (t < .72) * .38                                # the line
+    at = .95                                     # it fills: a soft thump you feel in the frame
+    d = np.clip(t - at, 0, None)
+    on = t >= at
+    thump = np.sin(2 * np.pi * (31 * d + 1.9 * (1 - np.exp(-d / .06)))) * on * np.exp(-d / .24) * 2.0 + band(n(), 30, 190) * on * np.exp(-d / .26) * 3.4
+    crack = band(n(), 260, 3200) * on * np.exp(-d / .05) * 1.5
+    beat = np.clip(np.sin(2 * np.pi * np.cumsum(11 - 2.2 * np.clip(d, 0, 2)) / R), 0, 1) ** 2
+    flap = band(n(), 120, 1500) * on * (.25 + beat) * np.exp(-d / 1.0) * .8
+    save("drag_chute", (clunk * .8 + run + thump + crack + flap) * np.clip((3.6 - t) / .7, 0, 1))
+
+
 chute()
 landing()
+drag_chute()

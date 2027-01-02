@@ -354,6 +354,7 @@ func _goal(it: Dictionary, at: Vector2) -> float:
 		"knob":
 			return clampf(now + (0.1 if off.dot(rt) >= 0.0 else -0.1), 0.0, 1.0)
 		"breaker", "pull":
+			if it.has("turns"): return minf(roundf(now) + 1.0, 2.0)      # further out every time; it springs back by itself
 			return 1.0 - roundf(now)
 		"throttle":
 			if now < -0.001: return 0.0

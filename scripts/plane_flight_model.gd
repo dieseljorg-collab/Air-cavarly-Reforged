@@ -87,6 +87,8 @@ var air_brake_target := 0.0
 var ramp := 0.0                      # how far the cargo ramp is open: drag
 ## Metres: the lost engines' share of the power times how far right of the middle they sit (damage).
 var thrust_offset := 0.0
+## The brake parachute (DragChute): its drag coefficient times its area, m2. 0 = none out.
+var chute_cds := 0.0
 
 # State.
 var mach := 0.0
@@ -138,6 +140,7 @@ func reset(at: Vector3, heading := 0.0) -> void:
 	reversing = false
 	braking = false
 	thrust_offset = 0.0
+	chute_cds = 0.0
 	_thr = 0.0
 	_nose = 0.0
 	rolling = 0
@@ -332,7 +335,7 @@ func _air_force(air: Vector3) -> Vector3:
 	var qs := 0.5 * _density() * v * v * wing_area
 	var along := air / v
 	var up := basis.x.cross(along).normalized()
-	return push + up * c.x * qs - along * c.y * qs - basis.x * qs * 0.9 * sin(beta)
+	return push + up * c.x * qs - along * (c.y * qs + 0.5 * _density() * v * v * chute_cds) - basis.x * qs * 0.9 * sin(beta)
 
 
 # --- in the air ------------------------------------------------------------------------------------

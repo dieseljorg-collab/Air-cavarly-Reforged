@@ -24,6 +24,8 @@ func run(s: F104Systems, seconds: float) -> void:
 func _aircraft(s: F104Systems) -> void:
 	for a: String in s.asks.duplicate():
 		if a.begins_with("flaps_"): s.air["flap_to"] = int(a.right(1)) * 0.5
+		elif a == "chute_pull": s.air["chute"] = 1
+		elif a == "chute_drop": s.air["chute"] = 2
 		elif a == "air_brake": s.air["air_brake_to"] = 0.0 if s.air["air_brake_to"] > 0.5 else 1.0
 		elif a == "gear": s.air["gear_up"] = not s.air["gear_up"]
 		elif a.begins_with("canopy_"): s.air["canopy_to"] = a == "canopy_open"
@@ -156,6 +158,9 @@ func _go() -> void:
 	s.put("flaps", "LAND"); run(s, 0.3); ok(s.air["flap_to"] == 1.0, "flaps LAND"); s.put("flaps", "UP"); run(s, 0.3); ok(s.air["flap_to"] == 0.0, "and up"); s.put("spd_brk", "OUT"); run(s, 0.3); ok(s.air["air_brake_to"] == 1.0, "speed brakes out")
 	s.air["air_brake_to"] = 0.0; run(s, 0.1); ok(s.is_at("spd_brk", "IN"), "taken in by the MENU: the switch follows")
 	s.air["hyd"] = [true, false, true]; run(s, 0.3); s.put("gear", "DN"); run(s, 1.5); ok(s.air["gear_up"] and said(s, "hydraulic system 2") and s.lit["W_HYD_SYS_OUT"] > 0.0 and s._master, "system 2 lost: MASTER CAUTION, the gear stays")
+	s.put("chute", 1.0); run(s, 0.1); ok(s.air["chute"] == 1 and s.at("chute") == 1, "drag chute handle pulled: it opens")
+	s.put("chute", 2.0); run(s, 0.1); ok(s.air["chute"] == 2 and s.at("chute") == 2, "turned and pulled on: let go"); run(s, 0.6); ok(s.at("chute") == 1, "the handle springs back to its first stop")
+	s.air["chute"] = 0; run(s, 0.1); ok(s.at("chute") == 0 and s.air["chute"] == 0, "a new one packed: the handle is in"); s.air["chute"] = 1; run(s, 0.1); ok(s.at("chute") == 1 and s.air["chute"] == 1, "opened from the MENU: the handle follows"); s.air["chute"] = 0; run(s, 0.1)
 	s.put("gear_em", 1); s.put("gear", "DN"); run(s, 4.0); ok(not s.air["gear_up"] and s.lit["g_l"] > 0.0, "MAN LDG GEAR pulled: the wheels fall out"); s.air["hyd"] = [true, true, true]
 	s.air["weapon"] = "aim9"; run(s, 0.1); ok(s.is_at("wpn_sel", "MISSILE") and s.at("sta_3") == 1 and s.no_missiles == "", "WEAPON button to Sidewinder: the panel follows")
 	s.air["locked"] = true; s.air["target_spot"] = Vector2(1, 1); run(s, 0.1); ok(s.lit["LOCK_L"] > 0.0 and s.lit["RANGE_R"] > 0.0, "the seeker holds a target: LOCK and RANGE beside the glass"); s.air["locked"] = false; s.air["target_spot"] = Vector2.INF

@@ -151,6 +151,7 @@ var rockets: HeliRockets
 var cannon: FixedGun
 ## Free-fall bombs (the A-10); fitted() is false on the others.
 var bombs: AirBombs
+var drag_chute: DragChute             # the brake parachute of some jets
 var reflex: ReflexSight            # the pilot's gunsight, on aircraft that have one
 ## Guided missiles (the Gazelle's HOT).
 var missiles: HeliMissiles
@@ -260,6 +261,11 @@ func _build() -> void:
 		bombs.name = "Bombs"
 		add_child(bombs)
 	bombs.setup(self)
+	if drag_chute == null:
+		drag_chute = DragChute.new()
+		drag_chute.name = "DragChute"
+		add_child(drag_chute)
+	drag_chute.setup(self)
 	_bombs_due = 0
 	cannon = FixedGun.new(model, def)
 	cannon.catch_up = float(def.fixed_gun.get("fire_rate", 0.0)) > 30.0
@@ -654,6 +660,10 @@ func _configure_controls() -> void:
 		controls.hidden_buttons.erase("air_brake")
 	else:
 		controls.hidden_buttons["air_brake"] = true
+	if drag_chute and drag_chute.fitted():
+		controls.hidden_buttons.erase("drag_chute")
+	else:
+		controls.hidden_buttons["drag_chute"] = true
 	if def.retractable_gear:
 		controls.hidden_buttons.erase("gear")
 	else:
@@ -929,6 +939,8 @@ func _on_action(id: String) -> void:
 		"flaps":
 			if def.plane:
 				_set_flaps()
+		"drag_chute":
+			_work_drag_chute()
 		"air_brake":
 			if def.plane:
 				var w := wings()
@@ -1206,6 +1218,7 @@ func _reset() -> void:
 	cannon.rearm()
 	missiles.rearm()
 	bombs.rearm()
+	drag_chute.repack()
 	weapons.rearm()
 	_bombs_due = 0
 	flares.rearm()
@@ -1900,6 +1913,39 @@ func _animate(dt: float) -> void:
 		m.emission_energy_multiplier = 8.0
 
 
+## The MENU's button: in the air it is armed for the touchdown, on the runway it opens at once; pressed again it goes.
+func _work_drag_chute() -> void:
+	var c := drag_chute
+	if not c.fitted():
+		return
+	match c.state:
+		DragChute.OUT:
+			c.release()
+			say_drag_chute("DRAG CHUTE LET GO")
+		DragChute.GONE:
+			say_drag_chute("DRAG CHUTE: used up, a new one is packed at the base")
+		_:
+			if not fm.on_ground:
+				c.armed = not c.armed
+				say_drag_chute("DRAG CHUTE ARMED: it opens once you are down, below %d KNOTS" % roundi(c.limit_kt()) if c.armed else "DRAG CHUTE: not armed")
+			elif fm.airspeed_kt() < 30.0:
+				say_drag_chute("DRAG CHUTE: only while you roll fast")
+			else:
+				c.pull()
+				say_drag_chute("DRAG CHUTE OUT: press it again to let it go")
+
+
+func say_drag_chute(text: String) -> void:
+	if controls:
+		controls.show_message(text, 3.0)
+
+
+func _chute_tip() -> String:
+	if not drag_chute.fitted() or drag_chute.state != DragChute.PACKED or drag_chute.armed:
+		return ""
+	return ", then the %s" % ("CHUTE handle on the left" if controls.in_pit.has("drag_chute") else "DRAG CHUTE in the MENU")
+
+
 ## Flaps, ailerons, elevator and rudder, and the propellers' blur.
 func _wing_surfaces() -> void:
 	var w := wings()
@@ -1964,6 +2010,8 @@ const TAIL_OFF_BIT := 128
 ## And the landing gear up, and an aeroplane's flaps out.
 const GEAR_UP_BIT := 32
 const FLAPS_BIT := 64
+## The brake parachute is out: a jet has no rear door, its bit is free.
+const CHUTE_BIT := 16
 
 
 func door_bits() -> int:
@@ -1978,12 +2026,18 @@ func door_bits() -> int:
 		bits |= GEAR_UP_BIT
 	if def.plane and wings().flap_target > 0.25:
 		bits |= FLAPS_BIT
+	if drag_chute and drag_chute.state == DragChute.OUT:
+		bits |= CHUTE_BIT
 	return bits | (crew_bits() << 8)
 
 
 func set_door_bits(bits: int) -> void:
 	if remote:
 		remote_crew = (bits >> 8) & 0xff
+	if drag_chute and drag_chute.fitted():
+		if remote:
+			drag_chute.show_out(bits & CHUTE_BIT != 0)
+		bits &= ~CHUTE_BIT
 	for i in DOOR_BITS.size():
 		var a: String = DOORS.get(DOOR_BITS[i], "")
 		if a != "":
@@ -2135,6 +2189,8 @@ func _update_hud() -> void:
 	controls.menu_status = _menu_status()
 	if def.plane:
 		controls.labels["air_brake"] = "SPEED BRAKES: OUT" if wings().air_brake_target > 0.0 else "SPEED BRAKES: IN"
+		if drag_chute.fitted():
+			controls.labels["drag_chute"] = "DRAG CHUTE: " + ("ARMED" if drag_chute.armed else ["PACKED", "OUT", "USED"][drag_chute.state])
 		controls.labels["flaps"] = ["FLAPS: UP", "FLAPS: HALF", "FLAPS: FULL"][roundi(wings().flap_target * 2.0)]
 	controls.labels["gear"] = "GEAR: UP" if gear_target > 0.5 else "GEAR: DOWN"
 	controls.labels["assist"] = "ASSIST: " + ("OFF" if not fm.assist else ("AGILE" if fm.agile else "ON"))
@@ -2234,7 +2290,7 @@ func _plane_hud() -> void:
 	if load_line != "":
 		controls.hud_lines.append(load_line)
 	if fm.on_ground and not _was_down and not fm.crashed and w.touchdown_fpm > 1.0:
-		controls.show_message("TOUCHDOWN %d FT/MIN: POWER all the way down for %s" % [int(w.touchdown_fpm), "reverse and brakes" if w.reverse_thrust > 0.0 else "the brakes"], 3.0)
+		controls.show_message("TOUCHDOWN %d FT/MIN: POWER all the way down for %s" % [int(w.touchdown_fpm), "reverse and brakes" if w.reverse_thrust > 0.0 else "the brakes"] + _chute_tip(), 3.0)
 	_was_down = fm.on_ground
 
 

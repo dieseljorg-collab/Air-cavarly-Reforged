@@ -109,7 +109,8 @@ def chute104(g, p, i, m):
     """The drag chute's handle: a grey plate with its name, upright, on a stalk."""
     g.lathe([(9, 0), (9, 4)], "DarkSteel", seg=16)
     g.item = record(i, p, m, (0, 0, 0), 26, slide_out=i["travel"], grab=[0, 0, 26])
-    g.tube([(0, 0, -50), (0, 0, 22)], 5, "Steel", 10)
+    kit.RECORDS[-1]["turns"] = 90.0                     # past the first stop: a quarter turn clockwise
+    g.tube([(0, 0, -106), (0, 0, 22)], 5, "Steel", 10)
     g.box((0, -6, 26), (16, 52, 10), "KnobGrey", 3); g.quad((0, -6, 31.05), 12, 44, "Picture", UV["chute_tag"])
 
 
