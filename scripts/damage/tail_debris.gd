@@ -16,7 +16,7 @@ var corners := PackedVector3Array()   # points on it, in its own frame
 var _flat := Vector3.UP               # its thinnest way through: what lies down does so on its flat side
 var _t := 0.0
 var _radius := 1.0
-var _smoke: CPUParticles3D
+var _smoke: FxSource
 
 
 ## `pieces`: [mesh, materials, transform in the model frame, (box in the model frame)]; `model_xf`: where the model is;
@@ -48,44 +48,15 @@ func build(pieces: Array, model_xf: Transform3D, cut: float, v: Vector3, g: Call
 	# torque from the main rotor and the shock of the break set it spinning
 	spin = model_xf.basis * Vector3(randf_range(-1.5, -0.6), randf_range(-2.5, 2.5), randf_range(-1.0, 1.0))
 	if smoking:
-		_smoke = _smoke_at(Vector3(0, 0, cut - centre.z))
-
-
-func _smoke_at(at: Vector3) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	var m := QuadMesh.new()
-	m.size = Vector2(1.2, 1.2)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = DamageFx._soft_dot()
-	m.material = mat
-	p.mesh = m
-	p.amount = 24
-	p.lifetime = 3.0
-	p.local_coords = false
-	p.direction = Vector3.UP
-	p.spread = 40.0
-	p.gravity = Vector3(0, 1.2, 0)
-	p.initial_velocity_min = 0.3
-	p.initial_velocity_max = 1.2
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.8
-	var g := Gradient.new()
-	g.set_color(0, Color(0.25, 0.25, 0.25, 0.35))
-	g.set_color(1, Color(0.4, 0.4, 0.4, 0.0))
-	p.color_ramp = g
-	p.position = at
-	add_child(p)
-	return p
+		_smoke = FxSource.new("smoke", Vector3(0, 0, cut - centre.z), 0.7)
+		add_child(_smoke)
+		_smoke.on = true
 
 
 func _physics_process(dt: float) -> void:
 	_t += dt
 	if _smoke and _t > 25.0:
-		_smoke.emitting = false
+		_smoke.on = false
 	if _t > LIFETIME:
 		queue_free()
 		return

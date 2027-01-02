@@ -425,7 +425,7 @@ func _hurt(v: VehicleBrain, amount: float, is_blast: bool) -> void:
 
 func _destroyed(v: VehicleBrain) -> void:
 	bf._say("TARGET HIT: %s" % v.display_name() if v.drill else "%s DESTROYED" % (v.display_name() if v.team == SoldierBrain.FRIENDLY else "ENEMY " + v.display_name()), 2.5)
-	bf._spawn_blast(v.pos + Vector3(0, 1, 0))
+	bf._spawn_blast(v.pos + Vector3(0, 1, 0), 1.3, true)
 	for seat in v.seats.size():
 		var s: SoldierBrain = v.seats[seat]
 		if s == null:

@@ -9,7 +9,7 @@ extends Node3D
 ## - Anti-tank missiles (KINDS "missile"): the Konkurs on the BMP-2. Fired at a vehicle in reach
 ##   instead of the gun, guided the whole way, so the crew cannot fire anything else meanwhile.
 ##
-## The MotorPool steps the logic; drawing is one mesh of flames and one of smoke puffs for all of them.
+## The MotorPool steps the logic; flames and smoke are Fx. The blast of a gun's muzzle: VehicleView.
 
 const G := 9.81
 const SLEW := 0.35                   # rad/s, how fast the crew lays a gun
@@ -18,11 +18,6 @@ const SWING := 0.12                  # rad/s, how fast they swing a gun round by
 const SAFE := 180.0                  # no rounds this close to their own men (plus the spread)
 const CLUSTER := 70.0                # men this close together are one target
 const WARN := 350.0                  # the squad and the pilot hear about rounds coming down this close
-const TRAIL := 6.0
-const FLAMES := 48
-const PUFFS := 320
-const SMOKE := Color(0.80, 0.78, 0.74)
-const EARTH := Color(0.36, 0.29, 0.21)
 
 var pool: MotorPool
 var bf: Battlefield
@@ -34,11 +29,7 @@ var _missiles_left := {}             # vehicle id -> missiles still aboard
 var shells := {}
 var _time := 0.0
 var _look := 1.0
-var _flying := []                    # {from, vel, t, time, burn, g, puff}: what is drawn in the air
-var _flames: MultiMesh
-var _smoke: MultiMesh
-var _puffs := []                     # [place, drift, age, life, size, colour]
-var _drawn := Vector2i(-1, -1)
+var _flying := []                    # {from, vel, t, time, g, trail, size, light}: what is drawn in the air
 var _rng := RandomNumberGenerator.new()
 
 
@@ -47,49 +38,6 @@ func _init(p_pool: MotorPool) -> void:
 	pool = p_pool
 	bf = p_pool.bf
 	_rng.seed = 1988
-
-
-func _ready() -> void:
-	var flame := QuadMesh.new()
-	flame.size = Vector2(2.6, 2.6)
-	_flames = _sheet(flame, FLAMES, true)
-	var puff := QuadMesh.new()
-	puff.size = Vector2(1, 1)
-	_smoke = _sheet(puff, PUFFS, false)
-
-
-func _sheet(mesh: QuadMesh, n: int, glow: bool) -> MultiMesh:
-	var soft := GradientTexture2D.new()
-	soft.width = 64
-	soft.height = 64
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	soft.gradient = Gradient.new()
-	soft.gradient.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
-	soft.gradient.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.7), Color(1, 1, 1, 0)])
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.billboard_keep_scale = true
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = soft
-	if glow:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mesh.material = m
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = n
-	mm.visible_instance_count = 0
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.custom_aabb = AABB(Vector3(-30000, -500, -30000), Vector3(60000, 12000, 60000))
-	add_child(mi)
-	return mm
 
 
 # --- logic ----------------------------------------------------------------------------------------
@@ -266,20 +214,11 @@ func _fire_one(m: Dictionary) -> void:
 	bf._in_flight.append([float(arc["time"]), func() -> void:
 		bf.blast_at(at, float(a["blast"]), float(a["damage"]), origin, who)
 		if a.has("burst"):               # called by an observer far away: big enough to correct by
-			bf._spawn_blast(at, a["burst"])
-		for k in 5:                  # the earth it throws up
-			_puff(at + _loose(2.0), _loose(3.0) + Vector3(0, 3.0 + k * 4.0, 0), 3.5, 7.0, EARTH)])
+			bf._spawn_blast(at, a["burst"])])
 	var back := -(arc["vel"] as Vector3).normalized()
 	if rocket:
-		_flying.append({"from": from, "vel": arc["vel"], "t": 0.0, "time": minf(1.8, arc["time"]), "g": G, "puff": 0.0, "size": 1.0})
-		var tail := _spot(v, "Breech", tube)
-		for k in 3:
-			_puff(tail + back * (1.0 + k * 2.0), back * _rng.randf_range(5.0, 12.0) + _loose(1.2), 4.0, 3.2)
-	else:
-		for k in 5:
-			_puff(from - back * (0.6 + k * 0.9), -back * _rng.randf_range(2.0, 6.0) + _loose(1.5), 1.6, 1.7)
-		for k in 4:                  # and the dust it shakes off the ground
-			_puff(v.pos + _loose(3.0) + Vector3(0, 0.4, 0), _loose(1.5), 2.2, 2.2)
+		_flying.append({"from": from, "vel": arc["vel"], "t": 0.0, "time": minf(1.8, arc["time"]), "g": G, "trail": FxTrail.new("artillery"), "size": 4.5})
+		Fx.backblast(_spot(v, "Breech", tube), back, 1.7)
 
 
 ## "INCOMING" on the radio when the rounds will land near the squad or the player's aircraft.
@@ -306,9 +245,6 @@ func fire_cannon(v: VehicleBrain, prey: VehicleBrain) -> void:
 	bf._in_flight.append([Ballistics.flight_time(rid, from.distance_to(to)), func() -> void:
 		pool.round_hit(prey, rid, Ballistics.velocity(rid), to - from, 60.0)
 		bf.blast_at(to, float(c["blast"]), float(c["damage"]), from, "tank gun")])
-	var dir := (to - from).normalized()
-	for k in 5:
-		_puff(from + dir * (0.6 + k * 0.9), dir * _rng.randf_range(2.0, 6.0) + _loose(1.5), 1.6, 1.7)
 
 
 ## A burst of `n` rounds of `v`'s autocannon at the vehicle `prey` (VehicleDrill, like fire_cannon).
@@ -365,7 +301,7 @@ func fire_missile(v: VehicleBrain, prey: VehicleBrain, chance: float) -> void:
 	var hit := _rng.randf() < chance
 	if not hit:
 		to += Vector3(_rng.randf_range(-6, 6), 0, _rng.randf_range(-6, 6))
-	_flying.append({"from": from, "vel": (to - from) / time, "t": 0.0, "time": time, "g": 0.0, "puff": 0.0, "size": 0.55, "prey": prey if hit else null})
+	_flying.append({"from": from, "vel": (to - from) / time, "t": 0.0, "time": time, "g": 0.0, "trail": FxTrail.new("atgm"), "size": 1.8, "prey": prey if hit else null})
 	var dir := to - from
 	bf._in_flight.append([time, func() -> void:
 		if hit:
@@ -375,14 +311,12 @@ func fire_missile(v: VehicleBrain, prey: VehicleBrain, chance: float) -> void:
 		else:
 			to.y = bf.ground_y(to)
 			bf.blast_at(to, 4.0, 120.0, v.pos, Battlefield._tk(v.team) + " missile")])
-	for k in 3:
-		_puff(from - dir.normalized() * (1.0 + k), -dir.normalized() * 4.0 + _loose(0.8), 1.4, 1.2)
+	Fx.backblast(from, -dir.normalized(), 0.8)
 
 
 ## The smoke a missile leaves behind its launcher.
 func backblast(from: Vector3, back: Vector3) -> void:
-	for k in 5:
-		_puff(from + back * (1.0 + k * 1.2), back * 7.0 + _loose(1.5), 2.4, 2.0)
+	Fx.backblast(from, back, 1.3)
 
 
 # --- drawing ------------------------------------------------------------------------------------------
@@ -399,57 +333,27 @@ func _loose(k: float) -> Vector3:
 	return Vector3(_rng.randf_range(-k, k), _rng.randf_range(0, k * 0.5), _rng.randf_range(-k, k))
 
 
-func _puff(at: Vector3, drift: Vector3, life: float, size: float, colour := SMOKE) -> void:
-	if _puffs.size() >= PUFFS:
-		_puffs.pop_front()
-	_puffs.append([at, drift, 0.0, life * _rng.randf_range(0.8, 1.3), size, colour])
-
-
 func _process(dt: float) -> void:
-	if _flying.is_empty() and _puffs.is_empty():
-		if _drawn != Vector2i.ZERO and _flames:
-			_drawn = Vector2i.ZERO
-			_flames.visible_instance_count = 0
-			_smoke.visible_instance_count = 0
-		return
-	var n := 0
 	var i := 0
 	while i < _flying.size():
 		var f: Dictionary = _flying[i]
 		f["t"] = float(f["t"]) + dt
 		var t: float = f["t"]
+		var light: Node3D = f.get("light")
 		if t >= float(f["time"]):
+			if light:
+				light.queue_free()
 			_flying.remove_at(i)
 			continue
 		if f.get("prey") != null:        # guided: bend toward where the vehicle is now
 			var p: VehicleBrain = f["prey"]
 			f["vel"] = (p.pos + Vector3(0, 1.2, 0) - (f["from"] as Vector3)) / float(f["time"])
 		var at: Vector3 = f["from"] + f["vel"] * t - Vector3(0, 0.5 * float(f["g"]) * t * t, 0)
-		var gone := (f["vel"] as Vector3).length() * dt        # a puff every few metres of its way
-		f["puff"] = float(f["puff"]) + gone
-		while float(f["puff"]) > TRAIL:
-			f["puff"] = float(f["puff"]) - TRAIL
-			_puff(at - (f["vel"] as Vector3).normalized() * float(f["puff"]), _loose(0.6), 1.3, 2.4 * float(f["size"]))
-		if n < FLAMES:
-			var s := float(f["size"]) * _rng.randf_range(0.8, 1.2)
-			_flames.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(s, s, s)), at))
-			_flames.set_instance_color(n, Color(1.0, 0.72, 0.35, 1.0))
-			n += 1
+		(f["trail"] as FxTrail).step(at)
+		if light == null and Fx.me:
+			light = Fx.light_node(float(f["size"]), Color(1.0, 0.74, 0.42), 1.3)
+			add_child(light)
+			f["light"] = light
+		if light:
+			light.global_position = at
 		i += 1
-	_flames.visible_instance_count = n
-	i = 0
-	while i < _puffs.size():
-		var q: Array = _puffs[i]
-		q[2] = float(q[2]) + dt
-		if float(q[2]) >= float(q[3]):
-			_puffs.remove_at(i)
-			continue
-		q[1] = (q[1] as Vector3) * exp(-dt * 1.4)
-		q[0] = (q[0] as Vector3) + (q[1] as Vector3) * dt
-		var k := float(q[2]) / float(q[3])
-		var s := float(q[4]) * (0.6 + 1.8 * sqrt(k))
-		_smoke.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), q[0]))
-		_smoke.set_instance_color(i, Color(q[5], 0.75 * (1.0 - k) * minf(k * 12.0, 1.0)))
-		i += 1
-	_smoke.visible_instance_count = _puffs.size()
-	_drawn = Vector2i(n, _puffs.size())

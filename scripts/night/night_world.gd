@@ -49,8 +49,6 @@ var _strobe_mat: StandardMaterial3D
 var _strobes := {}                    # Helicopter -> MeshInstance3D
 var _landing: SpotLight3D
 var _landing_lamp: MeshInstance3D
-var _flare_mesh: SphereMesh
-var _flare_mat: StandardMaterial3D
 var _scan_t := 0.0
 var _t := 0.0
 
@@ -293,17 +291,7 @@ func fire_flare() -> bool:
 
 
 func _launch_flare(p: Vector3, v: Vector3) -> void:
-	if _flare_mesh == null:
-		_flare_mesh = SphereMesh.new()
-		_flare_mesh.radius = 0.6
-		_flare_mesh.height = 1.2
-		_flare_mesh.radial_segments = 8
-		_flare_mesh.rings = 4
-		_flare_mat = _lamp_mat(Color(1.0, 0.92, 0.75), 14.0)
-	var n := MeshInstance3D.new()
-	n.mesh = _flare_mesh
-	n.material_override = _flare_mat
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var n := Fx.light_node(9.0, Color(1.0, 0.92, 0.75), 2.0, 0.012)
 	n.top_level = true
 	add_child(n)
 	n.global_position = p
@@ -314,6 +302,10 @@ func _launch_flare(p: Vector3, v: Vector3) -> void:
 	light.light_energy = 0.0
 	light.shadow_enabled = false
 	n.add_child(light)
+	var smoke := FxSource.new("wisp", Vector3(0, 0.6, 0), 2.0)
+	smoke.colour = Color(0.9, 0.9, 0.9, 0.5)
+	n.add_child(smoke)
+	smoke.on = true
 	flares.append({"node": n, "light": light, "pos": p, "vel": v, "age": -3.0})
 	# phones: only a few flare lights at once, the oldest gutters out
 	var lit := 0

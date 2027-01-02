@@ -31,8 +31,7 @@ func _run() -> void:
 	_check("cannon fitted, 240 rounds", h.cannon.fitted() and h.cannon.ammo == 240)
 	_check("4 HOT", h.missiles.has_missiles() and h.missiles.left == 4)
 	_check("no door guns on the Gazelle", not h.guns.available())
-	var flash := h.model.find_child("Gz_Cannon_Flash", true, false) as Node3D
-	_check("muzzle flash hidden at rest", flash == null or not flash.visible)
+	_check("muzzle flash hidden at rest", not h.cannon.flash_lit())
 
 	# cannon: one second of fire, nose 15 deg down at 100 m
 	var bullets := Bullets.new()
@@ -50,9 +49,9 @@ func _run() -> void:
 	var flashed := false
 	for i in 10:
 		h.cannon.update(0.001, true, Vector3.ZERO)
-		flashed = flashed or (flash != null and flash.visible)
+		flashed = flashed or h.cannon.flash_lit()
 	h.cannon.update(0.2, false, Vector3.ZERO)
-	_check("flash shows while firing and hides after", flash == null or (flashed and not flash.visible))
+	_check("flash shows while firing and hides after", flashed and not h.cannon.flash_lit())
 	for i in 240:
 		bullets.step(1.0 / 60.0)
 	_check("every shell burst on the ground (%d of %d)" % [bursts.size(), h.cannon.shots], bursts.size() == h.cannon.shots)

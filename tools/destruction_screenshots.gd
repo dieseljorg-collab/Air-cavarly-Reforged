@@ -73,9 +73,8 @@ func _main() -> void:
 	# a .50 cal burst along another wall: holes but standing
 	print("house fallen: %s, walls hit: %d" % [house.fallen(), walls.size()])
 	d.redraw_now()
-	for bl in battle._blasts:
-		(bl[0] as Node).queue_free()   # the fireballs (their fading runs in the paused battle)
 	battle._blasts.clear()
+	Fx.clear()
 	Engine.time_scale = 0.4          # llvmpipe frames are slow: keep the dust in view
 	for i in 6:
 		await process_frame

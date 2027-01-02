@@ -51,38 +51,14 @@ var _burnout := PackedFloat32Array()  # seconds until the tracer burns out
 var _he := []                       # [radius, damage, from] per round, or null
 var _tracer := []                   # MeshInstance3D or null per round
 var _tracer_pool := {}              # colour -> Array[MeshInstance3D]
-var _tracer_mesh: BoxMesh
-var _tracer_mats := {}              # colour -> StandardMaterial3D
-var _puffs: Array[MeshInstance3D] = []
-var _puff_age: Array[float] = []
-var _puff_mat: StandardMaterial3D
-var _puff_mesh: SphereMesh
-var _next_puff := 0
+var _tracer_mesh: QuadMesh
+var _tracer_mats := {}              # colour -> ShaderMaterial
 var impacts := 0
 
 
 func _ready() -> void:
 	top_level = true
-	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.12, 0.12, 1.0) * Vector3(night_glow, night_glow, 1.0)
-	_puff_mesh = SphereMesh.new()
-	_puff_mesh.radius = 1.0
-	_puff_mesh.height = 2.0
-	_puff_mesh.radial_segments = 8
-	_puff_mesh.rings = 4
-	_puff_mat = StandardMaterial3D.new()
-	_puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_puff_mat.albedo_color = Color(0.45, 0.38, 0.28, 0.6)
-	_puff_mesh.material = _puff_mat
-	for i in MAX_PUFFS:
-		var p := MeshInstance3D.new()
-		p.mesh = _puff_mesh
-		p.visible = false
-		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(p)
-		_puffs.append(p)
-		_puff_age.append(99.0)
+	_tracer_mesh = Fx.streak_mesh()
 
 
 ## One round of `round_id` (see Ballistics.ROUNDS) leaving the muzzle at `at` along `dir`, with the
@@ -103,6 +79,7 @@ func fire(at: Vector3, dir: Vector3, carrier_vel: Vector3, tracer: bool, round_i
 		t = _take_tracer(r["colour"])
 		t.visible = true
 	_tracer.append(t)
+	Fx.gun_smoke(at, dir, Fx.calibre(round_id), carrier_vel)
 
 
 func _take_tracer(c: Color) -> MeshInstance3D:
@@ -111,13 +88,7 @@ func _take_tracer(c: Color) -> MeshInstance3D:
 	if not pool.is_empty():
 		return pool.pop_back()
 	if not _tracer_mats.has(c):
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = c
-		m.emission_enabled = true
-		m.emission = c
-		m.emission_energy_multiplier = 6.0
-		_tracer_mats[c] = m
+		_tracer_mats[c] = Fx.streak_material(c, 0.34 * maxf(night_glow, 1.0))
 	var t := MeshInstance3D.new()
 	t.mesh = _tracer_mesh
 	t.material_override = _tracer_mats[c]
@@ -183,8 +154,8 @@ func step(dt: float) -> void:
 				var he = _he[i]
 				if he != null and explode.is_valid():
 					explode.call(hit_at, he[0], he[1], he[2])
-				elif impacts % 2 == 0:
-					_puff(hit_at)
+				elif not hit_any and impacts % 2 == 0:
+					Fx.hit_ground(hit_at, Fx.calibre(_rid[i]))
 				if impact.is_valid():
 					impact.call(hit_at)
 			_remove(i)
@@ -202,15 +173,6 @@ func step(dt: float) -> void:
 			var up := Vector3.UP if absf(fwd.y) < 0.99 else Vector3.RIGHT
 			t.global_transform = Transform3D(Ballistics.stretch(Basis.looking_at(fwd, up), 1.0, len), np - fwd * len * 0.5)
 		i += 1
-	for k in _puffs.size():
-		if _puff_age[k] < 1.2:
-			_puff_age[k] += dt
-			var a := _puff_age[k]
-			var pf := _puffs[k]
-			pf.visible = a < 1.2
-			pf.scale = Vector3.ONE * (0.4 + a * 2.0)
-			pf.position.y += dt * 0.6
-			pf.transparency = clampf(a / 1.2, 0.0, 1.0)
 
 
 func _remove(i: int) -> void:
@@ -240,10 +202,3 @@ func _release_tracer(t: MeshInstance3D) -> void:
 	t.visible = false
 	(_tracer_pool[t.get_meta("colour")] as Array).append(t)
 
-
-func _puff(at: Vector3) -> void:
-	var k := _next_puff
-	_next_puff = (_next_puff + 1) % MAX_PUFFS
-	_puff_age[k] = 0.0
-	_puffs[k].position = at
-	_puffs[k].visible = true

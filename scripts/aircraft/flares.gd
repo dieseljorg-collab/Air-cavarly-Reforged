@@ -29,50 +29,12 @@ var _auto_armed := false
 var _auto_t := 0.0
 var _salvos: Array[Dictionary] = []    # {id, age, flares: [{pos, vel, node}]}
 var _next_id := 1
-var _mesh: SphereMesh
-var _mat: StandardMaterial3D
-## White smoke each burning flare leaves behind it.
-var _smoke: MultiMeshInstance3D
-var _puffs: Array[Dictionary] = []     # {pos, age}
-var _puff_t := 0.0
-const PUFF_EVERY := 0.05
-const PUFF_LIFE := 2.5
-const MAX_PUFFS := 240
+const DRIP_EVERY := 0.09
+var _drip_t := 0.0
 
 
 func _ready() -> void:
 	top_level = true
-	_mesh = SphereMesh.new()
-	_mesh.radius = 0.5
-	_mesh.height = 1.0
-	_mesh.radial_segments = 8
-	_mesh.rings = 4
-	_mat = StandardMaterial3D.new()
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.albedo_color = Color(1.0, 0.95, 0.8)
-	_mat.emission_enabled = true
-	_mat.emission = Color(1.0, 0.85, 0.55)
-	_mat.emission_energy_multiplier = 16.0
-	var quad := SphereMesh.new()        # a round puff (a flat quad shows square corners)
-	quad.radius = 0.5
-	quad.height = 1.0
-	quad.radial_segments = 8
-	quad.rings = 4
-	var smoke := StandardMaterial3D.new()
-	smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smoke.vertex_color_use_as_albedo = true
-	quad.material = smoke
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = quad
-	mm.instance_count = MAX_PUFFS
-	mm.visible_instance_count = 0
-	_smoke = MultiMeshInstance3D.new()
-	_smoke.multimesh = mm
-	_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_smoke)
 
 
 func setup(h: Node3D, d: AircraftDef) -> void:
@@ -111,13 +73,11 @@ func fire() -> String:
 		var out := b * Vector3(side, -0.6, 0.4).normalized() * EJECT
 		var node: MeshInstance3D = null
 		if is_inside_tree():
-			node = MeshInstance3D.new()
-			node.mesh = _mesh
-			node.material_override = _mat
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node = Fx.light_node(7.0, Color(1.0, 0.84, 0.58), 1.5)
 			add_child(node)
 			node.global_position = at
-		(salvo["flares"] as Array).append({"pos": at, "vel": vel + out, "node": node})
+			Fx.flare_pop(at, out / EJECT, vel)
+		(salvo["flares"] as Array).append({"pos": at, "vel": vel + out, "node": node, "trail": FxTrail.new("flare")})
 	_salvos.append(salvo)
 	dispensed.emit(at)
 	return ""
@@ -127,10 +87,7 @@ func fire() -> String:
 func chaff_puff() -> void:
 	if not is_inside_tree() or heli == null:
 		return
-	var at := heli.global_position + heli.global_transform.basis * Vector3(0, 0.6, 5.0)
-	for k in 14:
-		if _puffs.size() < MAX_PUFFS:
-			_puffs.append({"pos": at + Vector3(randfn(0.0, 1.6), randfn(-1.0, 1.0), randfn(0.0, 1.6)), "age": randf() * 0.6})
+	Fx.chaff(heli.global_position + heli.global_transform.basis * Vector3(0, 0.6, 5.0), heli.get("fm").vel if heli.get("fm") else Vector3.ZERO)
 
 
 ## Co-op: the player flying this aircraft threw a salvo on their own screen; the same one here
@@ -165,11 +122,10 @@ func _physics_process(dt: float) -> void:
 
 func step(dt: float) -> void:
 	_cd = maxf(0.0, _cd - dt)
-	_draw_smoke(dt)
-	_puff_t += dt
-	var emit := _puff_t >= PUFF_EVERY
-	if emit:
-		_puff_t = fmod(_puff_t, PUFF_EVERY)
+	_drip_t += dt
+	var drip := _drip_t >= DRIP_EVERY
+	if drip:
+		_drip_t = 0.0
 	_auto_t = maxf(0.0, _auto_t - dt)
 	if _auto_armed and left > 0 and threat_m < AUTO_RANGE and _auto_t <= 0.0 and _cd <= 0.0:
 		_auto_t = AUTO_GAP
@@ -189,11 +145,11 @@ func step(dt: float) -> void:
 			var node: MeshInstance3D = f["node"]
 			if node:
 				node.global_position = f["pos"]
-				node.scale = Vector3.ONE * clampf(1.2 - age / BURN, 0.2, 1.0)
-		if _smoke and emit and age < BURN * 0.8:
-			for f: Dictionary in s["flares"]:
-				if _puffs.size() < MAX_PUFFS:
-					_puffs.append({"pos": f["pos"], "age": 0.0})
+				node.scale = Vector3.ONE * clampf((BURN - age) / (BURN * 0.3), 0.15, 1.0)        # burns evenly, then gutters out
+				if age < BURN * 0.92:
+					(f["trail"] as FxTrail).step(f["pos"])
+				if drip and age < BURN * 0.85:
+					Fx.flare_drip(f["pos"], v)
 		if age > BURN:
 			for f: Dictionary in s["flares"]:
 				if f["node"]:
@@ -202,21 +158,3 @@ func step(dt: float) -> void:
 			continue
 		i += 1
 
-
-func _draw_smoke(dt: float) -> void:
-	if _smoke == null:
-		return
-	var i := 0
-	while i < _puffs.size():
-		_puffs[i]["age"] = float(_puffs[i]["age"]) + dt
-		if float(_puffs[i]["age"]) > PUFF_LIFE:
-			_puffs[i] = _puffs[_puffs.size() - 1]
-			_puffs.pop_back()
-			continue
-		i += 1
-	var mm := _smoke.multimesh
-	mm.visible_instance_count = _puffs.size()
-	for k in _puffs.size():
-		var a := float(_puffs[k]["age"]) / PUFF_LIFE
-		mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ONE * lerpf(0.8, 3.5, a)), _puffs[k]["pos"]))
-		mm.set_instance_color(k, Color(0.95, 0.95, 0.93, 0.6 * (1.0 - a)))

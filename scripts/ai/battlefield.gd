@@ -165,7 +165,7 @@ var _site_names: Array[String] = []  # per site; site 0 is enemy_position
 var _site_pos: Array[Vector3] = []
 var _site_of := {}                   # enemy brain id -> site index
 var _active_t := 0.0
-var _blasts: Array = []              # [node, t]
+var _blasts: Array = []              # [place, age, size] of the bursts of the last moment
 var _cover_batch: MeshBatch
 var _breakables: Array = []          # [kind, v0, v1, box, colour, floor] of our cover, for Destructibles
 var _label: Label
@@ -193,7 +193,7 @@ var _mirror_left: Array = []         # per site: enemies left, from the host
 var _carrier_stub := SoldierBrain.new(-1, SoldierBrain.FRIENDLY, Vector3.ZERO)   # "being carried"
 var _replaced := {}                  # dead squad member id -> true once someone took their place
 var _tracers: Array = []             # [node, pos, vel, round id, age, flight time, to]
-var _tracer_mesh: BoxMesh
+var _tracer_mesh: QuadMesh
 var _tracer_mats := {}               # colour -> material
 ## Rounds and rockets still on their way: [seconds left, Callable to run when they arrive].
 var _in_flight: Array = []
@@ -318,8 +318,7 @@ func setup(h: Helicopter, c: TouchControls, ui_layer: CanvasLayer, scan_root: No
 		_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 		_label.add_theme_constant_override("outline_size", 5)
 		ui_layer.add_child(_label)
-	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.06, 0.06, 1.0)
+	_tracer_mesh = Fx.streak_mesh()
 
 
 # --- scenery and spawning --------------------------------------------------------------
@@ -1158,7 +1157,8 @@ func blast_at(at: Vector3, radius: float, damage: float, from: Vector3, who := "
 			if up and not s.alive():
 				_count("%s down by %s" % [_tk(s.team), who])
 	blast.emit(at)
-	_spawn_blast(at)
+	if radius <= AirStrike.BOMB_RADIUS:          # a bomb's own burst: AirStrike.show_bomb
+		_spawn_blast(at, clampf(radius / 9.0, 0.6, 1.8))
 
 
 ## A cannon shell bursting (the Gazelle's 20 mm HEI): fragments hurt soldiers and vehicles close
@@ -1183,45 +1183,18 @@ func small_blast(at: Vector3, radius: float, damage: float, from: Vector3) -> vo
 		_spawn_blast(at, 0.22)
 
 
-func _spawn_blast(at: Vector3, size := 1.0) -> void:
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 1.0
-	sm.height = 2.0
-	sm.radial_segments = 10
-	sm.rings = 5
-	mi.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(1.0, 0.7, 0.3, 0.9)
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	mi.global_position = at + Vector3(0, 0.8 * size, 0)
-	_blasts.append([mi, 0.0, size])
+## What a burst looks like (Fx.burst). `fuel`: a vehicle or a dump going up in flames.
+func _spawn_blast(at: Vector3, size := 1.0, fuel := false) -> void:
+	if is_inside_tree():
+		Fx.burst(at, size, fuel)
+	_blasts.append([at, 0.0, size])
 
 
 func _update_blasts(dt: float) -> void:
-	var i := 0
-	while i < _blasts.size():
-		var bl: Array = _blasts[i]
-		bl[1] = float(bl[1]) + dt
-		var t: float = bl[1]
-		var mi: MeshInstance3D = bl[0]
-		if t > 1.6:
-			mi.queue_free()
+	for i in range(_blasts.size() - 1, -1, -1):
+		_blasts[i][1] = float(_blasts[i][1]) + dt
+		if float(_blasts[i][1]) > 1.6:
 			_blasts.remove_at(i)
-			continue
-		var m := mi.material_override as StandardMaterial3D
-		var sz: float = bl[2] if bl.size() > 2 else 1.0
-		mi.scale = Vector3.ONE * (1.0 + t * 4.0) * sz
-		# fireball, then grey dust
-		var fire := clampf(1.0 - t / 0.25, 0.0, 1.0)
-		m.albedo_color = Color(0.45, 0.42, 0.38).lerp(Color(1.0, 0.7, 0.3), fire)
-		m.albedo_color.a = 0.85 * (1.0 - t / 1.6)
-		mi.position.y += dt * 1.5
-		i += 1
 
 
 ## The obstacles that matter right now: near the aircraft or any friendly on the ground.
@@ -3316,21 +3289,16 @@ func _spawn_tracer(from: Vector3, to: Vector3, round_id := "762x39") -> void:
 	add_child(mi)
 	var v0 := Ballistics.aim_dir(from, to, round_id) * float(rd["velocity"])
 	var t := minf(Ballistics.flight_time(round_id, dist), Ballistics.time_to(float(rd["tracer"]), float(rd["velocity"]), float(rd["k"])))
-	_tracers.append([mi, from, v0, round_id, 0.0, t, to, 2.0 if rd.has("burn") or round_id == "at4" else 1.0])
+	_tracers.append([mi, from, v0, round_id, 0.0, t, to, 2.0 if rd.has("burn") or round_id == "at4" else 1.0, FxTrail.new("atgm") if rd.has("burn") else null])
+	Fx.gun_smoke(from, (to - from) / dist, Fx.calibre(round_id))
 	if _tracers.size() > 60:
 		(_tracers[0][0] as Node).queue_free()
 		_tracers.remove_at(0)
 
 
-func _tracer_mat(c: Color) -> StandardMaterial3D:
+func _tracer_mat(c: Color) -> ShaderMaterial:
 	if not _tracer_mats.has(c):
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = c
-		m.emission_enabled = true
-		m.emission = c
-		m.emission_energy_multiplier = 4.0
-		_tracer_mats[c] = m
+		_tracer_mats[c] = Fx.streak_material(c)
 	return _tracer_mats[c]
 
 
@@ -3342,6 +3310,7 @@ func _update_tracers(dt: float) -> void:
 		var age: float = float(tr[4]) + dt
 		tr[4] = age
 		if age > float(tr[5]):
+			_tracer_lands(tr)
 			mi.queue_free()
 			_tracers.remove_at(i)
 			continue
@@ -3351,10 +3320,28 @@ func _update_tracers(dt: float) -> void:
 		var p: Vector3 = tr[1] + (v + nv) * 0.5 * dt
 		tr[1] = p
 		tr[2] = nv
+		if tr[8]:
+			(tr[8] as FxTrail).step(p)
 		var len := clampf(nv.length() * dt * 1.5, 1.0, 10.0)
 		var fwd := nv.normalized()
 		mi.global_transform = Transform3D(Ballistics.stretch(Basis.looking_at(fwd, Vector3.UP if absf(fwd.y) < 0.99 else Vector3.RIGHT), float(tr[7]), len), p - fwd * len * 0.5)
 		i += 1
+
+
+## A tracer that flew all the way: it strikes the ground there, or passes (a shell's burst comes with blast_at).
+func _tracer_lands(tr: Array) -> void:
+	var p: Vector3 = tr[1]
+	var cal := Fx.calibre(tr[3])
+	if p.distance_squared_to(tr[6]) > 400.0 or cal > 45.0 or float(tr[7]) > 1.0:
+		return
+	var g := ground_y(p)
+	if p.y - g > 2.0:
+		return
+	p.y = g
+	if cal < 18.0:
+		Fx.hit_ground(p, cal)
+	else:
+		Fx.burst(p, 0.01 * cal)
 
 
 ## The soldiers of this game's own squad (co-op client: from the host's snapshots).

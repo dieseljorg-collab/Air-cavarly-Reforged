@@ -195,39 +195,7 @@ func _build_flash() -> void:
 		flash.queue_free()
 	flash = Node3D.new()
 	flash.name = "Flash"
-	var tex := GradientTexture2D.new()
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	var g := Gradient.new()
-	g.set_color(0, Color(1.0, 0.95, 0.75, 1.0))
-	g.set_color(1, Color(1.0, 0.5, 0.1, 0.0))
-	g.add_point(0.35, Color(1.0, 0.7, 0.25, 0.8))
-	tex.gradient = g
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_texture = tex
-	# a star seen from behind (the face of the flash) and two blades along the barrel
-	var face := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(0.16, 0.16)
-	face.mesh = q
-	face.material_override = m
-	flash.add_child(face)
-	for a in [0.0, PI * 0.5]:
-		var side := MeshInstance3D.new()
-		var qs := QuadMesh.new()
-		qs.size = Vector2(0.07, 0.22)
-		side.mesh = qs
-		side.material_override = m
-		side.rotation = Vector3(PI * 0.5, 0.0, a)
-		side.position = Vector3(0, 0, -0.08)
-		flash.add_child(side)
-	for c in flash.get_children():
-		(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flash.add_child(Fx.flash_node(0.42, true))
 	_flash_light = OmniLight3D.new()
 	_flash_light.light_color = Color(1.0, 0.75, 0.4)
 	_flash_light.omni_range = 4.0

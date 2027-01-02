@@ -82,6 +82,7 @@ var yaw_node: Node3D
 var pitch_node: Node3D
 var barrels: Node3D
 var flash: Node3D
+var _flash_size := 1.0
 var skeleton: Skeleton3D
 var body: MeshInstance3D           # the gunner's whole mesh
 var fp_arms: MeshInstance3D        # forearms and hands only, shown in first person
@@ -221,8 +222,15 @@ func setup() -> void:
 	pitch_base = pitch_node.quaternion
 	if barrels:
 		barrel_base = barrels.quaternion
-	if flash:
-		flash.visible = false
+	if flash:                            # the model's own stars are replaced by Fx's
+		flash.get_parent().remove_child(flash)
+		flash.queue_free()
+	_flash_size = 1.5 * (Fx.calibre(round_id) / 7.62) ** 0.7
+	flash = Fx.flash_node(_flash_size, true)
+	flash.name = "DoorGun_FlashFx"
+	flash.position = muzzle
+	flash.visible = false
+	pitch_node.add_child(flash)
 	if skeleton:
 		head_bone = skeleton.find_bone("Head")
 		chest_bone = skeleton.find_bone("Chest")
@@ -449,9 +457,7 @@ func update(dt: float, trigger: bool, heli_vel: Vector3, bullets: Bullets) -> vo
 	if flash:
 		flash.visible = shooting and _rng.randf() > 0.25
 		if flash.visible:
-			var s := _rng.randf_range(0.6, 1.15)
-			flash.scale = Vector3(s, s * _rng.randf_range(0.8, 1.2), s)
-			flash.rotate_object_local(Vector3.BACK, _rng.randf() * TAU)
+			flash.scale = Vector3.ONE * _flash_size * _rng.randf_range(0.75, 1.15)
 	# the gunner's arms and head (an IK per arm): not worth it where nobody can make him out
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or cam.global_position.distance_squared_to(pitch_node.global_position) < POSE_RANGE * POSE_RANGE:

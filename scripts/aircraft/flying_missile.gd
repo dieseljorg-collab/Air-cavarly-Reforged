@@ -57,4 +57,7 @@ static func flame(r: float, length: float, y: float) -> MeshInstance3D:
 	mi.mesh = m
 	mi.position.y = y - length * 0.5
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var light := Fx.light_node(r * 34.0, Color(1.0, 0.78, 0.5), 1.2)
+	light.position.y = length * 0.4
+	mi.add_child(light)
 	return mi

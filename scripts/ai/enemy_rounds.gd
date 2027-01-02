@@ -26,7 +26,7 @@ var aircraft: Callable = func() -> Array: return []
 var blast: Callable
 
 var _r: Array[Dictionary] = []
-var _mesh: BoxMesh
+var _mesh: QuadMesh
 var _mats := {}                     # colour -> material
 var _pool := {}                     # colour -> Array[MeshInstance3D]
 var hits := 0
@@ -34,8 +34,7 @@ var hits := 0
 
 func _ready() -> void:
 	top_level = true
-	_mesh = BoxMesh.new()
-	_mesh.size = Vector3(0.09, 0.09, 1.0) * Vector3(Bullets.night_glow, Bullets.night_glow, 1.0)
+	_mesh = Fx.streak_mesh()
 
 
 ## One round. `damage` 0 or `mirror` = only seen. `from_shooter` is where it came from (blasts).
@@ -50,7 +49,8 @@ func fire(from: Vector3, vel: Vector3, round_id: String, damage := 0.0, tracer :
 		node = _take(rd["colour"])
 	_r.append({"pos": from, "vel": vel, "id": round_id, "k": float(rd["k"]), "age": 0.0,
 		"life": float(rd.get("life", 6.0)), "burnout": Ballistics.time_to(float(rd["tracer"]), vel.length(), float(rd["k"])),
-		"dmg": damage, "mirror": mirror, "rocket": rocket or rd.has("burn"), "node": node, "origin": from})
+		"dmg": damage, "mirror": mirror, "rocket": rocket or rd.has("burn"), "node": node, "origin": from,
+		"trail": FxTrail.new("atgm") if rocket or rd.has("burn") else null})
 
 
 func count() -> int:
@@ -101,6 +101,8 @@ func step(dt: float) -> void:
 				var f := (p.y - g) / maxf(p.y - np.y, 0.0001)
 				at = p.lerp(np, clampf(f, 0.0, 1.0))
 				at.y = g
+				if r["node"] and not r["rocket"]:
+					_lands(at, r["id"])
 			elif float(r["age"]) > float(r["life"]):
 				end = "expired"
 		if end != "":
@@ -110,6 +112,8 @@ func step(dt: float) -> void:
 			continue
 		r["pos"] = np
 		r["vel"] = nv
+		if r["trail"]:
+			(r["trail"] as FxTrail).step(np)
 		var t: MeshInstance3D = r["node"]
 		if t and float(r["age"]) > float(r["burnout"]) and not r["rocket"]:
 			_release(t)
@@ -122,6 +126,15 @@ func step(dt: float) -> void:
 			var w := 2.0 if r["rocket"] else 1.0
 			t.global_transform = Transform3D(Ballistics.stretch(Basis.looking_at(fwd, up), w, len), np - fwd * len * 0.5)
 		i += 1
+
+
+## A tracer round comes down: dirt, or the burst of a cannon shell.
+func _lands(at: Vector3, id: String) -> void:
+	var cal := Fx.calibre(id)
+	if cal < 18.0:
+		Fx.hit_ground(at, cal)
+	else:
+		Fx.burst(at, 0.01 * cal)
 
 
 static func _seg_dist(a: Vector3, b: Vector3, c: Vector3) -> float:
@@ -147,13 +160,7 @@ func _take(c: Color) -> MeshInstance3D:
 		t = pool.pop_back()
 	else:
 		if not _mats.has(c):
-			var m := StandardMaterial3D.new()
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			m.albedo_color = c
-			m.emission_enabled = true
-			m.emission = c
-			m.emission_energy_multiplier = 5.0
-			_mats[c] = m
+			_mats[c] = Fx.streak_material(c, 0.3 * maxf(Bullets.night_glow, 1.0))
 		t = MeshInstance3D.new()
 		t.mesh = _mesh
 		t.material_override = _mats[c]

@@ -33,7 +33,6 @@ var left := 0
 var _cooldown := 0.0
 var _rockets: Array[Dictionary] = []
 var _mesh: CapsuleMesh
-var _flame_mat: StandardMaterial3D
 
 
 func setup(h: Node3D, d: AircraftDef) -> void:
@@ -48,12 +47,6 @@ func setup(h: Node3D, d: AircraftDef) -> void:
 	var body := StandardMaterial3D.new()
 	body.albedo_color = Color(0.82, 0.82, 0.78)
 	_mesh.material = body
-	_flame_mat = StandardMaterial3D.new()
-	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flame_mat.albedo_color = Color(1.0, 0.7, 0.3)
-	_flame_mat.emission_enabled = true
-	_flame_mat.emission = Color(1.0, 0.55, 0.2)
-	_flame_mat.emission_energy_multiplier = 8.0
 	rearm()
 
 
@@ -84,16 +77,12 @@ func fire_pair() -> String:
 		var p := xf * m
 		var node := MeshInstance3D.new()
 		node.mesh = _mesh
-		var flame := MeshInstance3D.new()
-		var fm := SphereMesh.new()
-		fm.radius = 0.09
-		fm.height = 0.3
-		fm.material = _flame_mat
-		flame.mesh = fm
-		flame.position = Vector3(0, -0.65, 0)
+		var flame := Fx.light_node(1.8, Color(1.0, 0.72, 0.42), 1.2)
+		flame.position = Vector3(0, -0.75, 0)
 		node.add_child(flame)
 		add_child(node)
-		_rockets.append({"pos": p, "vel": vel + fwd * LAUNCH_SPEED, "dir": fwd, "t": 0.0, "node": node, "flame": flame})
+		_rockets.append({"pos": p, "vel": vel + fwd * LAUNCH_SPEED, "dir": fwd, "t": 0.0, "node": node, "flame": flame, "trail": FxTrail.new("rocket")})
+		Fx.backblast(p, -fwd, 0.55, vel)
 		fired.emit(p)
 	return ""
 
@@ -173,6 +162,8 @@ func _physics_process(dt: float) -> void:
 			continue
 		var n: MeshInstance3D = r.node
 		n.global_position = r.pos
+		if r.t < BURN_TIME:
+			(r.trail as FxTrail).step(r.pos)
 		if r.vel.length_squared() > 1.0:
 			# capsule runs along local Y: point it along the flight path
 			var y: Vector3 = r.vel.normalized()

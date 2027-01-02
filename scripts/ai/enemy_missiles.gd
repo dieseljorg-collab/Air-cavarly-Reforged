@@ -9,24 +9,16 @@ extends Node3D
 ## Lives in world space (top_level). Owned by AirDefense; in co-op the host's does all this and the
 ## clients have one that only draws the host's missiles (mirror).
 
-const PUFF_EVERY := 0.04
-const PUFF_LIFE := 5.0
-const MAX_PUFFS := 400
-const TRAIL_RATE := 20.0
-
 var battle: Battlefield
 var side := SoldierBrain.ENEMY       # whose teams these are
 var logic := Manpads.new()
 var launches := 0
 var hits := 0
 
-var _puffs: Array[Dictionary] = []     # {pos, age}
-var _puff_t := 0.0
-var _trail: MultiMeshInstance3D
 var _bodies: Array[Node3D] = []        # of the missiles in the air
 var _body_mesh: CapsuleMesh
 var _body_mat: StandardMaterial3D
-var _flame_mat: StandardMaterial3D
+var _smoke_until := 0                  # ms: when the last trail has faded
 
 
 func _ready() -> void:
@@ -38,38 +30,6 @@ func _ready() -> void:
 	_body_mesh.rings = 1
 	_body_mat = StandardMaterial3D.new()
 	_body_mat.albedo_color = Color(0.35, 0.37, 0.33)
-	_flame_mat = StandardMaterial3D.new()
-	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flame_mat.albedo_color = Color(1.0, 0.9, 0.6)
-	_flame_mat.emission_enabled = true
-	_flame_mat.emission = Color(1.0, 0.75, 0.4)
-	_flame_mat.emission_energy_multiplier = 10.0
-	# the trail is a chain of soft tubes from one smoke point to the next (puffs at missile speed
-	# would leave gaps between them)
-	var quad := CylinderMesh.new()
-	quad.top_radius = 0.5
-	quad.bottom_radius = 0.5
-	quad.height = 1.0
-	quad.radial_segments = 6
-	quad.rings = 1
-	quad.cap_top = false
-	quad.cap_bottom = false
-	var smoke := StandardMaterial3D.new()
-	smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smoke.vertex_color_use_as_albedo = true
-	smoke.albedo_color = Color(0.92, 0.92, 0.9)
-	quad.material = smoke
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = quad
-	mm.instance_count = MAX_PUFFS
-	mm.visible_instance_count = 0
-	_trail = MultiMeshInstance3D.new()
-	_trail.multimesh = mm
-	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_trail)
 
 
 ## MANPADS gunners still holding a missile (AirDefense keeps them off the rifle list).
@@ -92,7 +52,7 @@ func launch(from: Vector3, vel: Vector3, kind: String, target: Helicopter, guide
 
 ## Its smoke still hangs in the air.
 func smoking() -> bool:
-	return not _puffs.is_empty()
+	return Time.get_ticks_msec() < _smoke_until
 
 
 ## How many still home on `target`.
@@ -131,7 +91,7 @@ func step(dt: float, aircraft: Array) -> void:
 	for k in by_key:
 		var h: Helicopter = by_key[k]["heli"]
 		h.hear_missile(get_instance_id(), logic.incoming(k, h.global_position), logic.incoming_at(k, h.global_position))
-	if logic.missiles.is_empty() and _puffs.is_empty():
+	if logic.missiles.is_empty() and _bodies.is_empty():
 		return
 	var ground := func(p: Vector3) -> float: return CombatMath.ground_y(p.x, p.z)
 	for e: Dictionary in logic.update_missiles(dt, by_key, ground):
@@ -148,7 +108,7 @@ func step(dt: float, aircraft: Array) -> void:
 			hits += 1
 		battle.blast.emit(at)
 		battle._spawn_blast(at, 0.6)
-	_draw(dt)
+	_draw()
 
 
 ## Co-op client: the host's missiles in the air right now (`pts`: position, velocity of each).
@@ -171,7 +131,7 @@ func mirror(ids: PackedInt32Array, pts: PackedVector3Array) -> void:
 
 ## Co-op client: fly them on between the host's messages, only to be seen.
 func mirror_step(dt: float) -> void:
-	if logic.missiles.is_empty() and _puffs.is_empty():
+	if logic.missiles.is_empty() and _bodies.is_empty():
 		return
 	for m in logic.missiles:
 		m["age"] = float(m["age"]) + dt
@@ -179,12 +139,10 @@ func mirror_step(dt: float) -> void:
 		m["pos"] = (m["pos"] as Vector3) + (m["vel"] as Vector3) * dt
 	# nothing more from the host about it: gone (a late packet can't leave one flying for ever)
 	logic.missiles.assign(logic.missiles.filter(func(m: Dictionary) -> bool: return float(m["heard"]) < 1.0))
-	_draw(dt)
+	_draw()
 
 
-var _trail_owed := 0.0
-
-func _draw(dt: float) -> void:
+func _draw() -> void:
 	if not is_inside_tree():
 		return
 	# missiles: one body + flame each, made as they appear and freed when they end
@@ -199,47 +157,14 @@ func _draw(dt: float) -> void:
 			n.global_transform = Transform3D(Basis.looking_at(v.normalized(), up) * Basis(Vector3.RIGHT, -PI * 0.5), m["pos"])
 		live[n] = true
 		if float(m["age"]) > 0.3:
-			_puff_t += dt
+			if not m.has("trail"):
+				m["trail"] = FxTrail.new("sam")
+			(m["trail"] as FxTrail).step(m["pos"])
+			_smoke_until = Time.get_ticks_msec() + 5000
 	for i in range(_bodies.size() - 1, -1, -1):
 		if not live.has(_bodies[i]):
 			_bodies[i].queue_free()
 			_bodies.remove_at(i)
-	# smoke: a puff behind each missile every PUFF_EVERY, fading out over PUFF_LIFE
-	while _puff_t >= PUFF_EVERY:
-		_puff_t -= PUFF_EVERY
-		for m: Dictionary in logic.missiles:
-			if float(m["age"]) > 0.3 and _puffs.size() < MAX_PUFFS:
-				var from: Vector3 = m.get("last_puff", m["pos"])
-				_puffs.append({"pos": m["pos"], "from": from, "age": 0.0})
-				m["last_puff"] = m["pos"]
-	# up to MAX_PUFFS of them, changing slowly: laid out again TRAIL_RATE times a second
-	_trail_owed += dt
-	if _trail_owed < 1.0 / TRAIL_RATE:
-		return
-	dt = _trail_owed
-	_trail_owed = 0.0
-	var i := 0
-	while i < _puffs.size():
-		_puffs[i]["age"] = float(_puffs[i]["age"]) + dt
-		if float(_puffs[i]["age"]) > PUFF_LIFE:
-			_puffs[i] = _puffs[_puffs.size() - 1]
-			_puffs.pop_back()
-			continue
-		i += 1
-	var mm := _trail.multimesh
-	mm.visible_instance_count = _puffs.size()
-	for k in _puffs.size():
-		var a := float(_puffs[k]["age"]) / PUFF_LIFE
-		var w := lerpf(1.2, 5.0, sqrt(a))
-		var p1: Vector3 = _puffs[k]["pos"]
-		var p0: Vector3 = _puffs[k]["from"]
-		var seg := p1 - p0
-		var len := maxf(seg.length(), 0.5)
-		var y := seg / len if seg.length() > 0.01 else Vector3.UP
-		var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
-		var z := x.cross(y)
-		mm.set_instance_transform(k, Transform3D(Basis(x * w, y * (len + w * 0.5), z * w), (p0 + p1) * 0.5))
-		mm.set_instance_color(k, Color(0.95, 0.95, 0.93, 0.9 * (1.0 - a)))
 
 
 func _make_missile() -> MeshInstance3D:
@@ -247,15 +172,8 @@ func _make_missile() -> MeshInstance3D:
 	n.mesh = _body_mesh
 	n.material_override = _body_mat
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var flame := MeshInstance3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 0.15
-	fm.height = 0.4
-	fm.radial_segments = 6
-	fm.rings = 3
-	fm.material = _flame_mat
-	flame.mesh = fm
-	flame.position = Vector3(0, -0.8, 0)
+	var flame := Fx.light_node(3.2, Color(1.0, 0.78, 0.5), 1.3)
+	flame.position = Vector3(0, -0.9, 0)
 	n.add_child(flame)
 	add_child(n)
 	_bodies.append(n)

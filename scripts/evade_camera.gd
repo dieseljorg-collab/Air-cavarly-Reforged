@@ -96,15 +96,7 @@ func _build_gun() -> void:
 		_gun.add_child(mi)
 	for g: GeometryInstance3D in _gun.find_children("*", "GeometryInstance3D", true, false):
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_flash = MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.05
-	sm.height = 0.1
-	_flash.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(1.0, 0.8, 0.35)
-	_flash.material_override = m
+	_flash = Fx.flash_node(0.4)
 	_flash.visible = false
 	var muzzle := _gun.find_child("Muzzle", true, false) as Node3D
 	if muzzle:

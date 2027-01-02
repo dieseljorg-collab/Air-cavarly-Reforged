@@ -45,7 +45,7 @@ func _run() -> void:
 	_check("twin M134 fitted, 3000 rounds", h.cannon.fitted() and h.cannon.ammo == 3000)
 	_check("14 rockets in two pods", h.rockets.has_rockets() and h.rockets.left == 14)
 	_check("no door guns, no troop seats", not h.guns.available() and h.def.seats.is_empty())
-	_check("flashes hidden at rest", not _visible(h, "LB_Gun_Flash_R") and not _visible(h, "LB_Gun_Flash_L"))
+	_check("flashes hidden at rest", not h.cannon.flash_lit())
 
 	var bullets := Bullets.new()
 	root.add_child(bullets)
@@ -60,7 +60,7 @@ func _run() -> void:
 	for i in 60:
 		h.cannon.update(1.0 / 60.0, true, Vector3.ZERO)
 	_check("fires ~66 rounds a second once spun up (%d in ~0.95 s)" % h.cannon.shots, h.cannon.shots >= 50 and h.cannon.shots <= 70)
-	_check("flash shows while firing", _visible(h, "LB_Gun_Flash_R") or _visible(h, "LB_Gun_Flash_L"))
+	_check("flash shows while firing", h.cannon.flash_lit())
 	# both guns take turns: muzzle positions alternate sides
 	var sides := {}
 	for i in 4:
@@ -72,7 +72,7 @@ func _run() -> void:
 	_check("rounds alternate between the left and right gun", sides.size() == 2)
 	for i in 30:
 		h.cannon.update(1.0 / 60.0, false, Vector3.ZERO)
-	_check("flash hides after the trigger is let go", not _visible(h, "LB_Gun_Flash_R") and not _visible(h, "LB_Gun_Flash_L"))
+	_check("flash hides after the trigger is let go", not h.cannon.flash_lit())
 
 	var m := _heli("mh6")
 	_check("MH-6 shows the benches", _visible(m, "LB_Benches"))

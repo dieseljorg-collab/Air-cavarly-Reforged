@@ -512,25 +512,8 @@ func _puff_quad(size: float, col: Color) -> QuadMesh:
 	return q
 
 
-static var _puff_tex: ImageTexture
-
-func _puff_texture() -> ImageTexture:
-	if _puff_tex:
-		return _puff_tex
-	var s := 64
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	var n := FastNoiseLite.new()
-	n.frequency = 0.08
-	n.seed = 3
-	for y in s:
-		for x in s:
-			var d := Vector2(x - s * 0.5 + 0.5, y - s * 0.5 + 0.5).length() / (s * 0.5)
-			var a := clampf(1.0 - d, 0.0, 1.0)
-			a = a * a * (3.0 - 2.0 * a)
-			a *= 0.65 + 0.35 * n.get_noise_2d(x, y)
-			img.set_pixel(x, y, Color(1, 1, 1, clampf(a, 0.0, 1.0)))
-	_puff_tex = ImageTexture.create_from_image(img)
-	return _puff_tex
+static func _puff_texture() -> Texture2D:
+	return load("res://textures/fx/puff.png")
 
 
 func _noise_texture(size: int, octaves: int, freq: float) -> ImageTexture:

@@ -325,7 +325,7 @@ func _blow_up() -> void:
 			continue
 		battle._in_flight.append([0.15 + i * 0.7, func() -> void:
 			battle.blast_at(v.pos + Vector3(0, 1, 0), 15.0, 1600.0, v.pos, "friendly charges")
-			battle._spawn_blast(v.pos + Vector3(0, 3, 0), 2.2)])
+			battle._spawn_blast(v.pos + Vector3(0, 3, 0), 2.2, true)])
 	_raise()
 	_help_in = -1.0
 	_chase_in = 15.0

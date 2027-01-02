@@ -19,11 +19,10 @@ var shots := 0               # rounds fired since the start (tracer count, tests
 var _cool := 0.0
 var _muzzle: Node3D
 var _flash: Node3D
-var _flash_t := 0.0
-var _flash_scale := Vector3.ONE
 var _muzzles: Array[Node3D] = []
 var _flashes: Array[Node3D] = []
-var _flash_scales: Array[Vector3] = []
+var _flash_size := 1.0
+var _old: Array[Node3D] = []         # the model's own flashes, never shown: Fx's are used
 var _spinners: Array[Node3D] = []
 var _spin := 0.0             # barrel speed, 0..1
 var _gun_i := 0              # which of the twin guns fires next
@@ -42,7 +41,6 @@ func _init(m: Node3D, d: AircraftDef) -> void:
 	if model and flash_name != "":
 		_flash = model.find_child(flash_name, true, false) as Node3D
 	if _flash:
-		_flash_scale = _flash.scale
 		_flash.visible = false
 	if model:
 		for n in d.fixed_gun.get("muzzle_nodes", []):
@@ -52,18 +50,51 @@ func _init(m: Node3D, d: AircraftDef) -> void:
 		for n in d.fixed_gun.get("flash_nodes", []):
 			var f := model.find_child(str(n), true, false) as Node3D
 			if f:
-				_flashes.append(f)
-				_flash_scales.append(f.scale)
+				_old.append(f)
 				f.visible = false
 		for n in d.fixed_gun.get("spin_nodes", []):
 			var b := model.find_child(str(n), true, false) as Node3D
 			if b:
 				_spinners.append(b)
+	if model and rounds > 0:
+		if _flash:
+			_old.append(_flash)
+		_flash = null
+		for mz: Node3D in (_muzzles if not _muzzles.is_empty() else [_muzzle]):
+			_flashes.append(_make_flash(mz))
+
+
+## A flash at muzzle `m` (null: where the def says it is), firing along the aircraft's nose.
+func _make_flash(m: Node3D) -> Node3D:
+	_flash_size = 1.4 * (Fx.calibre(round_id()) / 7.62) ** 0.7
+	var f := Fx.flash_node(_flash_size, true)
+	f.visible = false
+	var turn := Basis.IDENTITY
+	if m:
+		var n: Node = m
+		while n and n != model:          # the model need not be in the tree yet
+			turn = (n as Node3D).transform.basis * turn if n is Node3D else turn
+			n = n.get_parent()
+		m.add_child(f)
+	else:
+		model.add_child(f)
+		f.position = def.fixed_gun.get("muzzle", Vector3.ZERO)
+	var hold := Node3D.new()             # its own frame, so that a flash can be scaled at will
+	f.get_parent().add_child(hold)
+	f.reparent(hold, false)
+	hold.transform = Transform3D(turn.orthonormalized().inverse(), f.position)
+	f.position = Vector3.ZERO
+	return f
+
+
+## Whether a muzzle flash can be seen now.
+func flash_lit() -> bool:
+	return _flashes.any(func(f: Node3D) -> bool: return f.is_visible_in_tree())
 
 
 ## The parts that spin, move or flash.
 func moving_nodes() -> Array:
-	var out: Array = [_flash]
+	var out: Array = _old.duplicate()
 	out.append_array(_flashes)
 	out.append_array(_spinners)
 	return out
@@ -134,13 +165,7 @@ func update(dt: float, trigger: bool, carrier_vel: Vector3) -> void:
 		fl.visible = firing and _rng.randf() > 0.25
 		if fl.visible:
 			var fs := _rng.randf_range(0.7, 1.25)
-			fl.scale = _flash_scales[i] * Vector3(fs, fs, _rng.randf_range(0.8, 1.4))
-	if _flash:
-		_flash_t = 0.06 if firing else maxf(_flash_t - dt, 0.0)
-		_flash.visible = _flash_t > 0.0 and _rng.randf() > 0.2
-		if _flash.visible:
-			var s := _rng.randf_range(0.7, 1.25)
-			_flash.scale = _flash_scale * Vector3(s, s, _rng.randf_range(0.8, 1.4))
+			fl.scale = Vector3.ONE * _flash_size * fs
 
 
 ## Where the rounds fired now would strike the ground (world), flying them through Ballistics

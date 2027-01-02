@@ -112,7 +112,7 @@ func _main() -> void:
 					cam2.fov = 55.0
 					cam2.far = 6000.0
 					world.add_child(cam2)
-					var pp: Vector3 = air.missiles._puffs[air.missiles._puffs.size() / 3]["pos"]
+					var pp: Vector3 = gunner.pos + span / 3.0
 					cam2.global_position = pp + sidev * 60.0 + Vector3(0, 10, 0) - span.normalized() * 40.0
 					cam2.look_at(pp + span.normalized() * 60.0)
 					cam2.make_current()
