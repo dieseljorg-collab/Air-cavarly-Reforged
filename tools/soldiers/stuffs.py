@@ -24,6 +24,9 @@ STUFF = {
     "para_pack": ("5f6753", 0.5, 0.15, 0), "para_seam": ("4b5241", 0.0, 0.1, 0), "harness": ("6b6a4e", 0.0, 0.15, 0), "static": ("d09a24", 0.0, 0.0, 0),
     "alloy": ("8d8f8a", 0, 0.1, 0.3), "ripcord": ("b3261c", 0, 0, 0),
 }
+# how dull a surface is, for the sheet's alpha (the crews' only): cloth where nothing is said
+ROUGH = {"lens": .07, "glass": .07, "shell": .30, "metal": .34, "rubber": .55, "boot": .42, "sole": .8, "paper": .8, "hide": .48, "seam": .6, "cup": .45, "palm": .68, "skin": .58,
+         "mask": .45, "red": .5, "collar": .5, "edge": .5, "zip": .6}
 CAMO = {"green": "59613f", "brown": "5e4532", "black": "23231f", "tan": "a79a72"}
 _made = {}
 
@@ -138,12 +141,14 @@ def _make(name):
         L(bump.outputs[0], b.inputs["Normal"])
     out = N("ShaderNodeOutputMaterial")
     L(e.outputs[0], out.inputs["Surface"])
-    m["emit"], m["bsdf"], m["out"] = e.name, b.name, out.name
+    d = N("ShaderNodeEmission")
+    d.inputs["Color"].default_value = (*[ROUGH.get(name, .88)] * 3, 1)
+    m["emit"], m["bsdf"], m["out"], m["rough"] = e.name, b.name, out.name, d.name
     return m
 
 
 def wire(what):
-    """Every stuff shows its colour ("emit") or its surface ("bsdf")."""
+    """Every stuff shows its colour ("emit"), its surface ("bsdf") or how dull it is ("rough")."""
     for m in _made.values():
         nt = m.node_tree
         nt.links.new(nt.nodes[m[what]].outputs[0], nt.nodes[m["out"]].inputs["Surface"])

@@ -333,9 +333,9 @@ func _crewman(seat: String, at: Vector3, k: int) -> SoldierBrain:
 	return b
 
 
-## A jet's crew wear their flying suits out here too (Airman's tone).
+## They wear their flying suits out here too (Airman's tone).
 func airman() -> String:
-	return heli.def.ejection.get("tone", "")
+	return heli.def.ejection.get("tone", "crew_east" if CrewMan.soviet(heli.def.id) else "crew_west")
 
 
 ## Everybody of ours who is out here comes to the pilot.

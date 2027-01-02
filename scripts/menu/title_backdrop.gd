@@ -15,6 +15,7 @@ var focus := 0.0
 var _focus_shown := 0.0
 var camera: Camera3D
 var heli: Node3D
+var _men: Array[CrewMan] = []
 var _anim: HeliAnimator
 var _want := ""                 # the aircraft asked for
 var _shown := ""                # the one in the picture
@@ -167,6 +168,7 @@ func _put(id: String) -> void:
 	AircraftDetails.fit(model, def.model_path)
 	SunGlint.fit(model, def.model_path)
 	_anim = HeliAnimator.new(model)
+	_men = CrewMan.dress(model, def, {}, DoorGuns.new(model, def).guns)
 	var blur := model.find_child("RotorBlur", true, false) as MeshInstance3D
 	if blur and blur.mesh:
 		for i in blur.mesh.get_surface_count():
@@ -213,6 +215,8 @@ func _process(dt: float) -> void:
 		_anim.set_value("Pedals", 0.5)
 		_anim.set_value("Gear_Up", 1.0)
 		_anim.apply()
+	for m in _men:
+		m.update(dt, heli.basis.inverse() * Vector3.UP)
 	var strobe_on := fposmod(_t, 1.2) < 0.12
 	for m in _strobe:
 		m.emission_energy_multiplier = 8.0 if strobe_on else 0.0

@@ -86,6 +86,7 @@ var _flash_size := 1.0
 var skeleton: Skeleton3D
 var body: MeshInstance3D           # the gunner's whole mesh
 var fp_arms: MeshInstance3D        # forearms and hands only, shown in first person
+var man: CrewMan                   # the man drawn in the simple rig's place (body and fp_arms are then his)
 var yaw_base := Quaternion.IDENTITY
 var pitch_base := Quaternion.IDENTITY
 var barrel_base := Quaternion.IDENTITY
@@ -462,6 +463,8 @@ func update(dt: float, trigger: bool, heli_vel: Vector3, bullets: Bullets) -> vo
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or cam.global_position.distance_squared_to(pitch_node.global_position) < POSE_RANGE * POSE_RANGE:
 		_pose(false)
+		if man:
+			man.update(dt, Vector3.UP)
 
 
 ## The gunner's pose: chest and head turn with the gun, hands stay on the grips.

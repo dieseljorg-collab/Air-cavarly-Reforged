@@ -203,6 +203,8 @@ const SIGHT_STANDOFF := 600.0
 const SIGHT_STANDOFF_GROUND := 300.0
 
 
+## The men drawn over the model's simple figures.
+var crew_men: Array[CrewMan] = []
 ## The crew you can see in the seats: "pilot" / "copilot" -> CrewFigure.
 var crew_figures := {}
 ## A co-op or replay aircraft: its crew's wounds as the owner's game sent them (-1: our own damage model).
@@ -340,6 +342,7 @@ func _build() -> void:
 	AircraftLod.apply(model)     # small parts are not drawn far away (phones: fewer draw calls)
 	AircraftDetails.fit(model, def.model_path)
 	SunGlint.fit(model, def.model_path)
+	crew_men = CrewMan.dress(model, def, crew_figures, guns.guns)
 	crew_seats = CrewSeats.fit(model, def)      # after all that looks through the model for clips and meshes
 	AircraftJoin.attach(model, def.model_path, _moving_parts(), _own_layer_parts())
 
@@ -437,7 +440,8 @@ func _crew_nodes(seat: String) -> Array:
 	for side: String in guns.guns:
 		var g: DoorGunner = guns.guns[side]
 		if g.body and seat == gun_seat(side):
-			out.append(g.body)
+			var front: Array = crew_men.filter(func(m: CrewMan) -> bool: return m.near == g.body and m.gunner == null)
+			out.append_array(front[0].figure_nodes() if front else [g.body])
 	if crew_seats:
 		var man := crew_seats.man(seat) if seat in ["pilot", "copilot"] else null
 		return [man] if man else []
@@ -503,6 +507,9 @@ func _crew_after(dt: float) -> void:
 	var up := global_transform.basis.orthonormalized().inverse() * Vector3.UP
 	for f: CrewFigure in crew_figures.values():
 		f.update(dt, up)
+	for m: CrewMan in crew_men:
+		if m.gunner == null:
+			m.update(dt, up)
 
 
 ## The man at the gunner sight is dead, or flying because the pilot is.
