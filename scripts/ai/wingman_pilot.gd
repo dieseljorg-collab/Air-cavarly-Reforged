@@ -39,6 +39,13 @@ var aim_at := Vector3.INF
 ## objective, say); ZERO = keep the heading it came in on.
 var land_face := Vector3.ZERO
 
+## A missile to turn hard away from while the flares go (Helicopter.break_from); INF = none.
+var missile := Vector3.INF
+
+const BREAK_ACCEL := 7.0         # m/s^2 in such a turn
+const BREAK_AGL := 15.0          # m: not when about to land or on the ropes
+
+var _break_side := 0.0
 var _acc := Vector3.ZERO         # smoothed acceleration, for the lean
 var _yaw_speed := 0.0
 
@@ -257,10 +264,19 @@ func _sit(dt: float, ground: Callable) -> void:
 	on_ground = true
 
 
-func _move(dt: float, target: Vector3, _ground: Callable) -> void:
+func _move(dt: float, target: Vector3, ground: Callable) -> void:
 	var old := vel
+	var push := accel
+	if missile == Vector3.INF or agl(ground) < BREAK_AGL:
+		_break_side = 0.0
+	else:
+		if _break_side == 0.0:
+			_break_side = Manpads.break_side(pos, vel, missile)
+		var way := Manpads.break_way(vel if Vector2(vel.x, vel.z).length() > 3.0 else forward(), _break_side, maxf(Vector2(vel.x, vel.z).length(), max_speed * 0.6))
+		target = Vector3(way.x, target.y, way.z)
+		push = BREAK_ACCEL
 	var dh := Vector3(target.x - vel.x, 0.0, target.z - vel.z)
-	var step := accel * dt
+	var step := push * dt
 	if dh.length() > step:
 		dh = dh.normalized() * step
 	vel.x += dh.x

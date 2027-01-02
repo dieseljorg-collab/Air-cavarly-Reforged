@@ -271,6 +271,7 @@ func _physics_process(dt: float) -> void:
 		var was_alive := c.state != "dead"
 		c.think(self, dt)
 		if not c.heli.resting:
+			c.pilot.missile = c.heli.break_from()
 			c.pilot.step(c.heli.fm, dt)
 		_rest(c, pp)
 		if was_alive and c.state == "dead":

@@ -8,30 +8,33 @@ extends RefCounted
 ##   AircraftDef.ir_signature) and above MIN_HEIGHT tracks it for `lock_time`, then fires.
 ## - The missile flies at a fixed speed after a short boost and turns towards its target at up
 ##   to `turn_rate`. It gives up after `life` seconds.
-## - Flares: every flare salvo still burning while a missile closes within DECOY_RANGE gives that
-##   missile one chance (`decoy`) to go for the flares instead. A decoyed missile flies on and
-##   misses. Flares thrown while it is still far out burn out for nothing.
+## - Flares: salvos burning while a missile closes within DECOY_RANGE may draw it off, and the
+##   aircraft has to turn hard at the same time (decoy_chance). `decoy` is the best there is: a full
+##   break with several salvos. Flying straight on leaves only STRAIGHT of it, however many are
+##   thrown. Turning without flares does nothing. A decoyed missile flies on and misses. Flares
+##   thrown while it is still far out burn out for nothing.
+## - Chaff against the radar led ones: one chance (`decoy`) per bundle, turning or not.
 ## - An aircraft with its infrared jammer running gives each missile one more chance (`ir_jam`) to
 ##   miss, at IR_JAM_RANGE.
 ## - It bursts when it passes within FUZE of the aircraft; the warhead damages the zones round
 ##   where it strikes (Ballistics "manpads").
 
 const TYPES := {
-	# the common older missile: easy to decoy with flares
+	# the common older missile: the easiest to shake
 	"strela": {"name": "MANPADS", "lock_range": 2200.0, "lock_time": 2.4, "speed": 380.0, "turn_rate": 1.1,
 		"life": 11.0, "decoy": 0.85, "ir_jam": 0.4, "damage": 190.0},
 	# the newer one the capitals have: reaches further, flares work less often
 	"igla": {"name": "MANPADS", "lock_range": 3000.0, "lock_time": 1.9, "speed": 480.0, "turn_rate": 1.4,
-		"life": 12.0, "decoy": 0.55, "ir_jam": 0.25, "damage": 220.0},
+		"life": 12.0, "decoy": 0.75, "ir_jam": 0.25, "damage": 220.0},
 	# FIM-92 of the NATO teams: sees two colours of heat, so flares fool it least
 	"stinger": {"name": "STINGER", "lock_range": 3800.0, "lock_time": 1.8, "speed": 600.0, "turn_rate": 1.5,
-		"life": 11.0, "decoy": 0.4, "ir_jam": 0.1, "damage": 230.0},
+		"life": 11.0, "decoy": 0.65, "ir_jam": 0.1, "damage": 230.0},
 	# carried by the fighters (FighterJet). reach: m it is fired from, cone: how far off the nose. The infrared ones
 	# look for heat, the radar ones follow what the fighter's radar shows them (`guide`), and only chaff fools those.
 	"aim9": {"name": "SIDEWINDER", "reach": Vector2(500.0, 3600.0), "cone": 0.45, "lock_time": 1.2, "speed": 820.0, "turn_rate": 2.0,
-		"life": 8.0, "decoy": 0.3, "ir_jam": 0.1, "damage": 420.0},
+		"life": 8.0, "decoy": 0.6, "ir_jam": 0.1, "damage": 420.0},
 	"r60": {"name": "R-60", "reach": Vector2(400.0, 2800.0), "cone": 0.45, "lock_time": 1.4, "speed": 760.0, "turn_rate": 2.2,
-		"life": 6.5, "decoy": 0.45, "ir_jam": 0.25, "damage": 190.0},
+		"life": 6.5, "decoy": 0.7, "ir_jam": 0.25, "damage": 190.0},
 	"aim7": {"name": "SPARROW", "radar": true, "reach": Vector2(1800.0, 7500.0), "cone": 0.5, "lock_time": 2.5, "speed": 1000.0, "turn_rate": 1.4,
 		"life": 13.0, "decoy": 0.55, "ir_jam": 0.0, "damage": 620.0},
 	"r27": {"name": "R-27", "radar": true, "reach": Vector2(1800.0, 7500.0), "cone": 0.5, "lock_time": 3.0, "speed": 1000.0, "turn_rate": 1.4,
@@ -49,6 +52,13 @@ const BOOST_TIME := 1.2           # s to reach full speed
 const FUZE := 3.0                 # m
 const IR_JAM_RANGE := 900.0       # m
 const DECOY_RANGE := 600.0        # m: flares only work on a missile this close
+const STRAIGHT := 0.18            # of `decoy`: what flares do for an aircraft that flies straight on
+const SALVO_MISS := 0.5           # each further salvo halves what is missing to the full chance
+# m/s^2 of turning, climbing or braking: below x it is flying straight on, from y on a full break
+const BREAK_HELI := Vector2(1.5, 6.5)
+const BREAK_PLANE := Vector2(4.0, 24.0)
+const BREAK_SMOOTH := 0.35        # s: a bump in the air is no manoeuvre
+const AI_BREAKS_AT := 1500.0      # m: an AI crew starts to turn when it is this close
 const RELOAD := 25.0              # s for the loader to hand over the spare
 const MISSILES_PER_TEAM := 2
 
@@ -56,6 +66,7 @@ var _gunners := {}                # brain id -> {lock (s), target key, left, cd}
 var missiles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _next_id := 1
+var _moves := {}                  # aircraft key -> {vel, acc}: how hard it is turning
 
 
 func _init(seed_value: int = 321) -> void:
@@ -143,10 +154,11 @@ func launch(from: Vector3, vel: Vector3, kind: String, key: int, guide := Callab
 
 
 ## One step of every missile in flight. `aircraft`: key -> {pos, vel, flares: [salvo ids in the
-## air near it], chaff: [the same]}. Returns events: {type: "hit", key, pos, dir, kind} when one bursts by its
+## air near it], chaff: [the same], plane: bool}. Returns events: {type: "hit", key, pos, dir, kind} when one bursts by its
 ## target, {type: "gone", pos} when one runs out of time or hits the ground (`ground`: (p) -> y).
 func update_missiles(dt: float, aircraft: Dictionary, ground: Callable) -> Array:
 	var events := []
+	_watch_moves(dt, aircraft)
 	var i := 0
 	while i < missiles.size():
 		var m := missiles[i]
@@ -168,13 +180,20 @@ func update_missiles(dt: float, aircraft: Dictionary, ground: Callable) -> Array
 			if not m["decoyed"] and _rng.randf() < float(t["ir_jam"]):
 				_lead_astray(m, tgt)
 		if not tgt.is_empty() and p.distance_to(tgt["pos"]) < DECOY_RANGE:
-			# flares (chaff for a radar missile) near the target: one chance per salvo to go for them instead
+			var tried: Dictionary = m["tried"]
+			var burning := false
 			for salvo in tgt.get("chaff" if radar else "flares", []):
-				var tried: Dictionary = m["tried"]
+				burning = true
 				if tried.has(salvo):
 					continue
 				tried[salvo] = true
-				if not m["decoyed"] and _rng.randf() < float(t["decoy"]):
+				if radar and not m["decoyed"] and _rng.randf() < float(t["decoy"]):
+					_lead_astray(m, tgt)
+			if burning and not radar and not m["decoyed"]:
+				# one throw of the dice for each missile, so neither more flares nor more time beats the best chance
+				if not m.has("luck"):
+					m["luck"] = _rng.randf()
+				if float(m["luck"]) < decoy_chance(t, tried.size(), break_of(m["target"], tgt.get("plane", false))):
 					_lead_astray(m, tgt)
 		if not m["decoyed"] and not tgt.is_empty() and float(m["age"]) > 0.3:
 			# lead the target a little and turn towards it, no faster than the fins allow
@@ -207,6 +226,47 @@ func update_missiles(dt: float, aircraft: Dictionary, ground: Callable) -> Array
 			continue
 		i += 1
 	return events
+
+
+## The chance that `salvos` flare salvos draw off a missile of type `t`; `turn` 0 (straight on) .. 1 (a full break).
+static func decoy_chance(t: Dictionary, salvos: int, turn: float) -> float:
+	return float(t["decoy"]) * lerpf(STRAIGHT, 1.0, clampf(turn, 0.0, 1.0)) * (1.0 - pow(SALVO_MISS, salvos))
+
+
+## How hard aircraft `key` is manoeuvring right now: 0 straight on .. 1 a full break.
+func break_of(key: int, plane := false) -> float:
+	var k := BREAK_PLANE if plane else BREAK_HELI
+	return smoothstep(k.x, k.y, ((_moves[key] as Dictionary)["acc"] as Vector3).length()) if _moves.has(key) else 0.0
+
+
+func _watch_moves(dt: float, aircraft: Dictionary) -> void:
+	for key in _moves.keys():
+		if not aircraft.has(key):
+			_moves.erase(key)
+	if missiles.is_empty():
+		_moves.clear()
+		return
+	for key in aircraft:
+		var v: Vector3 = aircraft[key]["vel"]
+		var s: Dictionary = _moves.get_or_add(key, {"vel": v, "acc": Vector3.ZERO})
+		s["acc"] = (s["acc"] as Vector3).lerp((v - (s["vel"] as Vector3)) / maxf(dt, 1e-4), 1.0 - exp(-dt / BREAK_SMOOTH))
+		s["vel"] = v
+
+
+## The way an AI crew turns from a missile: round and round as hard as it can, so it is still turning when
+## the missile comes. `side`: 1 or -1, kept for the whole turn. Flat, `speed` long.
+static func break_way(vel: Vector3, side: float, speed: float) -> Vector3:
+	var flat := Vector3(vel.x, 0.0, vel.z)
+	return flat.normalized().rotated(Vector3.UP, side * 1.2) * speed
+
+
+## Which way round: first across the missile's path.
+static func break_side(pos: Vector3, vel: Vector3, missile: Vector3) -> float:
+	var to := missile - pos
+	var across := Vector3(to.x, 0.0, to.z).cross(Vector3.UP)
+	if across.dot(vel) < 0.0:
+		across = -across
+	return 1.0 if Vector3(vel.x, 0.0, vel.z).cross(across).y >= 0.0 else -1.0
 
 
 func _lead_astray(m: Dictionary, tgt: Dictionary) -> void:

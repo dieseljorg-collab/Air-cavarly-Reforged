@@ -38,6 +38,10 @@ var aim_pitch := 0.0                 # degrees, nose up +, in "aim"
 ## helicopter follows its height); INF = hold the entry height.
 var aim_hold_y := INF
 
+## A missile to turn hard away from while the flares go (Helicopter.break_from); INF = none. Not in a gun run or a landing.
+var missile := Vector3.INF
+
+var _break_side := 0.0
 var _vel_i := Vector2.ZERO
 var _vs_i := 0.0
 var _landed_t := 0.0
@@ -138,6 +142,16 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 			var cap := minf(30.0, sqrt(2.0 * BRAKE * maxf(dist - 5.0, 0.0)))
 			want_v = (off * 0.35).limit_length(maxf(cap, minf(dist * 0.35, 4.0)))
 
+	var stick := max_stick
+	if missile == Vector3.INF or mode != "fly":
+		_break_side = 0.0
+	else:
+		if _break_side == 0.0:
+			_break_side = Manpads.break_side(fm.pos, fm.vel, missile)
+		var way := Manpads.break_way(fm.vel if v.length() > 3.0 else -fm.basis.z, _break_side, maxf(v.length(), speed * 0.7))
+		want_v = Vector2(way.x, way.z)
+		stick = 1.0
+
 	# --- the heading: along the path when going somewhere, else the one asked for
 	var yaw_want := face_yaw
 	if mode == "aim":
@@ -224,4 +238,4 @@ func step(fm: HeliFlightModel, dt: float) -> void:
 	var right := Vector2(fm.basis.x.x, fm.basis.x.z).normalized()
 	var pitch_cmd := atan(accel.dot(fwd) / HeliFlightModel.G) / deg_to_rad(fm.max_assist_pitch)
 	var bank_cmd := atan(accel.dot(right) / HeliFlightModel.G) / deg_to_rad(fm.max_assist_bank)
-	fm.cyclic = Vector2(clampf(bank_cmd, -max_stick, max_stick), clampf(pitch_cmd, -max_stick, max_stick))
+	fm.cyclic = Vector2(clampf(bank_cmd, -stick, stick), clampf(pitch_cmd, -max_stick, max_stick))

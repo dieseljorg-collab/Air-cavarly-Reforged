@@ -1,7 +1,7 @@
 extends SceneTree
 ## Enemy air defence and flares: godot --headless --path . --script res://tests/air_defence_test.gd
 ## ZU-23-2 guns dug in at their positions shoot 23 mm at aircraft far out; MANPADS teams lock on
-## and fire homing missiles; a timely flare salvo pulls most missiles off; the aircraft that have
+## and fire homing missiles; flares pull few off an aircraft that flies straight on (turning: flare_break_test); the aircraft that have
 ## dispensers get a FLARE button, a missile warner and AUTO, the FOB refills them.
 
 const DT := 1.0 / 30.0
@@ -73,8 +73,7 @@ func _missile_rules() -> void:
 		var flared_rate := float(hits_flared) / n
 		print("%s: %d%% hit without flares, %d%% with a flare salvo" % [kind, roundi(clean * 100), roundi(flared_rate * 100)])
 		_check("%s mostly hits an aircraft that throws no flares (%d%%)" % [kind, roundi(clean * 100)], clean >= 0.75)
-		_check("%s: flares pull most of them off (%d%% still hit)" % [kind, roundi(flared_rate * 100)],
-			flared_rate <= (0.15 if kind == "strela" else 0.45))
+		_check("%s: flares alone are not enough flying straight on (%d%% still hit)" % [kind, roundi(flared_rate * 100)], flared_rate >= clean - 0.3)
 	# a salvo thrown the moment it is fired, 1.5 km out, burns out before the missile is close
 	var early_hits := 0
 	for trial in 20:

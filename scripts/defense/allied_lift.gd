@@ -170,6 +170,7 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 
 func _fly(f: Flight, dt: float) -> void:
 	var p := f.pilot
+	p.missile = f.heli.break_from()
 	if f.state != "falling" and f.state != "wreck":
 		var d := f.heli.damage
 		if p.engine_on:

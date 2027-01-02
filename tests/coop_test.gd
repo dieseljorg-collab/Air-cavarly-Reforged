@@ -184,7 +184,7 @@ func _host_checks() -> void:
 
 
 ## 8. Missiles at the client's aircraft, hovering by its landing spot (not at ours: they are put in
-## the air by hand). Flares pull off most, not all, so up to four are fired.
+## the air by hand), lucky ones: what we ask is whether the client's flares count here.
 func _host_missile(other: Helicopter) -> void:
 	var air := world.get_node("AirDefense") as AirDefense
 	fails += _check("the client is airborne again", await _until(func() -> bool:
@@ -197,7 +197,7 @@ func _host_missile(other: Helicopter) -> void:
 	for k in 4:
 		var from := other.global_position + Vector3(1300, 100, 300)
 		var m := {"pos": from, "vel": (other.global_position - from).normalized() * 300.0, "age": 1.0, "kind": "strela",
-			"target": other.get_instance_id(), "decoyed": false, "tried": {}, "from": from, "shooter": -1, "id": 50000 + k}
+			"target": other.get_instance_id(), "decoyed": false, "tried": {}, "from": from, "shooter": -1, "id": 50000 + k, "luck": 0.0}     # one that flares can draw off a hovering aircraft
 		air.missiles.logic.missiles.append(m)
 		other.missile_launched(from)
 		await _until(func() -> bool:
